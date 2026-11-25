@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.0]
+
+- After you accept a suggestion with `Tab` or `→`, deleting all editor text brings the suggestion back as ghost text, as it already did after typing.
+
 ## [16.0.0]
 
 - Suggestion requests are now one-shot requests: the model provider keeps no conversation state for them. With `claude-code` models, an idle `claude` process (about 235 MB) no longer remains for up to five minutes after each suggestion ([#692](https://github.com/mrclrchtr/supi/issues/692)).

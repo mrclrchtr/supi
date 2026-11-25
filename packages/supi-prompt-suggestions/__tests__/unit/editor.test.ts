@@ -187,6 +187,21 @@ describe("GhostTextEditor input handling", () => {
     expect(editor.render(80).some((line) => line.includes("suggest"))).toBe(true);
   });
 
+  it("restores an accepted suggestion when the editor is cleared", () => {
+    const DIM_SUGGEST = `\x1b[2m${"suggest"}`;
+    const cbs = makeCallbacks();
+    const editor = makeEditor(cbs);
+    editor.focused = true;
+    editor.setSuggestion("suggest");
+
+    editor.handleInput("\t");
+    expect(editor.getText()).toBe("suggest");
+    expect(editor.render(80).some((line) => line.includes(DIM_SUGGEST))).toBe(false);
+
+    editor.setText("");
+    expect(editor.render(80).some((line) => line.includes(DIM_SUGGEST))).toBe(true);
+  });
+
   it("consumes Escape after dismissing a suggestion", () => {
     const cbs = makeCallbacks();
     const editor = makeEditor(cbs, (data, action) => data === "\x1b" && action === "app.interrupt");

@@ -45,7 +45,7 @@ Suggestions only appear when:
 | Any text input | Hide the suggestion and continue typing |
 | Delete all editor text | Restore the hidden suggestion |
 
-Accepted suggestions are inserted into the editor so you can edit them before sending. A hidden suggestion remains available until you accept it, dismiss it, or start new agent work.
+Accepted suggestions are inserted into the editor so you can edit them before sending. A hidden or accepted suggestion remains available until you dismiss it or start new agent work: delete all editor text to bring it back.
 
 ## Configuration
 

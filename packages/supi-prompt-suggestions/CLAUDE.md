@@ -75,7 +75,7 @@ the public `CURSOR_MARKER` to find that line and does not parse the cursor's int
 The editor accepts a visible suggestion with Right Arrow or Tab through Pi's `matchesKey()`,
 which handles ANSI, application, and Kitty keyboard protocol forms. Escape dismisses the visible suggestion and is consumed; a
 later Escape without ghost text reaches Pi's normal interrupt/double-escape handling. Editor text
-suppresses the suggestion without destroying it. Any editor operation that makes the text exactly
+suppresses the suggestion without destroying it; accepting inserts it and keeps it suppressed the same way. Any editor operation that makes the text exactly
 empty restores the suggestion.
 
 ### Timeout and cancellation

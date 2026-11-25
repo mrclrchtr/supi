@@ -239,8 +239,8 @@ export class SessionLifecycle {
   private buildCallbacks(): GhostTextCallbacks {
     return {
       onAccept: (_suggestion: string) => {
+        // The editor keeps the accepted suggestion suppressed for restore-on-empty.
         this.generator.dismiss();
-        this.ghostEditor?.clearGhost();
       },
       onDismiss: () => {
         this.statusSpinner?.stop();
