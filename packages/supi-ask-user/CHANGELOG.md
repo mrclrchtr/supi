@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.0]
+
+- Inside a Herdr TUI pane, a waiting `ask_user` form no longer adds `●` to the terminal title or rings the bell; Herdr shows the pane as blocked instead ([#699](https://github.com/mrclrchtr/supi/issues/699)).
+
 ## [12.0.0]
 
 - **Breaking:** `ask_user` rejects unknown fields on the form, its questions, and their options instead of ignoring them.

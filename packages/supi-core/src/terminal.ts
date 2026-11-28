@@ -36,6 +36,21 @@ export function formatTitle(sessionName?: string, cwd?: string): string {
   return "π";
 }
 
+/**
+ * Whether a host outside Pi owns status signals for this session, so SuPi must not
+ * decorate the terminal title (spinner, ✓, ●, review icons) or ring the bell.
+ *
+ * True inside a Herdr TUI pane (`HERDR_ENV=1`) in Pi's TUI mode: Herdr strips only
+ * spinner frames from pane titles and shows its own status, toasts, and sounds.
+ * Callers keep writing the plain {@link formatTitle} title.
+ */
+export function isTerminalStatusExternal(
+  mode: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return mode === "tui" && env.HERDR_ENV === "1";
+}
+
 /** Sound the audible terminal bell (ASCII BEL). */
 export function signalBell(): void {
   process.stdout.write("\x07");

@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.0]
+
+- Inside a Herdr TUI pane, the tab is named after the Pi session (`π fix-login`) and the sidebar agent shows `pi: fix-login`. Tab labels you set yourself are never changed; quitting Pi gives the tab its position number back. Every waiting dialog marks the pane `blocked`, and the tab title keeps no spinner, status icons, or bell, so Herdr's own status is not duplicated ([#699](https://github.com/mrclrchtr/supi/issues/699)).
+
 ## [15.0.0]
 
 - In RPC, the tab title spinner no longer sends a `setTitle` record about every 80 ms. While the agent works, the title shows a static `⠋` and is sent again only when its text changes, for example after `/name`. The TUI animation is unchanged ([#663](https://github.com/mrclrchtr/supi/issues/663)).

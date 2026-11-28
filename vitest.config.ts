@@ -62,6 +62,10 @@ export default defineConfig({
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: "maintenance.auto",
       GIT_CONFIG_VALUE_0: "false",
+      // Inside a Herdr pane, SuPi drops title decorations and calls the real `herdr` CLI.
+      // Tests that need Herdr behavior stub these variables themselves.
+      HERDR_ENV: "",
+      HERDR_PANE_ID: "",
     },
     exclude: ["**/node_modules/**", "**/.worktrees/**", "**/dist/**"],
     onUnhandledError(error) {

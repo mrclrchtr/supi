@@ -12,11 +12,14 @@
  * The spinner animates only in the TUI. In other modes every `setTitle` call is a
  * record sent to the client, so the title shows the first spinner frame statically
  * and is sent only when its text changes.
+ *
+ * When a host owns status signals (`isTerminalStatusExternal`, e.g. inside Herdr), the
+ * title stays the plain base title: no spinner, no done or review icons, no bell.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createSessionNameTracker } from "@mrclrchtr/supi-core/session";
 import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "@mrclrchtr/supi-core/spinner-frames";
-import { formatTitle, signalDone } from "@mrclrchtr/supi-core/terminal";
+import { formatTitle, isTerminalStatusExternal, signalDone } from "@mrclrchtr/supi-core/terminal";
 
 const AGENT_END_SETTLE_MS = 200;
 
@@ -60,6 +63,7 @@ export default function tabSpinner(pi: ExtensionAPI) {
   /** Set the terminal title to the review-phase icon if one is active. */
   function applyReviewTitle(): boolean {
     if (spinning) return false; // spinner is active, don't override
+    if (statusExternal()) return false;
 
     const baseTitle = title();
     const icon = reviewTitleIcon();
@@ -104,6 +108,11 @@ export default function tabSpinner(pi: ExtensionAPI) {
       clearInterval(timer);
       timer = null;
     }
+  }
+
+  /** Whether another host shows status, so the title must stay undecorated. */
+  function statusExternal(): boolean {
+    return isTerminalStatusExternal(currentCtx?.mode);
   }
 
   function animates(): boolean {
@@ -179,12 +188,17 @@ export default function tabSpinner(pi: ExtensionAPI) {
     frame = 0;
     if (!currentCtx) return;
     if (applyReviewTitle()) return;
+    if (statusExternal()) {
+      safelySetTitle(title());
+      return;
+    }
     signalDone({ ui: { setTitle: safelySetTitle } }, title());
   }
 
   /** Start the spinner. Overwrites any ✓ shown. */
   function start() {
     if (spinning || !currentCtx) return;
+    if (statusExternal()) return;
     spinning = true;
     if (!animates()) {
       showStaticSpinner();

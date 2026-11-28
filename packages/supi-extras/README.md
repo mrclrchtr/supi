@@ -104,6 +104,18 @@ If the stash file cannot be read or written, drafts are kept in memory only and 
 
 While the agent is working, the package animates a spinner in the terminal tab title. When the turn finishes, it shows a done marker. The spinner pauses while a question waits for your answer.
 
+### Herdr
+
+Inside a [Herdr](https://herdr.dev) pane (`HERDR_ENV=1`) in Pi's TUI, the package hands status signals to Herdr and names the tab after the session:
+
+- The terminal title stays `π - <name> - <dir>`, without spinner, done or review icons, and without the terminal bell. Herdr shows the status instead.
+- While any dialog waits for you (`ask_user`, or `select`, `confirm`, `input`, `editor`, and `custom` dialogs of any extension), Herdr marks the pane `blocked`. This needs Herdr's Pi integration (`herdr integration install pi`).
+- A named session (`/name fix-login`) sets the tab label to `π fix-login`, at most 30 characters, and the sidebar agent to `pi: fix-login`. An unnamed session names nothing.
+- The package changes only a tab label that is all digits, Herdr's default, or starts with `π `. A label you set yourself stays. When you quit Pi, a `π ` label goes back to the tab's position; `/reload`, `/new`, `/resume`, and forks keep it.
+- With the `herdr.auto-title` plugin installed, the package leaves tab names to the plugin and sets only the sidebar agent.
+
+The package calls the `herdr` CLI (`HERDR_BIN_PATH`). If a call fails, Pi keeps running and shows one warning per session; details are in `supi-debug` events.
+
 ### Footer replacement
 
 The package replaces pi's default footer with two lines, each split into sections separated by a dim ` · `:

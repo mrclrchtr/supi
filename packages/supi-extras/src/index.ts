@@ -4,6 +4,7 @@ import cloneSession from "./clone-session.ts";
 import codemodeCompact from "./codemode-compact.ts";
 import copyPrompt from "./copy-prompt.ts";
 import gitEditor from "./git-editor.ts";
+import herdr from "./herdr.ts";
 import promptStash from "./prompt-stash.ts";
 import retiredPackages from "./retired-packages.ts";
 import sessionCapabilities from "./session-capabilities.ts";
@@ -12,6 +13,7 @@ import tabSpinner from "./tab-spinner.ts";
 
 export default function (pi: Parameters<typeof tabSpinner>[0]) {
   tabSpinner(pi);
+  herdr(pi);
   promptStash(pi);
   copyPrompt(pi);
   cloneSession(pi);

@@ -436,4 +436,36 @@ describe("ask_user tool", () => {
     expect(setTitleCalls.at(-1)).toContain("after-rename");
     expect(setTitleCalls.at(-1)).not.toContain("before-rename");
   });
+
+  it("keeps the plain title and rings no bell while Herdr owns status signals", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const pi = await setupTuiExtension({ sessionName: "fix-login" });
+      const setTitleCalls: string[] = [];
+      const ctx = makeFormCtx({
+        outcome: "submitted",
+        responses: [
+          {
+            questionId: "formatter",
+            answer: {
+              kind: "choice",
+              answered: true,
+              options: [{ value: "biome", label: "Biome", selected: true }],
+            },
+          },
+        ],
+      });
+      (ctx.ui as { setTitle: (title: string) => void }).setTitle = (title: string) =>
+        setTitleCalls.push(title);
+
+      await getTool(pi, "ask_user").execute("tc-herdr", request, undefined, undefined, ctx);
+
+      expect(setTitleCalls).toEqual(["π - fix-login - project"]);
+      expect(write).not.toHaveBeenCalledWith("\x07");
+    } finally {
+      write.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
 });

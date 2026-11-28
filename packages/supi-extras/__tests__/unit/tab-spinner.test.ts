@@ -450,4 +450,33 @@ describe("tabSpinner extension", () => {
     vi.advanceTimersByTime(200);
     expect(titles).toEqual(["⠋ π - before - tmp", "⠋ π - after - tmp", "✓ π - after - tmp"]);
   });
+
+  it("keeps the plain title without spinner, icons, or bell while Herdr owns status signals", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const pi = createPiMock({ sessionName: "fix-login" });
+      tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+      const titles: string[] = [];
+      const ctx = makeCtx({ cwd: "/tmp", ui: { setTitle: (t: string) => titles.push(t) } });
+      const fire = async (event: string) => {
+        for (const h of pi.getHandlers(event))
+          await (h as (...args: unknown[]) => unknown)({}, ctx);
+      };
+
+      await fire("session_start");
+      await fire("agent_start");
+      vi.advanceTimersByTime(800);
+      pi.events.emit("supi:review:review-done", { kind: "success" });
+      await fire("agent_settled");
+      vi.advanceTimersByTime(200);
+
+      expect(titles.length).toBeGreaterThan(0);
+      expect(new Set(titles)).toEqual(new Set(["π - fix-login - tmp"]));
+      expect(write).not.toHaveBeenCalledWith("\x07");
+    } finally {
+      write.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
 });

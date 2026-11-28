@@ -1,5 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { formatTitle, signalWaiting } from "@mrclrchtr/supi-core/terminal";
+import {
+  formatTitle,
+  isTerminalStatusExternal,
+  signalWaiting,
+} from "@mrclrchtr/supi-core/terminal";
 import { openAskUserForm } from "../../form-api.ts";
 import { AskUserValidationError, normalizeQuestionnaire } from "../../normalize.ts";
 import type { AskUserParams } from "../../schema.ts";
@@ -92,6 +96,8 @@ function isInternalInteractionResult(
 }
 
 function signalAttention(ctx: AskUserExecutionContext): void {
+  // Herdr marks the pane blocked through `ui_prompt_start`; a ● title and bell would duplicate it.
+  if (isTerminalStatusExternal(ctx.mode)) return;
   signalWaiting(ctx, "pi — waiting for your input");
 }
 
