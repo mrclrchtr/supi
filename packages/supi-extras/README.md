@@ -106,7 +106,7 @@ While the agent is working, the package animates a spinner in the terminal tab t
 
 ### Herdr
 
-Inside a [Herdr](https://herdr.dev) pane (`HERDR_ENV=1`) in Pi's TUI, the package hands status signals to Herdr and names the tab after the session:
+Inside a [Herdr](https://herdr.dev) TUI pane (`HERDR_ENV=1`) in Pi's TUI, the package hands status signals to Herdr and names the tab after the session:
 
 - The terminal title stays `π - <name> - <dir>`, without spinner, done or review icons, and without the terminal bell. Herdr shows the status instead.
 - While any dialog waits for you (`ask_user`, or `select`, `confirm`, `input`, `editor`, and `custom` dialogs of any extension), Herdr marks the pane `blocked`. This needs Herdr's Pi integration (`herdr integration install pi`).
@@ -115,6 +115,8 @@ Inside a [Herdr](https://herdr.dev) pane (`HERDR_ENV=1`) in Pi's TUI, the packag
 - With the `herdr.auto-title` plugin installed, the package leaves tab names to the plugin and sets only the sidebar agent.
 
 The package calls the `herdr` CLI (`HERDR_BIN_PATH`). If a call fails, Pi keeps running and shows one warning per session; details are in `supi-debug` events.
+
+In the Herdr desktop app (a herdr-core terminal: `HC_TERMINAL_ID` set, `TERM_PROGRAM=ghostty`, not inside tmux), the title also stays plain and the bell stays off. The app gets Pi's status from Pi itself (OSC 7501) and names an unnamed tab after the title, for example `π - fix-login - supi-wt2`, so the package names nothing there. `HERDR_*` variables that reach an app terminal, for example when the app was started from a Herdr TUI shell, are ignored.
 
 ### Footer replacement
 

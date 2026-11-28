@@ -66,6 +66,8 @@ export default defineConfig({
       // Tests that need Herdr behavior stub these variables themselves.
       HERDR_ENV: "",
       HERDR_PANE_ID: "",
+      // Inside a Herdr app (herdr-core) terminal, SuPi drops title decorations too.
+      HC_TERMINAL_ID: "",
     },
     exclude: ["**/node_modules/**", "**/.worktrees/**", "**/dist/**"],
     onUnhandledError(error) {

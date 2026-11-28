@@ -1,7 +1,8 @@
 /**
  * Herdr TUI integration: session-named tabs and Herdr-owned status signals.
  *
- * Active only inside a Herdr pane (`HERDR_ENV=1`) and in Pi's TUI mode. It
+ * Active only inside a Herdr TUI pane (`detectTerminalHost() === "herdr-tui"`) and in Pi's
+ * TUI mode; `HERDR_*` variables that leaked into a Herdr app terminal are ignored. It
  * - forwards Pi's `ui_prompt_start` / `ui_prompt_end` as `herdr:blocked`, which Herdr's
  *   own Pi integration turns into the pane's `blocked` state;
  * - names the tab `π <session name>`, or `π <directory>` while the session is unnamed,
@@ -18,6 +19,7 @@
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
+import { detectTerminalHost } from "@mrclrchtr/supi-core/terminal";
 
 /** Metadata source id supi reports under; distinct from Herdr's own `herdr:pi`. */
 const METADATA_SOURCE = "supi:pi";
@@ -56,7 +58,7 @@ interface TabInfo {
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: Herdr session state and event wiring are intentionally colocated
 export default function herdr(pi: ExtensionAPI) {
-  if (process.env.HERDR_ENV !== "1") return;
+  if (detectTerminalHost() !== "herdr-tui") return;
   const paneId = process.env.HERDR_PANE_ID;
   if (!paneId) return;
   const bin = process.env.HERDR_BIN_PATH || "herdr";

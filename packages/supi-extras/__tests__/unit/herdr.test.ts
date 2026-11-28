@@ -233,4 +233,23 @@ describe("herdr extension", () => {
     expect(fake.exec).not.toHaveBeenCalled();
     expect(events).toEqual([]);
   });
+
+  it("ignores Herdr TUI variables that leaked into a Herdr app terminal", async () => {
+    // Starting the Herdr app from a Herdr TUI shell hands HERDR_* to every app terminal.
+    vi.stubEnv("HC_TERMINAL_ID", "t5");
+    vi.stubEnv("TERM_PROGRAM", "ghostty");
+    vi.stubEnv("TMUX", "");
+    const fake = createFakeHerdr();
+    const { pi, fire, rename } = setup(fake, { name: "fix-login" });
+    const events: unknown[] = [];
+    pi.events.on("herdr:blocked", (data) => events.push(data));
+
+    await fire("session_start", { reason: "startup" });
+    await rename("other");
+    await fire("ui_prompt_start", { kind: "select", title: "Pick" });
+    await fire("session_shutdown", { reason: "quit" });
+
+    expect(fake.exec).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
 });

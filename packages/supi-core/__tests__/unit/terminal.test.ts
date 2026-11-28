@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { TitleTarget } from "../../src/terminal.ts";
 import {
   DONE_SYMBOL,
+  detectTerminalHost,
   formatTitle,
+  isTerminalStatusExternal,
   signalBell,
   signalDone,
   signalWaiting,
@@ -22,6 +24,41 @@ function makeCtx(): TitleTarget & { getTitles(): string[] } {
 }
 
 describe("terminal utilities", () => {
+  describe("terminal host", () => {
+    const herdrTui = { HERDR_ENV: "1", TERM_PROGRAM: "herdr" };
+    const herdrApp = { HC_TERMINAL_ID: "t5", TERM_PROGRAM: "ghostty" };
+
+    it.concurrent.each([
+      ["a Herdr TUI pane", herdrTui, "herdr-tui"],
+      [
+        "tmux inside a Herdr TUI pane",
+        { ...herdrTui, TERM_PROGRAM: "tmux", TMUX: "/s" },
+        "herdr-tui",
+      ],
+      ["a Herdr app terminal", herdrApp, "herdr-core"],
+      [
+        "a Herdr app terminal with leaked Herdr TUI variables",
+        { ...herdrApp, HERDR_ENV: "1" },
+        "herdr-core",
+      ],
+      ["Herdr TUI running inside a Herdr app terminal", { ...herdrApp, ...herdrTui }, "herdr-tui"],
+      [
+        "tmux inside a Herdr app terminal",
+        { ...herdrApp, TERM_PROGRAM: "tmux", TMUX: "/s" },
+        undefined,
+      ],
+      ["a plain terminal", { TERM_PROGRAM: "ghostty" }, undefined],
+    ])("detects %s", (_label, env, expected) => {
+      expect(detectTerminalHost(env)).toBe(expected);
+    });
+
+    it.concurrent("hands status signals to the host only in the TUI", () => {
+      expect(isTerminalStatusExternal("tui", herdrApp)).toBe(true);
+      expect(isTerminalStatusExternal("rpc", herdrApp)).toBe(false);
+      expect(isTerminalStatusExternal("tui", { TERM_PROGRAM: "ghostty" })).toBe(false);
+    });
+  });
+
   describe("formatTitle", () => {
     it.concurrent("formats with session name and cwd", () => {
       expect(formatTitle("my-session", "/home/projects/foo")).toBe("π - my-session - foo");
