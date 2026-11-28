@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.0]
+
+- The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Delegated runs still get the section.
+
 ## [16.0.0]
 
 - Writers can run in parallel. A task with a mutation-capable profile such as `general` that runs in its own linked worktree (`new: { profile, cwd }`) now leases that worktree and runs like a read-only task: in multi-task batches next to other writers and read-only tasks, and in the background by default in TUI and RPC. A writer in the parent's worktree or the main worktree keeps the single-task foreground rule. A batch is rejected before any task starts when two writers target one worktree, or when another session, another tool, or an orphaned SuPi lock holds it; run `/supi-agent-cleanup` for orphaned locks. A start whose only conflicts are tasks that have already returned their result, such as during a retrospective, waits up to 60 seconds for their worktrees. `git worktree list` shows the SuPi owner of a leased worktree, which is unlocked but kept when the run ends, and the task result names the writer's working directory. A lease is not a sandbox: worktrees still share Git refs, the stash, Git config and hooks, ports, and temporary directories ([#672](https://github.com/mrclrchtr/supi/issues/672)).

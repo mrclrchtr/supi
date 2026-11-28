@@ -5,8 +5,7 @@
 // probes `sed` the way the bash tool runs commands and adds one matching `<shell>` prompt section.
 
 import { createLocalBashOperations, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { truncateDebugIdentity } from "./debug-identity.ts";
-import { recordDebugEvent } from "./debug-registry.ts";
+import { recordDebugEvent, truncateDebugIdentity } from "@mrclrchtr/supi-core/debug";
 
 /** Detected `sed` implementation. */
 export type SedFlavor = "gnu" | "bsd";
@@ -92,7 +91,7 @@ export function registerShellHints(pi: ExtensionAPI): void {
     const forced = options.forceSystemPrompt;
     if (forced !== undefined && !forced.includes(rule)) {
       recordDebugEvent({
-        source: "supi-core",
+        source: "supi-pi-patches",
         level: "warning",
         category: "shell-hints",
         message: "Shell section is hidden by a forced system prompt",

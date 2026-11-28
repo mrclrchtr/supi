@@ -104,6 +104,7 @@
       "./packages/supi-web/src/extension.ts",
       "./packages/supi-extras/src/extension.ts",
       "./packages/supi-insights/src/extension.ts",
+      "./packages/supi-pi-patches/src/extension.ts",
       "./packages/supi-prompt-suggestions/src/extension.ts",
       "./packages/supi-prompt-improver/src/extension.ts"
     ],

@@ -310,6 +310,9 @@ importers:
       '@mrclrchtr/supi-core':
         specifier: workspace:*
         version: link:../supi-core
+      '@mrclrchtr/supi-pi-patches':
+        specifier: workspace:*
+        version: link:../supi-pi-patches
       typebox:
         specifier: '*'
         version: 1.4.7
@@ -604,6 +607,25 @@ importers:
       '@types/semver':
         specifier: 7.8.0
         version: 7.8.0
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@26.6.6)(jsdom@31.0.1)(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/supi-pi-patches:
+    dependencies:
+      '@mrclrchtr/supi-core':
+        specifier: workspace:*
+        version: link:../supi-core
+    devDependencies:
+      '@earendil-works/pi-coding-agent':
+        specifier: 1.7.0
+        version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.0)
+      '@mrclrchtr/supi-test-utils':
+        specifier: workspace:*
+        version: link:../supi-test-utils
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@26.6.6)(jsdom@31.0.1)(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))

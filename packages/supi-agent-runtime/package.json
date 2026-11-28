@@ -28,7 +28,8 @@
     "!__tests__"
   ],
   "dependencies": {
-    "@mrclrchtr/supi-core": "workspace:*"
+    "@mrclrchtr/supi-core": "workspace:*",
+    "@mrclrchtr/supi-pi-patches": "workspace:*"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

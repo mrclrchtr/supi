@@ -114,6 +114,7 @@ Use the `@mrclrchtr/` namespace for each package below.
 | `supi-debug` | No |
 | `supi-extras` | Yes |
 | `supi-insights` | No |
+| `supi-pi-patches` | No |
 | `supi-prompt-improver` | No |
 | `supi-prompt-suggestions` | Yes |
 | `supi-review` | No |

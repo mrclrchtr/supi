@@ -20,7 +20,7 @@ import {
   configureDebugRegistry,
   getDebugEvents,
   resetDebugRegistry,
-} from "../../src/debug-registry.ts";
+} from "@mrclrchtr/supi-core/debug";
 import {
   classifySed,
   registerShellHints,
@@ -92,7 +92,8 @@ describe("registerShellHints", () => {
     resetDebugRegistry();
     configureDebugRegistry({ enabled: true });
     const run = setup();
-    const warnings = () => getDebugEvents({ source: "supi-core", category: "shell-hints" }).events;
+    const warnings = () =>
+      getDebugEvents({ source: "supi-pi-patches", category: "shell-hints" }).events;
 
     await run({}, `<shell>\n- ${SED_RULES.gnu}\n</shell>`);
     expect(warnings()).toHaveLength(0);

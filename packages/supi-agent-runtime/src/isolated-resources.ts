@@ -5,11 +5,8 @@ import {
   type InlineExtension,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import {
-  type ChildWebToolName,
-  type ChildWebToolProvision,
-  registerShellHints,
-} from "@mrclrchtr/supi-core/session";
+import type { ChildWebToolName, ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
+import { registerPiPatches } from "@mrclrchtr/supi-pi-patches/api";
 import { registerToolRules } from "./tool-rules.ts";
 
 /** One instruction file passed into an isolated Agent Run, as Pi's context files. */
@@ -78,7 +75,7 @@ export function createIsolatedAgentResources(
   }));
   const webToolNames = options.webTools?.toolNames ?? [];
   const extensionFactories: InlineExtension[] = [
-    { name: "supi-shell-hints", factory: registerShellHints },
+    { name: "supi-pi-patches", factory: registerPiPatches },
     { name: "supi-agent-tool-rules", factory: registerToolRules },
     ...(options.extensions ?? []),
     ...(options.codemode ? [createCodemodeExtension({ models: true, mode: "on" })] : []),

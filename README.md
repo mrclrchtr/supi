@@ -125,9 +125,10 @@ Select beta packages individually or use All in the installer. Consulting is opt
 | [`supi-consulting`](packages/supi-consulting/README.md) | **Agent** — bounded consultations with explicit agent and workspace selection and observed evidence; currently supports Antigravity | `pi install npm:@mrclrchtr/supi-consulting` |
 | [`supi-insights`](packages/supi-insights/README.md) | Historical session analytics and shareable HTML reports | `pi install npm:@mrclrchtr/supi-insights` |
 
-### Additional package
+### Additional packages
 
 - [`supi-prompt-improver`](packages/supi-prompt-improver/README.md) — command-based prompt improvement with user-approved drafts. Select it in the installer or run `pi install npm:@mrclrchtr/supi-prompt-improver`.
+- [`supi-pi-patches`](packages/supi-pi-patches/README.md) — prompt rules that correct recurring model mistakes with Pi's built-in tools, such as the `sed -i` syntax of the installed `sed`. Select it in the installer or run `pi install npm:@mrclrchtr/supi-pi-patches`.
 
 ### Internal libraries
 

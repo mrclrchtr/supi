@@ -4,7 +4,6 @@ import {
   registerAgentCleanupCommand,
   registerAgentsCommand,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import { registerShellHints } from "@mrclrchtr/supi-core/session";
 import { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import { registerReviewBatchOwner } from "./background/owner.ts";
 import { registerBackgroundReviewStatus } from "./background/status.ts";
@@ -34,7 +33,6 @@ export default function reviewExtension(pi: ExtensionAPI): void {
       owner.setCollectionToolsActive(config.agentToolEnabled);
   };
   registerReviewSettings(pi, undefined, syncCollectionTools);
-  registerShellHints(pi);
   registerReviewOutputTool(pi, artifactStore);
   registerReviewRunTool(pi, artifactStore, {
     localAuditStore: auditStore,

@@ -51,7 +51,7 @@ const { resourceLoader, settingsManager, agentDir } = createIsolatedAgentResourc
 ```
 
 - The child loads no ambient extensions, skills, prompt templates, themes, context files, `SYSTEM.md`, or `APPEND_SYSTEM.md`.
-- Every child gets shell hints and a `<tool_rules>` section with its active tools' `promptGuidelines`. Pi builds that section only for its native prompt.
+- Every child gets the Pi patches of `@mrclrchtr/supi-pi-patches` and a `<tool_rules>` section with its active tools' `promptGuidelines`. Pi builds that section only for its native prompt.
 - Compaction and retries are on. Compaction is a safety net for a full context window; each compaction of a registered run records a Debug event.
 - Callers own the prompt, the instruction files, and capability-bearing extensions such as headless Code Intelligence.
 

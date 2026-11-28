@@ -1,0 +1,64 @@
+{
+  "name": "@mrclrchtr/supi-pi-patches",
+  "version": "16.0.0",
+  "description": "Prompt rules for the Pi coding agent that correct recurring model mistakes with Pi's built-in tools",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mrclrchtr/supi.git",
+    "directory": "packages/supi-pi-patches"
+  },
+  "homepage": "https://github.com/mrclrchtr/supi/tree/main/packages/supi-pi-patches#readme",
+  "bugs": {
+    "url": "https://github.com/mrclrchtr/supi/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "pi-extension",
+    "system-prompt",
+    "bash",
+    "pi-agent"
+  ],
+  "type": "module",
+  "files": [
+    "CHANGELOG.md",
+    "src/**/*.ts",
+    "!__tests__"
+  ],
+  "dependencies": {
+    "@mrclrchtr/supi-core": "workspace:*"
+  },
+  "bundledDependencies": [
+    "@mrclrchtr/supi-core"
+  ],
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.7.0",
+    "@mrclrchtr/supi-test-utils": "workspace:*",
+    "@types/node": "26.6.6",
+    "vitest": "5.1.1"
+  },
+  "pi": {
+    "extensions": [
+      "./src/extension.ts"
+    ]
+  },
+  "main": "src/api.ts",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./extension": "./src/extension.ts",
+    "./package.json": "./package.json"
+  }
+}

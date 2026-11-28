@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.0]
+
+- The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Reviewer Sessions still get the section.
+
 ## [16.0.0]
 
 - **Breaking:** `review_run` tasks no longer accept `criteriaSources`. Migration: move each entry into the task's `instructions`, naming the source and quoting the rules that apply.

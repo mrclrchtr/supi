@@ -64,6 +64,5 @@ export {
   createSessionNameTracker,
   getActiveBranchEntries,
 } from "./session-utils.ts";
-export { registerShellHints } from "./shell-hints.ts";
 export type { SideRunEvent } from "./side-run.ts";
 export { runSideRun, SIDE_RUN_END_EVENT, SIDE_RUN_START_EVENT } from "./side-run.ts";
