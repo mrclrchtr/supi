@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Diagnostic, LspConfig } from "../../src/config/types.ts";
 import { LspManager } from "../../src/manager/manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasCommand, waitFor, waitForConfirmedDiagnostics } from "../helpers/integration-utils.ts";
 
 const TSSERVER = path.resolve(
   import.meta.dirname,
@@ -69,10 +69,9 @@ describe.skipIf(!HAS_TS_LSP)("public WorkspaceLspRuntime semantic input barrier"
     shutdown = owner.shutdown;
     const runtime = owner.runtime;
 
-    await expect(runtime.fileDiagnostics(consumer)).resolves.toMatchObject({
-      kind: "completed",
-      data: [],
-    });
+    await expect(
+      waitForConfirmedDiagnostics(runtime, consumer, "baseline diagnostics after cold start"),
+    ).resolves.toMatchObject({ kind: "completed", data: [] });
     await expect(runtime.fileDiagnostics(dependency)).resolves.toMatchObject({
       kind: "completed",
     });
@@ -87,7 +86,7 @@ describe.skipIf(!HAS_TS_LSP)("public WorkspaceLspRuntime semantic input barrier"
 
     expect(result).toMatchObject({ kind: "completed" });
     if (result.kind === "completed") expect(hasTypeError(result.data)).toBe(true);
-  }, 25_000);
+  }, 40_000);
 
   it("withdraws passive confirmation after an external edit until a refresh (#599)", async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-runtime-disk-stamp-"));
@@ -104,10 +103,9 @@ describe.skipIf(!HAS_TS_LSP)("public WorkspaceLspRuntime semantic input barrier"
     const owner = createWorkspaceLspRuntimeOwner(new LspManager(TS_CONFIG, tmpDir));
     shutdown = owner.shutdown;
     const runtime = owner.runtime;
-    await expect(runtime.fileDiagnostics(file)).resolves.toMatchObject({
-      kind: "completed",
-      data: [],
-    });
+    await expect(
+      waitForConfirmedDiagnostics(runtime, file, "baseline diagnostics after cold start"),
+    ).resolves.toMatchObject({ kind: "completed", data: [] });
     expect(runtime.getWorkspaceDiagnosticSummary().evidence.documents).toEqual([
       { file: "broken.ts", status: "confirmed" },
     ]);

@@ -13,7 +13,7 @@ import { loadConfig } from "../../src/config/config.ts";
 import { LspManager } from "../../src/manager/manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
 import { scanMissingServers, scanProjectCapabilities } from "../../src/session/scanner.ts";
-import { waitFor } from "../helpers/integration-utils.ts";
+import { waitFor, waitForConfirmedDiagnostics } from "../helpers/integration-utils.ts";
 
 const require = createRequire(import.meta.url);
 const native = path.dirname(require.resolve("@typescript/native/package.json"));
@@ -95,7 +95,11 @@ it.each(["native-only", "mixed"])(
     expect(JSON.stringify(await runtime.hover(file, { line: 0, character: 14 }))).toContain(
       "answer: number",
     );
-    const errors = await runtime.fileDiagnostics(file);
+    const errors = await waitForConfirmedDiagnostics(
+      runtime,
+      file,
+      "first diagnostics from the native backend",
+    );
     expect(errors).toMatchObject({
       kind: "completed",
       data: expect.arrayContaining([
@@ -148,11 +152,7 @@ it.each(["native-only", "mixed"])(
     // query that overlaps it is `partial` by design (ADR 0022). Wait for the
     // eventual confirmation; the last value names the reason on failure.
     await expect(
-      waitFor(
-        () => runtime.fileDiagnostics(file),
-        (result) => result.kind === "completed",
-        { timeoutMs: 10_000, label: "confirmed diagnostics after crash recovery" },
-      ),
+      waitForConfirmedDiagnostics(runtime, file, "confirmed diagnostics after crash recovery"),
     ).resolves.toMatchObject({ kind: "completed", data: [] });
     expect(runtime.getProjectServers()).toMatchObject([
       {

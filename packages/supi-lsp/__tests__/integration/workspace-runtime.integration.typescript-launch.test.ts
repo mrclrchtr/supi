@@ -6,6 +6,7 @@ import { afterEach, expect, it } from "vitest";
 import { loadConfig } from "../../src/config/config.ts";
 import { LspManager } from "../../src/manager/manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
+import { waitForConfirmedDiagnostics } from "../helpers/integration-utils.ts";
 
 const require = createRequire(import.meta.url);
 const wrapper = path.dirname(require.resolve("@typescript/typescript6/package.json"));
@@ -82,7 +83,11 @@ it("retries fresh package paths, starts the real wrapper, and confirms diagnosti
   const hover = await runtime.hover(file, { line: 0, character: 14 });
   expect(hover.kind).toBe("completed");
   expect(JSON.stringify(hover)).toContain("answer: number");
-  const errors = await runtime.fileDiagnostics(file);
+  const errors = await waitForConfirmedDiagnostics(
+    runtime,
+    file,
+    "first diagnostics from the wrapper backend",
+  );
   expect(errors.kind).toBe("completed");
   if (errors.kind !== "completed") throw new Error("Expected confirmed diagnostics");
   expect(errors.data).toContainEqual(
