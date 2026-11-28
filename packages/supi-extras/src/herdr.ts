@@ -3,9 +3,11 @@
  *
  * Active only inside a Herdr TUI pane (`detectTerminalHost() === "herdr-tui"`) and in Pi's
  * TUI mode; `HERDR_*` variables that leaked into a Herdr app terminal are ignored. It
- * - forwards Pi's `ui_prompt_start` / `ui_prompt_end` as `herdr:blocked`, which Herdr's
- *   own Pi integration turns into the pane's `blocked` state, except while a progress UI
- *   such as a cancellable loader is open (`PROGRESS_UI_START_EVENT`);
+ * - forwards waiting dialogs as `herdr:blocked`, which Herdr's own Pi integration turns into
+ *   the pane's `blocked` state: Pi's `ui_prompt_start` / `ui_prompt_end` for `select`,
+ *   `confirm`, `input`, and `editor`, and `WAITING_UI_START_EVENT` for custom screens. Pi
+ *   reports every `ctx.ui.custom()` as a prompt, also viewers and loaders, so a custom
+ *   screen counts only when it announces that it waits for the user;
  * - shows working Agent Runs (`AGENT_RUNS_WORKING_EVENT`) in the pane's `idle` and `done`
  *   state labels, because they keep working after the parent turn, which Herdr reports
  *   as finished;
@@ -27,10 +29,12 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import {
   AGENT_RUNS_WORKING_EVENT,
-  PROGRESS_UI_END_EVENT,
-  PROGRESS_UI_START_EVENT,
+  WAITING_UI_END_EVENT,
+  WAITING_UI_START_EVENT,
+  type WaitingUiEvent,
 } from "@mrclrchtr/supi-core/session";
 import { detectTerminalHost } from "@mrclrchtr/supi-core/terminal";
+import { HerdrBlockedState } from "./herdr-blocked.ts";
 import { errorText, parseResult } from "./herdr-cli.ts";
 import { gatherUsage, type UsageEntry } from "./supi-footer-helpers.ts";
 
@@ -124,7 +128,6 @@ export default function herdr(pi: ExtensionAPI) {
   let active = false;
   let shuttingDown = false;
   let warned = false;
-  let blocked = false;
   let tabNaming: Promise<boolean> = Promise.resolve(true);
   let seq = Date.now() * 1000;
   let syncPending = false;
@@ -132,7 +135,7 @@ export default function herdr(pi: ExtensionAPI) {
   let syncRunning: Promise<void> | undefined;
   /** Last metadata report Herdr accepted, without `--seq`; an unchanged report is skipped. */
   let lastMetadata: string | undefined;
-  let progressUis = 0;
+  const blocked = new HerdrBlockedState((event) => pi.events.emit("herdr:blocked", event));
   let agentRuns = 0;
   /** Agent Run count Herdr shows; `undefined` until the first report of a session. */
   let reportedAgentRuns: number | undefined;
@@ -354,19 +357,11 @@ export default function herdr(pi: ExtensionAPI) {
     await call(["tab", "rename", tab.tab_id, String(index + 1)]);
   }
 
-  function setBlocked(next: boolean, label?: string) {
-    if (blocked === next) return;
-    blocked = next;
-    pi.events.emit("herdr:blocked", next ? { active: true, label } : { active: false });
-  }
-
   unregisterBusHandlers.push(
-    pi.events.on(PROGRESS_UI_START_EVENT, () => {
-      progressUis += 1;
+    pi.events.on(WAITING_UI_START_EVENT, (data) => {
+      if (active) blocked.openWaitingUi((data as WaitingUiEvent | undefined)?.label);
     }),
-    pi.events.on(PROGRESS_UI_END_EVENT, () => {
-      progressUis = Math.max(0, progressUis - 1);
-    }),
+    pi.events.on(WAITING_UI_END_EVENT, () => blocked.closeWaitingUi()),
     pi.events.on(AGENT_RUNS_WORKING_EVENT, (data) => {
       const count = (data as { working?: unknown } | undefined)?.working;
       if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return;
@@ -381,7 +376,7 @@ export default function herdr(pi: ExtensionAPI) {
     shuttingDown = false;
     warned = false;
     lastMetadata = undefined;
-    progressUis = 0;
+    blocked.reset();
     // Clear labels a previous Pi process may have left.
     reportedAgentRuns = undefined;
     if (!active) return;
@@ -397,16 +392,15 @@ export default function herdr(pi: ExtensionAPI) {
   pi.on("session_compact", async () => scheduleSync(false));
 
   pi.on("ui_prompt_start", async (event) => {
-    // Pi reports a loader like a dialog; only a dialog waits for the user.
-    if (active && progressUis === 0) setBlocked(true, event.title);
+    // Custom screens announce a wait through WAITING_UI_START_EVENT instead.
+    if (active && event.kind !== "custom") blocked.openDialog(event.title);
   });
 
-  pi.on("ui_prompt_end", async () => setBlocked(false));
+  pi.on("ui_prompt_end", async () => blocked.closeDialog());
 
   pi.on("session_shutdown", async (event) => {
-    setBlocked(false);
+    blocked.reset();
     for (const unregister of unregisterBusHandlers.splice(0)) unregister();
-    progressUis = 0;
     agentRuns = 0;
     if (!active) return;
     shuttingDown = true;

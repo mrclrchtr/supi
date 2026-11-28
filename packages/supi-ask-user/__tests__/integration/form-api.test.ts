@@ -1,6 +1,8 @@
 import { resolve } from "node:path";
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
+import { WAITING_UI_END_EVENT, WAITING_UI_START_EVENT } from "@mrclrchtr/supi-core/session";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { createJiti } from "jiti";
 import { describe, expect, it } from "vitest";
 import type { AskUserFormUi } from "../../src/api.ts";
@@ -79,6 +81,26 @@ describe("reusable form API", () => {
     expect(getOverlay()).toBe(true);
     expect(getBlocked()).toEqual({ kind: "question", message: "Waiting for your answer" });
     expect(result).toMatchObject({ outcome: "submitted" });
+  });
+
+  it("announces the open form as waiting for the user on the caller's event bus", async () => {
+    const pi = createPiMock();
+    const order: string[] = [];
+    pi.events.on(WAITING_UI_START_EVENT, (data) => order.push(`start:${JSON.stringify(data)}`));
+    pi.events.on(WAITING_UI_END_EVENT, () => order.push("end"));
+    const { ui } = makeUi((form) => {
+      order.push("form");
+      form.handleInput("\r");
+      form.handleInput("\r");
+    });
+
+    await openAskUserForm(questionnaire, { ui, pi });
+
+    expect(order).toEqual([
+      'start:{"source":"supi-ask-user","label":"Waiting for your answer"}',
+      "form",
+      "end",
+    ]);
   });
 
   it("returns caller cancellation without turning it into an answer", async () => {

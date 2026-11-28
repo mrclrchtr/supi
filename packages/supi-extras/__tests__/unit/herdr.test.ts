@@ -1,7 +1,7 @@
 import {
   AGENT_RUNS_WORKING_EVENT,
-  PROGRESS_UI_END_EVENT,
-  PROGRESS_UI_START_EVENT,
+  WAITING_UI_END_EVENT,
+  WAITING_UI_START_EVENT,
 } from "@mrclrchtr/supi-core/session";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -281,7 +281,7 @@ describe("herdr extension", () => {
     expect(fake.state.displayAgent).toBe("pi: fix-login");
   });
 
-  it("marks every dialog as blocked through herdr:blocked, pairing each activation", async () => {
+  it("marks waiting dialogs as blocked through herdr:blocked, pairing each activation", async () => {
     const fake = createFakeHerdr();
     const { pi, fire } = setup(fake);
     const events: unknown[] = [];
@@ -291,33 +291,41 @@ describe("herdr extension", () => {
     await fire("ui_prompt_end");
     await fire("ui_prompt_start", { kind: "select", title: "Pick a model" });
     await fire("ui_prompt_end");
-    await fire("ui_prompt_start", { kind: "custom" });
+    await fire("ui_prompt_start", { kind: "confirm", title: "Delete?" });
     await fire("session_shutdown", { reason: "reload" });
 
     expect(events).toEqual([
       { active: true, label: "Pick a model" },
       { active: false },
-      { active: true, label: undefined },
+      { active: true, label: "Delete?" },
       { active: false },
     ]);
   });
 
-  it("keeps the pane unblocked while a progress UI such as a loader is open", async () => {
+  it("marks a custom screen as blocked only while it announces a wait for the user", async () => {
     const fake = createFakeHerdr();
     const { pi, fire } = setup(fake);
     const events: unknown[] = [];
     pi.events.on("herdr:blocked", (data) => events.push(data));
 
     await fire("session_start", { reason: "startup" });
-    // withCancellableLoader announces itself before Pi reports its ctx.ui.custom call.
-    pi.events.emit(PROGRESS_UI_START_EVENT, { source: "supi-agent-runtime" });
+    // A viewer such as /agents or a loader is a custom screen that does not wait for the user.
     await fire("ui_prompt_start", { kind: "custom" });
     await fire("ui_prompt_end");
-    pi.events.emit(PROGRESS_UI_END_EVENT, { source: "supi-agent-runtime" });
-    await fire("ui_prompt_start", { kind: "select", title: "Pick a model" });
+    // Pi coalesces nested prompts, so a form opened over a viewer reports no ui_prompt_start.
+    await fire("ui_prompt_start", { kind: "custom" });
+    pi.events.emit(WAITING_UI_START_EVENT, { source: "supi-ask-user", label: "Answer" });
+    pi.events.emit(WAITING_UI_END_EVENT, { source: "supi-ask-user", label: "Answer" });
     await fire("ui_prompt_end");
+    pi.events.emit(WAITING_UI_START_EVENT, { source: "supi-prompt-improver", label: "Review" });
+    await fire("session_shutdown", { reason: "reload" });
 
-    expect(events).toEqual([{ active: true, label: "Pick a model" }, { active: false }]);
+    expect(events).toEqual([
+      { active: true, label: "Answer" },
+      { active: false },
+      { active: true, label: "Review" },
+      { active: false },
+    ]);
   });
 
   it("shows working Agent Runs in the idle and done labels and clears them on quit", async () => {

@@ -1,3 +1,9 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  WAITING_UI_END_EVENT,
+  WAITING_UI_START_EVENT,
+  type WaitingUiEvent,
+} from "@mrclrchtr/supi-core/session";
 import { ActiveQuestionnaireLock } from "./session/lock.ts";
 import type { AskUserInteractionResult, AskUserOutcome, NormalizedQuestionnaire } from "./types.ts";
 import { runQuestionnaire } from "./ui/choose-renderer.ts";
@@ -45,7 +51,16 @@ export interface OpenAskUserFormOptions {
   onRelease?: () => void;
   /** Toggle Pi's expanded tool output state when the form receives its binding. */
   onToggleToolsExpanded?: () => void;
+  /**
+   * Event bus of the calling extension. With it, the open form is announced as waiting for the
+   * user (`WAITING_UI_START_EVENT` in `@mrclrchtr/supi-core/session`), so host status
+   * integrations such as Herdr mark the session as blocked.
+   */
+  pi?: Pick<ExtensionAPI, "events">;
 }
+
+const WAITING_MESSAGE = "Waiting for your answer";
+const WAITING_EVENT: WaitingUiEvent = { source: "supi-ask-user", label: WAITING_MESSAGE };
 
 /**
  * Open the shared Ask User form and return its temporary result.
@@ -82,12 +97,13 @@ export async function openAskUserForm(
               }
               acquiredLock = lock;
               ownershipStarted = true;
+              options.pi?.events.emit(WAITING_UI_START_EVENT, WAITING_EVENT);
               options.onAcquire?.();
               return factory(tui, theme, keybindings, done);
             },
             {
               ...(options.overlay ? { overlay: true } : {}),
-              blocked: { kind: "question", message: "Waiting for your answer" },
+              blocked: { kind: "question", message: WAITING_MESSAGE },
             },
           ),
       },
@@ -104,7 +120,16 @@ export async function openAskUserForm(
     try {
       if (ownershipStarted) options.onRelease?.();
     } finally {
+      if (ownershipStarted) emitWaitingEnd(options.pi);
       acquiredLock?.release();
     }
+  }
+}
+
+function emitWaitingEnd(pi: Pick<ExtensionAPI, "events"> | undefined): void {
+  try {
+    pi?.events.emit(WAITING_UI_END_EVENT, WAITING_EVENT);
+  } catch {
+    // Stale extension instance after session replacement; listeners reset on session_start.
   }
 }

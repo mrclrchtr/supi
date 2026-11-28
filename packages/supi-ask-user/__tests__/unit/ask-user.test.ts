@@ -288,7 +288,12 @@ describe("ask_user tool", () => {
     expect(firstCtx.ui.setTitle).toHaveBeenCalledTimes(1);
     expect(secondCtx.ui.setWorkingVisible).not.toHaveBeenCalled();
     expect(secondCtx.ui.setTitle).not.toHaveBeenCalled();
-    expect(pi.events.emit).toHaveBeenCalledTimes(1);
+    // Only the first form announces itself; the rejected second call emits nothing.
+    expect(pi.events.emit).toHaveBeenCalledTimes(2);
+    expect(pi.events.emit).toHaveBeenCalledWith("supi:waiting-ui:start", {
+      source: "supi-ask-user",
+      label: "Waiting for your answer",
+    });
     expect(pi.events.emit).toHaveBeenCalledWith("supi:ask-user:start", {
       source: "supi-ask-user",
     });
@@ -313,10 +318,12 @@ describe("ask_user tool", () => {
     expect(firstCtx.ui.setTitle).toHaveBeenCalledTimes(2);
     expect(secondCtx.ui.setWorkingVisible).not.toHaveBeenCalled();
     expect(secondCtx.ui.setTitle).not.toHaveBeenCalled();
-    expect(pi.events.emit).toHaveBeenCalledTimes(2);
-    expect(pi.events.emit).toHaveBeenLastCalledWith("supi:ask-user:end", {
-      source: "supi-ask-user",
-    });
+    expect(vi.mocked(pi.events.emit).mock.calls.map(([name]) => name)).toEqual([
+      "supi:waiting-ui:start",
+      "supi:ask-user:start",
+      "supi:ask-user:end",
+      "supi:waiting-ui:end",
+    ]);
   });
 
   it("emits start and end events around successful form interaction", async () => {

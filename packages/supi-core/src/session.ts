@@ -1,11 +1,11 @@
 // supi-core session domain — session utilities and registries.
 
-export type { AgentRunsWorkingEvent, ProgressUiEvent } from "./activity-signals.ts";
+export type { AgentRunsWorkingEvent, WaitingUiEvent } from "./activity-signals.ts";
 export {
   AGENT_RUNS_WORKING_EVENT,
-  PROGRESS_UI_END_EVENT,
-  PROGRESS_UI_START_EVENT,
-  runProgressUi,
+  runWaitingUi,
+  WAITING_UI_END_EVENT,
+  WAITING_UI_START_EVENT,
 } from "./activity-signals.ts";
 
 export type {

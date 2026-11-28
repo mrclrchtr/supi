@@ -1,4 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   type AskUserOutcome,
   type NormalizedQuestionnaire,
@@ -20,6 +21,8 @@ import { notifyStaleEditor, reviewAndApply } from "./proposal-review.ts";
 import type { RunResult, WorkflowState } from "./workflow-types.ts";
 
 interface RunOptions {
+  /** Event bus of the extension; announces screens that wait for the user. */
+  pi: Pick<ExtensionAPI, "events">;
   args: string;
   ctx: CommandContext;
   model: Model<Api>;
@@ -54,7 +57,7 @@ export async function runPromptImprover(options: RunOptions): Promise<void> {
 }
 
 async function runConfirmedWorkflow(options: RunOptions): Promise<RunResult> {
-  const { args, ctx, model, modelId, controller, diagnostics } = options;
+  const { pi, args, ctx, model, modelId, controller, diagnostics } = options;
   const ownership = captureOwnership(ctx);
   const local = await collectDraft({ ctx, args, signal: controller.signal, modelId, diagnostics });
   if (!local) return { outcome: "failed", reasonCode: "draft_editor_failed" };
@@ -86,6 +89,7 @@ async function runConfirmedWorkflow(options: RunOptions): Promise<RunResult> {
     counts: promptImproverContextCounts(background),
   }));
   return improveConfirmedDraft({
+    pi,
     ctx,
     model,
     modelId,
@@ -175,6 +179,7 @@ async function askForClarification(
       ui: state.ctx.ui,
       overlay: true,
       signal: state.controller.signal,
+      pi: state.pi,
       onToggleToolsExpanded: () => state.ctx.ui.setToolsExpanded(!state.ctx.ui.getToolsExpanded()),
     });
     return recordClarificationResult(state, questionnaire, outcome);

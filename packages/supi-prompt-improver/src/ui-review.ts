@@ -14,6 +14,9 @@ type ReviewUi = Pick<ExtensionUIContext, "custom">;
 
 export type ProposalReviewResult = "accept" | "dismiss";
 
+/** Waiting message of the proposal review for terminal and host status integrations. */
+export const REVIEW_WAITING_MESSAGE = "Review improved request";
+
 /** Show a proposal and let the user accept or dismiss it. */
 export function reviewProposal(
   ui: ReviewUi,
@@ -32,7 +35,7 @@ export function reviewProposal(
       overlay: true,
       overlayOptions: { anchor: "center", width: "92%", maxHeight: "88%", margin: 1 },
       // The review opens after the model request, so the user may have looked away.
-      blocked: { kind: "question", message: "Review improved request" },
+      blocked: { kind: "question", message: REVIEW_WAITING_MESSAGE },
     },
   );
 }

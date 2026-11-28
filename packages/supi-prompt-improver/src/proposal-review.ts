@@ -1,8 +1,9 @@
+import { runWaitingUi } from "@mrclrchtr/supi-core/session";
 import type { PromptImproverContext } from "./context.ts";
 import { capturePromptImproverError } from "./diagnostics.ts";
 import type { CommandContext } from "./draft.ts";
 import { ownershipFailureReason } from "./draft.ts";
-import { reviewProposal } from "./ui-review.ts";
+import { REVIEW_WAITING_MESSAGE, reviewProposal } from "./ui-review.ts";
 import type { PreparedProposal, RunResult, WorkflowState } from "./workflow-types.ts";
 
 /** Show a proposed prompt and apply it only while the captured editor remains current. */
@@ -25,12 +26,17 @@ export async function reviewAndApply(
   );
   let review: "accept" | "dismiss" | undefined;
   try {
-    review = await reviewProposal(state.ctx.ui, state.controller.signal, {
-      proposal: prepared.proposal,
-      original: state.draft,
-      model: state.modelId,
-      includedContext: includedContextCategories(prepared.context),
-    });
+    review = await runWaitingUi(
+      state.pi,
+      { source: "supi-prompt-improver", label: REVIEW_WAITING_MESSAGE },
+      () =>
+        reviewProposal(state.ctx.ui, state.controller.signal, {
+          proposal: prepared.proposal,
+          original: state.draft,
+          model: state.modelId,
+          includedContext: includedContextCategories(prepared.context),
+        }),
+    );
   } catch (error) {
     state.diagnostics.record("proposal.review", "error", "Prompt proposal review failed", () => ({
       outcome: "failed",

@@ -1,12 +1,8 @@
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import {
-  AGENT_RUNS_WORKING_EVENT,
-  PROGRESS_UI_END_EVENT,
-  PROGRESS_UI_START_EVENT,
-} from "@mrclrchtr/supi-core/session";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { AGENT_RUNS_WORKING_EVENT } from "@mrclrchtr/supi-core/session";
 import { createPiMock, getHandlerOrThrow } from "@mrclrchtr/supi-test-utils";
 import { afterEach, expect, it, vi } from "vitest";
-import { getAgentRunRegistry, withCancellableLoader } from "../../src/api.ts";
+import { getAgentRunRegistry } from "../../src/api.ts";
 import type { AgentRunHandle, AgentRunOutcome, AgentRunProgress } from "../../src/types.ts";
 
 let shutdown: (() => Promise<void>) | undefined;
@@ -85,25 +81,4 @@ it("announces each change of the working Agent Run count once per Pi runtime", a
   shutdown = undefined;
   await close();
   expect(counts).toEqual([1, 2, 1, 0]);
-});
-
-it("announces the loader as a progress UI around ctx.ui.custom, also when it fails", async () => {
-  const pi = createPiMock();
-  const order: string[] = [];
-  pi.events.on(PROGRESS_UI_START_EVENT, () => order.push("start"));
-  pi.events.on(PROGRESS_UI_END_EVENT, () => order.push("end"));
-  const custom = vi.fn(async () => {
-    order.push("custom");
-    throw new Error("closed");
-  });
-  const ctx = { ui: { custom, notify: vi.fn() } } as unknown as ExtensionCommandContext;
-
-  await expect(withCancellableLoader(ctx, "Working…", async () => "value", { pi })).rejects.toThrow(
-    "closed",
-  );
-  await expect(withCancellableLoader(ctx, "Working…", async () => "value")).rejects.toThrow(
-    "closed",
-  );
-
-  expect(order).toEqual(["start", "custom", "end", "custom"]);
 });

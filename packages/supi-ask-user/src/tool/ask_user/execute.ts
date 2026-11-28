@@ -60,6 +60,7 @@ export async function executeAskUser(
     ui: ctx.ui,
     signal,
     onToggleToolsExpanded,
+    pi,
     onAcquire: () => {
       signalAttention(ctx);
       pi.events.emit("supi:ask-user:start", { source: "supi-ask-user" });
@@ -96,7 +97,8 @@ function isInternalInteractionResult(
 }
 
 function signalAttention(ctx: AskUserExecutionContext): void {
-  // Herdr marks the pane blocked through `ui_prompt_start`; a ● title and bell would duplicate it.
+  // Herdr marks the pane blocked through the form's waiting signal; a ● title and bell would
+  // duplicate it.
   if (isTerminalStatusExternal(ctx.mode)) return;
   signalWaiting(ctx, "pi — waiting for your input");
 }

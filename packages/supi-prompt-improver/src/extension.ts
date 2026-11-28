@@ -12,6 +12,7 @@ interface ActiveRun {
 }
 
 interface CommandRun {
+  pi: ExtensionAPI;
   args: string;
   ctx: ExtensionCommandContext;
   selected: ConfiguredModel;
@@ -87,6 +88,7 @@ export default function promptImproverExtension(pi: ExtensionAPI): void {
       const run = { token: {}, controller: new AbortController(), diagnostics };
       active = run;
       await executeRun({
+        pi,
         args,
         ctx,
         selected,
@@ -165,9 +167,10 @@ function resolveConfiguredModel(
 }
 
 async function executeRun(options: CommandRun): Promise<void> {
-  const { args, ctx, selected, run, diagnostics, cleanup } = options;
+  const { pi, args, ctx, selected, run, diagnostics, cleanup } = options;
   try {
     await runPromptImprover({
+      pi,
       args,
       ctx,
       model: selected.model,

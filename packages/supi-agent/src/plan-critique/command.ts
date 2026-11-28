@@ -115,7 +115,6 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
       {
         openAgents: () => openAgentsViewer(pi, ctx),
         failureMessage: "Plan Critique failed unexpectedly.",
-        pi,
       },
     );
     // A rejected run was already reported by the loader.
