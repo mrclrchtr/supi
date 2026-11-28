@@ -21,7 +21,8 @@ readonly PI_PREFERRED_PACKAGES_JSON='["@earendil-works/pi-coding-agent","@earend
 
 # --- mutable state ---
 
-readonly OVERRIDE_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/workspace-overrides.cjs"
+OVERRIDE_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/workspace-overrides.cjs"
+readonly OVERRIDE_HELPER
 
 declare RESOLVED_VERSIONS="[]"
 declare PKG_JSON="package.json"

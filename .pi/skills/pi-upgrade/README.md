@@ -6,9 +6,9 @@ Check for available upgrades to the pi coding agent framework and generate actio
 
 1. **Detects** the current `@earendil-works/pi-*` or legacy `@mariozechner/pi-*` version from `package.json` (resolves ranges, lockfiles, and `node_modules`)
 2. **Fetches** release delta from `earendil-works/pi` via `gh`
-3. **Bumps** version ranges across workspace `package.json` files
+3. **Bumps** version ranges across workspace `package.json` files, plus existing Pi overrides and release-age exclusions in `pnpm-workspace.yaml`
 4. **Migrates** legacy `@mariozechner/pi-*` package names to `@earendil-works/pi-*`
-5. **Installs** using the detected package manager (`pnpm`/`npm`/`yarn`/`bun`)
+5. **Installs** using the detected package manager (`pnpm`/`npm`/`yarn`/`bun`) and checks the installed Pi versions; a rerun resumes a failed install
 6. **Analyzes** newly installed docs and type definitions against the user's codebase
 7. **Generates** an upgrade report with new features, breaking changes, deprecations, and recommended next steps
 
@@ -69,10 +69,8 @@ bash "<skill-dir>/scripts/check-pi-version" [path/to/package.json]
 pi-upgrade/
 ├── SKILL.md                  # Agent-facing skill instructions
 ├── README.md                 # This file
-├── .claude-plugin/
-│   └── plugin.json            # Plugin manifest
 └── scripts/
-    ├── check-pi-version       # Version detection, bump & install helper
+    ├── check-pi-version        # Version detection, bump & install helper
     └── workspace-overrides.cjs # pnpm-workspace.yaml overrides, release-age exclusions, install verification
 ```
 
