@@ -147,5 +147,6 @@ node scripts/publish.mjs packages/supi-lsp --publish # pack + verify + publish
 - State-shape changes require updating **every** `createInitialState` mock to match real types.
 - After adding a package, run `pnpm install` to refresh workspace links.
 - Module-level state persists across Vitest tests (cached ES modules); verify behavior rather than constructor counts.
+- `vitest.config.ts` `test.env` blanks host variables that switch product behavior (`HERDR_*`); add new ones there and `vi.stubEnv` them in tests that need them.
 - Vitest `fsModuleCache` (`node_modules/.vitest-cache`) can retain stale evaluations during refactors; delete it when module errors won't reproduce.
 - `noImportCycles` counts `export ... from` re-exports, not `import type`; delete dead type re-exports rather than suppressing.
