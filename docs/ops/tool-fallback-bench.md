@@ -18,7 +18,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, `claude-code` provider, thinking `medium`, 5 runs per task and variant, 795 runs in total. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 795 runs. `anthropic` provider control: 54 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -69,10 +69,22 @@ Held-out: `view-ranges` used `read` in every variant. `change-rename-callers` (f
 | `reminder-v3-short` | 100% | 61% | 100% | 61% |
 | `reminder-v2` | 100% | 91% | 100% | 81% |
 
+### Provider control
+
+The `claude-code` provider passes Pi's system prompt complete: a request dump (`PI_CLAUDE_CODE_DEBUG_DIR`) of a `rules-v1` run shows three `system` blocks, a billing header, Claude Code's one-line identity, and Pi's prompt with both rules, followed by the user message and an environment message that Claude Code adds with role `system`.
+
+The same model through Pi's built-in `anthropic` provider, 3 runs per task and variant, behaves alike:
+
+| Variant | `read` share (views) | `edit` share (changes) |
+| --- | --- | --- |
+| `baseline` | 0% | 25% |
+| `rules-v1` | 0% | 25% |
+| `reminder-v2` | 89% | 58% |
+
 ## Findings
 
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
-- System prompt text barely moves Sonnet, whatever its wording, emphasis, or position inside the prompt. The same rules move Haiku.
+- System prompt text barely moves Sonnet, whatever its wording, emphasis, or position inside the prompt. The same rules move Haiku. This is the model, not the provider: the rules reach the API, and the direct `anthropic` provider gives the same result.
 - A short message next to the user's prompt moves both models to `read` and `edit` at no cost in turns. It holds for a run of 15 tool calls and, when sent once, for two later prompts in the same session.
 - The exception for mechanical changes matters: without it, the same change in twelve files costs four times the output tokens.
 - A note after the `bash` call has no effect in short tasks. Blocking the call works, costs a turn per block, and also blocks the mechanical case.
