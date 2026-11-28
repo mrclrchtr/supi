@@ -109,7 +109,8 @@ While the agent is working, the package animates a spinner in the terminal tab t
 Inside a [Herdr](https://herdr.dev) TUI pane (`HERDR_ENV=1`) in Pi's TUI, the package hands status signals to Herdr and names the tab after the session:
 
 - The terminal title stays `π - <name> - <dir>`, without spinner, done or review icons, and without the terminal bell. Herdr shows the status instead.
-- While any dialog waits for you (`ask_user`, or `select`, `confirm`, `input`, `editor`, and `custom` dialogs of any extension), Herdr marks the pane `blocked`. This needs Herdr's Pi integration (`herdr integration install pi`).
+- While any dialog waits for you (`ask_user`, or `select`, `confirm`, `input`, `editor`, and `custom` dialogs of any extension), Herdr marks the pane `blocked`. This needs Herdr's Pi integration (`herdr integration install pi`). Progress loaders, such as those of Plan Critique and `/supi-review`, do not count as waiting.
+- While Agent Runs work on their task, the pane's `idle` and `done` states read `idle · 2 agent runs` or `done · 1 agent run`. Background runs keep working after Pi's turn ends, which Herdr otherwise shows as finished. A run whose result is ready, but whose optional retrospective still runs, no longer counts. Herdr's own state, `herdr agent wait`, and notifications are unchanged.
 - The tab label shows the working directory, for example `π supi-wt2`, so worktrees in one Herdr workspace are easy to tell apart. A named session (`/name fix-login`) replaces it with `π fix-login` and sets the sidebar agent to `pi: fix-login`. Labels have at most 30 characters.
 - The package changes only a tab label that is all digits, Herdr's default, or starts with `π `. A label you set yourself stays. When you quit Pi, a `π ` label goes back to the tab's position; `/reload`, `/new`, `/resume`, and forks keep it.
 - With the `herdr.auto-title` plugin installed, the package leaves tab names to the plugin and sets only the sidebar agent.

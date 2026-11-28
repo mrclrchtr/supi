@@ -151,13 +151,14 @@ async function editReviewInteractive(
 
 async function captureInteractiveTarget(
   ctx: CommandContext,
+  pi: ExtensionAPI,
   target: ReviewTargetSpec,
 ): Promise<ReviewSnapshot | undefined> {
   const outcome = await withCancellableLoader(
     ctx,
     "Resolving target…",
     (signal) => captureReviewTarget(ctx.cwd, target, signal),
-    { finishOnAbort: true, failureMessage: REVIEW_FAILURE_MESSAGE },
+    { finishOnAbort: true, failureMessage: REVIEW_FAILURE_MESSAGE, pi },
   );
   if (!outcome) return undefined;
   if (outcome.kind === "captured") return outcome.snapshot;
@@ -173,10 +174,14 @@ interface InteractivePlannerDraft {
 
 async function draftInteractiveReview(
   ctx: CommandContext,
-  target: ReviewTargetSpec,
-  scope: ReviewScope,
-  plannerThinkingLevel?: ReviewThinkingLevel,
+  pi: ExtensionAPI,
+  request: {
+    target: ReviewTargetSpec;
+    scope: ReviewScope;
+    plannerThinkingLevel?: ReviewThinkingLevel;
+  },
 ): Promise<InteractivePlannerDraft | undefined> {
+  const { target, scope, plannerThinkingLevel } = request;
   const config = loadReviewConfig(ctx.cwd);
   const plannerModel = resolveAgentReviewModel(ctx, config.plannerModel);
   const session = buildSessionContext(
@@ -199,7 +204,7 @@ async function draftInteractiveReview(
         ...(config.reviewerWebEnabled ? { reviewerWebEnabled: true } : {}),
         signal,
       }),
-    { failureMessage: REVIEW_FAILURE_MESSAGE },
+    { failureMessage: REVIEW_FAILURE_MESSAGE, pi },
   );
   if (!outcome) return undefined;
   if (outcome.kind === "planned") {
@@ -277,7 +282,11 @@ async function executeInteractiveReview(
         ...(input.registry ? { registry: input.registry } : {}),
         signal,
       }),
-    { openAgents: () => openAgentsViewer(input.pi, ctx), failureMessage: REVIEW_FAILURE_MESSAGE },
+    {
+      openAgents: () => openAgentsViewer(input.pi, ctx),
+      failureMessage: REVIEW_FAILURE_MESSAGE,
+      pi: input.pi,
+    },
   );
 }
 
@@ -344,16 +353,16 @@ export async function runReviewCommand(
 
   const plannerDraft =
     planningChoice === "AI suggests tasks"
-      ? await draftInteractiveReview(
-          ctx,
-          selectedTarget.selectedTarget,
+      ? await draftInteractiveReview(ctx, pi, {
+          target: selectedTarget.selectedTarget,
           scope,
           plannerThinkingLevel,
-        )
+        })
       : undefined;
   if (planningChoice === "AI suggests tasks" && !plannerDraft) return;
   const snapshot =
-    plannerDraft?.snapshot ?? (await captureInteractiveTarget(ctx, selectedTarget.selectedTarget));
+    plannerDraft?.snapshot ??
+    (await captureInteractiveTarget(ctx, pi, selectedTarget.selectedTarget));
   if (!snapshot) return;
   const draftChoice = plannerDraft
     ? await ctx.ui.select("Planner Draft", [

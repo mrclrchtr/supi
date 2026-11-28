@@ -1,9 +1,11 @@
 import {
   BorderedLoader,
+  type ExtensionAPI,
   type ExtensionCommandContext,
   type Theme,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Key, matchesKey, Spacer, Text } from "@earendil-works/pi-tui";
+import { runProgressUi } from "@mrclrchtr/supi-core/session";
 
 /** Options for `withCancellableLoader()`. */
 export interface CancellableLoaderOptions {
@@ -16,6 +18,12 @@ export interface CancellableLoaderOptions {
   readonly openAgents?: () => Promise<void>;
   /** Notification shown when the operation rejects without an `Error` message. */
   readonly failureMessage?: string;
+  /**
+   * Event bus of the calling extension. With it, the loader is announced as a progress UI
+   * (`runProgressUi()` in `@mrclrchtr/supi-core/session`), so host status integrations such as
+   * Herdr do not show the session as waiting for the user while the loader is open.
+   */
+  readonly pi?: Pick<ExtensionAPI, "events">;
 }
 
 /** Loader that forwards Escape to Pi's BorderedLoader and opens `/agents` on Ctrl+O. */
@@ -64,12 +72,23 @@ class AgentRunLoader extends Container {
  *
  * Escape aborts the signal passed to `operation`. The result is `undefined` when the
  * operation rejects (the user is notified) or when `finishOnAbort` closes the loader early.
+ * Pass `options.pi` so that the loader does not count as a wait for the user.
  */
 export function withCancellableLoader<T>(
   ctx: ExtensionCommandContext,
   message: string,
   operation: (signal: AbortSignal) => Promise<T>,
   options: CancellableLoaderOptions = {},
+): Promise<T | undefined> {
+  const open = () => showCancellableLoader(ctx, message, operation, options);
+  return options.pi ? runProgressUi(options.pi, "supi-agent-runtime", open) : open();
+}
+
+function showCancellableLoader<T>(
+  ctx: ExtensionCommandContext,
+  message: string,
+  operation: (signal: AbortSignal) => Promise<T>,
+  options: CancellableLoaderOptions,
 ): Promise<T | undefined> {
   return ctx.ui.custom<T | undefined>((tui, theme, _keybindings, done) => {
     const loader = new BorderedLoader(tui, theme, message);

@@ -1,3 +1,8 @@
+import {
+  AGENT_RUNS_WORKING_EVENT,
+  PROGRESS_UI_END_EVENT,
+  PROGRESS_UI_START_EVENT,
+} from "@mrclrchtr/supi-core/session";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import herdr, { formatSidebarTokens, formatTabLabel } from "../../src/herdr.ts";
@@ -20,6 +25,7 @@ function createFakeHerdr(options: { label?: string; plugins?: string[]; missing?
     tokens: {} as Record<string, string>,
     renames: [] as string[],
     metadataReports: 0,
+    stateLabels: undefined as Record<string, string> | undefined,
   };
   const ok = (result: unknown) => ({
     code: 0,
@@ -41,6 +47,14 @@ function createFakeHerdr(options: { label?: string; plugins?: string[]; missing?
       return ok({ tab });
     },
     "pane report-metadata": (_rest, args) => {
+      if (args[args.indexOf("--source") + 1] === "supi:pi:agent-runs") {
+        const labels = args.flatMap((arg, i) =>
+          args[i - 1] === "--state-label" ? [arg.split("=", 2) as [string, string]] : [],
+        );
+        if (!labels.length && !args.includes("--clear-state-labels")) throw new Error("bad report");
+        state.stateLabels = labels.length ? Object.fromEntries(labels) : undefined;
+        return { code: 0, stdout: "", stderr: "", killed: false };
+      }
       state.metadataReports += 1;
       args.forEach((arg, i) => {
         const value = args[i + 1] ?? "";
@@ -286,6 +300,50 @@ describe("herdr extension", () => {
       { active: true, label: undefined },
       { active: false },
     ]);
+  });
+
+  it("keeps the pane unblocked while a progress UI such as a loader is open", async () => {
+    const fake = createFakeHerdr();
+    const { pi, fire } = setup(fake);
+    const events: unknown[] = [];
+    pi.events.on("herdr:blocked", (data) => events.push(data));
+
+    await fire("session_start", { reason: "startup" });
+    // withCancellableLoader announces itself before Pi reports its ctx.ui.custom call.
+    pi.events.emit(PROGRESS_UI_START_EVENT, { source: "supi-agent-runtime" });
+    await fire("ui_prompt_start", { kind: "custom" });
+    await fire("ui_prompt_end");
+    pi.events.emit(PROGRESS_UI_END_EVENT, { source: "supi-agent-runtime" });
+    await fire("ui_prompt_start", { kind: "select", title: "Pick a model" });
+    await fire("ui_prompt_end");
+
+    expect(events).toEqual([{ active: true, label: "Pick a model" }, { active: false }]);
+  });
+
+  it("shows working Agent Runs in the idle and done labels and clears them on quit", async () => {
+    const fake = createFakeHerdr();
+    fake.state.stateLabels = { idle: "idle · 3 agent runs" };
+    const { pi, fire } = setup(fake);
+
+    await fire("session_start", { reason: "startup" });
+    await settle();
+    // Labels a previous Pi process left are cleared.
+    expect(fake.state.stateLabels).toBeUndefined();
+
+    pi.events.emit(AGENT_RUNS_WORKING_EVENT, { source: "supi-agent-runtime", working: 1 });
+    pi.events.emit(AGENT_RUNS_WORKING_EVENT, { source: "supi-agent-runtime", working: 2 });
+    await settle();
+    expect(fake.state.stateLabels).toEqual({
+      idle: "idle · 2 agent runs",
+      done: "done · 2 agent runs",
+    });
+
+    pi.events.emit(AGENT_RUNS_WORKING_EVENT, { source: "supi-agent-runtime", working: 1 });
+    await settle();
+    expect(fake.state.stateLabels?.idle).toBe("idle · 1 agent run");
+
+    await fire("session_shutdown", { reason: "quit" });
+    expect(fake.state.stateLabels).toBeUndefined();
   });
 
   it("keeps running with one warning when the herdr CLI is missing", async () => {

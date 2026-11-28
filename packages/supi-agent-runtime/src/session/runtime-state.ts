@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { AGENT_RUNS_WORKING_EVENT, type AgentRunsWorkingEvent } from "@mrclrchtr/supi-core/session";
 import type { BackgroundRunBatches } from "../background/controller.ts";
 import type { AgentsProfilePages } from "../ui/agents-overlay-data.ts";
 import { AgentRunRegistry } from "./agent-run-registry.ts";
@@ -56,6 +57,7 @@ export function runtimeState(pi: ExtensionAPI): SharedRuntimeState {
     commandRegistered: false,
   };
   processState.runtimes.set(state.id, state);
+  const removeActivitySignal = signalWorkingRuns(pi, state.registry);
   state.removeDiscoveryListener = pi.events.on(discoverChannel, (data) => {
     if (!isRequest(data)) return;
     pi.events.emit(responseChannel, { requestId: data.requestId, runtimeId: state.id });
@@ -67,11 +69,30 @@ export function runtimeState(pi: ExtensionAPI): SharedRuntimeState {
     await state.background?.close();
     state.background = undefined;
     await state.registry.clear();
+    removeActivitySignal();
     state.removeDiscoveryListener?.();
     state.removeDiscoveryListener = undefined;
     processState.runtimes.delete(state.id);
   });
   return state;
+}
+
+/** Statuses of a run that still works on its task; `retrospecting` follows a ready result. */
+const WORKING_STATUSES: ReadonlySet<string> = new Set(["starting", "running"]);
+
+/**
+ * Announce changes of the working Agent Run count as `AGENT_RUNS_WORKING_EVENT`. Only the copy
+ * that creates the shared state emits, so every runtime copy is counted once.
+ */
+function signalWorkingRuns(pi: ExtensionAPI, registry: AgentRunRegistry): () => void {
+  let reported = 0;
+  return registry.subscribe((snapshot) => {
+    const working = snapshot.runs.filter((run) => WORKING_STATUSES.has(run.status)).length;
+    if (working === reported) return;
+    reported = working;
+    const payload: AgentRunsWorkingEvent = { source: "supi-agent-runtime", working };
+    pi.events.emit(AGENT_RUNS_WORKING_EVENT, payload);
+  });
 }
 
 function isRequest(data: unknown): data is { requestId: string } {

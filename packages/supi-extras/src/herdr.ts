@@ -4,7 +4,11 @@
  * Active only inside a Herdr TUI pane (`detectTerminalHost() === "herdr-tui"`) and in Pi's
  * TUI mode; `HERDR_*` variables that leaked into a Herdr app terminal are ignored. It
  * - forwards Pi's `ui_prompt_start` / `ui_prompt_end` as `herdr:blocked`, which Herdr's
- *   own Pi integration turns into the pane's `blocked` state;
+ *   own Pi integration turns into the pane's `blocked` state, except while a progress UI
+ *   such as a cancellable loader is open (`PROGRESS_UI_START_EVENT`);
+ * - shows working Agent Runs (`AGENT_RUNS_WORKING_EVENT`) in the pane's `idle` and `done`
+ *   state labels, because they keep working after the parent turn, which Herdr reports
+ *   as finished;
  * - names the tab `π <session name>`, or `π <directory>` while the session is unnamed,
  *   and the pane's sidebar agent `pi: <session name>`, through the `herdr` CLI;
  * - reports the pane tokens `$model`, `$thinking`, `$ctx`, and `$cost` (see {@link formatSidebarTokens})
@@ -21,11 +25,22 @@
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
+import {
+  AGENT_RUNS_WORKING_EVENT,
+  PROGRESS_UI_END_EVENT,
+  PROGRESS_UI_START_EVENT,
+} from "@mrclrchtr/supi-core/session";
 import { detectTerminalHost } from "@mrclrchtr/supi-core/terminal";
+import { errorText, parseResult } from "./herdr-cli.ts";
 import { gatherUsage, type UsageEntry } from "./supi-footer-helpers.ts";
 
 /** Metadata source id supi reports under; distinct from Herdr's own `herdr:pi`. */
 const METADATA_SOURCE = "supi:pi";
+/**
+ * Separate source for the Agent Run state labels: Herdr replaces all presentation fields of a
+ * source on each report, so sharing {@link METADATA_SOURCE} would drop the labels.
+ */
+const AGENT_RUNS_SOURCE = "supi:pi:agent-runs";
 const HERDR_PI_SOURCE = "herdr:pi";
 const AUTO_TITLE_PLUGIN_ID = "herdr.auto-title";
 const TAB_LABEL_PREFIX = "π ";
@@ -77,6 +92,11 @@ export function formatSidebarTokens(input: {
   };
 }
 
+/** Format the label that replaces Herdr's `idle` or `done` state while Agent Runs work. */
+export function formatAgentRunsLabel(state: "idle" | "done", working: number): string {
+  return `${state} · ${working} agent run${working === 1 ? "" : "s"}`;
+}
+
 /** Whether supi may overwrite a tab label: Herdr's all-digit default or a label supi set. */
 export function isSupiTabLabel(label: string): boolean {
   return /^\d+$/.test(label) || label.startsWith(TAB_LABEL_PREFIX);
@@ -112,6 +132,13 @@ export default function herdr(pi: ExtensionAPI) {
   let syncRunning: Promise<void> | undefined;
   /** Last metadata report Herdr accepted, without `--seq`; an unchanged report is skipped. */
   let lastMetadata: string | undefined;
+  let progressUis = 0;
+  let agentRuns = 0;
+  /** Agent Run count Herdr shows; `undefined` until the first report of a session. */
+  let reportedAgentRuns: number | undefined;
+  let agentRunsPending = false;
+  let agentRunsRunning: Promise<void> | undefined;
+  const unregisterBusHandlers: Array<() => void> = [];
 
   function report(error: unknown, operation: string) {
     const message = error instanceof Error ? error.message : String(error);
@@ -230,6 +257,40 @@ export default function herdr(pi: ExtensionAPI) {
     lastMetadata = undefined;
   }
 
+  async function reportAgentRuns(working: number) {
+    seq += 1;
+    const args = ["pane", "report-metadata", paneId as string, "--source", AGENT_RUNS_SOURCE];
+    args.push("--agent", "pi", "--applies-to-source", HERDR_PI_SOURCE, "--seq", String(seq));
+    if (working > 0) {
+      args.push("--state-label", `idle=${formatAgentRunsLabel("idle", working)}`);
+      args.push("--state-label", `done=${formatAgentRunsLabel("done", working)}`);
+    } else {
+      args.push("--clear-state-labels");
+    }
+    await call(args);
+    reportedAgentRuns = working;
+  }
+
+  /** Coalesce Agent Run reports like {@link scheduleSync}: only the latest count is sent. */
+  function scheduleAgentRuns() {
+    if (!active) return;
+    agentRunsPending = true;
+    if (agentRunsRunning !== undefined) return;
+    agentRunsRunning = (async () => {
+      while (agentRunsPending && active) {
+        agentRunsPending = false;
+        if (agentRuns === reportedAgentRuns) continue;
+        try {
+          await reportAgentRuns(agentRuns);
+        } catch (error) {
+          report(error, "agent run report");
+        }
+      }
+    })().finally(() => {
+      agentRunsRunning = undefined;
+    });
+  }
+
   async function renameTab(name: string) {
     if (!(await tabNaming)) return;
     const pane = await currentPane();
@@ -299,15 +360,34 @@ export default function herdr(pi: ExtensionAPI) {
     pi.events.emit("herdr:blocked", next ? { active: true, label } : { active: false });
   }
 
+  unregisterBusHandlers.push(
+    pi.events.on(PROGRESS_UI_START_EVENT, () => {
+      progressUis += 1;
+    }),
+    pi.events.on(PROGRESS_UI_END_EVENT, () => {
+      progressUis = Math.max(0, progressUis - 1);
+    }),
+    pi.events.on(AGENT_RUNS_WORKING_EVENT, (data) => {
+      const count = (data as { working?: unknown } | undefined)?.working;
+      if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return;
+      agentRuns = count;
+      scheduleAgentRuns();
+    }),
+  );
+
   pi.on("session_start", async (_event, nextCtx) => {
     ctx = nextCtx;
     active = nextCtx.mode === "tui";
     shuttingDown = false;
     warned = false;
     lastMetadata = undefined;
+    progressUis = 0;
+    // Clear labels a previous Pi process may have left.
+    reportedAgentRuns = undefined;
     if (!active) return;
     tabNaming = detectAutoTitlePlugin();
     scheduleSync();
+    scheduleAgentRuns();
   });
 
   pi.on("session_info_changed", async () => scheduleSync());
@@ -317,22 +397,29 @@ export default function herdr(pi: ExtensionAPI) {
   pi.on("session_compact", async () => scheduleSync(false));
 
   pi.on("ui_prompt_start", async (event) => {
-    if (active) setBlocked(true, event.title);
+    // Pi reports a loader like a dialog; only a dialog waits for the user.
+    if (active && progressUis === 0) setBlocked(true, event.title);
   });
 
   pi.on("ui_prompt_end", async () => setBlocked(false));
 
   pi.on("session_shutdown", async (event) => {
     setBlocked(false);
+    for (const unregister of unregisterBusHandlers.splice(0)) unregister();
+    progressUis = 0;
+    agentRuns = 0;
     if (!active) return;
     shuttingDown = true;
     active = false;
     if (event.reason !== "quit") return;
     const reset = (async () => {
-      await syncRunning;
+      await Promise.all([syncRunning, agentRunsRunning]);
       await Promise.all([
         resetTab().catch((error) => report(error, "tab reset")),
         clearTokens().catch((error) => report(error, "token clear")),
+        reportedAgentRuns
+          ? reportAgentRuns(0).catch((error) => report(error, "agent run report"))
+          : undefined,
       ]);
     })();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -343,24 +430,4 @@ export default function herdr(pi: ExtensionAPI) {
     await Promise.race([reset, budget]);
     clearTimeout(timer);
   });
-}
-
-function parseResult(stdout: string): unknown {
-  if (!stdout.trim()) return undefined;
-  try {
-    return (JSON.parse(stdout) as { result?: unknown }).result;
-  } catch {
-    return undefined;
-  }
-}
-
-function errorText(result: { stderr: string; code: number }): string {
-  const stderr = result.stderr.trim();
-  try {
-    const message = (JSON.parse(stderr) as { error?: { message?: string } }).error?.message;
-    if (message) return message;
-  } catch {
-    // Not a Herdr JSON error; fall back to the first line.
-  }
-  return stderr.split("\n")[0] || `exit code ${result.code}`;
 }
