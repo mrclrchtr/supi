@@ -247,7 +247,7 @@ The model text omits the row's blank edge lines; `structuredContent.lines` keeps
 
 ## Prompt-cache history and forensics
 
-Formerly the standalone `@mrclrchtr/supi-cache` package. Pi owns live cache statistics and cache-miss notices (enable transcript notices with `showCacheMissNotices`); this package adds two views:
+Formerly the standalone `@mrclrchtr/supi-cache` package. Pi owns live cache statistics and cache-miss notices (enable transcript notices with Pi's `notices.cacheMisses` setting); this package adds two views:
 
 1. **Current-branch history**
    - reads usage from native Pi assistant messages
@@ -324,7 +324,7 @@ Forensics reads these optional values from the `cache` section. They are also av
 }
 ```
 
-The loader also reads these two values from the old `cache-monitor` section. Old `enabled` and `notifications` values are ignored. Configure live Pi cache notices with Pi's `showCacheMissNotices` setting.
+The loader also reads these two values from the old `cache-monitor` section. Old `enabled` and `notifications` values are ignored. Configure live Pi cache notices with Pi's `notices.cacheMisses` setting.
 
 ### Cache Native session data
 

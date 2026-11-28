@@ -34,7 +34,7 @@ Merged from the former `supi-cache` package. Pi owns live cache statistics, cach
   Prompt-component causes and fingerprints are retained only from legacy cache records.
 - Forensics thresholds read the `cache` section, then the old `cache-monitor`
   section. The old `enabled` and `notifications` values are ignored. Configure
-  live Pi notices with `showCacheMissNotices`.
+  live Pi notices with `notices.cacheMisses`.
 - Tool correlation uses native assistant timestamps, not assistant-message count.
 - Tool result assembly allowlists public facts, including nested causes and
   redacted tool shapes. Human-only detail stays in command reports. Normalize

@@ -46,7 +46,7 @@ export class RawToolPayload implements Component {
     this.#expanded = !this.#expanded;
   }
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     if (!this.#expanded) {
       return [
         this.theme.fg("dim", "  Raw tool input/result hidden · use the tool details control"),

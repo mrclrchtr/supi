@@ -24,7 +24,7 @@ export class BoundedCandidateDisclosure implements Component {
     this.sourceLimited = plain.length > MAX_DISCLOSURE_CHARACTERS;
   }
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     const safeWidth = Math.max(1, width);
     const rows = new Text(this.theme.fg("muted", this.text), 0, 0).render(safeWidth);
     const maxRows = this.expanded ? MAX_EXPANDED_ROWS : MAX_COLLAPSED_ROWS;

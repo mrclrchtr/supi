@@ -4,7 +4,7 @@ import { Markdown, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@eare
 export function renderMiniBox(
   theme: Theme,
   title: string,
-  bodyLines: string[],
+  bodyLines: readonly string[],
   width: number,
 ): string[] {
   const safe = safeWidth(width);
@@ -43,7 +43,7 @@ export function pushWrappedWithPrefix(args: {
   }
 }
 
-export function renderPrompt(text: string, width: number): string[] {
+export function renderPrompt(text: string, width: number): readonly string[] {
   return new Markdown(text, 0, 0, getMarkdownTheme()).render(safeWidth(width));
 }
 

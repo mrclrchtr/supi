@@ -8,7 +8,7 @@ const theme = {
   bold: (text: string) => text,
 } as unknown as Theme;
 
-function rendered(component: { render(width: number): string[] }): string {
+function rendered(component: { render(width: number): readonly string[] }): string {
   return component
     .render(200)
     .map((line) => line.trimEnd())

@@ -108,8 +108,8 @@ export class CiStatusDialog {
   private spinnerFrame = 0;
   private cachedWidth: number | undefined;
   private cachedHeight: number | undefined;
-  private cachedLines: string[] | undefined;
-  private bodyLines: string[] = [];
+  private cachedLines: readonly string[] | undefined;
+  private bodyLines: readonly string[] = [];
   private selectedRow = 0;
   private expandedRows = 1;
   private revealSelection = false;
@@ -138,7 +138,7 @@ export class CiStatusDialog {
     this.stopSpinner();
   }
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     const height = Math.max(1, Math.floor(this.deps.tui.terminal.rows * 0.85));
     if (this.cachedLines && this.cachedWidth === width && this.cachedHeight === height)
       return this.cachedLines;
@@ -435,7 +435,7 @@ export class CiStatusDialog {
       .join(t.fg("dim", " · "));
   }
 
-  private renderBody(width: number): string[] {
+  private renderBody(width: number): readonly string[] {
     const t = this.deps.theme;
     const body = new Container();
     const text = (value: string) => body.addChild(new Text(value, 0, 0));

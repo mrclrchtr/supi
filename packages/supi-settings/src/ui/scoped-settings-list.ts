@@ -23,7 +23,7 @@ import { createInputSubmenu, createModelPickerSubmenu } from "./settings-submenu
 
 interface SubmenuState {
   component: {
-    render: (w: number) => string[];
+    render: (w: number) => readonly string[];
     invalidate?: () => void;
     handleInput?: (data: string) => void;
   };
@@ -44,7 +44,7 @@ export class ScopedSettingsList {
   private searchQuery = "";
   private actionPending = false;
   private cachedWidth?: number;
-  private cachedLines?: string[];
+  private cachedLines?: readonly string[];
 
   // biome-ignore lint/complexity/useMaxParams: component constructor needs all dependencies upfront for immutable wiring
   constructor(
@@ -94,7 +94,7 @@ export class ScopedSettingsList {
     this.cachedWidth = undefined;
     this.cachedLines = undefined;
   }
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     if (this.cachedLines && this.cachedWidth === width) return this.cachedLines;
     if (this.submenu) {
       this.cachedWidth = width;

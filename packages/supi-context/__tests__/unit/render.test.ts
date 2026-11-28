@@ -74,7 +74,7 @@ function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnalysis {
   };
 }
 
-function renderText(component: { render(width: number): string[] }, width = 160): string {
+function renderText(component: { render(width: number): readonly string[] }, width = 160): string {
   return component.render(width).join("\n");
 }
 

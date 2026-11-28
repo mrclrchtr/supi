@@ -71,7 +71,7 @@ class ExecutionError implements Component {
     private readonly theme: Theme,
   ) {}
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     const { expanded, label } = this.options;
     const body = expanded ? this.reason.text : this.reason.text.replace(/\s+/g, " ");
     const text = `${label}${body ? `\n${body}` : ""}`;

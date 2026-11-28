@@ -25,7 +25,7 @@ export function createInputSubmenu(
   label: string,
   done: (selectedValue?: string) => void,
 ): {
-  render: (width: number) => string[];
+  render: (width: number) => readonly string[];
   invalidate: () => void;
   handleInput: (data: string) => boolean;
 } {
@@ -69,7 +69,7 @@ export function createModelPickerSubmenu(
   ctx?: ExtensionContext,
   options: Pick<ModelPickerField, "includeDisabled" | "staticOptions"> = {},
 ): {
-  render: (width: number) => string[];
+  render: (width: number) => readonly string[];
   invalidate: () => void;
   handleInput: (data: string) => boolean;
 } {

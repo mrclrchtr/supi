@@ -19,7 +19,7 @@ export const CACHE_FORENSICS_DEFAULTS: CacheForensicsConfig = {
  * Load forensics thresholds from the current or legacy cache section.
  *
  * The old `enabled` and `notifications` settings are intentionally ignored.
- * Pi owns live cache notices through `showCacheMissNotices`.
+ * Pi owns live cache notices through `notices.cacheMisses`.
  */
 export function loadCacheForensicsConfig(cwd: string, homeDir?: string): CacheForensicsConfig {
   const legacy = loadSection("cache-monitor", cwd, homeDir);

@@ -302,7 +302,7 @@ class RequestScreen<T> implements Component {
     else signal.addEventListener("abort", this.onAbort, { once: true });
   }
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     return this.loader.render(width);
   }
 
@@ -360,7 +360,7 @@ function overlayMaxRows(tui: TUI, maxHeightPercent: number): number {
   return Math.max(1, Math.min(Math.floor((rows * maxHeightPercent) / 100), availableRows));
 }
 
-function limitEditorLines(lines: string[], maxRows: number): string[] {
+function limitEditorLines(lines: readonly string[], maxRows: number): readonly string[] {
   if (lines.length <= maxRows) return lines;
   const rowLimit = Math.max(1, maxRows);
   const cursorIndex = lines.findIndex((line) => line.includes(CURSOR_MARKER));

@@ -161,7 +161,7 @@ export function renderEditorScreen(args: RenderFormFrameArgs): RenderedFormSecti
   return { lines, focusedRange: editorFocusRange(editorLines, editorStart) };
 }
 
-function editorFocusRange(editorLines: string[], start: number): FormLineRange {
+function editorFocusRange(editorLines: readonly string[], start: number): FormLineRange {
   const cursorLine = editorLines.findIndex((line) => line.includes(CURSOR_MARKER));
   if (cursorLine >= 0) return { start: start + cursorLine, end: start + cursorLine + 1 };
   return { start, end: start + 1 };

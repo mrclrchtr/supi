@@ -215,7 +215,7 @@ class CandidateSelectionComponent implements Component {
     private readonly selection: CandidateSelectionData,
   ) {}
 
-  render(width: number): string[] {
+  render(width: number): readonly string[] {
     const container = new Container();
     const reason = this.selection.reason ? `: ${this.selection.reason}` : "";
     container.addChild(new Text(this.theme.fg("warning", `Choose a target${reason}`), 0, 0));
@@ -230,7 +230,7 @@ class CandidateSelectionComponent implements Component {
 
   invalidate(): void {}
 
-  private renderCollapsed(container: Container, width: number): string[] {
+  private renderCollapsed(container: Container, width: number): readonly string[] {
     if (this.selection.evidence) {
       container.addChild(
         new BoundedCandidateDisclosure(
@@ -290,7 +290,7 @@ class CandidateSelectionComponent implements Component {
     );
   }
 
-  private renderContainer(container: Container, width: number): string[] {
+  private renderContainer(container: Container, width: number): readonly string[] {
     return container.render(Math.max(1, width));
   }
 

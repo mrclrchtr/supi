@@ -157,9 +157,9 @@ export function captureToolRow(input: CaptureInput): CaptureResult {
   // The component re-renders on each state change; report each failing slot once.
   const raw = component.render(input.width);
   const uniqueErrors = [...new Map(rendererErrors.map((error) => [error.slot, error])).values()];
-  const toFormat = (rendered: string[]) =>
+  const toFormat = (rendered: readonly string[]): string[] =>
     format === "ansi"
-      ? rendered
+      ? [...rendered]
       : rendered.map((line) =>
           stripTerminalSequences(format === "marked" ? decodeMarkers(line) : line).trimEnd(),
         );

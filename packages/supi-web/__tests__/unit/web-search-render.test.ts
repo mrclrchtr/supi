@@ -6,7 +6,7 @@ const theme = {
   fg: (_color: string, text: string) => text,
 } as unknown as Theme;
 
-type Renderable = { render: (width: number) => string[] };
+type Renderable = { render: (width: number) => readonly string[] };
 
 type SearchResult = {
   content: Array<{ type: string; text?: string }>;
