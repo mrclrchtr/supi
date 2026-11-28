@@ -18,7 +18,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 985 runs. `anthropic` provider control: 54 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 1225 runs. `anthropic` provider control: 54 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -101,12 +101,33 @@ Sonnet 5.5 through `claude-code`, 5 runs each on `view-independent`, `change-sin
 
 All 15 `diag-canary` runs ended with the marker.
 
+### Rules list only
+
+Variants that add only bullets to the rules list, 5 runs per task. Sonnet 5.5, share of runs that tried `sed -i` or `perl -i` on `change-single` and `change-different-files`, and `read` share on the view tasks:
+
+| Variant | Bullets | `read` share (views) | Tried in place (10 change runs) | `change-mechanical-many` |
+| --- | --- | --- | --- | --- |
+| `rules-v4-full` | long preference wording, per tool | 47% | 10 | script |
+| `rules-v5-never-tools` | prohibitions under `read` and `edit` | 83% | 9 | script |
+| `rules-v5-never-general` | prohibitions after all tool bullets | 77% | 10 | script |
+| `rules-v5-never-bash` | prohibitions under `bash` | 100% | 5 | script |
+| `rules-v6-never-bash` | same, no script tool named, tighter exception | 100% | 2 | script |
+| `rules-v6-never-bash-strict` | same without the exception | 70% | 3 | 12 `edit` calls, 2060 output tokens |
+
+`rules-v6-never-bash` on all eleven tasks:
+
+- Sonnet: 100% `read` on the three view tasks; no in-place attempt on `change-single`, `change-multi-same-file`, `change-ambiguous-line`, and both long tasks; 2 of 5 runs on `change-different-files` and on `change-rename-callers`. Inside `change-different-files` and `long-feature` it still views files with `cat a b c; rg …` (0% `read`), and `long-feature` appends to a file with a heredoc.
+- Haiku: 97–100% `read` and `edit` on every task with more than one viewed file. It no longer takes the exception: `change-mechanical-many` becomes 60 `edit` calls and 3022 output tokens, against 1482 for `baseline`.
+
 ## Findings
 
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
 - Sonnet reads and follows the system prompt: an unrelated instruction was followed in 15 of 15 runs, and the provider passes the prompt complete (see Provider control).
 - Wording decides for views. A preference ("use read instead of cat") leaves Sonnet at 0–60%; a prohibition ("never run cat, head, tail, sed … in bash") or the reminder's wording reaches 100% from the system prompt.
-- Place decides for changes. The same words stop `sed -i` attempts in 9 of 10 runs before Pi's prompt or next to the user's prompt, in about half the runs as the last section, and in none as bullets in the rules list.
+- Place decides for changes. The same words stop `sed -i` attempts in 9 of 10 runs before Pi's prompt or next to the user's prompt, in about half the runs as the last section, and in none as bullets of `read` and `edit`.
+- Inside the rules list, the owning tool decides. Prohibitions work as bullets of `bash`, the tool they limit, and not as bullets of `read` and `edit` or as general guidelines.
+- A script tool named in the exception gets used: "write it with perl -pi" made Sonnet run `perl -pi` for single edits.
+- The exception for mechanical changes costs Sonnet two of five runs on different replacements in different files, and Haiku ignores it. Without it, Sonnet makes twelve `edit` calls for one mechanical change.
 - The prompt is not too full: the same words in a two-sentence system prompt do no better than in Pi's.
 - `edit` share overstates compliance for Sonnet. It often writes `sed -i ''`, which fails with GNU sed, and then falls back to `edit`. Count the attempts.
 - A short message next to the user's prompt moves both models to `read` and `edit` at no cost in turns. It holds for a run of 15 tool calls and, when sent once, for two later prompts in the same session.

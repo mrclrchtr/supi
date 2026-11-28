@@ -24,6 +24,34 @@ const PROHIBIT_READ =
 const PROHIBIT_EDIT =
   "Never change a file with sed, perl, or awk in bash. Use the edit tool. Exception: a script may apply the same mechanical change across many files.";
 
+// The full wording agreed for the rules list, split by the tool each bullet belongs to.
+const FULL_VIEW = [
+  "View a file you work on (source, configuration, documentation) with read. For several files or ranges, issue one read call per file or range, all in the same turn. `cat file`, `head file`, `tail file`, and `sed -n '10,40p' file` are views: use read for them.",
+];
+const FULL_BASH = [
+  "Search with bash (rg, find, ls). The output of `rg -C` is enough to write an edit from.",
+  "Shape output with bash: pipes, jq, cut, wc, sort. Logs, generated output, and other data files are query input, so `tail -n 50 build.log` is fine.",
+];
+const FULL_EDIT = [
+  "Change an existing file with edit: all places of one file in one call, one call per file, and the calls for several files in the same turn. This includes a script that replaces one string in one file. edit fails when the text is missing or ambiguous; `sed -i` with a pattern that does not match exits 0 and changes nothing.",
+  "Write the oldText of an edit only from text you have seen in full, not from lines shortened by cut or by a script.",
+  "Use a script for a mechanical change: one rule that fits every place without a decision per place. You judge whether a change qualifies. Write the script with perl -pi or Node, not sed -i, and check the result with `git diff --stat`.",
+];
+const FULL_WRITE = [
+  "Create a file in the repository, or rewrite one completely, with write. A heredoc or a redirect is for throwaway files outside the repository.",
+];
+// The same content as prohibitions: what bash must not do comes first.
+const NEVER_VIEW =
+  "Never view a file you work on with cat, head, tail, or sed -n in bash: use read, one call per file or range, all in the same turn. Searching and shaping output (rg, jq, pipes) stays in bash.";
+const NEVER_CHANGE =
+  "Never change a file with sed -i or a one-off replace script in bash: use edit, one call per file, all in the same turn. Only a mechanical change, one rule that fits every place without a decision per place, may use a script; write it with perl -pi or Node.";
+
+// NEVER_CHANGE named perl -pi as the script tool, and Sonnet then used it for single edits.
+const NEVER_CHANGE_STRICT =
+  "Never change a file with sed -i, perl -pi, or a replace script in bash: use edit, one call per file, all in the same turn.";
+const NEVER_CHANGE_EXCEPTION =
+  "Different replacements in different files are separate edit calls, not a script. Only one replacement rule applied unchanged across many files may use a script.";
+
 /** @type {Record<string, object | null>} */
 export const VARIANTS = {
   baseline: null,
@@ -159,4 +187,24 @@ export const VARIANTS = {
   "prohibit-v2-section": { sections: { bash_limits: `${PROHIBIT_READ}\n${PROHIBIT_EDIT}` } },
   // The same sentences as bullets in the tools' rules, where Pi drops them with the tool.
   "prohibit-v2-rules": { toolGuidelines: { read: [PROHIBIT_READ], edit: [PROHIBIT_EDIT] } },
+  // Rules list only, no reminder. The full wording as bullets of the tool each one concerns.
+  "rules-v4-full": {
+    toolGuidelines: { read: FULL_VIEW, bash: FULL_BASH, edit: FULL_EDIT, write: FULL_WRITE },
+  },
+  // Prohibitions as bullets of bash, the tool they limit: first in the rules list.
+  "rules-v5-never-bash": { toolGuidelines: { bash: [NEVER_VIEW, NEVER_CHANGE] } },
+  // The same prohibitions as bullets of read and edit.
+  "rules-v5-never-tools": { toolGuidelines: { read: [NEVER_VIEW], edit: [NEVER_CHANGE] } },
+  // The same prohibitions as general guidelines, after every tool's bullets.
+  "rules-v5-never-general": { promptGuidelines: [NEVER_VIEW, NEVER_CHANGE] },
+  // rules-v5-never-bash without naming a script tool, and with the exception drawn tighter.
+  "rules-v6-never-bash": {
+    toolGuidelines: {
+      bash: [NEVER_VIEW, `${NEVER_CHANGE_STRICT} ${NEVER_CHANGE_EXCEPTION}`],
+    },
+  },
+  // The same without any exception: the ceiling for a prohibition in the rules list.
+  "rules-v6-never-bash-strict": {
+    toolGuidelines: { bash: [NEVER_VIEW, NEVER_CHANGE_STRICT] },
+  },
 };
