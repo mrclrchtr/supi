@@ -1,6 +1,6 @@
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import herdr, { formatTabLabel } from "../../src/herdr.ts";
+import herdr, { formatSidebarTokens, formatTabLabel } from "../../src/herdr.ts";
 
 interface FakeTab {
   tab_id: string;
@@ -15,7 +15,12 @@ function createFakeHerdr(options: { label?: string; plugins?: string[]; missing?
     { tab_id: "w1:t1", workspace_id: "w1", label: "1" },
     { tab_id: "w1:t2", workspace_id: "w1", label: options.label ?? "2" },
   ];
-  const state = { displayAgent: undefined as string | undefined, renames: [] as string[] };
+  const state = {
+    displayAgent: undefined as string | undefined,
+    tokens: {} as Record<string, string>,
+    renames: [] as string[],
+    metadataReports: 0,
+  };
   const ok = (result: unknown) => ({
     code: 0,
     stdout: JSON.stringify({ result }),
@@ -36,9 +41,17 @@ function createFakeHerdr(options: { label?: string; plugins?: string[]; missing?
       return ok({ tab });
     },
     "pane report-metadata": (_rest, args) => {
-      const index = args.indexOf("--display-agent");
-      if (index === -1 && !args.includes("--clear-display-agent")) throw new Error("bad report");
-      state.displayAgent = index === -1 ? undefined : args[index + 1];
+      state.metadataReports += 1;
+      args.forEach((arg, i) => {
+        const value = args[i + 1] ?? "";
+        if (arg === "--display-agent") state.displayAgent = value;
+        if (arg === "--clear-display-agent") state.displayAgent = undefined;
+        if (arg === "--clear-token") delete state.tokens[value];
+        if (arg === "--token") {
+          const [key = "", ...rest] = value.split("=");
+          state.tokens[key] = rest.join("=");
+        }
+      });
       return { code: 0, stdout: "", stderr: "", killed: false };
     },
   };
@@ -66,10 +79,18 @@ function setup(
 ) {
   const pi = createPiMock();
   pi.exec = fake.exec as unknown as typeof pi.exec;
+  const usage = { thinking: "off", percent: null as number | null, entries: [] as unknown[] };
+  Object.assign(pi, { getThinkingLevel: () => usage.thinking });
   herdr(pi as unknown as Parameters<typeof herdr>[0]);
   let name = options.name;
-  const ctx = makeCtx({ mode: options.mode ?? "tui" });
-  Object.assign(ctx.sessionManager, { getSessionName: () => name });
+  const ctx = makeCtx({
+    mode: options.mode ?? "tui",
+    getContextUsage: () => ({ tokens: null, contextWindow: 200_000, percent: usage.percent }),
+  });
+  Object.assign(ctx.sessionManager, {
+    getSessionName: () => name,
+    getEntries: () => usage.entries,
+  });
   const fire = async (event: string, payload: unknown = {}) => {
     for (const handler of pi.getHandlers(event)) {
       await (handler as (...args: unknown[]) => unknown)(payload, ctx);
@@ -80,7 +101,14 @@ function setup(
     await fire("session_info_changed", { name: next });
     await settle();
   };
-  return { pi, ctx, fire, rename };
+  return { pi, ctx, fire, rename, usage };
+}
+
+function assistantEntry(cost: number) {
+  return {
+    type: "message",
+    message: { role: "assistant", usage: { input: 1, output: 1, cost: { total: cost } } },
+  };
 }
 
 describe("herdr extension", () => {
@@ -99,6 +127,54 @@ describe("herdr extension", () => {
     const label = formatTabLabel("a-very-long-session-name-for-the-login-fix");
     expect(Array.from(label)).toHaveLength(30);
     expect(label).toBe("π a-very-long-session-name-fo…");
+  });
+
+  it("formats sidebar tokens and leaves unknown or zero values out", () => {
+    expect(
+      formatSidebarTokens({
+        modelId: "claude-opus-5-5",
+        thinkingLevel: "high",
+        contextPercent: 41.6,
+        cost: 1.834,
+      }),
+    ).toEqual({ model: "claude-opus-5-5·high", ctx: "42%", cost: "$1.83" });
+    expect(
+      formatSidebarTokens({
+        modelId: "gpt-4",
+        thinkingLevel: "off",
+        contextPercent: null,
+        cost: 0,
+      }),
+    ).toEqual({ model: "gpt-4", ctx: undefined, cost: undefined });
+  });
+
+  it("reports model, context, and cost tokens after each turn without touching the tab", async () => {
+    const fake = createFakeHerdr();
+    const { fire, usage } = setup(fake, { name: "fix-login" });
+
+    await fire("session_start", { reason: "startup" });
+    await settle();
+    expect(fake.state.tokens).toEqual({ model: "gpt-4" });
+
+    const tabCalls = () => fake.exec.mock.calls.filter(([, args]) => args[0] === "tab").length;
+    const tabCallsAfterStart = tabCalls();
+    usage.thinking = "high";
+    usage.percent = 12.4;
+    usage.entries = [assistantEntry(0.5), assistantEntry(0.75)];
+    await fire("turn_end");
+    await settle();
+    expect(fake.state.tokens).toEqual({ model: "gpt-4·high", ctx: "12%", cost: "$1.25" });
+    expect(fake.state.displayAgent).toBe("pi: fix-login");
+    expect(tabCalls()).toBe(tabCallsAfterStart);
+
+    // Unchanged values send nothing.
+    const reports = fake.state.metadataReports;
+    await fire("turn_end");
+    await settle();
+    expect(fake.state.metadataReports).toBe(reports);
+
+    await fire("session_shutdown", { reason: "quit" });
+    expect(fake.state.tokens).toEqual({});
   });
 
   it("names the tab and sidebar agent after the session and follows /name", async () => {

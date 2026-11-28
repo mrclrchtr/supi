@@ -3,6 +3,7 @@
 ## [16.1.0]
 
 - Inside a Herdr TUI pane, the tab is named after the working directory (`π supi-wt2`) and, once the session has a name, after the session (`π fix-login`); the sidebar agent then shows `pi: fix-login`. Tab labels you set yourself are never changed; quitting Pi gives the tab its position number back. Every waiting dialog marks the pane `blocked`, and the tab title keeps no spinner, status icons, or bell, so Herdr's own status is not duplicated ([#699](https://github.com/mrclrchtr/supi/issues/699)).
+- Inside a Herdr TUI pane, Pi reports the sidebar tokens `$model` (model and thinking level), `$ctx` (context usage), and `$cost` (session cost). Add them to a `[ui.sidebar.agents]` row in Herdr's `config.toml` to see them; the README has an example.
 - In the Herdr desktop app, the tab title also keeps no spinner, status icons, or bell, so `📋` and `🔍` no longer show in the app's agents list. Unnamed app tabs already show the Pi title. A Pi started in the app from a Herdr TUI shell no longer renames that Herdr TUI tab ([#701](https://github.com/mrclrchtr/supi/issues/701)).
 
 ## [15.0.0]

@@ -6,7 +6,9 @@
  * - forwards Pi's `ui_prompt_start` / `ui_prompt_end` as `herdr:blocked`, which Herdr's
  *   own Pi integration turns into the pane's `blocked` state;
  * - names the tab `π <session name>`, or `π <directory>` while the session is unnamed,
- *   and the pane's sidebar agent `pi: <session name>`, through the `herdr` CLI.
+ *   and the pane's sidebar agent `pi: <session name>`, through the `herdr` CLI;
+ * - reports the pane tokens `$model`, `$ctx`, and `$cost` (see {@link formatSidebarTokens})
+ *   for `[ui.sidebar.agents]` rows, and clears them when Pi quits.
  *
  * Tab ownership needs no stored state: supi overwrites a label only when it is all digits
  * (Herdr's default) or starts with `π `. A label the user typed is never touched. On quit,
@@ -20,6 +22,7 @@ import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import { detectTerminalHost } from "@mrclrchtr/supi-core/terminal";
+import { gatherUsage, type UsageEntry } from "./supi-footer-helpers.ts";
 
 /** Metadata source id supi reports under; distinct from Herdr's own `herdr:pi`. */
 const METADATA_SOURCE = "supi:pi";
@@ -38,6 +41,32 @@ export function formatTabLabel(sessionName: string): string {
   const chars = Array.from(`${TAB_LABEL_PREFIX}${sessionName}`);
   if (chars.length <= MAX_TAB_LABEL_LENGTH) return chars.join("");
   return `${chars.slice(0, MAX_TAB_LABEL_LENGTH - 1).join("")}…`;
+}
+
+/** Pane token names supi reports; Herdr shows them in sidebar rows as `$model`, `$ctx`, `$cost`. */
+export const SIDEBAR_TOKEN_NAMES = ["model", "ctx", "cost"] as const;
+
+export type SidebarTokens = Record<(typeof SIDEBAR_TOKEN_NAMES)[number], string | undefined>;
+
+/**
+ * Format the sidebar tokens. An `undefined` value clears the token in Herdr.
+ * - `model`: model id, plus `·<level>` unless thinking is off, e.g. `claude-opus-5-5·high`;
+ * - `ctx`: context usage rounded to whole percent, e.g. `42%`; unknown right after compaction;
+ * - `cost`: session cost, e.g. `$1.83`; omitted at zero, for example on subscriptions.
+ */
+export function formatSidebarTokens(input: {
+  modelId?: string;
+  thinkingLevel?: string;
+  contextPercent?: number | null;
+  cost: number;
+}): SidebarTokens {
+  const { modelId, thinkingLevel, contextPercent, cost } = input;
+  const thinking = thinkingLevel && thinkingLevel !== "off" ? `·${thinkingLevel}` : "";
+  return {
+    model: modelId ? `${modelId}${thinking}` : undefined,
+    ctx: contextPercent == null ? undefined : `${Math.round(contextPercent)}%`,
+    cost: cost > 0 ? `$${cost.toFixed(2)}` : undefined,
+  };
 }
 
 /** Whether supi may overwrite a tab label: Herdr's all-digit default or a label supi set. */
@@ -71,7 +100,10 @@ export default function herdr(pi: ExtensionAPI) {
   let tabNaming: Promise<boolean> = Promise.resolve(true);
   let seq = Date.now() * 1000;
   let syncPending = false;
+  let tabPending = false;
   let syncRunning: Promise<void> | undefined;
+  /** Last metadata report Herdr accepted, without `--seq`; an unchanged report is skipped. */
+  let lastMetadata: string | undefined;
 
   function report(error: unknown, operation: string) {
     const message = error instanceof Error ? error.message : String(error);
@@ -140,23 +172,54 @@ export default function herdr(pi: ExtensionAPI) {
     }
   }
 
-  async function reportDisplayAgent(name: string | undefined) {
+  function sidebarTokens(): SidebarTokens {
+    let thinkingLevel: string | undefined;
+    let contextPercent: number | null | undefined;
+    let cost = 0;
+    try {
+      thinkingLevel = pi.getThinkingLevel();
+    } catch {
+      // Without a thinking level the model token shows the model id alone.
+    }
+    try {
+      contextPercent = ctx?.getContextUsage()?.percent;
+    } catch {
+      // A stale context has no usage; the token is cleared.
+    }
+    try {
+      const entries = ctx?.sessionManager.getEntries() ?? [];
+      cost = gatherUsage(entries as ReadonlyArray<UsageEntry>).totalCost;
+    } catch {
+      // Without entries the cost token is cleared.
+    }
+    return formatSidebarTokens({ modelId: ctx?.model?.id, thinkingLevel, contextPercent, cost });
+  }
+
+  /** Report the sidebar agent name and tokens in one call; skip it when nothing changed. */
+  async function reportMetadata(name: string | undefined) {
+    const tokens = sidebarTokens();
+    const fields = ["--agent", "pi", "--applies-to-source", HERDR_PI_SOURCE];
+    fields.push(...(name ? ["--display-agent", `pi: ${name}`] : ["--clear-display-agent"]));
+    for (const key of SIDEBAR_TOKEN_NAMES) {
+      const value = tokens[key];
+      fields.push(...(value ? ["--token", `${key}=${value}`] : ["--clear-token", key]));
+    }
+    const fingerprint = fields.join("\0");
+    if (fingerprint === lastMetadata) return;
+    await sendMetadata(fields);
+    lastMetadata = fingerprint;
+  }
+
+  async function sendMetadata(fields: string[]) {
     seq += 1;
-    const args = [
-      "pane",
-      "report-metadata",
-      paneId as string,
-      "--source",
-      METADATA_SOURCE,
-      "--agent",
-      "pi",
-      "--applies-to-source",
-      HERDR_PI_SOURCE,
-      "--seq",
-      String(seq),
-    ];
-    args.push(...(name ? ["--display-agent", `pi: ${name}`] : ["--clear-display-agent"]));
-    await call(args);
+    const base = ["pane", "report-metadata", paneId as string, "--source", METADATA_SOURCE];
+    await call([...base, "--seq", String(seq), ...fields]);
+  }
+
+  /** Remove the tokens of a quitting Pi; Herdr keeps pane tokens until they are cleared. */
+  async function clearTokens() {
+    await sendMetadata(SIDEBAR_TOKEN_NAMES.flatMap((key) => ["--clear-token", key]));
+    lastMetadata = undefined;
   }
 
   async function renameTab(name: string) {
@@ -169,13 +232,14 @@ export default function herdr(pi: ExtensionAPI) {
     await call(["tab", "rename", pane.tab_id, desired]);
   }
 
-  async function syncOnce() {
+  async function syncOnce(syncTab: boolean) {
     const name = sessionName();
     try {
-      await reportDisplayAgent(name);
+      await reportMetadata(name);
     } catch (error) {
-      report(error, "agent name report");
+      report(error, "agent metadata report");
     }
+    if (!syncTab) return;
     // The directory tells worktrees of one workspace apart until the session is named.
     const tabName = name ?? (ctx?.cwd ? path.basename(ctx.cwd) : undefined);
     if (!tabName) return;
@@ -186,15 +250,21 @@ export default function herdr(pi: ExtensionAPI) {
     }
   }
 
-  /** Coalesce updates: at most one sync runs, and only the latest name is sent next. */
-  function scheduleSync() {
+  /**
+   * Coalesce updates: at most one sync runs, and only the latest state is sent next.
+   * `syncTab` is false for metadata-only changes (model, usage), which skip the tab lookups.
+   */
+  function scheduleSync(syncTab = true) {
     if (!active) return;
     syncPending = true;
+    tabPending ||= syncTab;
     if (syncRunning !== undefined) return;
     syncRunning = (async () => {
       while (syncPending && active) {
         syncPending = false;
-        await syncOnce();
+        const nextTab = tabPending;
+        tabPending = false;
+        await syncOnce(nextTab);
       }
     })().finally(() => {
       syncRunning = undefined;
@@ -226,12 +296,17 @@ export default function herdr(pi: ExtensionAPI) {
     active = nextCtx.mode === "tui";
     shuttingDown = false;
     warned = false;
+    lastMetadata = undefined;
     if (!active) return;
     tabNaming = detectAutoTitlePlugin();
     scheduleSync();
   });
 
   pi.on("session_info_changed", async () => scheduleSync());
+  pi.on("model_select", async () => scheduleSync(false));
+  pi.on("thinking_level_select", async () => scheduleSync(false));
+  pi.on("turn_end", async () => scheduleSync(false));
+  pi.on("session_compact", async () => scheduleSync(false));
 
   pi.on("ui_prompt_start", async (event) => {
     if (active) setBlocked(true, event.title);
@@ -247,8 +322,11 @@ export default function herdr(pi: ExtensionAPI) {
     if (event.reason !== "quit") return;
     const reset = (async () => {
       await syncRunning;
-      await resetTab();
-    })().catch((error) => report(error, "tab reset"));
+      await Promise.all([
+        resetTab().catch((error) => report(error, "tab reset")),
+        clearTokens().catch((error) => report(error, "token clear")),
+      ]);
+    })();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const budget = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, QUIT_BUDGET_MS);
