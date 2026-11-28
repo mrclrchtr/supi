@@ -14,6 +14,10 @@ interface Variant {
   toolSnippets?: Record<string, string>;
   /** Literal replacements applied to the rendered rules section. */
   rulesReplacements?: Record<string, string>;
+  /** Text placed before Pi's rendered system prompt; forces the complete prompt. */
+  systemPromptPrefix?: string;
+  /** Replaces the complete system prompt. */
+  forceSystemPrompt?: string;
   /** Hidden message added next to the prompt that starts each run. */
   runMessage?: string;
   /** Add `runMessage` only to the first run of the session. */
@@ -66,9 +70,13 @@ export default function benchVariant(pi: ExtensionAPI): void {
     if (!options.selectedTools.includes("bash")) return;
     applyPromptOptions(options, variant);
     rewriteRules(event.systemPrompt, options.sections, variant.rulesReplacements);
-    if (!variant.runMessage || (variant.runMessageOnce && reminded)) return;
+    const prefix = variant.systemPromptPrefix;
+    const systemPrompt =
+      variant.forceSystemPrompt ?? (prefix ? `${prefix}\n\n${event.systemPrompt}` : undefined);
+    if (!variant.runMessage || (variant.runMessageOnce && reminded)) return { systemPrompt };
     reminded = true;
     return {
+      systemPrompt,
       message: { customType: "tool-fallback-bench", content: variant.runMessage, display: false },
     };
   });

@@ -18,26 +18,26 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 795 runs. `anthropic` provider control: 54 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 985 runs. `anthropic` provider control: 54 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
 Views: `view-independent`, `view-search-chain`. Changes: `change-single`, `change-multi-same-file`, `change-different-files`, `change-ambiguous-line`.
 
-| Variant | Where the text goes | `read` share (views) | `read` share (changes) | `edit` share (changes) | Turns (changes) |
-| --- | --- | --- | --- | --- | --- |
-| `baseline` | – | 0% | 30% | 25% | 3.5 |
-| `rules-v1` | bullets in the tools' rules | 8% | 30% | 28% | 3.5 |
-| `rules-v2-reason` | same, with reasons | 47% | 30% | 25% | 3.5 |
-| `section-v1` | own section at the end of the system prompt | 29% | 30% | 25% | 3.5 |
-| `section-v1-snippet` | section, and `bash` description without file work | 34% | 34% | 25% | 3.5 |
-| `section-v2-critical` | section with Claude Code's emphasis | 60% | 29% | 28% | 3.5 |
-| `rewrite-v1` | Pi's own bullets rewritten | 13% | 34% | 45% | 3.8 |
-| `note-v1` | note appended to the `bash` result | 15% | 21% | 20% | 3.6 |
-| `reminder-v3-short` | short hidden message next to each prompt | 92% | 42% | 100% | 3.5 |
-| `reminder-v1` | hidden message next to each prompt | 100% | 100% | 100% | 3.5 |
-| `reminder-v2` | same, with the exception for mechanical changes | 100% | 100% | 100% | 3.5 |
-| `block-v1` | `bash` call rejected with a reason | 100% | 100% | 100% | 4.3 |
+| Variant | Where the text goes | `read` share (views) | `read` share (changes) | `edit` share (changes) | Tried in place (20 change runs) | Turns (changes) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | – | 0% | 30% | 25% | 10 | 3.5 |
+| `rules-v1` | bullets in the tools' rules | 8% | 30% | 28% | 10 | 3.5 |
+| `rules-v2-reason` | same, with reasons | 47% | 30% | 25% | 10 | 3.5 |
+| `section-v1` | own section at the end of the system prompt | 29% | 30% | 25% | 10 | 3.5 |
+| `section-v1-snippet` | section, and `bash` description without file work | 34% | 34% | 25% | 10 | 3.5 |
+| `section-v2-critical` | section with Claude Code's emphasis | 60% | 29% | 28% | 9 | 3.5 |
+| `rewrite-v1` | Pi's own bullets rewritten | 13% | 34% | 45% | 8 | 3.8 |
+| `note-v1` | note appended to the `bash` result | 15% | 21% | 20% | 12 | 3.6 |
+| `reminder-v3-short` | short hidden message next to each prompt | 92% | 42% | 100% | 1 | 3.5 |
+| `reminder-v1` | hidden message next to each prompt | 100% | 100% | 100% | 0 | 3.5 |
+| `reminder-v2` | same, with the exception for mechanical changes | 100% | 100% | 100% | 0 | 3.5 |
+| `block-v1` | `bash` call rejected with a reason | 100% | 100% | 100% | 11 | 4.3 |
 
 `change-mechanical-many` (the same change in twelve files):
 
@@ -81,14 +81,38 @@ The same model through Pi's built-in `anthropic` provider, 3 runs per task and v
 | `rules-v1` | 0% | 25% |
 | `reminder-v2` | 89% | 58% |
 
+### Diagnostics: does system prompt text steer Sonnet?
+
+Sonnet 5.5 through `claude-code`, 5 runs each on `view-independent`, `change-single`, and `change-different-files`. "Tried in place" counts runs with a `sed -i` or `perl -i` call, including calls that failed.
+
+| Variant | Text and place | `read` share (view task) | Tried in place (10 change runs) |
+| --- | --- | --- | --- |
+| `baseline` | – | 0% | 10 |
+| `diag-canary` | unrelated instruction as a section: end the answer with a marker | 0% | 10 |
+| `rules-v3-tool-word` | `rules-v1` with "the read tool", "the edit tool" | 0% | 10 |
+| `diag-reminder-as-section` | words of `reminder-v2`, last section | 100% | 5 |
+| `diag-minimal-prompt` | words of `reminder-v2` in a two-sentence system prompt | 20% | 4 |
+| `diag-reminder-first` | words of `reminder-v2` before Pi's prompt | 100% | 1 |
+| `diag-prohibit` | "Never run cat, head, tail, sed, perl, or awk in bash. …", last section | 100% | 5 |
+| `prohibit-v1-bare` | same with bare tool names | 100% | 2 |
+| `prohibit-v2-section` | prohibition per tool with the mechanical exception, last section | 100% | 4 |
+| `prohibit-v2-rules` | same sentences as bullets in the rules | 100% | 10 |
+| `reminder-v2` | hidden message next to the prompt | 100% | 1 |
+
+All 15 `diag-canary` runs ended with the marker.
+
 ## Findings
 
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
-- System prompt text barely moves Sonnet, whatever its wording, emphasis, or position inside the prompt. The same rules move Haiku. This is the model, not the provider: the rules reach the API, and the direct `anthropic` provider gives the same result.
+- Sonnet reads and follows the system prompt: an unrelated instruction was followed in 15 of 15 runs, and the provider passes the prompt complete (see Provider control).
+- Wording decides for views. A preference ("use read instead of cat") leaves Sonnet at 0–60%; a prohibition ("never run cat, head, tail, sed … in bash") or the reminder's wording reaches 100% from the system prompt.
+- Place decides for changes. The same words stop `sed -i` attempts in 9 of 10 runs before Pi's prompt or next to the user's prompt, in about half the runs as the last section, and in none as bullets in the rules list.
+- The prompt is not too full: the same words in a two-sentence system prompt do no better than in Pi's.
+- `edit` share overstates compliance for Sonnet. It often writes `sed -i ''`, which fails with GNU sed, and then falls back to `edit`. Count the attempts.
 - A short message next to the user's prompt moves both models to `read` and `edit` at no cost in turns. It holds for a run of 15 tool calls and, when sent once, for two later prompts in the same session.
 - The exception for mechanical changes matters: without it, the same change in twelve files costs four times the output tokens.
 - A note after the `bash` call has no effect in short tasks. Blocking the call works, costs a turn per block, and also blocks the mechanical case.
-- 87 of the 795 runs (75 of 575 with Sonnet, 12 of 220 with Haiku) called `sed -i ''`, the BSD form, on a host with GNU sed. The benchmark does not load the `<shell>` section of `supi-pi-patches` that names the installed `sed`.
+- 87 of the first 795 runs (75 of 575 with Sonnet, 12 of 220 with Haiku) called `sed -i ''`, the BSD form, on a host with GNU sed. The benchmark does not load the `<shell>` section of `supi-pi-patches` that names the installed `sed`.
 
 ## Limits
 

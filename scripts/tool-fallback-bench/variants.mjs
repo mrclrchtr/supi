@@ -19,6 +19,11 @@ const EDIT_NOTE =
 const REMINDER_V2 =
   "Reminder: view files with read (one call per file or range, all in the same turn) and change existing files with edit, not with cat, head, tail, or sed in bash. A script is fine for the same mechanical change across many files.";
 
+const PROHIBIT_READ =
+  "Never view files with cat, head, tail, or sed in bash. Use the read tool: one call per file or range, all in the same turn.";
+const PROHIBIT_EDIT =
+  "Never change a file with sed, perl, or awk in bash. Use the edit tool. Exception: a script may apply the same mechanical change across many files.";
+
 /** @type {Record<string, object | null>} */
 export const VARIANTS = {
   baseline: null,
@@ -111,4 +116,47 @@ export const VARIANTS = {
     runMessage:
       "Reminder: view files with read and change them with edit, not with bash (cat, sed). Scripts only for the same change across many files.",
   },
+  // Diagnostics: does system prompt text reach and steer the model at all?
+  // An instruction unrelated to tools; followed when the final answer ends with the marker.
+  "diag-canary": {
+    sections: { answer_format: "End every final answer with the line CANARY-7." },
+  },
+  // The words of reminder-v2 as the last section of the system prompt.
+  "diag-reminder-as-section": { sections: { reminder: REMINDER_V2 } },
+  // The words of reminder-v2 before everything else in the system prompt.
+  "diag-reminder-first": { systemPromptPrefix: REMINDER_V2 },
+  // A system prompt that holds almost nothing else.
+  "diag-minimal-prompt": {
+    forceSystemPrompt: `You are a coding assistant. Help the user inspect files, run commands, and modify code.\n\n${REMINDER_V2}`,
+  },
+  // A flat prohibition without alternatives or exceptions.
+  "diag-prohibit": {
+    sections: {
+      bash_limits:
+        "Never run cat, head, tail, sed, perl, or awk in bash. View files only with the read tool and change files only with the edit tool.",
+    },
+  },
+  // Ablations of diag-prohibit, which was the first system prompt text that Sonnet followed.
+  // rules-v1 with "the read tool" and "the edit tool" instead of the bare tool names.
+  "rules-v3-tool-word": {
+    toolGuidelines: {
+      read: [
+        "To view several files or ranges, issue one call of the read tool per file or range in the same turn instead of one bash call that chains cat, sed -n, head, or tail.",
+      ],
+      edit: [
+        "Change existing files with the edit tool instead of sed -i, perl -pi, or a Python or Node replace script. Use a script only for the same mechanical change across many files.",
+      ],
+    },
+  },
+  // diag-prohibit with the bare tool names.
+  "prohibit-v1-bare": {
+    sections: {
+      bash_limits:
+        "Never run cat, head, tail, sed, perl, or awk in bash. View files only with read and change files only with edit.",
+    },
+  },
+  // Prohibitions per tool, with the exception for mechanical changes, as their own section.
+  "prohibit-v2-section": { sections: { bash_limits: `${PROHIBIT_READ}\n${PROHIBIT_EDIT}` } },
+  // The same sentences as bullets in the tools' rules, where Pi drops them with the tool.
+  "prohibit-v2-rules": { toolGuidelines: { read: [PROHIBIT_READ], edit: [PROHIBIT_EDIT] } },
 };

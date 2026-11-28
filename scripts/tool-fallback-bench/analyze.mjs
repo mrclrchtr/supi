@@ -187,6 +187,10 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
     bashSearchCalls: bash.searchCalls,
     bashScriptCalls: bash.scriptCalls,
     bashInPlaceCalls: bash.inPlaceCalls,
+    // Attempts include calls that failed or were blocked: the model still chose bash.
+    bashInPlaceAttempts: calls.filter(
+      (call) => call.name === "bash" && IN_PLACE.test(String(call.arguments.command ?? "")),
+    ).length,
     editErrors: calls.filter((call) => call.name === "edit" && call.isError).length,
     tokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
     outputTokens: usage.output,
@@ -230,6 +234,7 @@ export function aggregate(records) {
         bashFallbackRuns: ok.filter(
           (run) => run.viewedViaBash.length + run.changedViaBash.length > 0,
         ).length,
+        inPlaceAttemptRuns: ok.filter((run) => run.bashInPlaceAttempts > 0).length,
         turns: mean(ok.map((run) => run.turns)).toFixed(1),
         calls: mean(ok.map((run) => run.toolCalls)).toFixed(1),
         outputTokens: Math.round(mean(ok.map((run) => run.outputTokens))),
@@ -250,6 +255,7 @@ const COLUMNS = [
   ["editShare", "`edit` share"],
   ["changed", "Files changed tool/bash"],
   ["bashFallbackRuns", "Runs with bash fallback"],
+  ["inPlaceAttemptRuns", "Runs that tried `sed -i`/`perl -i`"],
   ["turns", "Turns"],
   ["calls", "Tool calls"],
   ["outputTokens", "Output tokens"],
