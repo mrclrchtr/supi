@@ -45,7 +45,7 @@ function fixture() {
   );
   put(
     "pnpm-workspace.yaml",
-    `packages:\n  - 'packages/*'\n# Keep this comment.\noverrides:\n${names.map((name) => `  '@earendil-works/${name}': '1.0.0' # pin`).join("\n")}\n  unrelated: ^3.0.0\nnodeLinker: hoisted\n`,
+    `packages:\n  - 'packages/*'\n# Keep this comment.\noverrides:\n${names.map((name) => `  '@earendil-works/${name}': '1.0.0' # pin`).join("\n")}\n  unrelated: ^3.0.0\nminimumReleaseAgeExclude:\n  - '@earendil-works/pi-ai@1.0.0'\n  # pi-schema has no override but is still excluded.\n  - @earendil-works/pi-schema@1.0.0\n  - '@earendil-works/pi-web-ui'\n  - 'minimatch@11.0.3'\nnodeLinker: hoisted\n`,
   );
   put("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   put(
@@ -120,6 +120,18 @@ describe("Pi upgrade workspace overrides", () => {
       expect(ext.devDependencies["@earendil-works/pi-tui"]).toBe("~1.1.0");
       expect(ext.peerDependencies).toEqual({ "@earendil-works/pi-ai": "*", typebox: "*" });
       expect(read(root, "commands")).toBe("install\ndedupe\n");
+      expect(result.data.bumpChanges).toContainEqual(
+        expect.objectContaining({
+          changes: expect.arrayContaining([
+            {
+              field: "minimumReleaseAgeExclude",
+              package: "@earendil-works/pi-schema",
+              old: "1.0.0",
+              new: "1.1.0",
+            },
+          ]),
+        }),
+      );
       expect(result.data.resolvedVersions).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ package: "@earendil-works/chord", version: "1.1.0" }),
@@ -162,6 +174,41 @@ describe("Pi upgrade workspace overrides", () => {
     const result = run(root, ["--apply"], { FAIL_INSTALL: "1" });
     expect(result.status).toBe(2);
     expect(result.data.installExitCode).toBe(2);
+  });
+
+  it("resumes the install when a rerun finds manifests ahead of node_modules", () => {
+    const { root } = fixture();
+    // The first install leaves the old version in node_modules after the manifests are bumped.
+    expect(run(root, [], { STALE_INSTALL: "1" }).status).toBe(1);
+    const yaml = read(root, "pnpm-workspace.yaml");
+
+    const resumed = run(root);
+    expect(resumed.status, resumed.stderr).toBe(0);
+    expect(resumed.data).toMatchObject({
+      upToDate: false,
+      applied: false,
+      resumedInstall: true,
+      installExitCode: 0,
+    });
+    expect(resumed.data.installOutput).toContain("resumed install: Resolved @earendil-works/");
+    expect(resumed.data.installOutput).toContain(" 1.0.0; expected 1.1.0");
+    expect(resumed.data.resolvedVersions.length).toBeGreaterThan(0);
+    expect(read(root, "pnpm-workspace.yaml")).toBe(yaml);
+
+    expect(run(root).data).toMatchObject({ upToDate: true, current: "1.1.0" });
+  });
+
+  it("stops before edits for multi-version Pi release-age exclusions", () => {
+    const { root, put } = fixture();
+    put(
+      "pnpm-workspace.yaml",
+      "packages:\n  - 'packages/*'\nminimumReleaseAgeExclude:\n  - '@earendil-works/pi-ai@1.0.0 || 1.0.1'\n",
+    );
+    const before = read(root, "package.json");
+    const result = run(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("minimumReleaseAgeExclude");
+    expect(read(root, "package.json")).toBe(before);
   });
 
   it("stops before edits for unsupported Pi selectors", () => {

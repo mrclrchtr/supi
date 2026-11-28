@@ -66,7 +66,16 @@ bash "<skill-dir>/scripts/check-pi-version" [path/to/package.json]
 Run from the project root. Resolve the helper as `<skill-dir>/scripts/check-pi-version`,
 where `<skill-dir>` is the directory containing this `SKILL.md`.
 
+The helper prints one JSON object; [README.md](README.md#script-output) lists every
+field. When you filter it, keep `installExitCode`, `installOutput`, and `newerReleases`.
+
 If it returns `upToDate: true`, congratulate the user and stop.
+
+`resumedInstall: true` means the manifests already named the latest release, but
+`node_modules` did not, for example after an earlier failed install. The helper
+reinstalled without edits, and `newerReleases` is empty. `installOutput` starts with
+the stale installed version; fetch the skipped release notes with
+`gh release view <tag> --repo earendil-works/pi` before Step 3.
 
 If it errors, surface the exact error and ask the user to fix it.
 
@@ -132,7 +141,12 @@ add overrides. Use a block mapping with scalar versions in `pnpm-workspace.yaml`
 Pi selectors and alias values need manual review; the helper stops before edits
 when it finds them. Other YAML settings and comments stay unchanged.
 
-The helper includes override changes in `bumpChanges`. It sets these overrides
+Existing version-specific Pi entries in `minimumReleaseAgeExclude`, such as
+`'@earendil-works/pi-ai@1.5.1'`, move to the target release with the overrides.
+The helper does not add entries; name-only entries stay unchanged, and entries with
+several versions stop it before edits. Other exclusions need manual review.
+
+The helper includes override and exclusion changes in `bumpChanges`. It sets these overrides
 to the target release, then installs and checks installed Pi dependencies.
 A successful install alone does not prove that old pins were removed. A version
 mismatch returns a non-zero exit code and includes the error in `installOutput`.

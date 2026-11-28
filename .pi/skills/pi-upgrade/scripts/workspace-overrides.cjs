@@ -3,22 +3,48 @@ const path = require("node:path");
 
 const isPi = (name) => /^@(earendil-works|mariozechner)\/pi-[\w-]+$/.test(name) || name === "@earendil-works/chord";
 
-/** Read simple pnpm override entries without changing other YAML text. Fail closed on unsupported Pi selectors. */
+const piReference = /@(?:earendil-works\/(?:pi-|chord)|mariozechner\/pi-)/;
+
+/**
+ * Read simple pnpm override entries and version-specific Pi `minimumReleaseAgeExclude` entries
+ * without changing other YAML text. Fail closed on unsupported Pi selectors.
+ */
 function readOverrides(root) {
   const file = path.join(root, "pnpm-workspace.yaml");
-  if (!fs.existsSync(file)) return { file, raw: "", entries: [] };
+  if (!fs.existsSync(file)) return { file, raw: "", entries: [], exclusions: [] };
   const raw = fs.readFileSync(file, "utf8");
   const entries = [];
-  let active = false;
+  const exclusions = [];
+  let active;
   let offset = 0;
   for (const line of raw.split(/(?<=\n)/)) {
     if (/^overrides\s*:/.test(line)) {
       if (!/^overrides\s*:\s*(?:#[^\n]*)?\r?\n?$/.test(line)) {
         throw new Error("Use a block mapping for pnpm workspace overrides.");
       }
-      active = true;
-    } else if (/^\S/.test(line) && !line.startsWith("#")) active = false;
-    else if (active && !/^\s*(?:#|$)/.test(line)) {
+      active = "overrides";
+    } else if (/^minimumReleaseAgeExclude\s*:/.test(line)) {
+      if (!/^minimumReleaseAgeExclude\s*:\s*(?:#[^\n]*)?\r?\n?$/.test(line) && piReference.test(line)) {
+        throw new Error("Use a block list for Pi minimumReleaseAgeExclude entries.");
+      }
+      active = "exclusions";
+    } else if (/^\S/.test(line) && !line.startsWith("#")) active = undefined;
+    else if (active === "exclusions" && !/^\s*(?:#|$)/.test(line)) {
+      const match = line.match(/^\s+-\s+(['"]?)([^'"\s]+)\1\s*(?:#.*)?$/);
+      if (!match && piReference.test(line)) {
+        throw new Error(`Unsupported Pi minimumReleaseAgeExclude entry: ${line.trim()}`);
+      }
+      const at = match ? match[2].lastIndexOf("@") : -1;
+      // A name-only entry excludes every version and needs no update.
+      if (at > 0 && isPi(match[2].slice(0, at))) {
+        const value = match[2].slice(at + 1);
+        if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(value)) {
+          throw new Error(`Use one exact version per Pi minimumReleaseAgeExclude entry: ${match[2]}`);
+        }
+        const start = offset + line.indexOf(match[2]) + at + 1;
+        exclusions.push({ package: match[2].slice(0, at), old: value, start, end: start + value.length });
+      }
+    } else if (active === "overrides" && !/^\s*(?:#|$)/.test(line)) {
       const match = line.match(/^(\s+)(['"]?)([^'"\s]+)\2:\s*(['"]?)([^'"\s]+)\4(?:\s+#.*)?\s*$/);
       if (match && isPi(match[3])) {
         const value = match[5];
@@ -27,13 +53,13 @@ function readOverrides(root) {
         }
         const start = offset + line.indexOf(value, line.indexOf(":") + 1);
         entries.push({ package: match[3], old: value, start, end: start + value.length });
-      } else if (/@(?:earendil-works\/(?:pi-|chord)|mariozechner\/pi-)/.test(line)) {
+      } else if (piReference.test(line)) {
         throw new Error("Use direct package names and scalar versions for Pi overrides.");
       }
     }
     offset += line.length;
   }
-  return { file, raw, entries };
+  return { file, raw, entries, exclusions };
 }
 
 /** Check installed versions, including Pi dependencies below each workspace package. */
@@ -78,11 +104,17 @@ if (require.main === module) {
     const [mode, root, latest] = process.argv.slice(2);
     const data = readOverrides(root);
     if (mode === "preview") {
-      const changes = data.entries.filter((entry) => entry.old !== latest).map((entry) => ({ field: "overrides", package: entry.package, old: entry.old, new: latest }));
+      const changes = [
+        ...data.entries.map((entry) => ({ ...entry, field: "overrides" })),
+        ...data.exclusions.map((entry) => ({ ...entry, field: "minimumReleaseAgeExclude" })),
+      ]
+        .filter((entry) => entry.old !== latest)
+        .map((entry) => ({ field: entry.field, package: entry.package, old: entry.old, new: latest }));
       console.log(JSON.stringify(changes.length ? [{ file: data.file, changes }] : []));
     } else if (mode === "apply") {
       let text = data.raw;
-      for (const entry of data.entries.toReversed()) text = text.slice(0, entry.start) + latest + text.slice(entry.end);
+      const spans = [...data.entries, ...data.exclusions].sort((a, b) => b.start - a.start);
+      for (const entry of spans) text = text.slice(0, entry.start) + latest + text.slice(entry.end);
       if (text !== data.raw) fs.writeFileSync(data.file, text);
     } else if (mode === "verify") {
       console.log(JSON.stringify(verify(root, JSON.parse(process.env.PI_UPGRADE_FILES), latest)));

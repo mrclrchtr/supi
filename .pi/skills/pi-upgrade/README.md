@@ -51,15 +51,17 @@ bash "<skill-dir>/scripts/check-pi-version" [path/to/package.json]
 | `depField` | Dependency field containing the package |
 | `depRange` | Original version range from `package.json` |
 | `latest` | Latest available release tag |
-| `upToDate` | `true` if no newer releases exist |
+| `upToDate` | `true` if no newer releases exist and the installed Pi versions match |
 | `newerReleases` | Releases between current and latest, with `tagName`, `name`, `body`, `publishedAt` |
+| `applied` | `true` when the helper changed manifests or `pnpm-workspace.yaml`; `false` for a resumed install |
+| `resumedInstall` | `true` when the manifests already named the latest release but `node_modules` held another version; the helper reinstalled without edits |
 | `bumpedFiles` | Manifest and workspace override files changed by the helper |
 | `bumpChanges` | Per-file changes with `field`, `package`, optional `packageFrom`, `old`, and `new` |
 | `updatePackages` | Canonical pi packages detected in the workspace |
 | `installCommand` | The package manager command that was run |
 | `installExitCode` | Non-zero if install, dedupe, or version verification fails |
 | `resolvedVersions` | Installed Pi versions checked after install |
-| `installOutput` | Stdout+stderr from install |
+| `installOutput` | Stdout+stderr from install; a resumed install starts with the stale installed version |
 
 ## File structure
 
@@ -70,7 +72,8 @@ pi-upgrade/
 ├── .claude-plugin/
 │   └── plugin.json            # Plugin manifest
 └── scripts/
-    └── check-pi-version       # Version detection, bump & install helper
+    ├── check-pi-version       # Version detection, bump & install helper
+    └── workspace-overrides.cjs # pnpm-workspace.yaml overrides, release-age exclusions, install verification
 ```
 
 ## Notes
@@ -78,7 +81,7 @@ pi-upgrade/
 - **Monorepo aware** — auto-discovers workspace packages and bumps all of them
 - **Legacy migration aware** — automatically rewrites `@mariozechner/pi-*` entries to `@earendil-works/pi-*`
 - **Respects version pinning** — preserves `~`, `^`, `>=` prefixes; `peerDependencies` for pi packages are set to `*`
-- **Idempotent** — safe to re-run; no-op if already up to date
+- **Idempotent** — safe to re-run; no-op if already up to date, and a rerun after a failed install resumes it
 
 ## Workspace overrides
 
@@ -88,7 +91,13 @@ add overrides. Use a block mapping with scalar versions in `pnpm-workspace.yaml`
 Pi selectors and alias values need manual review; the helper stops before edits
 when it finds them. Other YAML settings and comments stay unchanged.
 
-The helper includes override changes in `bumpChanges`. It sets these overrides
+Existing version-specific Pi entries in `minimumReleaseAgeExclude`, such as
+`'@earendil-works/pi-ai@1.5.1'`, move to the target release with the overrides, so
+an upgrade inside pnpm's release-age window installs without manual edits. The
+helper does not add entries; name-only entries stay unchanged, and entries with
+several versions stop it before edits.
+
+The helper includes override and exclusion changes in `bumpChanges`. It sets these overrides
 to the target release, then installs and checks installed Pi dependencies.
 A successful install alone does not prove that old pins were removed. A version
 mismatch returns a non-zero exit code and includes the error in `installOutput`.

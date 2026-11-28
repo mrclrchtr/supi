@@ -46,6 +46,8 @@ declare PM=""
 declare INSTALL_CMD=""
 declare INSTALL_OUTPUT=""
 declare -i INSTALL_EXIT=0
+declare RESUMED_INSTALL=0
+declare RESUME_REASON=""
 
 # --- helpers ---
 
@@ -605,6 +607,17 @@ verify_install() {
   fi
 }
 
+installed_matches() {
+  local files_json mismatch
+  files_json=$(printf '%s\n' "${ALL_PKG_FILES[@]}" | jq -R . | jq -s .)
+  if mismatch=$(PI_UPGRADE_FILES="$files_json" node "$OVERRIDE_HELPER" verify "$WORKSPACE_ROOT" "$LATEST_NO_V" 2>&1 >/dev/null); then
+    return 0
+  fi
+  # Name the stale installed version so the caller can fetch the release notes it skipped.
+  RESUME_REASON="$mismatch"
+  return 1
+}
+
 # --- output ---
 
 emit_json() {
@@ -629,6 +642,7 @@ emit_json() {
   PI_UPGRADE_LATEST="$LATEST" \
   PI_UPGRADE_INSTALL_CMD="$INSTALL_CMD" \
   PI_UPGRADE_INSTALL_EXIT="$INSTALL_EXIT" \
+  PI_UPGRADE_RESUMED="$RESUMED_INSTALL" \
   PI_UPGRADE_TMP="$tmp_json" \
   node <<'NODE'
     const fs = require("fs");
@@ -642,7 +656,9 @@ emit_json() {
       latest: process.env.PI_UPGRADE_LATEST,
       upToDate: false,
       newerReleases: JSON.parse(process.env.PI_UPGRADE_NOTES || "[]"),
-      applied: true,
+      // A resumed install changes no manifests; it reinstalls versions they already name.
+      applied: process.env.PI_UPGRADE_RESUMED !== "1",
+      resumedInstall: process.env.PI_UPGRADE_RESUMED === "1",
       bumpedFiles: bump.map((x) => x.file),
       bumpChanges: bump,
       updatePackages: JSON.parse(process.env.PI_UPGRADE_UPDATE_PACKAGES || "[]"),
@@ -683,6 +699,20 @@ main() {
 
   # Up to date?
   if [[ "$newer_releases" == "[]" ]]; then
+    # Manifests can name the latest release while node_modules still holds an older one,
+    # for example after an earlier run whose install failed. Resume that install.
+    LATEST="v$CURRENT_VERSION"
+    LATEST_NO_V="$CURRENT_VERSION"
+    if ! installed_matches; then
+      RESUMED_INSTALL=1
+      BUMP_CHANGES="[]"
+      build_update_packages
+      run_install
+      INSTALL_OUTPUT="--- resumed install: $RESUME_REASON ---"$'\n'"$INSTALL_OUTPUT"
+      verify_install
+      emit_json "[]"
+      return "$INSTALL_EXIT"
+    fi
     printf '%s\n' "{\"current\":\"$CURRENT_VERSION\",\"currentSource\":\"$CURRENT_SOURCE\",\"depName\":\"$DEP_NAME\",\"depField\":\"$DEP_FIELD\",\"depRange\":\"$DEP_RANGE\",\"latest\":\"$CURRENT_VERSION\",\"newerReleases\":[],\"upToDate\":true}"
     return 0
   fi
