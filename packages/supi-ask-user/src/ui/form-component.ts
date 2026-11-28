@@ -10,6 +10,7 @@ import {
   matchesKey,
 } from "@earendil-works/pi-tui";
 import type { NormalizedChoiceQuestion } from "../types.ts";
+import { readClipboardPaste } from "./clipboard-paste.ts";
 import { renderFormFrame } from "./form-render.ts";
 import { defaultChoiceRowIndex, type FormMode, focusForMode } from "./form-view.ts";
 import { calculateFormHeightLimit } from "./form-viewport.ts";
@@ -405,14 +406,48 @@ export class AskUserForm implements Component, Focusable {
       return;
     }
 
+    if (this.handleClipboardPasteKey(data)) return;
     if (isFocusable(this.editor)) this.requestFocusReveal();
     this.editor.handleInput(data);
     this.refresh();
   }
 
+  /**
+   * Pi's main editor reads the system clipboard on `app.clipboard.pasteImage` (Ctrl+V);
+   * form editors do not get that handler, so the form reproduces it.
+   */
+  private handleClipboardPasteKey(data: string): boolean {
+    if (!this.args.keybindings.matches(data, "app.clipboard.pasteImage")) return false;
+    void this.pasteFromClipboard();
+    return true;
+  }
+
+  private async pasteFromClipboard(): Promise<void> {
+    const edit = this.commentEdit;
+    const mode = this.baseMode;
+    const questionId = this.args.controller.currentQuestion.id;
+    try {
+      const text = await readClipboardPaste();
+      const sameSurface =
+        !this.closed &&
+        this.commentEdit === edit &&
+        this.baseMode === mode &&
+        this.args.controller.currentQuestion.id === questionId;
+      if (!text || !sameSurface) return;
+      if (this.editor.insertTextAtCursor) this.editor.insertTextAtCursor(text);
+      else this.editor.handleInput(`\x1b[200~${text}\x1b[201~`);
+      this.requestFocusReveal();
+      this.refresh();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.args.notify?.(`Failed to paste from clipboard: ${reason}`, "error");
+    }
+  }
+
   // ── Comment editors ─────────────────────────────────────────────
 
   private handleCommentEditorKey(data: string): void {
+    if (this.handleClipboardPasteKey(data)) return;
     if (isFocusable(this.editor)) this.requestFocusReveal();
     this.editor.handleInput(data);
     this.refresh();

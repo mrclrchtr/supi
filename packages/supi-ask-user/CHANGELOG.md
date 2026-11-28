@@ -2,6 +2,7 @@
 
 ## [16.1.0]
 
+- In text answers and comments, `Ctrl+V` (`app.clipboard.pasteImage`) now pastes from the clipboard like Pi's prompt: a screenshot is inserted as a temporary image path, copied files as their paths, and other content as text. Wayland-only and WSL sessions are not supported yet.
 - Inside a Herdr TUI pane, a waiting `ask_user` form no longer adds `●` to the terminal title or rings the bell; Herdr shows the pane as blocked instead ([#699](https://github.com/mrclrchtr/supi/issues/699)).
 
 ## [12.0.0]

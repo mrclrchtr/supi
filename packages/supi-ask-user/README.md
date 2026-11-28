@@ -111,6 +111,7 @@ The form shows context-specific key hints at the bottom.
 | `c` / `Alt+C` | Comment on the current question (`Alt+C` for text questions) |
 | `n` | Comment on the focused choice option |
 | `u` / `Alt+U` | Mark the question unanswered (`Alt+U` for text questions) |
+| `Ctrl+V` | In text answers and comments, paste from the clipboard like Pi's prompt: copied files as paths, a screenshot as a temporary image path, otherwise text (`app.clipboard.pasteImage` keybinding) |
 | `Esc` | Cancel the form; in a comment editor, discard unsaved comment text |
 
 On wide terminals, option details appear beside the choices. On narrow terminals, they appear below the choices. Ask User uses up to 85% of the terminal height, capped at 36 rows. If a form is taller than its inline height limit, Ask User keeps the focused row visible and shows a scroll position indicator.

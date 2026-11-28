@@ -11,7 +11,7 @@ export interface FormFixture {
 }
 
 export interface MakeFormCtxOptions {
-  keybindingMatches?: (binding: string) => boolean;
+  keybindingMatches?: (binding: string, data: string) => boolean;
   terminalRows?: number;
 }
 
@@ -46,7 +46,8 @@ export function makeFormCtx(options?: MakeFormCtxOptions): FormFixture {
       tuiStub,
       themeStub,
       {
-        matches: (_data: string, binding: string) => options?.keybindingMatches?.(binding) ?? false,
+        matches: (data: string, binding: string) =>
+          options?.keybindingMatches?.(binding, data) ?? false,
       },
       (value) => resolveOutcome?.(value),
     );

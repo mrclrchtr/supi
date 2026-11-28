@@ -1,9 +1,12 @@
 import { type EditorComponent, visibleWidth } from "@earendil-works/pi-tui";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { NormalizedQuestionnaire } from "../../src/types.ts";
+import { readClipboardPaste } from "../../src/ui/clipboard-paste.ts";
 import { runFormQuestionnaire } from "../../src/ui/form.ts";
 import type { AskUserUiContext, EditorFactory } from "../../src/ui/types.ts";
 import { makeFormCtx } from "../helpers/index.ts";
+
+vi.mock("../../src/ui/clipboard-paste.ts", () => ({ readClipboardPaste: vi.fn() }));
 
 class FakeEditor implements EditorComponent {
   text = "";
@@ -740,6 +743,34 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.("c");
       const rendered = captured.value.render(100).join("\n");
       expect(rendered).toContain("Question comment: Formatter");
+    });
+
+    it("pastes a clipboard screenshot path into the comment with Ctrl+V", async () => {
+      vi.mocked(readClipboardPaste).mockResolvedValueOnce("/tmp/pi-clipboard-shot.png");
+      const { captured, ctx, outcomePromise } = makeFormCtx({
+        keybindingMatches: (binding, data) =>
+          binding === "app.clipboard.pasteImage" && data === "\u0016",
+      });
+      void runFormQuestionnaire(questionnaire, {
+        ui: ctx.ui as unknown as AskUserUiContext,
+      });
+
+      await Promise.resolve();
+      if (!captured.value) throw new Error("form component was not created");
+
+      captured.value.handleInput?.("c");
+      for (const char of "See ") captured.value.handleInput?.(char);
+      captured.value.handleInput?.("\u0016");
+      await vi.waitFor(() =>
+        expect(captured.value?.render(100).join("\n")).toContain("pi-clipboard-shot.png"),
+      );
+      captured.value.handleInput?.(enterKey());
+      captured.value.handleInput?.(enterKey());
+      captured.value.handleInput?.(enterKey());
+
+      const outcome = await outcomePromise;
+      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
+      expect(outcome.responses[0]?.questionComment).toBe("See /tmp/pi-clipboard-shot.png");
     });
   });
 
