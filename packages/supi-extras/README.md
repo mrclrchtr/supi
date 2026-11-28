@@ -110,7 +110,7 @@ Inside a [Herdr](https://herdr.dev) pane (`HERDR_ENV=1`) in Pi's TUI, the packag
 
 - The terminal title stays `π - <name> - <dir>`, without spinner, done or review icons, and without the terminal bell. Herdr shows the status instead.
 - While any dialog waits for you (`ask_user`, or `select`, `confirm`, `input`, `editor`, and `custom` dialogs of any extension), Herdr marks the pane `blocked`. This needs Herdr's Pi integration (`herdr integration install pi`).
-- A named session (`/name fix-login`) sets the tab label to `π fix-login`, at most 30 characters, and the sidebar agent to `pi: fix-login`. An unnamed session names nothing.
+- The tab label shows the working directory, for example `π supi-wt2`, so worktrees in one Herdr workspace are easy to tell apart. A named session (`/name fix-login`) replaces it with `π fix-login` and sets the sidebar agent to `pi: fix-login`. Labels have at most 30 characters.
 - The package changes only a tab label that is all digits, Herdr's default, or starts with `π `. A label you set yourself stays. When you quit Pi, a `π ` label goes back to the tab's position; `/reload`, `/new`, `/resume`, and forks keep it.
 - With the `herdr.auto-title` plugin installed, the package leaves tab names to the plugin and sets only the sidebar agent.
 

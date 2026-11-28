@@ -4,8 +4,8 @@
  * Active only inside a Herdr pane (`HERDR_ENV=1`) and in Pi's TUI mode. It
  * - forwards Pi's `ui_prompt_start` / `ui_prompt_end` as `herdr:blocked`, which Herdr's
  *   own Pi integration turns into the pane's `blocked` state;
- * - names the tab `π <session name>` and the pane's sidebar agent `pi: <session name>`
- *   through the `herdr` CLI.
+ * - names the tab `π <session name>`, or `π <directory>` while the session is unnamed,
+ *   and the pane's sidebar agent `pi: <session name>`, through the `herdr` CLI.
  *
  * Tab ownership needs no stored state: supi overwrites a label only when it is all digits
  * (Herdr's default) or starts with `π `. A label the user typed is never touched. On quit,
@@ -14,6 +14,8 @@
  * Title decorations and the bell are suppressed separately through
  * `isTerminalStatusExternal` in `@mrclrchtr/supi-core/terminal`.
  */
+
+import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 
@@ -64,8 +66,6 @@ export default function herdr(pi: ExtensionAPI) {
   let shuttingDown = false;
   let warned = false;
   let blocked = false;
-  /** Whether this session had a name, so supi may have labelled the tab. */
-  let named = false;
   let tabNaming: Promise<boolean> = Promise.resolve(true);
   let seq = Date.now() * 1000;
   let syncPending = false;
@@ -169,15 +169,16 @@ export default function herdr(pi: ExtensionAPI) {
 
   async function syncOnce() {
     const name = sessionName();
-    if (name) named = true;
     try {
       await reportDisplayAgent(name);
     } catch (error) {
       report(error, "agent name report");
     }
-    if (!name) return;
+    // The directory tells worktrees of one workspace apart until the session is named.
+    const tabName = name ?? (ctx?.cwd ? path.basename(ctx.cwd) : undefined);
+    if (!tabName) return;
     try {
-      await renameTab(name);
+      await renameTab(tabName);
     } catch (error) {
       report(error, "tab rename");
     }
@@ -200,7 +201,7 @@ export default function herdr(pi: ExtensionAPI) {
 
   /** Give a label supi owns back to the tab's position in its workspace. */
   async function resetTab() {
-    if (!named || !(await tabNaming)) return;
+    if (!(await tabNaming)) return;
     const pane = await currentPane();
     const result = (await call(["tab", "list", "--workspace", pane.workspace_id])) as {
       tabs?: TabInfo[];
@@ -223,7 +224,6 @@ export default function herdr(pi: ExtensionAPI) {
     active = nextCtx.mode === "tui";
     shuttingDown = false;
     warned = false;
-    named = false;
     if (!active) return;
     tabNaming = detectAutoTitlePlugin();
     scheduleSync();

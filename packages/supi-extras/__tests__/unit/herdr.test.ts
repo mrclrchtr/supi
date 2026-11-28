@@ -129,17 +129,22 @@ describe("herdr extension", () => {
     expect(fake.state.displayAgent).toBe("pi: fix-login");
   });
 
-  it("leaves the tab alone and clears the sidebar agent for an unnamed session", async () => {
+  it("names the tab after the directory until the session is named, without a sidebar agent", async () => {
     const fake = createFakeHerdr();
     fake.state.displayAgent = "pi: stale";
-    const { fire } = setup(fake);
+    const { fire, rename } = setup(fake);
 
     await fire("session_start", { reason: "startup" });
     await settle();
-    await fire("session_shutdown", { reason: "quit" });
-
-    expect(fake.state.renames).toEqual([]);
+    // makeCtx runs in /project.
+    expect(fake.label()).toBe("π project");
     expect(fake.state.displayAgent).toBeUndefined();
+
+    await rename("fix-login");
+    expect(fake.label()).toBe("π fix-login");
+
+    await fire("session_shutdown", { reason: "quit" });
+    expect(fake.label()).toBe("2");
   });
 
   it("resets an owned label to the tab position on quit only", async () => {

@@ -2,7 +2,7 @@
 
 ## [16.1.0]
 
-- Inside a Herdr TUI pane, the tab is named after the Pi session (`π fix-login`) and the sidebar agent shows `pi: fix-login`. Tab labels you set yourself are never changed; quitting Pi gives the tab its position number back. Every waiting dialog marks the pane `blocked`, and the tab title keeps no spinner, status icons, or bell, so Herdr's own status is not duplicated ([#699](https://github.com/mrclrchtr/supi/issues/699)).
+- Inside a Herdr TUI pane, the tab is named after the working directory (`π supi-wt2`) and, once the session has a name, after the session (`π fix-login`); the sidebar agent then shows `pi: fix-login`. Tab labels you set yourself are never changed; quitting Pi gives the tab its position number back. Every waiting dialog marks the pane `blocked`, and the tab title keeps no spinner, status icons, or bell, so Herdr's own status is not duplicated ([#699](https://github.com/mrclrchtr/supi/issues/699)).
 
 ## [15.0.0]
 
