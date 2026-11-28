@@ -33,7 +33,7 @@ Implemented. Package notes are curated by hand (usually by an agent) during [rel
 ## Manual editorial workflow
 
 1. Before release, review user-relevant changes for each Extension Package, including visible effects of bundled capabilities.
-2. Add concise English notes under the planned final shared release version in each affected package's `CHANGELOG.md`.
+2. Add concise English notes under the planned final shared release version in each affected package's `CHANGELOG.md`. `pnpm exec git-cliff --bumped-version` prints the version that `pnpm release:prepare` selects from the commits since the last tag, unless the release passes `--version`; run it again after your commit, because a `feat` or breaking change can raise it.
 3. Commit those files to `main`, in an earlier commit or in the Release Commit. Package notes are ordinary repository content.
 4. If the planned release version changes, correct the affected package headings manually before releasing.
 5. Review the final release candidate for content completeness and version accuracy. Do not create entries for unchanged packages.
