@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.0]
+
+- The review of an improved request reports pi as waiting for your answer, so terminals with program status (OSC 7501) show that the proposal is ready while you look elsewhere.
+
 ## [16.0.0]
 
 - `/supi-improve` requests are now one-shot requests: the model provider keeps no conversation state for them. With `claude-code` models, no idle `claude` process remains after an improvement ([#692](https://github.com/mrclrchtr/supi/issues/692)).

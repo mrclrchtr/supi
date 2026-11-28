@@ -115,6 +115,7 @@ export interface CommandHarness {
     component: Component;
     overlay: boolean | undefined;
     overlayOptions?: OverlayOptions;
+    blocked?: { kind: string; message: string };
   }>;
   editors: FakeEditor[];
   requestContexts: Array<unknown>;
@@ -237,7 +238,11 @@ export function createCommandHarness(options: CommandHarnessOptions = {}): Comma
         keybindings: KeybindingsManager,
         done: (result: T) => void,
       ) => Component,
-      customOptions?: { overlay?: boolean; overlayOptions?: OverlayOptions },
+      customOptions?: {
+        overlay?: boolean;
+        overlayOptions?: OverlayOptions;
+        blocked?: { kind: string; message: string };
+      },
     ) =>
       await new Promise<T>((resolve, reject) => {
         let component: DisposableComponent | undefined;
@@ -261,6 +266,7 @@ export function createCommandHarness(options: CommandHarnessOptions = {}): Comma
             component,
             overlay: customOptions?.overlay,
             overlayOptions: customOptions?.overlayOptions,
+            blocked: customOptions?.blocked,
           });
           if (completed) dispose();
           customDriver(component, index);

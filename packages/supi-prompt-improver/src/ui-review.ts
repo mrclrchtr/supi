@@ -31,6 +31,8 @@ export function reviewProposal(
     {
       overlay: true,
       overlayOptions: { anchor: "center", width: "92%", maxHeight: "88%", margin: 1 },
+      // The review opens after the model request, so the user may have looked away.
+      blocked: { kind: "question", message: "Review improved request" },
     },
   );
 }

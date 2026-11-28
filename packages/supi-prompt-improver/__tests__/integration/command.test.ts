@@ -212,6 +212,12 @@ describe("/supi-improve command", () => {
     expect(harness.interactions).toHaveLength(3);
     expect(harness.getEditorText()).toBe("Clarify the parser bug.");
     expect(harness.interactions.every((entry) => entry.overlay)).toBe(true);
+    // Only the review waits for the user after the model request; the loader must not report blocked.
+    expect(harness.interactions.map((entry) => entry.blocked)).toEqual([
+      undefined,
+      undefined,
+      { kind: "question", message: "Review improved request" },
+    ]);
     const debugEvents = getDebugEvents({ source: "prompt-improver" }).events.reverse();
     const event = (category: string) =>
       debugEvents.find((entry) => entry.category === category)?.data as
