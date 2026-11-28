@@ -11,7 +11,7 @@ SuPi is released on npm and follows semver with one shared version. Breaking cha
 Trunk-based: `main` is the only long-lived branch and every commit on it must be releasable.
 
 - Work in a linked worktree on its own branch, and rebase that branch onto local `main` as `main` advances. Small changes may be committed on `main` directly.
-- Land finished work yourself; this is the ready-for-release step. Rebase onto `main`, run the checks for the change, then fast-forward `main` from the worktree that has it checked out (`git worktree list`): `git -C <main-worktree> merge --ff-only <branch>`. If the fast-forward fails, stop and report.
+- Land finished work yourself; this is the ready-for-release step. From the branch worktree, run `node scripts/land.mjs -- <check command>` with the checks for the change: it rebases onto `main`, runs the check, and fast-forwards `main` in its worktree. If it fails, stop and report.
 - Verify each commit before it lands. CI checks only the tip of a push, and the maintainer pushes `main` in batches.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.

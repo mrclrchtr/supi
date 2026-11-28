@@ -44,6 +44,8 @@ The introduction entry establishes each package's history; subsequent entries mu
 
 ## Validation boundaries
 
+Check one package's source changelog with `node scripts/pack-staged.mjs packages/<pkg> --dry-run`.
+
 | Boundary | Required behavior |
 | --- | --- |
 | Source/development checks | Require readable, real package-local changelogs with at least one nonempty versioned entry, unique version headings, and descending version order. Allow forthcoming version headings ahead of the source manifest. |
