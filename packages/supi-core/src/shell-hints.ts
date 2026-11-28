@@ -5,6 +5,8 @@
 // probes `sed` the way the bash tool runs commands and adds one matching `<shell>` prompt section.
 
 import { createLocalBashOperations, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { truncateDebugIdentity } from "./debug-identity.ts";
+import { recordDebugEvent } from "./debug-registry.ts";
 
 /** Detected `sed` implementation. */
 export type SedFlavor = "gnu" | "bsd";
@@ -68,6 +70,10 @@ function detectSed(settings: ShellSettings, cwd: string): Promise<SedFlavor | un
  * and `shellCommandPrefix` settings and runs once per process for each combination, so the
  * section stays stable and keeps the prompt prefix cacheable. Child sessions with in-memory
  * settings probe their own bash setup. Usable directly as a child-session extension factory.
+ *
+ * When an earlier handler forced the prompt (returned `systemPrompt`), Pi sends that text instead
+ * of the sections, so the rule would be recorded in the transcript but never reach the model. The
+ * hook then records a warning debug event instead of failing silently.
  */
 export function registerShellHints(pi: ExtensionAPI): void {
   pi.on("before_agent_start", async (event, ctx) => {
@@ -77,8 +83,23 @@ export function registerShellHints(pi: ExtensionAPI): void {
       return;
     }
     const flavor = await detectSed(pi.getSettings(), ctx.cwd);
-    if (flavor) options.sections[SHELL_SECTION] = `- ${SED_RULES[flavor]}`;
-    else delete options.sections[SHELL_SECTION];
+    if (!flavor) {
+      delete options.sections[SHELL_SECTION];
+      return;
+    }
+    const rule = `- ${SED_RULES[flavor]}`;
+    options.sections[SHELL_SECTION] = rule;
+    const forced = options.forceSystemPrompt;
+    if (forced !== undefined && !forced.includes(rule)) {
+      recordDebugEvent({
+        source: "supi-core",
+        level: "warning",
+        category: "shell-hints",
+        message: "Shell section is hidden by a forced system prompt",
+        cwd: truncateDebugIdentity(ctx.cwd),
+        data: { section: SHELL_SECTION, flavor, forcedPromptLength: forced.length },
+      });
+    }
   });
 }
 

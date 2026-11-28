@@ -17,6 +17,11 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
 }));
 
 import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "../../src/debug-registry.ts";
+import {
   classifySed,
   registerShellHints,
   resetSedProbeForTests,
@@ -35,8 +40,8 @@ function setup(settings: Record<string, string> = {}, tools = ["read", "bash"]) 
   Object.assign(pi, { getSettings: () => settings });
   registerShellHints(pi as never);
   const handler = getHandlerOrThrow(pi, "before_agent_start");
-  return async (sections: Record<string, string> = {}) => {
-    const systemPromptOptions = { selectedTools: tools, sections };
+  return async (sections: Record<string, string> = {}, forceSystemPrompt?: string) => {
+    const systemPromptOptions = { selectedTools: tools, sections, forceSystemPrompt };
     await handler({ systemPromptOptions } as never, { cwd: "/repo" } as never);
     return sections;
   };
@@ -81,5 +86,24 @@ describe("registerShellHints", () => {
 
     shell.result = { exitCode: 127, output: "" };
     expect(await setup()({ ...stale })).toEqual({});
+  });
+
+  it("warns only when a forced prompt hides the shell rule (#704)", async () => {
+    resetDebugRegistry();
+    configureDebugRegistry({ enabled: true });
+    const run = setup();
+    const warnings = () => getDebugEvents({ source: "supi-core", category: "shell-hints" }).events;
+
+    await run({}, `<shell>\n- ${SED_RULES.gnu}\n</shell>`);
+    expect(warnings()).toHaveLength(0);
+
+    await run({}, "forced prompt without the rule");
+    expect(warnings()).toEqual([
+      expect.objectContaining({
+        level: "warning",
+        data: expect.objectContaining({ flavor: "gnu" }),
+      }),
+    ]);
+    resetDebugRegistry();
   });
 });
