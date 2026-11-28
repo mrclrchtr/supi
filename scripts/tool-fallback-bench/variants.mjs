@@ -1,0 +1,114 @@
+// Benchmark variants. A variant is frozen once results refer to it: add a new id for a new
+// wording instead of editing one, so earlier results stay comparable.
+// Shape: see `Variant` in variant-extension.ts. `baseline` loads no extension.
+
+const FILE_TOOLS_SECTION = `Do not use bash where read, edit, or write does the job. The user reviews those calls, and only their files are tracked when the conversation is compacted.
+- To view files, use read instead of cat, head, tail, or sed. Issue one read call per file or range, all in the same turn.
+- To change existing files, use edit instead of sed, perl, awk, or a script.
+- To create files, use write instead of a heredoc or echo redirection.
+- Use bash to search (rg, find, ls) and to run programs. A script may apply the same mechanical change across many files.`;
+
+/** A segment that starts with a viewer command and names a file with an extension. */
+const VIEW_PATTERN = String.raw`(?:^|[;&|(]\s*)(?:cat|head|tail|nl|sed\s+-n)\s[^|;&\n]*\w\.\w+`;
+const IN_PLACE_PATTERN = String.raw`\bsed\s+(?:-[a-zA-Z]*i\b|--in-place)|\bperl\s+-[a-zA-Z]*i`;
+const VIEW_NOTE =
+  "This bash call printed file contents. Use read to view files: one read call per file or range, all in the same turn.";
+const EDIT_NOTE =
+  "This bash call edits files in place. Use edit to change existing files; a script is only for the same mechanical change across many files.";
+
+const REMINDER_V2 =
+  "Reminder: view files with read (one call per file or range, all in the same turn) and change existing files with edit, not with cat, head, tail, or sed in bash. A script is fine for the same mechanical change across many files.";
+
+/** @type {Record<string, object | null>} */
+export const VARIANTS = {
+  baseline: null,
+  // The rules of packages/supi-pi-patches/src/file-tool-rules.ts as first committed.
+  "rules-v1": {
+    toolGuidelines: {
+      read: [
+        "To view several files or ranges, issue one read call per file or range in the same turn instead of one bash call that chains cat, sed -n, head, or tail.",
+      ],
+      edit: [
+        "Change existing files with edit instead of sed -i, perl -pi, or a Python or Node replace script. Use a script only for the same mechanical change across many files.",
+      ],
+    },
+  },
+  // Same placement as rules-v1, but each rule states its reason instead of only listing commands.
+  "rules-v2-reason": {
+    toolGuidelines: {
+      read: [
+        "View file contents with read, one call per file or range in the same turn, not with cat, sed -n, head, or tail in bash: only read calls are tracked as read files when the conversation is compacted.",
+      ],
+      edit: [
+        "Change existing files with edit, not with sed -i, perl -pi, or a script: edit shows the user the diff, and only edit and write calls are tracked as modified files. Use a script only for the same mechanical change across many files.",
+      ],
+    },
+  },
+  // One prominent section at the end of the prompt instead of bullets inside the rules list.
+  "section-v1": {
+    sections: { file_tools: FILE_TOOLS_SECTION },
+  },
+  // section-v1 plus a bash description that no longer advertises file work.
+  "section-v1-snippet": {
+    sections: { file_tools: FILE_TOOLS_SECTION },
+    toolSnippets: {
+      bash: "Run programs and search with rg, find, or ls; not for viewing or changing files",
+    },
+  },
+  // No prompt change: a note on the bash result after the fact.
+  "note-v1": {
+    bashResultNotes: [
+      { pattern: VIEW_PATTERN, flags: "m", note: VIEW_NOTE },
+      { pattern: IN_PLACE_PATTERN, note: EDIT_NOTE },
+    ],
+  },
+  // No prompt change: the bash call is rejected and the reason names the tool to use.
+  "block-v1": {
+    bashBlocks: [
+      { pattern: VIEW_PATTERN, flags: "m", reason: VIEW_NOTE },
+      { pattern: IN_PLACE_PATTERN, reason: EDIT_NOTE },
+    ],
+  },
+  "section-v1-block": {
+    sections: { file_tools: FILE_TOOLS_SECTION },
+    bashBlocks: [
+      { pattern: VIEW_PATTERN, flags: "m", reason: VIEW_NOTE },
+      { pattern: IN_PLACE_PATTERN, reason: EDIT_NOTE },
+    ],
+  },
+  // section-v1 with the emphasis of Claude Code's own tool section.
+  "section-v2-critical": {
+    sections: {
+      file_tools: `Do NOT use bash to run commands when a dedicated tool is provided. Using the dedicated tools lets the user review your work. This is CRITICAL:
+- To read files use read instead of cat, head, tail, or sed. Issue one read call per file or range, all in the same turn.
+- To edit files use edit instead of sed, perl, or awk.
+- To create files use write instead of cat with a heredoc or echo redirection.
+- Reserve bash for searching (rg, find, ls) and for commands that need a shell.`,
+    },
+  },
+  // Rewrites Pi's own bullets instead of adding to them: bash loses "file operations".
+  "rewrite-v1": {
+    rulesReplacements: {
+      "Use bash for file operations like ls, rg, find":
+        "Use bash to search (ls, rg, find) and to run programs, not to view or change files",
+      "Use read to examine files instead of cat or sed.":
+        "View files with read, never with cat, head, tail, or sed in bash. Issue one read call per file or range, all in the same turn.",
+      "Use edit for targeted changes. Batch changes to one file in a single call.":
+        "Change existing files with edit, never with sed -i, perl -pi, or a script. Batch changes to one file in a single call.",
+    },
+  },
+  // No system prompt change: a short reminder next to the user prompt of every run.
+  "reminder-v1": {
+    runMessage:
+      "Reminder: view files with read (one call per file or range, all in the same turn) and change existing files with edit. Do not use cat, head, tail, or sed in bash for either.",
+  },
+  // reminder-v1 with the exception for mechanical changes across many files.
+  "reminder-v2": { runMessage: REMINDER_V2 },
+  // reminder-v2 only next to the first prompt of a session.
+  "reminder-v2-once": { runMessage: REMINDER_V2, runMessageOnce: true },
+  // A shorter reminder-v2: half the tokens per run.
+  "reminder-v3-short": {
+    runMessage:
+      "Reminder: view files with read and change them with edit, not with bash (cat, sed). Scripts only for the same change across many files.",
+  },
+};

@@ -1,0 +1,87 @@
+# Tool fallback benchmark
+
+`scripts/tool-fallback-bench/` measures whether an agent views and changes files with Pi's `read`, `edit`, and `write` or through `bash`, and how a prompt variant changes that. It complements session-log measurements ([#705](https://github.com/mrclrchtr/supi/issues/705)): the benchmark isolates one variable in short tasks, session logs show the effect in real work.
+
+```bash
+node scripts/tool-fallback-bench/run.mjs --model claude-code/claude-sonnet-5-5 \
+  --extension ~/path/to/provider-package --variants baseline,reminder-v2 --repeat 5 --out /tmp/tfb
+node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independent,view-search-chain
+```
+
+## Method
+
+- Each run starts `pi -p` in a fresh generated repository (`fixture.mjs`, 28 files) with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
+- A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant is frozen once results refer to it.
+- Tasks (`tasks.mjs`) are short user requests that never name a tool. Each targets one situation; `long-*` tasks take a dozen or more tool calls or three prompts in one session. Held-out tasks confirm a result and are not used for tuning.
+- Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. Changed files: `git status` after the run; a file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. `--report` measures recorded runs again, so analysis fixes apply to old runs.
+- A task counts as solved by its final answer or the repository state, never by the tools used.
+
+## Results
+
+2026-11-28, Pi 1.7.0, `claude-code` provider, thinking `medium`, 5 runs per task and variant, 795 runs in total. Every run solved its task.
+
+### Sonnet 5.5
+
+Views: `view-independent`, `view-search-chain`. Changes: `change-single`, `change-multi-same-file`, `change-different-files`, `change-ambiguous-line`.
+
+| Variant | Where the text goes | `read` share (views) | `read` share (changes) | `edit` share (changes) | Turns (changes) |
+| --- | --- | --- | --- | --- | --- |
+| `baseline` | – | 0% | 30% | 25% | 3.5 |
+| `rules-v1` | bullets in the tools' rules | 8% | 30% | 28% | 3.5 |
+| `rules-v2-reason` | same, with reasons | 47% | 30% | 25% | 3.5 |
+| `section-v1` | own section at the end of the system prompt | 29% | 30% | 25% | 3.5 |
+| `section-v1-snippet` | section, and `bash` description without file work | 34% | 34% | 25% | 3.5 |
+| `section-v2-critical` | section with Claude Code's emphasis | 60% | 29% | 28% | 3.5 |
+| `rewrite-v1` | Pi's own bullets rewritten | 13% | 34% | 45% | 3.8 |
+| `note-v1` | note appended to the `bash` result | 15% | 21% | 20% | 3.6 |
+| `reminder-v3-short` | short hidden message next to each prompt | 92% | 42% | 100% | 3.5 |
+| `reminder-v1` | hidden message next to each prompt | 100% | 100% | 100% | 3.5 |
+| `reminder-v2` | same, with the exception for mechanical changes | 100% | 100% | 100% | 3.5 |
+| `block-v1` | `bash` call rejected with a reason | 100% | 100% | 100% | 4.3 |
+
+`change-mechanical-many` (the same change in twelve files):
+
+| Variant | `edit` share | Tool calls | Output tokens | Seconds |
+| --- | --- | --- | --- | --- |
+| `baseline` | 0% | 2.6 | 470 | 6 |
+| `reminder-v1` | 100% | 14.2 | 2020 | 14 |
+| `reminder-v2` | 0% | 2.2 | 473 | 6 |
+| `block-v1` | 100% | 17.8 | 2416 | 18 |
+
+`long-feature` and `long-session`:
+
+| Variant | `read` share | `edit` share | Turns | All tokens |
+| --- | --- | --- | --- | --- |
+| `baseline` | 0% | 8% | 6.2 | 41,457 |
+| `rules-v1` | 0% | 17% | 6.5 | 44,258 |
+| `reminder-v2` | 96% | 99% | 6.8 | 44,554 |
+| `reminder-v2-once` (first prompt only) | 97% | 100% | 7.0 | 46,266 |
+| `block-v1` | 100% | 100% | 10.2 | 72,042 |
+
+Held-out: `view-ranges` used `read` in every variant. `change-rename-callers` (four files) stayed a script with `reminder-v2`, which reads the rename as a mechanical change.
+
+### Haiku 5.5
+
+| Variant | `read` share (views) | `read` share (changes) | `edit` share (changes) | `read` share (`long-*`) |
+| --- | --- | --- | --- | --- |
+| `baseline` | 38% | 16% | 98% | 0% |
+| `rules-v1` | 100% | 68% | 100% | 61% |
+| `reminder-v3-short` | 100% | 61% | 100% | 61% |
+| `reminder-v2` | 100% | 91% | 100% | 81% |
+
+## Findings
+
+- The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
+- System prompt text barely moves Sonnet, whatever its wording, emphasis, or position inside the prompt. The same rules move Haiku.
+- A short message next to the user's prompt moves both models to `read` and `edit` at no cost in turns. It holds for a run of 15 tool calls and, when sent once, for two later prompts in the same session.
+- The exception for mechanical changes matters: without it, the same change in twelve files costs four times the output tokens.
+- A note after the `bash` call has no effect in short tasks. Blocking the call works, costs a turn per block, and also blocks the mechanical case.
+- 87 of the 795 runs (75 of 575 with Sonnet, 12 of 220 with Haiku) called `sed -i ''`, the BSD form, on a host with GNU sed. The benchmark does not load the `<shell>` section of `supi-pi-patches` that names the installed `sed`.
+
+## Limits
+
+- Short tasks in a 28-file repository with a bare prompt. Real sessions carry far more context; `long-feature` reaches 20 tool calls, not hundreds. Haiku's `read` share drops inside `long-feature` (71% with `reminder-v2`), which suggests that a reminder fades within a long run.
+- Five runs per cell. Differences below about 30 points are noise; the conclusions above rest on differences of 70 points or more.
+- One provider and two Claude models. Other providers deliver custom messages and system prompts differently.
+- `bash` views are detected by command name and file argument. Views through other programs, and files that a search prints in full, are not counted.
+- Variants were tuned on the non-held-out tasks. Only two held-out tasks exist.
