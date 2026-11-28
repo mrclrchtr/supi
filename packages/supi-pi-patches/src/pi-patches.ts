@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerFileToolRules } from "./file-tool-rules.ts";
 import { registerShellHints } from "./shell-hints.ts";
 
 /**
@@ -8,4 +9,5 @@ import { registerShellHints } from "./shell-hints.ts";
  */
 export function registerPiPatches(pi: ExtensionAPI): void {
   registerShellHints(pi);
+  registerFileToolRules(pi);
 }
