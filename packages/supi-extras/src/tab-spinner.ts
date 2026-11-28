@@ -11,7 +11,7 @@
  *
  * The spinner animates only in the TUI. In other modes every `setTitle` call is a
  * record sent to the client, so the title shows the first spinner frame statically
- * and is sent only when its text changes.
+ * and is sent only when its text changes, and the ✓ comes without a bell.
  *
  * When a host owns status signals (`isTerminalStatusExternal`, e.g. inside Herdr), the
  * title stays the plain base title: no spinner, no done or review icons, no bell.
@@ -192,7 +192,7 @@ export default function tabSpinner(pi: ExtensionAPI) {
       safelySetTitle(title());
       return;
     }
-    signalDone({ ui: { setTitle: safelySetTitle } }, title());
+    signalDone({ mode: currentCtx.mode, ui: { setTitle: safelySetTitle } }, title());
   }
 
   /** Start the spinner. Overwrites any ✓ shown. */

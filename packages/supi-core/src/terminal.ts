@@ -5,6 +5,10 @@
  * and waiting (●) indicators, and the audible terminal bell.
  */
 import path from "node:path";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+
+/** Pi run mode (`ctx.mode`): `"tui"`, `"rpc"`, `"json"`, or `"print"`. */
+type ExtensionMode = ExtensionContext["mode"];
 
 /** Unicode checkmark shown when the agent finishes a turn. */
 export const DONE_SYMBOL = "\u2713";
@@ -13,6 +17,11 @@ export const WAITING_SYMBOL = "\u25CF";
 
 /** Minimal UI surface needed for title operations. */
 export interface TitleTarget {
+  /**
+   * Pi run mode, usually `ctx.mode`. Signals ring the bell only when it is `"tui"`;
+   * without it they set the title silently.
+   */
+  mode?: ExtensionMode;
   ui: {
     setTitle?(title: string): void;
   };
@@ -72,25 +81,31 @@ export function isTerminalStatusExternal(
   return mode === "tui" && detectTerminalHost(env) !== undefined;
 }
 
-/** Sound the audible terminal bell (ASCII BEL). */
-export function signalBell(): void {
+/**
+ * Sound the audible terminal bell (ASCII BEL), only in Pi's TUI mode.
+ *
+ * Other modes have no terminal of their own: Pi redirects extension stdout writes to
+ * stderr there, so a bell would reach RPC/JSON client logs or ring after `pi -p`.
+ */
+export function signalBell(mode?: ExtensionMode): void {
+  if (mode !== "tui") return;
   process.stdout.write("\x07");
 }
 
 /**
  * Set the terminal title to indicate the agent is waiting for user input.
- * Prefixes with ● and sounds the terminal bell.
+ * Prefixes with ● and sounds the terminal bell in TUI mode (see {@link signalBell}).
  */
 export function signalWaiting(ctx: TitleTarget, title: string): void {
   ctx.ui.setTitle?.(`${WAITING_SYMBOL}  ${title}`);
-  signalBell();
+  signalBell(ctx.mode);
 }
 
 /**
  * Set the terminal title to indicate the agent turn has completed.
- * Prefixes with ✓ and sounds the terminal bell.
+ * Prefixes with ✓ and sounds the terminal bell in TUI mode (see {@link signalBell}).
  */
 export function signalDone(ctx: TitleTarget, title: string): void {
   ctx.ui.setTitle?.(`${DONE_SYMBOL} ${title}`);
-  signalBell();
+  signalBell(ctx.mode);
 }

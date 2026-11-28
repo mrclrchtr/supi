@@ -7,6 +7,7 @@
 - Inside a Herdr TUI pane, the progress loaders of Plan Critique and `/supi-review` no longer mark the pane `blocked`; only dialogs that wait for you do.
 - Inside a Herdr TUI pane, Agent Runs that are still working after Pi's turn ends show in the pane's state, for example `idle · 2 agent runs` or `done · 1 agent run`, so the pane no longer looks finished while background runs continue. The label clears when the last run ends; a run whose result is ready no longer counts, even while its optional retrospective still runs.
 - In the Herdr desktop app, the tab title also keeps no spinner, status icons, or bell, so `📋` and `🔍` no longer show in the app's agents list. Unnamed app tabs already show the Pi title. A Pi started in the app from a Herdr TUI shell no longer renames that Herdr TUI tab ([#701](https://github.com/mrclrchtr/supi/issues/701)).
+- Only the TUI rings the terminal bell when a run finishes. `pi -p` in a terminal no longer rings it, and RPC and JSON clients no longer get a BEL byte on stderr ([#700](https://github.com/mrclrchtr/supi/issues/700)).
 
 ## [15.0.0]
 

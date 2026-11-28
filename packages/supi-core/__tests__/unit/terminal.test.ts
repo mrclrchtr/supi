@@ -85,61 +85,58 @@ describe("terminal utilities", () => {
     });
   });
 
-  describe("signalBell", () => {
-    it("writes BEL to stdout without throwing", () => {
+  describe("bell", () => {
+    it("rings only in TUI mode", () => {
       const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-      signalBell();
-      expect(spy).toHaveBeenCalledWith("\x07");
-      spy.mockRestore();
+      try {
+        signalBell("tui");
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(spy).toHaveBeenCalledWith("\x07");
+
+        spy.mockClear();
+        for (const mode of ["rpc", "json", "print", undefined] as const) signalBell(mode);
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 
   describe("signalWaiting", () => {
-    it("sets titled with ● prefix and sounds bell", () => {
-      const ctx = makeCtx();
-
-      // Mock only the bell — we still want setTitle to work
+    it("sets the ● title and rings the bell in TUI mode", () => {
+      const ctx = { ...makeCtx(), mode: "tui" as const };
       const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-
-      signalWaiting(ctx, "pi — waiting for your input");
-
-      expect(ctx.getTitles()).toEqual([`${WAITING_SYMBOL}  pi — waiting for your input`]);
-      expect(spy).toHaveBeenCalledWith("\x07");
-      spy.mockRestore();
+      try {
+        signalWaiting(ctx, "pi — waiting for your input");
+        expect(ctx.getTitles()).toEqual([`${WAITING_SYMBOL}  pi — waiting for your input`]);
+        expect(spy).toHaveBeenCalledWith("\x07");
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("is safe when setTitle is undefined", () => {
       const ctx: TitleTarget = { ui: {} };
-      const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-
       expect(() => signalWaiting(ctx, "hello")).not.toThrow();
-      expect(spy).toHaveBeenCalled();
-      spy.mockRestore();
     });
   });
 
   describe("signalDone", () => {
-    it("sets title with ✓ prefix and sounds bell", () => {
-      const ctx = makeCtx();
-
-      // We interpose on title to check the formatted string, but bell must
-      // also go through. Let signalDone do both.
-      const bellSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-
-      signalDone(ctx, "π - my-project - foo");
-
-      expect(ctx.getTitles()).toEqual([`${DONE_SYMBOL} π - my-project - foo`]);
-      expect(bellSpy).toHaveBeenCalledWith("\x07");
-      bellSpy.mockRestore();
+    it("sets the ✓ title without a bell outside TUI mode", () => {
+      const ctx = { ...makeCtx(), mode: "rpc" as const };
+      const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      try {
+        signalDone(ctx, "π - my-project - foo");
+        expect(ctx.getTitles()).toEqual([`${DONE_SYMBOL} π - my-project - foo`]);
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("is safe when setTitle is undefined", () => {
       const ctx: TitleTarget = { ui: {} };
-      const bellSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-
       expect(() => signalDone(ctx, "anything")).not.toThrow();
-      expect(bellSpy).toHaveBeenCalled();
-      bellSpy.mockRestore();
     });
   });
 });

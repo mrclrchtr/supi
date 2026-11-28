@@ -1,5 +1,5 @@
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import tabSpinner from "../../src/tab-spinner.ts";
 
 describe("tabSpinner extension", () => {
@@ -416,7 +416,9 @@ describe("tabSpinner extension", () => {
     expect(titles[0]).toMatch(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] π - after - tmp$/);
   });
 
-  it("sends a static working title outside the TUI only when the title text changes", async () => {
+  it("sends a static working title outside the TUI only when the title text changes, without a bell", async () => {
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    onTestFinished(() => write.mockRestore());
     const pi = createPiMock({ sessionName: "before" });
     tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
 
@@ -449,6 +451,7 @@ describe("tabSpinner extension", () => {
     await fire("agent_settled");
     vi.advanceTimersByTime(200);
     expect(titles).toEqual(["⠋ π - before - tmp", "⠋ π - after - tmp", "✓ π - after - tmp"]);
+    expect(write).not.toHaveBeenCalledWith("\x07");
   });
 
   it("keeps the plain title without spinner, icons, or bell while Herdr owns status signals", async () => {
