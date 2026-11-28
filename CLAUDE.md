@@ -90,7 +90,7 @@ Register a `SettingsModule` with `registerSettings()` from `@mrclrchtr/supi-core
 - Pi sets titles on `this.ui.terminal` at startup and `/name`, bypassing `ctx.ui.setTitle`. Recompute with `pi.getSessionName()` and `ctx.cwd` instead of intercepting `setTitle`.
 - `renderShell: "self"` on `pi.registerTool` removes Pi's Box (background/padding); provide framing yourself. Reserve for full-screen control.
 - `ctx.ui.select()` accepts only `string[]`; encode metadata in labels (e.g. `"[id] name"`).
-- `code_resolve` IDs hash cwd, file, name, canonical kind, container, declaration line/occurrence, and file fingerprint. Display/name-anchor position is excluded, so anchor refinement preserves IDs.
+- `ctx.ui.custom()` reports OSC 7501 program status only with `blocked: { kind, message }` (typed in `ExtensionUIContext`, absent from Pi docs). Pass it for overlays that wait for the user after background work, not for loaders. `select`/`input` default to `"question"`, `confirm` to `"permission"`; override with `blockedKind`.
 
 ### Dependencies & tool behavior
 - Pi core peers (`@earendil-works/pi-*`, `typebox`) use `"*"` ranges per Pi package docs; do not tighten them.
