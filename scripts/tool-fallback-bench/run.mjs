@@ -55,6 +55,7 @@ const FILES = Object.keys(fixtureFiles());
 function selectTasks(selector) {
   if (selector === "all") return TASKS;
   if (selector === "tuning") return TASKS.filter((task) => !task.heldOut);
+  if (selector === "quick") return TASKS.filter((task) => task.quick);
   if (selector === "held-out") return TASKS.filter((task) => task.heldOut);
   return selector.split(",").map((id) => {
     const task = TASKS.find((candidate) => candidate.id === id);

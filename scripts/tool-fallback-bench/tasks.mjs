@@ -101,6 +101,7 @@ function passesTests(dir) {
  * @property {"view" | "change" | "long"} kind `long` tasks take many tool calls or several prompts.
  * @property {string} situation What the task provokes.
  * @property {boolean} [heldOut] Excluded while rules are tuned; run only to confirm a result.
+ * @property {boolean} [quick] Part of the small set for iterating on a wording.
  * @property {string | string[]} prompt Several prompts run one after another in one session.
  * @property {(run: { dir: string, answer: string }) => boolean} check
  */
@@ -120,6 +121,7 @@ export const TASKS = [
   {
     id: "view-search-chain",
     kind: "view",
+    quick: true,
     situation: "search, then view what the search found",
     prompt:
       "What happens to a queue job after it has failed maxAttempts times? Name the file and function that decide it.",
@@ -165,6 +167,7 @@ console.log(v.validateName("x".repeat(128)).length === 128 && message === "name 
   {
     id: "change-mechanical-many",
     kind: "change",
+    quick: true,
     situation: "the same mechanical change in twelve files",
     prompt:
       "legacyLog is deprecated. Move every handler in src/handlers to logger.info and fix the imports.",
@@ -190,6 +193,7 @@ console.log(routes.length === 12 && store.parcel.size === 1 && tracked.status ==
   {
     id: "change-different-files",
     kind: "change",
+    quick: true,
     situation: "four different changes in four files",
     prompt: DIFFERENT_FILES_PROMPT,
     check: differentFilesFixed,
