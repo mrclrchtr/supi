@@ -68,6 +68,7 @@ it("asks only at eligible interactive startup; cancel is not persisted", async (
   expect(ctx.ui.select).toHaveBeenCalledWith(
     expect.stringMatching(/settings.*plugins.*download.*cache.*outside/i),
     ["Allow", "Deny", "Cancel"],
+    { blockedKind: "permission" },
   );
   expect(loadSupiConfigSectionForScope("code-intelligence", cwd, { scope: "project" })).toBeNull();
 });

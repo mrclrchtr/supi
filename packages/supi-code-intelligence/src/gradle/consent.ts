@@ -261,11 +261,11 @@ export function registerGradleObservations(
       !(await hasGradleSettings(ctx.cwd).catch(() => false))
     )
       return;
-    const answer = await ctx.ui.select(`Allow Gradle model collection? ${explanation}`, [
-      "Allow",
-      "Deny",
-      "Cancel",
-    ]);
+    const answer = await ctx.ui.select(
+      `Allow Gradle model collection? ${explanation}`,
+      ["Allow", "Deny", "Cancel"],
+      { blockedKind: "permission" },
+    );
     if (answer === "Allow" || answer === "Deny")
       writeSupiConfig({ section, cwd: ctx.cwd, scope: "project" }, { [key]: answer.toLowerCase() });
   });
