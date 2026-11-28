@@ -137,7 +137,7 @@ describe("herdr extension", () => {
         contextPercent: 41.6,
         cost: 1.834,
       }),
-    ).toEqual({ model: "claude-opus-5-5·high", ctx: "42%", cost: "$1.83" });
+    ).toEqual({ model: "claude-opus-5-5", thinking: "high", ctx: "42%", cost: "1.83" });
     expect(
       formatSidebarTokens({
         modelId: "gpt-4",
@@ -145,10 +145,10 @@ describe("herdr extension", () => {
         contextPercent: null,
         cost: 0,
       }),
-    ).toEqual({ model: "gpt-4", ctx: undefined, cost: undefined });
+    ).toEqual({ model: "gpt-4", thinking: undefined, ctx: undefined, cost: undefined });
   });
 
-  it("reports model, context, and cost tokens after each turn without touching the tab", async () => {
+  it("reports model, thinking, context, and cost tokens after each turn without touching the tab", async () => {
     const fake = createFakeHerdr();
     const { fire, usage } = setup(fake, { name: "fix-login" });
 
@@ -163,7 +163,12 @@ describe("herdr extension", () => {
     usage.entries = [assistantEntry(0.5), assistantEntry(0.75)];
     await fire("turn_end");
     await settle();
-    expect(fake.state.tokens).toEqual({ model: "gpt-4·high", ctx: "12%", cost: "$1.25" });
+    expect(fake.state.tokens).toEqual({
+      model: "gpt-4",
+      thinking: "high",
+      ctx: "12%",
+      cost: "1.25",
+    });
     expect(fake.state.displayAgent).toBe("pi: fix-login");
     expect(tabCalls()).toBe(tabCallsAfterStart);
 

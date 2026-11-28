@@ -113,11 +113,23 @@ Inside a [Herdr](https://herdr.dev) TUI pane (`HERDR_ENV=1`) in Pi's TUI, the pa
 - The tab label shows the working directory, for example `π supi-wt2`, so worktrees in one Herdr workspace are easy to tell apart. A named session (`/name fix-login`) replaces it with `π fix-login` and sets the sidebar agent to `pi: fix-login`. Labels have at most 30 characters.
 - The package changes only a tab label that is all digits, Herdr's default, or starts with `π `. A label you set yourself stays. When you quit Pi, a `π ` label goes back to the tab's position; `/reload`, `/new`, `/resume`, and forks keep it.
 - With the `herdr.auto-title` plugin installed, the package leaves tab names to the plugin and sets only the sidebar agent.
-- The pane reports three sidebar tokens: `$model` (model and thinking level, for example `claude-opus-5-5·high`), `$ctx` (context usage, for example `42%`), and `$cost` (session cost, for example `$1.83`; left out at zero). They update after each turn, on model or thinking changes, and after compaction, and are removed when you quit Pi. Herdr shows them only in rows you configure, for example in `~/.config/herdr/config.toml`:
+- The pane reports four sidebar tokens: `$model` (model id, for example `claude-opus-5-5`), `$thinking` (thinking level, for example `high`; left out when thinking is off), `$ctx` (context usage, for example `42%`), and `$cost` (session cost in dollars, for example `1.83`; left out at zero). `$cost` is a bare number, so Herdr's numeric `gt`/`lt` rules can color it. `$ctx` keeps its `%`, so it needs text rules. They update after each turn, on model or thinking changes, and after compaction, and are removed when you quit Pi. Herdr shows them only in rows you configure, for example in `~/.config/herdr/config.toml`. The example colors context yellow from 60 % and red from 80 %; the first matching rule wins, and the `equals` rules without styles keep `6%` to `9%` out of the `starts_with` rules:
 
   ```toml
   [ui.sidebar.agents.rows_by_agent]
-  pi = [["state_icon", "workspace", "tab"], ["agent"], [{ token = "$model", dim = true }, "$ctx", "$cost"]]
+  pi = [
+    ["state_icon", "workspace", "tab"],
+    [
+      { token = "$model", dim = true },
+      { token = "$thinking", dim = true },
+      { token = "$ctx", rules = [
+        { equals = "6%" }, { equals = "7%" }, { equals = "8%" }, { equals = "9%" },
+        { equals = "100%", fg = "#ed8796", bold = true },
+        { starts_with = "8", fg = "#ed8796", bold = true }, { starts_with = "9", fg = "#ed8796", bold = true },
+        { starts_with = "6", fg = "#eed49f" }, { starts_with = "7", fg = "#eed49f" },
+      ] },
+    ],
+  ]
   ```
 
 The package calls the `herdr` CLI (`HERDR_BIN_PATH`). If a call fails, Pi keeps running and shows one warning per session; details are in `supi-debug` events.

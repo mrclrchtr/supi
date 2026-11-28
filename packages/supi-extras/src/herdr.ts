@@ -7,7 +7,7 @@
  *   own Pi integration turns into the pane's `blocked` state;
  * - names the tab `π <session name>`, or `π <directory>` while the session is unnamed,
  *   and the pane's sidebar agent `pi: <session name>`, through the `herdr` CLI;
- * - reports the pane tokens `$model`, `$ctx`, and `$cost` (see {@link formatSidebarTokens})
+ * - reports the pane tokens `$model`, `$thinking`, `$ctx`, and `$cost` (see {@link formatSidebarTokens})
  *   for `[ui.sidebar.agents]` rows, and clears them when Pi quits.
  *
  * Tab ownership needs no stored state: supi overwrites a label only when it is all digits
@@ -43,16 +43,24 @@ export function formatTabLabel(sessionName: string): string {
   return `${chars.slice(0, MAX_TAB_LABEL_LENGTH - 1).join("")}…`;
 }
 
-/** Pane token names supi reports; Herdr shows them in sidebar rows as `$model`, `$ctx`, `$cost`. */
-export const SIDEBAR_TOKEN_NAMES = ["model", "ctx", "cost"] as const;
+/**
+ * Pane token names supi reports; Herdr shows them in sidebar rows as `$model`, `$thinking`,
+ * `$ctx`, and `$cost`.
+ */
+export const SIDEBAR_TOKEN_NAMES = ["model", "thinking", "ctx", "cost"] as const;
 
 export type SidebarTokens = Record<(typeof SIDEBAR_TOKEN_NAMES)[number], string | undefined>;
 
 /**
  * Format the sidebar tokens. An `undefined` value clears the token in Herdr.
- * - `model`: model id, plus `·<level>` unless thinking is off, e.g. `claude-opus-5-5·high`;
+ * - `model`: model id, e.g. `claude-opus-5-5`;
+ * - `thinking`: thinking level, e.g. `high`; omitted when thinking is off;
  * - `ctx`: context usage rounded to whole percent, e.g. `42%`; unknown right after compaction;
- * - `cost`: session cost, e.g. `$1.83`; omitted at zero, for example on subscriptions.
+ * - `cost`: session cost in dollars without a unit, e.g. `1.83`; omitted at zero, for example on
+ *   subscriptions.
+ *
+ * `cost` is a bare number so Herdr's numeric sidebar rules (`gt`, `lt`) can match it. `ctx` keeps
+ * its `%`, because Herdr cannot add a unit; color it with text rules such as `starts_with`.
  */
 export function formatSidebarTokens(input: {
   modelId?: string;
@@ -61,11 +69,11 @@ export function formatSidebarTokens(input: {
   cost: number;
 }): SidebarTokens {
   const { modelId, thinkingLevel, contextPercent, cost } = input;
-  const thinking = thinkingLevel && thinkingLevel !== "off" ? `·${thinkingLevel}` : "";
   return {
-    model: modelId ? `${modelId}${thinking}` : undefined,
+    model: modelId,
+    thinking: thinkingLevel && thinkingLevel !== "off" ? thinkingLevel : undefined,
     ctx: contextPercent == null ? undefined : `${Math.round(contextPercent)}%`,
-    cost: cost > 0 ? `$${cost.toFixed(2)}` : undefined,
+    cost: cost > 0 ? cost.toFixed(2) : undefined,
   };
 }
 
@@ -179,7 +187,7 @@ export default function herdr(pi: ExtensionAPI) {
     try {
       thinkingLevel = pi.getThinkingLevel();
     } catch {
-      // Without a thinking level the model token shows the model id alone.
+      // Without a thinking level the thinking token is cleared.
     }
     try {
       contextPercent = ctx?.getContextUsage()?.percent;
