@@ -37,7 +37,7 @@ Reusable callers use `openAskUserForm()` from `@mrclrchtr/supi-ask-user/api`, no
 - Option comments are **preserved on deselection** — only removed when explicitly cleared. Only touched options (selected and/or commented) appear in responses.
 - In comment editors, `Esc` discards unsaved edits and returns to form/review **without cancelling the interaction**.
 - A registered custom editor is instantiated once per form and reused for text answers and every comment surface. Invalid or throwing factories warn and fall back to the default editor.
-- Embedded `CustomEditor` instances receive `Esc` first for modal transitions; delegated interrupts return to Ask User's cancel/discard behavior. Main-prompt action handlers are not reproduced inside the form.
+- Embedded `CustomEditor` instances receive `Esc` first for modal transitions; delegated interrupts return to Ask User's cancel/discard behavior. Main-prompt action handlers are not reproduced inside the form, except `app.clipboard.pasteImage` (Ctrl+V): Pi wires it only to its main editor, so the form reads the clipboard itself via `src/ui/clipboard-paste.ts`.
 - `recommendation` on single-select defaults to first option; on multi-select defaults to none.
 - Completed forms are labeled `decision` in the session tree for visibility and filtering (`labeled-only` filter mode in `/tree`). The custom `ask_user` entry stores title/question-count metadata; full answers and outcome are retained in tool-result `details`. In chat history, results can be expanded read-only with `Ctrl+O` — this does not reopen the live form.
 - Model-visible result summaries are truncated to Pi's default 2,000-line / 50KB tool-output limits with a clear truncation notice.
