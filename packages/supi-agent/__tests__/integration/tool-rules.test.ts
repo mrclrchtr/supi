@@ -124,7 +124,7 @@ describe("child tool rules", () => {
     // Rules follow the profile's tools: explore cannot edit.
     expect(rules).not.toContain("Use edit for targeted changes");
     // Without bash there is nothing to bypass read with.
-    expect(rules).not.toContain("issue one read call per file");
+    expect(rules).not.toContain("View files only with read");
   }, 20_000);
 
   it("selects rules per profile", async () => {
@@ -133,8 +133,10 @@ describe("child tool rules", () => {
 
     expect(rules).toContain("- Use edit for targeted changes");
     // Pi patches run before the rules are copied into the child prompt.
-    expect(rules).toContain("- To view several files or ranges, issue one read call per file");
-    expect(rules).toContain("- Change existing files with edit instead of sed -i");
+    expect(rules).toContain(
+      "- Never run cat, head, tail, sed, or perl on a file of the repository",
+    );
+    expect(rules).toContain("- Only one replacement rule applied unchanged across many files");
     expect(rules).not.toContain("Narrow git output");
   }, 20_000);
 });

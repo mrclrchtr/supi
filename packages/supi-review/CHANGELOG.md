@@ -3,7 +3,7 @@
 ## [16.1.0]
 
 - The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Reviewer Sessions still get the section.
-- Reviewer Sessions with `bash` get two more usage rules: view several files with one `read` call each instead of one `bash` call that chains `cat`, `sed -n`, `head`, or `tail`, and change existing files with `edit` instead of `sed -i`, `perl -pi`, or a replace script ([#705](https://github.com/mrclrchtr/supi/issues/705)).
+- Reviewer Sessions with `bash` get one more usage rule: never run `cat`, `head`, `tail`, or `sed` on a file of the repository in `bash`; view files only with `read` ([#705](https://github.com/mrclrchtr/supi/issues/705)).
 
 ## [16.0.0]
 

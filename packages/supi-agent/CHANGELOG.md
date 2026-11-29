@@ -3,7 +3,7 @@
 ## [16.1.0]
 
 - The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Delegated runs still get the section.
-- Delegated runs with `bash` get two more usage rules: view several files with one `read` call each instead of one `bash` call that chains `cat`, `sed -n`, `head`, or `tail`, and change existing files with `edit` instead of `sed -i`, `perl -pi`, or a replace script ([#705](https://github.com/mrclrchtr/supi/issues/705)).
+- Delegated runs with `bash` get more usage rules: never run `cat`, `head`, `tail`, `sed`, or `perl` on a file of the repository in `bash`; view files only with `read` and change them only with `edit`. A script stays valid for one replacement rule applied unchanged across many files ([#705](https://github.com/mrclrchtr/supi/issues/705)).
 
 ## [16.0.0]
 

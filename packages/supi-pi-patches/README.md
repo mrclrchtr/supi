@@ -27,10 +27,12 @@ The extension registers no tool, command, or setting. It changes the system prom
 | Patch | Active when | Effect |
 | --- | --- | --- |
 | `sed` flavor | `bash` is active and `sed --version` identifies GNU or BSD sed | Adds a `<shell>` section with the matching `sed -i` syntax. The probe runs once per process through the bash tool's `shellPath` and `shellCommandPrefix`. |
-| Multi-file reads | `read` and `bash` are active | Appends to the `read` rules: view several files or ranges with one `read` call each in the same turn, not with one `bash` call that chains `cat`, `sed -n`, `head`, or `tail`. |
-| Scripted edits | `edit` and `bash` are active | Appends to the `edit` rules: change existing files with `edit`, not with `sed -i`, `perl -pi`, or a replace script. A script stays valid for the same mechanical change across many files. |
+| File tools | `bash`, `read`, and `edit` are active | Appends two rules to the `bash` rules: never run `cat`, `head`, `tail`, `sed`, or `perl` on a file of the repository; view files only with `read` and change them only with `edit`. A script stays valid for one replacement rule applied unchanged across many files. Without `edit`, one rule covers viewing only. |
+| Scripts | `codemode` is active as well | Appends to the `codemode` rules: scripts, in `codemode` or in `bash`, never view or change files of the repository. |
 
-The added text is static for a session, so the prompt prefix stays cacheable. Pi's own rules stay in place. Pi renders the rules of a tool only in its native prompt; a custom system prompt (`--system-prompt`, `SYSTEM.md`) gets the `<shell>` section but not the two tool rules.
+The added text is static for a session, so the prompt prefix stays cacheable. Pi's own rules stay in place. Pi renders the rules of a tool only in its native prompt; a custom system prompt (`--system-prompt`, `SYSTEM.md`) gets the `<shell>` section but not the tool rules.
+
+The wording and the owning tool of the file tool rules are measured in [the tool fallback benchmark](../../docs/ops/tool-fallback-bench.md); a preference ("use read instead of cat") had no effect there, and small changes to the wording lost most of it.
 
 A handler that runs earlier and forces the complete system prompt (returns `systemPrompt`) hides these rules. The package then records a warning Debug event with source `supi-pi-patches`; read it with `@mrclrchtr/supi-debug`.
 
