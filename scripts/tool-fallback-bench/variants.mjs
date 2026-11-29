@@ -52,6 +52,20 @@ const NEVER_CHANGE_STRICT =
 const NEVER_CHANGE_EXCEPTION =
   "Different replacements in different files are separate edit calls, not a script. Only one replacement rule applied unchanged across many files may use a script.";
 
+// One rule set for bash and codemode. bash: files to work on go through read and edit, however
+// many there are; text reduction stays in the shell. codemode: only for dependent calls and for
+// results that a shell pipeline cannot reach.
+const HARMONY_BASH = [
+  "Never view a file you work on with cat, head, tail, or sed -n in bash, also not in a loop or with a glob: use read, one call per file or range, all in the same turn, however many files there are.",
+  "Searching and reducing text stays in bash: rg, jq, awk, and pipes over files, logs, and command output.",
+  `${NEVER_CHANGE_STRICT} ${NEVER_CHANGE_EXCEPTION}`,
+];
+const HARMONY_CODEMODE = [
+  "Use codemode when a later call depends on an earlier result, or to reduce the results of tools that bash cannot run before they reach the conversation. Reduce files, logs, and command output with a bash pipeline instead.",
+  "Call directly available tools directly: independent calls go in the same turn, not in a script. read and edit calls for files you work on are always direct, so the user sees them and they stay tracked.",
+  "Inside a script the bash rules still apply: tools.read to view a file, never tools.bash with cat or sed.",
+];
+
 /** @type {Record<string, object | null>} */
 export const VARIANTS = {
   baseline: null,
@@ -206,5 +220,18 @@ export const VARIANTS = {
   // The same without any exception: the ceiling for a prohibition in the rules list.
   "rules-v6-never-bash-strict": {
     toolGuidelines: { bash: [NEVER_VIEW, NEVER_CHANGE_STRICT] },
+  },
+  // rules-v6-never-bash with codemode's own rules removed: separates the declared tool from
+  // its rules as the cause of a weaker effect.
+  "rules-v6-codemode-silent": {
+    toolGuidelines: { bash: [NEVER_VIEW, `${NEVER_CHANGE_STRICT} ${NEVER_CHANGE_EXCEPTION}`] },
+    replaceToolGuidelines: { codemode: [] },
+  },
+  // The bash bullets of the harmonized set, with whatever codemode rules the run loads.
+  "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
+  // The harmonized set: the same bash bullets, and codemode's own rules replaced to match.
+  "harmony-v1": {
+    toolGuidelines: { bash: HARMONY_BASH },
+    replaceToolGuidelines: { codemode: HARMONY_CODEMODE },
   },
 };

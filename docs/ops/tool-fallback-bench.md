@@ -19,7 +19,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 1340 runs. `anthropic` provider control: 54 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 1690 runs. `anthropic` provider control: 54 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -127,8 +127,27 @@ Variants that add only bullets to the rules list, 5 runs per task. Sonnet 5.5, s
 - No run called `codemode`, also not in 20 runs of the two `script-*` tasks, which invite a script: the same lookup in twelve files, and a question about a 4000-line log. Sonnet answers both with `bash`. The benchmark therefore says nothing about scripts that nest `read` or `bash`.
 - `script-lookup-many` shows a gap in `rules-v6-never-bash`: for twelve files Sonnet runs `for f in *; do cat $f; done` or `tail -n +1 *` in every run, 0% `read`, where three files get three `read` calls.
 - `script-reduce-log` is answered with `awk` in every run under both variants, which the rule intends. Its `head -15 worker.log` counts as a view through `bash`; the analysis does not tell query input from a file to work on.
-- `rules-v6-never-bash` looks weaker with `codemode` declared: 40–50% `read` on `view-search-chain` against 90–100% without, and in-place attempts in 2 and 4 of 5 runs on `change-different-files` against 1 and 2. Five runs per cell; the direction is the same in both rule sets.
 - Calls nested in a script are not analyzed: the session keeps only a preview of their arguments. The report counts runs with `codemode` calls instead.
+
+Declaring `codemode` weakens the rules list. Sonnet 5.5, 10 runs per cell, `read` share on `view-search-chain` and runs that tried `sed -i` or `perl -i` on `change-different-files`:
+
+| Tools besides `read`, `bash`, `edit`, `write` | Variant | `read` share | Tried in place (of 10) |
+| --- | --- | --- | --- |
+| none | `rules-v6-never-bash` | 100% | 2 |
+| an unrelated tool (`extra-tool.ts`) | `rules-v6-never-bash` | 100% | 2 |
+| `codemode`, Pi's rule | `rules-v6-never-bash` | 55% | 10 |
+| `codemode`, rules that prefer direct calls | `rules-v6-never-bash` | 53% | 7 |
+| `codemode`, no rules of its own | `rules-v6-codemode-silent` | 29–32% | 10 |
+| `codemode` without the "Codemode: `tools.x(args)` …" line on the other tools (`codemode-ablation.ts`) | `rules-v6-codemode-silent` | 8% | 10 |
+| `codemode` with a one-sentence description | `rules-v6-codemode-silent` | 50% | 10 |
+| `codemode` with both removed | `rules-v6-codemode-silent` | 25% | 8 |
+| `codemode`, rules that prefer direct calls | `harmony-v1` | 44% | 10 |
+| same | `diag-prohibit` (section) | 95% | 8 |
+| same | `reminder-v2` (message) | 85% | 0 |
+
+- The cause is the declared `codemode` tool, not its rules, not a part of its description, and not the number of tools.
+- `harmony-v1`, bullets for `bash` and `codemode` written as one set, does no better than `rules-v6-never-bash`.
+- With `codemode` declared, only the message next to the prompt stops in-place attempts.
 
 ## Findings
 
