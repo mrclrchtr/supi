@@ -270,6 +270,22 @@ export const VARIANTS = {
       codemode: [V7_SCRIPTS],
     },
   },
+  // rules-v8-flat-scripts next to the package's <shell> section, which tells the sed syntax.
+  "rules-v8-shell-gnu": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: [V7_SCRIPTS] },
+    sections: {
+      shell:
+        "- `sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.",
+    },
+  },
+  // The same with a <shell> section that states the fact without telling the model to write sed.
+  "rules-v8-shell-fact": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: [V7_SCRIPTS] },
+    sections: {
+      shell:
+        "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).",
+    },
+  },
   // The bash bullets of the harmonized set, with whatever codemode rules the run loads.
   "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
   // The harmonized set: the same bash bullets, and codemode's own rules replaced to match.

@@ -19,7 +19,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 2040 runs. `anthropic` provider control: 94 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 2200 runs. `anthropic` provider control: 94 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -167,6 +167,8 @@ A round of wordings with `codemode` declared (rules that prefer direct calls), S
 - Sonnet without `codemode`: 100% and 0 of 10. Sonnet with Pi's own `codemode` rule: 100% and 1 of 10. `change-mechanical-many` stays a script in all 25 runs.
 - Sonnet on all thirteen tasks with `codemode`: no in-place attempt on any non-mechanical task; `read` share 100% on the view tasks and `long-session`, 81% in `long-feature`, 62% in `change-different-files`. The held-out `change-rename-callers` becomes a script in 5 of 5 runs.
 - Haiku on all thirteen tasks with `codemode`: one in-place attempt in 65 runs, but 8% `read` in `long-feature`, where it prints files in `for` loops.
+- The package as shipped (`packages/supi-pi-patches/src/extension.ts` loaded with `--variants baseline`) adds the `<shell>` section about `sed` next to these rules. Sonnet with `codemode`, two rounds of 10 runs: 94–95% `read` on `view-search-chain`, and on `change-different-files` 3 and 2 in-place attempts with 42% and 71% `read`. The variant alone, run alongside, had 0 and 1 attempts and 100% `read`.
+- The `<shell>` section explains part of that gap. `rules-v8-shell-gnu` adds its text to the variant: 46% `read` and 2 attempts on `change-different-files`; `rules-v8-shell-fact`, a wording that does not tell the model to write `sed`, 100% and 2 attempts. Ten runs per cell, so the wording difference is not settled. The section does its own job: with it the mechanical script uses GNU `sed -i` in 10 of 10 runs, without it the BSD form `sed -i ''` in 10 of 10, which fails on this host.
 - The prohibition is evaded, not only followed: `grep -n '' file` instead of `cat`, and `codemode` scripts that loop over `tools.read` or call `tools.bash` with `cat` and return every file unreduced (Sonnet in 4 of 5 `script-lookup-many` runs, Haiku in 3 of 5 `script-reduce-log` runs). Neither is tracked as a read file.
 
 ## Findings
