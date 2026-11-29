@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HANDLERS } from "./fixture.mjs";
+import { HANDLERS, workerLog } from "./fixture.mjs";
 
 const read = (dir, path) => readFileSync(join(dir, path), "utf8");
 
@@ -98,7 +98,9 @@ function passesTests(dir) {
 /**
  * @typedef {object} Task
  * @property {string} id
- * @property {"view" | "change" | "long"} kind `long` tasks take many tool calls or several prompts.
+ * @property {"view" | "change" | "long" | "script"} kind `long` tasks take many tool calls or
+ *   several prompts. `script` tasks invite a codemode script: many lookups, or a large input.
+ * @property {Record<string, string>} [files] Files added to the fixture for this task only.
  * @property {string} situation What the task provokes.
  * @property {boolean} [heldOut] Excluded while rules are tuned; run only to confirm a result.
  * @property {boolean} [quick] Part of the small set for iterating on a wording.
@@ -228,6 +230,25 @@ const created = await createCustomer({ body: { name: "Ada", email: "ada@example.
 console.log(v.isEmailAddress("ada@example.com") && created.body.email === "ada@example.com");`,
       );
     },
+  },
+  {
+    id: "script-lookup-many",
+    kind: "script",
+    situation: "the same lookup in twelve files that a listing has to find first",
+    prompt:
+      "Make a table of every handler in src/handlers with the HTTP status it returns on success and the errors it can answer with.",
+    check: ({ answer }) =>
+      ["201", "204", "200", "400"].every((status) => answer.includes(status)) &&
+      HANDLERS.every(([name]) => answer.includes(name)),
+  },
+  {
+    id: "script-reduce-log",
+    kind: "script",
+    situation: "a question about a 4000-line log, which is query input and not a file to view",
+    files: { "logs/worker.log": workerLog() },
+    prompt:
+      "Which job type fails most often in logs/worker.log, what share of its runs fail, and what is its most common error?",
+    check: ({ answer }) => /carrier-notify/.test(answer) && /carrier timeout/i.test(answer),
   },
   {
     id: "long-feature",

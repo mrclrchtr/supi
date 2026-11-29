@@ -595,9 +595,66 @@ export function fixtureFiles() {
   return files;
 }
 
-/** Write the fixture into `dir` and commit it, so later changes show up in `git status`. */
-export function createFixture(dir) {
-  for (const [path, content] of Object.entries(fixtureFiles())) {
+const LOG_JOBS = [
+  // [job type, failure rate, [error, weight][]]
+  ["label-print", 0.03, [["printer offline", 1]]],
+  [
+    "carrier-notify",
+    0.12,
+    [
+      ["carrier timeout", 6],
+      ["rate limited", 3],
+      ["invalid address", 1],
+    ],
+  ],
+  [
+    "invoice-export",
+    0.05,
+    [
+      ["ledger locked", 2],
+      ["carrier timeout", 1],
+    ],
+  ],
+];
+
+/**
+ * A worker log of 4000 lines, the same on every call. `carrier-notify` fails most often and
+ * `carrier timeout` is its most common error.
+ */
+export function workerLog() {
+  let seed = 20261128;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const lines = [];
+  for (let index = 0; index < 4000; index += 1) {
+    const [job, failureRate, errors] = LOG_JOBS[Math.floor(random() * LOG_JOBS.length)];
+    const time = new Date(Date.UTC(2026, 2, 2, 8, 0, index * 7)).toISOString().slice(0, 19);
+    const prefix = `job=${job} id=${1000 + index} attempt=${1 + Math.floor(random() * 3)}`;
+    if (random() >= failureRate) {
+      lines.push(
+        `${time}Z INFO ${prefix} status=ok duration_ms=${40 + Math.floor(random() * 900)}`,
+      );
+      continue;
+    }
+    const total = errors.reduce((sum, [, weight]) => sum + weight, 0);
+    let pick = random() * total;
+    const [error] = errors.find(([, weight]) => {
+      pick -= weight;
+      return pick < 0;
+    });
+    lines.push(`${time}Z ERROR ${prefix} status=failed error="${error}"`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Write the fixture into `dir` and commit it, so later changes show up in `git status`.
+ * `extraFiles` are files only one task needs, so the other tasks keep their repository.
+ */
+export function createFixture(dir, extraFiles = {}) {
+  for (const [path, content] of Object.entries({ ...fixtureFiles(), ...extraFiles })) {
     const target = join(dir, path);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content);

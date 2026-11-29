@@ -12,14 +12,14 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 - Each run starts `pi -p` in a fresh generated repository (`fixture.mjs`, 28 files) with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
 - A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant is frozen once results refer to it.
-- Tasks (`tasks.mjs`) are short user requests that never name a tool. Each targets one situation; `long-*` tasks take a dozen or more tool calls or three prompts in one session. Held-out tasks confirm a result and are not used for tuning.
+- Tasks (`tasks.mjs`) are short user requests that never name a tool. Each targets one situation; `long-*` tasks take a dozen or more tool calls or three prompts in one session, and `script-*` tasks invite a `codemode` script. Held-out tasks confirm a result and are not used for tuning.
 - `--tasks quick` runs the three tasks that separated the variants so far: `view-search-chain`, `change-different-files`, and `change-mechanical-many` (the exception must survive). Iterate on a wording with it, 15 runs per variant, then confirm the winner with `--tasks all`.
 - Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. Changed files: `git status` after the run; a file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. `--report` measures recorded runs again, so analysis fixes apply to old runs.
 - A task counts as solved by its final answer or the repository state, never by the tools used.
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 1320 runs. `anthropic` provider control: 54 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 1340 runs. `anthropic` provider control: 54 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -124,7 +124,9 @@ Variants that add only bullets to the rules list, 5 runs per task. Sonnet 5.5, s
 
 `--extension builtin:codemode` adds Pi's `codemode` tool with its own rule ("Use codemode to batch independent tool calls …"). Sonnet 5.5, 5 runs per task, `baseline` and `rules-v6-never-bash`, once with Pi's rule and once with a rule set that tells the model to call directly available tools directly: 80 runs.
 
-- No run called `codemode`. These tasks do not provoke it, so the benchmark says nothing about scripts that nest `read` or `bash`.
+- No run called `codemode`, also not in 20 runs of the two `script-*` tasks, which invite a script: the same lookup in twelve files, and a question about a 4000-line log. Sonnet answers both with `bash`. The benchmark therefore says nothing about scripts that nest `read` or `bash`.
+- `script-lookup-many` shows a gap in `rules-v6-never-bash`: for twelve files Sonnet runs `for f in *; do cat $f; done` or `tail -n +1 *` in every run, 0% `read`, where three files get three `read` calls.
+- `script-reduce-log` is answered with `awk` in every run under both variants, which the rule intends. Its `head -15 worker.log` counts as a view through `bash`; the analysis does not tell query input from a file to work on.
 - `rules-v6-never-bash` looks weaker with `codemode` declared: 40–50% `read` on `view-search-chain` against 90–100% without, and in-place attempts in 2 and 4 of 5 runs on `change-different-files` against 1 and 2. Five runs per cell; the direction is the same in both rule sets.
 - Calls nested in a script are not analyzed: the session keeps only a preview of their arguments. The report counts runs with `codemode` calls instead.
 

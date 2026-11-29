@@ -41,8 +41,13 @@ function filesOfWord(word, { files, dir, cwd }) {
   const path = relativePath(word.replace(/^["']|["']$/g, ""), dir, cwd);
   if (files.includes(path)) return [path];
   if (!/[*?{]/.test(path)) return [];
-  const pattern = globToRegExp(path);
-  return files.filter((file) => pattern.test(file));
+  try {
+    const pattern = globToRegExp(path);
+    return files.filter((file) => pattern.test(file));
+  } catch {
+    // A word of an inline program, such as awk's `for(i=1`, is not a glob.
+    return [];
+  }
 }
 
 /** Words of one pipeline segment without loop keywords and variable assignments. */

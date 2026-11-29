@@ -48,6 +48,10 @@ describe("classifyBashCommand", () => {
     // biome-ignore lint/security/noSecrets: shell command under test, not a secret
     expect(classify("python3 - <<'PY'\nopen('README.md').read()\nPY").script).toBe(true);
     expect(classify("node --check src/lib/pagination.js").script).toBe(false);
+    // A word of an inline awk program is not a valid glob.
+    expect(classify("awk '{for(i=1;i<=NF;i++) n[$i]++} END{print n[1]}' README.md").viewed).toEqual(
+      [],
+    );
   });
 });
 

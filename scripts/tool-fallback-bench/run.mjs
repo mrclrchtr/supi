@@ -85,7 +85,7 @@ async function runOne({ task, variantId, index, out }) {
   const dir = join(root, "repo");
   const sessions = join(root, "sessions");
   mkdirSync(sessions, { recursive: true });
-  createFixture(dir);
+  createFixture(dir, task.files);
 
   const variant = VARIANTS[variantId];
   const args = [
@@ -143,11 +143,12 @@ function measure(record) {
     .split("\n")
     .filter(Boolean)
     .map((line) => line.slice(3).replace(/^.* -> /, ""));
-  const { answer, ...metrics } = analyzeRun(entries, { dir, files: FILES, changedFiles });
+  const task = TASKS.find((candidate) => candidate.id === taskId);
+  const files = [...FILES, ...Object.keys(task.files ?? {})];
+  const { answer, ...metrics } = analyzeRun(entries, { dir, files, changedFiles });
   if (metrics.stopReason !== "stop") {
     return { ...base, ...metrics, failure: `run ended with stopReason ${metrics.stopReason}` };
   }
-  const task = TASKS.find((candidate) => candidate.id === taskId);
   return {
     ...base,
     ...metrics,
