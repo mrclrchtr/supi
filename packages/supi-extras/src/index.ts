@@ -1,5 +1,6 @@
 import aliases from "./aliases.ts";
 import bashTimeout from "./bash-timeout.ts";
+import blockMenu from "./block-menu.ts";
 import cloneSession from "./clone-session.ts";
 import codemodeCompact from "./codemode-compact.ts";
 import copyPrompt from "./copy-prompt.ts";
@@ -24,4 +25,5 @@ export default function (pi: Parameters<typeof tabSpinner>[0]) {
   bashTimeout(pi);
   retiredPackages(pi);
   codemodeCompact(pi);
+  blockMenu(pi);
 }

@@ -178,6 +178,16 @@ Turn compact rows off under `/supi-settings` → **Codemode View**; the change a
 |---|---|---|
 | `codemode-view.compact` | `true` | Collapse codemode rows to a summary |
 
+### Block Menu
+
+In fullscreen mode (Pi's default `tuiMode`), a closed fenced code block shows `⋯` at the right end of its opening fence line while the pointer is over the block. Click `⋯` and the fence line shows `copy` and `esc`. `copy` puts the block's content on the clipboard (without fences, with the model's original tabs) and briefly shows `✓ copied`. `esc`, the Escape key, or a click elsewhere closes the menu. Under tmux, zellij, and screen the terminal reports no pointer motion, so `⋯` stays visible on every block. Regular mode leaves the mouse to the terminal and shows no Block Menu. Only top-level blocks get the menu, not blocks inside lists or quotes, and a block that is still streaming gets it only after its closing fence arrives.
+
+Pi has no extension hook for rendered code blocks, so the Block Menu patches Pi's Markdown component. If a Pi update changes the parts it relies on, the Block Menu turns itself off and SuPi shows one warning per Pi process.
+
+| Setting | Default | Description |
+|---|---|---|
+| `block-menu.enabled` | `true` | Show the Block Menu on code blocks in fullscreen mode |
+
 ### Headless git safety
 
 The package sets:
