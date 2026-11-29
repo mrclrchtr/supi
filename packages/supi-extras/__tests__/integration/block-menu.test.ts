@@ -116,6 +116,21 @@ describe("Block Menu on pi-tui Markdown", () => {
     expect(plain(md)[fenceRow]).not.toContain("⋯");
   });
 
+  it("shortens a language tag that fills the fence line so the menu stays visible", async () => {
+    const { copy } = setup(true);
+    const lang = "x".repeat(WIDTH);
+    const md = new Markdown(`\`\`\`${lang}\nlong\n\`\`\``, 1, 0, theme);
+    const fenceRow = plain(md).findIndex((line) => line.startsWith(" ```x"));
+    expect(plain(md)[fenceRow]).toMatch(/^ ```x+… ⋯$/);
+
+    click(md, plain(md)[fenceRow].indexOf("⋯"), fenceRow);
+    const menuLine = plain(md)[fenceRow];
+    expect(menuLine).toMatch(/^ ```x+… +copy +esc$/);
+
+    click(md, menuLine.indexOf("copy"), fenceRow);
+    await vi.waitFor(() => expect(copy).toHaveBeenCalledWith("long"));
+  });
+
   it("shows no ⋯ on a block whose closing fence has not arrived", () => {
     setup(true);
     const md = new Markdown("Streaming:\n\n```ts\nconst a = 1;", 1, 0, theme);

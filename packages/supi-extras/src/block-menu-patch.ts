@@ -71,7 +71,36 @@ const COPY_LABEL = " copy ";
 const ESC_LABEL = "esc";
 const COPIED_LABEL = "✓ copied";
 
+interface RenderedLabel {
+  text: string;
+  width: number;
+  controls: Control[];
+}
+
 type GlobalWithController = typeof globalThis & { [CONTROLLER_KEY]?: BlockMenuController };
+
+/**
+ * Place a label at the right end of a fence line. A long language tag is cut
+ * with `…` so the label still fits; returns undefined when even the backticks
+ * leave no room.
+ */
+function placeLabel(
+  line: string,
+  width: number,
+  paddingX: number,
+  rendered: RenderedLabel,
+): { col: number; rendered: RenderedLabel; text: string } | undefined {
+  const col = width - paddingX - rendered.width;
+  const plain = stripTerminalSequences(line);
+  const fenceEnd = plain.indexOf("```") + 3;
+  if (fenceEnd < 3 || col < fenceEnd + 2) return undefined;
+  const fenceWidth = visibleWidth(plain.trimEnd());
+  const prefix =
+    col > fenceWidth ? sliceByColumn(line, 0, col) : `${sliceByColumn(line, 0, col - 2)}\x1b[0m… `;
+  // Keep the tail of the original line so a background (user messages) continues after the label.
+  const tail = sliceByColumn(line, col + rendered.width, Math.max(0, width - col - rendered.width));
+  return { col, rendered, text: `${prefix}\x1b[0m${rendered.text}\x1b[0m${tail}` };
+}
 
 /** Holds Block Menu state and decorates Markdown renders. One per extension load. */
 export class BlockMenuController {
@@ -134,21 +163,19 @@ export class BlockMenuController {
     const controls = new Map<number, Control[]>();
     const paddingX = internals(md).paddingX ?? 0;
     layout.blocks.forEach((block, index) => {
-      const label = labels[index];
+      let label = labels[index];
       if (!label) return;
-      const rendered = this.renderLabel(label);
-      const col = width - paddingX - rendered.width;
       const line = lines[block.fenceLine] ?? "";
-      const fenceWidth = visibleWidth(stripTerminalSequences(line).trimEnd());
-      if (col <= fenceWidth) return;
-      // Keep the tail of the original line so a background (user messages) continues after the label.
-      const tail = sliceByColumn(
-        line,
-        col + rendered.width,
-        Math.max(0, width - col - rendered.width),
-      );
-      output[block.fenceLine] =
-        `${sliceByColumn(line, 0, col)}\x1b[0m${rendered.text}\x1b[0m${tail}`;
+      let placed = placeLabel(line, width, paddingX, this.renderLabel(label));
+      if (!placed && label !== "open") {
+        // The menu does not fit next to the fence: close it instead of leaving it open but invisible.
+        this.closeMenu();
+        label = "open";
+        placed = placeLabel(line, width, paddingX, this.renderLabel(label));
+      }
+      if (!placed) return;
+      const { col, rendered } = placed;
+      output[block.fenceLine] = placed.text;
       controls.set(
         index,
         rendered.controls.map((control) => ({
@@ -286,11 +313,7 @@ export class BlockMenuController {
     return this.hover?.md === md && this.hover.block === block ? "open" : "";
   }
 
-  private renderLabel(label: string): {
-    text: string;
-    width: number;
-    controls: Control[];
-  } {
+  private renderLabel(label: string): RenderedLabel {
     if (label === "menu") {
       const copyWidth = visibleWidth(COPY_LABEL);
       const escStart = copyWidth + 1;
