@@ -79,6 +79,13 @@ const V7_SCRIPTS =
   "Scripts, in codemode or in bash, never view or change files of the repository: read and edit do that, called directly.";
 const V6_BASH = [NEVER_VIEW, `${NEVER_CHANGE_STRICT} ${NEVER_CHANGE_EXCEPTION}`];
 
+const V9_CODEMODE = [
+  V7_SCRIPTS,
+  "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
+];
+const SHELL_GNU =
+  "- `sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.";
+
 /** @type {Record<string, object | null>} */
 export const VARIANTS = {
   baseline: null,
@@ -332,6 +339,21 @@ export const VARIANTS = {
       shell:
         "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).",
     },
+  },
+  // Why does a <shell> section about sed cancel the codemode bullet? Three controls.
+  // A <shell> section that does not mention sed.
+  "diag-v9-shell-unrelated": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE },
+    sections: { shell: "- `grep` is GNU grep: `grep -P` is available." },
+  },
+  // The sed text as a bullet of bash, before the codemode bullets, instead of a late section.
+  "diag-v9-sed-as-rule": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION, SHELL_GNU.slice(2)], codemode: V9_CODEMODE },
+  },
+  // The sed section, and the codemode bullets repeated after it as the last section.
+  "diag-v9-codemode-last": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE },
+    sections: { shell: SHELL_GNU, scripts: V9_CODEMODE.join("\n") },
   },
   // The exception itself names codemode, for sessions where codemode is active.
   "rules-v9-exception-codemode": {
