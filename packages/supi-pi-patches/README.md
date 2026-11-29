@@ -4,7 +4,7 @@
 
 SuPi Pi Patches is a Pi extension that adds prompt rules for recurring model mistakes with Pi's built-in tools. Each patch is a candidate for Pi itself and is removed here once Pi covers it.
 
-The package is not part of the Recommended installer preset; select it individually.
+The package is part of the Recommended installer preset.
 
 ## Install
 
@@ -28,6 +28,7 @@ The extension registers no tool, command, or setting. It changes the system prom
 | --- | --- | --- |
 | `sed` flavor | `bash` is active and `sed --version` identifies GNU or BSD sed | Adds a `<shell>` section with the matching `sed -i` syntax. The probe runs once per process through the bash tool's `shellPath` and `shellCommandPrefix`. |
 | File tools | `bash`, `read`, and `edit` are active | Appends two rules to the `bash` rules: never run `cat`, `head`, `tail`, `sed`, or `perl` on a file of the repository; view files only with `read` and change them only with `edit`. A script stays valid for one replacement rule applied unchanged across many files. Without `edit`, one rule covers viewing only. |
+| Bash habits | `bash` is active | Appends three rules to the `bash` rules, after the file tool rules: a call starts in the working directory, so no leading `cd`; pick fields of single-line JSON with `jq` instead of `head` or `tail`; and `rg` needs `--hidden` for hidden directories, exits 1 without a match, prints help for `-h`, and omits filenames with `-I`. |
 | Scripts | `codemode` is active as well | Appends to the `codemode` rules: scripts, in `codemode` or in `bash`, never view or change files of the repository. |
 
 The added text is static for a session, so the prompt prefix stays cacheable. Pi's own rules stay in place. Pi renders the rules of a tool only in its native prompt; a custom system prompt (`--system-prompt`, `SYSTEM.md`) gets the `<shell>` section but not the tool rules.
