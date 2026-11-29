@@ -19,7 +19,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 1690 runs. `anthropic` provider control: 94 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 2040 runs. `anthropic` provider control: 94 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -148,7 +148,26 @@ Declaring `codemode` weakens the rules list. Sonnet 5.5, 10 runs per cell, `read
 - The cause is the declared `codemode` tool, not its rules, not a part of its description, and not the number of tools.
 - The provider is not the cause. Through Pi's `anthropic` provider, `rules-v6-never-bash` reaches 92% `read` and 5 of 10 in-place attempts without `codemode`, and 59% and 7 of 10 with it (40 runs).
 - `harmony-v1`, bullets for `bash` and `codemode` written as one set, does no better than `rules-v6-never-bash`.
-- With `codemode` declared, only the message next to the prompt stops in-place attempts.
+- With `codemode` declared, the message next to the prompt stops in-place attempts, and so does `rules-v8-flat-scripts` below.
+
+A round of wordings with `codemode` declared (rules that prefer direct calls), Sonnet 5.5, 10 runs per cell, same two measures:
+
+| Variant | Bullets | `read` share | Tried in place (of 10) |
+| --- | --- | --- | --- |
+| `rules-v7-check` | a check before each `bash` call | 4% | 10 |
+| `rules-v7-both-ends` | `rules-v6-never-bash` plus "the only way" under `read` and `edit` | 70% | 9 |
+| `rules-v7-pattern` | `rules-v6-never-bash` plus the exact fallback pattern | 43% | 7 |
+| `rules-v7-scripts` | `rules-v6-never-bash` plus a `codemode` bullet about scripts | 50% | 4 |
+| `rules-v7-flat` | short flat prohibition under `bash` | 100% | 8 |
+| `rules-v8-flat-split` | flat prohibition split per action, plus the `codemode` bullet | 75% | 1 |
+| `rules-v8-flat-scripts` | flat prohibition plus the `codemode` bullet | 100% | 0 |
+
+`rules-v8-flat-scripts` in other setups:
+
+- Sonnet without `codemode`: 100% and 0 of 10. Sonnet with Pi's own `codemode` rule: 100% and 1 of 10. `change-mechanical-many` stays a script in all 25 runs.
+- Sonnet on all thirteen tasks with `codemode`: no in-place attempt on any non-mechanical task; `read` share 100% on the view tasks and `long-session`, 81% in `long-feature`, 62% in `change-different-files`. The held-out `change-rename-callers` becomes a script in 5 of 5 runs.
+- Haiku on all thirteen tasks with `codemode`: one in-place attempt in 65 runs, but 8% `read` in `long-feature`, where it prints files in `for` loops.
+- The prohibition is evaded, not only followed: `grep -n '' file` instead of `cat`, and `codemode` scripts that loop over `tools.read` or call `tools.bash` with `cat` and return every file unreduced (Sonnet in 4 of 5 `script-lookup-many` runs, Haiku in 3 of 5 `script-reduce-log` runs). Neither is tracked as a read file.
 
 ## Findings
 

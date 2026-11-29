@@ -66,6 +66,19 @@ const HARMONY_CODEMODE = [
   "Inside a script the bash rules still apply: tools.read to view a file, never tools.bash with cat or sed.",
 ];
 
+// Round with codemode declared, where rules-v6-never-bash loses most of its effect.
+const V7_EXCEPTION =
+  "Only one replacement rule applied unchanged across many files may use a script.";
+const V7_FLAT =
+  "Never run cat, head, tail, sed, or perl on a file of the repository in bash. View files only with read and change files only with edit.";
+const V7_CHECK =
+  "Before each bash call, check whether it prints or changes a file of the repository. If it does, use read or edit instead: one call per file, all in the same turn.";
+const V7_PATTERN =
+  "Four replacements in four files are four edit calls in the same turn, never four sed -i commands in one bash call. Three files to look at are three read calls in the same turn, never cat a b c.";
+const V7_SCRIPTS =
+  "Scripts, in codemode or in bash, never view or change files of the repository: read and edit do that, called directly.";
+const V6_BASH = [NEVER_VIEW, `${NEVER_CHANGE_STRICT} ${NEVER_CHANGE_EXCEPTION}`];
+
 /** @type {Record<string, object | null>} */
 export const VARIANTS = {
   baseline: null,
@@ -226,6 +239,36 @@ export const VARIANTS = {
   "rules-v6-codemode-silent": {
     toolGuidelines: { bash: [NEVER_VIEW, `${NEVER_CHANGE_STRICT} ${NEVER_CHANGE_EXCEPTION}`] },
     replaceToolGuidelines: { codemode: [] },
+  },
+  // A short flat prohibition, the wording that worked as a section, as a bullet of bash.
+  "rules-v7-flat": { toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION] } },
+  // A check before each bash call instead of a prohibition.
+  "rules-v7-check": { toolGuidelines: { bash: [V7_CHECK, V7_EXCEPTION] } },
+  // rules-v6-never-bash plus the exact pattern Sonnet falls back to.
+  "rules-v7-pattern": { toolGuidelines: { bash: [...V6_BASH, V7_PATTERN] } },
+  // rules-v6-never-bash plus a bullet of codemode that covers scripts of both tools.
+  "rules-v7-scripts": { toolGuidelines: { bash: V6_BASH, codemode: [V7_SCRIPTS] } },
+  // The prohibition stated at both ends: under bash and under read and edit.
+  "rules-v7-both-ends": {
+    toolGuidelines: {
+      bash: V6_BASH,
+      read: ["read is the only way to view a file of the repository."],
+      edit: [`edit is the only way to change an existing file of the repository. ${V7_EXCEPTION}`],
+    },
+  },
+  // The two best of the v7 round combined: the flat prohibition and the codemode bullet.
+  "rules-v8-flat-scripts": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: [V7_SCRIPTS] },
+  },
+  // The same with the flat prohibition as one short bullet per action.
+  "rules-v8-flat-split": {
+    toolGuidelines: {
+      bash: [
+        "Never run cat, head, tail, or sed -n on a file of the repository in bash. View files only with read.",
+        `Never run sed -i or perl -pi on a file of the repository in bash. Change files only with edit. ${V7_EXCEPTION}`,
+      ],
+      codemode: [V7_SCRIPTS],
+    },
   },
   // The bash bullets of the harmonized set, with whatever codemode rules the run loads.
   "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
