@@ -355,6 +355,16 @@ export const VARIANTS = {
     toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE },
     sections: { shell: SHELL_GNU, scripts: V9_CODEMODE.join("\n") },
   },
+  // <shell> sections that state the sed flavor without showing a command to write.
+  "rules-v9-shell-flavor": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE },
+    sections: { shell: "- `sed` here is GNU sed, not BSD sed." },
+  },
+  // The same without the word sed in code form and without naming the other flavor.
+  "rules-v9-shell-gnu-tools": {
+    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE },
+    sections: { shell: "- The shell tools are the GNU versions, not the BSD versions of macOS." },
+  },
   // The exception itself names codemode, for sessions where codemode is active.
   "rules-v9-exception-codemode": {
     toolGuidelines: {
