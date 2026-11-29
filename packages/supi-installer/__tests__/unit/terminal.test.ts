@@ -62,7 +62,7 @@ describe("terminal matrix", () => {
     ui.key("return");
     ui.key("y", "y");
     const plan = await result;
-    expect(plan).toHaveLength(8);
+    expect(plan).toHaveLength(9);
     expect(plan?.every((operation) => operation.scope === "project")).toBe(true);
   });
 

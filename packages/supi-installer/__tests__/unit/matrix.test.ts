@@ -50,6 +50,7 @@ describe("Installation Matrix", () => {
       "supi-code-intelligence",
       "supi-context",
       "supi-extras",
+      "supi-pi-patches",
       "supi-prompt-suggestions",
       "supi-settings",
       "supi-skills",

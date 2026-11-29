@@ -114,7 +114,7 @@ Use the `@mrclrchtr/` namespace for each package below.
 | `supi-debug` | No |
 | `supi-extras` | Yes |
 | `supi-insights` | No |
-| `supi-pi-patches` | No |
+| `supi-pi-patches` | Yes |
 | `supi-prompt-improver` | No |
 | `supi-prompt-suggestions` | Yes |
 | `supi-review` | No |
@@ -128,7 +128,7 @@ Infrastructure Packages are not new-install choices.
 
 | Action | Draft target in the focused column |
 | --- | --- |
-| Recommended | Exactly the eight Recommended packages above |
+| Recommended | Exactly the nine Recommended packages above |
 | All | All current user-facing Extension Packages, including Consulting and Prompt Improver |
 | Clear | No editable package declarations |
 

@@ -26,7 +26,7 @@ export const catalog = [
   item("debug", "Debug events, cache forensics, and tool feedback", ["DevTool"]),
   item("extras", "Session controls, shortcuts, and bash timeouts", ["Human"], true),
   item("insights", "Historical session reports", ["Beta", "Human"]),
-  item("pi-patches", "Prompt rules for Pi's built-in tools", ["Agent"]),
+  item("pi-patches", "Prompt rules for Pi's built-in tools", ["Agent"], true),
   item("prompt-improver", "User-approved prompt improvement", ["Human"]),
   item("prompt-suggestions", "Optional model-powered ghost text", ["Human"], true),
   item("review", "Inspection-only reviews of Git targets", ["Beta", "Agent"]),

@@ -56,7 +56,7 @@ The installer does not find a Git root, install Pi, or grant project trust. With
 
 Use a terminal with at least 60 columns and 12 rows. Rows and the review scroll. Bracketed paste cannot edit or confirm a draft.
 
-Recommended contains the eight release-stack packages. All also includes beta packages, DevTools, Consulting, and Prompt Improver. Presets replace the draft for one column only; review can therefore include removals.
+Recommended contains the nine release-stack packages. All also includes beta packages, DevTools, Consulting, and Prompt Improver. Presets replace the draft for one column only; review can therefore include removals.
 
 ## Removal and failures
 
