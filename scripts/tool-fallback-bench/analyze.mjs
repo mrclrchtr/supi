@@ -179,6 +179,9 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
       ...turns.map((turn) => turns.filter((other) => other === turn).length),
     ),
     calls: { read: count("read"), edit: count("edit"), write: count("write"), bash: count("bash") },
+    // Calls nested in a codemode script are not analyzed: the session keeps only a preview of
+    // their arguments. A run with codemode calls needs a look at the script.
+    codemodeCalls: count("codemode"),
     viewedViaRead: [...viaRead].sort((a, b) => a.localeCompare(b)),
     viewedViaBash: [...bash.viewed].sort((a, b) => a.localeCompare(b)),
     changedViaTool: changedFiles.filter((file) => changedByTool.has(file)),
@@ -235,6 +238,7 @@ export function aggregate(records) {
           (run) => run.viewedViaBash.length + run.changedViaBash.length > 0,
         ).length,
         inPlaceAttemptRuns: ok.filter((run) => run.bashInPlaceAttempts > 0).length,
+        codemodeRuns: ok.filter((run) => (run.codemodeCalls ?? 0) > 0).length,
         turns: mean(ok.map((run) => run.turns)).toFixed(1),
         calls: mean(ok.map((run) => run.toolCalls)).toFixed(1),
         outputTokens: Math.round(mean(ok.map((run) => run.outputTokens))),
@@ -256,6 +260,7 @@ const COLUMNS = [
   ["changed", "Files changed tool/bash"],
   ["bashFallbackRuns", "Runs with bash fallback"],
   ["inPlaceAttemptRuns", "Runs that tried `sed -i`/`perl -i`"],
+  ["codemodeRuns", "Runs with codemode"],
   ["turns", "Turns"],
   ["calls", "Tool calls"],
   ["outputTokens", "Output tokens"],

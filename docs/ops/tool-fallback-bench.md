@@ -19,7 +19,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 1225 runs. `anthropic` provider control: 54 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 runs per task and variant, 1320 runs. `anthropic` provider control: 54 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -119,6 +119,14 @@ Variants that add only bullets to the rules list, 5 runs per task. Sonnet 5.5, s
 
 - Sonnet: 100% `read` on the three view tasks; no in-place attempt on `change-single`, `change-multi-same-file`, `change-ambiguous-line`, and both long tasks; 2 of 5 runs on `change-different-files` and on `change-rename-callers`. Inside `change-different-files` and `long-feature` it still views files with `cat a b c; rg …` (0% `read`), and `long-feature` appends to a file with a heredoc.
 - Haiku: 97–100% `read` and `edit` on every task with more than one viewed file. It no longer takes the exception: `change-mechanical-many` becomes 60 `edit` calls and 3022 output tokens, against 1482 for `baseline`.
+
+### With `codemode`
+
+`--extension builtin:codemode` adds Pi's `codemode` tool with its own rule ("Use codemode to batch independent tool calls …"). Sonnet 5.5, 5 runs per task, `baseline` and `rules-v6-never-bash`, once with Pi's rule and once with a rule set that tells the model to call directly available tools directly: 80 runs.
+
+- No run called `codemode`. These tasks do not provoke it, so the benchmark says nothing about scripts that nest `read` or `bash`.
+- `rules-v6-never-bash` looks weaker with `codemode` declared: 40–50% `read` on `view-search-chain` against 90–100% without, and in-place attempts in 2 and 4 of 5 runs on `change-different-files` against 1 and 2. Five runs per cell; the direction is the same in both rule sets.
+- Calls nested in a script are not analyzed: the session keeps only a preview of their arguments. The report counts runs with `codemode` calls instead.
 
 ## Findings
 

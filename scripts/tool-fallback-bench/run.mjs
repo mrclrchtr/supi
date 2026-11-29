@@ -90,7 +90,10 @@ async function runOne({ task, variantId, index, out }) {
   const variant = VARIANTS[variantId];
   const args = [
     "-ne",
-    ...values.extension.flatMap((path) => ["-e", resolve(path)]),
+    ...values.extension.flatMap((path) => [
+      "-e",
+      path.startsWith("builtin:") ? path : resolve(path),
+    ]),
     ...(variant ? ["-e", VARIANT_EXTENSION] : []),
     ...["-nc", "-ns", "-np", "-na", "--no-mcp", "--no-themes", "--offline"],
     ...["--model", values.model, "--thinking", values.thinking],
