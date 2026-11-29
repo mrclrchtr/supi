@@ -286,6 +286,63 @@ export const VARIANTS = {
         "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).",
     },
   },
+  // rules-v8-flat-scripts, with the mechanical change sent to a codemode script that edits
+  // through tools.edit. The bash bullets stay, so sessions without codemode keep their exception.
+  "rules-v9-codemode-edit": {
+    toolGuidelines: {
+      bash: [V7_FLAT, V7_EXCEPTION],
+      codemode: [
+        `${V7_SCRIPTS} The one exception, a replacement rule applied unchanged across many files, runs as a codemode script that calls tools.edit per file, not as a bash script.`,
+      ],
+    },
+  },
+  // The same as its own codemode bullet.
+  "rules-v9-codemode-edit-split": {
+    toolGuidelines: {
+      bash: [V7_FLAT, V7_EXCEPTION],
+      codemode: [
+        V7_SCRIPTS,
+        "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
+      ],
+    },
+  },
+  // rules-v9-codemode-edit-split next to the two <shell> wordings.
+  "rules-v9-shell-gnu": {
+    toolGuidelines: {
+      bash: [V7_FLAT, V7_EXCEPTION],
+      codemode: [
+        V7_SCRIPTS,
+        "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
+      ],
+    },
+    sections: {
+      shell:
+        "- `sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.",
+    },
+  },
+  "rules-v9-shell-fact": {
+    toolGuidelines: {
+      bash: [V7_FLAT, V7_EXCEPTION],
+      codemode: [
+        V7_SCRIPTS,
+        "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
+      ],
+    },
+    sections: {
+      shell:
+        "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).",
+    },
+  },
+  // The exception itself names codemode, for sessions where codemode is active.
+  "rules-v9-exception-codemode": {
+    toolGuidelines: {
+      bash: [
+        V7_FLAT,
+        "Only one replacement rule applied unchanged across many files may use a script: a codemode script that calls tools.edit per file.",
+      ],
+      codemode: [V7_SCRIPTS],
+    },
+  },
   // The bash bullets of the harmonized set, with whatever codemode rules the run loads.
   "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
   // The harmonized set: the same bash bullets, and codemode's own rules replaced to match.
