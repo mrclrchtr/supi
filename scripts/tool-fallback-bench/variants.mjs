@@ -86,6 +86,18 @@ const V9_CODEMODE = [
 const SHELL_GNU =
   "- `sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.";
 
+// Three bash usage hints that move from a personal AGENTS.md into the package. The variants
+// below test where they can stand without weakening the file tool rules.
+const BASH_HINTS = [
+  "Each bash call starts fresh in the working directory, so don't `cd` there first.",
+  "`head`/`tail` count lines, and CLI JSON is often a single line. Pick fields with `jq` instead.",
+  "`rg`: add `--hidden` to include hidden dirs; on no match it exits 1 (`-c` prints nothing), so append `|| true` / `|| echo 0` where that's expected. `-h` prints help; omit filenames with `-I`.",
+];
+const SHIPPED_RULES = { bash: [V7_FLAT, V7_EXCEPTION], codemode: [V7_SCRIPTS] };
+const V9_RULES = { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE };
+const SHELL_FACT =
+  "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).";
+
 /** @type {Record<string, object | null>} */
 export const VARIANTS = {
   baseline: null,
@@ -278,21 +290,9 @@ export const VARIANTS = {
     },
   },
   // rules-v8-flat-scripts next to the package's <shell> section, which tells the sed syntax.
-  "rules-v8-shell-gnu": {
-    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: [V7_SCRIPTS] },
-    sections: {
-      shell:
-        "- `sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.",
-    },
-  },
+  "rules-v8-shell-gnu": { toolGuidelines: SHIPPED_RULES, sections: { shell: SHELL_GNU } },
   // The same with a <shell> section that states the fact without telling the model to write sed.
-  "rules-v8-shell-fact": {
-    toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: [V7_SCRIPTS] },
-    sections: {
-      shell:
-        "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).",
-    },
-  },
+  "rules-v8-shell-fact": { toolGuidelines: SHIPPED_RULES, sections: { shell: SHELL_FACT } },
   // rules-v8-flat-scripts, with the mechanical change sent to a codemode script that edits
   // through tools.edit. The bash bullets stay, so sessions without codemode keep their exception.
   "rules-v9-codemode-edit": {
@@ -304,42 +304,10 @@ export const VARIANTS = {
     },
   },
   // The same as its own codemode bullet.
-  "rules-v9-codemode-edit-split": {
-    toolGuidelines: {
-      bash: [V7_FLAT, V7_EXCEPTION],
-      codemode: [
-        V7_SCRIPTS,
-        "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
-      ],
-    },
-  },
+  "rules-v9-codemode-edit-split": { toolGuidelines: V9_RULES },
   // rules-v9-codemode-edit-split next to the two <shell> wordings.
-  "rules-v9-shell-gnu": {
-    toolGuidelines: {
-      bash: [V7_FLAT, V7_EXCEPTION],
-      codemode: [
-        V7_SCRIPTS,
-        "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
-      ],
-    },
-    sections: {
-      shell:
-        "- `sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.",
-    },
-  },
-  "rules-v9-shell-fact": {
-    toolGuidelines: {
-      bash: [V7_FLAT, V7_EXCEPTION],
-      codemode: [
-        V7_SCRIPTS,
-        "Apply one replacement rule across many files in a codemode script that calls tools.edit per file, not with sed or perl in bash.",
-      ],
-    },
-    sections: {
-      shell:
-        "- `sed` is GNU sed: in a script, `sed -i` takes no suffix argument (not the BSD form `sed -i ''`).",
-    },
-  },
+  "rules-v9-shell-gnu": { toolGuidelines: V9_RULES, sections: { shell: SHELL_GNU } },
+  "rules-v9-shell-fact": { toolGuidelines: V9_RULES, sections: { shell: SHELL_FACT } },
   // Why does a <shell> section about sed cancel the codemode bullet? Three controls.
   // A <shell> section that does not mention sed.
   "diag-v9-shell-unrelated": {
@@ -364,6 +332,38 @@ export const VARIANTS = {
   "rules-v9-shell-gnu-tools": {
     toolGuidelines: { bash: [V7_FLAT, V7_EXCEPTION], codemode: V9_CODEMODE },
     sections: { shell: "- The shell tools are the GNU versions, not the BSD versions of macOS." },
+  },
+  // The package as shipped (rules-v8-flat-scripts plus the sed section) with the bash hints:
+  // as lines of the <shell> section, after the sed line.
+  "hints-v1-shell": {
+    toolGuidelines: SHIPPED_RULES,
+    sections: { shell: [SHELL_GNU, ...BASH_HINTS.map((hint) => `- ${hint}`)].join("\n") },
+  },
+  // As bullets of bash after the file tool rules.
+  "hints-v1-rules-after": {
+    toolGuidelines: { ...SHIPPED_RULES, bash: [V7_FLAT, V7_EXCEPTION, ...BASH_HINTS] },
+    sections: { shell: SHELL_GNU },
+  },
+  // As bullets of bash before the file tool rules.
+  "hints-v1-rules-before": {
+    toolGuidelines: { ...SHIPPED_RULES, bash: [...BASH_HINTS, V7_FLAT, V7_EXCEPTION] },
+    sections: { shell: SHELL_GNU },
+  },
+  // The file tool rules and the bash hints without any <shell> section.
+  "hints-v2-no-shell": {
+    toolGuidelines: { ...SHIPPED_RULES, bash: [V7_FLAT, V7_EXCEPTION, ...BASH_HINTS] },
+  },
+  // The same, and the sed line only as a note on a bash call that used the BSD form.
+  "hints-v2-sed-note": {
+    toolGuidelines: { ...SHIPPED_RULES, bash: [V7_FLAT, V7_EXCEPTION, ...BASH_HINTS] },
+    bashResultNotes: [{ pattern: String.raw`\bsed\s+-i\s+(?:''|"")`, note: SHELL_GNU.slice(2) }],
+  },
+  // No <shell> section: the sed line is part of the exception, the one case that may use sed.
+  "hints-v3-sed-in-exception": {
+    toolGuidelines: {
+      ...SHIPPED_RULES,
+      bash: [V7_FLAT, `${V7_EXCEPTION} For that script, ${SHELL_GNU.slice(2)}`, ...BASH_HINTS],
+    },
   },
   // The exception itself names codemode, for sessions where codemode is active.
   "rules-v9-exception-codemode": {

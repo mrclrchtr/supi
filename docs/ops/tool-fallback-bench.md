@@ -19,7 +19,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28 and 2026-11-29, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 2490 runs. `anthropic` provider control: 94 runs. Every run solved its task.
+2026-11-28 and 2026-11-29, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 to 20 runs per task and variant, 2984 runs. `anthropic` provider control: 94 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -173,6 +173,10 @@ A round of wordings with `codemode` declared (rules that prefer direct calls), S
 - The `<shell>` section cancels that bullet. With either `<shell>` wording next to it (`rules-v9-shell-gnu`, `rules-v9-shell-fact`) and in the package itself, no run of 30 used `codemode`; all ran `sed -i` in `bash`.
 - Why the `<shell>` section cancels it, `change-mechanical-many`, 10 runs per variant, runs that used `codemode`: no extra text 10; the `sed` text as the last section 0; the same text as a bullet of `bash`, before the `codemode` bullets, 0 (`diag-v9-sed-as-rule`); a `<shell>` section about `grep` instead 5 (`diag-v9-shell-unrelated`); the `sed` section followed by the `codemode` bullets repeated as the last section 10 (`diag-v9-codemode-last`). Two effects: text that shows how to write `sed -i` wins over the bullet wherever it stands, and any section after the rules list already halves the bullet's effect.
 - A command example is not the cause. A `<shell>` section without one cancels the bullet as well: "`sed` here is GNU sed, not BSD sed." leaves 1 of 10 runs on `codemode` (`rules-v9-shell-flavor`), "The shell tools are the GNU versions, not the BSD versions of macOS." 0 of 10 (`rules-v9-shell-gnu-tools`). Both still give the GNU form of `sed -i` in every run that uses it.
+- The `sed` line costs more than the 10-run cells showed. `change-different-files`, Sonnet with `codemode`, 20 runs per cell, runs that tried `sed -i` or `perl -i`: no rules 20; `rules-v8-flat-scripts` 1; the same with the bash hints and no `<shell>` section 4 (`hints-v2-no-shell`); with the `<shell>` section 7 and 9 (`rules-v8-shell-gnu`); with section and bash hints 8 and 10 (`hints-v1-rules-after`) and, as the package itself, 12 and 15; with the `sed` line inside the exception bullet instead of a section 15 (`hints-v3-sed-in-exception`); with the `sed` line only as a note on a `bash` result that used the BSD form 8 (`hints-v2-sed-note`). The view tasks stay at 100% `read` in all of them.
+- The package and `hints-v1-rules-after` send byte-identical first requests, and their four cells read 8, 10, 12, and 15 of 20. That spread is the noise of a 20-run cell on this task.
+- Three bash hints (no leading `cd`, `jq` for single-line JSON, `rg` behaviors) as bullets of `bash` show no effect of their own beyond that noise, before or after the file tool rules. With 10 runs per cell the order looked decisive (6 against 2 attempts); it is not established.
+- Without the `sed` line Sonnet writes the BSD form `sed -i ''` in the mechanical script in 20 of 20 runs. With `-e` expressions GNU sed still edits the files and only prints `sed: can't read : No such file or directory`.
 - The prohibition is evaded, not only followed: `grep -n '' file` instead of `cat`, and `codemode` scripts that loop over `tools.read` or call `tools.bash` with `cat` and return every file unreduced (Sonnet in 4 of 5 `script-lookup-many` runs, Haiku in 3 of 5 `script-reduce-log` runs). Neither is tracked as a read file.
 
 ## Findings
@@ -194,7 +198,7 @@ A round of wordings with `codemode` declared (rules that prefer direct calls), S
 ## Limits
 
 - Short tasks in a 28-file repository with a bare prompt. Real sessions carry far more context; `long-feature` reaches 20 tool calls, not hundreds. Haiku's `read` share drops inside `long-feature` (71% with `reminder-v2`), which suggests that a reminder fades within a long run.
-- Five runs per cell. Differences below about 30 points are noise; the conclusions above rest on differences of 70 points or more.
+- Five to twenty runs per cell. Differences below about 30 points are noise; the conclusions above rest on differences of 70 points or more. Identical prompts gave 8 to 15 of 20 on `change-different-files`, so findings from single 10-run cells in the later rounds are leads, not results.
 - One provider and two Claude models. Other providers deliver custom messages and system prompts differently.
 - `bash` views are detected by command name and file argument. Views through other programs, and files that a search prints in full, are not counted.
 - Variants were tuned on the non-held-out tasks. Only two held-out tasks exist.
