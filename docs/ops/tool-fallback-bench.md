@@ -19,7 +19,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independ
 
 ## Results
 
-2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 1690 runs. `anthropic` provider control: 54 runs. Every run solved its task.
+2026-11-28, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 or 10 runs per task and variant, 1690 runs. `anthropic` provider control: 94 runs. Every run solved its task.
 
 ### Sonnet 5.5
 
@@ -146,6 +146,7 @@ Declaring `codemode` weakens the rules list. Sonnet 5.5, 10 runs per cell, `read
 | same | `reminder-v2` (message) | 85% | 0 |
 
 - The cause is the declared `codemode` tool, not its rules, not a part of its description, and not the number of tools.
+- The provider is not the cause. Through Pi's `anthropic` provider, `rules-v6-never-bash` reaches 92% `read` and 5 of 10 in-place attempts without `codemode`, and 59% and 7 of 10 with it (40 runs).
 - `harmony-v1`, bullets for `bash` and `codemode` written as one set, does no better than `rules-v6-never-bash`.
 - With `codemode` declared, only the message next to the prompt stops in-place attempts.
 
