@@ -4,7 +4,7 @@
 
 - The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Reviewer Sessions still get the section.
 - Reviewer Sessions with `bash` get one more usage rule: never run `cat`, `head`, `tail`, or `sed` on a file of the repository in `bash`; view files only with `read` ([#705](https://github.com/mrclrchtr/supi/issues/705)). They also get three `bash` usage hints: no leading `cd` into the working directory, `jq` instead of `head` or `tail` for single-line JSON, and the `rg` behaviors that cost a retry.
-- Reviewer Sessions with `codemode` get the Jev guidance of `@mrclrchtr/supi-pi-patches`: while `openrouter/~typesafe/jev-latest` has credentials, a Jev rule with a short classification reference.
+- Reviewer Sessions with `codemode` get the Jev guidance of `@mrclrchtr/supi-pi-patches`: while `openrouter/~typesafe/jev-latest` has credentials, a Jev hint in the description of `codemode` with a short classification reference.
 
 ## [16.0.0]
 

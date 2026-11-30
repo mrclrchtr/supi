@@ -1,13 +1,14 @@
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import {
-  JEV_GUIDELINE,
+  JEV_HINT,
   JEV_REFERENCE,
   JEV_SECTION,
   registerJevGuidance,
 } from "../../src/jev-guidance.ts";
 
 const PI_RULE = "Pi's own codemode rule.";
+const PI_SNIPPET = "Run JavaScript that calls other tools";
 
 /** Start a session and run the hooks once; return the prompt options. */
 async function runTurn(options: { selectedTools: string[]; jev: boolean; registrations?: number }) {
@@ -28,15 +29,17 @@ async function runTurn(options: { selectedTools: string[]; jev: boolean; registr
     hiddenTools: [],
     sections: {} as Record<string, string>,
     toolGuidelines: { codemode: [PI_RULE] },
+    toolSnippets: { codemode: PI_SNIPPET } as Record<string, string>,
   };
   await pi.emit("before_agent_start", { systemPromptOptions }, ctx);
   return systemPromptOptions;
 }
 
 describe("registerJevGuidance", () => {
-  it("adds the Jev rule after Pi's codemode rule, once, with the reference section", async () => {
+  it("appends the Jev hint to codemode's tool line, once, with the reference section", async () => {
     const options = await runTurn({ selectedTools: ["codemode"], jev: true, registrations: 2 });
-    expect(options.toolGuidelines.codemode).toEqual([PI_RULE, JEV_GUIDELINE]);
+    expect(options.toolSnippets.codemode).toBe(`${PI_SNIPPET}. ${JEV_HINT}`);
+    expect(options.toolGuidelines.codemode).toEqual([PI_RULE]);
     expect(options.sections).toEqual({ [JEV_SECTION]: JEV_REFERENCE });
   });
 
@@ -46,7 +49,7 @@ describe("registerJevGuidance", () => {
       { selectedTools: ["codemode"], jev: false },
     ]) {
       const options = await runTurn(setup);
-      expect(options.toolGuidelines.codemode).toEqual([PI_RULE]);
+      expect(options.toolSnippets.codemode).toBe(PI_SNIPPET);
       expect(options.sections).toEqual({});
     }
   });

@@ -1,20 +1,22 @@
-// Jev guidance — tells the model when a codemode script should classify with Jev.
+// Jev guidance — tells the model that Jev can judge many texts in a codemode script.
 //
-// Pi's codemode description only points to the docs for `models`, so models judge many items
-// themselves or with keyword heuristics. With this rule and reference Sonnet 5.5 calls
-// `models.classify` in every run of a classification task, without them in none
+// Pi's codemode description only points to the docs for `models`, so models judge many texts
+// themselves, from their titles when the titles are at hand. A recommendation with its reasons
+// on `codemode`'s line in the tools section makes Sonnet 5.5 classify the full texts with Jev in
+// 14 of 16 runs on real issues and in every run on issues whose titles say nothing; the same
+// sentence as a rule reaches 11 of 16, the long rule this package shipped before 0 of 24
 // (docs/ops/tool-fallback-bench.md, "The Jev rule"). The patch changes only the system prompt,
-// leaves Pi's own codemode rule in place, and never registers `codemode`.
-//
-// Rules that replaced Pi's codemode rule made scripts return more and cost more ("Results on
-// codemode" in the same document), so the package no longer ships them.
+// leaves Pi's codemode rule in place, and never registers `codemode`.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { warnIfForcedPromptHides } from "./forced-prompt.ts";
 
-/** Rule appended to the `codemode` rules while Jev has credentials; it needs the reference. */
-export const JEV_GUIDELINE =
-  "Use Jev through codemode `models.classify` for semantic judgments over many items: when you are about to write a regex or keyword heuristic for a meaning-based decision (intent, friction, flakiness, relevance), or to label, triage, filter, rank, or score about 10 or more items such as log lines, test failures, issues, session messages, or search hits, including when this is only an intermediate step of a larger task or a follow-up question about items you already classified. Extract and parse the items with tools first (for example tools.bash output parsed as JSON), drop exact non-candidates in code, then classify the rest in the same script. Do not use Jev for exact facts, counting, arithmetic, or single obvious judgments; regex stays fine for exact strings and as a recall cross-check after classification.";
+/**
+ * Sentence appended to `codemode`'s line in the tools section while Jev has credentials; it needs
+ * the reference.
+ */
+export const JEV_HINT =
+  "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.";
 
 /** The Jev model the reference names; the reference is added only while it has credentials. */
 const JEV_MODEL = { provider: "openrouter", id: "~typesafe/jev-latest" } as const;
@@ -50,11 +52,14 @@ function isJevAvailable(ctx: ExtensionContext): boolean {
 /**
  * Register hooks that patch the prompt while `codemode` is selected and
  * `openrouter/~typesafe/jev-latest` has credentials, checked once per `session_start`:
- * {@link JEV_GUIDELINE} follows the rules of `codemode`, and the `<jev_classification>` section
- * adds {@link JEV_REFERENCE}. Never registers or activates `codemode`. Repeated registrations in
- * one session are harmless.
+ * {@link JEV_HINT} follows Pi's description of `codemode` in the tools section, and the
+ * `<jev_classification>` section adds {@link JEV_REFERENCE}. Never registers or activates
+ * `codemode`. Repeated registrations in one session are harmless.
  *
- * Records a warning Debug event when a forced prompt hides the rule or the reference.
+ * Pi lists a tool in the tools section only in its native prompt and only when the tool has a
+ * description and is not deferred; otherwise only the reference is added.
+ *
+ * Records a warning Debug event when a forced prompt hides the hint or the reference.
  */
 export function registerJevGuidance(pi: ExtensionAPI): void {
   let jevAvailable = false;
@@ -70,12 +75,13 @@ export function registerJevGuidance(pi: ExtensionAPI): void {
       return;
     }
 
-    const rules = options.toolGuidelines.codemode ?? [];
-    options.toolGuidelines.codemode = rules;
-    if (!rules.includes(JEV_GUIDELINE)) rules.push(JEV_GUIDELINE);
+    const snippet = options.toolSnippets.codemode;
+    if (snippet && !snippet.includes(JEV_HINT)) {
+      options.toolSnippets.codemode = `${snippet}. ${JEV_HINT}`;
+    }
     options.sections[JEV_SECTION] = JEV_REFERENCE;
 
-    const visible = options.hiddenTools.includes("codemode") ? [] : [JEV_GUIDELINE];
+    const visible = snippet && !options.hiddenTools.includes("codemode") ? [JEV_HINT] : [];
     warnIfForcedPromptHides(options, [...visible, JEV_REFERENCE], {
       category: "jev-guidance",
       cwd: ctx.cwd,
