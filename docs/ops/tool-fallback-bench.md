@@ -251,6 +251,26 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 
 - A regex is not the shortcut these runs take, so naming it does nothing, and next to the titles it halves their effect. "A listing" is not recognized either.
 - A general reason with the titles as its example fires as often as the shipped hint (14 against 15 of 16). It costs 2.11 ± 0.56 ¢ less and scores 0.04 lower, because fewer runs follow the classification with a second script that reads the uncertain issues: 9 of 14 runs with Jev against 14 of 15. Runs with that second script reach F1 0.80 and 0.81, runs without it 0.75 and 0.78.
+- A hint without "titles" works when it names the question as a classification. Three starts of the sentence, 2026-12-01, one batch of 16 runs per variant on `tracker-classify-real` (4.82 $):
+
+| Variant | Hint | Runs that call Jev | F1 | Difference in F1 | Cost |
+| --- | --- | --- | --- | --- | --- |
+| `package` | the shipped hint | 15 of 16 | 0.78 | | 8.91 ¢ |
+| `package-jev-kind-v1` | "Asking which of many texts are of a kind is a classification: run it with Jev (`models.classify`) on each full text in the codemode script that fetches them. It is fast and costs almost nothing." | 15 of 16 | 0.79 | +0.01 ± 0.02 | 8.61 ¢ |
+| `package-jev-task-v1` | "To find, sort, or filter many items by what they mean, classify the full text of each with Jev (`models.classify`) in the codemode script that fetches them: it is fast, costs almost nothing, and saves you reading them." | 4 of 16 | 0.72 | −0.06 ± 0.02 | 6.80 ¢ |
+| `package-jev-find-v1` | "Classification with Jev (`models.classify`) in a codemode script is the efficient and fast way to find which of many texts match a question: it reads each full text for almost nothing." | 1 of 16 | 0.71 | −0.07 ± 0.02 | 5.78 ¢ |
+
+- `package-jev-kind-v1` on the other tasks against `package`, 8 runs per variant and task in one batch (3.95 $):
+
+| Task | Runs that call Jev, `package` | `package-jev-kind-v1` | F1, both | Cost difference | Seconds difference |
+| --- | --- | --- | --- | --- | --- |
+| `tracker-classify-kind` | 7 of 8 | 8 of 8 | 1.00 | −0.19 ± 0.21 ¢ | +0.7 ± 0.5 |
+| `file-classify-reviews` | 7 of 8 | 8 of 8 | 0.40 | +2.76 ± 1.24 ¢ | +6.3 ± 3.6 |
+| `file-classify-reviews-few` | 0 of 8 | 0 of 8 | 0.43 and 0.44 | +0.07 ± 0.06 ¢ | +0.1 ± 0.2 |
+| `tracker-filter-details` | 0 of 8 | 1 of 8 | all solved | +0.40 ± 0.73 ¢ | −0.3 ± 0.8 |
+
+- It fires where the shipped hint fires and stays silent on few texts. On the 300 review comments it costs more in this batch; `package` cost 9.75 ¢ there against 12.7 to 12.8 ¢ in the two earlier batches, so the difference needs a second batch. On the exact match one run of 8 calls Jev, as one run of 8 with the shipped hint did before.
+- Why this start works and the other two do not is not determined. It states what the question is, where "To find, sort, or filter" and "the efficient and fast way to find" describe the tool.
 - Where no shortcut tempts, the hint needs no such reason: on `tracker-classify-kind`, whose titles say nothing, 8 of 8 runs call Jev.
 
 Texts without titles, same date and setup. `file-classify-reviews` asks which of 300 review comments in a 230 kB file point out a functional problem. The comments are a sample of the 1030 manually labelled Python review comments of [busraicoz/crc-py-dataset](https://github.com/busraicoz/crc-py-dataset) (MIT; `data/review-comments.jsonl`, selection in `review-data.mjs`); their category is the reference, 71 are `functional`. `baseline` against `package`, 8 runs each (1.94 $):

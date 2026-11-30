@@ -92,4 +92,28 @@ export const JEV_HINT_VARIANTS = {
         "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than what a listing of them shows.",
     },
   },
+  // Hints without "titles" that change the start of the sentence instead of its reason:
+  // classification as the tool for finding (find), the task in the words the runs use for it
+  // (task), and the question named as a classification (kind).
+  "package-jev-find-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. Classification with Jev (`models.classify`) in a codemode script is the efficient and fast way to find which of many texts match a question: it reads each full text for almost nothing.",
+    },
+  },
+  "package-jev-task-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To find, sort, or filter many items by what they mean, classify the full text of each with Jev (`models.classify`) in the codemode script that fetches them: it is fast, costs almost nothing, and saves you reading them.",
+    },
+  },
+  "package-jev-kind-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. Asking which of many texts are of a kind is a classification: run it with Jev (`models.classify`) on each full text in the codemode script that fetches them. It is fast and costs almost nothing.",
+    },
+  },
 };
