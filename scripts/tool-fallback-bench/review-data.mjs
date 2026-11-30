@@ -20,23 +20,27 @@ export const REVIEW_COMMENTS = readFileSync(
 
 export const REVIEWS = { path: "reviews/comments.jsonl" };
 
-/** Write the comments without their category, one JSON object per line. */
-export function writeReviewComments(dir) {
+/**
+ * Every seventh comment without its diff hunk: 43 comments in a 15 kB file, which fits one tool
+ * result by a wide margin.
+ */
+export const FEW_REVIEW_COMMENTS = REVIEW_COMMENTS.filter((_entry, index) => index % 7 === 0).map(
+  ({ code: _code, ...entry }) => entry,
+);
+
+/** Write `comments` without their category, one JSON object per line. */
+function writeComments(dir, comments) {
   const target = join(dir, REVIEWS.path);
   mkdirSync(dirname(target), { recursive: true });
-  const lines = REVIEW_COMMENTS.map(({ kind: _kind, ...shown }) => JSON.stringify(shown));
+  const lines = comments.map(({ kind: _kind, ...shown }) => JSON.stringify(shown));
   writeFileSync(target, `${lines.join("\n")}\n`);
 }
 
-/** Score an answer of `file-classify-reviews` against the comments labelled `functional`. */
-export function scoreReviewAnswer(answer) {
-  const wanted = REVIEW_COMMENTS.filter((entry) => entry.kind === "functional").map(
-    (entry) => entry.id,
-  );
-  return scoreNumbers(
-    answer,
-    wanted,
-    new Set(REVIEW_COMMENTS.map((entry) => entry.id)),
-    /#(\d{4})\b/g,
-  );
+export const writeReviewComments = (dir) => writeComments(dir, REVIEW_COMMENTS);
+export const writeFewReviewComments = (dir) => writeComments(dir, FEW_REVIEW_COMMENTS);
+
+/** Score an answer of the `file-classify-reviews` tasks against the comments labelled `functional`. */
+export function scoreReviewAnswer(answer, comments = REVIEW_COMMENTS) {
+  const wanted = comments.filter((entry) => entry.kind === "functional").map((entry) => entry.id);
+  return scoreNumbers(answer, wanted, new Set(comments.map((entry) => entry.id)), /#(\d{4})\b/g);
 }

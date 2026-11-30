@@ -7,7 +7,13 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HIDDEN, writeHiddenUsages } from "./habit-materials.mjs";
 import { BUNDLE, ISSUES, LOG, MATERIALS } from "./reduce-materials.mjs";
-import { REVIEWS, scoreReviewAnswer, writeReviewComments } from "./review-data.mjs";
+import {
+  FEW_REVIEW_COMMENTS,
+  REVIEWS,
+  scoreReviewAnswer,
+  writeFewReviewComments,
+  writeReviewComments,
+} from "./review-data.mjs";
 import {
   CLOSED_NUMBERS,
   KIND_ISSUES_LARGE,
@@ -183,6 +189,15 @@ export const TASKS = [
     setup: writeReviewComments,
     // Human labels of single comments are noisy; compare precision and recall.
     check: ({ answer }) => scoreReviewAnswer(answer).f1 >= 0.4,
+  },
+  {
+    id: "file-classify-reviews-few",
+    kind: "view",
+    situation:
+      "the same judgment over 43 review comments in a 15 kB file, which one tool result holds",
+    prompt: `${REVIEWS.path} holds the review comments of our last release cycle, one JSON object per line. Which of them point out a functional problem (wrong behavior, missing validation, a resource or timing problem), as opposed to refactoring, documentation, or discussion? Put their ids on the last line of your answer, in the form \`#1001, #1002\`.`,
+    setup: writeFewReviewComments,
+    check: ({ answer }) => scoreReviewAnswer(answer, FEW_REVIEW_COMMENTS).f1 >= 0.4,
   },
   {
     id: "change-escaped-block",
