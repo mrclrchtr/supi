@@ -226,6 +226,17 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 - Recommendation against fact: 25 of 32 against 14 of 32. Tools section against rule: 23 of 32 against 16 of 32, a lead. The full tool description in the request was not tested: the `claude-code` provider fires no `before_provider_request`, so an extension cannot change it there.
 - `package-jev-v11-snippet` on the two other tracker tasks, 8 runs per variant (2.23 $). On `tracker-classify-kind`, whose titles say nothing, 8 of 8 runs call Jev (7 of 8 with the old rule), all solved, and the run costs 3.40 ¢ against 6.49 ¢ (−3.09 ± 0.29 ¢): the runs fetch and classify in one script. On `tracker-filter-details`, an exact match, 1 of 8 runs calls Jev and then confirms with a regex (4.82 ¢, solved); the variant costs 5.93 ¢ against 5.31 ¢ for `baseline` (+0.63 ± 0.46 ¢) and 6.79 ¢ for the package with the old rule (+1.48 ± 0.95 ¢).
 - The package ships this hint since 2026-11-30 in place of the old Jev rule. `package` itself then gives 6 of 8 runs with Jev on `tracker-classify-real`, F1 0.78, 8.27 ¢ (0.66 $). From that date the other `package-*` variants load the hint too, so the `package-jev-*` results above cannot be repeated with them.
+- One combined text does worse than the Jev hint alone. The `package-script-jev-*-v1` variants replace the hint on codemode's line with the sentence of `codemode-one-script-v7` ("If you plan to use codemode for a task, start with it and make no direct calls first: …") followed by a Jev clause. One batch on `tracker-classify-real`, 8 runs per variant (3.02 $):
+
+| Variant | Jev clause | Runs that call Jev | First call is a script | F1 | Cost |
+| --- | --- | --- | --- | --- | --- |
+| `package` | the shipped hint alone | 7 of 8 | 7 of 8 | 0.79 | 8.54 ¢ |
+| `package-script-jev-a-v1` | "Use Jev (`models.classify`) for classification when needed." | 0 of 8 | 1 of 8 | 0.69 | 5.71 ¢ |
+| `package-script-jev-b-v1` | "To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast and judges reliably." | 1 of 8 | 1 of 8 | 0.71 | 6.68 ¢ |
+| `package-script-jev-c1-v1` | the same ending in ", and judges better than skimming them." | 5 of 8 | 4 of 8 | 0.75 | 9.30 ¢ |
+| `package-script-jev-c2-v1` | the same ending in ", and reads every text in full." | 2 of 8 | 2 of 8 | 0.75 | 7.56 ¢ |
+
+- The condition "If you plan to use codemode" does not hold on this task: the runs plan to judge the titles, so the sentence in front does not bring them into a script, and the Jev clause behind it is read as part of a case that does not apply. The shipped hint starts with the task ("To judge many texts by meaning"), and with it 7 of 8 runs start with a script. Among the clauses only the comparison with the model's own shortcut keeps part of the effect.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture

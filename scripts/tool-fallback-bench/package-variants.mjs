@@ -275,6 +275,37 @@ export const PACKAGE_VARIANTS = {
         "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.",
     },
   },
+  // One text on codemode's line in the tools section that replaces the package's Jev hint: the
+  // sentence of `codemode-one-script-v7` and a Jev clause. The clauses differ in their reasons:
+  // none (a), speed and reliability (b), better than skimming (c1), reads in full (c2).
+  "package-script-jev-a-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. Use Jev (`models.classify`) for classification when needed.",
+    },
+  },
+  "package-script-jev-b-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast and judges reliably.",
+    },
+  },
+  "package-script-jev-c1-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast, and judges better than skimming them.",
+    },
+  },
+  "package-script-jev-c2-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast, and reads every text in full.",
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
