@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BUNDLE, ISSUES, LOG, MATERIALS } from "./reduce-materials.mjs";
+import { CLOSED_NUMBERS, WANTED, WANTED_NUMBERS } from "./tracker-data.mjs";
 
 /** Replace `from`, which must occur exactly once in the file. */
 function replaceIn(dir, path, from, to) {
@@ -56,6 +57,7 @@ function namesLocaleOrder({ answer }) {
  * @property {boolean} [quick] Part of the small set for iterating on a wording.
  * @property {boolean} [reduce] Part of the set whose naive view floods the context.
  * @property {(dir: string) => void} [setup] Adds generated material to the fixture's base commit.
+ * @property {string[]} [extensions] Repository-relative extensions the task's runs load.
  * @property {string | string[]} prompt Several prompts run one after another in one session.
  * @property {(dir: string) => void} [solve] Reference solution; a view task changes nothing.
  * @property {(run: { answer: string }) => boolean} [check] Accepts the final answer.
@@ -110,6 +112,16 @@ export const TASKS = [
     setup: MATERIALS.log,
     check: ({ answer }) =>
       new RegExp(`\\b${LOG.failed}\\b`).test(answer) && answer.includes(LOG.worstFile),
+  },
+  {
+    id: "tracker-filter-details",
+    kind: "view",
+    situation: "a question that needs the detail of 82 issues from a tool bash cannot replace",
+    prompt: `Which open issues in our tracker were reported against yargs ${WANTED.version} on ${WANTED.shell}? List their numbers.`,
+    extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
+    check: ({ answer }) =>
+      WANTED_NUMBERS.every((number) => answer.includes(String(number))) &&
+      !CLOSED_NUMBERS.some((number) => answer.includes(String(number))),
   },
   {
     id: "change-escaped-block",

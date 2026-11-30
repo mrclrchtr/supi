@@ -120,7 +120,10 @@ async function runOne({ task, variantId, index, out }) {
       "-e",
       path.startsWith("builtin:") ? path : resolve(path),
     ]),
-    ...(variant?.extensions ?? []).flatMap((path) => ["-e", join(REPOSITORY, path)]),
+    ...[...(task.extensions ?? []), ...(variant?.extensions ?? [])].flatMap((path) => [
+      "-e",
+      join(REPOSITORY, path),
+    ]),
     ...(variant ? ["-e", VARIANT_EXTENSION] : []),
     ...["-nc", "-ns", "-np", "-na", "--no-mcp", "--no-themes", "--offline"],
     ...["--model", values.model, "--thinking", values.thinking],

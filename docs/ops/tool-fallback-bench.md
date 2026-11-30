@@ -12,6 +12,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escape
 
 - The fixture is a public repository at a pinned commit (`fixture.mjs`: `yargs/yargs`, 171 files, the largest source file 2444 lines). It is fetched once into a cache; each run gets a fresh copy with a one-commit history, so the agent finds no later commit to read a solution from. A public repository keeps the fixture free of this repository's own texts about tool choice.
 - The run directory has an opaque name. The agent sees its working directory, and a name such as `truncate-v1/reduce-long-lines` changes its behavior (see Results on output size).
+- A task can load extensions of its own. `tracker-filter-details` loads two tracker tools with generated data (`tracker-data.mjs`).
 - Each run starts `pi -p` in that copy with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
 - A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant can also load an extension of this repository, such as `package` for `supi-pi-patches`. A variant is frozen once results refer to it.
 - Tasks (`tasks.mjs`) are short user requests that never name a tool, with one decision each. Their shapes follow what 78 sessions showed to be common ([#711](https://github.com/mrclrchtr/supi/issues/711)): a multi-line block with characters that need escaping (`change-escaped-block`), several different replacements next to places that look alike (`change-distinct-lookalike`), the same replacement in 31 files, where a script is the right tool (`change-mechanical-many`), one place in a large file (`lookup-large-file`), and three small files (`view-small-files`).
@@ -66,6 +67,22 @@ A run is flooded when one result has more than 20,000 characters; a flooded resu
 - The package does not differ from `baseline` here (+81 ± 426 result chars, −0.14 ± 0.22 ¢).
 - Earlier rounds of this task, more than 200 runs, are withdrawn. Their run directories were named after variant and task (`…/truncate-v1/reduce-long-lines/…`), and the agent sees its working directory: in those rounds most runs limited line lengths before any result showed a long line, and variants differed (0 of 36 runs flooded with the package's codemode guidance, 15 of 23 without it). With opaque directories every run without the line limit is flooded.
 - On `reduce-single-line-json` and `reduce-log`, 3 runs per variant with `codemode` and with named directories, every run was solved and no result exceeded 3,115 characters. Not measured again.
+
+## Results on codemode
+
+2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, opaque run directories. Task `tracker-filter-details`: two tools of an issue tracker (`tracker-tools.ts`) stand for tools that `bash` cannot replace, such as those of an MCP server, and the question needs the detail of 82 issues. 8 runs per variant, 32 runs, 3.03 $. Every run solved the task.
+
+| `codemode` | Variant | Runs with `codemode` | Tool calls | Result chars | Output tokens | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| absent | `baseline` | – | 83.1 | 126,778 | 4409 | 25.69 ¢ | 27.9 |
+| declared | `baseline` (Pi's rule) | 8 | 2.4 | 14,455 | 589 | 3.79 ¢ | 9.4 |
+| declared | `package` | 8 | 1.8 | 28,552 | 572 | 6.08 ¢ | 8.2 |
+| declared | `codemode-forced-v1` (the user asks for scripts) | 8 | 1.3 | 5,588 | 460 | 2.28 ¢ | 6.6 |
+
+- Sonnet uses `codemode` without help where it pays: every run with Pi's own rule writes a script that gets all issues and filters them, at a seventh of the cost and a third of the time of 83 direct calls. The earlier rounds saw no `codemode` call because `bash` covers their tasks in one command.
+- The package's codemode guidance costs more than Pi's rule: +2.29 ± 0.55 ¢ and +14,097 ± 3779 result chars over 8 pairs. Its scripts return more: issues that match either condition, with 400 to 500 characters of each body, where the scripts under Pi's rule return issues that match both, with shorter excerpts. The guidance asks for evidence and excerpts with references.
+- Scripts can save more: when the user asks for scripts, the run costs 2.28 ¢ (−1.50 ± 0.41 ¢ against Pi's rule). Under Pi's rule the model first calls `issue_list` directly, 9573 characters it then fetches again in the script.
+- Most runs need two scripts, because the first does not know where version and shell stand in an issue. The first script decides the cost: it returns from 88 to 40,271 characters.
 
 ## Results on the generated fixture
 
@@ -260,6 +277,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 
 ## Findings
 
+- Sonnet chooses `codemode` by the task, not by the rules: never where one `bash` command does the job, always where a tool that `bash` cannot replace needs many calls. There it saves 85% of the cost under Pi's own rule, and the package's guidance makes its scripts return more and cost more (see Results on codemode).
 - A long line is not stopped by prompt text but by the tool. On a search that hits a bundled file, every run without a limit per line takes a 44 kB line into the context, whatever the prompt says; cutting lines of `bash` results at 2000 characters with a note ends that, at a quarter of the cost and with no unsolved run (see Results on output size).
 - The working directory is part of the prompt. Run directories named after variant and task changed what the model did.
 - The rules buy tool use, not results. Every run solved its task with and without them, on the generated fixture and on a real repository with a diff check; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.

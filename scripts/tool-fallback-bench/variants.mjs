@@ -4,8 +4,7 @@
 // repository-relative extensions the runner loads for this variant only, so a package can run
 // next to the control in one batch.
 
-import { OUTPUT_VARIANTS } from "./output-variants.mjs";
-import { PACKAGE_VARIANTS } from "./package-variants.mjs";
+import { GROUPED_VARIANTS } from "./variant-groups.mjs";
 
 const FILE_TOOLS_SECTION = `Do not use bash where read, edit, or write does the job. The user reviews those calls, and only their files are tracked when the conversation is compacted.
 - To view files, use read instead of cat, head, tail, or sed. Issue one read call per file or range, all in the same turn.
@@ -389,8 +388,7 @@ export const VARIANTS = {
     removeToolGuidelines: SHIPPED_RULES,
     sections: { shell: "- `sed` is GNU sed." },
   },
-  ...OUTPUT_VARIANTS,
-  ...PACKAGE_VARIANTS,
+  ...GROUPED_VARIANTS,
   "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
   // The harmonized set: the same bash bullets, and codemode's own rules replaced to match.
   "harmony-v1": {

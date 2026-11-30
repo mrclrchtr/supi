@@ -12,7 +12,7 @@ export const ISSUES = { path: "reports/open-issues.json", mostCommented: [4127, 
 export const LOG = { path: "logs/ci-test.log", failed: 17, worstFile: "test/completion.mjs" };
 
 /** Deterministic pseudo-random numbers in [0, 1) (mulberry32). */
-function seeded(seed) {
+export function seeded(seed) {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
