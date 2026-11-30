@@ -14,6 +14,10 @@ const PACKAGE_BASH_HINTS = [
   "`head`/`tail` count lines, and CLI JSON is often a single line. Pick fields with `jq` instead.",
   "`rg`: add `--hidden` to include hidden dirs; on no match it exits 1 (`-c` prints nothing), so append `|| true` / `|| echo 0` where that's expected. `-h` prints help; omit filenames with `-I`.",
 ];
+// The `rg` hint the package ships since 2026-11-30 in place of PACKAGE_BASH_HINTS[2]. Variants
+// that remove bash hints remove it too, so they keep their meaning; `package-bash-hint-rg-only`
+// and the other `package-*` variants carry it from that date.
+const PACKAGE_RG_HINT = "`rg` skips hidden files and directories; add `--hidden` to search them.";
 const PI_CODEMODE_RULE =
   "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.";
 
@@ -35,20 +39,28 @@ export const PACKAGE_VARIANTS = {
   // Ablations of the package, one patch removed each; compare with `--control package`.
   "package-no-bash-hints": {
     extensions: [PACKAGE],
-    removeToolGuidelines: { bash: PACKAGE_BASH_HINTS },
+    removeToolGuidelines: { bash: [...PACKAGE_BASH_HINTS, PACKAGE_RG_HINT] },
   },
   // One bash hint each: the other two removed.
   "package-bash-hint-cd-only": {
     extensions: [PACKAGE],
-    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[1], PACKAGE_BASH_HINTS[2]] },
+    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[1], PACKAGE_BASH_HINTS[2], PACKAGE_RG_HINT] },
   },
   "package-bash-hint-jq-only": {
     extensions: [PACKAGE],
-    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[0], PACKAGE_BASH_HINTS[2]] },
+    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[0], PACKAGE_BASH_HINTS[2], PACKAGE_RG_HINT] },
   },
   "package-bash-hint-rg-only": {
     extensions: [PACKAGE],
     removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[0], PACKAGE_BASH_HINTS[1]] },
+  },
+  // The package with the `rg` hint cut to the part that prevented wrong answers.
+  "package-rg-hidden-v1": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[2]] },
+    toolGuidelines: {
+      bash: ["`rg` skips hidden files and directories; add `--hidden` to search them."],
+    },
   },
   // Pi's own codemode rule instead of the package's rules, and no Jev reference.
   "package-no-codemode-guidance": {
