@@ -173,6 +173,7 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 | `package-jev-fact-snippet-v1` | fact | tools section | 9 of 16 | 0.74 | 7.56 ¢ |
 
 - Recommendation against fact: 25 of 32 against 14 of 32. Tools section against rule: 23 of 32 against 16 of 32, a lead. The full tool description in the request was not tested: the `claude-code` provider fires no `before_provider_request`, so an extension cannot change it there.
+- `package-jev-v11-snippet` on the two other tracker tasks, 8 runs per variant (2.23 $). On `tracker-classify-kind`, whose titles say nothing, 8 of 8 runs call Jev (7 of 8 with the old rule), all solved, and the run costs 3.40 ¢ against 6.49 ¢ (−3.09 ± 0.29 ¢): the runs fetch and classify in one script. On `tracker-filter-details`, an exact match, 1 of 8 runs calls Jev and then confirms with a regex (4.82 ¢, solved); the variant costs 5.93 ¢ against 5.31 ¢ for `baseline` (+0.63 ± 0.46 ¢) and 6.79 ¢ for the package with the old rule (+1.48 ± 0.95 ¢).
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture
