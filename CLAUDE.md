@@ -18,7 +18,7 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 
 ## Pi docs-first rule
 
-- Before changing or advising on Pi behavior, read the relevant installed Pi docs (`README.md`, `docs/`, `examples/`) and linked `.md` references. They are in `node_modules/@earendil-works/pi-coding-agent/` at the root of each worktree. Start with `docs/index.md` there; never assume APIs or conventions from memory.
+- Before changing or advising on Pi behavior, read the relevant installed Pi docs (`README.md`, `docs/`, `examples/`) and linked `.md` references. They are in `node_modules/@earendil-works/pi-coding-agent/` at the root of each worktree, the Pi version SuPi targets; use this copy in place of the paths in the system prompt's `<docs>` section. Start with its `docs/index.md` (the repo's own `docs/INDEX.md` is a different file); never assume APIs or conventions from memory.
 - For request payloads, prompt caching, compaction, and context hooks verified here, see `docs/pi/context-architecture.md`.
 
 ## Documentation expectations
