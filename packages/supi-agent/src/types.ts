@@ -213,4 +213,9 @@ export interface AgentSessionInputOptions {
   readonly profile: AgentProfile;
   /** Web tools the containing session provides for this invocation; omitted means none. */
   readonly webTools?: ChildWebToolProvision;
+  /**
+   * Package-owned tools added to the run's allowlist, such as the Plan Critic's `ask_user`.
+   * They are not Agent Capabilities: Agent Profiles cannot name them.
+   */
+  readonly customTools?: AgentSessionInputs["customTools"];
 }

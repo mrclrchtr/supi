@@ -46,12 +46,14 @@ export function createAgentSessionInputs(options: AgentSessionInputOptions): Age
     ],
   });
 
+  const customTools = options.customTools ?? [];
   return {
     cwd: options.cwd,
     model: options.model,
     providerAuthority: options.providerAuthority,
     thinkingLevel: options.thinkingLevel,
-    tools: Object.freeze(toAgentToolNames(tools)),
+    tools: Object.freeze([...toAgentToolNames(tools), ...customTools.map((tool) => tool.name)]),
+    ...(customTools.length > 0 ? { customTools: Object.freeze([...customTools]) } : {}),
     resourceLoader,
     settingsManager,
     agentDir: options.agentDir,

@@ -10,8 +10,12 @@ const PACKAGES_DIR = new URL("../../packages", import.meta.url).pathname;
 // consumer adds no extension surface the user did not install. See CLAUDE.md
 // Packaging conventions.
 const API_ONLY_BUNDLED_DEPENDENCIES = new Map([
-  // Headless inspection factory for managed child sessions.
-  ["@mrclrchtr/supi-agent", new Set(["@mrclrchtr/supi-code-intelligence"])],
+  // Headless inspection factory for managed child sessions; Ask User form API for the
+  // Plan Critic's child ask_user tool.
+  [
+    "@mrclrchtr/supi-agent",
+    new Set(["@mrclrchtr/supi-code-intelligence", "@mrclrchtr/supi-ask-user"]),
+  ],
   ["@mrclrchtr/supi-review", new Set(["@mrclrchtr/supi-code-intelligence"])],
   // Ask User form API for the clarification round.
   ["@mrclrchtr/supi-prompt-improver", new Set(["@mrclrchtr/supi-ask-user"])],

@@ -12,6 +12,8 @@ import {
 import { makeReadinessCheck } from "../capabilities.ts";
 import { buildModelContext, resolveAgentProfile } from "../model-policy.ts";
 import { resolveAgentDirectory } from "../resources.ts";
+import { createPlanCriticAskUserTool } from "./ask-user-tool.ts";
+import { readLastAnswer } from "./last-answer.ts";
 import { PLAN_CRITIC_PROFILE, PLAN_CRITIC_PROFILE_ID } from "./profile.ts";
 import { buildPlanCriticPrompt, framePlanCritique } from "./prompt.ts";
 
@@ -21,13 +23,7 @@ export const PLAN_CRITIQUE_COMMAND = "supi-plan-critique";
 const WORKING_SOURCE = "supi-agent";
 const EXCERPT_CHARS = 60;
 
-/** Result of reading the Plan Author's last answer from the active branch. */
-type LastAnswer = { kind: "text"; text: string } | { kind: "refused"; message: string };
-
-/**
- * Register `/supi-plan-critique`. Not yet called from the extension entry point;
- * the command stays unreachable for users until its release.
- */
+/** Register `/supi-plan-critique`. */
 export function registerPlanCritiqueCommand(pi: ExtensionAPI): void {
   pi.registerCommand(PLAN_CRITIQUE_COMMAND, {
     description: "Let an independent Plan Critic check the last answer and hand its critique back",
@@ -44,18 +40,26 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
     ctx.ui.notify("Wait until the agent has finished before starting a Plan Critique.", "warning");
     return;
   }
-  const answer = readLastAnswer(ctx);
+  const answer = readLastAnswer(ctx.sessionManager.getBranch());
   if (answer.kind === "refused") {
     ctx.ui.notify(answer.message, "warning");
     return;
   }
 
+  // Dismissing a form of the Plan Critic stops the whole Plan Critique.
+  const dismissal = new AbortController();
+  const askUser = createPlanCriticAskUserTool({
+    pi,
+    ctx,
+    onDismiss: () => dismissal.abort(),
+  });
   const modelContext = buildModelContext(ctx);
   const resolved = resolveAgentProfile(PLAN_CRITIC_PROFILE, modelContext, {
     cwd: ctx.cwd,
     agentDir: resolveAgentDirectory(),
     projectTrusted: ctx.isProjectTrusted(),
     providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
+    customTools: [askUser],
   });
   if ("code" in resolved) {
     ctx.ui.notify(`Plan Critique cannot start: ${resolved.message}`, "error");
@@ -73,8 +77,8 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
         const batchId = randomUUID();
         const handle = startRegisteredAgentRun<string>({
           inputs: resolved.inputs,
-          prompt: buildPlanCriticPrompt(answer.text),
-          signal,
+          prompt: buildPlanCriticPrompt(answer.text, answer.openQuestions),
+          signal: AbortSignal.any([signal, dismissal.signal]),
           readinessCheck: makeReadinessCheck(resolved.inputs.tools),
           completionResolver: (session) => session.getLastAssistantText(),
           retrospective: createDebugAgentRunRetrospective({
@@ -118,7 +122,7 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
       },
     );
     // A rejected run was already reported by the loader.
-    if (outcome) deliverCritique(pi, ctx, outcome);
+    if (outcome) deliverCritique(pi, ctx, outcome, dismissal.signal.aborted);
   } finally {
     pi.events.emit("supi:working:end", { source: WORKING_SOURCE });
   }
@@ -129,7 +133,13 @@ function deliverCritique(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
   outcome: AgentRunOutcome<string | undefined>,
+  dismissed: boolean,
 ): void {
+  // A dismissed form ends the run as canceled; the child may still close an aborted turn.
+  if (dismissed) {
+    ctx.ui.notify("You dismissed the Plan Critic's questions. Nothing was sent.", "info");
+    return;
+  }
   if (outcome.kind !== "success") {
     ctx.ui.notify(failureNotice(outcome), outcome.kind === "canceled" ? "info" : "error");
     return;
@@ -185,32 +195,4 @@ export function planExcerpt(plan: string): string {
       )
       .find((candidate) => candidate.length > 0) ?? "";
   return line.length > EXCERPT_CHARS ? `${line.slice(0, EXCERPT_CHARS - 1).trimEnd()}…` : line;
-}
-
-/**
- * Read the text of the last assistant message on the active branch, verbatim.
- * Text blocks are joined without separators, as Pi's `getLastAssistantText()` does.
- */
-function readLastAnswer(ctx: ExtensionCommandContext): LastAnswer {
-  const branch = ctx.sessionManager.getBranch();
-  for (let index = branch.length - 1; index >= 0; index--) {
-    const entry = branch[index];
-    if (entry?.type !== "message" || entry.message.role !== "assistant") continue;
-    const message = entry.message;
-    if (message.stopReason === "aborted" || message.stopReason === "error") {
-      return {
-        kind: "refused",
-        message: "The last agent answer is incomplete. Let the agent finish it first.",
-      };
-    }
-    const text = message.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("");
-    if (!text.trim()) {
-      return { kind: "refused", message: "The last agent answer has no text to critique." };
-    }
-    return { kind: "text", text };
-  }
-  return { kind: "refused", message: "There is no agent answer to critique yet." };
 }

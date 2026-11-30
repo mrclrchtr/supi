@@ -6,6 +6,7 @@ import type {
   AgentRunOutcome,
   StartRegisteredAgentRunOptions,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import { AskUserParamsSchema } from "@mrclrchtr/supi-ask-user/api";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { testModelContext } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +23,25 @@ const run = vi.hoisted(() => ({
   calls: [] as StartRegisteredAgentRunOptions<string>[],
   script: undefined as ScriptedRun | undefined,
 }));
+
+const form = vi.hoisted(() => ({
+  calls: [] as Array<{ questionnaire: unknown; options: { ui: unknown; signal?: AbortSignal } }>,
+  result: undefined as unknown,
+}));
+
+vi.mock("@mrclrchtr/supi-ask-user/api", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@mrclrchtr/supi-ask-user/api")>();
+  return {
+    ...original,
+    openAskUserForm: async (
+      questionnaire: unknown,
+      options: { ui: unknown; signal?: AbortSignal },
+    ) => {
+      form.calls.push({ questionnaire, options });
+      return form.result;
+    },
+  };
+});
 
 vi.mock("@mrclrchtr/supi-agent-runtime/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@mrclrchtr/supi-agent-runtime/api")>();
@@ -49,8 +69,56 @@ function success(text: string | undefined): ScriptedRun {
   return async () => ({ kind: "success", value: text as string });
 }
 
+const questions = {
+  questions: [
+    {
+      type: "choice",
+      id: "scope",
+      header: "Scope",
+      prompt: "Keep the migration in this change?",
+      options: [
+        { value: "keep", label: "Keep" },
+        { value: "split", label: "Split" },
+      ],
+      recommendation: "split",
+    },
+    { type: "text", id: "note", header: "Note", prompt: "Anything else?" },
+  ],
+};
+
+const answered = {
+  questionId: "scope",
+  answer: {
+    kind: "choice",
+    answered: true,
+    options: [
+      { value: "keep", label: "Keep", selected: false },
+      { value: "split", label: "Split", selected: true },
+    ],
+  },
+};
+
+/** A Plan Critic that asks once through its ask_user tool and ends with the tool result. */
+const askingCritic: ScriptedRun = async (options) => {
+  const tool = options.inputs.customTools?.find((candidate) => candidate.name === "ask_user");
+  try {
+    const result = await tool?.execute("call-1", questions as never, options.signal, undefined, {
+      mode: "print",
+      hasUI: false,
+    } as never);
+    const text = result?.content[0];
+    return { kind: "success", value: text?.type === "text" ? text.text : undefined };
+  } catch (error) {
+    if (options.signal?.aborted) return { kind: "canceled", diagnostics };
+    throw error;
+  }
+};
+
 function assistant(
-  content: Array<{ type: "text"; text: string } | { type: "toolCall"; id: string }>,
+  content: Array<
+    | { type: "text"; text: string }
+    | { type: "toolCall"; id: string; name?: string; arguments?: unknown }
+  >,
   stopReason = "stop",
 ) {
   return { type: "message", message: { role: "assistant", content, stopReason } };
@@ -74,6 +142,8 @@ beforeEach(() => {
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   run.calls.length = 0;
   run.script = undefined;
+  form.calls.length = 0;
+  form.result = undefined;
 });
 
 afterEach(() => {
@@ -138,7 +208,7 @@ async function invoke(setup: Setup = {}) {
     handler: (args: string, ctx: unknown) => Promise<void>;
   };
   await command.handler("", ctx);
-  return { notify: ui.notify, sendUserMessage, setEditorText: ui.setEditorText, working };
+  return { ctx, notify: ui.notify, sendUserMessage, setEditorText: ui.setEditorText, working };
 }
 
 describe("/supi-plan-critique", () => {
@@ -200,6 +270,7 @@ describe("/supi-plan-critique", () => {
       "code_graph",
       "code_find",
       "code_health",
+      "ask_user",
     ]);
     expect(options?.inputs.model).toMatchObject({ provider: "test", id: "model" });
     expect(options?.inputs.thinkingLevel).toBe("off");
@@ -222,6 +293,124 @@ describe("/supi-plan-critique", () => {
     expect(loader?.getSkills().skills).toEqual([]);
   });
 
+  it("gives the Plan Critic the parent's ask_user schema and the rules for asking", async () => {
+    await invoke();
+
+    const inputs = run.calls[0]?.inputs;
+    const tool = inputs?.customTools?.find((candidate) => candidate.name === "ask_user");
+    expect(tool?.parameters).toBe(AskUserParamsSchema);
+    expect(tool?.exposure).toBe("model-only");
+    await inputs?.resourceLoader?.reload();
+    const prompt = inputs?.resourceLoader?.getSystemPrompt() ?? "";
+    expect(prompt).toContain("Do not ask about plain factual corrections");
+    expect(prompt).toContain("Name each question the user left undecided.");
+  });
+
+  it.each([
+    {
+      name: "answers",
+      outcome: { outcome: "submitted", responses: [answered] },
+    },
+    {
+      name: "partial answers as undecided",
+      outcome: {
+        outcome: "needs_discussion",
+        responses: [answered, { questionId: "note", answer: { kind: "text", answered: false } }],
+      },
+    },
+  ])("opens the form in the containing session and returns $name", async ({ outcome }) => {
+    form.result = outcome;
+    run.script = askingCritic;
+
+    const result = await invoke();
+
+    expect(form.calls).toHaveLength(1);
+    expect(form.calls[0]?.options.ui).toBe(result.ctx.ui);
+    expect(form.calls[0]?.questionnaire).toMatchObject({
+      questions: [{ id: "scope" }, { id: "note" }],
+    });
+    // The scripted critic closes with the tool result, so the frame carries what it received.
+    const message = result.sendUserMessage.mock.calls[0]?.[0] as string;
+    expect(message).toContain(JSON.stringify(outcome));
+  });
+
+  it("rejects an invalid form as a tool error the Plan Critic can correct", async () => {
+    run.script = async (options) => {
+      const tool = options.inputs.customTools?.find((candidate) => candidate.name === "ask_user");
+      await expect(
+        tool?.execute("call-1", { questions: [] } as never, options.signal, undefined, {} as never),
+      ).rejects.toThrow();
+      return { kind: "success", value: "Plan holds." };
+    };
+
+    const result = await invoke();
+
+    expect(form.calls).toHaveLength(0);
+    expect(result.sendUserMessage).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the Plan Critique when the user dismisses the form", async () => {
+    form.result = { kind: "cancel" };
+    run.script = askingCritic;
+
+    const result = await invoke();
+
+    expect(run.calls[0]?.signal?.aborted).toBe(true);
+    expect(result.sendUserMessage).not.toHaveBeenCalled();
+    expect(result.setEditorText).not.toHaveBeenCalled();
+    expect(result.notify).toHaveBeenCalledWith(expect.stringContaining("dismissed"), "info");
+    expect(result.working).toEqual(["start", "end"]);
+  });
+
+  it("passes the questions of a canceled ask_user form on as open questions", async () => {
+    const plan = "## Plan\n\nI need two decisions.";
+    await invoke({
+      branch: [
+        assistant(
+          [
+            { type: "text", text: plan },
+            { type: "toolCall", id: "ask-1", name: "ask_user", arguments: questions },
+          ],
+          "toolUse",
+        ),
+        {
+          type: "message",
+          message: {
+            role: "toolResult",
+            toolCallId: "ask-1",
+            toolName: "ask_user",
+            isError: true,
+            content: [{ type: "text", text: "The user interaction was cancelled." }],
+          },
+        },
+        assistant([], "aborted"),
+      ],
+    });
+
+    expect(run.calls).toHaveLength(1);
+    const prompt = run.calls[0]?.prompt ?? "";
+    expect(prompt).toContain(`<plan>\n${plan}\n</plan>`);
+    expect(prompt).toContain("<open_questions>\n### Scope (`scope`)\nKeep the migration");
+    expect(prompt).toContain("- Split (recommended)");
+    expect(prompt).toContain("### Note (`note`)\nAnything else?\nFree-text answer.");
+  });
+
+  it("refuses an aborted, empty answer that no canceled form explains", async () => {
+    const result = await invoke({
+      branch: [
+        assistant([{ type: "toolCall", id: "b-1", name: "bash", arguments: {} }], "toolUse"),
+        {
+          type: "message",
+          message: { role: "toolResult", toolCallId: "b-1", toolName: "bash", isError: true },
+        },
+        assistant([], "aborted"),
+      ],
+    });
+
+    expect(run.calls).toHaveLength(0);
+    expect(result.notify).toHaveBeenCalledWith(expect.stringContaining("incomplete"), "warning");
+  });
+
   it("labels the run in /agents with a short excerpt of the plan", async () => {
     const long = "x".repeat(80);
     await invoke({
@@ -241,7 +430,10 @@ describe("/supi-plan-critique", () => {
     expect(result.sendUserMessage).toHaveBeenCalledOnce();
     const message = result.sendUserMessage.mock.calls[0]?.[0] as string;
     expect(message).toContain("<plan_critique>\nFinding: `a.ts` does not exist.\n</plan_critique>");
-    expect(message).toContain("Verify every point of the critique yourself");
+    expect(message).toContain("decision by the user is binding");
+    expect(message).toContain("raise each of these questions again");
+    expect(message).toContain("does not report as decided by the user: it stays open");
+    expect(message).toContain("Verify every other point of the critique yourself");
     expect(message).toContain("revise the plan");
     expect(message).toContain("Implement nothing");
     expect(result.working).toEqual(["start", "end"]);

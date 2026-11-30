@@ -276,6 +276,9 @@ importers:
       '@mrclrchtr/supi-agent-runtime':
         specifier: workspace:*
         version: link:../supi-agent-runtime
+      '@mrclrchtr/supi-ask-user':
+        specifier: workspace:*
+        version: link:../supi-ask-user
       '@mrclrchtr/supi-code-intelligence':
         specifier: workspace:*
         version: link:../supi-code-intelligence
