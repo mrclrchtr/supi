@@ -1,4 +1,7 @@
-// Variants that load `supi-pi-patches` itself. Frozen like those in variants.mjs.
+// Variants that load `supi-pi-patches` itself. Frozen like those in variants.mjs, but the package
+// they load changes: results name the commit or date they were measured at. Until 2026-11-30 the
+// package replaced Pi's codemode rule with four rules of its own (PACKAGE_CODEMODE_RULES below);
+// since then it only appends the Jev rule, which is what `package-pi-codemode-rule-jev` measured.
 
 import { LINE_LIMIT_V1 } from "./output-variants.mjs";
 
