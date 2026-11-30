@@ -1,6 +1,8 @@
 // Benchmark variants. A variant is frozen once results refer to it: add a new id for a new
 // wording instead of editing one, so earlier results stay comparable.
-// Shape: see `Variant` in variant-extension.ts. `baseline` loads no extension.
+// Shape: see `Variant` in variant-extension.ts. `baseline` loads no extension. `extensions` lists
+// repository-relative extensions the runner loads for this variant only, so a package can run
+// next to the control in one batch.
 
 const FILE_TOOLS_SECTION = `Do not use bash where read, edit, or write does the job. The user reviews those calls, and only their files are tracked when the conversation is compacted.
 - To view files, use read instead of cat, head, tail, or sed. Issue one read call per file or range, all in the same turn.
@@ -384,6 +386,8 @@ export const VARIANTS = {
     removeToolGuidelines: SHIPPED_RULES,
     sections: { shell: "- `sed` is GNU sed." },
   },
+  // supi-pi-patches as it ships: facts about the tools, no file tool rules.
+  package: { extensions: ["packages/supi-pi-patches/src/extension.ts"] },
   "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
   // The harmonized set: the same bash bullets, and codemode's own rules replaced to match.
   "harmony-v1": {

@@ -1,22 +1,26 @@
 #!/usr/bin/env node
 /**
- * Tool fallback benchmark: run short tasks in a fresh fixture repository and measure whether the
- * agent views and changes files with Pi's `read`/`edit`/`write` or through bash, per prompt variant.
+ * Tool fallback benchmark: run short tasks in a fresh copy of a public repository and measure, per
+ * prompt variant, whether the run solved its task and what it cost, and whether the agent used
+ * Pi's `read`/`edit`/`write` or bash.
  *
  * Usage:
  *   node scripts/tool-fallback-bench/run.mjs --model <provider/id> [--extension <path>]...
- *     [--variants baseline,rules-v1] [--tasks <id,...>|tuning|held-out|all] [--repeat 3]
- *     [--concurrency 4] [--thinking medium] [--timeout-s 300] [--out <dir>] [--pi <binary>]
- *   node scripts/tool-fallback-bench/run.mjs --report <dir> [--tasks <id,...>|tuning|held-out|all]
+ *     [--variants baseline,rules-v8-flat-scripts] [--tasks <id,...>|quick|all] [--repeat 3]
+ *     [--control baseline] [--concurrency 4] [--thinking medium] [--timeout-s 300] [--out <dir>]
+ *     [--fixture-cache <dir>] [--pi <binary>]
+ *   node scripts/tool-fallback-bench/run.mjs --report <dir> [--tasks <id,...>|quick|all]
  *
+ * - The fixture (fixture.mjs) is fetched once into `--fixture-cache`; later runs need no network.
  * - Each run starts `pi -p` with no discovered extensions, context files, skills, or MCP servers.
  *   `--extension` loads what the model needs, such as a provider package. A variant other than
  *   `baseline` loads variant-extension.ts. Global Pi settings (shell prefix, auth) still apply.
- * - `--tasks` defaults to `tuning`: every task that is not held out.
+ * - `--tasks` defaults to `quick`: three change tasks, 9 runs per variant with `--repeat 3`.
+ *   Confirm a result with `all`. The `--control` variant runs interleaved in the same batch.
  * - `--out` keeps fixtures, sessions, and `results.jsonl`; runs append, so one directory can
  *   collect several invocations. `--report` measures the recorded runs again and prints the table.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -28,8 +32,15 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { aggregate, analyzeRun, renderTable } from "./analyze.mjs";
-import { createFixture, fixtureFiles } from "./fixture.mjs";
+import {
+  aggregate,
+  analyzeRun,
+  compareWithControl,
+  renderComparison,
+  renderTable,
+} from "./analyze.mjs";
+import { baseFiles, createFixture, defaultCacheDir, prepareTemplate } from "./fixture.mjs";
+import { compareWithExpected, expectedChanges } from "./outcome.mjs";
 import { TASKS } from "./tasks.mjs";
 import { VARIANTS } from "./variants.mjs";
 
@@ -45,18 +56,27 @@ const { values } = parseArgs({
     "timeout-s": { type: "string", default: "300" },
     out: { type: "string" },
     pi: { type: "string", default: "pi" },
+    control: { type: "string", default: "baseline" },
+    "fixture-cache": { type: "string", default: defaultCacheDir() },
     report: { type: "string" },
   },
 });
 
 const VARIANT_EXTENSION = join(import.meta.dirname, "variant-extension.ts");
-const FILES = Object.keys(fixtureFiles());
+const REPOSITORY = resolve(import.meta.dirname, "../..");
+const TEMPLATE = prepareTemplate(undefined, resolve(values["fixture-cache"]));
+const FILES = baseFiles(TEMPLATE);
+
+/** Changes of each task's reference solution; computing them proves that the solution applies. */
+const expectedByTask = new Map();
+function expectedOf(task) {
+  if (!expectedByTask.has(task.id)) expectedByTask.set(task.id, expectedChanges(task, TEMPLATE));
+  return expectedByTask.get(task.id);
+}
 
 function selectTasks(selector) {
   if (selector === "all") return TASKS;
-  if (selector === "tuning") return TASKS.filter((task) => !task.heldOut);
   if (selector === "quick") return TASKS.filter((task) => task.quick);
-  if (selector === "held-out") return TASKS.filter((task) => task.heldOut);
   return selector.split(",").map((id) => {
     const task = TASKS.find((candidate) => candidate.id === id);
     if (!task) throw new Error(`Unknown task: ${id}`);
@@ -85,7 +105,7 @@ async function runOne({ task, variantId, index, out }) {
   const dir = join(root, "repo");
   const sessions = join(root, "sessions");
   mkdirSync(sessions, { recursive: true });
-  createFixture(dir, task.files);
+  createFixture(dir, TEMPLATE);
 
   const variant = VARIANTS[variantId];
   const args = [
@@ -94,6 +114,7 @@ async function runOne({ task, variantId, index, out }) {
       "-e",
       path.startsWith("builtin:") ? path : resolve(path),
     ]),
+    ...(variant?.extensions ?? []).flatMap((path) => ["-e", join(REPOSITORY, path)]),
     ...(variant ? ["-e", VARIANT_EXTENSION] : []),
     ...["-nc", "-ns", "-np", "-na", "--no-mcp", "--no-themes", "--offline"],
     ...["--model", values.model, "--thinking", values.thinking],
@@ -136,47 +157,55 @@ function measure(record) {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-  const changedFiles = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
-    cwd: dir,
-    encoding: "utf8",
-  })
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.slice(3).replace(/^.* -> /, ""));
   const task = TASKS.find((candidate) => candidate.id === taskId);
-  const files = [...FILES, ...Object.keys(task.files ?? {})];
-  const { answer, ...metrics } = analyzeRun(entries, { dir, files, changedFiles });
+  const { changedFiles, strayFiles, problems } = compareWithExpected(dir, expectedOf(task));
+  const { answer, ...metrics } = analyzeRun(entries, { dir, files: FILES, changedFiles });
   if (metrics.stopReason !== "stop") {
     return { ...base, ...metrics, failure: `run ended with stopReason ${metrics.stopReason}` };
   }
+  const answerAccepted = task.check?.({ answer }) ?? true;
   return {
     ...base,
     ...metrics,
-    success: task.check({ dir, answer }),
+    success: problems.length === 0 && answerAccepted,
+    problems: answerAccepted ? problems : [...problems, "answer not accepted"],
+    strayFiles,
     answerExcerpt: answer.slice(0, 400),
   };
 }
 
-/** Recorded runs of a result directory, measured again when their session still exists. */
-function readRecords(dir) {
+/**
+ * Recorded runs of the selected tasks, measured again when their session still exists. Runs of
+ * tasks that no longer exist are skipped.
+ */
+function readRecords(dir, taskIds) {
   return readFileSync(join(dir, "results.jsonl"), "utf8")
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line))
+    .filter((record) => taskIds.has(record.task))
     .map((record) => (record.session && existsSync(record.session) ? measure(record) : record));
+}
+
+/** Per-variant table, then the paired differences to the control of the same batch. */
+function report(records) {
+  const comparison = compareWithControl(records, values.control);
+  const tables = [renderTable(aggregate(records))];
+  if (comparison.length > 0) tables.push(renderComparison(comparison, values.control));
+  return tables.join("\n\n");
 }
 
 async function main() {
   if (values.report) {
     const ids = new Set(selectTasks(values.tasks ?? "all").map((task) => task.id));
-    const records = readRecords(resolve(values.report)).filter((record) => ids.has(record.task));
-    console.log(renderTable(aggregate(records)));
+    console.log(report(readRecords(resolve(values.report), ids)));
     return;
   }
   if (!values.model) throw new Error("--model is required (or --report <dir>).");
   const variantIds = values.variants.split(",");
   for (const id of variantIds) if (!(id in VARIANTS)) throw new Error(`Unknown variant: ${id}`);
-  const tasks = selectTasks(values.tasks ?? "tuning");
+  const tasks = selectTasks(values.tasks ?? "quick");
+  for (const task of tasks) expectedOf(task);
   const out = values.out
     ? resolve(values.out)
     : mkdtempSync(join(tmpdir(), "tool-fallback-bench-"));
@@ -202,14 +231,14 @@ async function main() {
         ? `FAILED ${record.failure}`
         : record.success
           ? "solved"
-          : "not solved";
+          : `not solved: ${record.problems.join("; ")}`;
       console.error(
         `[${finished}] ${record.variant} ${record.task}: ${state} (${record.seconds.toFixed(0)}s)`,
       );
     }
   };
   await Promise.all(Array.from({ length: Number(values.concurrency) }, worker));
-  console.log(renderTable(aggregate(readRecords(out))));
+  console.log(report(readRecords(out, new Set(TASKS.map((task) => task.id)))));
 }
 
 await main();

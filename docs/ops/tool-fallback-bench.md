@@ -1,23 +1,50 @@
 # Tool fallback benchmark
 
-`scripts/tool-fallback-bench/` measures whether an agent views and changes files with Pi's `read`, `edit`, and `write` or through `bash`, and how a prompt variant changes that. It complements session-log measurements ([#705](https://github.com/mrclrchtr/supi/issues/705)): the benchmark isolates one variable in short tasks, session logs show the effect in real work.
+`scripts/tool-fallback-bench/` measures, per prompt variant, whether a run solved its task and what it cost, and whether the agent viewed and changed files with Pi's `read`, `edit`, and `write` or through `bash`. It complements session-log measurements ([#705](https://github.com/mrclrchtr/supi/issues/705)): the benchmark isolates one variable in short tasks, session logs show the effect in real work.
 
 ```bash
 node scripts/tool-fallback-bench/run.mjs --model claude-code/claude-sonnet-5-5 \
-  --extension ~/path/to/provider-package --variants baseline,reminder-v2 --repeat 5 --out /tmp/tfb
-node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks view-independent,view-search-chain
+  --extension ~/path/to/provider-package --variants baseline,rules-v8-flat-scripts --out /tmp/tfb
+node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escaped-block
 ```
 
 ## Method
 
-- Each run starts `pi -p` in a fresh generated repository (`fixture.mjs`, 28 files) with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
-- A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant is frozen once results refer to it.
-- Tasks (`tasks.mjs`) are short user requests that never name a tool. Each targets one situation; `long-*` tasks take a dozen or more tool calls or three prompts in one session, and `script-*` tasks invite a `codemode` script. Held-out tasks confirm a result and are not used for tuning.
-- `--tasks quick` runs the three tasks that separated the variants so far: `view-search-chain`, `change-different-files`, and `change-mechanical-many` (the exception must survive). Iterate on a wording with it, 15 runs per variant, then confirm the winner with `--tasks all`.
-- Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. Changed files: `git status` after the run; a file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. `--report` measures recorded runs again, so analysis fixes apply to old runs.
-- A task counts as solved by its final answer or the repository state, never by the tools used.
+- The fixture is a public repository at a pinned commit (`fixture.mjs`: `yargs/yargs`, 171 files, the largest source file 2444 lines). It is fetched once into a cache; each run gets a fresh copy with a one-commit history, so the agent finds no later commit to read a solution from. A public repository keeps the fixture free of this repository's own texts about tool choice.
+- Each run starts `pi -p` in that copy with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
+- A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant can also load an extension of this repository, such as `package` for `supi-pi-patches`. A variant is frozen once results refer to it.
+- Tasks (`tasks.mjs`) are short user requests that never name a tool, with one decision each. Their shapes follow what 78 sessions showed to be common ([#711](https://github.com/mrclrchtr/supi/issues/711)): a multi-line block with characters that need escaping (`change-escaped-block`), several different replacements next to places that look alike (`change-distinct-lookalike`), the same replacement in 31 files, where a script is the right tool (`change-mechanical-many`), one place in a large file (`lookup-large-file`), and three small files (`view-small-files`).
+- `--tasks quick`, the default, runs the three change tasks: 9 runs per variant with `--repeat 3`. Confirm a result with `--tasks all`.
+- A task is solved when the run changed exactly what the task's reference solution changes (`outcome.mjs`): the same files with the same content, compared against the fixture's commit, never by the tools used. A replacement that matched too much, too little, or nothing fails. A view task must change nothing, and its answer must name the expected facts. Files the agent leaves behind, such as a helper script, are counted and do not fail the task.
+- Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. A changed file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. Failed calls include a `bash` call that exits non-zero, such as a search without a match. `--report` measures recorded runs again, so analysis fixes apply to old runs.
+- The report has two tables: the measures per variant and task, with a 95% Wilson interval for the solved share, and the differences of each variant to the `--control` variant (default `baseline`) as mean ± standard error. Differences are paired by task, batch, and repetition, because cost and seconds are not comparable across batches.
 
-## Results
+## Results on a real repository
+
+2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, with `codemode`. Fixture `yargs/yargs@9588a764`, quick tasks, 3 runs per task and variant in one batch: 27 runs, 0.74 $ in total.
+
+| Variant | Solved (95% interval) | Failed calls | Tool calls | Output tokens | Cost | Seconds | `edit` share | Runs that tried `sed -i`/`perl -i` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 9/9 (70–100%) | 0.1 | 3.1 | 725 | 2.74 ¢ | 9.9 | 0% | 5 |
+| `package` (`supi-pi-patches` as shipped) | 9/9 (70–100%) | 0.2 | 2.8 | 610 | 2.76 ¢ | 8.6 | 0% | 8 |
+| `rules-v8-flat-scripts` | 9/9 (70–100%) | 0.1 | 4.6 | 838 | 2.74 ¢ | 10.7 | 9% | 3 |
+
+Differences to `baseline`, mean ± standard error over 9 pairs:
+
+| Variant | Solved, points | Failed calls | Tool calls | Output tokens | All tokens | Cost ¢ | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `package` | 0 ± 0 | +0.1 ± 0.2 | −0.3 ± 0.3 | −115 ± 43 | +766 ± 1117 | +0.03 ± 0.13 | −1.3 ± 0.6 |
+| `rules-v8-flat-scripts` | 0 ± 0 | 0.0 ± 0.2 | +1.4 ± 0.4 | +112 ± 68 | +1954 ± 2441 | 0.00 ± 0.18 | +0.8 ± 0.9 |
+
+- Every run produced exactly the reference change, with and without rules, also the block with `/`, `&`, quotes, and backslashes and the replacement next to places that look alike. Without rules Sonnet changed every file through `bash`.
+- The rules move the two non-mechanical tasks to `edit` (9 of 9 files) and cost 1.4 tool calls per run. Cost and seconds do not differ beyond their error.
+- The mechanical change stays a script under all three variants (93 of 93 files through `bash`).
+- With 9 of 9 solved in each variant, the interval still reaches down to 70%: this run cannot show a difference in results smaller than that.
+- A pilot run failed `change-distinct-lookalike` because the prompt said "indented by 4" and the run padded both sides. The prompt now names the left padding; three further runs solved it. The check found the difference; the cause was the prompt, not the tool.
+
+## Results on the generated fixture
+
+These rounds used a generated 28-file repository and thirteen tasks that were checked by behavior, not by diff. Both were replaced by the real repository above; they are in the history of `scripts/tool-fallback-bench/` up to commit `6694b6ea`, and their recorded runs cannot be measured again.
 
 2026-11-28 and 2026-11-29, Pi 1.7.0, thinking `medium`. `claude-code` provider: 5 to 20 runs per task and variant, 2984 runs. `anthropic` provider control: 94 runs. Every run solved its task.
 
@@ -208,7 +235,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 
 ## Findings
 
-- The rules buy tool use, not results. Every run solved its task with and without them; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.
+- The rules buy tool use, not results. Every run solved its task with and without them, on the generated fixture and on a real repository with a diff check; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
 - Sonnet reads and follows the system prompt: an unrelated instruction was followed in 15 of 15 runs, and the provider passes the prompt complete (see Provider control).
 - Wording decides for views. A preference ("use read instead of cat") leaves Sonnet at 0–60%; a prohibition ("never run cat, head, tail, sed … in bash") or the reminder's wording reaches 100% from the system prompt.
@@ -225,8 +252,12 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 
 ## Limits
 
-- The fixture favors `bash`: 28 files with 658 lines, the largest 124 lines, and single-line replacements. It has no file that a `bash` call would truncate, no replacement that needs escaping, and no check for a replacement that matched too much.
-- Short tasks in a 28-file repository with a bare prompt. Real sessions carry far more context; `long-feature` reaches 20 tool calls, not hundreds. Haiku's `read` share drops inside `long-feature` (71% with `reminder-v2`), which suggests that a reminder fades within a long run.
+- The results on the generated fixture share its limits: 28 files with 658 lines, the largest 124 lines, single-line replacements, and no check for a replacement that matched too much.
+- Truncated `bash` output is not tested. In 78 sessions, 6 of 3502 `bash` calls were truncated, none of them a view of a project file: models limit the output themselves.
+- The real repository is small and public: 171 files, and the model may know its files from training. The change tasks give their result in the prompt, so only `lookup-large-file` can be answered from memory.
+- A diff check needs a task with one right result. Prompts therefore state the result exactly, which real requests rarely do.
+- Three runs per task and variant show only large differences. Nine solved of nine still allows a solved share of 70%.
+- Short tasks with a bare prompt. Real sessions carry far more context; `long-feature` reaches 20 tool calls, not hundreds. Haiku's `read` share drops inside `long-feature` (71% with `reminder-v2`), which suggests that a reminder fades within a long run.
 - Five to twenty runs per cell. Differences below about 30 points are noise; the conclusions above rest on differences of 70 points or more. Identical prompts gave 8 to 15 of 20 on `change-different-files`, so findings from single 10-run cells in the later rounds are leads, not results.
 - One provider and two Claude models. Other providers deliver custom messages and system prompts differently.
 - `bash` views are detected by command name and file argument. Views through other programs, and files that a search prints in full, are not counted.

@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { analyzeRun, classifyBashCommand } from "../tool-fallback-bench/analyze.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  analyzeRun,
+  classifyBashCommand,
+  compareWithControl,
+} from "../tool-fallback-bench/analyze.mjs";
+import { commitBase, git } from "../tool-fallback-bench/fixture.mjs";
+import { compareWithExpected, expectedChanges } from "../tool-fallback-bench/outcome.mjs";
 
 const DIR = "/tmp/bench/runs/baseline/task/0/repo";
 const FILES = [
@@ -109,6 +118,98 @@ describe("analyzeRun", () => {
       maxParallelCalls: 3,
       tokens: 348,
       stopReason: "stop",
+    });
+  });
+});
+
+describe("compareWithExpected", () => {
+  const dirs = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A repository with two files that share a line, and a task that changes it in one of them. */
+  function setup() {
+    const template = mkdtempSync(join(tmpdir(), "tfb-test-"));
+    dirs.push(template);
+    writeFileSync(join(template, "a.txt"), "limit = 2\nname = a\n");
+    writeFileSync(join(template, "b.txt"), "limit = 2\nname = b\n");
+    commitBase(template);
+    const edit = (dir, path, from, to) =>
+      writeFileSync(join(dir, path), readFileSync(join(dir, path), "utf8").replace(from, to));
+    const task = { solve: (dir) => edit(dir, "a.txt", "limit = 2", "limit = 4") };
+    const expected = expectedChanges(task, template);
+    const run = (change) => {
+      const dir = mkdtempSync(join(tmpdir(), "tfb-test-run-"));
+      dirs.push(dir);
+      git(template, "clone", "--quiet", template, dir);
+      git(dir, "tag", "--force", "bench-base", "HEAD");
+      change(dir);
+      return compareWithExpected(dir, expected);
+    };
+    return { edit, run };
+  }
+
+  it("accepts the reference change, also when the run committed it", () => {
+    const { edit, run } = setup();
+    expect(run((dir) => edit(dir, "a.txt", "limit = 2", "limit = 4")).problems).toEqual([]);
+    const committed = run((dir) => {
+      edit(dir, "a.txt", "limit = 2", "limit = 4");
+      git(dir, "commit", "--quiet", "--all", "--message", "done");
+    });
+    expect(committed).toMatchObject({ problems: [], changedFiles: ["a.txt"] });
+  });
+
+  it("fails a replacement that matched nothing, the wrong text, or too much", () => {
+    const { edit, run } = setup();
+    expect(run(() => {}).problems).toEqual(["not changed: a.txt"]);
+    expect(run((dir) => edit(dir, "a.txt", "limit = 2", "limit = 5")).problems).toEqual([
+      "differs from the reference: a.txt",
+    ]);
+    const tooMuch = run((dir) => {
+      for (const path of ["a.txt", "b.txt"]) edit(dir, path, "limit = 2", "limit = 4");
+    });
+    expect(tooMuch.problems).toEqual(["changed unexpectedly: b.txt"]);
+  });
+
+  it("reports a file the run left behind without failing the task", () => {
+    const { edit, run } = setup();
+    const outcome = run((dir) => {
+      edit(dir, "a.txt", "limit = 2", "limit = 4");
+      writeFileSync(join(dir, "fix.py"), "print()\n");
+    });
+    expect(outcome).toMatchObject({ problems: [], strayFiles: ["fix.py"] });
+  });
+});
+
+describe("compareWithControl", () => {
+  const run = (variant, index, toolCalls, success = true) => ({
+    task: "t",
+    variant,
+    index,
+    toolCalls,
+    success,
+    outputTokens: 0,
+    tokens: 0,
+    cost: 0,
+    seconds: 0,
+  });
+
+  it("pairs a variant with the control run of the same batch and repetition only", () => {
+    const rows = compareWithControl([
+      run("baseline", "1-0", 2),
+      run("baseline", "1-1", 4),
+      run("rules", "1-0", 5),
+      run("rules", "1-1", 9, false),
+      // A later batch without a control run has nothing to be compared with.
+      run("rules", "2-0", 100),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      variant: "rules",
+      pairs: 2,
+      "Tool calls": "+4.0 ± 1.0",
+      "Solved, points": "-50 ± 50",
     });
   });
 });
