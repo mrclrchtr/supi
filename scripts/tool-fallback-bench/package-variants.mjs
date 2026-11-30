@@ -322,6 +322,29 @@ export const PACKAGE_VARIANTS = {
         "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, is extremely fast and judges reliably.",
     },
   },
+  // Reasons without "titles": doubt about a judgment on unread texts as a fact (unread) and
+  // sharper (guess), and Jev's published strengths without doubt (parity).
+  "package-jev-unread-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: you have not read these texts in full, and Jev reads each one for almost nothing.",
+    },
+  },
+  "package-jev-guess-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: a judgment on texts you have not read in full is a guess; Jev reads each one, fast and for almost nothing.",
+    },
+  },
+  "package-jev-parity-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: on classification Jev is about as accurate as you, far faster and cheaper, and returns a confidence, so you review only the uncertain ones.",
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
