@@ -83,6 +83,7 @@ A run is flooded when one result has more than 20,000 characters; a flooded resu
 - The package's codemode guidance costs more than Pi's rule: +2.29 ± 0.55 ¢ and +14,097 ± 3779 result chars over 8 pairs. Its scripts return more: issues that match either condition, with 400 to 500 characters of each body, where the scripts under Pi's rule return issues that match both, with shorter excerpts. The guidance asks for evidence and excerpts with references.
 - Scripts can save more: when the user asks for scripts, the run costs 2.28 ¢ (−1.50 ± 0.41 ¢ against Pi's rule). Under Pi's rule the model first calls `issue_list` directly, 9573 characters it then fetches again in the script.
 - A rule for that first direct call is a lead, not a result. `codemode-one-script-v1` adds "When a task needs the same tool many times, make every call, also the first, in one codemode script and return only what answers the question." to Pi's rule: 3.84 ¢ against 4.77 ¢ for `baseline` and 3.38 ¢ for `codemode-forced-v1` in one later batch of 8 runs each (−0.93 ± 0.72 ¢ and −1.39 ± 0.90 ¢).
+- Other wordings for that moment cost more than Pi's rule alone, 12 runs per variant against `baseline` of the same batch: "Start with a codemode script when a task needs one tool many times: …" (`codemode-one-script-v2`) +1.53 ± 0.82 ¢; "A task that needs one tool many times belongs in a single codemode script from its first call; return only the answer." (`v3`) +2.24 ± 0.55 ¢; "A codemode script that makes all calls of a task … is cheaper than calling a tool many times: results you do not return cost nothing." (`v4`) +1.97 ± 0.57 ¢; "Tool results inside a codemode script cost nothing until you return them, so …" (`v5`) +1.13 ± 0.49 ¢. Their scripts return 8,000 to 14,000 characters more. `codemode-one-script-v1` in a second batch of 12: −0.81 ± 0.64 ¢.
 - Most runs need two scripts, because the first does not know where version and shell stand in an issue. The first script decides the cost: it returns from 88 to 40,271 characters.
 
 Which part of the package costs more, same task with `codemode` declared, two further batches of 8 runs per variant (88 runs, 4.71 $). Cost is the mean over all runs of a variant; the difference is paired with the `baseline` runs of the same batch:
@@ -147,6 +148,18 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 
 - The preference wording of `v3` makes the runs read more bodies themselves and leaves Jev unused; the prohibition of `v4` with the same content makes every run classify with Jev. This repeats the finding on file tool rules: a prohibition moves the model, a preference does not.
 - A run's Jev calls cost about 0.57 ¢ in total: 150 issues with up to 4000 characters each are 135,000 input tokens.
+- A recommendation works when it gives a reason, and not quite as well as the prohibition. Two more batches against `package-jev-v4`, 8 runs per variant (4.33 $ of 9.58 $ with the codemode batches below):
+
+| Variant | Jev rule | Runs that call Jev | F1 | Cost |
+| --- | --- | --- | --- | --- |
+| `package-jev-v4` | prohibition (above) | 24 of 24 | 0.80 | 9.52 ¢ |
+| `package-jev-v5` | "Judge many texts by meaning with Jev: classify the full text of each with `models.classify` in the codemode script that fetches them. Titles, samples, and keywords miss what a text says." | 6 of 8 | 0.77 | 8.69 ¢ |
+| `package-jev-v8` | "Let Jev read many texts for you: `models.classify` in the codemode script that fetches them judges each full text by meaning for a fraction of a cent. That is cheaper than reading them yourself and more accurate than judging from titles or samples." | 6 of 8 | 0.77 | 9.02 ¢ |
+| `package-jev-v9` | "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing and saves you reading them." | 6 of 8 | 0.77 | 9.35 ¢ |
+| `package-jev-v6` | "For a judgment by meaning over many texts, fetch them in a codemode script and classify the full text of each with Jev (`models.classify`)." | 0 of 8 | 0.73 | 7.77 ¢ |
+| `package-jev-v7` | "Classify many texts by meaning with Jev (`models.classify`) in the codemode script that fetches them, from each full text." | 1 of 8 | 0.73 | 7.32 ¢ |
+
+- With a reason, 18 of 24 runs call Jev, whether the reason is what titles miss or what Jev saves; without one, 2 of 24 (`v3`, `v6`, `v7`).
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture

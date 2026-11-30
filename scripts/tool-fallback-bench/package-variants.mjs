@@ -113,6 +113,54 @@ export const PACKAGE_VARIANTS = {
       ],
     },
   },
+  // Short recommendations without a prohibition: with a reason (v5), as a procedure (v6), and
+  // as one bare instruction (v7).
+  "package-jev-v5": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "Judge many texts by meaning with Jev: classify the full text of each with `models.classify` in the codemode script that fetches them. Titles, samples, and keywords miss what a text says.",
+      ],
+    },
+  },
+  "package-jev-v6": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "For a judgment by meaning over many texts, fetch them in a codemode script and classify the full text of each with Jev (`models.classify`).",
+      ],
+    },
+  },
+  "package-jev-v7": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "Classify many texts by meaning with Jev (`models.classify`) in the codemode script that fetches them, from each full text.",
+      ],
+    },
+  },
+  // Recommendations that give the benefit as the reason: cheaper, and it saves the reading.
+  "package-jev-v8": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "Let Jev read many texts for you: `models.classify` in the codemode script that fetches them judges each full text by meaning for a fraction of a cent. That is cheaper than reading them yourself and more accurate than judging from titles or samples.",
+      ],
+    },
+  },
+  "package-jev-v9": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing and saves you reading them.",
+      ],
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],

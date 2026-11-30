@@ -16,4 +16,34 @@ export const CODEMODE_VARIANTS = {
       ],
     },
   },
+  // Other recommendations for the same moment: start with the script (v2), one sentence (v3).
+  "codemode-one-script-v2": {
+    toolGuidelines: {
+      codemode: [
+        "Start with a codemode script when a task needs one tool many times: make all calls in it, the listing call too, and return only the answer.",
+      ],
+    },
+  },
+  "codemode-one-script-v3": {
+    toolGuidelines: {
+      codemode: [
+        "A task that needs one tool many times belongs in a single codemode script from its first call; return only the answer.",
+      ],
+    },
+  },
+  // The benefit as the reason: what a script does not return costs nothing.
+  "codemode-one-script-v4": {
+    toolGuidelines: {
+      codemode: [
+        "A codemode script that makes all calls of a task, the first one too, and returns only the answer is cheaper than calling a tool many times: results you do not return cost nothing.",
+      ],
+    },
+  },
+  "codemode-one-script-v5": {
+    toolGuidelines: {
+      codemode: [
+        "Tool results inside a codemode script cost nothing until you return them, so make repeated calls of one tool in a script, the first one too, and return only the answer.",
+      ],
+    },
+  },
 };
