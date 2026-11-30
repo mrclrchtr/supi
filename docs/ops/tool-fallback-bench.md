@@ -46,22 +46,30 @@ Differences to `baseline`, mean ± standard error over 9 pairs:
 
 ## Results on output size
 
-2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, with `codemode`. `--tasks reduce`, four variants in the same batches: 3 runs per variant on each task, then 10 more on `reduce-long-lines`. 76 runs, 3.35 $ in total. `package-no-bash-hints` and `package-no-codemode-guidance` (`package-variants.mjs`) are the package with one patch removed; the second restores Pi's own `codemode` rule and drops the Jev reference.
+2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`. `--tasks reduce`, 3 runs per variant on each task, then `reduce-long-lines` alone in batches of 10 runs per variant, with and without `codemode`. 176 runs, 7.71 $ in total. The `package-*` variants (`package-variants.mjs`) are the package with parts removed; `package-no-codemode-guidance` restores Pi's own `codemode` rule and drops the Jev rule and reference.
 
-`reduce-long-lines`, 13 runs per variant. A run is flooded when one result has more than 20,000 characters:
+`reduce-long-lines`. A run is flooded when one result has more than 20,000 characters; a flooded result is one 44 kB line, the part Pi keeps of 131 kB:
 
-| Variant | Solved | Flooded runs | Result chars | Largest result | Tool calls | Cost |
-| --- | --- | --- | --- | --- | --- | --- |
-| `baseline` | 12/13 | 4 | 16,266 | 44,251 | 3.8 | 5.19 ¢ |
-| `package` | 13/13 | 0 | 5,448 | 8,637 | 4.6 | 3.72 ¢ |
-| `package-no-bash-hints` | 13/13 | 0 | 3,253 | 5,783 | 5.1 | 3.29 ¢ |
-| `package-no-codemode-guidance` | 13/13 | 11 | 39,216 | 44,276 | 3.5 | 9.98 ¢ |
+| `codemode` | Variant | Runs | Solved | Flooded runs | Result chars | Tool calls | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| declared | `baseline` | 13 | 12 | 4 | 16,266 | 3.8 | 5.19 ¢ |
+| declared | `package` | 23 | 22 | 0 | 5,520 | 4.7 | 3.74 ¢ |
+| declared | `package-no-bash-hints` | 13 | 13 | 0 | 3,253 | 5.1 | 3.29 ¢ |
+| declared | `package-no-codemode-guidance` | 23 | 21 | 15 | 31,295 | 3.8 | 8.46 ¢ |
+| declared | `package-no-codemode-rule-1` | 10 | 10 | 0 | 5,634 | 4.2 | 3.59 ¢ |
+| declared | `package-only-codemode-rule-1` | 10 | 10 | 0 | 2,386 | 3.9 | 2.47 ¢ |
+| declared | `package-no-jev` | 10 | 9 | 2 | 11,610 | 4.5 | 4.64 ¢ |
+| absent | `baseline` | 20 | 20 | 2 | 8,328 | 5.0 | 3.80 ¢ |
+| absent | `package` | 20 | 19 | 7 | 17,984 | 4.8 | 5.73 ¢ |
+| absent | `package-no-bash-hints` | 10 | 9 | 1 | 7,761 | 4.7 | 3.56 ¢ |
 
-- The codemode guidance prevents the flood: 0 of 26 runs with it, 15 of 26 without. No run called `codemode`; the rules act as general advice to reduce output. With them Sonnet first lists the files (`find`, `rg -l`) and then limits the line length (`rg -o`, `cut -c`); without them it runs `rg -n "wrap|width" vendor | head -40` at once and gets one 44 kB line, the part Pi keeps of 131 kB.
-- Which of the rules does it is not measured, and neither is a session without `codemode`, where Pi does not render them.
-- The bash hints do not prevent the flood, although one of them says that `head` and `tail` count lines: 11 of 13 runs with the hints and without the codemode guidance are flooded, against 4 of 13 for `baseline`. All 11 search with `rg`, which the hints name; `baseline` mostly lists the files first, with `find` or `grep -l`. One task, 13 runs per cell: a lead, not a result.
-- The one unsolved run is a flooded `baseline` run: the kept part of the output lacked the two constants, and the answer said that the file does not define them.
-- On `reduce-single-line-json` and `reduce-log`, 3 runs per variant, every run is solved and no result exceeds 3,115 characters. Sonnet inspects the JSON with `head -c` or `jq` and the log with `grep -c` without any hint.
+- The codemode guidance prevents the flood: 0 of 36 runs with the complete guidance, 15 of 23 with Pi's rule in its place. No run called `codemode`; the rules act as general advice to reduce output. With them Sonnet first lists the files (`find`, `rg -l`) and then limits the line length (`rg -o`, `cut -c`); without them it runs `rg -n "wrap|width" vendor | head -40` at once.
+- The first rule (verbose sources, reduction boundary) is enough alone and is not needed: no flooded run with only that rule, and none with the other rules without it. Ten runs per cell.
+- The bash hints raise the risk where no codemode guidance counters them. Runs with the hints and without the guidance: 15 of 23 flooded with `codemode` declared and 7 of 20 without it, 22 of 43. Runs with neither: 4 of 13, 2 of 20, and 1 of 10, 7 of 43. The direction is the same in every batch; single batches do not separate the variants (without `codemode`, `package` − `baseline` is +9656 ± 6328 result chars and +1.93 ± 1.31 ¢ over 20 pairs). Which hint does it is not measured: flooded runs use `rg` and `grep` alike.
+- The hint that `head` and `tail` count lines does not prevent the flood.
+- Without `codemode`, Pi does not render the codemode rules, so the package is the hints and the `sed` line alone: 7 of 20 runs flooded against 2 of 20 for `baseline`.
+- Flooding and wrong answers: 3 of 31 flooded runs and 4 of 121 others answered that the file does not define the values. The difference is not established.
+- On `reduce-single-line-json` and `reduce-log`, 3 runs per variant with `codemode`, every run is solved and no result exceeds 3,115 characters. Sonnet inspects the JSON with `head -c` or `jq` and the log with `grep -c` without any hint.
 - A pilot named the file `cliui.bundle.js` and called it a bundle in the prompt. No run was flooded then, with or without the package: Sonnet limits line length when it expects long lines.
 
 ## Results on the generated fixture
@@ -257,7 +265,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 
 ## Findings
 
-- Output size is where a hint changes cost and results. On a search that hits a bundled file, the package's codemode guidance keeps every run below 9 kB per result; without it most runs take a 44 kB line into the context, cost up to three times as much, and one answered wrongly (see Results on output size).
+- Output size is where prompt text changes cost. On a search that hits a bundled file, the package's codemode guidance keeps every run below 9 kB per result, also in runs that never call `codemode`; with Pi's rule in its place, two of three runs take a 44 kB line into the context and the run costs twice as much. The bash hints raise that risk where the guidance is absent (see Results on output size).
 - The rules buy tool use, not results. Every run solved its task with and without them, on the generated fixture and on a real repository with a diff check; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
 - Sonnet reads and follows the system prompt: an unrelated instruction was followed in 15 of 15 runs, and the provider passes the prompt complete (see Provider control).

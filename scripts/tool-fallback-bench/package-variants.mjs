@@ -12,6 +12,16 @@ const PACKAGE_BASH_HINTS = [
 const PI_CODEMODE_RULE =
   "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.";
 
+// Copies of CODEMODE_GUIDELINES and JEV_GUIDELINE (codemode-guidance.ts), same date.
+const PACKAGE_CODEMODE_RULES = [
+  "For verbose sources (logs, large documents or API responses, broad searches), use codemode as a reduction boundary: fetch or search with the needed tools, filter or aggregate inside the script, and return only decision-relevant excerpts with source/line/section references. Keep full results in-script unless a later judgment genuinely needs them.",
+  "Use codemode to chain related tool calls when intermediate results determine subsequent arguments or execution, or to call tools exposed only through codemode. Return evidence to the assistant when the next step requires judgment.",
+  "For a standalone directly available tool call that needs no processing, call the tool directly. Do not use codemode solely to batch independent directly available calls; invoke those directly or through the parallel tool.",
+  "Check tool-specific success fields before consuming results, such as bash exit_code and MCP isError. Prefer MCP structuredContent when present; otherwise use relevant content blocks. Emit the evidence needed for the next decision, preserving errors and uncertainty, without duplicating structured and text representations.",
+];
+const PACKAGE_JEV_RULE =
+  "Use Jev through codemode `models.classify` for semantic judgments over many items: when you are about to write a regex or keyword heuristic for a meaning-based decision (intent, friction, flakiness, relevance), or to label, triage, filter, rank, or score about 10 or more items such as log lines, test failures, issues, session messages, or search hits, including when this is only an intermediate step of a larger task or a follow-up question about items you already classified. Extract and parse the items with tools first (for example tools.bash output parsed as JSON), drop exact non-candidates in code, then classify the rest in the same script. Do not use Jev for exact facts, counting, arithmetic, or single obvious judgments; regex stays fine for exact strings and as a recall cross-check after classification.";
+
 export const PACKAGE_VARIANTS = {
   // supi-pi-patches as it ships: facts about the tools, no file tool rules.
   package: { extensions: [PACKAGE] },
@@ -24,6 +34,23 @@ export const PACKAGE_VARIANTS = {
   "package-no-codemode-guidance": {
     extensions: [PACKAGE],
     replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    removeSections: ["jev_classification"],
+  },
+  // Which codemode rule keeps large output out of the context: the package without its first
+  // rule (verbose sources), and with that rule alone.
+  "package-no-codemode-rule-1": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { codemode: [PACKAGE_CODEMODE_RULES[0]] },
+  },
+  "package-only-codemode-rule-1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PACKAGE_CODEMODE_RULES[0]] },
+    removeSections: ["jev_classification"],
+  },
+  // The package without the Jev rule and reference.
+  "package-no-jev": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { codemode: [PACKAGE_JEV_RULE] },
     removeSections: ["jev_classification"],
   },
 };
