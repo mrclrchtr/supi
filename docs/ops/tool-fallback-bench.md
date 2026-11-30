@@ -105,6 +105,7 @@ One hint each, the same two tasks, 12 runs per variant and task: Sonnet 5.5 with
 - The `jq` hint moves Haiku from `python3` to `jq` on the JSON task and changes nothing for Sonnet, which uses `jq` anyway; with it Sonnet's results are 523 ± 118 characters shorter (−0.07 ± 0.02 ¢).
 - The `rg` hint costs Haiku 0.3 calls: its searches end in `|| true` and a second search follows more often. The exit code, `-h` and `-I` parts show no benefit in these runs or in the session logs.
 - No hint changes the number of solved tasks beyond the three wrong answers above, and no variant differs from another by more than 0.1 ¢ per run.
+- The `rg` hint cut to "`rg` skips hidden files and directories; add `--hidden` to search them." (`package-rg-hidden-v1`) keeps the benefit: against `package` on `habit-hidden-search`, 24 runs per variant and model (0.57 $), every first search of both variants uses `--hidden` and every run is solved. Haiku needs 0.5 ± 0.1 fewer calls and 135 ± 24 fewer output tokens; Sonnet writes 40 ± 19 more output tokens (+0.03 ± 0.03 ¢). The package ships this hint since 2026-11-30.
 
 ## Results on codemode
 

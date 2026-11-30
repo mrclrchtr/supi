@@ -3,7 +3,7 @@
 ## [16.1.0]
 
 - The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Reviewer Sessions still get the section.
-- Reviewer Sessions with `bash` get three `bash` usage hints: no leading `cd` into the working directory, `jq` instead of `head` or `tail` for single-line JSON, and the `rg` behaviors that cost a retry.
+- Reviewer Sessions with `bash` get three `bash` usage hints: no leading `cd` into the working directory, `jq` instead of `head` or `tail` for single-line JSON, and `--hidden` for `rg` to search hidden files and directories.
 - Results of direct `bash` calls in Reviewer Sessions keep at most 2000 characters per line; a longer line is cut and marked, with a note on how to print a part of it.
 - Reviewer Sessions with `codemode` get the Jev guidance of `@mrclrchtr/supi-pi-patches`: while `openrouter/~typesafe/jev-latest` has credentials, a Jev hint in the description of `codemode` with a short classification reference.
 

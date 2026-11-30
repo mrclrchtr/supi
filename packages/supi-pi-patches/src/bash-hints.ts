@@ -1,4 +1,8 @@
-// Bash hints — three habits that cost a retry or return wrong output in Pi's bash tool.
+// Bash hints — three habits that cost output tokens, calls, or a complete answer in Pi's bash
+// tool. Measured one by one with Sonnet 5.5 and Haiku 5.5 ("Results on the bash hints" in
+// docs/ops/tool-fallback-bench.md): the `cd` hint removes the leading `cd`, the `jq` hint moves
+// Haiku from python3 to jq, and without the `rg` hint 3 of 96 runs missed files in hidden
+// directories. Notes on rg's exit code, `-h`, and `-I` showed no benefit and were removed.
 //
 // They state facts about the tool and say nothing about which tool to choose: rules that kept
 // file work out of bash cost more than they gained (`facts-v1` in docs/ops/tool-fallback-bench.md).
@@ -10,7 +14,7 @@ import { warnIfForcedPromptHides } from "./forced-prompt.ts";
 export const BASH_HINTS = [
   "Each bash call starts fresh in the working directory, so don't `cd` there first.",
   "`head`/`tail` count lines, and CLI JSON is often a single line. Pick fields with `jq` instead.",
-  "`rg`: add `--hidden` to include hidden dirs; on no match it exits 1 (`-c` prints nothing), so append `|| true` / `|| echo 0` where that's expected. `-h` prints help; omit filenames with `-I`.",
+  "`rg` skips hidden files and directories; add `--hidden` to search them.",
 ] as const;
 
 /**
