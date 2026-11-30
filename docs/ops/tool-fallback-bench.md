@@ -132,6 +132,7 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 - On real issues the Jev rule changes nothing: no run calls `models.classify`. The titles say enough for an answer, so the runs judge the 150 titles from `issue_list` themselves; the others read the body of 15 to 20 doubtful issues as well.
 - Jev on the bodies would have been better and cheap. Called directly, outside a run, with one question per issue: F1 0.72 from the titles and 0.76 from title and 2500 characters of body (0.80 with a threshold of 0.7), 0.75 ¢ for 300 calls. The rule does not lead the model there.
 - The synthetic tasks triggered the rule because their titles say nothing about the kind of an issue.
+- Dropping the four codemode rules is not the reason. `package-codemode-rules-v1`, the package with those rules back in place of Pi's rule, in one batch with `package`, 8 runs each (1.01 $): no run calls Jev in either, F1 0.72 in both, and cost does not differ (+0.28 ± 0.68 ¢).
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture

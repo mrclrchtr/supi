@@ -76,6 +76,12 @@ export const PACKAGE_VARIANTS = {
     extensions: [PACKAGE],
     replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE, PACKAGE_JEV_RULE] },
   },
+  // The package as it was until 2026-11-30: its four codemode rules in place of Pi's rule, then
+  // the Jev rule.
+  "package-codemode-rules-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [...PACKAGE_CODEMODE_RULES, PACKAGE_JEV_RULE] },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
