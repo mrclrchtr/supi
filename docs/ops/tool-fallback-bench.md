@@ -251,6 +251,44 @@ Texts without titles, same date and setup. `file-classify-reviews` asks which of
 - The hint fires without titles: 6 of 8 runs classify with Jev, none without the package.
 - It buys nothing here. Without the hint every run prints the 300 comments (41,000 characters) and judges them itself; with Jev the answers agree with the labels no better (F1 0.40 against 0.42) and the run costs +1.40 ± 1.04 ¢ and 17 ± 4 seconds more. Both find a third of the labelled comments, so the task does not separate good from bad judgments: the labels follow a taxonomy the prompt only sketches.
 - In the runs with Jev the first script usually fails: `tools.read` cuts the file at 50 kB and appends a notice, so parsing the lines throws, and a second script reads the file with `tools.bash`.
+
+A sharper amount in the hint, 2026-12-01, both tasks, 8 runs per variant and task. `package-jev-readable-v1` starts with "To judge more texts by meaning than you can read in full"; `package-jev-fit-v1` keeps the shipped hint and adds "Full texts that fit one tool result are faster to read yourself." Sonnet 5.5 through `claude-code`, thinking `medium` (64 runs, 6.50 $):
+
+| Variant | Real issues: runs with Jev | F1 | Cost | Review comments: runs with Jev | F1 | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 0 of 8 | 0.68 | 5.83 ¢ | 0 of 8 | 0.42 | 12.14 ¢ | 21 |
+| `package` | 7 of 8 | 0.78 | 9.29 ¢ | 7 of 8 | 0.41 | 12.73 ¢ | 37 |
+| `package-jev-readable-v1` | 4 of 8 | 0.77 | 8.59 ¢ | 8 of 8 | 0.40 | 12.93 ¢ | 40 |
+| `package-jev-fit-v1` | 5 of 8 | 0.77 | 7.98 ¢ | 6 of 8 | 0.40 | 11.77 ¢ | 34 |
+
+- Neither wording does what it is for: on the review comments the runs still call Jev (8 and 6 of 8), and on the real issues fewer do (4 and 5 of 8 against 7 of 8). Eight runs do not separate 7 from 5.
+- The review task is not a clear case of "few texts". The file holds 230 kB with the diff hunks; the comments alone are 41 kB, just under the 50 kB of one tool result. With `package-jev-fit-v1` the runs weigh exactly that ("reading all of the comments would be about 217KB … I'm leaning toward a classifier"). A test of the amount needs a task whose texts fit a result by a wide margin.
+- On the review comments Jev costs time in every batch (13 to 17 seconds) and changes F1 nowhere (0.39 to 0.42). The cost difference is not stable: +1.40 ± 1.04 ¢ and +0.59 ¢ through `claude-code`, −1.61 ¢ through `anthropic`.
+
+The same variants through Pi's built-in `anthropic` provider, Sonnet 5.5, thinking `medium` (64 runs, 3.43 $):
+
+| Variant | Real issues: runs with Jev | F1 | Cost | Review comments: runs with Jev | F1 | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 0 of 8 | 0.67 | 3.49 ¢ | 0 of 8 | 0.41 | 7.89 ¢ | 23 |
+| `package` | 1 of 8 | 0.70 | 3.92 ¢ | 8 of 8 | 0.40 | 6.28 ¢ | 37 |
+| `package-jev-readable-v1` | 2 of 8 | 0.70 | 4.00 ¢ | 8 of 8 | 0.39 | 6.74 ¢ | 42 |
+| `package-jev-fit-v1` | 1 of 8 | 0.67 | 3.58 ¢ | 7 of 8 | 0.41 | 7.00 ¢ | 33 |
+
+- The result on the real issues does not carry over to the `anthropic` provider: the shipped hint makes 1 of 8 runs call Jev there, against 7 of 8 through `claude-code` on the next day and 38 of 48 before. The runs list the issues directly and judge the titles ("by their titles alone, since those are mostly enough to judge"), as they do without the hint.
+- The cause is not determined. One captured request per provider shows the same Pi system prompt (apart from the working directory) and the same tool descriptions. They differ in what surrounds it: `claude-code` adds an identity block ("You are a Claude agent, built on Anthropic's Claude Agent SDK.") and an environment message with working directory, platform, model, and date, and sends effort `medium` at the top level; `anthropic` sends top-level effort `low` with an effort marker `medium` after the user message, and `strict` on the four built-in file tools.
+- Costs of the two providers are not comparable run by run: with similar output tokens the `anthropic` runs report about 40 % less.
+
+Haiku 5.5 with thinking `max` through `anthropic`, same variants: the account's credit ran out, 41 of 64 runs completed (11.19 $).
+
+| Variant | Real issues: runs | Runs with Jev | F1 | Cost | Seconds | Review comments: runs | Runs with Jev | F1 | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 6 | 0 | 0.79 | 13.81 ¢ | 345 | 5 | 0 | 0.40 | 42.94 ¢ | 533 |
+| `package` | 6 | 6 | 0.76 | 14.43 ¢ | 360 | 4 | 4 | 0.41 | 39.71 ¢ | 585 |
+| `package-jev-readable-v1` | 6 | 5 | 0.75 | 15.63 ¢ | 384 | 4 | 4 | 0.40 | 41.57 ¢ | 594 |
+| `package-jev-fit-v1` | 6 | 6 | 0.77 | 12.29 ¢ | 345 | 4 | 4 | 0.40 | 39.76 ¢ | 635 |
+
+- At `max` Haiku takes no shortcut: without the hint every run on the real issues fetches the bodies in scripts and reads them (161,000 result characters, recall 0.92). The hint makes it call Jev and changes neither F1 nor cost.
+- A run writes 80,000 to 145,000 output tokens and takes 6 to 10 minutes, so this setup is too expensive for wording comparisons.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture

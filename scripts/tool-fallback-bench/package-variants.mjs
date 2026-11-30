@@ -345,6 +345,23 @@ export const PACKAGE_VARIANTS = {
         "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: on classification Jev is about as accurate as you, far faster and cheaper, and returns a confidence, so you review only the uncertain ones.",
     },
   },
+  // The shipped Jev hint with a sharper amount, because it also fires on 300 short texts that a
+  // run reads itself just as well: the amount in the condition (readable), or the opposite case
+  // as a second sentence (fit).
+  "package-jev-readable-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge more texts by meaning than you can read in full, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.",
+    },
+  },
+  "package-jev-fit-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do. Full texts that fit one tool result are faster to read yourself.",
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
