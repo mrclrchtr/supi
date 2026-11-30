@@ -145,7 +145,7 @@ export function kindDetail(issue) {
  * some answers add a remark after the list.
  * @param {RegExp} pattern Global pattern whose first group is an issue number.
  */
-function scoreNumbers(answer, wanted, known, pattern) {
+export function scoreNumbers(answer, wanted, known, pattern) {
   const numbersOf = (line) =>
     [...line.matchAll(pattern)].map((match) => Number(match[1])).filter((n) => known.has(n));
   const lines = answer.split("\n").map(numbersOf);

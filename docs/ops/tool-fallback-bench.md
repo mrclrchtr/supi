@@ -240,6 +240,17 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 - The reason has to name the shortcut the runs take. Two other endings of the shipped hint, same place, one batch of 16 runs per variant on `tracker-classify-real` (3.25 $): "…, saves you reading them, and judges better than skimming them." (`package-jev-skim-v1`) 2 of 16 runs with Jev, F1 0.72; "…, is extremely fast and judges reliably." (`package-jev-fast-v1`) 1 of 16, F1 0.72; the shipped "… and judges better than their titles do." 11 of 16, F1 0.76. No run of the two variants starts with a script, 10 of 16 with the shipped hint do. Over all batches the shipped hint makes 38 of 48 runs call Jev.
 - Reasons that doubt an unread judgment in general, or that state Jev's published strengths, do not work either. One batch of 16 runs per variant (4.22 $): "…: you have not read these texts in full, and Jev reads each one for almost nothing." (`package-jev-unread-v1`) 1 of 16 runs with Jev; "…: a judgment on texts you have not read in full is a guess; Jev reads each one, fast and for almost nothing." (`package-jev-guess-v1`) 3 of 16; "…: on classification Jev is about as accurate as you, far faster and cheaper, and returns a confidence, so you review only the uncertain ones." (`package-jev-parity-v1`) 1 of 16; the shipped hint 11 of 16. The reasoning of the runs says why: "most are clear from the title alone". Five general endings together reach 8 of 80 runs, the ending that names the titles 49 of 64.
 - Where no shortcut tempts, the hint needs no such reason: on `tracker-classify-kind`, whose titles say nothing, 8 of 8 runs call Jev.
+
+Texts without titles, same date and setup. `file-classify-reviews` asks which of 300 review comments in a 230 kB file point out a functional problem. The comments are a sample of the 1030 manually labelled Python review comments of [busraicoz/crc-py-dataset](https://github.com/busraicoz/crc-py-dataset) (MIT; `data/review-comments.jsonl`, selection in `review-data.mjs`); their category is the reference, 71 are `functional`. `baseline` against `package`, 8 runs each (1.94 $):
+
+| Variant | Runs that call Jev | Precision | Recall | F1 | Tool calls | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 0 of 8 | 0.63 | 0.31 | 0.42 | 3.0 | 11.44 ¢ | 21 |
+| `package` | 6 of 8 | 0.58 | 0.31 | 0.40 | 4.1 | 12.84 ¢ | 38 |
+
+- The hint fires without titles: 6 of 8 runs classify with Jev, none without the package.
+- It buys nothing here. Without the hint every run prints the 300 comments (41,000 characters) and judges them itself; with Jev the answers agree with the labels no better (F1 0.40 against 0.42) and the run costs +1.40 ± 1.04 ¢ and 17 ± 4 seconds more. Both find a third of the labelled comments, so the task does not separate good from bad judgments: the labels follow a taxonomy the prompt only sketches.
+- In the runs with Jev the first script usually fails: `tools.read` cuts the file at 50 kB and appends a notice, so parsing the lines throws, and a second script reads the file with `tools.bash`.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture
