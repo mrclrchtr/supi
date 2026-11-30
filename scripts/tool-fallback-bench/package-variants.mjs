@@ -37,6 +37,19 @@ export const PACKAGE_VARIANTS = {
     extensions: [PACKAGE],
     removeToolGuidelines: { bash: PACKAGE_BASH_HINTS },
   },
+  // One bash hint each: the other two removed.
+  "package-bash-hint-cd-only": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[1], PACKAGE_BASH_HINTS[2]] },
+  },
+  "package-bash-hint-jq-only": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[0], PACKAGE_BASH_HINTS[2]] },
+  },
+  "package-bash-hint-rg-only": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { bash: [PACKAGE_BASH_HINTS[0], PACKAGE_BASH_HINTS[1]] },
+  },
   // Pi's own codemode rule instead of the package's rules, and no Jev reference.
   "package-no-codemode-guidance": {
     extensions: [PACKAGE],
