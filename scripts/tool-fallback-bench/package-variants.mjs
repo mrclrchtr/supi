@@ -306,62 +306,6 @@ export const PACKAGE_VARIANTS = {
         "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast, and reads every text in full.",
     },
   },
-  // The shipped Jev hint with other reasons: "skimming" instead of "their titles", and speed and
-  // reliability instead of the comparison.
-  "package-jev-skim-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than skimming them.",
-    },
-  },
-  "package-jev-fast-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, is extremely fast and judges reliably.",
-    },
-  },
-  // Reasons without "titles": doubt about a judgment on unread texts as a fact (unread) and
-  // sharper (guess), and Jev's published strengths without doubt (parity).
-  "package-jev-unread-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: you have not read these texts in full, and Jev reads each one for almost nothing.",
-    },
-  },
-  "package-jev-guess-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: a judgment on texts you have not read in full is a guess; Jev reads each one, fast and for almost nothing.",
-    },
-  },
-  "package-jev-parity-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: on classification Jev is about as accurate as you, far faster and cheaper, and returns a confidence, so you review only the uncertain ones.",
-    },
-  },
-  // The shipped Jev hint with a sharper amount, because it also fires on 300 short texts that a
-  // run reads itself just as well: the amount in the condition (readable), or the opposite case
-  // as a second sentence (fit).
-  "package-jev-readable-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge more texts by meaning than you can read in full, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.",
-    },
-  },
-  "package-jev-fit-v1": {
-    extensions: [PACKAGE],
-    toolSnippets: {
-      codemode:
-        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do. Full texts that fit one tool result are faster to read yourself.",
-    },
-  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
