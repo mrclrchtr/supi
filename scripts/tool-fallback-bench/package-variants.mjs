@@ -82,6 +82,17 @@ export const PACKAGE_VARIANTS = {
     extensions: [PACKAGE],
     replaceToolGuidelines: { codemode: [...PACKAGE_CODEMODE_RULES, PACKAGE_JEV_RULE] },
   },
+  // A Jev rule for the moment the runs on real issues skip Jev: they judge 150 titles themselves
+  // because "the bodies would take too long to read". Pi's rule, this rule, and the reference.
+  "package-jev-v2": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "When a question needs a judgment by meaning over more items than you can read in full (about 20 or more issues, log lines, test failures, messages, or search hits), do not judge them from titles, samples, or keywords: classify the full text of each item with Jev through codemode `models.classify`, in the same script that fetches the items, and read only the low-confidence ones yourself. Do not use Jev for exact facts, counting, or a few items you can read.",
+      ],
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
