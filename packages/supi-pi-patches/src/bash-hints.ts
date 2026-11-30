@@ -1,8 +1,7 @@
 // Bash hints — three habits that cost a retry or return wrong output in Pi's bash tool.
 //
-// They stand as rules of bash after the file tool rules, which matter more. The tool fallback
-// benchmark shows no effect of the hints on those rules beyond its noise, in either order
-// (`hints-v1-*` in docs/ops/tool-fallback-bench.md).
+// They state facts about the tool and say nothing about which tool to choose: rules that kept
+// file work out of bash cost more than they gained (`facts-v1` in docs/ops/tool-fallback-bench.md).
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { warnIfForcedPromptHides } from "./forced-prompt.ts";
@@ -17,7 +16,6 @@ export const BASH_HINTS = [
 /**
  * Register a `before_agent_start` hook that appends {@link BASH_HINTS} to Pi's rules of `bash`
  * (`systemPromptOptions.toolGuidelines`), so Pi renders them only while `bash` is declared.
- * Register it after the file tool rules, so those come first in the list.
  *
  * Records a warning Debug event when a forced prompt hides a rule.
  */

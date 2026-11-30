@@ -8,6 +8,8 @@ interface Variant {
   toolGuidelines?: Record<string, string[]>;
   /** Rules that replace a tool's own rules. */
   replaceToolGuidelines?: Record<string, string[]>;
+  /** Rules removed from a tool's rules, such as those of a package loaded with `--extension`. */
+  removeToolGuidelines?: Record<string, string[]>;
   /** Rules appended to the end of the rules section. */
   promptGuidelines?: string[];
   /** One-line tool descriptions that replace Pi's in the tools section. */
@@ -52,6 +54,10 @@ function rewriteRules(
 function applyPromptOptions(options: BuildSystemPromptOptions, variant: Variant): void {
   for (const [tool, rules] of Object.entries(variant.replaceToolGuidelines ?? {})) {
     options.toolGuidelines[tool] = [...rules];
+  }
+  for (const [tool, rules] of Object.entries(variant.removeToolGuidelines ?? {})) {
+    const kept = (options.toolGuidelines[tool] ?? []).filter((rule) => !rules.includes(rule));
+    options.toolGuidelines[tool] = kept;
   }
   for (const [tool, rules] of Object.entries(variant.toolGuidelines ?? {})) {
     options.toolGuidelines[tool] = appendRules(options.toolGuidelines[tool] ?? [], rules);

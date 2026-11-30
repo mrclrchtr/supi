@@ -10,9 +10,13 @@ import { warnIfForcedPromptHides } from "./forced-prompt.ts";
 /** Detected `sed` implementation. */
 export type SedFlavor = "gnu" | "bsd";
 
-/** Rule placed in the `<shell>` prompt section for each detected `sed` implementation. */
+/**
+ * Rule placed in the `<shell>` prompt section for each detected `sed` implementation. The GNU line
+ * is a bare fact: it is enough for the model to write the GNU form, and a command to copy pulls
+ * the model towards `sed` (`facts-v1-bare` in docs/ops/tool-fallback-bench.md).
+ */
 export const SED_RULES: Record<SedFlavor, string> = {
-  gnu: "`sed` is GNU sed: write `sed -i 's/a/b/' file`, without the BSD `''` suffix argument.",
+  gnu: "`sed` is GNU sed.",
   bsd: "`sed` is BSD sed: `sed -i` needs a suffix argument (`sed -i '' 's/a/b/' file`), and GNU extensions such as `\\+`, `\\|`, and `--version` are unavailable.",
 };
 

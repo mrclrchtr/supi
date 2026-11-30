@@ -179,8 +179,36 @@ A round of wordings with `codemode` declared (rules that prefer direct calls), S
 - Without the `sed` line Sonnet writes the BSD form `sed -i ''` in the mechanical script in 20 of 20 runs. With `-e` expressions GNU sed still edits the files and only prints `sed: can't read : No such file or directory`.
 - The prohibition is evaded, not only followed: `grep -n '' file` instead of `cat`, and `codemode` scripts that loop over `tools.read` or call `tools.bash` with `cat` and return every file unreduced (Sonnet in 4 of 5 `script-lookup-many` runs, Haiku in 3 of 5 `script-reduce-log` runs). Neither is tracked as a read file.
 
+### What the rules cost
+
+2026-11-30. The rounds above measure which tool the model uses. This round measures what a run costs, with `codemode` and `packages/supi-pi-patches/src/extension.ts` loaded. `facts-v1` removes the package's three file tool rules (`rules-v8-flat-scripts`) and keeps its other text; `facts-v1-bare` also reduces the `<shell>` section to "`sed` is GNU sed.". Sonnet 5.5, every run solved its task.
+
+`long-session`, 4 runs per variant in one batch (mean ± standard error):
+
+| Variant | `read` share | Tool calls | Output tokens | All tokens | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- |
+| `baseline` (package with the rules) | 100% | 14.0 ± 0.9 | 1792 ± 41 | 83.0k ± 4.1k | 7.07 ± 0.13 ¢ | 18.8 ± 0.8 |
+| `facts-v1` | 0% | 5.3 ± 0.3 | 1323 ± 50 | 72.7k ± 1.8k | 6.38 ± 0.11 ¢ | 16.4 ± 0.5 |
+
+Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of the package from earlier batches:
+
+| Task | Tool calls: package | `facts-v1` | Output tokens: package | `facts-v1` |
+| --- | --- | --- | --- | --- |
+| `change-different-files` | 6.2 | 3.0 | 874 | 702 |
+| `change-mechanical-many` | 2.4 | 2.0 | 401 | 353 |
+| `view-search-chain` | 3.9 | 3.0 | 650 | 653 |
+
+- Without the rules Sonnet views and changes files through `bash` again (0% `read`, `sed -i` in every change run) and needs fewer calls and output tokens. Cost and seconds of the quick tasks are not comparable across batches: the same token counts cost about 10% more on the later day.
+- The bare `sed` line is enough: all 10 change runs of `facts-v1-bare` wrote the GNU form of `sed -i`, and no call failed.
+- The recorded runs without `codemode` agree: over the eleven tuning tasks `rules-v6-never-bash` costs 3.00 ¢ and 9.1 s per run against 2.85 ¢ and 8.2 s for `baseline`, and 6.89 ¢ against 5.68 ¢ on `long-session` (different batches).
+- Without any rule Sonnet already picks the file tools where they fit: 100% `read` on `view-ranges`, 100% `edit` on `change-multi-same-file` and `change-ambiguous-line`.
+- Real tasks point the same way. In 549 public Pi 1.2.0 trajectories of the [Harness Leaderboard](https://huggingface.co/spaces/joelniklaus/harness-leaderboard) (DeepSWE v1.1, DeepSeek-V4.1-Flash and GLM-5.3-Flash at high effort), 53% and 19% of file views use `read` and 77% and 73% of changes use `edit` or `write`. Within a task, solved and unsolved attempts do not differ in `read` share, `edit` share, or `sed -i` calls (95% bootstrap intervals include 0). `sed -i` calls fail about twice as often as `edit` calls (7% and 14% against 4% and 8%). Observational data, classified by command pattern.
+
+`supi-pi-patches` therefore ships no file tool rules.
+
 ## Findings
 
+- The rules buy tool use, not results. Every run solved its task with and without them; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
 - Sonnet reads and follows the system prompt: an unrelated instruction was followed in 15 of 15 runs, and the provider passes the prompt complete (see Provider control).
 - Wording decides for views. A preference ("use read instead of cat") leaves Sonnet at 0–60%; a prohibition ("never run cat, head, tail, sed … in bash") or the reminder's wording reaches 100% from the system prompt.
@@ -197,6 +225,7 @@ A round of wordings with `codemode` declared (rules that prefer direct calls), S
 
 ## Limits
 
+- The fixture favors `bash`: 28 files with 658 lines, the largest 124 lines, and single-line replacements. It has no file that a `bash` call would truncate, no replacement that needs escaping, and no check for a replacement that matched too much.
 - Short tasks in a 28-file repository with a bare prompt. Real sessions carry far more context; `long-feature` reaches 20 tool calls, not hundreds. Haiku's `read` share drops inside `long-feature` (71% with `reminder-v2`), which suggests that a reminder fades within a long run.
 - Five to twenty runs per cell. Differences below about 30 points are noise; the conclusions above rest on differences of 70 points or more. Identical prompts gave 8 to 15 of 20 on `change-different-files`, so findings from single 10-run cells in the later rounds are leads, not results.
 - One provider and two Claude models. Other providers deliver custom messages and system prompts differently.

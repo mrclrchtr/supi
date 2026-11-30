@@ -26,15 +26,13 @@ The extension registers no tool, command, or setting. It changes the system prom
 
 | Patch | Active when | Effect |
 | --- | --- | --- |
-| `sed` flavor | `bash` is active and `sed --version` identifies GNU or BSD sed | Adds a `<shell>` section with the matching `sed -i` syntax. The probe runs once per process through the bash tool's `shellPath` and `shellCommandPrefix`. |
-| File tools | `bash`, `read`, and `edit` are active | Appends two rules to the `bash` rules: never run `cat`, `head`, `tail`, `sed`, or `perl` on a file of the repository; view files only with `read` and change them only with `edit`. A script stays valid for one replacement rule applied unchanged across many files. Without `edit`, one rule covers viewing only. |
-| Bash habits | `bash` is active | Appends three rules to the `bash` rules, after the file tool rules: a call starts in the working directory, so no leading `cd`; pick fields of single-line JSON with `jq` instead of `head` or `tail`; and `rg` needs `--hidden` for hidden directories, exits 1 without a match, prints help for `-h`, and omits filenames with `-I`. |
-| Scripts | `codemode` is active as well | Appends to the `codemode` rules: scripts, in `codemode` or in `bash`, never view or change files of the repository. |
+| `sed` flavor | `bash` is active and `sed --version` identifies GNU or BSD sed | Adds a `<shell>` section that names the `sed` flavor; for BSD sed it also gives the `sed -i` syntax. The probe runs once per process through the bash tool's `shellPath` and `shellCommandPrefix`. |
+| Bash habits | `bash` is active | Appends three rules to the `bash` rules: a call starts in the working directory, so no leading `cd`; pick fields of single-line JSON with `jq` instead of `head` or `tail`; and `rg` needs `--hidden` for hidden directories, exits 1 without a match, prints help for `-h`, and omits filenames with `-I`. |
 | Codemode guidance | `codemode` is active | Replaces Pi's single `codemode` rule with four: use `codemode` as a reduction boundary for verbose sources and for chained calls, call single tools directly, and check success fields. While `openrouter/~typesafe/jev-latest` has credentials, checked at session start, adds a fifth rule to classify many items with Jev instead of regex or keyword heuristics, and a short `<jev_classification>` section with the `models.classify` call shape and answer types. |
 
 The added text is static for a session, so the prompt prefix stays cacheable. Pi's own rules stay in place, except the `codemode` rule that the codemode guidance replaces. Pi renders the rules of a tool only in its native prompt; a custom system prompt (`--system-prompt`, `SYSTEM.md`) gets the `<shell>` section but not the tool rules.
 
-The wording and the owning tool of the file tool rules are measured in [the tool fallback benchmark](../../docs/ops/tool-fallback-bench.md); a preference ("use read instead of cat") had no effect there, and small changes to the wording lost most of it.
+The patches state facts about the tools and leave the choice of tool to the model. Rules that kept file work out of `bash` moved models to `read` and `edit` in [the tool fallback benchmark](../../docs/ops/tool-fallback-bench.md) but cost more calls and tokens without solving more tasks, so the package does not add them.
 
 A handler that runs earlier and forces the complete system prompt (returns `systemPrompt`) hides these rules. The package then records a warning Debug event with source `supi-pi-patches`; read it with `@mrclrchtr/supi-debug`.
 

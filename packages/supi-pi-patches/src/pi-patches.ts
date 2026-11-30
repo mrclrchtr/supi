@@ -1,7 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { registerBashHints } from "./bash-hints.ts";
 import { registerCodemodeGuidance } from "./codemode-guidance.ts";
-import { registerFileToolRules } from "./file-tool-rules.ts";
 import { registerShellHints } from "./shell-hints.ts";
 
 /**
@@ -12,9 +11,6 @@ import { registerShellHints } from "./shell-hints.ts";
  */
 export function registerPiPatches(pi: ExtensionAPI): void {
   registerShellHints(pi);
-  // Before the file tool rules, so the codemode rules start with the replacement of Pi's rule.
   registerCodemodeGuidance(pi);
-  registerFileToolRules(pi);
-  // After the file tool rules, which come first in the rules of bash.
   registerBashHints(pi);
 }

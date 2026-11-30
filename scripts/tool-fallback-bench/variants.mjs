@@ -376,6 +376,14 @@ export const VARIANTS = {
     },
   },
   // The bash bullets of the harmonized set, with whatever codemode rules the run loads.
+  // Run with `--extension packages/supi-pi-patches/src/extension.ts`: the package without its
+  // file tool rules, so only facts about the environment remain (sed flavor, bash hints).
+  "facts-v1": { removeToolGuidelines: SHIPPED_RULES },
+  // The same with the sed line as a bare fact, without a command to write.
+  "facts-v1-bare": {
+    removeToolGuidelines: SHIPPED_RULES,
+    sections: { shell: "- `sed` is GNU sed." },
+  },
   "harmony-v1-bash": { toolGuidelines: { bash: HARMONY_BASH } },
   // The harmonized set: the same bash bullets, and codemode's own rules replaced to match.
   "harmony-v1": {

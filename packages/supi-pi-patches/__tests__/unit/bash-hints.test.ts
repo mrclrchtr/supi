@@ -8,7 +8,6 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
 }));
 
 import { BASH_HINTS } from "../../src/bash-hints.ts";
-import { FILE_TOOL_RULES } from "../../src/file-tool-rules.ts";
 import { registerPiPatches } from "../../src/pi-patches.ts";
 
 const PI_BASH_RULE = "Use bash for file operations like ls, rg, find";
@@ -27,14 +26,9 @@ async function bashRules(selectedTools: string[], registrations = 1) {
 }
 
 describe("registerPiPatches", () => {
-  it("puts the bash hints after the file tool rules, once each", async () => {
+  it("appends the bash hints after Pi's rule, once each", async () => {
     // supi-agent-runtime and the extension can both register the hooks in one session.
-    expect(await bashRules(["read", "bash", "edit"], 2)).toEqual([
-      PI_BASH_RULE,
-      FILE_TOOL_RULES.bash,
-      FILE_TOOL_RULES.bashScriptException,
-      ...BASH_HINTS,
-    ]);
+    expect(await bashRules(["read", "bash", "edit"], 2)).toEqual([PI_BASH_RULE, ...BASH_HINTS]);
   });
 
   it("adds the hints for bash alone and nothing without bash", async () => {

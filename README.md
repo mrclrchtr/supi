@@ -95,7 +95,7 @@ pi install npm:@mrclrchtr/supi-web
 | [`supi-skills`](packages/supi-skills/README.md) | Scoped skill controls and `$skill-name` input shortcuts | `pi install npm:@mrclrchtr/supi-skills` |
 | [`supi-extras`](packages/supi-extras/README.md) | Compact codemode rows, session capability controls, prompt stash, shortcuts, activity indicators, and default bash timeouts | `pi install npm:@mrclrchtr/supi-extras` |
 | [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) | Advisory ghost-text suggestions from a model you choose | `pi install npm:@mrclrchtr/supi-prompt-suggestions` |
-| [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Prompt rules that correct recurring model mistakes with Pi's built-in tools, such as bypassing `read` and `edit` through `bash` | `pi install npm:@mrclrchtr/supi-pi-patches` |
+| [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Prompt rules that correct recurring model mistakes with Pi's built-in tools, such as the wrong `sed -i` form or `codemode` for single calls | `pi install npm:@mrclrchtr/supi-pi-patches` |
 
 ### Adapted skills
 
