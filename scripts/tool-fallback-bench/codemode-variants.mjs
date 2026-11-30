@@ -46,4 +46,33 @@ export const CODEMODE_VARIANTS = {
       ],
     },
   },
+  // A condition, an instruction, and two facts as its reasons; as a rule (v6) and on codemode's
+  // line in the tools section (v6-snippet).
+  "codemode-one-script-v6": {
+    toolGuidelines: {
+      codemode: [
+        "If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context.",
+      ],
+    },
+  },
+  "codemode-one-script-v6-snippet": {
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context.",
+    },
+  },
+  // v6 made the first script return everything it fetched; v7 adds what to return.
+  "codemode-one-script-v7": {
+    toolGuidelines: {
+      codemode: [
+        "If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question.",
+      ],
+    },
+  },
+  "codemode-one-script-v7-snippet": {
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question.",
+    },
+  },
 };

@@ -123,6 +123,18 @@ One hint each, the same two tasks, 12 runs per variant and task: Sonnet 5.5 with
 - Scripts can save more: when the user asks for scripts, the run costs 2.28 ¢ (−1.50 ± 0.41 ¢ against Pi's rule). Under Pi's rule the model first calls `issue_list` directly, 9573 characters it then fetches again in the script.
 - A rule for that first direct call is a lead, not a result. `codemode-one-script-v1` adds "When a task needs the same tool many times, make every call, also the first, in one codemode script and return only what answers the question." to Pi's rule: 3.84 ¢ against 4.77 ¢ for `baseline` and 3.38 ¢ for `codemode-forced-v1` in one later batch of 8 runs each (−0.93 ± 0.72 ¢ and −1.39 ± 0.90 ¢).
 - Other wordings for that moment cost more than Pi's rule alone, 12 runs per variant against `baseline` of the same batch: "Start with a codemode script when a task needs one tool many times: …" (`codemode-one-script-v2`) +1.53 ± 0.82 ¢; "A task that needs one tool many times belongs in a single codemode script from its first call; return only the answer." (`v3`) +2.24 ± 0.55 ¢; "A codemode script that makes all calls of a task … is cheaper than calling a tool many times: results you do not return cost nothing." (`v4`) +1.97 ± 0.57 ¢; "Tool results inside a codemode script cost nothing until you return them, so …" (`v5`) +1.13 ± 0.49 ¢. Their scripts return 8,000 to 14,000 characters more. `codemode-one-script-v1` in a second batch of 12: −0.81 ± 0.64 ¢.
+- A rule that moves the first call into the script is not enough; the script must also filter. Two batches, 16 runs per variant against `baseline` of the same batch (6.13 $):
+
+| Variant | Text added | First call is a script | Runs with one call | Cost | Difference |
+| --- | --- | --- | --- | --- | --- |
+| `codemode-one-script-v6` | "If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context." as a rule | 10 of 16 | 0 | 6.07 ¢ | +1.52 ± 0.61 ¢ |
+| `codemode-one-script-v6-snippet` | the same on codemode's line in the tools section | 15 of 16 | 1 | 6.54 ¢ | +1.99 ± 0.51 ¢ |
+| `codemode-one-script-v7` | v6 plus "So does what a script returns: filter in the script and return only what answers the question." as a rule | 11 of 16 | 4 | 5.36 ¢ | +0.36 ± 0.62 ¢ |
+| `codemode-one-script-v7-snippet` | the same in the tools section | 14 of 16 | 8 | 3.84 ¢ | −1.16 ± 0.82 ¢ |
+| `codemode-forced-v1` | the user asks for scripts | 16 of 16 | 14 | 2.31 ¢ | −2.69 ± 0.72 ¢ |
+| `baseline` | | 1 and 2 of 16 | 0 | 5.00 ¢, 4.55 ¢ | |
+
+- Why v6 costs more: a first script written without having seen the data returns all 76 issues with their bodies (40,000 characters) and a second script filters; the direct list call it replaces returns 9,600 characters. The runs are bimodal: about 1.8 ¢ when the first script filters, about 7.2 ¢ when it returns everything. With v7 in the tools section half of the runs filter at once.
 - Most runs need two scripts, because the first does not know where version and shell stand in an issue. The first script decides the cost: it returns from 88 to 40,271 characters.
 
 Which part of the package costs more, same task with `codemode` declared, two further batches of 8 runs per variant (88 runs, 4.71 $). Cost is the mean over all runs of a variant; the difference is paired with the `baseline` runs of the same batch:
