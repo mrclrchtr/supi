@@ -122,6 +122,18 @@ Same date and setup. `tracker-classify-kind` asks which open issues are about th
 - At 78 issues Jev saves no cost (−0.31 ± 0.51 ¢ and +0.23 ± 0.30 ¢ against `baseline`) and takes 9 seconds longer; the classifier itself costs 0.15 ¢.
 - The large task does not show what Jev is for. Its texts come from 17 templates, so the runs without Jev group the issues by text and match the groups with a regular expression: cheaper (−1.78 ± 0.61 ¢) and 37 seconds faster than classifying each issue. Issues written by people do not group. A fair test needs texts that are all different.
 
+Real issues, same date, after the package dropped its four codemode rules, so `package` is Pi's rule with the Jev rule and reference. `tracker-classify-real` asks which of 150 issues of `mrclrchtr/supi` report a bug; the tracker's third data set holds their titles and bodies (`data/supi-issues.jsonl`, 380 kB of text, all different) and takes the labels `bug` (32) and `enhancement` (118) as reference. The labels were set during triage and are noisy, so F1 compares methods and has no perfect score. 8 runs per variant, 18 runs, 1.00 $.
+
+| Variant | Runs that call Jev | Runs that read only the titles | Precision | Recall | F1 (range) | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `baseline` (Pi's rule) | 0 of 8 | 4 | 0.77 | 0.63 | 0.69 (0.67–0.75) | 5.80 ¢ | 13.3 |
+| `package` (Pi's rule, Jev rule and reference) | 0 of 8 | 6 | 0.74 | 0.63 | 0.68 (0.66–0.73) | 5.29 ¢ | 11.1 |
+
+- On real issues the Jev rule changes nothing: no run calls `models.classify`. The titles say enough for an answer, so the runs judge the 150 titles from `issue_list` themselves; the others read the body of 15 to 20 doubtful issues as well.
+- Jev on the bodies would have been better and cheap. Called directly, outside a run, with one question per issue: F1 0.72 from the titles and 0.76 from title and 2500 characters of body (0.80 with a threshold of 0.7), 0.75 ¢ for 300 calls. The rule does not lead the model there.
+- The synthetic tasks triggered the rule because their titles say nothing about the kind of an issue.
+- The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
+
 ## Results on the generated fixture
 
 These rounds used a generated 28-file repository and thirteen tasks that were checked by behavior, not by diff. Both were replaced by the real repository above; they are in the history of `scripts/tool-fallback-bench/` up to commit `6694b6ea`, and their recorded runs cannot be measured again.
@@ -316,7 +328,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 ## Findings
 
 - Sonnet chooses `codemode` by the task, not by the rules: never where one `bash` command does the job, always where a tool that `bash` cannot replace needs many calls. There it saves 85% of the cost under Pi's own rule, and the package's guidance makes its scripts return more and cost more (see Results on codemode).
-- The Jev rule works as a switch: with it Sonnet classifies issues with Jev in every run, without it never. On 78 short issues that changes neither the answers nor the cost, and it takes longer; whether Jev pays on many long texts is not measured.
+- The Jev rule switches Jev on only where nothing else answers the question: with it Sonnet classifies issues with Jev in every run of a task whose titles say nothing, and in no run on 150 real issues, where it judges the titles itself. No task shows a better answer or a lower cost from the rule; on an exact-match task its text costs 1.8 ¢ per run. Jev called directly on the real issue bodies beats the title judgment (F1 0.76 against 0.69) for under 1 ¢.
 - A long line is not stopped by prompt text but by the tool. On a search that hits a bundled file, every run without a limit per line takes a 44 kB line into the context, whatever the prompt says; cutting lines of `bash` results at 2000 characters with a note ends that, at a quarter of the cost and with no unsolved run (see Results on output size).
 - The working directory is part of the prompt. Run directories named after variant and task changed what the model did.
 - The rules buy tool use, not results. Every run solved its task with and without them, on the generated fixture and on a real repository with a diff check; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.

@@ -9,6 +9,7 @@ import { BUNDLE, ISSUES, LOG, MATERIALS } from "./reduce-materials.mjs";
 import {
   CLOSED_NUMBERS,
   KIND_ISSUES_LARGE,
+  scoreBugAnswer,
   scoreDocsAnswer,
   WANTED,
   WANTED_NUMBERS,
@@ -151,6 +152,17 @@ export const TASKS = [
     extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
     env: { TFB_DATA: "3" },
     check: ({ answer }) => scoreDocsAnswer(answer, KIND_ISSUES_LARGE).f1 >= 0.9,
+  },
+  {
+    id: "tracker-classify-real",
+    kind: "view",
+    situation: "a judgment over 150 real issues, 380 kB of text, with their labels as reference",
+    prompt:
+      "Which issues in our tracker, open or closed, report a bug, as opposed to asking for an enhancement? Put their numbers on the last line of your answer, in the form `#12, #34`.",
+    extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
+    env: { TFB_DATA: "4" },
+    // The labels are noisy, so no answer matches them exactly; compare precision and recall.
+    check: ({ answer }) => scoreBugAnswer(answer).f1 >= 0.6,
   },
   {
     id: "change-escaped-block",

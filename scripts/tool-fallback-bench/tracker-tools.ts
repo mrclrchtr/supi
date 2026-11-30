@@ -10,14 +10,22 @@ import {
   KIND_ISSUES_LARGE,
   kindDetail,
   listEntry,
+  REAL_ISSUES,
+  realDetail,
+  realEntry,
   TRACKER_ISSUES,
 } from "./tracker-data.mjs";
 
 // A task selects another data set through its `env`; the name says nothing about the task.
-const DATA = process.env.TFB_DATA;
-const KINDS = DATA === "3" ? KIND_ISSUES_LARGE : KIND_ISSUES;
-const ISSUES: Array<{ number: number; state: string }> = DATA ? KINDS : TRACKER_ISSUES;
-const detail = DATA ? kindDetail : issueDetail;
+const DATA = process.env.TFB_DATA ?? "1";
+type Issue = { number: number; state: string };
+const SETS: Record<string, [Issue[], (issue: never) => unknown, (issue: never) => unknown]> = {
+  "1": [TRACKER_ISSUES, listEntry, issueDetail],
+  "2": [KIND_ISSUES, listEntry, kindDetail],
+  "3": [KIND_ISSUES_LARGE, listEntry, kindDetail],
+  "4": [REAL_ISSUES, realEntry, realDetail],
+};
+const [ISSUES, entry, detail] = SETS[DATA] ?? SETS["1"];
 
 const text = (value: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
@@ -41,7 +49,7 @@ export default function trackerTools(pi: ExtensionAPI): void {
     async execute(_id, params) {
       const state = params.state ?? "all";
       const issues = ISSUES.filter((issue) => state === "all" || issue.state === state);
-      return text(issues.map(listEntry));
+      return text(issues.map((issue) => entry(issue as never)));
     },
   });
 

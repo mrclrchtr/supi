@@ -2,6 +2,7 @@
 // list shows number, title, state, and labels; version and shell stand only in an issue's body,
 // so a question about them needs the detail of every open issue: many direct calls, or one script.
 
+import { readFileSync } from "node:fs";
 import { seeded } from "./reduce-materials.mjs";
 
 const AREAS = ["completion", "parser", "usage", "locale", "middleware", "validation", "command"];
@@ -139,18 +140,14 @@ export function kindDetail(issue) {
 }
 
 /**
- * Precision and recall of the issue numbers on the last line of an answer that names an issue,
- * against the open documentation issues of `issues`. Only that line counts, because an answer
- * also names issues it looked at and left out.
+ * Precision and recall of the issue numbers an answer names, against `wanted`. Only the last line
+ * that names an issue counts, because an answer also names issues it looked at and left out, and
+ * some answers add a remark after the list.
+ * @param {RegExp} pattern Global pattern whose first group is an issue number.
  */
-export function scoreDocsAnswer(answer, issues = KIND_ISSUES) {
-  const wanted = issues
-    .filter((issue) => issue.state === "open" && issue.kind === "docs")
-    .map((issue) => issue.number);
-  const known = new Set(issues.map((issue) => issue.number));
+function scoreNumbers(answer, wanted, known, pattern) {
   const numbersOf = (line) =>
-    (line.match(/\b\d{4}\b/g) ?? []).map(Number).filter((number) => known.has(number));
-  // The last line that names an issue: some answers add a remark after the list.
+    [...line.matchAll(pattern)].map((match) => Number(match[1])).filter((n) => known.has(n));
   const lines = answer.split("\n").map(numbersOf);
   const named = new Set(lines.findLast((numbers) => numbers.length > 0) ?? []);
   const hits = wanted.filter((number) => named.has(number)).length;
@@ -158,4 +155,42 @@ export function scoreDocsAnswer(answer, issues = KIND_ISSUES) {
   const recall = hits / wanted.length;
   const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
   return { named: named.size, precision, recall, f1 };
+}
+
+/** Score an answer of the `tracker-classify-kind` tasks against the open documentation issues. */
+export function scoreDocsAnswer(answer, issues = KIND_ISSUES) {
+  const wanted = issues
+    .filter((issue) => issue.state === "open" && issue.kind === "docs")
+    .map((issue) => issue.number);
+  return scoreNumbers(answer, wanted, new Set(issues.map((issue) => issue.number)), /\b(\d{4})\b/g);
+}
+
+// Third data set: issues of mrclrchtr/supi that carry the label `bug` or `enhancement`, fetched on
+// 2026-11-30 with `gh issue list --state all --json number,title,state,labels,body`. Bodies are
+// cut at 4000 characters. The label is the reference and is not shown by the tools; it was set by
+// people and agents during triage, so it is noisy. The texts are all different and add up to
+// about 380 kB, more than a script can return for the model to read.
+
+/** @type {Array<{ number: number, title: string, state: string, kind: string, body: string }>} */
+export const REAL_ISSUES = readFileSync(
+  new URL("./data/supi-issues.jsonl", import.meta.url),
+  "utf8",
+)
+  .split("\n")
+  .filter(Boolean)
+  .map((line) => JSON.parse(line));
+
+/** The issue of the third data set as `issue_list` and as `issue_get` return it. */
+export const realEntry = ({ number, title, state }) => ({ number, title, state, labels: [] });
+export const realDetail = (issue) => ({ ...realEntry(issue), body: issue.body, comments: [] });
+
+/** Score an answer of `tracker-classify-real` against the issues labelled `bug`. */
+export function scoreBugAnswer(answer) {
+  const wanted = REAL_ISSUES.filter((issue) => issue.kind === "bug").map((issue) => issue.number);
+  return scoreNumbers(
+    answer,
+    wanted,
+    new Set(REAL_ISSUES.map((issue) => issue.number)),
+    /#(\d+)\b/g,
+  );
 }
