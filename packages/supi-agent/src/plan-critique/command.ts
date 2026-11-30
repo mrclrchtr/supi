@@ -2,20 +2,27 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import {
   type AgentRunOutcome,
+  type AgentSessionInputs,
+  captureAgentRunAuxiliaryModels,
   createAgentRunProviderAuthority,
   createDebugAgentRunRetrospective,
+  createEarlyCancellationDiagnostics,
   getAgentRunRegistry,
   openAgentsViewer,
+  raceAgentRunStartup,
   startRegisteredAgentRun,
   withCancellableLoader,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import { requestChildWebTools } from "@mrclrchtr/supi-core/session";
 import { makeReadinessCheck } from "../capabilities.ts";
 import { buildModelContext, resolveAgentProfile } from "../model-policy.ts";
 import { resolveAgentDirectory } from "../resources.ts";
+import type { ResolvedAgentProfile } from "../types.ts";
 import { createPlanCriticAskUserTool } from "./ask-user-tool.ts";
 import { readLastAnswer } from "./last-answer.ts";
-import { PLAN_CRITIC_PROFILE, PLAN_CRITIC_PROFILE_ID } from "./profile.ts";
+import { PLAN_CRITIC_PROFILE_ID, planCriticPolicy } from "./profile.ts";
 import { buildPlanCriticPrompt, framePlanCritique } from "./prompt.ts";
+import { loadPlanCritiqueSettings } from "./settings.ts";
 
 /** Slash command name, without the leading slash. */
 export const PLAN_CRITIQUE_COMMAND = "supi-plan-critique";
@@ -23,15 +30,19 @@ export const PLAN_CRITIQUE_COMMAND = "supi-plan-critique";
 const WORKING_SOURCE = "supi-agent";
 const EXCERPT_CHARS = 60;
 
-/** Register `/supi-plan-critique`. */
-export function registerPlanCritiqueCommand(pi: ExtensionAPI): void {
+/** Register `/supi-plan-critique`. `homeDir` overrides the home of the global settings in tests. */
+export function registerPlanCritiqueCommand(pi: ExtensionAPI, homeDir?: string): void {
   pi.registerCommand(PLAN_CRITIQUE_COMMAND, {
     description: "Let an independent Plan Critic check the last answer and hand its critique back",
-    handler: (_args, ctx) => runPlanCritique(pi, ctx),
+    handler: (_args, ctx) => runPlanCritique(pi, ctx, homeDir),
   });
 }
 
-async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): Promise<void> {
+async function runPlanCritique(
+  pi: ExtensionAPI,
+  ctx: ExtensionCommandContext,
+  homeDir?: string,
+): Promise<void> {
   if (ctx.mode !== "tui") {
     if (ctx.hasUI) ctx.ui.notify("Plan Critique runs only in the interactive TUI.", "warning");
     return;
@@ -53,16 +64,9 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
     ctx,
     onDismiss: () => dismissal.abort(),
   });
-  const modelContext = buildModelContext(ctx);
-  const resolved = resolveAgentProfile(PLAN_CRITIC_PROFILE, modelContext, {
-    cwd: ctx.cwd,
-    agentDir: resolveAgentDirectory(),
-    projectTrusted: ctx.isProjectTrusted(),
-    providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
-    customTools: [askUser],
-  });
-  if ("code" in resolved) {
-    ctx.ui.notify(`Plan Critique cannot start: ${resolved.message}`, "error");
+  const resolved = resolvePlanCritic(pi, ctx, askUser, homeDir);
+  if ("refusal" in resolved) {
+    ctx.ui.notify(resolved.refusal, "error");
     return;
   }
 
@@ -71,12 +75,14 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
     const outcome = await withCancellableLoader(
       ctx,
       "Plan Critic is checking the plan…",
-      async (signal) => {
+      async (signal): Promise<AgentRunOutcome<string | undefined>> => {
+        const inputs = await authorizeAuxiliaryModels(resolved.inputs, signal);
+        if (!inputs) return { kind: "canceled", diagnostics: createEarlyCancellationDiagnostics() };
         const registry = getAgentRunRegistry(pi);
         const runKey = randomUUID();
         const batchId = randomUUID();
         const handle = startRegisteredAgentRun<string>({
-          inputs: resolved.inputs,
+          inputs,
           prompt: buildPlanCriticPrompt(answer.text, answer.openQuestions),
           signal: AbortSignal.any([signal, dismissal.signal]),
           readinessCheck: makeReadinessCheck(resolved.inputs.tools),
@@ -105,7 +111,7 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
               startedAt: Date.now(),
             },
           },
-          transcriptSystemPrompt: PLAN_CRITIC_PROFILE.customSystemPrompt,
+          transcriptSystemPrompt: resolved.profile.customSystemPrompt,
         });
         try {
           const result = await handle.taskResult;
@@ -125,6 +131,56 @@ async function runPlanCritique(pi: ExtensionAPI, ctx: ExtensionCommandContext): 
     if (outcome) deliverCritique(pi, ctx, outcome, dismissal.signal.aborted);
   } finally {
     pi.events.emit("supi:working:end", { source: WORKING_SOURCE });
+  }
+}
+
+/**
+ * Resolve the Plan Critic's policy for one Plan Critique from its settings and the containing
+ * session, or explain why none can start.
+ */
+function resolvePlanCritic(
+  pi: ExtensionAPI,
+  ctx: ExtensionCommandContext,
+  askUser: ReturnType<typeof createPlanCriticAskUserTool>,
+  homeDir?: string,
+): ResolvedAgentProfile | { readonly refusal: string } {
+  const settings = loadPlanCritiqueSettings(ctx.cwd, homeDir);
+  if ("invalid" in settings) return { refusal: `Plan Critique cannot start: ${settings.invalid}` };
+  // One capture per Plan Critique; absent when the session provides no Web tools (ADR 0026).
+  const webTools = requestChildWebTools(pi.events, { configCwd: ctx.cwd });
+  const resolved = resolveAgentProfile(planCriticPolicy(settings), buildModelContext(ctx), {
+    cwd: ctx.cwd,
+    agentDir: resolveAgentDirectory(),
+    projectTrusted: ctx.isProjectTrusted(),
+    providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
+    customTools: [askUser],
+    ...(webTools ? { webTools } : {}),
+  });
+  if ("code" in resolved) {
+    // Policy diagnostics name no model; add the reference the user configured.
+    const subject = settings.model ? ` with ${settings.model}` : "";
+    return { refusal: `Plan Critique cannot start${subject}: ${resolved.message}` };
+  }
+  return resolved;
+}
+
+/**
+ * With codemode, authorize the classifiers and image models the session has right now for the
+ * run's scripts: one snapshot per Plan Critique. Resolves to `undefined` when the user cancels
+ * first; Pi cannot cancel the lookup, so a stalled provider must not block Escape.
+ */
+async function authorizeAuxiliaryModels(
+  inputs: AgentSessionInputs,
+  signal: AbortSignal,
+): Promise<AgentSessionInputs | undefined> {
+  if (!inputs.tools.includes("codemode")) return inputs;
+  const lookup = captureAgentRunAuxiliaryModels(inputs.providerAuthority);
+  try {
+    const authorizedAuxiliaryModels = await raceAgentRunStartup(lookup, signal).result;
+    return { ...inputs, authorizedAuxiliaryModels };
+  } catch (error) {
+    if (signal.aborted) return undefined;
+    throw error;
   }
 }
 

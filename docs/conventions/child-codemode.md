@@ -7,7 +7,7 @@ Status: implemented. The sections below record the approved contract and impleme
 | Area | Approved behavior |
 | --- | --- |
 | Consumers | Agent Runs and Reviewer Sessions |
-| Availability | Selected through Agent Profile tools; built-in `explore` and `general` include codemode. Review remains explicitly opt-in. |
+| Availability | Selected through Agent Profile tools; built-in `explore` and `general` include codemode. Review remains explicitly opt-in. The Plan Critic follows its own setting, on by default. |
 | Functionality | Pi codemode scripting, tool discovery, storage, classifier APIs, and image-model APIs |
 | Tool access | Existing permitted child tools only; no ambient extensions or inherited MCP servers |
 | Presentation | Pi codemode mode `on`: direct tools remain available |
@@ -37,6 +37,11 @@ Example partial profile manifest:
 }
 ```
 
+### Plan Critique
+
+- `plan-critique.codemode`, default `true`, adds `codemode` to the Plan Critic's code-defined tool list; the Plan Critic is not an Agent Profile.
+- Each Plan Critique captures its own auxiliary-model snapshot. With the setting off, the Plan Critic receives neither codemode nor the snapshot.
+
 ### Review
 
 - Add `review.reviewerCodemodeEnabled`, default `false`.
@@ -48,7 +53,7 @@ Example partial profile manifest:
 
 | Owner | Responsibility | Starting points |
 | --- | --- | --- |
-| `supi-agent` | Profile opt-in, capability classification, child resources, batch snapshot request | `src/types.ts`, `src/capabilities.ts`, `src/profile-validation.ts`, `src/resources.ts`, `src/tool/agent_run/` |
+| `supi-agent` | Profile opt-in, capability classification, child resources, batch snapshot request, Plan Critique setting and snapshot request | `src/types.ts`, `src/capabilities.ts`, `src/profile-validation.ts`, `src/resources.ts`, `src/tool/agent_run/`, `src/plan-critique/` |
 | `supi-review` | Review setting, Reviewer tools/resources, phase restrictions, invocation snapshot request | `src/config.ts`, `src/tool/review_run/child-resources.ts`, `runner.ts`, `execution.ts`, `system-prompt.ts`, `recovery.ts` |
 | `supi-agent-runtime` | Scoped provider bridge, model authorization mechanics, session lifecycle and Usage | `src/provider-authority.ts`, `src/types.ts`, `src/run.ts`, `src/context.ts`, `src/usage.ts` |
 
@@ -146,6 +151,7 @@ Primary regression evidence:
 - `packages/supi-agent-runtime/__tests__/unit/provider-authority.test.ts`
 - `packages/supi-agent/__tests__/integration/codemode-policy.test.ts`
 - `packages/supi-agent/__tests__/integration/auxiliary-model-batch.test.ts`
+- `packages/supi-agent/__tests__/integration/plan-critique-command.test.ts`
 - `packages/supi-review/__tests__/integration/review-workflow.test.ts`
 - `packages/supi-review/__tests__/unit/review-recovery.test.ts`
 - `packages/supi-review/__tests__/unit/child-resource-loader.test.ts`

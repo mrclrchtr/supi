@@ -363,6 +363,7 @@ function instructionChoice(value: unknown): string | undefined {
   });
 }
 
-function isThinkingLevel(value: unknown): value is AgentThinkingLevel {
+/** Whether a value is one of Pi's thinking levels. */
+export function isThinkingLevel(value: unknown): value is AgentThinkingLevel {
   return PROFILE_THINKING_LEVELS.includes(value as AgentThinkingLevel);
 }

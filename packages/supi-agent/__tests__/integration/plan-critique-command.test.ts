@@ -7,6 +7,12 @@ import type {
   StartRegisteredAgentRunOptions,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { AskUserParamsSchema } from "@mrclrchtr/supi-ask-user/api";
+import {
+  createSettingsContributionCollector,
+  provideChildWebTools,
+  SUPI_SETTINGS_COLLECT_EVENT,
+  writeSupiConfig,
+} from "@mrclrchtr/supi-core/api";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { testModelContext } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +20,7 @@ import {
   PLAN_CRITIQUE_COMMAND,
   registerPlanCritiqueCommand,
 } from "../../src/plan-critique/command.ts";
+import { registerPlanCritiqueSettings } from "../../src/plan-critique/settings.ts";
 
 type ScriptedRun = (
   options: StartRegisteredAgentRunOptions<string>,
@@ -124,9 +131,33 @@ function assistant(
   return { type: "message", message: { role: "assistant", content, stopReason } };
 }
 
+/** A model of the `test` provider; reasoning models support thinking up to `high`. */
+function testModel(id: string, reasoning = false) {
+  return {
+    provider: "test",
+    id,
+    name: id,
+    api: "openai-completions",
+    reasoning,
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 32_000,
+    maxTokens: 4_000,
+  };
+}
+
+const classifier = { type: "classifier", provider: "test", id: "judge", name: "Judge" };
+
+/** A session registry that offers one classifier to codemode scripts. */
+const auxiliaryModels = {
+  getAvailableOfType: async (type: string) => (type === "classifier" ? [classifier] : []),
+  classify: vi.fn(),
+};
+
 const loaders: Array<{ handleInput: (data: string) => void; dispose?: () => void }> = [];
 let root: string;
 let agentDir: string;
+let homeDir: string;
 let cwd: string;
 
 beforeAll(() => initTheme("dark"));
@@ -134,6 +165,8 @@ beforeAll(() => initTheme("dark"));
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "plan-critique-"));
   agentDir = join(root, "agent");
+  // Global SuPi settings resolve from here, never from the developer's home directory.
+  homeDir = join(root, "home");
   cwd = join(root, "repo");
   mkdirSync(agentDir, { recursive: true });
   mkdirSync(join(cwd, ".git"), { recursive: true });
@@ -157,18 +190,34 @@ interface Setup {
   mode?: "tui" | "rpc" | "json" | "print";
   idle?: () => boolean;
   model?: unknown;
+  /** Thinking level of the containing session; medium by default. */
+  thinkingLevel?: string;
   draft?: string;
+  /** Plan Critique settings stored in the project's SuPi configuration. */
+  settings?: Record<string, unknown>;
+  /** Overrides of the containing session's model registry. */
+  modelRegistry?: Record<string, unknown>;
+  /** Models the containing session is scoped to; none means every model is allowed. */
+  scopedModels?: Array<{ model: unknown }>;
+  /** Set up the containing session's extension API before the command runs. */
+  prepare?: (pi: ReturnType<typeof createPiMock>) => void;
 }
 
 /** Invoke the captured command handler with a TUI loader that runs its operation. */
 async function invoke(setup: Setup = {}) {
   const pi = createPiMock();
-  registerPlanCritiqueCommand(pi as never);
+  registerPlanCritiqueCommand(pi as never, homeDir);
   const working: string[] = [];
   pi.events.on("supi:working:start", () => working.push("start"));
   pi.events.on("supi:working:end", () => working.push("end"));
   const sendUserMessage = vi.fn();
   Object.assign(pi, { sendUserMessage });
+  setup.prepare?.(pi);
+  if (setup.settings) {
+    writeSupiConfig({ section: "plan-critique", scope: "project", cwd }, setup.settings, {
+      homeDir,
+    });
+  }
 
   const base = testModelContext() as unknown as Record<string, unknown>;
   const ui = makeCtx().ui;
@@ -193,6 +242,8 @@ async function invoke(setup: Setup = {}) {
     isIdle: setup.idle ?? (() => true),
     isProjectTrusted: () => true,
     ...(setup.model === undefined ? {} : { model: setup.model }),
+    ...(setup.thinkingLevel ? { thinkingLevel: setup.thinkingLevel } : {}),
+    ...(setup.scopedModels ? { scopedModels: setup.scopedModels } : {}),
     sessionManager: {
       getBranch: () => setup.branch ?? [assistant([{ type: "text", text: "The plan." }])],
     },
@@ -201,6 +252,7 @@ async function invoke(setup: Setup = {}) {
       getProvider: vi.fn(),
       getProviderAuth: vi.fn(),
       getApiKeyAndHeaders: vi.fn(),
+      ...setup.modelRegistry,
     },
     ui: { ...ui, custom },
   };
@@ -209,6 +261,17 @@ async function invoke(setup: Setup = {}) {
   };
   await command.handler("", ctx);
   return { ctx, notify: ui.notify, sendUserMessage, setEditorText: ui.setEditorText, working };
+}
+
+/** The Plan Critique settings module as `/supi-settings` collects it. */
+function planCritiqueSettingsModule() {
+  const pi = createPiMock();
+  registerPlanCritiqueSettings(pi as never, homeDir);
+  const collector = createSettingsContributionCollector();
+  pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, collector);
+  const [module, ...others] = collector.result().modules;
+  if (!module || others.length > 0) throw new Error("expected one Plan Critique settings module");
+  return module;
 }
 
 describe("/supi-plan-critique", () => {
@@ -270,6 +333,7 @@ describe("/supi-plan-critique", () => {
       "code_graph",
       "code_find",
       "code_health",
+      "codemode",
       "ask_user",
     ]);
     expect(options?.inputs.model).toMatchObject({ provider: "test", id: "model" });
@@ -291,6 +355,164 @@ describe("/supi-plan-critique", () => {
       "project rules",
     ]);
     expect(loader?.getSkills().skills).toEqual([]);
+  });
+
+  it("runs the Plan Critic on the configured model", async () => {
+    const other = testModel("other");
+    await invoke({
+      settings: { model: "test/other" },
+      modelRegistry: {
+        find: (provider: string, id: string) =>
+          provider === "test" && id === "other" ? other : undefined,
+      },
+    });
+
+    expect(run.calls).toHaveLength(1);
+    expect(run.calls[0]?.inputs.model).toBe(other);
+    expect(run.calls[0]?.registration.metadata.modelId).toBe("test/other");
+  });
+
+  it.each([
+    { configured: undefined, expected: "low", name: "the session's level without a setting" },
+    { configured: "minimal", expected: "minimal", name: "a configured level the model supports" },
+    { configured: "max", expected: "high", name: "a configured level clamped to the model" },
+  ])("runs the Plan Critic with $name", async ({ configured, expected }) => {
+    // The session thinks at low, not at Pi's medium default; its model supports up to high.
+    await invoke({
+      model: testModel("reasoner", true),
+      thinkingLevel: "low",
+      settings: configured === undefined ? {} : { thinking: configured },
+    });
+
+    expect(run.calls).toHaveLength(1);
+    expect(run.calls[0]?.inputs.thinkingLevel).toBe(expected);
+    expect(run.calls[0]?.registration.metadata.thinkingLevel).toBe(expected);
+  });
+
+  it("authorizes the session's auxiliary models for the Plan Critic's codemode", async () => {
+    await invoke({ modelRegistry: auxiliaryModels });
+
+    expect(run.calls).toHaveLength(1);
+    expect(run.calls[0]?.inputs.tools).toContain("codemode");
+    expect(run.calls[0]?.inputs.authorizedAuxiliaryModels).toEqual({
+      classifiers: [classifier],
+      images: [],
+    });
+  });
+
+  it("gives the Plan Critic no codemode and no auxiliary models when its setting is off", async () => {
+    await invoke({ settings: { codemode: false }, modelRegistry: auxiliaryModels });
+
+    expect(run.calls).toHaveLength(1);
+    expect(run.calls[0]?.inputs.tools).not.toContain("codemode");
+    expect(run.calls[0]?.inputs.authorizedAuxiliaryModels).toBeUndefined();
+  });
+
+  // Each error names what to correct: the setting and its value, or the configured model.
+  it.each<{ name: string; setup: Setup; facts: string[] }>([
+    {
+      name: "the model setting is no provider/model reference",
+      setup: { settings: { model: "gpt5" } },
+      facts: ["plan-critique.model", '"gpt5"'],
+    },
+    {
+      name: "the thinking level setting is unknown",
+      setup: { settings: { thinking: "ultra" } },
+      facts: ["plan-critique.thinking", '"ultra"'],
+    },
+    {
+      name: "the codemode setting is no boolean",
+      setup: { settings: { codemode: "yes" } },
+      facts: ["plan-critique.codemode", '"yes"'],
+    },
+    {
+      name: "the configured model is unavailable",
+      setup: { settings: { model: "test/other" }, modelRegistry: { find: () => undefined } },
+      facts: ["unavailable", "test/other"],
+    },
+    {
+      name: "the configured model has no credentials",
+      setup: {
+        settings: { model: "test/other" },
+        modelRegistry: { find: () => testModel("other"), hasConfiguredAuth: () => false },
+      },
+      facts: ["not authenticated", "test/other"],
+    },
+    {
+      name: "the configured model is outside the session's model scope",
+      setup: {
+        settings: { model: "test/other" },
+        modelRegistry: { find: () => testModel("other") },
+        scopedModels: [{ model: testModel("model") }],
+      },
+      facts: ["outside", "test/other"],
+    },
+  ])("stops with a specific error before a run when $name", async ({ setup, facts }) => {
+    const result = await invoke(setup);
+
+    expect(run.calls).toHaveLength(0);
+    expect(result.notify).toHaveBeenCalledOnce();
+    const [message, level] = vi.mocked(result.notify).mock.calls[0] ?? [];
+    expect(level).toBe("error");
+    for (const fact of facts) expect(message).toContain(fact);
+    expect(result.working).toEqual([]);
+  });
+
+  it("runs the Plan Critic with the values set in /supi-settings, and with the global value after the project inherits", async () => {
+    const module = planCritiqueSettingsModule();
+    const set = (scope: "project" | "global", fieldKey: string, value: string) =>
+      module.apply({ scope, cwd, fieldKey, action: { kind: "set", value } });
+    const other = testModel("other", true);
+    // The session thinks at low, not at Pi's medium default, on a reasoning model.
+    const session = {
+      model: testModel("reasoner", true),
+      thinkingLevel: "low",
+      modelRegistry: { find: () => other },
+    };
+    await set("global", "thinking", "high");
+    // `current` lets a project choose the session's level over a global level.
+    await set("project", "thinking", "current");
+    await set("project", "model", "test/other");
+    await set("project", "codemode", "off");
+
+    await invoke(session);
+
+    expect(run.calls).toHaveLength(1);
+    expect(run.calls[0]?.inputs.model).toBe(other);
+    expect(run.calls[0]?.inputs.thinkingLevel).toBe("low");
+    expect(run.calls[0]?.inputs.tools).not.toContain("codemode");
+
+    // Inherit removes the project's key, so the global level applies.
+    await module.apply({ scope: "project", cwd, fieldKey: "thinking", action: { kind: "unset" } });
+    await invoke(session);
+
+    expect(run.calls).toHaveLength(2);
+    expect(run.calls[1]?.inputs.thinkingLevel).toBe("high");
+  });
+
+  it("gives the Plan Critic the Web tools the containing session provides", async () => {
+    const requests: string[] = [];
+    const registered: string[][] = [];
+    await invoke({
+      prepare: (pi) =>
+        provideChildWebTools(pi.events, ({ configCwd }) => {
+          requests.push(configCwd);
+          return {
+            toolNames: ["web_fetch_md", "web_search"],
+            createFactory: (names) => {
+              registered.push([...names]);
+              return () => undefined;
+            },
+          };
+        }),
+    });
+
+    expect(run.calls).toHaveLength(1);
+    const tools = run.calls[0]?.inputs.tools ?? [];
+    expect(tools.filter((name) => name.startsWith("web_"))).toEqual(["web_fetch_md", "web_search"]);
+    expect(registered).toEqual([["web_fetch_md", "web_search"]]);
+    // One capture per Plan Critique, with Web settings bound to the session's directory.
+    expect(requests).toEqual([cwd]);
   });
 
   it("gives the Plan Critic the parent's ask_user schema and the rules for asking", async () => {
@@ -494,6 +716,24 @@ describe("/supi-plan-critique", () => {
     const result = await invoke();
 
     expect(run.calls[0]?.signal?.aborted).toBe(true);
+    expect(result.sendUserMessage).not.toHaveBeenCalled();
+    expect(result.notify).toHaveBeenCalledWith(expect.stringContaining("canceled"), "info");
+    expect(result.working).toEqual(["start", "end"]);
+  });
+
+  it("cancels with Escape while the lookup of auxiliary models is still pending", async () => {
+    const result = await invoke({
+      modelRegistry: {
+        // Pi cannot cancel this lookup; a stalled provider must not block Escape.
+        getAvailableOfType: () =>
+          new Promise(() => {
+            queueMicrotask(() => loaders.at(-1)?.handleInput("\x1b"));
+          }),
+        classify: vi.fn(),
+      },
+    });
+
+    expect(run.calls).toHaveLength(0);
     expect(result.sendUserMessage).not.toHaveBeenCalled();
     expect(result.notify).toHaveBeenCalledWith(expect.stringContaining("canceled"), "info");
     expect(result.working).toEqual(["start", "end"]);
