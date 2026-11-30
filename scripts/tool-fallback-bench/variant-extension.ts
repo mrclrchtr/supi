@@ -26,6 +26,8 @@ interface Variant {
   runMessageOnce?: boolean;
   /** Extra system prompt sections by tag name. */
   sections?: Record<string, string>;
+  /** Text placed before the content of an existing section, such as one a package added. */
+  sectionPrefixes?: Record<string, string>;
   /** System prompt sections removed, such as one of a package loaded next to the variant. */
   removeSections?: string[];
   /** Notes appended to a bash result whose command matches `pattern` (a RegExp source). */
@@ -57,6 +59,15 @@ function rewriteRules(
   sections.rules = rules;
 }
 
+/** Prefix and remove sections that an extension loaded before the variant added. */
+function editSections(sections: Record<string, string>, variant: Variant): void {
+  for (const [name, prefix] of Object.entries(variant.sectionPrefixes ?? {})) {
+    const content = sections[name];
+    if (content !== undefined) sections[name] = `${prefix}\n\n${content}`;
+  }
+  for (const name of variant.removeSections ?? []) delete sections[name];
+}
+
 /** Apply the variant's rules, tool descriptions, and sections to the prompt options. */
 function applyPromptOptions(options: BuildSystemPromptOptions, variant: Variant): void {
   for (const [tool, rules] of Object.entries(variant.replaceToolGuidelines ?? {})) {
@@ -72,7 +83,7 @@ function applyPromptOptions(options: BuildSystemPromptOptions, variant: Variant)
   options.promptGuidelines = appendRules(options.promptGuidelines, variant.promptGuidelines ?? []);
   Object.assign(options.toolSnippets, variant.toolSnippets ?? {});
   Object.assign(options.sections, variant.sections ?? {});
-  for (const name of variant.removeSections ?? []) delete options.sections[name];
+  editSections(options.sections, variant);
 }
 
 /** Cut every line of `text` at `maxChars` and count the lines that were cut. */

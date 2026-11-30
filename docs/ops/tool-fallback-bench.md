@@ -160,6 +160,8 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 | `package-jev-v7` | "Classify many texts by meaning with Jev (`models.classify`) in the codemode script that fetches them, from each full text." | 1 of 8 | 0.73 | 7.32 ¢ |
 
 - With a reason, 18 of 24 runs call Jev, whether the reason is what titles miss or what Jev saves; without one, 2 of 24 (`v3`, `v6`, `v7`).
+- Place and refinements of the recommendation are not resolved by 8 runs per variant. One more batch (3.04 $): `package-jev-v9` again 2 of 8; the same sentence in a `<codemode>` section of its own 4 of 8 (`package-jev-v9-section`), at the top of the `<jev_classification>` reference 4 of 8 (`package-jev-v9-reference`); starting with "Too many texts to read for a judgment by meaning?" 2 of 8 (`package-jev-v10`); with "and judges better than their titles do" as a third reason 6 of 8 (`package-jev-v11`). F1 0.73 to 0.78. The same sentence gave 6 of 8 and 2 of 8 in two batches.
+- Over all batches a recommendation with a reason makes 36 of 64 runs call Jev, the prohibition 24 of 24, a recommendation without a reason 2 of 24.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture

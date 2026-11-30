@@ -161,6 +161,44 @@ export const PACKAGE_VARIANTS = {
       ],
     },
   },
+  // Where the v9 sentence stands: in a `<codemode>` section of its own, or at the top of the
+  // `<jev_classification>` reference, each time without a bullet in the rules.
+  "package-jev-v9-section": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    sections: {
+      codemode:
+        "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing and saves you reading them.",
+    },
+  },
+  "package-jev-v9-reference": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    sectionPrefixes: {
+      jev_classification:
+        "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing and saves you reading them.",
+    },
+  },
+  // The sentence refined: it starts at the moment the runs skip Jev (v10), or adds accuracy to
+  // the reasons (v11).
+  "package-jev-v10": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "Too many texts to read for a judgment by meaning? Classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing and saves you reading them.",
+      ],
+    },
+  },
+  "package-jev-v11": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.",
+      ],
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
