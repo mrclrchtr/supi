@@ -13,6 +13,7 @@
       "skills": [
         "./skills/engineering/code-review",
         "./skills/engineering/implement",
+        "./skills/engineering/implement-spec",
         "./skills/productivity/grilling"
       ]
     },
