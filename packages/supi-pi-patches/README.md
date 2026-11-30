@@ -2,7 +2,7 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-pi-patches)](https://www.npmjs.com/package/@mrclrchtr/supi-pi-patches)
 
-SuPi Pi Patches is a Pi extension that adds prompt rules for recurring model mistakes with Pi's built-in tools, a hint to the Jev classifier in Pi's `codemode` tool, and a limit for very long lines in `bash` results. Each patch is a candidate for Pi itself and is removed here once Pi covers it.
+SuPi Pi Patches is a Pi extension with small corrections for Pi's built-in tools: facts in the prompt that the model cannot know, a hint to the Jev classifier in Pi's `codemode` tool, and a limit for very long lines in `bash` results. Each patch is measured, and it is removed once Pi covers it or a measurement no longer shows its benefit.
 
 The package is part of the Recommended installer preset.
 
@@ -31,9 +31,32 @@ The extension registers no tool, command, or setting. It changes the system prom
 | Jev guidance | `codemode` is active and `openrouter/~typesafe/jev-latest` has credentials, checked at session start | Appends one sentence to the description of `codemode` in the tools section: to judge many texts by meaning, classify each full text with Jev in the script that fetches them, with the reasons (cost, reading saved, better than titles). Adds a short `<jev_classification>` section with the `models.classify` call shape and answer types. |
 | Long line limit | The model calls `bash` directly | Cuts every line of the result at 2000 characters, marks it with the number of characters left out, and appends a note that says how to print a part of such a line. Pi's `bash` limits lines and bytes of an output but not the length of a line, so one line of minified code can fill the result. Calls from a `codemode` script keep their full lines. The transcript shows the cut result. |
 
-The added text is static for a session, so the prompt prefix stays cacheable. Pi's own rules stay in place. Pi renders the rules of a tool only in its native prompt; a custom system prompt (`--system-prompt`, `SYSTEM.md`) gets the `<shell>` and `<jev_classification>` sections but neither the tool rules nor the tools section, so the Jev reference is present without the sentence that says when to use it. The same holds while `codemode` is deferred.
+The added text is static for a session, so the prompt prefix stays cacheable. Pi's own rules stay in place.
 
-The prompt patches state facts about the tools and leave the choice of tool to the model. [The tool fallback benchmark](../../docs/ops/tool-fallback-bench.md) decided what the package does not add: rules that kept file work out of `bash` cost more calls and tokens without solving more tasks, and rules that replaced Pi's `codemode` rule made scripts return more and cost more.
+## Why these patches
+
+The aim is fewer wasted calls, tokens, and time at equal results. [The tool fallback benchmark](../../docs/ops/tool-fallback-bench.md) measured each patch with Sonnet 5.5, the bash habits also with Haiku 5.5, on single tasks:
+
+| Patch | Measured |
+| --- | --- |
+| `sed` flavor | Not measured: Pi's prompt does not name the platform, so the model cannot know which `sed -i` form works. |
+| No leading `cd` | A leading `cd` drops from 20 of 36 commands to none for Sonnet and from 34 of 38 to 8 of 44 for Haiku. |
+| `jq` for single-line JSON | Haiku reads the JSON with `jq` in every command instead of every second one; Sonnet does so without the rule. |
+| `rg --hidden` | Without the rule 3 of 96 runs searched without `--hidden` and named only the visible file; with it none of 96 did. |
+| Jev guidance | On 150 real issues 14 of 16 runs classify the full texts with Jev and find more of the wanted issues (F1 0.79 against 0.70) for about 3 ¢ more per run; without it runs judge the titles themselves. |
+| Long line limit | A search in bundled code filled the result with 44 kB lines in 40 of 40 runs; with the limit in none, at about a quarter of the cost and with every task solved. |
+
+The benchmark also decided what the package does not add:
+
+- Rules that kept file work out of `bash` cost more calls and tokens without solving more tasks.
+- Rules that replaced or extended Pi's `codemode` rule made scripts return more and cost more.
+- Notes on `rg`'s exit code, `-h`, and `-I` showed no benefit and cost Haiku extra calls.
+
+The prompt patches state facts or recommend with a reason, and leave the choice of tool to the model.
+
+## Limits
+
+Pi renders the rules of a tool only in its native prompt; a custom system prompt (`--system-prompt`, `SYSTEM.md`) gets the `<shell>` and `<jev_classification>` sections but neither the tool rules nor the tools section, so the Jev reference is present without the sentence that says when to use it. The same holds while `codemode` is deferred.
 
 A handler that runs earlier and forces the complete system prompt (returns `systemPrompt`) hides these rules. The package then records a warning Debug event with source `supi-pi-patches`; read it with `@mrclrchtr/supi-debug`.
 
