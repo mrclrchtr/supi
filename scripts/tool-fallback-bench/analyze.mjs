@@ -156,6 +156,21 @@ function failedCallsByTool(calls) {
 }
 
 /**
+ * Characters of text that tool results put into the context: the sum over all results, and the
+ * largest one. Images are not counted.
+ */
+function resultCharsOf(entries) {
+  const sizes = entries
+    .filter((entry) => entry.type === "message" && entry.message?.role === "toolResult")
+    .map((entry) =>
+      (Array.isArray(entry.message.content) ? entry.message.content : [])
+        .filter((block) => block.type === "text")
+        .reduce((total, block) => total + block.text.length, 0),
+    );
+  return { resultChars: sum(sizes), maxResultChars: Math.max(0, ...sizes) };
+}
+
+/**
  * Metrics of one run.
  * @param {object[]} entries Parsed session JSONL.
  * @param {{ dir: string, files: string[], changedFiles: string[] }} run `changedFiles` comes from git.
@@ -211,6 +226,7 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
     ).length,
     editErrors: calls.filter((call) => call.name === "edit" && call.isError).length,
     failedCalls: failedCallsByTool(calls),
+    ...resultCharsOf(entries),
     tokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
     outputTokens: usage.output,
     cost: usage.cost,
@@ -269,6 +285,8 @@ export function aggregate(records) {
         failed: runs.length - ok.length,
         solved: solvedCell(ok),
         failedCalls: mean(ok.map((run) => run.failedCalls?.total ?? 0)).toFixed(1),
+        resultChars: Math.round(mean(ok.map((run) => run.resultChars ?? 0))),
+        maxResultChars: Math.max(0, ...ok.map((run) => run.maxResultChars ?? 0)),
         strayFileRuns: ok.filter((run) => (run.strayFiles?.length ?? 0) > 0).length,
         cost: cents(mean(ok.map((run) => run.cost))),
         readShare: share(viaRead, viaRead + viaBash),
@@ -296,6 +314,8 @@ const COLUMNS = [
   ["runs", "Runs"],
   ["solved", "Solved (95% interval)"],
   ["failedCalls", "Failed calls"],
+  ["resultChars", "Result chars"],
+  ["maxResultChars", "Largest result"],
   ["tokens", "All tokens"],
   ["cost", "Cost ¢"],
   ["seconds", "Seconds"],
@@ -328,6 +348,7 @@ export function renderTable(rows) {
 const PAIRED_MEASURES = [
   [(run) => (run.success ? 100 : 0), "Solved, points", 0],
   [(run) => run.failedCalls?.total ?? 0, "Failed calls", 1],
+  [(run) => run.resultChars ?? 0, "Result chars", 0],
   [(run) => run.toolCalls, "Tool calls", 1],
   [(run) => run.outputTokens, "Output tokens", 0],
   [(run) => run.tokens, "All tokens", 0],

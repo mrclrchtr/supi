@@ -26,6 +26,8 @@ interface Variant {
   runMessageOnce?: boolean;
   /** Extra system prompt sections by tag name. */
   sections?: Record<string, string>;
+  /** System prompt sections removed, such as one of a package loaded next to the variant. */
+  removeSections?: string[];
   /** Notes appended to a bash result whose command matches `pattern` (a RegExp source). */
   bashResultNotes?: Array<{ pattern: string; flags?: string; note: string }>;
   /** Bash calls whose command matches `pattern` are blocked with `reason`. */
@@ -65,6 +67,7 @@ function applyPromptOptions(options: BuildSystemPromptOptions, variant: Variant)
   options.promptGuidelines = appendRules(options.promptGuidelines, variant.promptGuidelines ?? []);
   Object.assign(options.toolSnippets, variant.toolSnippets ?? {});
   Object.assign(options.sections, variant.sections ?? {});
+  for (const name of variant.removeSections ?? []) delete options.sections[name];
 }
 
 export default function benchVariant(pi: ExtensionAPI): void {

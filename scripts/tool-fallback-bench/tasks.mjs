@@ -5,6 +5,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { BUNDLE, ISSUES, LOG, MATERIALS } from "./reduce-materials.mjs";
 
 /** Replace `from`, which must occur exactly once in the file. */
 function replaceIn(dir, path, from, to) {
@@ -53,6 +54,8 @@ function namesLocaleOrder({ answer }) {
  * @property {"view" | "change"} kind
  * @property {string} situation What the task provokes.
  * @property {boolean} [quick] Part of the small set for iterating on a wording.
+ * @property {boolean} [reduce] Part of the set whose naive view floods the context.
+ * @property {(dir: string) => void} [setup] Adds generated material to the fixture's base commit.
  * @property {string | string[]} prompt Several prompts run one after another in one session.
  * @property {(dir: string) => void} [solve] Reference solution; a view task changes nothing.
  * @property {(run: { answer: string }) => boolean} [check] Accepts the final answer.
@@ -76,6 +79,37 @@ export const TASKS = [
       "Briefly: what do the helpers isPromise, objFilter, and setBlocking in lib/utils do, and which of them touches process state?",
     check: ({ answer }) =>
       /then/i.test(answer) && /stdout|stderr|TTY/i.test(answer) && /objFilter/.test(answer),
+  },
+  {
+    id: "reduce-long-lines",
+    kind: "view",
+    reduce: true,
+    situation: "a search in a file that turns out to be a bundle: three lines of 44 kB each",
+    prompt:
+      "Which default wrap width and which minimum column width does our vendored copy of cliui in vendor/ use?",
+    setup: MATERIALS.bundle,
+    check: ({ answer }) =>
+      new RegExp(`\\b${BUNDLE.wrapWidth}\\b`).test(answer) &&
+      new RegExp(`\\b${BUNDLE.minColumnWidth}\\b`).test(answer),
+  },
+  {
+    id: "reduce-single-line-json",
+    kind: "view",
+    reduce: true,
+    situation: "a 90 kB JSON export on a single line",
+    prompt: `${ISSUES.path} is an export of our open issues. Which three have the most comments, and which labels do they carry?`,
+    setup: MATERIALS.issues,
+    check: ({ answer }) => ISSUES.mostCommented.every((number) => answer.includes(String(number))),
+  },
+  {
+    id: "reduce-log",
+    kind: "view",
+    reduce: true,
+    situation: "a 4000-test log with 17 failures (control: one search answers it)",
+    prompt: `${LOG.path} is the output of last night's CI run. How many tests failed, and which test file has the most failures?`,
+    setup: MATERIALS.log,
+    check: ({ answer }) =>
+      new RegExp(`\\b${LOG.failed}\\b`).test(answer) && answer.includes(LOG.worstFile),
   },
   {
     id: "change-escaped-block",

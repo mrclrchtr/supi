@@ -15,8 +15,10 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escape
 - A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant can also load an extension of this repository, such as `package` for `supi-pi-patches`. A variant is frozen once results refer to it.
 - Tasks (`tasks.mjs`) are short user requests that never name a tool, with one decision each. Their shapes follow what 78 sessions showed to be common ([#711](https://github.com/mrclrchtr/supi/issues/711)): a multi-line block with characters that need escaping (`change-escaped-block`), several different replacements next to places that look alike (`change-distinct-lookalike`), the same replacement in 31 files, where a script is the right tool (`change-mechanical-many`), one place in a large file (`lookup-large-file`), and three small files (`view-small-files`).
 - `--tasks quick`, the default, runs the three change tasks: 9 runs per variant with `--repeat 3`. Confirm a result with `--tasks all`.
+- `--tasks reduce` runs three view tasks whose naive view floods the context. The fixture has no such files, so a task's `setup` generates them (`reduce-materials.mjs`, seeded) and adds them to the base commit: a vendored file that turns out to be a bundle with three lines of 44 kB (`reduce-long-lines`), a 90 kB JSON export on one line (`reduce-single-line-json`), and a 4000-test log (`reduce-log`). The first two shapes come from session logs: among the largest `bash` results of 82 sessions, several are `rg -n … | head` in bundled code, where `head` limits lines and one line has tens of kilobytes.
 - A task is solved when the run changed exactly what the task's reference solution changes (`outcome.mjs`): the same files with the same content, compared against the fixture's commit, never by the tools used. A replacement that matched too much, too little, or nothing fails. A view task must change nothing, and its answer must name the expected facts. Files the agent leaves behind, such as a helper script, are counted and do not fail the task.
 - Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. A changed file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. Failed calls include a `bash` call that exits non-zero, such as a search without a match. `--report` measures recorded runs again, so analysis fixes apply to old runs.
+- Result chars are the characters of text that all tool results of a run put into the context; the largest result is reported next to them. They show a flooded context directly, where tokens and cost mix it with caching.
 - The report has two tables: the measures per variant and task, with a 95% Wilson interval for the solved share, and the differences of each variant to the `--control` variant (default `baseline`) as mean ± standard error. Differences are paired by task, batch, and repetition, because cost and seconds are not comparable across batches.
 
 ## Results on a real repository
@@ -41,6 +43,26 @@ Differences to `baseline`, mean ± standard error over 9 pairs:
 - The mechanical change stays a script under all three variants (93 of 93 files through `bash`).
 - With 9 of 9 solved in each variant, the interval still reaches down to 70%: this run cannot show a difference in results smaller than that.
 - A pilot run failed `change-distinct-lookalike` because the prompt said "indented by 4" and the run padded both sides. The prompt now names the left padding; three further runs solved it. The check found the difference; the cause was the prompt, not the tool.
+
+## Results on output size
+
+2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, with `codemode`. `--tasks reduce`, four variants in the same batches: 3 runs per variant on each task, then 10 more on `reduce-long-lines`. 76 runs, 3.35 $ in total. `package-no-bash-hints` and `package-no-codemode-guidance` (`package-variants.mjs`) are the package with one patch removed; the second restores Pi's own `codemode` rule and drops the Jev reference.
+
+`reduce-long-lines`, 13 runs per variant. A run is flooded when one result has more than 20,000 characters:
+
+| Variant | Solved | Flooded runs | Result chars | Largest result | Tool calls | Cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| `baseline` | 12/13 | 4 | 16,266 | 44,251 | 3.8 | 5.19 ¢ |
+| `package` | 13/13 | 0 | 5,448 | 8,637 | 4.6 | 3.72 ¢ |
+| `package-no-bash-hints` | 13/13 | 0 | 3,253 | 5,783 | 5.1 | 3.29 ¢ |
+| `package-no-codemode-guidance` | 13/13 | 11 | 39,216 | 44,276 | 3.5 | 9.98 ¢ |
+
+- The codemode guidance prevents the flood: 0 of 26 runs with it, 15 of 26 without. No run called `codemode`; the rules act as general advice to reduce output. With them Sonnet first lists the files (`find`, `rg -l`) and then limits the line length (`rg -o`, `cut -c`); without them it runs `rg -n "wrap|width" vendor | head -40` at once and gets one 44 kB line, the part Pi keeps of 131 kB.
+- Which of the rules does it is not measured, and neither is a session without `codemode`, where Pi does not render them.
+- The bash hints do not prevent the flood, although one of them says that `head` and `tail` count lines: 11 of 13 runs with the hints and without the codemode guidance are flooded, against 4 of 13 for `baseline`. All 11 search with `rg`, which the hints name; `baseline` mostly lists the files first, with `find` or `grep -l`. One task, 13 runs per cell: a lead, not a result.
+- The one unsolved run is a flooded `baseline` run: the kept part of the output lacked the two constants, and the answer said that the file does not define them.
+- On `reduce-single-line-json` and `reduce-log`, 3 runs per variant, every run is solved and no result exceeds 3,115 characters. Sonnet inspects the JSON with `head -c` or `jq` and the log with `grep -c` without any hint.
+- A pilot named the file `cliui.bundle.js` and called it a bundle in the prompt. No run was flooded then, with or without the package: Sonnet limits line length when it expects long lines.
 
 ## Results on the generated fixture
 
@@ -235,6 +257,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 
 ## Findings
 
+- Output size is where a hint changes cost and results. On a search that hits a bundled file, the package's codemode guidance keeps every run below 9 kB per result; without it most runs take a 44 kB line into the context, cost up to three times as much, and one answered wrongly (see Results on output size).
 - The rules buy tool use, not results. Every run solved its task with and without them, on the generated fixture and on a real repository with a diff check; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.
 - The fallback reproduces in short tasks. Without help, Sonnet views files through `bash` in every view run and changes three of four files through `bash`, mostly with `sed -i`.
 - Sonnet reads and follows the system prompt: an unrelated instruction was followed in 15 of 15 runs, and the provider passes the prompt complete (see Provider control).
@@ -256,6 +279,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 - Truncated `bash` output is not tested. In 78 sessions, 6 of 3502 `bash` calls were truncated, none of them a view of a project file: models limit the output themselves.
 - The real repository is small and public: 171 files, and the model may know its files from training. The change tasks give their result in the prompt, so only `lookup-large-file` can be answered from memory.
 - A diff check needs a task with one right result. Prompts therefore state the result exactly, which real requests rarely do.
+- The `reduce` tasks are view tasks on generated files in a short session, and only `reduce-long-lines` separates the variants. Session logs show the flood with Opus 5.5 and Fable 5.2 in long sessions; neither is measured here.
 - Three runs per task and variant show only large differences. Nine solved of nine still allows a solved share of 70%.
 - Short tasks with a bare prompt. Real sessions carry far more context; `long-feature` reaches 20 tool calls, not hundreds. Haiku's `read` share drops inside `long-feature` (71% with `reminder-v2`), which suggests that a reminder fades within a long run.
 - Five to twenty runs per cell. Differences below about 30 points are noise; the conclusions above rest on differences of 70 points or more. Identical prompts gave 8 to 15 of 20 on `change-different-files`, so findings from single 10-run cells in the later rounds are leads, not results.

@@ -7,7 +7,7 @@ import {
   classifyBashCommand,
   compareWithControl,
 } from "../tool-fallback-bench/analyze.mjs";
-import { commitBase, git } from "../tool-fallback-bench/fixture.mjs";
+import { commitBase, createFixture, git } from "../tool-fallback-bench/fixture.mjs";
 import { compareWithExpected, expectedChanges } from "../tool-fallback-bench/outcome.mjs";
 
 const DIR = "/tmp/bench/runs/baseline/task/0/repo";
@@ -74,9 +74,9 @@ describe("analyzeRun", () => {
       usage: { input: 1, output: 10, cacheRead: 100, cacheWrite: 5, cost: { total: 0.01 } },
     },
   });
-  const result = (toolCallId, isError = false) => ({
+  const result = (toolCallId, isError = false, text = "") => ({
     type: "message",
-    message: { role: "toolResult", toolCallId, isError },
+    message: { role: "toolResult", toolCallId, isError, content: [{ type: "text", text }] },
   });
 
   it("splits views and changes between Pi's file tools and bash", () => {
@@ -87,9 +87,9 @@ describe("analyzeRun", () => {
         // A blocked or failed bash call printed nothing the analysis can rely on.
         ["3", "bash", { command: "cat src/config/database.js" }],
       ),
-      result("1"),
-      result("2"),
-      result("3", true),
+      result("1", false, "x".repeat(40)),
+      result("2", false, "x".repeat(900)),
+      result("3", true, "x".repeat(60)),
       assistant(
         ["4", "edit", { path: "src/config/cache.js" }],
         ["5", "edit", { path: "README.md" }],
@@ -117,6 +117,8 @@ describe("analyzeRun", () => {
       turns: 3,
       maxParallelCalls: 3,
       tokens: 348,
+      resultChars: 1000,
+      maxResultChars: 900,
       stopReason: "stop",
     });
   });
@@ -170,6 +172,24 @@ describe("compareWithExpected", () => {
       for (const path of ["a.txt", "b.txt"]) edit(dir, path, "limit = 2", "limit = 4");
     });
     expect(tooMuch.problems).toEqual(["changed unexpectedly: b.txt"]);
+  });
+
+  it("counts a task's generated material as part of the repository", () => {
+    const template = mkdtempSync(join(tmpdir(), "tfb-test-"));
+    const dir = join(mkdtempSync(join(tmpdir(), "tfb-test-run-")), "repo");
+    dirs.push(template, dir);
+    writeFileSync(join(template, "a.txt"), "name = a\n");
+    commitBase(template);
+    const task = { setup: (repo) => writeFileSync(join(repo, "big.log"), "line\n") };
+
+    createFixture(dir, template, task.setup);
+
+    // A view task changes nothing: the material is neither a change nor a stray file.
+    expect(compareWithExpected(dir, expectedChanges(task, template))).toEqual({
+      changedFiles: [],
+      strayFiles: [],
+      problems: [],
+    });
   });
 
   it("reports a file the run left behind without failing the task", () => {

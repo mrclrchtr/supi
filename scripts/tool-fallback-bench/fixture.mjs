@@ -82,9 +82,18 @@ export function prepareTemplate(fixture = FIXTURE, cacheDir = defaultCacheDir())
   return template;
 }
 
-/** Copy the template, history included, into a fresh run directory. */
-export function createFixture(dir, template) {
+/**
+ * Copy the template, history included, into a fresh run directory. A task's `setup` adds its
+ * material to the base commit, so the files count as part of the repository, not as changes.
+ * @param {((dir: string) => void) | undefined} [setup]
+ */
+export function createFixture(dir, template, setup) {
   cpSync(template, dir, { recursive: true });
+  if (!setup) return;
+  setup(dir);
+  git(dir, "add", "--all", "--force");
+  git(dir, "commit", "--quiet", "--amend", "--no-edit");
+  git(dir, "tag", "--force", BASE_REF);
 }
 
 /** Files of the fixture's base commit. */

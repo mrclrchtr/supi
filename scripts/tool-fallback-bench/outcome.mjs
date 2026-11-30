@@ -2,10 +2,10 @@
 // solution. Deterministic and independent of the tools used, so a replacement that matched too
 // much, too little, or nothing fails the task.
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BASE_REF, baseFiles, git } from "./fixture.mjs";
+import { BASE_REF, baseFiles, createFixture, git } from "./fixture.mjs";
 
 const lines = (text) => text.split("\n").filter(Boolean);
 
@@ -30,7 +30,7 @@ export function changesOf(dir) {
 export function expectedChanges(task, template) {
   const dir = mkdtempSync(join(tmpdir(), "tool-fallback-bench-expected-"));
   try {
-    cpSync(template, dir, { recursive: true });
+    createFixture(dir, template, task.setup);
     task.solve?.(dir);
     return changesOf(dir);
   } finally {

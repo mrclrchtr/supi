@@ -6,17 +6,18 @@
  *
  * Usage:
  *   node scripts/tool-fallback-bench/run.mjs --model <provider/id> [--extension <path>]...
- *     [--variants baseline,rules-v8-flat-scripts] [--tasks <id,...>|quick|all] [--repeat 3]
+ *     [--variants baseline,rules-v8-flat-scripts] [--tasks <id,...>|quick|reduce|all] [--repeat 3]
  *     [--control baseline] [--concurrency 4] [--thinking medium] [--timeout-s 300] [--out <dir>]
  *     [--fixture-cache <dir>] [--pi <binary>]
- *   node scripts/tool-fallback-bench/run.mjs --report <dir> [--tasks <id,...>|quick|all]
+ *   node scripts/tool-fallback-bench/run.mjs --report <dir> [--tasks <id,...>|quick|reduce|all]
  *
  * - The fixture (fixture.mjs) is fetched once into `--fixture-cache`; later runs need no network.
  * - Each run starts `pi -p` with no discovered extensions, context files, skills, or MCP servers.
  *   `--extension` loads what the model needs, such as a provider package. A variant other than
  *   `baseline` loads variant-extension.ts. Global Pi settings (shell prefix, auth) still apply.
  * - `--tasks` defaults to `quick`: three change tasks, 9 runs per variant with `--repeat 3`.
- *   Confirm a result with `all`. The `--control` variant runs interleaved in the same batch.
+ *   Confirm a result with `all`. `reduce` runs the tasks whose naive view floods the context.
+ *   The `--control` variant runs interleaved in the same batch.
  * - `--out` keeps fixtures, sessions, and `results.jsonl`; runs append, so one directory can
  *   collect several invocations. `--report` measures the recorded runs again and prints the table.
  */
@@ -65,7 +66,6 @@ const { values } = parseArgs({
 const VARIANT_EXTENSION = join(import.meta.dirname, "variant-extension.ts");
 const REPOSITORY = resolve(import.meta.dirname, "../..");
 const TEMPLATE = prepareTemplate(undefined, resolve(values["fixture-cache"]));
-const FILES = baseFiles(TEMPLATE);
 
 /** Changes of each task's reference solution; computing them proves that the solution applies. */
 const expectedByTask = new Map();
@@ -77,6 +77,7 @@ function expectedOf(task) {
 function selectTasks(selector) {
   if (selector === "all") return TASKS;
   if (selector === "quick") return TASKS.filter((task) => task.quick);
+  if (selector === "reduce") return TASKS.filter((task) => task.reduce);
   return selector.split(",").map((id) => {
     const task = TASKS.find((candidate) => candidate.id === id);
     if (!task) throw new Error(`Unknown task: ${id}`);
@@ -105,7 +106,7 @@ async function runOne({ task, variantId, index, out }) {
   const dir = join(root, "repo");
   const sessions = join(root, "sessions");
   mkdirSync(sessions, { recursive: true });
-  createFixture(dir, TEMPLATE);
+  createFixture(dir, TEMPLATE, task.setup);
 
   const variant = VARIANTS[variantId];
   const args = [
@@ -159,7 +160,7 @@ function measure(record) {
     .map((line) => JSON.parse(line));
   const task = TASKS.find((candidate) => candidate.id === taskId);
   const { changedFiles, strayFiles, problems } = compareWithExpected(dir, expectedOf(task));
-  const { answer, ...metrics } = analyzeRun(entries, { dir, files: FILES, changedFiles });
+  const { answer, ...metrics } = analyzeRun(entries, { dir, files: baseFiles(dir), changedFiles });
   if (metrics.stopReason !== "stop") {
     return { ...base, ...metrics, failure: `run ended with stopReason ${metrics.stopReason}` };
   }
