@@ -4,7 +4,20 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { issueDetail, listEntry, TRACKER_ISSUES } from "./tracker-data.mjs";
+import {
+  issueDetail,
+  KIND_ISSUES,
+  KIND_ISSUES_LARGE,
+  kindDetail,
+  listEntry,
+  TRACKER_ISSUES,
+} from "./tracker-data.mjs";
+
+// A task selects another data set through its `env`; the name says nothing about the task.
+const DATA = process.env.TFB_DATA;
+const KINDS = DATA === "3" ? KIND_ISSUES_LARGE : KIND_ISSUES;
+const ISSUES: Array<{ number: number; state: string }> = DATA ? KINDS : TRACKER_ISSUES;
+const detail = DATA ? kindDetail : issueDetail;
 
 const text = (value: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
@@ -27,7 +40,7 @@ export default function trackerTools(pi: ExtensionAPI): void {
     }),
     async execute(_id, params) {
       const state = params.state ?? "all";
-      const issues = TRACKER_ISSUES.filter((issue) => state === "all" || issue.state === state);
+      const issues = ISSUES.filter((issue) => state === "all" || issue.state === state);
       return text(issues.map(listEntry));
     },
   });
@@ -40,9 +53,9 @@ export default function trackerTools(pi: ExtensionAPI): void {
     promptSnippet: "Get one issue of the tracker with body and comments",
     parameters: Type.Object({ number: Type.Number({ description: "Issue number" }) }),
     async execute(_id, params) {
-      const issue = TRACKER_ISSUES.find((candidate) => candidate.number === params.number);
+      const issue = ISSUES.find((candidate) => candidate.number === params.number);
       if (!issue) throw new Error(`No issue ${params.number}.`);
-      return text(issueDetail(issue));
+      return text(detail(issue as never));
     },
   });
 }

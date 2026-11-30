@@ -35,15 +35,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import {
-  aggregate,
-  analyzeRun,
-  compareWithControl,
-  renderComparison,
-  renderTable,
-} from "./analyze.mjs";
+import { analyzeRun } from "./analyze.mjs";
 import { baseFiles, createFixture, defaultCacheDir, prepareTemplate } from "./fixture.mjs";
 import { compareWithExpected, expectedChanges } from "./outcome.mjs";
+import { aggregate, compareWithControl, renderComparison, renderTable } from "./report.mjs";
 import { TASKS } from "./tasks.mjs";
 import { VARIANTS } from "./variants.mjs";
 
@@ -129,7 +124,11 @@ async function runOne({ task, variantId, index, out }) {
     ...["--model", values.model, "--thinking", values.thinking],
     ...["--session-dir", sessions, "--mode", "json", "-p", ...[task.prompt].flat()],
   ];
-  const env = { ...process.env, TOOL_FALLBACK_BENCH_VARIANT: JSON.stringify(variant ?? {}) };
+  const env = {
+    ...process.env,
+    ...task.env,
+    TOOL_FALLBACK_BENCH_VARIANT: JSON.stringify(variant ?? {}),
+  };
   const started = Date.now();
   const { code, stderr } = await runPi(args, {
     cwd: dir,

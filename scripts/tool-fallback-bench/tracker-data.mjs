@@ -69,3 +69,93 @@ export function issueDetail(issue) {
   ].join("\n\n");
   return { ...listEntry(issue), author: issue.author, body, comments: issue.comments };
 }
+
+// Second data set: issues of four kinds whose wording shares its keywords, so that telling them
+// apart needs the meaning of the text. Its own seed keeps the first data set unchanged.
+
+const APIS = ["command", "option", "middleware", "completion", "check", "coerce", "config"];
+
+/** Body paragraphs by kind. Defects mention the documentation, and documentation issues throw. */
+const KIND_TEXTS = {
+  docs: [
+    "The README example for `.{api}()` passes a string, but the function only accepts an object. Running the example as written throws.",
+    "The guide for {area} still describes how it worked before v17. The code does the right thing; the text is outdated.",
+    "Nothing in the API reference says that `.{api}()` has to be called before `.parse()`. I only found out by reading the source.",
+    "The page on {area} links to an advanced section that does not exist, and its sample output is cut off in the middle.",
+    "The JSDoc of `{api}` lists a third parameter. There is no such parameter in the signature.",
+    "It took me an hour to learn that {area} needs strict mode. Please write that down where people look for it.",
+  ],
+  defect: [
+    "I followed the documentation for `.{api}()` step by step and the process still exits with code 1.",
+    "According to the README this prints the default value, and it did until 17.7.2. Since the upgrade the output is empty.",
+    "`.{api}()` throws a TypeError as soon as the option has an alias. Without the alias it works.",
+    "{area} hangs when stdin is not a TTY. The same script finishes in a terminal.",
+    "The example from the guide is correct, I checked it against the source, but {area} returns the keys in the wrong order.",
+  ],
+  feature: [
+    "It would help if `.{api}()` accepted a callback. Today I copy the example from the docs and patch it by hand.",
+    "Please add a flag that turns {area} off for a single command.",
+    "Could `.{api}()` return the parsed value instead of the instance? The reference describes the current behavior well, I just need the other one.",
+  ],
+  question: [
+    "Is `.{api}()` meant to work with async handlers? I have not tried it yet and wanted to ask first.",
+    "How do I combine {area} with subcommands? A pointer to an example project is enough.",
+    "Which of `.{api}()` and `.config()` wins when both set the same key? Just curious before I rely on it.",
+  ],
+};
+const KINDS = ["docs", "defect", "defect", "feature", "question"];
+
+function generateKinds(count, seed) {
+  const random = seeded(seed);
+  return range(count).map((index) => {
+    const kind = pick(random, KINDS);
+    const area = pick(random, AREAS);
+    const api = pick(random, APIS);
+    const fill = (text) => text.replaceAll("{area}", area).replaceAll("{api}", api);
+    return {
+      number: 4300 + index * 3,
+      title: `.${api}() and ${area}`,
+      state: random() < 0.65 ? "open" : "closed",
+      labels: [pick(random, ["needs triage", "confirmed", "stale"])],
+      kind,
+      author: `user${Math.floor(random() * 900)}`,
+      text: fill(pick(random, KIND_TEXTS[kind])),
+      comments: range(1 + Math.floor(random() * 3)).map(() => ({
+        author: `user${Math.floor(random() * 900)}`,
+        body: "Same here, subscribing to this issue.",
+      })),
+    };
+  });
+}
+
+export const KIND_ISSUES = generateKinds(120, 23);
+/** The same kinds five times as often: too many bodies to read in one script result. */
+export const KIND_ISSUES_LARGE = generateKinds(600, 29);
+
+/** The full issue of the second data set, as `issue_get` returns it. */
+export function kindDetail(issue) {
+  const body = `### Environment\n- yargs version: 18.0.0\n- Node.js: 22.11.0\n\n### Description\n${issue.text}`;
+  return { ...listEntry(issue), author: issue.author, body, comments: issue.comments };
+}
+
+/**
+ * Precision and recall of the issue numbers on the last line of an answer that names an issue,
+ * against the open documentation issues of `issues`. Only that line counts, because an answer
+ * also names issues it looked at and left out.
+ */
+export function scoreDocsAnswer(answer, issues = KIND_ISSUES) {
+  const wanted = issues
+    .filter((issue) => issue.state === "open" && issue.kind === "docs")
+    .map((issue) => issue.number);
+  const known = new Set(issues.map((issue) => issue.number));
+  const numbersOf = (line) =>
+    (line.match(/\b\d{4}\b/g) ?? []).map(Number).filter((number) => known.has(number));
+  // The last line that names an issue: some answers add a remark after the list.
+  const lines = answer.split("\n").map(numbersOf);
+  const named = new Set(lines.findLast((numbers) => numbers.length > 0) ?? []);
+  const hits = wanted.filter((number) => named.has(number)).length;
+  const precision = named.size === 0 ? 0 : hits / named.size;
+  const recall = hits / wanted.length;
+  const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  return { named: named.size, precision, recall, f1 };
+}

@@ -2,13 +2,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  analyzeRun,
-  classifyBashCommand,
-  compareWithControl,
-} from "../tool-fallback-bench/analyze.mjs";
+import { analyzeRun, classifyBashCommand } from "../tool-fallback-bench/analyze.mjs";
 import { commitBase, createFixture, git } from "../tool-fallback-bench/fixture.mjs";
 import { compareWithExpected, expectedChanges } from "../tool-fallback-bench/outcome.mjs";
+import { compareWithControl } from "../tool-fallback-bench/report.mjs";
 
 const DIR = "/tmp/bench/runs/baseline/task/0/repo";
 const FILES = [

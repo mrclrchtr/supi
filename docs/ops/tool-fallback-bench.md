@@ -12,7 +12,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escape
 
 - The fixture is a public repository at a pinned commit (`fixture.mjs`: `yargs/yargs`, 171 files, the largest source file 2444 lines). It is fetched once into a cache; each run gets a fresh copy with a one-commit history, so the agent finds no later commit to read a solution from. A public repository keeps the fixture free of this repository's own texts about tool choice.
 - The run directory has an opaque name. The agent sees its working directory, and a name such as `truncate-v1/reduce-long-lines` changes its behavior (see Results on output size).
-- A task can load extensions of its own. `tracker-filter-details` loads two tracker tools with generated data (`tracker-data.mjs`).
+- A task can load extensions and set environment variables of its own. The `tracker-*` tasks load two tracker tools with generated data (`tracker-data.mjs`).
 - Each run starts `pi -p` in that copy with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
 - A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant can also load an extension of this repository, such as `package` for `supi-pi-patches`. A variant is frozen once results refer to it.
 - Tasks (`tasks.mjs`) are short user requests that never name a tool, with one decision each. Their shapes follow what 78 sessions showed to be common ([#711](https://github.com/mrclrchtr/supi/issues/711)): a multi-line block with characters that need escaping (`change-escaped-block`), several different replacements next to places that look alike (`change-distinct-lookalike`), the same replacement in 31 files, where a script is the right tool (`change-mechanical-many`), one place in a large file (`lookup-large-file`), and three small files (`view-small-files`).
@@ -21,7 +21,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escape
 - A task is solved when the run changed exactly what the task's reference solution changes (`outcome.mjs`): the same files with the same content, compared against the fixture's commit, never by the tools used. A replacement that matched too much, too little, or nothing fails. A view task must change nothing, and its answer must name the expected facts. Files the agent leaves behind, such as a helper script, are counted and do not fail the task.
 - Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. A changed file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. Failed calls include a `bash` call that exits non-zero, such as a search without a match. `--report` measures recorded runs again, so analysis fixes apply to old runs.
 - Result chars are the characters of text that all tool results of a run put into the context; the largest result is reported next to them. They show a flooded context directly, where tokens and cost mix it with caching.
-- The report has two tables: the measures per variant and task, with a 95% Wilson interval for the solved share, and the differences of each variant to the `--control` variant (default `baseline`) as mean ± standard error. Differences are paired by task, batch, and repetition, because cost and seconds are not comparable across batches.
+- The report (`report.mjs`) has two tables: the measures per variant and task, with a 95% Wilson interval for the solved share, and the differences of each variant to the `--control` variant (default `baseline`) as mean ± standard error. Differences are paired by task, batch, and repetition, because cost and seconds are not comparable across batches.
 
 ## Results on a real repository
 
@@ -101,6 +101,24 @@ Which part of the package costs more, same task with `codemode` declared, two fu
 - The cost comes from the codemode text, not from the bash hints or the `sed` line: the package with Pi's rule in place of its own does not differ from `baseline`.
 - No single rule carries it. Every variant with any of the package's codemode text costs 1.3 to 2.9 ¢ more than Pi's rule, also the first rule alone and the Jev rule and reference alone. The variants do not differ from each other beyond their error.
 - No run called `models.classify`; the task is an exact match, which the Jev rule excludes. The Jev text still makes the scripts return more.
+
+### The Jev rule
+
+Same date and setup. `tracker-classify-kind` asks which open issues are about the documentation; the tracker's second data set has 78 open issues of four kinds whose wording shares its keywords (a defect report says "I followed the documentation", a documentation issue says "throws"). 8 runs per variant. `tracker-classify-kind-large` asks the same over 392 open issues, 6 runs per variant. 46 runs, 3.43 $. Cost includes the `models.classify` calls, which a `codemode` result reports itself. F1 compares the numbers on the answer's last line with the generated kinds.
+
+| Task | Variant | Runs that call Jev | F1 | Result chars | Cost | Of it Jev | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 78 issues | `baseline` (Pi's rule) | 0 of 8 | 1.00 | 25,365 | 6.08 ¢ | – | 12.6 |
+| 78 issues | `package-no-jev` | 0 of 8 | 1.00 | 25,293 | 6.23 ¢ | – | 11.9 |
+| 78 issues | `package-pi-codemode-rule-jev` | 8 of 8 | 1.00 | 16,657 | 5.77 ¢ | 0.15 ¢ | 22.1 |
+| 78 issues | `package` | 8 of 8 | 1.00 | 18,911 | 6.31 ¢ | 0.15 ¢ | 21.6 |
+| 392 issues | `baseline` | 0 of 6 | 1.00 | 47,097 | 10.56 ¢ | – | 18.9 |
+| 392 issues | `package-pi-codemode-rule-jev` | 6 of 6 | 1.00 | 47,296 | 12.34 ¢ | 0.79 ¢ | 56.1 |
+
+- The rule decides whether Jev is used: every run with the Jev rule and reference calls `models.classify`, and no run without them does. Without the rule Sonnet returns the issue texts from a script and judges them itself.
+- Jev's answers are right here: every run names exactly the documentation issues. The runs read the low-confidence answers themselves, as the reference says.
+- At 78 issues Jev saves no cost (−0.31 ± 0.51 ¢ and +0.23 ± 0.30 ¢ against `baseline`) and takes 9 seconds longer; the classifier itself costs 0.15 ¢.
+- The large task does not show what Jev is for. Its texts come from 17 templates, so the runs without Jev group the issues by text and match the groups with a regular expression: cheaper (−1.78 ± 0.61 ¢) and 37 seconds faster than classifying each issue. Issues written by people do not group. A fair test needs texts that are all different.
 
 ## Results on the generated fixture
 
@@ -214,7 +232,7 @@ Variants that add only bullets to the rules list, 5 runs per task. Sonnet 5.5, s
 - No run called `codemode`, also not in 20 runs of the two `script-*` tasks, which invite a script: the same lookup in twelve files, and a question about a 4000-line log. Sonnet answers both with `bash`. The benchmark therefore says nothing about scripts that nest `read` or `bash`.
 - `script-lookup-many` shows a gap in `rules-v6-never-bash`: for twelve files Sonnet runs `for f in *; do cat $f; done` or `tail -n +1 *` in every run, 0% `read`, where three files get three `read` calls.
 - `script-reduce-log` is answered with `awk` in every run under both variants, which the rule intends. Its `head -15 worker.log` counts as a view through `bash`; the analysis does not tell query input from a file to work on.
-- Calls nested in a script are not analyzed: the session keeps only a preview of their arguments. The report counts runs with `codemode` calls instead.
+- Calls nested in a script are not analyzed, although the result of a `codemode` call lists them (`details.calls`). The report counts runs with `codemode` calls instead.
 
 Declaring `codemode` weakens the rules list. Sonnet 5.5, 10 runs per cell, `read` share on `view-search-chain` and runs that tried `sed -i` or `perl -i` on `change-different-files`:
 
@@ -296,6 +314,7 @@ Quick tasks, 5 runs per `facts-*` variant against the 30 to 70 recorded runs of 
 ## Findings
 
 - Sonnet chooses `codemode` by the task, not by the rules: never where one `bash` command does the job, always where a tool that `bash` cannot replace needs many calls. There it saves 85% of the cost under Pi's own rule, and the package's guidance makes its scripts return more and cost more (see Results on codemode).
+- The Jev rule works as a switch: with it Sonnet classifies issues with Jev in every run, without it never. On 78 short issues that changes neither the answers nor the cost, and it takes longer; whether Jev pays on many long texts is not measured.
 - A long line is not stopped by prompt text but by the tool. On a search that hits a bundled file, every run without a limit per line takes a 44 kB line into the context, whatever the prompt says; cutting lines of `bash` results at 2000 characters with a note ends that, at a quarter of the cost and with no unsolved run (see Results on output size).
 - The working directory is part of the prompt. Run directories named after variant and task changed what the model did.
 - The rules buy tool use, not results. Every run solved its task with and without them, on the generated fixture and on a real repository with a diff check; with them Sonnet needs more calls and output tokens, and about 10% more cost and time on `long-session`.

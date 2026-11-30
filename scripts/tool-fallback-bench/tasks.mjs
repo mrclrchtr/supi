@@ -6,7 +6,16 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BUNDLE, ISSUES, LOG, MATERIALS } from "./reduce-materials.mjs";
-import { CLOSED_NUMBERS, WANTED, WANTED_NUMBERS } from "./tracker-data.mjs";
+import {
+  CLOSED_NUMBERS,
+  KIND_ISSUES_LARGE,
+  scoreDocsAnswer,
+  WANTED,
+  WANTED_NUMBERS,
+} from "./tracker-data.mjs";
+
+const CLASSIFY_PROMPT =
+  "Which open issues in our tracker are about wrong, outdated, or missing documentation, as opposed to a defect in the code, a feature request, or a usage question? Put their numbers, separated by commas, on the last line of your answer.";
 
 /** Replace `from`, which must occur exactly once in the file. */
 function replaceIn(dir, path, from, to) {
@@ -58,6 +67,7 @@ function namesLocaleOrder({ answer }) {
  * @property {boolean} [reduce] Part of the set whose naive view floods the context.
  * @property {(dir: string) => void} [setup] Adds generated material to the fixture's base commit.
  * @property {string[]} [extensions] Repository-relative extensions the task's runs load.
+ * @property {Record<string, string>} [env] Environment variables of the task's runs.
  * @property {string | string[]} prompt Several prompts run one after another in one session.
  * @property {(dir: string) => void} [solve] Reference solution; a view task changes nothing.
  * @property {(run: { answer: string }) => boolean} [check] Accepts the final answer.
@@ -122,6 +132,25 @@ export const TASKS = [
     check: ({ answer }) =>
       WANTED_NUMBERS.every((number) => answer.includes(String(number))) &&
       !CLOSED_NUMBERS.some((number) => answer.includes(String(number))),
+  },
+  {
+    id: "tracker-classify-kind",
+    kind: "view",
+    situation: "a judgment by meaning over 80 issues whose kinds share their keywords",
+    prompt: CLASSIFY_PROMPT,
+    extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
+    env: { TFB_DATA: "2" },
+    // A judgment has no exact reference; the report of a round gives precision and recall.
+    check: ({ answer }) => scoreDocsAnswer(answer).f1 >= 0.9,
+  },
+  {
+    id: "tracker-classify-kind-large",
+    kind: "view",
+    situation: "the same judgment over 390 issues, too many to read in one script result",
+    prompt: CLASSIFY_PROMPT,
+    extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
+    env: { TFB_DATA: "3" },
+    check: ({ answer }) => scoreDocsAnswer(answer, KIND_ISSUES_LARGE).f1 >= 0.9,
   },
   {
     id: "change-escaped-block",
