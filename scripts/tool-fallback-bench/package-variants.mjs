@@ -199,6 +199,27 @@ export const PACKAGE_VARIANTS = {
       ],
     },
   },
+  // A rule another Pi user wrote for an instruction file, as a codemode rule and as a section
+  // with its heading. It forbids judging the items oneself and names no texts or titles.
+  "package-jev-user-rule-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        // biome-ignore lint/security/noSecrets: prompt text, not a secret
+        'When a task needs the same fixed-format judgment over many items (issues, log lines, test failures, commits, messages), do not judge them yourself. Write a codemode script, pick a model via models.getAvailableOfType("classifier") (prefer typesafe/jev-latest), and call models.classify(model, { state, questions }).',
+      ],
+    },
+  },
+  "package-jev-user-section-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    sections: {
+      decision_models:
+        // biome-ignore lint/security/noSecrets: prompt text, not a secret
+        '## Decision models (Jev)\nWhen a task needs the same fixed-format judgment over many items (issues, log lines, test failures, commits, messages), do not judge them yourself. Write a codemode script, pick a model via models.getAvailableOfType("classifier") (prefer typesafe/jev-latest), and call models.classify(model, { state, questions }).',
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
