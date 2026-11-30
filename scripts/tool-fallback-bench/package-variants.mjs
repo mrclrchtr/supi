@@ -1,5 +1,7 @@
 // Variants that load `supi-pi-patches` itself. Frozen like those in variants.mjs.
 
+import { LINE_LIMIT_V1 } from "./output-variants.mjs";
+
 const PACKAGE = "packages/supi-pi-patches/src/extension.ts";
 
 // Copies of BASH_HINTS (packages/supi-pi-patches/src/bash-hints.ts) and of Pi's codemode rule
@@ -46,6 +48,15 @@ export const PACKAGE_VARIANTS = {
     extensions: [PACKAGE],
     replaceToolGuidelines: { codemode: [PACKAGE_CODEMODE_RULES[0]] },
     removeSections: ["jev_classification"],
+  },
+  // The line limit of output-variants.mjs next to the package, and next to the package without
+  // the codemode guidance that otherwise keeps long lines out of the context.
+  "package-truncate-v1": { extensions: [PACKAGE], bashLineLimit: LINE_LIMIT_V1 },
+  "package-no-codemode-guidance-truncate-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    removeSections: ["jev_classification"],
+    bashLineLimit: LINE_LIMIT_V1,
   },
   // The package without the Jev rule and reference.
   "package-no-jev": {

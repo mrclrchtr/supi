@@ -18,10 +18,12 @@
  * - `--tasks` defaults to `quick`: three change tasks, 9 runs per variant with `--repeat 3`.
  *   Confirm a result with `all`. `reduce` runs the tasks whose naive view floods the context.
  *   The `--control` variant runs interleaved in the same batch.
- * - `--out` keeps fixtures, sessions, and `results.jsonl`; runs append, so one directory can
+ * - `--out` keeps fixtures and sessions under opaque run directories, and `results.jsonl`, which
+ *   names the directory of each run; runs append, so one directory can
  *   collect several invocations. `--report` measures the recorded runs again and prints the table.
  */
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -102,7 +104,10 @@ function runPi(args, { cwd, env, timeoutMs }) {
 }
 
 async function runOne({ task, variantId, index, out }) {
-  const root = join(out, "runs", variantId, task.id, String(index));
+  // The agent sees its working directory, so the path must not name the variant or the task: a
+  // directory called `truncate-v1/reduce-long-lines` made runs limit line lengths unprompted.
+  const id = createHash("sha256").update(`${variantId}\t${task.id}\t${index}`).digest("hex");
+  const root = join(out, "runs", id.slice(0, 12));
   const dir = join(root, "repo");
   const sessions = join(root, "sessions");
   mkdirSync(sessions, { recursive: true });
