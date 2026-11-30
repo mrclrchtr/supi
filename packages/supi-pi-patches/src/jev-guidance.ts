@@ -1,12 +1,13 @@
-// Jev guidance — tells the model that Jev can judge many texts in a codemode script.
+// Jev guidance — tells the model that a question over many texts is a classification for Jev.
 //
 // Pi's codemode description only points to the docs for `models`, so models judge many texts
-// themselves, from their titles when the titles are at hand. A recommendation with its reasons
-// on `codemode`'s line in the tools section makes Sonnet 5.5 classify the full texts with Jev in
-// 14 of 16 runs on real issues and in every run on issues whose titles say nothing; the same
-// sentence as a rule reaches 11 of 16, the long rule this package shipped before 0 of 24
-// (docs/ops/tool-fallback-bench.md, "The Jev rule"). The patch changes only the system prompt,
-// leaves Pi's codemode rule in place, and never registers `codemode`.
+// themselves, from their titles when the titles are at hand. One sentence on `codemode`'s line in
+// the tools section that names such a question as a classification makes Sonnet 5.5 classify the
+// full texts with Jev in 31 of 32 runs on real issues, and it stays silent on few texts. The
+// same place with praise for Jev, or with doubt about an unread judgment, reaches 1 to 4 of 16;
+// the long rule this package shipped first 0 of 24 (docs/ops/tool-fallback-bench.md, "The Jev
+// rule"). The patch changes only the system prompt, leaves Pi's codemode rule in place, and
+// never registers `codemode`.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { warnIfForcedPromptHides } from "./forced-prompt.ts";
@@ -16,7 +17,7 @@ import { warnIfForcedPromptHides } from "./forced-prompt.ts";
  * the reference.
  */
 export const JEV_HINT =
-  "To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.";
+  "Asking which of many texts are of a kind is a classification: run it with Jev (`models.classify`) on each full text in the codemode script that fetches them. It is fast and costs almost nothing.";
 
 /** The Jev model the reference names; the reference is added only while it has credentials. */
 const JEV_MODEL = { provider: "openrouter", id: "~typesafe/jev-latest" } as const;

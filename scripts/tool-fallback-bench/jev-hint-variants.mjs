@@ -1,6 +1,8 @@
 // Variants of the Jev hint on codemode's line in the tools section. Each loads `supi-pi-patches`
 // and replaces the line the package writes, so only the wording of the hint differs from
-// `package`. Frozen like those in variants.mjs.
+// `package`. Frozen like those in variants.mjs. The package shipped the hint of
+// `package-jev-v11-snippet` (package-variants.mjs) until 2026-12-01 and ships the hint of
+// `package-jev-kind-v1` since, so `package` means the one before and the other after that date.
 
 const PACKAGE = "packages/supi-pi-patches/src/extension.ts";
 
