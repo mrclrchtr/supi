@@ -306,6 +306,22 @@ export const PACKAGE_VARIANTS = {
         "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast, and reads every text in full.",
     },
   },
+  // The shipped Jev hint with other reasons: "skimming" instead of "their titles", and speed and
+  // reliability instead of the comparison.
+  "package-jev-skim-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than skimming them.",
+    },
+  },
+  "package-jev-fast-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, is extremely fast and judges reliably.",
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],

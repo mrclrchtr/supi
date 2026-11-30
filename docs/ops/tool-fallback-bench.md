@@ -237,6 +237,7 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 | `package-script-jev-c2-v1` | the same ending in ", and reads every text in full." | 2 of 8 | 2 of 8 | 0.75 | 7.56 ¢ |
 
 - The condition "If you plan to use codemode" does not hold on this task: the runs plan to judge the titles, so the sentence in front does not bring them into a script, and the Jev clause behind it is read as part of a case that does not apply. The shipped hint starts with the task ("To judge many texts by meaning"), and with it 7 of 8 runs start with a script. Among the clauses only the comparison with the model's own shortcut keeps part of the effect.
+- The reason has to name the shortcut the runs take. Two other endings of the shipped hint, same place, one batch of 16 runs per variant on `tracker-classify-real` (3.25 $): "…, saves you reading them, and judges better than skimming them." (`package-jev-skim-v1`) 2 of 16 runs with Jev, F1 0.72; "…, is extremely fast and judges reliably." (`package-jev-fast-v1`) 1 of 16, F1 0.72; the shipped "… and judges better than their titles do." 11 of 16, F1 0.76. No run of the two variants starts with a script, 10 of 16 with the shipped hint do. Over all batches the shipped hint makes 38 of 48 runs call Jev.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture
