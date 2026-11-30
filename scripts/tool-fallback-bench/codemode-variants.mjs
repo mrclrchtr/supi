@@ -7,4 +7,13 @@ export const CODEMODE_VARIANTS = {
     runMessage:
       "For this task, call the other tools from codemode scripts and return only what you need, instead of calling them directly.",
   },
+  // A rule for the moment the runs under Pi's rule lose money: they call the list tool directly
+  // and fetch the same list again in the script.
+  "codemode-one-script-v1": {
+    toolGuidelines: {
+      codemode: [
+        "When a task needs the same tool many times, make every call, also the first, in one codemode script and return only what answers the question.",
+      ],
+    },
+  },
 };

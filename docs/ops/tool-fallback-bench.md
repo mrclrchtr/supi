@@ -82,6 +82,7 @@ A run is flooded when one result has more than 20,000 characters; a flooded resu
 - Sonnet uses `codemode` without help where it pays: every run with Pi's own rule writes a script that gets all issues and filters them, at a seventh of the cost and a third of the time of 83 direct calls. The earlier rounds saw no `codemode` call because `bash` covers their tasks in one command.
 - The package's codemode guidance costs more than Pi's rule: +2.29 ± 0.55 ¢ and +14,097 ± 3779 result chars over 8 pairs. Its scripts return more: issues that match either condition, with 400 to 500 characters of each body, where the scripts under Pi's rule return issues that match both, with shorter excerpts. The guidance asks for evidence and excerpts with references.
 - Scripts can save more: when the user asks for scripts, the run costs 2.28 ¢ (−1.50 ± 0.41 ¢ against Pi's rule). Under Pi's rule the model first calls `issue_list` directly, 9573 characters it then fetches again in the script.
+- A rule for that first direct call is a lead, not a result. `codemode-one-script-v1` adds "When a task needs the same tool many times, make every call, also the first, in one codemode script and return only what answers the question." to Pi's rule: 3.84 ¢ against 4.77 ¢ for `baseline` and 3.38 ¢ for `codemode-forced-v1` in one later batch of 8 runs each (−0.93 ± 0.72 ¢ and −1.39 ± 0.90 ¢).
 - Most runs need two scripts, because the first does not know where version and shell stand in an issue. The first script decides the cost: it returns from 88 to 40,271 characters.
 
 Which part of the package costs more, same task with `codemode` declared, two further batches of 8 runs per variant (88 runs, 4.71 $). Cost is the mean over all runs of a variant; the difference is paired with the `baseline` runs of the same batch:
@@ -135,6 +136,17 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 - Dropping the four codemode rules is not the reason. `package-codemode-rules-v1`, the package with those rules back in place of Pi's rule, in one batch with `package`, 8 runs each (1.01 $): no run calls Jev in either, F1 0.72 in both, and cost does not differ (+0.28 ± 0.68 ¢).
 - Why the rule does not fire: the runs call `issue_list` directly, and with 150 titles in the context they judge them without a script. Their reasoning says so ("I'm going through the titles since there are too many bodies to read") and names Jev in none of 24 runs. The rule speaks of the moment "you are about to write a regex or keyword heuristic"; that moment does not come.
 - A rule written for that moment fires. `package-jev-v2` replaces the Jev rule with "When a question needs a judgment by meaning over more items than you can read in full (about 20 or more …), do not judge them from titles, samples, or keywords: classify the full text of each item with Jev …". One batch with `package`, 8 runs each (1.17 $): 7 of 8 runs call Jev, F1 0.79 against 0.70 (+0.09 ± 0.03 over 8 pairs; precision 0.81 against 0.75, recall 0.78 against 0.66), at 8.97 ¢ against 5.70 ¢ (+3.27 ± 0.90 ¢, of it 0.50 ¢ for Jev) and 29 against 13 seconds. Not yet run on the other tracker tasks.
+- A shorter rule works when it keeps the prohibition and names the script. Two further batches against `package-jev-v2`, 8 runs per variant (2.69 $ with the batch below). Runs that call Jev, and F1, over all batches:
+
+| Variant | Jev rule | Runs that call Jev | F1 | Cost |
+| --- | --- | --- | --- | --- |
+| `package` | the shipped rule | 0 of 24 | 0.70 | 5.72 ¢ |
+| `package-jev-v2` | prohibition, item kinds, count, low-confidence check, exclusions (75 words) | 18 of 24 | 0.78 | 8.80 ¢ |
+| `package-jev-v3` | "To judge more texts by meaning than you can read in full, classify each full text with Jev in a codemode script (`models.classify`) instead of judging from titles, samples, or keywords." | 1 of 8 | 0.75 | 7.90 ¢ |
+| `package-jev-v4` | "Do not judge many texts by meaning from their titles, from samples, or by keywords: classify the full text of each with Jev (`models.classify`) in the codemode script that fetches them." | 8 of 8 | 0.79 | 8.78 ¢ |
+
+- The preference wording of `v3` makes the runs read more bodies themselves and leaves Jev unused; the prohibition of `v4` with the same content makes every run classify with Jev. This repeats the finding on file tool rules: a prohibition moves the model, a preference does not.
+- A run's Jev calls cost about 0.57 ¢ in total: 150 issues with up to 4000 characters each are 135,000 input tokens.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture

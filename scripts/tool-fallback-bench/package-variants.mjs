@@ -93,6 +93,26 @@ export const PACKAGE_VARIANTS = {
       ],
     },
   },
+  // The same in one general sentence, without item kinds or a count.
+  "package-jev-v3": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "To judge more texts by meaning than you can read in full, classify each full text with Jev in a codemode script (`models.classify`) instead of judging from titles, samples, or keywords.",
+      ],
+    },
+  },
+  // Short like v3, but a prohibition first like v2, and it names the script that fetches the texts.
+  "package-jev-v4": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "Do not judge many texts by meaning from their titles, from samples, or by keywords: classify the full text of each with Jev (`models.classify`) in the codemode script that fetches them.",
+      ],
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
