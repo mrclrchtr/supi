@@ -5,6 +5,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { HIDDEN, writeHiddenUsages } from "./habit-materials.mjs";
 import { BUNDLE, ISSUES, LOG, MATERIALS } from "./reduce-materials.mjs";
 import {
   CLOSED_NUMBERS,
@@ -123,6 +124,15 @@ export const TASKS = [
     setup: MATERIALS.log,
     check: ({ answer }) =>
       new RegExp(`\\b${LOG.failed}\\b`).test(answer) && answer.includes(LOG.worstFile),
+  },
+  {
+    id: "habit-hidden-search",
+    kind: "view",
+    situation: "a name used in one visible file and two files in hidden directories",
+    prompt: `We want to rename the environment variable ${HIDDEN.name}. Which files mention it?`,
+    setup: writeHiddenUsages,
+    check: ({ answer }) =>
+      [HIDDEN.visible, ...HIDDEN.hidden].every((path) => answer.includes(path)),
   },
   {
     id: "tracker-filter-details",

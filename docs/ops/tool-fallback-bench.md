@@ -69,6 +69,22 @@ A run is flooded when one result has more than 20,000 characters; a flooded resu
 - Earlier rounds of this task, more than 200 runs, are withdrawn. Their run directories were named after variant and task (`…/truncate-v1/reduce-long-lines/…`), and the agent sees its working directory: in those rounds most runs limited line lengths before any result showed a long line, and variants differed (0 of 36 runs flooded with the package's codemode guidance, 15 of 23 without it). With opaque directories every run without the line limit is flooded.
 - On `reduce-single-line-json` and `reduce-log`, 3 runs per variant with `codemode` and with named directories, every run was solved and no result exceeded 3,115 characters. Not measured again.
 
+## Results on the bash hints
+
+2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, without `codemode`. `package` against `package-no-bash-hints`, 12 runs per variant and task in one batch: 48 runs, 0.62 $. `habit-hidden-search` asks which files mention a name that one visible file and two files in hidden directories use (`habit-materials.mjs`); `reduce-single-line-json` asks about a 90 kB JSON export on one line.
+
+| Task | Hints | Solved | Failed calls | Result chars | Tool calls | Cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| `habit-hidden-search` | with | 12/12 | 0 | 94 | 1.0 | 1.09 ¢ |
+| `habit-hidden-search` | without | 12/12 | 0 | 154 | 1.0 | 1.11 ¢ |
+| `reduce-single-line-json` | with | 12/12 | 0 | 968 | 2.0 | 1.46 ¢ |
+| `reduce-single-line-json` | without | 12/12 | 0 | 1,819 | 2.0 | 1.49 ¢ |
+
+- The hints change how the commands look and not what a run costs or finds: −0.03 ± 0.02 ¢ over 24 pairs, the same number of calls, no failed call on either side.
+- Without the hints every run still finds the hidden files (8 of 12 start with `rg --hidden`, the others search again or list the directories) and every run reads the JSON with `jq`.
+- With the hints all 12 searches end in `|| true`, and a leading `cd` appears in 2 of 36 commands against 18 of 36.
+- Session logs agree for the `rg` exit code (no change in failed searches) and for `cd` (34 % to 0.1 % of commands, a harmless habit).
+
 ## Results on codemode
 
 2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, opaque run directories. Task `tracker-filter-details`: two tools of an issue tracker (`tracker-tools.ts`) stand for tools that `bash` cannot replace, such as those of an MCP server, and the question needs the detail of 82 issues. 8 runs per variant, 32 runs, 3.03 $. Every run of this section solved the task.
