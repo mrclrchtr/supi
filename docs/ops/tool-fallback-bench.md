@@ -70,7 +70,7 @@ A run is flooded when one result has more than 20,000 characters; a flooded resu
 
 ## Results on codemode
 
-2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, opaque run directories. Task `tracker-filter-details`: two tools of an issue tracker (`tracker-tools.ts`) stand for tools that `bash` cannot replace, such as those of an MCP server, and the question needs the detail of 82 issues. 8 runs per variant, 32 runs, 3.03 $. Every run solved the task.
+2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, opaque run directories. Task `tracker-filter-details`: two tools of an issue tracker (`tracker-tools.ts`) stand for tools that `bash` cannot replace, such as those of an MCP server, and the question needs the detail of 82 issues. 8 runs per variant, 32 runs, 3.03 $. Every run of this section solved the task.
 
 | `codemode` | Variant | Runs with `codemode` | Tool calls | Result chars | Output tokens | Cost | Seconds |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -83,6 +83,24 @@ A run is flooded when one result has more than 20,000 characters; a flooded resu
 - The package's codemode guidance costs more than Pi's rule: +2.29 ± 0.55 ¢ and +14,097 ± 3779 result chars over 8 pairs. Its scripts return more: issues that match either condition, with 400 to 500 characters of each body, where the scripts under Pi's rule return issues that match both, with shorter excerpts. The guidance asks for evidence and excerpts with references.
 - Scripts can save more: when the user asks for scripts, the run costs 2.28 ¢ (−1.50 ± 0.41 ¢ against Pi's rule). Under Pi's rule the model first calls `issue_list` directly, 9573 characters it then fetches again in the script.
 - Most runs need two scripts, because the first does not know where version and shell stand in an issue. The first script decides the cost: it returns from 88 to 40,271 characters.
+
+Which part of the package costs more, same task with `codemode` declared, two further batches of 8 runs per variant (88 runs, 4.71 $). Cost is the mean over all runs of a variant; the difference is paired with the `baseline` runs of the same batch:
+
+| Variant | Codemode rules in the prompt | Runs | Result chars | Cost | Cost − `baseline` |
+| --- | --- | --- | --- | --- | --- |
+| `baseline` | Pi's rule | 24 | 15,765 | 3.86 ¢ | – |
+| `package-no-codemode-guidance` | Pi's rule (with bash hints and `sed` line) | 8 | 14,766 | 3.89 ¢ | −0.17 ± 0.44 ¢ |
+| `package` | the four rules, Jev rule and reference | 24 | 30,266 | 6.32 ¢ | +2.88 ± 0.56, +2.29 ± 0.55, +2.21 ± 0.63 ¢ |
+| `package-no-jev` | the four rules | 8 | 30,069 | 5.98 ¢ | +2.26 ± 0.76 ¢ |
+| `package-pi-codemode-rule-jev` | Pi's rule, Jev rule and reference | 8 | 27,164 | 5.88 ¢ | +1.82 ± 0.66 ¢ |
+| `package-only-codemode-rule-1` | the first rule | 8 | 23,637 | 5.05 ¢ | +1.33 ± 0.73 ¢ |
+| `package-no-codemode-rule-1` | all but the first | 8 | 25,045 | 5.64 ¢ | +1.92 ± 0.69 ¢ |
+| `package-no-codemode-rule-2` | all but the second | 8 | 25,107 | 5.83 ¢ | +2.11 ± 0.81 ¢ |
+| `package-no-codemode-rule-4` | all but the fourth | 8 | 28,238 | 5.88 ¢ | +2.16 ± 0.87 ¢ |
+
+- The cost comes from the codemode text, not from the bash hints or the `sed` line: the package with Pi's rule in place of its own does not differ from `baseline`.
+- No single rule carries it. Every variant with any of the package's codemode text costs 1.3 to 2.9 ¢ more than Pi's rule, also the first rule alone and the Jev rule and reference alone. The variants do not differ from each other beyond their error.
+- No run called `models.classify`; the task is an exact match, which the Jev rule excludes. The Jev text still makes the scripts return more.
 
 ## Results on the generated fixture
 

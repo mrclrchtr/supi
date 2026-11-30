@@ -58,6 +58,21 @@ export const PACKAGE_VARIANTS = {
     removeSections: ["jev_classification"],
     bashLineLimit: LINE_LIMIT_V1,
   },
+  // Which rule makes scripts return more: the package without its second rule (chained calls,
+  // "return evidence") and without its fourth (success fields, "emit the evidence needed").
+  "package-no-codemode-rule-2": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { codemode: [PACKAGE_CODEMODE_RULES[1]] },
+  },
+  "package-no-codemode-rule-4": {
+    extensions: [PACKAGE],
+    removeToolGuidelines: { codemode: [PACKAGE_CODEMODE_RULES[3]] },
+  },
+  // Pi's own codemode rule with the package's Jev rule and reference: the Jev part alone.
+  "package-pi-codemode-rule-jev": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE, PACKAGE_JEV_RULE] },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],
