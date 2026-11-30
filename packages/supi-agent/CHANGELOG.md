@@ -3,7 +3,7 @@
 ## [16.1.0]
 
 - The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Delegated runs still get the section.
-- Delegated runs with `bash` get more usage rules: never run `cat`, `head`, `tail`, `sed`, or `perl` on a file of the repository in `bash`; view files only with `read` and change them only with `edit`. A script stays valid for one replacement rule applied unchanged across many files ([#705](https://github.com/mrclrchtr/supi/issues/705)). They also get three `bash` usage hints: no leading `cd` into the working directory, `jq` instead of `head` or `tail` for single-line JSON, and the `rg` behaviors that cost a retry.
+- Delegated runs with `bash` get three `bash` usage hints: no leading `cd` into the working directory, `jq` instead of `head` or `tail` for single-line JSON, and the `rg` behaviors that cost a retry.
 - Delegated runs with `codemode` get the Jev guidance of `@mrclrchtr/supi-pi-patches`: while `openrouter/~typesafe/jev-latest` has credentials, a Jev hint in the description of `codemode` with a short classification reference.
 
 ## [16.0.0]
