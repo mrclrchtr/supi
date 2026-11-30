@@ -220,6 +220,34 @@ export const PACKAGE_VARIANTS = {
         '## Decision models (Jev)\nWhen a task needs the same fixed-format judgment over many items (issues, log lines, test failures, commits, messages), do not judge them yourself. Write a codemode script, pick a model via models.getAvailableOfType("classifier") (prefer typesafe/jev-latest), and call models.classify(model, { state, questions }).',
     },
   },
+  // The Jev sentence as a fact without an instruction, and the place of the sentence: the
+  // one-line description of codemode in the tools section instead of a rule. The full description
+  // in the request cannot be changed: the claude-code provider fires no before_provider_request.
+  "package-jev-fact-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        PI_CODEMODE_RULE,
+        "Jev (`models.classify` in a codemode script) reads full texts for a fraction of a cent per hundred and judges them by meaning more accurately than a pass over their titles, samples, or keywords.",
+      ],
+    },
+  },
+  "package-jev-fact-snippet-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. Jev (`models.classify` in a codemode script) reads full texts for a fraction of a cent per hundred and judges them by meaning more accurately than a pass over their titles, samples, or keywords.",
+    },
+  },
+  "package-jev-v11-snippet": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: { codemode: [PI_CODEMODE_RULE] },
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. To judge many texts by meaning, classify each full text with Jev (`models.classify`) in the codemode script that fetches them: it costs almost nothing, saves you reading them, and judges better than their titles do.",
+    },
+  },
   // The package without the Jev rule and reference.
   "package-no-jev": {
     extensions: [PACKAGE],

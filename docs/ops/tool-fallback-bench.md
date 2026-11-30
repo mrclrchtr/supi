@@ -163,6 +163,16 @@ Real issues, same date, after the package dropped its four codemode rules, so `p
 - Place and refinements of the recommendation are not resolved by 8 runs per variant. One more batch (3.04 $): `package-jev-v9` again 2 of 8; the same sentence in a `<codemode>` section of its own 4 of 8 (`package-jev-v9-section`), at the top of the `<jev_classification>` reference 4 of 8 (`package-jev-v9-reference`); starting with "Too many texts to read for a judgment by meaning?" 2 of 8 (`package-jev-v10`); with "and judges better than their titles do" as a third reason 6 of 8 (`package-jev-v11`). F1 0.73 to 0.78. The same sentence gave 6 of 8 and 2 of 8 in two batches.
 - Over all batches a recommendation with a reason makes 36 of 64 runs call Jev, the prohibition 24 of 24, a recommendation without a reason 2 of 24.
 - A prohibition alone is not enough; it must name what the runs do instead. A rule another Pi user wrote, "When a task needs the same fixed-format judgment over many items (issues, log lines, test failures, commits, messages), do not judge them yourself. Write a codemode script, pick a model via models.getAvailableOfType("classifier") (prefer typesafe/jev-latest), and call models.classify(model, { state, questions }).", makes 0 of 8 runs call Jev as a codemode rule (`package-jev-user-rule-v1`, F1 0.67) and 3 of 8 as a section under its heading "## Decision models (Jev)" (`package-jev-user-section-v1`, F1 0.70), against 8 of 8 for `package-jev-v4` (2.10 $; the section in a batch of its own, because its first batch ran with a literal `\n` after the heading and gave 2 of 8). The runs still judge the titles; "fixed-format judgment" and "yourself" do not describe that to them, "from their titles" does.
+- A fact without an instruction does less than the recommendation, and the one-line tool description is at least as good a place as the rules. One batch of 16 runs per variant (5.12 $). The fact is "Jev (`models.classify` in a codemode script) reads full texts for a fraction of a cent per hundred and judges them by meaning more accurately than a pass over their titles, samples, or keywords."; the recommendation is that of `package-jev-v11`. "Snippet" appends the sentence to codemode's line in the tools section ("Run JavaScript that calls other tools. …") and leaves the rules to Pi.
+
+| Variant | Sentence | Place | Runs that call Jev | F1 | Cost |
+| --- | --- | --- | --- | --- | --- |
+| `package-jev-v11` | recommendation | rule | 11 of 16 | 0.78 | 8.44 ¢ |
+| `package-jev-v11-snippet` | recommendation | tools section | 14 of 16 | 0.79 | 9.26 ¢ |
+| `package-jev-fact-v1` | fact | rule | 5 of 16 | 0.73 | 6.77 ¢ |
+| `package-jev-fact-snippet-v1` | fact | tools section | 9 of 16 | 0.74 | 7.56 ¢ |
+
+- Recommendation against fact: 25 of 32 against 14 of 32. Tools section against rule: 23 of 32 against 16 of 32, a lead. The full tool description in the request was not tested: the `claude-code` provider fires no `before_provider_request`, so an extension cannot change it there.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
 
 ## Results on the generated fixture
