@@ -2,12 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { completedCodeQuery } from "@mrclrchtr/supi-code-runtime/api";
-import type { DocumentSymbol, WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
+import type { DocumentSymbol } from "@mrclrchtr/supi-lsp/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import { createTreeSitterSession } from "@mrclrchtr/supi-tree-sitter/api";
 import { createTreeSitterProvider } from "@mrclrchtr/supi-tree-sitter/provider/tree-sitter-provider";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveFileOutline } from "../../../../src/analysis/target/file.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 // Pyright starts a decorated declaration's range at its first decorator, while
 // the syntax parser starts it at `def`. Both must merge into one outline row.
@@ -61,10 +62,12 @@ afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 describe("file outline provider merge", () => {
   it("merges decorated declarations whose ranges start at different lines", async () => {
-    const semantic = createLspSemanticProvider({
-      getOpenDocumentContent: () => null,
-      documentSymbols: async () => completedCodeQuery(PYRIGHT_SYMBOLS),
-    } as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        getOpenDocumentContent: () => null,
+        documentSymbols: async () => completedCodeQuery(PYRIGHT_SYMBOLS),
+      }),
+    );
     const treeSitter = createTreeSitterSession(cwd);
     try {
       const outcome = await resolveFileOutline(file, cwd, {

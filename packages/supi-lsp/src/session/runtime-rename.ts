@@ -3,9 +3,9 @@ import type { CodeRequestControl } from "@mrclrchtr/supi-code-runtime/api";
 import type { LspClient } from "../client/client.ts";
 import type { SemanticInputDocumentSnapshot } from "../client/client-semantic-input-barrier.ts";
 import type { Position, WorkspaceEdit } from "../config/types.ts";
-import type { LspManager } from "../manager/manager.ts";
 import { discoverSemanticEditFiles } from "../provider/semantic-edit-discovery.ts";
 import { outsideRouteRootReason } from "./route-boundary.ts";
+import type { WorkspaceRuntimeManager } from "./runtime-manager.ts";
 import type {
   RoutedMutationDocumentSnapshot,
   RoutedMutationResponse,
@@ -13,7 +13,7 @@ import type {
 
 /** Route one rename and retain request-scoped evidence for every affected file. */
 export async function runRoutedRename(options: {
-  readonly manager: LspManager;
+  readonly manager: WorkspaceRuntimeManager;
   readonly file: string;
   readonly position: Position;
   readonly newName: string;
@@ -61,7 +61,7 @@ export async function runRoutedRename(options: {
 
 async function renameWithSnapshots(options: {
   readonly client: LspClient;
-  readonly manager: LspManager;
+  readonly manager: WorkspaceRuntimeManager;
   readonly file: string;
   readonly position: Position;
   readonly newName: string;

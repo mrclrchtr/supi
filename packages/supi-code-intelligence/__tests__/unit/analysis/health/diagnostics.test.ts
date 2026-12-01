@@ -11,6 +11,7 @@ import {
   diagnosticScope,
 } from "../../../../src/analysis/health/diagnostics.ts";
 import { classifyDiagnosticCoverage } from "../../../../src/diagnostics/coverage.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 
@@ -34,7 +35,7 @@ beforeEach(() => {
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 function service(overrides: Record<string, unknown>): WorkspaceLspRuntime {
-  return {
+  return createWorkspaceLspRuntimeFake({
     peekRemovedTrackedFiles: () => [],
     acknowledgeRemovedTrackedFiles: () => {},
     fileDiagnostics: async () => ({ kind: "completed", data: [] }),
@@ -49,7 +50,7 @@ function service(overrides: Record<string, unknown>): WorkspaceLspRuntime {
       evidence: emptyEvidence(),
     }),
     ...overrides,
-  } as unknown as WorkspaceLspRuntime;
+  });
 }
 
 describe("code_health diagnostic observations", () => {

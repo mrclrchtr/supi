@@ -26,6 +26,7 @@ import type {
 import { WorkspaceCodeIntelligenceSession } from "../../../src/session/session.ts";
 import { registerCiStatusCommand } from "../../../src/ui/status-command.ts";
 import type { CiStatusDialog } from "../../../src/ui/status-overlay.ts";
+import { createWorkspaceLspRuntimeFake } from "../../helpers/workspace-runtime-fake.ts";
 
 vi.mock("@mrclrchtr/supi-lsp/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@mrclrchtr/supi-lsp/api")>();
@@ -99,7 +100,7 @@ function readyRuntime() {
       {
         name: "typescript",
         root: "/project",
-        status: "running",
+        status: "running" as const,
         ready: true,
         fileTypes: ["ts"],
         openFiles: [],
@@ -119,12 +120,11 @@ function readyRuntime() {
           : [],
     })),
     getOutstandingDiagnostics: vi.fn(() => ({ current: true, evidence, entries: [] })),
-  };
-  vi.mocked(getWorkspaceLspRuntime).mockReturnValue({
-    kind: "ready",
-    runtime: runtime as unknown as WorkspaceLspRuntime,
-  });
-  return runtime;
+  } satisfies Partial<WorkspaceLspRuntime>;
+  // Tests add methods to the returned object later, so it must be the registered runtime.
+  const registered = Object.assign(createWorkspaceLspRuntimeFake(runtime), runtime);
+  vi.mocked(getWorkspaceLspRuntime).mockReturnValue({ kind: "ready", runtime: registered });
+  return registered;
 }
 
 function checkableRuntime(files = ["/project/src/clean.ts"]) {

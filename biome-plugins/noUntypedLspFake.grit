@@ -1,0 +1,9 @@
+language js
+
+// Test doubles for these types must be complete so that a new member is a
+// compile error in one factory instead of a runtime failure across tests.
+`$value as unknown as $type` where {
+  // A full-text match; a capturing group would bind a variable instead.
+  $type <: r"(?:WorkspaceLspRuntime|WorkspaceLspRuntimeState|LspManager|WorkspaceRuntimeManager)",
+  register_diagnostic(span=$value, message="Build this LSP test double with createWorkspaceLspRuntimeFake() or createRuntimeManagerFake() (packages/*/__tests__/helpers) instead of casting a partial object.")
+}

@@ -9,6 +9,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { createLspSemanticProvider } from "../../src/provider/lsp-semantic-provider.ts";
 import type { WorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
+import { createWorkspaceLspRuntimeFake } from "../helpers/workspace-runtime-fake.ts";
 
 // biome-ignore lint/security/noSecrets: false positive on "LspSemanticProvider" describe name
 describe("LspSemanticProvider", () => {
@@ -103,7 +104,7 @@ describe("LspSemanticProvider", () => {
         return completedCodeQuery(listQuery && value === null ? [] : value);
       };
     }
-    return fields as unknown as WorkspaceLspRuntime;
+    return createWorkspaceLspRuntimeFake(fields as Partial<WorkspaceLspRuntime>);
   }
 
   function isCodeQueryResult(value: unknown): value is CodeQueryResult<unknown> {

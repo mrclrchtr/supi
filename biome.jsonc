@@ -5,6 +5,12 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "plugins": [
+    {
+      "path": "./biome-plugins/noUntypedLspFake.grit",
+      "includes": ["packages/*/__tests__/**"]
+    }
+  ],
   "files": {
     "ignoreUnknown": true,
     "includes": ["**", "!.agents/skills", "!.pi", "!.claude/skills"]

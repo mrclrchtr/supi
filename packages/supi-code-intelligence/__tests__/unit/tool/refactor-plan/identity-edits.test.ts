@@ -7,15 +7,12 @@ import {
   getDefaultWorkspaceRuntime,
   type SemanticProvider,
 } from "@mrclrchtr/supi-code-runtime/api";
-import {
-  clearWorkspaceLspRuntime,
-  setWorkspaceLspRuntimeState,
-  type WorkspaceLspRuntime,
-} from "@mrclrchtr/supi-lsp/api";
+import { clearWorkspaceLspRuntime, setWorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import codeIntelligenceExtension from "../../../../src/extension.ts";
 import { sessionCache } from "../../../helpers/execute-action.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let projectDir: string | null = null;
 
@@ -63,9 +60,9 @@ function setup(edits: (files: { index: string; other: string }) => FileEdit[]) {
   getDefaultWorkspaceRuntime().registerSemantic(projectDir, provider);
   setWorkspaceLspRuntimeState(projectDir, {
     kind: "ready",
-    runtime: {
+    runtime: createWorkspaceLspRuntimeFake({
       waitUntilReadyForFile: async () => ({ kind: "ready" }),
-    } as unknown as WorkspaceLspRuntime,
+    }),
   });
   const pi = createPiMock();
   codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);

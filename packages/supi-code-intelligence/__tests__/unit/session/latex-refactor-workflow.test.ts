@@ -24,6 +24,7 @@ import {
 } from "../../../src/session/target-store.ts";
 import { assembleRefactorApplyDetails } from "../../../src/tool/result/refactor.ts";
 import { TestCapabilityAdapter } from "../../helpers/test-capability-adapter.ts";
+import { createWorkspaceLspRuntimeFake } from "../../helpers/workspace-runtime-fake.ts";
 
 const UNSUPPORTED_RENAME_REASON =
   "LSP request textDocument/rename failed: Rename is unavailable at the requested position.";
@@ -194,10 +195,10 @@ function createDeps(
 ): RefactorWorkflowDeps & { readonly targetStore: Map<string, TargetStoreEntry> } {
   const targetStore = new Map<string, TargetStoreEntry>();
   const semantic = { refactor: async () => result } as unknown as SemanticProvider;
-  const lspRuntime = {
+  const lspRuntime: WorkspaceLspRuntimeState = {
     kind: "ready",
-    runtime: { getOpenDocumentVersion: () => null },
-  } as unknown as WorkspaceLspRuntimeState;
+    runtime: createWorkspaceLspRuntimeFake({ getOpenDocumentVersion: () => null }),
+  };
   return {
     cwd: fixture.cwd,
     targetStore,

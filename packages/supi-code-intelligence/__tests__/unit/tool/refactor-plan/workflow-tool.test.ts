@@ -8,17 +8,14 @@ import {
   type RefactorResult,
   type SemanticProvider,
 } from "@mrclrchtr/supi-code-runtime/api";
-import {
-  clearWorkspaceLspRuntime,
-  setWorkspaceLspRuntimeState,
-  type WorkspaceLspRuntime,
-} from "@mrclrchtr/supi-lsp/api";
+import { clearWorkspaceLspRuntime, setWorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import codeIntelligenceExtension from "../../../../src/extension.ts";
 import { executeRefactorApplyTool } from "../../../../src/tool/code_refactor_apply/execute.ts";
 import { executeRefactorPlanTool } from "../../../../src/tool/code_refactor_plan/execute.ts";
 import { sessionCache } from "../../../helpers/execute-action.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let tmpDir: string | null = null;
 const lspCwds = new Set<string>();
@@ -81,9 +78,9 @@ function registerSemantic(cwd: string, provider: SemanticProvider): void {
   lspCwds.add(cwd);
   setWorkspaceLspRuntimeState(cwd, {
     kind: "ready",
-    runtime: {
+    runtime: createWorkspaceLspRuntimeFake({
       waitUntilReadyForFile: async () => ({ kind: "ready" }),
-    } as unknown as WorkspaceLspRuntime,
+    }),
   });
 }
 

@@ -3,9 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LspManager } from "../../src/manager/manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
-import { withInertFileTracking } from "../helpers/runtime-manager-fake.ts";
+import { createRuntimeManagerFake } from "../helpers/runtime-manager-fake.ts";
 
 const temporaryDirectories: string[] = [];
 
@@ -66,13 +65,13 @@ describe("workspace LSP rename snapshots", () => {
           documentSnapshots: snapshots([target, reference]),
         }),
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
       enrollRenameDocuments: vi.fn().mockResolvedValue({ kind: "enrolled" }),
       getOpenDocumentVersion: vi.fn().mockReturnValue(1),
-    } as unknown as LspManager;
-    const runtime = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
+    });
+    const runtime = createWorkspaceLspRuntimeOwner(manager).runtime;
 
     const response = await runtime.rename(target, { line: 1, character: 5 }, "Renamed");
 
@@ -107,12 +106,12 @@ describe("workspace LSP rename snapshots", () => {
         documentSnapshots: [],
       }),
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
       enrollRenameDocuments: vi.fn(),
-    } as unknown as LspManager;
-    const runtime = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
+    });
+    const runtime = createWorkspaceLspRuntimeOwner(manager).runtime;
 
     const response = await runtime.rename(target, { line: 1, character: 5 }, "Renamed");
 
@@ -149,12 +148,12 @@ describe("workspace LSP rename snapshots", () => {
           ],
         }),
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
       enrollRenameDocuments: vi.fn().mockResolvedValue({ kind: "enrolled" }),
-    } as unknown as LspManager;
-    const runtime = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
+    });
+    const runtime = createWorkspaceLspRuntimeOwner(manager).runtime;
 
     const response = await runtime.rename(target, { line: 1, character: 5 }, "Renamed");
 
@@ -180,12 +179,12 @@ describe("workspace LSP rename snapshots", () => {
         documentSnapshots: [],
       }),
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
       enrollRenameDocuments: vi.fn(),
-    } as unknown as LspManager;
-    const runtime = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
+    });
+    const runtime = createWorkspaceLspRuntimeOwner(manager).runtime;
 
     const response = await runtime.rename(target, { line: 1, character: 5 }, "Renamed");
 
@@ -213,15 +212,15 @@ describe("workspace LSP rename snapshots", () => {
         documentSnapshots: [],
       }),
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
       enrollRenameDocuments: vi.fn().mockImplementation(async () => {
         controller.abort(cancellation);
         throw cancellation;
       }),
-    } as unknown as LspManager;
-    const runtime = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
+    });
+    const runtime = createWorkspaceLspRuntimeOwner(manager).runtime;
 
     await expect(
       runtime.rename(target, { line: 1, character: 5 }, "Renamed", control),
@@ -241,14 +240,14 @@ describe("routed project-root boundary", () => {
       codeActionsDetailed: vi.fn(),
       getDiagnostics: () => [],
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
-    } as unknown as LspManager;
+    });
     return {
       client,
       target: outside.target,
-      runtime: createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime,
+      runtime: createWorkspaceLspRuntimeOwner(manager).runtime,
     };
   }
 
@@ -286,14 +285,14 @@ describe("command-action capture eligibility", () => {
       serverCapabilities: commands ? { executeCommandProvider: { commands } } : {},
       captureCommandEdits: vi.fn().mockResolvedValue({ kind: "unavailable", reason: "none" }),
     };
-    const manager = {
+    const manager = createRuntimeManagerFake({
       getCwd: () => root,
       ensureFileOpen: vi.fn().mockResolvedValue(client),
-    } as unknown as LspManager;
+    });
     return {
       client,
       target,
-      runtime: createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime,
+      runtime: createWorkspaceLspRuntimeOwner(manager).runtime,
     };
   }
 

@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { dedupeTopmostRoots } from "@mrclrchtr/supi-core/project";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LspConfig } from "../../src/config/types.ts";
-import type { LspManager } from "../../src/manager/manager.ts";
 import {
   scanMissingServers,
   scanProjectCapabilities,
@@ -179,10 +178,10 @@ describe("scanProjectCapabilities", () => {
 
   it("starts only detected roots allowed by the automatic policy", async () => {
     const root = makeTmpProject();
-    const manager = {
+    const manager: Parameters<typeof startDetectedServers>[0] = {
       getCwd: () => root,
       startServerForRoot: vi.fn().mockResolvedValue(null),
-    } as unknown as LspManager;
+    };
     const policy = createAutomaticLspPathPolicy(root, ["excluded/"]);
 
     await startDetectedServers(

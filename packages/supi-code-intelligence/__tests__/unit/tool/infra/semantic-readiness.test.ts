@@ -3,13 +3,10 @@ import {
   type SemanticProvider,
   unavailableCodeQuery,
 } from "@mrclrchtr/supi-code-runtime/api";
-import {
-  clearWorkspaceLspRuntime,
-  setWorkspaceLspRuntimeState,
-  type WorkspaceLspRuntimeState,
-} from "@mrclrchtr/supi-lsp/api";
+import { clearWorkspaceLspRuntime, setWorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureSemanticReadiness } from "../../../../src/analysis/readiness.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 describe("ensureSemanticReadiness", () => {
   afterEach(() => {
@@ -40,8 +37,8 @@ describe("ensureSemanticReadiness", () => {
     const waitUntilReadyForWorkspace = vi.fn().mockResolvedValue({ kind: "ready" });
     setWorkspaceLspRuntimeState("/test", {
       kind: "ready",
-      runtime: { waitUntilReadyForWorkspace },
-    } as unknown as WorkspaceLspRuntimeState);
+      runtime: createWorkspaceLspRuntimeFake({ waitUntilReadyForWorkspace }),
+    });
 
     const result = await ensureSemanticReadiness("/test", { kind: "workspace" }, 100);
 
@@ -55,8 +52,8 @@ describe("ensureSemanticReadiness", () => {
     const waitUntilReadyForWorkspace = vi.fn().mockResolvedValue({ kind: "ready" });
     setWorkspaceLspRuntimeState("/test", {
       kind: "ready",
-      runtime: { waitUntilReadyForWorkspace },
-    } as unknown as WorkspaceLspRuntimeState);
+      runtime: createWorkspaceLspRuntimeFake({ waitUntilReadyForWorkspace }),
+    });
 
     const result = await ensureSemanticReadiness("/test", { kind: "workspace" }, 100, {
       signal: controller.signal,
@@ -132,10 +129,10 @@ describe("ensureSemanticReadiness", () => {
       // Now make the session service ready — only 10ms of budget remains
       setWorkspaceLspRuntimeState("/test", {
         kind: "ready",
-        runtime: {
+        runtime: createWorkspaceLspRuntimeFake({
           waitUntilReadyForWorkspace: vi.fn().mockResolvedValue({ kind: "ready" }),
-        },
-      } as unknown as WorkspaceLspRuntimeState);
+        }),
+      });
 
       // The workspace-level wait should get at most ~10ms budget
       await vi.advanceTimersByTimeAsync(50);

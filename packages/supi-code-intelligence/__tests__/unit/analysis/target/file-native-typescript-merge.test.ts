@@ -2,12 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { completedCodeQuery } from "@mrclrchtr/supi-code-runtime/api";
-import type { DocumentSymbol, WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
+import type { DocumentSymbol } from "@mrclrchtr/supi-lsp/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import { createTreeSitterSession } from "@mrclrchtr/supi-tree-sitter/api";
 import { createTreeSitterProvider } from "@mrclrchtr/supi-tree-sitter/provider/tree-sitter-provider";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveFileOutline } from "../../../../src/analysis/target/file.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 // The native TypeScript server reports a type alias as `Class` and an accessor
 // as `Property`; the syntax parser reports a type alias and a method. Each pair
@@ -66,10 +67,12 @@ describe("file outline merge of native TypeScript server kinds", () => {
   it.each(["available", "busy"] as const)(
     "lists a type alias and each accessor once with a syntax lookup that is %s",
     async (lookup) => {
-      const semantic = createLspSemanticProvider({
-        getOpenDocumentContent: () => null,
-        documentSymbols: async () => completedCodeQuery(NATIVE_SYMBOLS),
-      } as unknown as WorkspaceLspRuntime);
+      const semantic = createLspSemanticProvider(
+        createWorkspaceLspRuntimeFake({
+          getOpenDocumentContent: () => null,
+          documentSymbols: async () => completedCodeQuery(NATIVE_SYMBOLS),
+        }),
+      );
       const treeSitter = createTreeSitterSession(cwd);
       const structural = createTreeSitterProvider(treeSitter);
       try {

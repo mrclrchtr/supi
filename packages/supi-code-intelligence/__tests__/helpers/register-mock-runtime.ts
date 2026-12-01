@@ -19,6 +19,7 @@ import {
   type WorkspaceLspRuntime,
 } from "@mrclrchtr/supi-lsp/api";
 import type { CodeProvider } from "../../src/analysis/provider.ts";
+import { createWorkspaceLspRuntimeFake } from "./workspace-runtime-fake.ts";
 
 /**
  * A `documentSymbols` mock that scans the file on disk and synthesizes
@@ -130,7 +131,7 @@ export function clearMockRuntime(): void {
 }
 
 function createReadyTestLspRuntime(cwd: string): WorkspaceLspRuntime {
-  return {
+  return createWorkspaceLspRuntimeFake({
     hover: async () => completedCodeQuery(null),
     definition: async () => completedCodeQuery([]),
     references: async () => completedCodeQuery([]),
@@ -150,5 +151,5 @@ function createReadyTestLspRuntime(cwd: string): WorkspaceLspRuntime {
         ready: true,
       },
     ],
-  } as unknown as WorkspaceLspRuntime;
+  });
 }

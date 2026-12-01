@@ -4,7 +4,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { RefactorRequest, SemanticProvider } from "@mrclrchtr/supi-code-runtime/api";
-import type { WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RefactorWorkflowDeps } from "../../../src/session/refactor-plan-pipeline.ts";
@@ -16,6 +15,7 @@ import {
   type TargetStoreEntry,
 } from "../../../src/session/target-store.ts";
 import { TestCapabilityAdapter } from "../../helpers/test-capability-adapter.ts";
+import { createWorkspaceLspRuntimeFake } from "../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 let store: Map<string, TargetStoreEntry>;
@@ -277,42 +277,44 @@ describe("runRefactorPlanWorkflow", () => {
       const deps: RefactorWorkflowDeps = {
         cwd,
         capability: new TestCapabilityAdapter({
-          semantic: createLspSemanticProvider({
-            getOpenDocumentVersion: () => 1,
-            rename: async () => {
-              const file = path.join(cwd, "src", "index.ts");
-              const fingerprint = createHash("sha256").update("oldName();\n").digest("hex");
-              // An external writer changes disk after the request snapshot, without a client sync.
-              writeFileSync(file, "\noldName();\n");
-              return {
-                authorizedMutationRoots: [cwd],
-                documentSnapshots: [
-                  {
-                    file,
-                    version: 1,
-                    contentFingerprint: fingerprint,
-                    diskContentFingerprint: fingerprint,
-                  },
-                ],
-                value: {
-                  documentChanges: [
+          semantic: createLspSemanticProvider(
+            createWorkspaceLspRuntimeFake({
+              getOpenDocumentVersion: () => 1,
+              rename: async () => {
+                const file = path.join(cwd, "src", "index.ts");
+                const fingerprint = createHash("sha256").update("oldName();\n").digest("hex");
+                // An external writer changes disk after the request snapshot, without a client sync.
+                writeFileSync(file, "\noldName();\n");
+                return {
+                  authorizedMutationRoots: [cwd],
+                  documentSnapshots: [
                     {
-                      textDocument: { uri: pathToFileURL(file).href, version },
-                      edits: [
-                        {
-                          range: {
-                            start: { line: 0, character: 0 },
-                            end: { line: 0, character: 7 },
-                          },
-                          newText: "newName",
-                        },
-                      ],
+                      file,
+                      version: 1,
+                      contentFingerprint: fingerprint,
+                      diskContentFingerprint: fingerprint,
                     },
                   ],
-                },
-              };
-            },
-          } as unknown as WorkspaceLspRuntime),
+                  value: {
+                    documentChanges: [
+                      {
+                        textDocument: { uri: pathToFileURL(file).href, version },
+                        edits: [
+                          {
+                            range: {
+                              start: { line: 0, character: 0 },
+                              end: { line: 0, character: 7 },
+                            },
+                            newText: "newName",
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                };
+              },
+            }),
+          ),
         }),
         lookupTargetId: (targetId) => getWorkflowTarget(store, targetId),
         registerTarget: (input) => registerWorkflowTarget(store, cwd, input),

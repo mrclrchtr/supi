@@ -1,17 +1,17 @@
 import * as path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getWorkspaceLspRuntime } from "../../src/api.ts";
-import type { LspManager } from "../../src/manager/manager.ts";
+import type { WorkspaceRuntimeManager } from "../../src/session/runtime-manager.ts";
 import {
   clearWorkspaceLspRuntime,
   createWorkspaceLspRuntimeOwner,
   setWorkspaceLspRuntimeState,
   waitForWorkspaceLspRuntime,
 } from "../../src/session/runtime-registry.ts";
-import { withInertFileTracking } from "../helpers/runtime-manager-fake.ts";
+import { createRuntimeManagerFake } from "../helpers/runtime-manager-fake.ts";
 
-function createWorkspaceLspRuntime(manager: LspManager) {
-  return createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
+function createWorkspaceLspRuntime(manager: WorkspaceRuntimeManager) {
+  return createWorkspaceLspRuntimeOwner(manager).runtime;
 }
 
 describe("workspace LSP runtime registry", () => {
@@ -29,7 +29,7 @@ describe("workspace LSP runtime registry", () => {
   });
 
   it("publishes a ready runtime without exposing shutdown", () => {
-    const manager = { getCwd: vi.fn().mockReturnValue("/test") } as unknown as LspManager;
+    const manager = createRuntimeManagerFake({ getCwd: vi.fn().mockReturnValue("/test") });
     const runtime = createWorkspaceLspRuntime(manager);
 
     setWorkspaceLspRuntimeState("/test", { kind: "ready", runtime });
@@ -47,7 +47,7 @@ describe("workspace LSP runtime registry", () => {
   });
 
   it("publishes inactive state with its runtime", () => {
-    const manager = { getCwd: vi.fn().mockReturnValue("/test") } as unknown as LspManager;
+    const manager = createRuntimeManagerFake({ getCwd: vi.fn().mockReturnValue("/test") });
     const runtime = createWorkspaceLspRuntime(manager);
 
     setWorkspaceLspRuntimeState("/test", { kind: "inactive", runtime });
@@ -88,7 +88,7 @@ describe("workspace LSP runtime registry", () => {
 
   it("waits for a pending workspace to publish its runtime", async () => {
     setWorkspaceLspRuntimeState("/test", { kind: "pending" });
-    const manager = { getCwd: vi.fn().mockReturnValue("/test") } as unknown as LspManager;
+    const manager = createRuntimeManagerFake({ getCwd: vi.fn().mockReturnValue("/test") });
     const runtime = createWorkspaceLspRuntime(manager);
 
     setTimeout(() => {
@@ -115,7 +115,7 @@ describe("workspace LSP runtime registry", () => {
   });
 
   it("returns an inactive runtime without polling", async () => {
-    const manager = { getCwd: vi.fn().mockReturnValue("/test") } as unknown as LspManager;
+    const manager = createRuntimeManagerFake({ getCwd: vi.fn().mockReturnValue("/test") });
     const runtime = createWorkspaceLspRuntime(manager);
     setWorkspaceLspRuntimeState("/test", { kind: "inactive", runtime });
 

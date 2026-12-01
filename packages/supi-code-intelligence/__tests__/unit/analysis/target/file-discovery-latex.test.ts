@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { completedCodeQuery } from "@mrclrchtr/supi-code-runtime/api";
-import type { DocumentSymbol, WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
+import type { DocumentSymbol } from "@mrclrchtr/supi-lsp/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import { createTreeSitterSession } from "@mrclrchtr/supi-tree-sitter/api";
 import { createTreeSitterProvider } from "@mrclrchtr/supi-tree-sitter/provider/tree-sitter-provider";
@@ -14,6 +14,7 @@ import {
   registerWorkflowTarget,
   type TargetStoreEntry,
 } from "../../../../src/session/target-store.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 afterEach(() => {
@@ -72,24 +73,26 @@ sec:next}`,
 \end{document}
 `,
     );
-    const semantic = createLspSemanticProvider({
-      getOpenDocumentContent: () => null,
-      documentSymbols: async () =>
-        completedCodeQuery([
-          {
-            name: "Intro",
-            kind: 2,
-            range: {
-              start: { line: 2, character: 0 },
-              end: { line: 3, character: 17 },
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        getOpenDocumentContent: () => null,
+        documentSymbols: async () =>
+          completedCodeQuery([
+            {
+              name: "Intro",
+              kind: 2,
+              range: {
+                start: { line: 2, character: 0 },
+                end: { line: 3, character: 17 },
+              },
+              selectionRange: {
+                start: { line: 3, character: 11 },
+                end: { line: 3, character: 16 },
+              },
             },
-            selectionRange: {
-              start: { line: 3, character: 11 },
-              end: { line: 3, character: 16 },
-            },
-          },
-        ]),
-    } as unknown as WorkspaceLspRuntime);
+          ]),
+      }),
+    );
     const treeSitter = createTreeSitterSession(cwd);
     const structural = createTreeSitterProvider(treeSitter);
 
@@ -118,7 +121,7 @@ sec:next}`,
     cwd = mkdtempSync(path.join(os.tmpdir(), "latex-heading-handle-"));
     const file = path.join(cwd, "paper.tex");
     writeFileSync(file, String.raw`\section{Intro, overview}`);
-    const documentSymbols = [
+    const documentSymbols: DocumentSymbol[] = [
       {
         name: "Intro, overview",
         kind: 2,
@@ -132,10 +135,12 @@ sec:next}`,
         },
       },
     ];
-    const semantic = createLspSemanticProvider({
-      getOpenDocumentContent: () => null,
-      documentSymbols: async () => completedCodeQuery(documentSymbols),
-    } as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        getOpenDocumentContent: () => null,
+        documentSymbols: async () => completedCodeQuery(documentSymbols),
+      }),
+    );
     const treeSitter = createTreeSitterSession(cwd);
     const structural = createTreeSitterProvider(treeSitter);
 
@@ -209,10 +214,12 @@ sec:next}`,
         ],
       },
     ];
-    const semantic = createLspSemanticProvider({
-      getOpenDocumentContent: () => null,
-      documentSymbols: async () => completedCodeQuery(documentSymbols),
-    } as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        getOpenDocumentContent: () => null,
+        documentSymbols: async () => completedCodeQuery(documentSymbols),
+      }),
+    );
     const treeSitter = createTreeSitterSession(cwd);
     const structural = createTreeSitterProvider(treeSitter);
 

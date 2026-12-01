@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type CapabilityState, completedCodeQuery } from "@mrclrchtr/supi-code-runtime/api";
 import {
+  type RecoverDiagnosticsResult,
   syncWorkspaceSentinelSnapshot,
   type WorkspaceLspRuntime,
   type WorkspaceLspRuntimeState,
@@ -12,6 +13,7 @@ import type { CapabilityAdapter } from "../../../src/session/capability-adapter.
 import type { HealthRefreshAttempt } from "../../../src/session/health-types.ts";
 import { runHealthWorkflow } from "../../../src/session/health-workflow.ts";
 import type { LspMaintenanceState } from "../../../src/substrate/lsp/source-tracking.ts";
+import { createWorkspaceLspRuntimeFake } from "../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 
@@ -41,7 +43,7 @@ beforeEach(() => {
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 function readyRuntime(overrides: Record<string, unknown> = {}): WorkspaceLspRuntime {
-  return {
+  return createWorkspaceLspRuntimeFake({
     peekRemovedTrackedFiles: () => [],
     acknowledgeRemovedTrackedFiles: () => {},
     getProjectServers: () => [
@@ -51,6 +53,7 @@ function readyRuntime(overrides: Record<string, unknown> = {}): WorkspaceLspRunt
         fileTypes: ["ts"],
         status: "running",
         ready: true,
+        openFiles: [],
       },
     ],
     getOutstandingDiagnostics: () => ({
@@ -58,7 +61,7 @@ function readyRuntime(overrides: Record<string, unknown> = {}): WorkspaceLspRunt
       current: true,
       evidence: emptyEvidence(),
     }),
-    reconcileWorkspaceFiles: async () => {},
+    reconcileWorkspaceFiles: async () => false,
     getWorkspaceDiagnosticSummary: () => ({
       entries: [],
       current: true,
@@ -79,14 +82,19 @@ function readyRuntime(overrides: Record<string, unknown> = {}): WorkspaceLspRunt
     trackFile: async () => true,
     closeFile: () => undefined,
     noteWorkspaceChanges: () => undefined,
-    recoverDiagnostics: vi.fn(async () => ({
-      attemptedClients: 0,
-      restartedClients: 0,
-      diagnosticEvidence: emptyEvidence(),
-      staleAssessment: { suspected: false, matchedFiles: [], warning: null },
-    })),
+    // No diagnosticReport: the workflow then projects the runtime snapshot, which several
+    // tests here exercise. The real manager always returns a report.
+    recoverDiagnostics: vi.fn(
+      async () =>
+        ({
+          attemptedClients: 0,
+          restartedClients: 0,
+          diagnosticEvidence: emptyEvidence(),
+          staleAssessment: { suspected: false, matchedFiles: [], warning: null },
+        }) as unknown as RecoverDiagnosticsResult,
+    ),
     ...overrides,
-  } as unknown as WorkspaceLspRuntime;
+  });
 }
 
 function capability(lspState: WorkspaceLspRuntimeState): CapabilityAdapter {

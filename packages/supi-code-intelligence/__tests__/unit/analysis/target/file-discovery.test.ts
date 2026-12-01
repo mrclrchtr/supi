@@ -8,12 +8,13 @@ import {
   type StructuralProvider,
   unavailableCodeQuery,
 } from "@mrclrchtr/supi-code-runtime/api";
-import type { DocumentSymbol, WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
+import type { DocumentSymbol } from "@mrclrchtr/supi-lsp/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import type { TreeSitterService } from "@mrclrchtr/supi-tree-sitter/api";
 import { createTreeSitterProvider } from "@mrclrchtr/supi-tree-sitter/provider/tree-sitter-provider";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveFileOutline } from "../../../../src/analysis/target/file.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 let file: string;
@@ -216,10 +217,12 @@ describe("file outline discovery", () => {
         selectionRange: { start: { line: 1, character: 6 }, end: { line: 1, character: 12 } },
       },
     ];
-    const semantic = createLspSemanticProvider({
-      getOpenDocumentContent: () => null,
-      documentSymbols: async () => completedCodeQuery(documentSymbols),
-    } as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        getOpenDocumentContent: () => null,
+        documentSymbols: async () => completedCodeQuery(documentSymbols),
+      }),
+    );
     const structural = createTreeSitterProvider({
       outline: async () => ({
         kind: "success",
@@ -277,10 +280,12 @@ describe("file outline discovery", () => {
       symbol("Box", 5, 0, [symbol("method", 6, 1, [symbol("inner", 13, 2)])]),
       symbol("run", 12, 4, [symbol("step", 13, 5)]),
     ];
-    const semantic = createLspSemanticProvider({
-      getOpenDocumentContent: () => null,
-      documentSymbols: async () => completedCodeQuery(documentSymbols),
-    } as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        getOpenDocumentContent: () => null,
+        documentSymbols: async () => completedCodeQuery(documentSymbols),
+      }),
+    );
     const range = (line: number) => ({
       startLine: line,
       startCharacter: 1,

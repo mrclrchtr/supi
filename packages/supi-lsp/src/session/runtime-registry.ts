@@ -53,6 +53,7 @@ import type {
   RecoverDiagnosticsResult,
   StartupRetryReport,
 } from "./runtime-diagnostics.ts";
+import type { WorkspaceRuntimeManager } from "./runtime-manager.ts";
 import { runRoutedRename } from "./runtime-rename.ts";
 import type {
   BulkTrackFilesResult,
@@ -137,7 +138,7 @@ function hasProcessCrashRecovery(report: ProcessCrashRecoveryReport): boolean {
 }
 
 /** Emit one aggregate tsconfig scope-decision event after a recovery pass. */
-function recordScopeDecisionEvent(manager: LspManager): void {
+function recordScopeDecisionEvent(manager: WorkspaceRuntimeManager): void {
   try {
     const summary = manager.getScopeDecisionSummary();
     recordDebugEvent({
@@ -166,9 +167,9 @@ function recordScopeDecisionEvent(manager: LspManager): void {
 const FILE_STARTUP_FAILURE_REASON = "The routed LSP client could not be started for this file";
 
 class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
-  constructor(private readonly manager: LspManager) {}
+  constructor(private readonly manager: WorkspaceRuntimeManager) {}
 
-  static createOwner(manager: LspManager) {
+  static createOwner(manager: WorkspaceRuntimeManager) {
     const runtime = new DefaultWorkspaceLspRuntime(manager);
     // Not awaited: the first reconcile waits for the baseline.
     void manager.startWorkspaceFileTracking().catch(() => {});
@@ -694,7 +695,7 @@ class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
   }
 }
 
-export function createWorkspaceLspRuntimeOwner(manager: LspManager) {
+export function createWorkspaceLspRuntimeOwner(manager: WorkspaceRuntimeManager) {
   return DefaultWorkspaceLspRuntime.createOwner(manager);
 }
 

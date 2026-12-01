@@ -7,10 +7,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import codeIntelligenceExtension from "../../../../src/extension.ts";
 import { clearMockRuntime, registerMockProvider } from "../../../helpers/register-mock-runtime.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 const mockLspFns = vi.hoisted(() => ({
   getWorkspaceLspRuntime: vi.fn<(cwd: string) => unknown>(),
@@ -92,7 +94,6 @@ function mockReadyLsp(
         ready: true,
       },
     ]),
-    reconcileWorkspaceFiles: async () => {},
     getWorkspaceDiagnosticSummary: vi.fn().mockReturnValue({
       entries: [],
       current: true,
@@ -127,7 +128,7 @@ function mockReadyLsp(
 
   mockLspFns.getWorkspaceLspRuntime.mockReturnValue({
     kind: "ready",
-    runtime,
+    runtime: createWorkspaceLspRuntimeFake(runtime as Partial<WorkspaceLspRuntime>),
   });
 
   return runtime;

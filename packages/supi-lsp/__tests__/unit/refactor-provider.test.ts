@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { createLspSemanticProvider } from "../../src/provider/lsp-semantic-provider.ts";
 import { COMMAND_ONLY_ACTION_REASON } from "../../src/provider/refactor-planning.ts";
 import type { WorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
+import { createWorkspaceLspRuntimeFake } from "../helpers/workspace-runtime-fake.ts";
 
 describe("LspRefactorProvider", () => {
   function emptyEvidence() {
@@ -58,7 +59,7 @@ describe("LspRefactorProvider", () => {
   }
 
   function createMockLsp(overrides?: Partial<WorkspaceLspRuntime>): WorkspaceLspRuntime {
-    return { ...defaultMockFields(), ...overrides } as unknown as WorkspaceLspRuntime;
+    return createWorkspaceLspRuntimeFake({ ...defaultMockFields(), ...overrides });
   }
 
   describe("rename", () => {

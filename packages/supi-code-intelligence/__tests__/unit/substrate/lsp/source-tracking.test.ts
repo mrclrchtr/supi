@@ -7,6 +7,7 @@ import {
   createLspMaintenanceState,
   trackCreatedSources,
 } from "../../../../src/substrate/lsp/source-tracking.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let tmpDir = "";
 
@@ -34,7 +35,7 @@ describe("created-source tracking state", () => {
     const state = createLspMaintenanceState(new Map([["/project/package.json", 1]]));
 
     const result = await trackCreatedSources({
-      runtime: { scanWorkspaceSources, bulkTrackFiles } as never,
+      runtime: createWorkspaceLspRuntimeFake({ scanWorkspaceSources, bulkTrackFiles }),
       cwd: "/project",
       state,
     });
@@ -69,7 +70,7 @@ describe("created-source tracking state", () => {
         { file: unavailable, kind: "unavailable", reason: "route unavailable" },
       ],
     });
-    const runtime = { scanWorkspaceSources, bulkTrackFiles } as never;
+    const runtime = createWorkspaceLspRuntimeFake({ scanWorkspaceSources, bulkTrackFiles });
     const first = await trackCreatedSources({
       runtime,
       cwd: tmpDir,
@@ -106,13 +107,13 @@ describe("created-source tracking state", () => {
     const bulkTrackFiles = vi.fn(async (files: readonly string[]) => ({
       outcomes: files.map((file) => ({ file, kind: "tracked" as const })),
     }));
-    const runtime = {
+    const runtime = createWorkspaceLspRuntimeFake({
       scanWorkspaceSources: vi
         .fn()
         .mockResolvedValueOnce(inventory(baseline))
         .mockResolvedValueOnce(inventory([...baseline, ...created])),
       bulkTrackFiles,
-    } as never;
+    });
     const first = await trackCreatedSources({
       runtime,
       cwd: tmpDir,
@@ -143,10 +144,10 @@ describe("created-source tracking state", () => {
     const bulkTrackFiles = vi.fn();
 
     const result = await trackCreatedSources({
-      runtime: {
+      runtime: createWorkspaceLspRuntimeFake({
         scanWorkspaceSources: vi.fn().mockResolvedValue(limited),
         bulkTrackFiles,
-      } as never,
+      }),
       cwd: tmpDir,
       state,
     });

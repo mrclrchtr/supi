@@ -2,12 +2,13 @@ import type { RefactorResult } from "@mrclrchtr/supi-code-runtime/api";
 import { describe, expect, it, vi } from "vitest";
 import { createLspSemanticProvider } from "../../src/provider/lsp-semantic-provider.ts";
 import type { WorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
+import { createWorkspaceLspRuntimeFake } from "../helpers/workspace-runtime-fake.ts";
 
 function createMockLsp(overrides: Partial<WorkspaceLspRuntime>): WorkspaceLspRuntime {
-  return {
+  return createWorkspaceLspRuntimeFake({
     getOpenDocumentVersion: vi.fn().mockReturnValue(null),
     ...overrides,
-  } as unknown as WorkspaceLspRuntime;
+  });
 }
 
 describe("LSP provider semantic edit normalization", () => {

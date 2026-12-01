@@ -1,17 +1,18 @@
 import type { CapabilityState } from "@mrclrchtr/supi-code-runtime/api";
-import type { WorkspaceLspRuntime, WorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
+import type { WorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
 import { describe, expect, it, vi } from "vitest";
 import { observeWorkspaceStatus } from "../../../../src/analysis/health/status.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 function runtime() {
-  return {
+  return createWorkspaceLspRuntimeFake({
     peekRemovedTrackedFiles: () => [],
     acknowledgeRemovedTrackedFiles: () => {},
     getProjectServers: vi.fn(() => [
       {
         name: "typescript",
         root: "/project",
-        status: "running",
+        status: "running" as const,
         ready: true,
         fileTypes: ["ts"],
         openFiles: [],
@@ -26,12 +27,13 @@ function runtime() {
         unconfirmed: 0,
         failed: 0,
         removed: 0,
-        documents: [{ file: "src/warn.ts", status: "confirmed" }],
+        documents: [{ file: "src/warn.ts", status: "confirmed" as const }],
       },
     })),
-    refreshWorkspace: vi.fn(),
+    refreshOpenDiagnostics: vi.fn(),
+    recoverDiagnostics: vi.fn(),
     waitUntilReadyForFile: vi.fn(),
-  };
+  });
 }
 function observe(
   lspState: WorkspaceLspRuntimeState,
@@ -49,10 +51,7 @@ function observe(
 describe("passive workspace status", () => {
   it("retains warning counts and diagnostic confirmation without starting maintenance", async () => {
     const service = runtime();
-    const snapshot = await observe(
-      { kind: "ready", runtime: service as unknown as WorkspaceLspRuntime },
-      { kind: "pending" },
-    );
+    const snapshot = await observe({ kind: "ready", runtime: service }, { kind: "pending" });
     expect(snapshot.capabilities.semantic).toEqual({ kind: "ready" });
     expect(snapshot.diagnostics).toMatchObject({
       kind: "completed",
@@ -60,13 +59,14 @@ describe("passive workspace status", () => {
       entries: [{ file: "/project/src/warn.ts", errors: 0, warnings: 1 }],
       evidence: { requested: 1, confirmed: 1 },
     });
-    expect(service.refreshWorkspace).not.toHaveBeenCalled();
+    expect(service.refreshOpenDiagnostics).not.toHaveBeenCalled();
+    expect(service.recoverDiagnostics).not.toHaveBeenCalled();
     expect(service.waitUntilReadyForFile).not.toHaveBeenCalled();
   });
 
   it("orders problems by errors, then warnings, then filename for stable ties", async () => {
     const service = runtime();
-    service.getWorkspaceDiagnosticSummary.mockReturnValue({
+    vi.mocked(service.getWorkspaceDiagnosticSummary).mockReturnValue({
       ...service.getWorkspaceDiagnosticSummary(),
       entries: [
         { file: "src/z-warn.ts", errors: 0, warnings: 1 },
@@ -77,7 +77,7 @@ describe("passive workspace status", () => {
     });
     const snapshot = await observe({
       kind: "ready",
-      runtime: service as unknown as WorkspaceLspRuntime,
+      runtime: service,
     });
     expect(snapshot.diagnostics.entries.map((entry) => entry.file)).toEqual([
       "/project/src/err.ts",
@@ -99,9 +99,9 @@ describe("passive workspace status", () => {
 
   it("preserves an unavailable capability when a runtime owner has no ready servers", async () => {
     const service = runtime();
-    service.getProjectServers.mockReturnValue([]);
+    vi.mocked(service.getProjectServers).mockReturnValue([]);
     const snapshot = await observe(
-      { kind: "ready", runtime: service as unknown as WorkspaceLspRuntime },
+      { kind: "ready", runtime: service },
       { kind: "unavailable", reason: "provider failed" },
     );
     expect(snapshot.capabilities.semantic).toEqual({
@@ -114,12 +114,12 @@ describe("passive workspace status", () => {
 
   it("preserves snapshot failures as unavailable evidence instead of a clean result", async () => {
     const service = runtime();
-    service.getWorkspaceDiagnosticSummary.mockImplementation(() => {
+    vi.mocked(service.getWorkspaceDiagnosticSummary).mockImplementation(() => {
       throw new Error("snapshot failed");
     });
     const snapshot = await observe({
       kind: "ready",
-      runtime: service as unknown as WorkspaceLspRuntime,
+      runtime: service,
     });
     expect(snapshot.diagnostics).toMatchObject({
       kind: "unavailable",

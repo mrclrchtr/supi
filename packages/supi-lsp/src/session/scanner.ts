@@ -107,7 +107,7 @@ function hasMatchingFile(directory: string, entryNames: Set<string>, fileTypes: 
 }
 
 export async function startDetectedServers(
-  manager: LspManager,
+  manager: Pick<LspManager, "getCwd" | "startServerForRoot">,
   detected: DetectedProjectServer[],
   policy: AutomaticLspPathPolicy = createDefaultAutomaticLspPathPolicy(manager.getCwd()),
 ): Promise<void> {

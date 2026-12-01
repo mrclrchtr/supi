@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import codeIntelligenceExtension from "../../../../src/extension.ts";
 import { executeRefactorApplyTool } from "../../../../src/tool/code_refactor_apply/execute.ts";
 import { sessionCache } from "../../../helpers/execute-action.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let temporaryDirectory: string | null = null;
 const lspCwds = new Set<string>();
@@ -70,10 +71,10 @@ function registerSemantic(
   lspCwds.add(cwd);
   setWorkspaceLspRuntimeState(cwd, {
     kind: "ready",
-    runtime: {
+    runtime: createWorkspaceLspRuntimeFake({
       waitUntilReadyForFile: async () => ({ kind: "ready" }),
       ...runtimeOverrides,
-    } as unknown as WorkspaceLspRuntime,
+    }),
   });
 }
 

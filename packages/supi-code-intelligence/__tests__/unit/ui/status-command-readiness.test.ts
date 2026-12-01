@@ -1,8 +1,8 @@
 import { completedCodeQuery, getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
-import type { WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerCiStatusCommand } from "../../../src/ui/status-command.ts";
+import { createWorkspaceLspRuntimeFake } from "../../helpers/workspace-runtime-fake.ts";
 
 const mocks = vi.hoisted(() => ({ getWorkspaceLspRuntime: vi.fn() }));
 
@@ -64,12 +64,24 @@ describe("/supi-ci-status readiness evidence", () => {
 
   it("does not claim diagnostic absence for a ready owner with no active-ready server", async () => {
     registerSemantic("/project");
-    const getOutstandingDiagnosticSummary = vi.fn(() => []);
-    const runtime = {
+    const emptySnapshot = {
+      entries: [],
+      current: true,
+      evidence: {
+        requested: 0,
+        confirmed: 0,
+        unconfirmed: 0,
+        failed: 0,
+        removed: 0,
+        documents: [],
+      },
+    };
+    const getOutstandingDiagnosticSummary = vi.fn(() => emptySnapshot);
+    const runtime = createWorkspaceLspRuntimeFake({
       getProjectServers: vi.fn(() => []),
       getOutstandingDiagnosticSummary,
-      getOutstandingDiagnostics: vi.fn(() => ({ entries: [], current: true })),
-    } as unknown as WorkspaceLspRuntime;
+      getOutstandingDiagnostics: vi.fn(() => emptySnapshot),
+    });
     mocks.getWorkspaceLspRuntime.mockReturnValue({ kind: "ready", runtime });
 
     const rendered = await renderStatusOverlay();

@@ -21,12 +21,14 @@ import {
   createAutomaticLspPathPolicy,
   scanWorkspaceSources,
   syncWorkspaceSentinelSnapshot,
+  type WorkspaceLspRuntime,
 } from "@mrclrchtr/supi-lsp/api";
 import {
   refreshFileLspMaintenance,
   refreshLspMaintenance,
 } from "../../../../src/substrate/lsp/maintenance.ts";
 import type { LspMaintenanceState } from "../../../../src/substrate/lsp/source-tracking.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let tmpDir = "";
 
@@ -102,7 +104,12 @@ async function runMaintenance(
   state: LspMaintenanceState,
   options: { scope?: string | null; trackSources?: boolean } = {},
 ) {
-  return refreshLspMaintenance(runtime as never, cwd, state, options);
+  return refreshLspMaintenance(
+    createWorkspaceLspRuntimeFake(runtime as Partial<WorkspaceLspRuntime>),
+    cwd,
+    state,
+    options,
+  );
 }
 
 describe("refreshLspMaintenance diagnostic evidence", () => {
@@ -184,7 +191,7 @@ describe("refreshFileLspMaintenance stale-module detection", () => {
     });
 
     const result = await refreshFileLspMaintenance({
-      runtime: runtime as never,
+      runtime: createWorkspaceLspRuntimeFake(runtime as Partial<WorkspaceLspRuntime>),
       cwd: tmpDir,
       maintenanceState: createMaintenanceState(),
       filePath: file,

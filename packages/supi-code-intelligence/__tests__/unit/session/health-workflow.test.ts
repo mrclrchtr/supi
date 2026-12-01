@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { CapabilityState } from "@mrclrchtr/supi-code-runtime/api";
-import type { WorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
+import type { ProjectServerInfo, WorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CapabilityAdapter } from "../../../src/session/capability-adapter.ts";
 import { runHealthWorkflow } from "../../../src/session/health-workflow.ts";
 import type { LspMaintenanceState } from "../../../src/substrate/lsp/source-tracking.ts";
+import { createWorkspaceLspRuntimeFake } from "../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 
@@ -26,19 +27,20 @@ beforeEach(() => {
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
 function readyRuntime(
-  servers: Array<{ status: string; ready: boolean }>,
+  servers: Array<Pick<ProjectServerInfo, "status" | "ready">>,
 ): WorkspaceLspRuntimeState {
   return {
     kind: "ready",
-    runtime: {
+    runtime: createWorkspaceLspRuntimeFake({
       getProjectServers: () =>
         servers.map((server) => ({
           name: "typescript",
           root: cwd,
           fileTypes: [".ts"],
+          openFiles: [],
           ...server,
         })),
-    } as never,
+    }),
   };
 }
 
@@ -110,9 +112,9 @@ describe("semantic health state", () => {
     const file = path.join(cwd, "probe.ts");
     writeFileSync(file, "export const probe = true;\n");
     const waitUntilReadyForFile = vi.fn().mockResolvedValue({ kind: "ready" });
-    const lspState = {
+    const lspState: WorkspaceLspRuntimeState = {
       kind: "ready",
-      runtime: {
+      runtime: createWorkspaceLspRuntimeFake({
         waitUntilReadyForFile,
         getProjectServers: () => [
           {
@@ -122,10 +124,11 @@ describe("semantic health state", () => {
             status: "error",
             ready: false,
             statusReason: "process-crashed",
+            openFiles: [],
           },
         ],
-      },
-    } as unknown as WorkspaceLspRuntimeState;
+      }),
+    };
 
     await runHealthWorkflow(
       { scope: "probe.ts", include: ["servers"], refresh: false },
@@ -176,6 +179,7 @@ describe("semantic health state", () => {
         },
       },
     );
+    // biome-ignore lint/plugin/noUntypedLspFake: the Proxy records every member access, so it cannot be a typed fake.
     const lspState = { kind: "ready", runtime } as unknown as WorkspaceLspRuntimeState;
     await runHealthWorkflow(
       {
@@ -256,7 +260,7 @@ describe("semantic health state", () => {
     ],
     [
       "inactive",
-      { kind: "inactive", runtime: {} as never } as const,
+      { kind: "inactive", runtime: createWorkspaceLspRuntimeFake() } as const,
       { kind: "inactive" } as const,
       { kind: "inactive" as const },
     ],

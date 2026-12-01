@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerCodeIntelligenceTools } from "../../../../src/tool/register.ts";
 import { sessionCache } from "../../../helpers/execute-action.ts";
 import { clearMockRuntime, registerMockProvider } from "../../../helpers/register-mock-runtime.ts";
+import { createWorkspaceLspRuntimeFake } from "../../../helpers/workspace-runtime-fake.ts";
 
 let cwd: string;
 const empty = { requested: 0, confirmed: 0, unconfirmed: 0, failed: 0, removed: 0, documents: [] };
@@ -38,9 +39,9 @@ function ready(overrides: Record<string, unknown> = {}) {
     peekRemovedTrackedFiles: () => [],
     acknowledgeRemovedTrackedFiles: () => {},
     getProjectServers: () => [
-      { name: "ts", root: cwd, fileTypes: ["ts"], status: "running", ready: true },
+      { name: "ts", root: cwd, fileTypes: ["ts"], status: "running", ready: true, openFiles: [] },
     ],
-    reconcileWorkspaceFiles: async () => {},
+    reconcileWorkspaceFiles: async () => false,
     getWorkspaceDiagnosticSummary: () => summary,
     getOutstandingDiagnostics: () => summary,
     waitUntilReadyForFile: async () => ({ kind: "ready" }),
@@ -73,12 +74,13 @@ function ready(overrides: Record<string, unknown> = {}) {
       },
       startupRetry: { recoveredRoutes: 0, failedRoutes: 0, entries: [], omittedEntries: 0 },
       staleAssessment: { suspected: false, matchedFiles: [], warning: null },
+      elapsedMs: 0,
     }),
     ...overrides,
-  };
+  } satisfies Partial<WorkspaceLspRuntime>;
   setWorkspaceLspRuntimeState(cwd, {
     kind: "ready",
-    runtime: runtime as unknown as WorkspaceLspRuntime,
+    runtime: createWorkspaceLspRuntimeFake(runtime),
   });
 }
 beforeEach(() => {
@@ -244,7 +246,6 @@ describe("registered health structured results", () => {
   });
   it("explains zero-document partial evidence without treating an empty result as clean", async () => {
     ready({
-      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({ entries: [], current: false, evidence: empty }),
     });
     const result = await call(tool(), {});
@@ -268,7 +269,6 @@ describe("registered health structured results", () => {
       documents: [{ file: "src/a.ts", status: "unconfirmed", reason: "disk-changed" }],
     };
     ready({
-      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({ entries: [], current: false, evidence }),
     });
     const result = await call(tool(), {});
@@ -295,7 +295,6 @@ describe("registered health structured results", () => {
       documents: [{ file: "src/a.ts", status: "unconfirmed", secret: "private" }],
     };
     ready({
-      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({
         entries: [{ file: "src/a.ts", errors: 2, warnings: 0 }],
         current: false,

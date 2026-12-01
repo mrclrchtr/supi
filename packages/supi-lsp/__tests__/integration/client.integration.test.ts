@@ -5,14 +5,14 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { CodeQueryResult } from "@mrclrchtr/supi-code-runtime/api";
+import { type CodeQueryResult, mapCodeQueryResult } from "@mrclrchtr/supi-code-runtime/api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { CodeAction, Diagnostic, ServerConfig } from "../../src/config/types.ts";
 import { createLspSemanticProvider } from "../../src/provider/lsp-semantic-provider.ts";
 import { normalizeSemanticEdit } from "../../src/provider/semantic-edit-normalizer.ts";
-import type { WorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
 import { hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
+import { createWorkspaceLspRuntimeFake } from "../helpers/workspace-runtime-fake.ts";
 
 // typescript-language-server resolves tsserver from the project root's
 // node_modules. The test's temp project has no node_modules, so we pass
@@ -282,7 +282,13 @@ describe.skipIf(!HAS_TS_LSP)("LspClient integration (typescript-language-server)
     // Re-open after the "closes a document" test above.
     client.didOpen(goodFile, fs.readFileSync(goodFile, "utf-8"));
 
-    const semantic = createLspSemanticProvider(client as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        documentSymbols: async (file, control) =>
+          mapCodeQueryResult(await client.documentSymbols(file, control), (data) => data ?? []),
+        getOpenDocumentContent: (file) => client.getOpenDocumentContent(file),
+      }),
+    );
     const symbols = await semantic.documentSymbols(goodFile);
     const data = queryData(symbols);
     expect(data).not.toBeNull();
@@ -302,7 +308,13 @@ describe.skipIf(!HAS_TS_LSP)("LspClient integration (typescript-language-server)
   it("repairs declaration-wide overload selection ranges to identifier anchors", async () => {
     client.didOpen(overloadFile, fs.readFileSync(overloadFile, "utf-8"));
 
-    const semantic = createLspSemanticProvider(client as unknown as WorkspaceLspRuntime);
+    const semantic = createLspSemanticProvider(
+      createWorkspaceLspRuntimeFake({
+        documentSymbols: async (file, control) =>
+          mapCodeQueryResult(await client.documentSymbols(file, control), (data) => data ?? []),
+        getOpenDocumentContent: (file) => client.getOpenDocumentContent(file),
+      }),
+    );
     const symbols = await semantic.documentSymbols(overloadFile);
     const overloads = queryData(symbols)?.filter((symbol) => symbol.name === "liveOverload") ?? [];
 

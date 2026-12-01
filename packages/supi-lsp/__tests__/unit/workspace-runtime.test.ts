@@ -17,12 +17,40 @@ import type {
   Position,
   SymbolInformation,
 } from "../../src/config/types.ts";
-import type { LspManager as Manager } from "../../src/manager/manager.ts";
-import type { ProcessCrashRecoveryReport } from "../../src/session/runtime-diagnostics.ts";
+import {
+  emptyProcessCrashRecoveryReport,
+  emptyStartupRetryReport,
+  type ProcessCrashRecoveryReport,
+} from "../../src/session/runtime-diagnostics.ts";
+import type { WorkspaceRuntimeManager } from "../../src/session/runtime-manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
+import { createRuntimeManagerFake } from "../helpers/runtime-manager-fake.ts";
 
-function makeManager(overrides: Record<string, unknown>): Manager {
+type ManagerRecovery = Awaited<ReturnType<WorkspaceRuntimeManager["recoverWorkspaceDiagnostics"]>>;
+
+/** Complete a manager recovery result with empty route reports and a report built from its evidence. */
+function managerRecovery(
+  fields: Omit<
+    ManagerRecovery,
+    "processCrashRecovery" | "startupRetry" | "diagnosticReport" | "elapsedMs"
+  > &
+    Partial<ManagerRecovery>,
+): ManagerRecovery {
+  const evidence = fields.diagnosticEvidence;
   return {
+    processCrashRecovery: emptyProcessCrashRecoveryReport(),
+    startupRetry: emptyStartupRetryReport(),
+    diagnosticReport: {
+      summary: { entries: [], current: true, evidence },
+      outstanding: { entries: [], current: true, evidence },
+    },
+    elapsedMs: 0,
+    ...fields,
+  };
+}
+
+function makeManager(overrides: Partial<WorkspaceRuntimeManager>): WorkspaceRuntimeManager {
+  return createRuntimeManagerFake({
     getCwd: () => "/project",
     typeScriptProjectCoverageGap: () => null,
     hasConfiguredServerForFile: () => true,
@@ -35,13 +63,11 @@ function makeManager(overrides: Record<string, unknown>): Manager {
       totalFiles: 0,
     }),
     getProcessCrashRecoveryReportForFile: () => null,
-    startWorkspaceFileTracking: async () => {},
-    reconcileWorkspaceFiles: async () => {},
     ...overrides,
-  } as unknown as Manager;
+  });
 }
 
-function createRuntime(manager: Manager) {
+function createRuntime(manager: WorkspaceRuntimeManager) {
   return createWorkspaceLspRuntimeOwner(manager).runtime;
 }
 
@@ -73,7 +99,7 @@ function fileReadiness(
     omittedEntries: 0,
   },
 ) {
-  return { client, processCrashRecovery };
+  return { client, processCrashRecovery, startupRetry: emptyStartupRetryReport() };
 }
 
 const symbol: SymbolInformation = {
@@ -162,6 +188,7 @@ describe("workspace runtime behavior", () => {
         fileTypes: ["ts"],
         status: "running" as const,
         openFiles: [],
+        ready: true,
       },
     ];
     const supportedPaths: string[] = [];
@@ -483,7 +510,7 @@ describe("workspace runtime behavior", () => {
       removed: 0,
       documents: [{ file: "src/index.ts", status: "confirmed" as const }],
     };
-    const recovery = {
+    const recovery = managerRecovery({
       attemptedClients: 1,
       restartedClients: 1,
       attemptedServers: ["typescript"],
@@ -494,7 +521,7 @@ describe("workspace runtime behavior", () => {
         matchedFiles: [],
         warning: null,
       },
-    };
+    });
     let recoveryOptions: unknown;
     const runtime = createRuntime(
       makeManager({
@@ -546,12 +573,14 @@ describe("workspace runtime behavior", () => {
       removed: 0,
       documents: [{ file: "src/index.ts", status: "confirmed" as const }],
     };
-    const recovery = {
+    const recovery = managerRecovery({
       attemptedClients: 1,
       restartedClients: 0,
+      attemptedServers: [],
+      restartedServers: [],
       diagnosticEvidence: evidence,
       staleAssessment: { suspected: false, matchedFiles: [], warning: null },
-    };
+    });
     let recoveryOptions: unknown;
     const runtime = createRuntime(
       makeManager({
@@ -569,7 +598,7 @@ describe("workspace runtime behavior", () => {
   });
 
   it("records bounded recovery telemetry with identity, elapsed time, and restart count", async () => {
-    const recovery = {
+    const recovery = managerRecovery({
       attemptedClients: 2,
       restartedClients: 1,
       attemptedServers: ["typescript", "bash"],
@@ -577,7 +606,7 @@ describe("workspace runtime behavior", () => {
       diagnosticEvidence: emptyEvidence(),
       staleAssessment: { suspected: false, matchedFiles: [], warning: null },
       elapsedMs: 12,
-    };
+    });
     const runtime = createRuntime(
       makeManager({
         recoverWorkspaceDiagnostics: async () => recovery,
@@ -605,7 +634,7 @@ describe("workspace runtime behavior", () => {
   });
 
   it("records a failed recovery outcome in telemetry", async () => {
-    const recovery = {
+    const recovery = managerRecovery({
       attemptedClients: 1,
       restartedClients: 0,
       attemptedServers: ["typescript"],
@@ -614,7 +643,7 @@ describe("workspace runtime behavior", () => {
       refreshFailureReason: "refresh failed",
       staleAssessment: { suspected: false, matchedFiles: [], warning: null },
       elapsedMs: 4,
-    };
+    });
     const runtime = createRuntime(
       makeManager({
         recoverWorkspaceDiagnostics: async () => recovery,
@@ -639,7 +668,7 @@ describe("workspace runtime behavior", () => {
   });
 
   it("records the stall signal that triggered a restart in telemetry", async () => {
-    const recovery = {
+    const recovery = managerRecovery({
       attemptedClients: 1,
       restartedClients: 1,
       attemptedServers: ["typescript"],
@@ -648,7 +677,7 @@ describe("workspace runtime behavior", () => {
       diagnosticEvidence: emptyEvidence(),
       staleAssessment: { suspected: false, matchedFiles: [], warning: null },
       elapsedMs: 6,
-    };
+    });
     const runtime = createRuntime(
       makeManager({
         recoverWorkspaceDiagnostics: async () => recovery,
@@ -751,7 +780,7 @@ describe("workspace runtime behavior", () => {
       makeManager({
         ensureFileOpen: async (filePath: string) => {
           trackedPaths.push(filePath);
-          return {};
+          return {} as LspClient;
         },
         closeFile: (filePath: string) => closedPaths.push(filePath),
         pruneMissingFiles: () => ["src/missing.ts"],
@@ -792,7 +821,7 @@ describe("workspace runtime behavior", () => {
     const runtime = createRuntime(
       makeManager({
         canServeFile: () => true,
-        waitUntilFileReady: vi.fn(async () => ({})),
+        waitUntilFileReady: vi.fn(async () => fileReadiness(null)),
       }),
     );
 
@@ -806,7 +835,7 @@ describe("workspace runtime behavior", () => {
     const runtime = createRuntime(
       makeManager({
         canServeFile: () => true,
-        waitUntilFileReady: vi.fn(() => new Promise(() => {})),
+        waitUntilFileReady: vi.fn(() => new Promise<never>(() => {})),
       }),
     );
 
