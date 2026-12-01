@@ -114,7 +114,7 @@ describe("Denied requested file targets", () => {
       permissionDenialsByOperation: { "file-read": 1 },
       deniedResources: [],
       deniedResourcePathsUnavailable: 1,
-      deniedFileAccessOutsideReadRoots: 0,
+      deniedFileAccessOutsideApprovedRoots: 0,
       unfinishedResources: [
         { operation: "file-read", requestedPath },
         { operation: "file-read", requestedPath: "/outside/unrelated.txt" },

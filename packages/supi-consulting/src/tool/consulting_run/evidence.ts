@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, normalize as normalizePath, relative, resolve } from "node:path";
-import { hashEvidence, hashSourceUrl } from "../../evidence-hash.ts";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { hashEvidence, hashSourceUrl, normalizeWorkspacePath } from "../../evidence-hash.ts";
 import type {
   ClassifiedSource,
   ClassifiedWorkspaceEvidence,
@@ -139,10 +139,6 @@ function hasControlCharacters(value: string): boolean {
     const code = character.charCodeAt(0);
     return code < 32 || code === 127;
   });
-}
-
-function normalizeWorkspacePath(value: string): string {
-  return normalizePath(value.replaceAll("\\", "/")).replace(/^\.\//, "");
 }
 
 function safeRealpath(value: string): string {

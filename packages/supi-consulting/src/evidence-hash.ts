@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalize as normalizePath } from "node:path";
 
 /** Hash evidence references before they cross the private agent adapter boundary. */
 export function hashEvidence(value: string): string {
@@ -22,4 +23,9 @@ export function hashSourceUrl(value: string): string {
 /** Hash an optional source URL without its fragment. */
 export function hashOptionalSourceUrl(value: string | undefined): string | undefined {
   return value ? hashSourceUrl(value) : undefined;
+}
+
+/** Normalize a workspace-relative evidence path before hashing or comparing it. */
+export function normalizeWorkspacePath(value: string): string {
+  return normalizePath(value.replaceAll("\\", "/")).replace(/^\.\//, "");
 }

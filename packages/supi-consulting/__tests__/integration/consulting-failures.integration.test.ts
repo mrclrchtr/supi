@@ -204,7 +204,7 @@ describe("Consultation failure diagnostics", () => {
       diagnostics: {
         permissionDenials: 1,
         permissionDenialsByOperation: { "file-read": 1 },
-        deniedFileAccessOutsideReadRoots: outside,
+        deniedFileAccessOutsideApprovedRoots: outside,
       },
     });
   });
@@ -215,7 +215,7 @@ describe("Consultation failure diagnostics", () => {
       diagnostics: {
         permissionDenials: 1,
         permissionDenialsByOperation: { "file-read": 1 },
-        deniedFileAccessOutsideReadRoots: 1,
+        deniedFileAccessOutsideApprovedRoots: 1,
       },
     });
   });
@@ -254,7 +254,7 @@ describe("Consultation failure diagnostics", () => {
       diagnostics: {
         permissionDenials: 1,
         permissionDenialsByOperation: { "file-read": 1 },
-        deniedFileAccessOutsideReadRoots: 1,
+        deniedFileAccessOutsideApprovedRoots: 1,
       },
     });
     expect(String(failure)).toContain("file-read=1");
@@ -290,6 +290,7 @@ describe("Consultation failure diagnostics", () => {
       )
       .catch((error: unknown) => error);
     expect(failure).toMatchObject({
+      kind: "execution",
       reason: "approval-required",
       diagnostics: {
         permissionDenials: 1,
@@ -298,6 +299,7 @@ describe("Consultation failure diagnostics", () => {
       },
     });
     expect(String(failure)).toContain("an action needed approval");
+    expect(String(failure)).not.toContain("not proof of the failure cause");
   });
 
   it("surfaces soft-denial summaries and unfinished targets through the registered tool", async () => {
@@ -374,7 +376,7 @@ describe("Consultation failure diagnostics", () => {
       diagnostics: {
         permissionDenials: 4,
         permissionDenialsByOperation: { command: 3, "file-read": 1 },
-        deniedFileAccessOutsideReadRoots: 1,
+        deniedFileAccessOutsideApprovedRoots: 1,
         deniedResources: [
           { operation: "file-read", requestedPath: "/private/tmp/private-image.png" },
         ],
@@ -386,7 +388,7 @@ describe("Consultation failure diagnostics", () => {
     expect(String(failure)).toContain("Agent terminal status: success");
     expect(String(failure)).toContain("command=3, file-read=1");
     expect(String(failure)).toContain('"requestedPath":"/private/tmp/private-image.png"');
-    expect(String(failure)).toContain("outside approved read roots: 1");
+    expect(String(failure)).toContain("outside approved roots: 1");
     expect(String(failure)).toContain("Do not retry denied actions unchanged");
     expect(String(failure)).toContain("not proof of the failure cause");
     const events = getDebugEvents({
@@ -403,7 +405,7 @@ describe("Consultation failure diagnostics", () => {
           reason: "missing-answer",
           permissionDenials: 4,
           permissionDenialsByOperation: { command: 3, "file-read": 1 },
-          deniedFileAccessOutsideReadRoots: 1,
+          deniedFileAccessOutsideApprovedRoots: 1,
           deniedResources: [
             { operation: "file-read", requestedPath: "/private/tmp/private-image.png" },
           ],

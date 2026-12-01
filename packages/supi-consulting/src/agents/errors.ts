@@ -62,7 +62,7 @@ export interface ConsultingFailureDiagnostics {
   /** Deduplicated denial counts, classified into fixed operation categories. */
   permissionDenialsByOperation?: Partial<Record<ConsultingDeniedOperation, number>>;
   /** Denied file operations targeting outside approved roots; not a claim about denial cause. */
-  deniedFileAccessOutsideReadRoots?: number;
+  deniedFileAccessOutsideApprovedRoots?: number;
   /** Distinct requested file targets extracted from correlated structured tool parameters. */
   deniedResources?: readonly ConsultingFileResource[];
   /** File-denial observations whose known targets were omitted because the list is full. */
@@ -111,9 +111,9 @@ export class ConsultingAgentError extends Error {
                 ),
               }
             : {}),
-          ...(facts.deniedFileAccessOutsideReadRoots === undefined
+          ...(facts.deniedFileAccessOutsideApprovedRoots === undefined
             ? {}
-            : { deniedFileAccessOutsideReadRoots: facts.deniedFileAccessOutsideReadRoots }),
+            : { deniedFileAccessOutsideApprovedRoots: facts.deniedFileAccessOutsideApprovedRoots }),
           ...(facts.deniedResources
             ? { deniedResources: sanitizeFileResources(facts.deniedResources) }
             : {}),
@@ -130,7 +130,7 @@ export class ConsultingAgentError extends Error {
           exitCode: facts.exitCode,
         }
       : undefined;
-    super(`${message}${formatFailureContext(diagnostics)}`);
+    super(`${message}${formatFailureContext(diagnostics, options.reason)}`);
     this.name = "ConsultingAgentError";
     this.kind = kind;
     this.reason = options.reason;
@@ -166,7 +166,10 @@ function sanitizeOperationCounts(
   return result;
 }
 
-function formatFailureContext(facts: ConsultingFailureDiagnostics | undefined): string {
+function formatFailureContext(
+  facts: ConsultingFailureDiagnostics | undefined,
+  reason: ConsultingFailureReason | undefined,
+): string {
   if (!facts) return "";
   const parts: string[] = [];
   if (facts.terminalSeen !== undefined) {
@@ -177,14 +180,17 @@ function formatFailureContext(facts: ConsultingFailureDiagnostics | undefined): 
       : "not observed";
     parts.push(`Agent terminal status: ${status}.`);
   }
-  const denial = formatPermissionDenials(facts);
+  const denial = formatPermissionDenials(facts, reason);
   if (denial) parts.push(denial);
   const unfinished = formatUnfinishedResources(facts);
   if (unfinished) parts.push(unfinished);
   return parts.length > 0 ? ` ${parts.join(" ")}` : "";
 }
 
-function formatPermissionDenials(facts: ConsultingFailureDiagnostics): string {
+function formatPermissionDenials(
+  facts: ConsultingFailureDiagnostics,
+  reason: ConsultingFailureReason | undefined,
+): string {
   if ((facts.permissionDenials ?? 0) === 0) return "";
   const parts = [`Observed permission denials: ${facts.permissionDenials}.`];
   const counts = Object.entries(facts.permissionDenialsByOperation ?? {});
@@ -193,14 +199,17 @@ function formatPermissionDenials(facts: ConsultingFailureDiagnostics): string {
       `Permission denials by operation: ${counts.map(([operation, count]) => `${operation}=${count}`).join(", ")}.`,
     );
   }
-  if ((facts.deniedFileAccessOutsideReadRoots ?? 0) > 0) {
+  if ((facts.deniedFileAccessOutsideApprovedRoots ?? 0) > 0) {
     parts.push(
-      `Denied file access outside approved read roots: ${facts.deniedFileAccessOutsideReadRoots}.`,
+      `Denied file access outside approved roots: ${facts.deniedFileAccessOutsideApprovedRoots}.`,
     );
   }
   const resources = formatDeniedResources(facts);
   if (resources) parts.push(resources);
-  parts.push("Permission denials are observations, not proof of the failure cause.");
+  // Antigravity itself reports a required approval as the cause; other denials are only observed.
+  if (reason !== "approval-required") {
+    parts.push("Permission denials are observations, not proof of the failure cause.");
+  }
   parts.push(
     "Do not retry denied actions unchanged. Use permitted tools and artifacts in approved roots, or request a limited/blocked report.",
   );

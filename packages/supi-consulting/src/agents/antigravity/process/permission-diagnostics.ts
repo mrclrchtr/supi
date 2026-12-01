@@ -172,7 +172,7 @@ function safeDenialText(value: unknown, depth = 0): string {
 }
 
 /** Approved filesystem roots for diagnostic location classification, not permission enforcement. */
-export interface DiagnosticReadScope {
+export interface DiagnosticRootScope {
   workspaceDirectory?: string;
   additionalDirectories?: readonly string[];
 }
@@ -180,14 +180,16 @@ export interface DiagnosticReadScope {
 /** Correlated target facts; null invalidates an earlier resource instead of reviving a stale path. */
 export interface FileTargetObservation {
   requestedResource?: ConsultingFileResource | null;
-  outsideReadRoots?: boolean;
+  outsideApprovedRoots?: boolean;
+  /** Proven outside the selected workspace, for example in an additional directory. */
+  outsideSelectedWorkspace?: boolean;
 }
 
 /** Preserve earlier facts only when a path is omitted; explicit replacements supersede both facts. */
 export function fileTargetUpdate(
   name: string | undefined,
   event: Record<string, unknown>,
-  scope: DiagnosticReadScope,
+  scope: DiagnosticRootScope,
   previous?: FileTargetObservation,
 ): FileTargetObservation {
   const operation = classifyDeniedOperation(name);
@@ -196,27 +198,31 @@ export function fileTargetUpdate(
   return resource === undefined
     ? {
         requestedResource: previous?.requestedResource,
-        outsideReadRoots: previous?.outsideReadRoots,
+        outsideApprovedRoots: previous?.outsideApprovedRoots,
+        outsideSelectedWorkspace: previous?.outsideSelectedWorkspace,
       }
     : {
         requestedResource: resource,
-        outsideReadRoots: fileAccessOutsideReadRoots(name, event, scope),
+        outsideApprovedRoots: fileAccessOutsideApprovedRoots(name, event, scope),
+        outsideSelectedWorkspace: fileAccessOutsideRoots(name, event, scope, []),
       };
 }
 
 /**
- * Antigravity caches fetched pages in its own conversation directory and reads them
- * back with file tools. A successful file call proven outside the approved roots is
- * agent-internal, not workspace use. Unknown or missing paths stay counted.
+ * Locate a successful file call. Antigravity caches fetched pages in its own conversation
+ * directory and reads them back with file tools; a call proven outside the approved roots is
+ * agent-internal, not workspace use. A call proven outside the selected workspace landed in
+ * an additional directory. Unknown or missing paths count as the selected workspace.
  */
-export function isAgentInternalFileActivity(
+export function fileActivityLocation(
   name: string,
   event: Record<string, unknown>,
-  scope: DiagnosticReadScope,
+  scope: DiagnosticRootScope,
   pending?: FileTargetObservation,
-): boolean {
+): "internal" | "additional" | "workspace" {
   const target = pending?.requestedResource ? pending : fileTargetUpdate(name, event, scope);
-  return target.outsideReadRoots === true;
+  if (target.outsideApprovedRoots === true) return "internal";
+  return target.outsideSelectedWorkspace === true ? "additional" : "workspace";
 }
 
 /**
@@ -224,10 +230,20 @@ export function isAgentInternalFileActivity(
  * aliases (including missing targets' existing parents); inaccessible paths and
  * parent traversal stay unknown rather than relying on lexical symlink semantics.
  */
-export function fileAccessOutsideReadRoots(
+export function fileAccessOutsideApprovedRoots(
   name: string | undefined,
   event: Record<string, unknown>,
-  scope: DiagnosticReadScope,
+  scope: DiagnosticRootScope,
+): boolean | undefined {
+  return fileAccessOutsideRoots(name, event, scope, scope.additionalDirectories ?? []);
+}
+
+/** Classify a file call against the selected workspace plus the given extra roots. */
+function fileAccessOutsideRoots(
+  name: string | undefined,
+  event: Record<string, unknown>,
+  scope: DiagnosticRootScope,
+  extraRoots: readonly string[],
 ): boolean | undefined {
   const operation = classifyDeniedOperation(name);
   if (operation !== "file-read" && operation !== "file-write") return undefined;
@@ -236,9 +252,7 @@ export function fileAccessOutsideReadRoots(
   // Resolving '..' lexically can erase a symlink before its destination is inspected.
   if (path.split(/[\\/]/).includes("..")) return undefined;
   const target = canonicalDiagnosticPath(resolve(scope.workspaceDirectory, path));
-  const roots = [scope.workspaceDirectory, ...(scope.additionalDirectories ?? [])].map(
-    canonicalDiagnosticPath,
-  );
+  const roots = [scope.workspaceDirectory, ...extraRoots].map(canonicalDiagnosticPath);
   if (!target || roots.some((root) => root === undefined)) return undefined;
   return !roots.some((root) => {
     if (!root) return false;

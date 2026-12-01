@@ -1,5 +1,9 @@
-import { isAbsolute, normalize as normalizePath, relative } from "node:path";
-import { hashEvidence, hashOptionalSourceUrl } from "../../../evidence-hash.ts";
+import { isAbsolute, relative } from "node:path";
+import {
+  hashEvidence,
+  hashOptionalSourceUrl,
+  normalizeWorkspacePath,
+} from "../../../evidence-hash.ts";
 import type { ConsultationUsage } from "../../../types.ts";
 import type { ConsultingDeniedOperation, ConsultingFailureDiagnostics } from "../../errors.ts";
 import { isWebToolName, isWorkspaceToolName } from "../activity.ts";
@@ -24,11 +28,11 @@ import {
 import {
   classifyDeniedOperation,
   classifyToolResult,
-  type DiagnosticReadScope,
+  type DiagnosticRootScope,
   FileResources,
   type FileTargetObservation,
+  fileActivityLocation,
   fileTargetUpdate,
-  isAgentInternalFileActivity,
   isPermissionDenial,
   terminalDeniedOperations,
 } from "./permission-diagnostics.ts";
@@ -58,7 +62,7 @@ const MAX_COMPLETED_TOOL_IDS = 4_096;
  */
 export class AntigravityEventAccumulator {
   readonly #workspaceDirectory: string | undefined;
-  readonly #readScope: DiagnosticReadScope;
+  readonly #rootScope: DiagnosticRootScope;
   readonly #expectedResponseToken: string | undefined;
   #pendingTools = new Map<string, PendingTool>();
   #completedToolIds = new Set<string>();
@@ -72,16 +76,17 @@ export class AntigravityEventAccumulator {
   #successfulToolNames = new Set<string>();
   #permissionDenials = 0;
   #permissionDenialsByOperation: Partial<Record<ConsultingDeniedOperation, number>> = {};
-  #deniedFileAccessOutsideReadRoots = 0;
+  #deniedFileAccessOutsideApprovedRoots = 0;
   #deniedFileResources = new FileResources();
   #unattributedPermissionDenialSeen = false;
   #sourceHashes = new Set<string>();
   #commandWebReads = 0;
+  #selectedWorkspaceUsed = false;
   #workspacePathHashes = new Set<string>();
 
-  constructor(options: DiagnosticReadScope & { expectedResponseToken?: string } = {}) {
+  constructor(options: DiagnosticRootScope & { expectedResponseToken?: string } = {}) {
     this.#workspaceDirectory = options.workspaceDirectory;
-    this.#readScope = options;
+    this.#rootScope = options;
     this.#expectedResponseToken = options.expectedResponseToken;
   }
 
@@ -125,7 +130,7 @@ export class AntigravityEventAccumulator {
     return {
       permissionDenials: this.#permissionDenials,
       permissionDenialsByOperation: { ...this.#permissionDenialsByOperation },
-      deniedFileAccessOutsideReadRoots: this.#deniedFileAccessOutsideReadRoots,
+      deniedFileAccessOutsideApprovedRoots: this.#deniedFileAccessOutsideApprovedRoots,
       deniedResources: denied.resources,
       deniedResourcesOmitted: denied.omitted,
       deniedResourcePathsUnavailable: denied.unavailable,
@@ -159,6 +164,7 @@ export class AntigravityEventAccumulator {
       observedToolCounts: Object.fromEntries(this.#toolCounts),
       successfulToolNames: [...this.#successfulToolNames],
       commandWebReads: this.#commandWebReads,
+      selectedWorkspaceUsed: this.#selectedWorkspaceUsed,
       permissionDenials: this.#permissionDenials,
       observedSourceHashes: [...this.#sourceHashes],
       observedWorkspacePathHashes: [...this.#workspacePathHashes],
@@ -210,7 +216,7 @@ export class AntigravityEventAccumulator {
     const denied = isPermissionDenial(event);
     const urlHash = hashOptionalSourceUrl(extractUrl(input));
     const path = extractWorkspacePath(input);
-    const pathHash = path ? this.#hashWorkspacePath(path) : undefined;
+    const pathHash = this.#hashWorkspacePath(path);
     const id = eventId(event);
     if (id) this.#completedToolIds.delete(id);
     const previous = id ? this.#pendingTools.get(id) : undefined;
@@ -220,7 +226,7 @@ export class AntigravityEventAccumulator {
         observed: true,
         ...(urlHash ? { urlHash } : {}),
         ...(pathHash ? { pathHash } : {}),
-        ...fileTargetUpdate(name, event, this.#readScope, previous),
+        ...fileTargetUpdate(name, event, this.#rootScope, previous),
         ...(denied ? { denied: true } : {}),
       },
       previous,
@@ -264,7 +270,7 @@ export class AntigravityEventAccumulator {
       ...pending,
       name,
       observed: true,
-      ...fileTargetUpdate(name, event, this.#readScope, pending),
+      ...fileTargetUpdate(name, event, this.#rootScope, pending),
     };
     if (id) this.#pendingTools.set(id, updated);
     return updated;
@@ -286,10 +292,10 @@ export class AntigravityEventAccumulator {
     this.#permissionDenialsByOperation[operation] =
       (this.#permissionDenialsByOperation[operation] ?? 0) + 1;
     const started = pending ?? this.#pendingTools.get(eventId(event) ?? "");
-    const target = fileTargetUpdate(name, event, this.#readScope, started);
+    const target = fileTargetUpdate(name, event, this.#rootScope, started);
     this.#deniedFileResources.record(operation, target.requestedResource);
-    if (target.outsideReadRoots) {
-      this.#deniedFileAccessOutsideReadRoots += 1;
+    if (target.outsideApprovedRoots) {
+      this.#deniedFileAccessOutsideApprovedRoots += 1;
     }
   }
 
@@ -330,22 +336,20 @@ export class AntigravityEventAccumulator {
 
   #recordSuccessfulTool(name: string, event: Record<string, unknown>, pending?: PendingTool): void {
     if (!pending?.observed) this.#recordObservedTool(name);
-    if (isAgentInternalFileActivity(name, event, this.#readScope, pending)) return;
+    const location = fileActivityLocation(name, event, this.#rootScope, pending);
+    if (location === "internal") return;
+    if (location === "workspace" && isWorkspaceToolName(name)) this.#selectedWorkspaceUsed = true;
     this.#successfulToolNames.add(name);
     const input = toolInput(event) ?? event;
     const sourceHash = pending?.urlHash ?? hashOptionalSourceUrl(extractUrl(input));
     if (recordSuccessfulFetch(name, input, event, this.#sourceHashes)) this.#commandWebReads += 1;
-    const pathHash = pending?.pathHash ?? this.#hashWorkspacePathValue(extractWorkspacePath(input));
+    const pathHash = pending?.pathHash ?? this.#hashWorkspacePath(extractWorkspacePath(input));
     if (sourceHash && isWebToolName(name)) this.#sourceHashes.add(sourceHash);
     if (pathHash && isWorkspaceToolName(name)) this.#workspacePathHashes.add(pathHash);
   }
 
-  #hashWorkspacePath(value: string): string {
-    return hashEvidence(this.#normalizeWorkspacePath(value));
-  }
-
-  #hashWorkspacePathValue(value: string | undefined): string | undefined {
-    return value ? this.#hashWorkspacePath(value) : undefined;
+  #hashWorkspacePath(value: string | undefined): string | undefined {
+    return value ? hashEvidence(this.#normalizeWorkspacePath(value)) : undefined;
   }
 
   #normalizeWorkspacePath(value: string): string {
@@ -395,8 +399,4 @@ function mergePendingTool(current: PendingTool, previous: PendingTool | undefine
   if (previous?.pathHash && !current.pathHash) current.pathHash = previous.pathHash;
   if (previous?.denied) current.denied = true;
   return current;
-}
-
-function normalizeWorkspacePath(value: string): string {
-  return normalizePath(value.replaceAll("\\", "/")).replace(/^\.\//, "");
 }

@@ -166,6 +166,34 @@ describe("bounded Antigravity streams", () => {
     });
   });
 
+  it("counts only file calls in the selected workspace as workspace use", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "supi-consulting-selected-")));
+    try {
+      const workspace = join(root, "workspace");
+      const extra = join(root, "extra");
+      const run = (inputs: Record<string, unknown>[]) => {
+        const accumulator = new AntigravityEventAccumulator({
+          workspaceDirectory: workspace,
+          additionalDirectories: [extra],
+        });
+        inputs.forEach((input, index) => {
+          accumulator.consume({ type: "tool_use", id: `f${index}`, name: "write_file", input });
+          accumulator.consume({ type: "tool_result", tool_use_id: `f${index}`, status: "success" });
+        });
+        accumulator.consume({ type: "result", status: "success", session_id: "c", result: answer });
+        return accumulator.finish().selectedWorkspaceUsed;
+      };
+      expect(run([{ Path: join(extra, "note.txt") }])).toBe(false);
+      expect(run([{ Path: join(extra, "note.txt") }, { Path: join(workspace, "a.ts") }])).toBe(
+        true,
+      );
+      // Unknown targets stay counted rather than hiding possible workspace use.
+      expect(run([{}])).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("treats successful curl and wget commands as direct page reads", () => {
     const accumulator = new AntigravityEventAccumulator();
     let step = 0;

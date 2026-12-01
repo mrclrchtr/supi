@@ -158,7 +158,8 @@ class AntigravityAdapter implements ConsultingAgentAdapter {
         rawFacts.commandWebReads,
       ),
       webUsed: rawFacts.commandWebReads > 0 || rawFacts.successfulToolNames.some(isWebToolName),
-      workspaceUsed: rawFacts.successfulToolNames.some(isWorkspaceToolName),
+      // File calls in additional directories cannot become workspace-relative evidence.
+      workspaceUsed: rawFacts.selectedWorkspaceUsed,
       permissionDenials: rawFacts.permissionDenials,
       observedSourceHashes: rawFacts.observedSourceHashes.slice(0, MAX_RETAINED_REFERENCE_HASHES),
       observedWorkspacePathHashes: rawFacts.observedWorkspacePathHashes.slice(
@@ -277,7 +278,9 @@ function safeExecutionFailure(error: unknown): ConsultingAgentError {
     process: "execution",
   };
   if (!(error instanceof AntigravityProcessError)) return new ConsultingAgentError("execution");
-  return new ConsultingAgentError(processKinds[error.kind], {
+  // The response was valid; the run stopped because an action needed approval.
+  const kind = error.reason === "approval-required" ? "execution" : processKinds[error.kind];
+  return new ConsultingAgentError(kind, {
     reason: error.reason,
     diagnostics: { ...error.diagnostics, exitCode: error.exitCode },
   });
