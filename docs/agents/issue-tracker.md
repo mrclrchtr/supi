@@ -33,6 +33,8 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Work lands on `main` without a pull request; see "Development model" in the root `CLAUDE.md`. The last commit of a ticket carries a `Closes #<n>` footer, so the push closes the issue; earlier commits of the same ticket use `Refs #<n>`. Close a parent spec by hand once its last ticket is closed.
 
+Name a commit that is not pushed yet by its subject, not by its hash: `scripts/land.mjs` rebases, and a later rebase before the push changes the hash again. Use hashes once the commit is on `origin/main`.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue.
