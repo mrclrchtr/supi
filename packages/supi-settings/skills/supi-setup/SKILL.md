@@ -93,6 +93,7 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 | `context` | `supi-context` |
 | `debug` | `supi-debug` |
 | `insights` | `supi-insights` |
+| `plan-critique` | `supi-agent` |
 | `promptImprover` | `supi-prompt-improver` |
 | `promptSuggestions` | `supi-prompt-suggestions` |
 | `review` | `supi-review` |
@@ -109,6 +110,14 @@ Only when `supi-review` is declared. `review.bootstrapCommand` runs once in each
 - A JavaScript project with a lockfile and no bootstrap command: propose the matching install command (`pnpm install --frozen-lockfile`, `npm ci`, `yarn install --immutable`, `bun install --frozen-lockfile`).
 - A bootstrap command for a different package manager than the lockfile is a finding.
 - Other ecosystems: suggest a command only when the project documents one.
+
+### 7. Plan Critique skills
+
+Only when `supi-agent` is declared and `plan-critique.skills` is set in either config file. `/supi-plan-critique` refuses to start when a named skill is not loaded in the session or its `SKILL.md` sets `disable-model-invocation: true`.
+
+- Locate each name's `SKILL.md` in the skill directories Pi loads (`.pi/skills/`, `.agents/skills/`, `~/.pi/agent/skills/`, `~/.agents/skills/`) or in declared packages, and read its frontmatter.
+- A `SKILL.md` that sets `disable-model-invocation: true` is a finding, even when a `skills.<name>.modelInvocation` override enables it: the Plan Critic reads the file itself. Propose removing the name.
+- A name you cannot locate is "not checked": extensions can register skills elsewhere. Tell the user that `/supi-plan-critique` names every skill it cannot find.
 
 ## Report
 
