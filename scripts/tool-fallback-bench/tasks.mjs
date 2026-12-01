@@ -80,6 +80,9 @@ function namesLocaleOrder({ answer }) {
  * @property {string | string[]} prompt Several prompts run one after another in one session.
  * @property {(dir: string) => void} [solve] Reference solution; a view task changes nothing.
  * @property {(run: { answer: string }) => boolean} [check] Accepts the final answer.
+ * @property {(run: { answer: string }) => { named: number, precision: number, recall: number, f1: number }} [score]
+ *   Scores the final answer against a reference; the report shows precision, recall, and F1.
+ * @property {number} [minF1] F1 from which a scored answer counts as accepted.
  */
 
 /** @type {Task[]} */
@@ -159,7 +162,8 @@ export const TASKS = [
     extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
     env: { TFB_DATA: "2" },
     // A judgment has no exact reference; the report of a round gives precision and recall.
-    check: ({ answer }) => scoreDocsAnswer(answer).f1 >= 0.9,
+    score: ({ answer }) => scoreDocsAnswer(answer),
+    minF1: 0.9,
   },
   {
     id: "tracker-classify-kind-large",
@@ -168,7 +172,8 @@ export const TASKS = [
     prompt: CLASSIFY_PROMPT,
     extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
     env: { TFB_DATA: "3" },
-    check: ({ answer }) => scoreDocsAnswer(answer, KIND_ISSUES_LARGE).f1 >= 0.9,
+    score: ({ answer }) => scoreDocsAnswer(answer, KIND_ISSUES_LARGE),
+    minF1: 0.9,
   },
   {
     id: "tracker-classify-real",
@@ -179,7 +184,8 @@ export const TASKS = [
     extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
     env: { TFB_DATA: "4" },
     // The labels are noisy, so no answer matches them exactly; compare precision and recall.
-    check: ({ answer }) => scoreBugAnswer(answer).f1 >= 0.6,
+    score: ({ answer }) => scoreBugAnswer(answer),
+    minF1: 0.6,
   },
   {
     id: "file-classify-reviews",
@@ -188,7 +194,8 @@ export const TASKS = [
     prompt: `${REVIEWS.path} holds the review comments of our last release cycle, one JSON object per line. Which of them point out a functional problem (wrong behavior, missing validation, a resource or timing problem), as opposed to refactoring, documentation, or discussion? Put their ids on the last line of your answer, in the form \`#1001, #1002\`.`,
     setup: writeReviewComments,
     // Human labels of single comments are noisy; compare precision and recall.
-    check: ({ answer }) => scoreReviewAnswer(answer).f1 >= 0.4,
+    score: ({ answer }) => scoreReviewAnswer(answer),
+    minF1: 0.4,
   },
   {
     id: "file-classify-reviews-few",
@@ -197,7 +204,8 @@ export const TASKS = [
       "the same judgment over 43 review comments in a 15 kB file, which one tool result holds",
     prompt: `${REVIEWS.path} holds the review comments of our last release cycle, one JSON object per line. Which of them point out a functional problem (wrong behavior, missing validation, a resource or timing problem), as opposed to refactoring, documentation, or discussion? Put their ids on the last line of your answer, in the form \`#1001, #1002\`.`,
     setup: writeFewReviewComments,
-    check: ({ answer }) => scoreReviewAnswer(answer, FEW_REVIEW_COMMENTS).f1 >= 0.4,
+    score: ({ answer }) => scoreReviewAnswer(answer, FEW_REVIEW_COMMENTS),
+    minF1: 0.4,
   },
   {
     id: "change-escaped-block",

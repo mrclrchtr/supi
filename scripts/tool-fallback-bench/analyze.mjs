@@ -227,6 +227,12 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
     // Calls nested in a codemode script are not analyzed: the session keeps only a preview of
     // their arguments. A run with codemode calls needs a look at the script.
     codemodeCalls: count("codemode"),
+    firstCallIsCodemode: calls[0]?.name === "codemode",
+    // A script that calls a classifier such as Jev; its calls appear in no other measure.
+    classifyScripts: calls.filter(
+      (call) =>
+        call.name === "codemode" && /\bmodels\.classify\b/.test(String(call.arguments.code ?? "")),
+    ).length,
     viewedViaRead: [...viaRead].sort((a, b) => a.localeCompare(b)),
     viewedViaBash: [...bash.viewed].sort((a, b) => a.localeCompare(b)),
     changedViaTool: changedFiles.filter((file) => changedByTool.has(file)),

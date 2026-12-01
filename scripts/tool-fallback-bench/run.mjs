@@ -38,7 +38,14 @@ import { parseArgs } from "node:util";
 import { analyzeRun } from "./analyze.mjs";
 import { baseFiles, createFixture, defaultCacheDir, prepareTemplate } from "./fixture.mjs";
 import { compareWithExpected, expectedChanges } from "./outcome.mjs";
-import { aggregate, compareWithControl, renderComparison, renderTable } from "./report.mjs";
+import {
+  aggregate,
+  compareWithControl,
+  renderComparison,
+  renderScores,
+  renderTable,
+  scoreRows,
+} from "./report.mjs";
 import { TASKS } from "./tasks.mjs";
 import { VARIANTS } from "./variants.mjs";
 
@@ -171,10 +178,12 @@ function measure(record) {
   if (metrics.stopReason !== "stop") {
     return { ...base, ...metrics, failure: `run ended with stopReason ${metrics.stopReason}` };
   }
-  const answerAccepted = task.check?.({ answer }) ?? true;
+  const score = task.score?.({ answer });
+  const answerAccepted = score ? score.f1 >= (task.minF1 ?? 0) : (task.check?.({ answer }) ?? true);
   return {
     ...base,
     ...metrics,
+    ...(score ? { score } : {}),
     success: problems.length === 0 && answerAccepted,
     problems: answerAccepted ? problems : [...problems, "answer not accepted"],
     strayFiles,
@@ -200,6 +209,8 @@ function report(records) {
   const comparison = compareWithControl(records, values.control);
   const tables = [renderTable(aggregate(records))];
   if (comparison.length > 0) tables.push(renderComparison(comparison, values.control));
+  const scores = scoreRows(records, values.control);
+  if (scores.length > 0) tables.push(renderScores(scores, values.control));
   return tables.join("\n\n");
 }
 

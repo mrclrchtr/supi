@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { analyzeRun, classifyBashCommand } from "../tool-fallback-bench/analyze.mjs";
 import { commitBase, createFixture, git } from "../tool-fallback-bench/fixture.mjs";
 import { compareWithExpected, expectedChanges } from "../tool-fallback-bench/outcome.mjs";
-import { compareWithControl } from "../tool-fallback-bench/report.mjs";
+import { compareWithControl, scoreRows } from "../tool-fallback-bench/report.mjs";
 
 const DIR = "/tmp/bench/runs/baseline/task/0/repo";
 const FILES = [
@@ -227,6 +227,46 @@ describe("compareWithControl", () => {
       pairs: 2,
       "Tool calls": "+4.0 ± 1.0",
       "Solved, points": "-50 ± 50",
+    });
+  });
+});
+
+describe("scoreRows", () => {
+  const run = (variant, index, f1, classifyScripts = 0) => ({
+    task: "t",
+    variant,
+    index,
+    classifyScripts,
+    firstCallIsCodemode: classifyScripts > 0,
+    score: { named: 10, precision: f1, recall: f1, f1 },
+  });
+
+  it("reports scored runs per variant and pairs the F1 difference with the control", () => {
+    const rows = scoreRows([
+      run("baseline", "1-0", 0.6),
+      run("baseline", "1-1", 0.7),
+      run("hint", "1-0", 0.8, 1),
+      run("hint", "1-1", 0.8, 2),
+      // No control run in this batch: counted in the means, not in the difference.
+      run("hint", "2-0", 0.2),
+      // Runs without a score and failed runs do not appear.
+      { task: "u", variant: "hint", index: "1-0" },
+      { ...run("hint", "1-2", 1), failure: "pi exited with 1" },
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      variant: "baseline",
+      runs: 2,
+      classifyRuns: 0,
+      difference: "–",
+    });
+    expect(rows[1]).toMatchObject({
+      variant: "hint",
+      runs: 3,
+      classifyRuns: 2,
+      scriptFirstRuns: 2,
+      f1: "0.60 (0.20–0.80)",
+      difference: "+0.15 ± 0.05",
     });
   });
 });

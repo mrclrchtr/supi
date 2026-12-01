@@ -177,3 +177,68 @@ export function renderComparison(rows, control = "baseline") {
   ];
   return markdownTable(columns, rows);
 }
+
+const SCORE_COLUMNS = [
+  ["task", "Task"],
+  ["variant", "Variant"],
+  ["runs", "Runs"],
+  ["classifyRuns", "Runs that call a classifier"],
+  ["scriptFirstRuns", "Runs that start with a script"],
+  ["named", "Named"],
+  ["precision", "Precision"],
+  ["recall", "Recall"],
+  ["f1", "F1 (min–max)"],
+  ["difference", "F1 − control"],
+];
+
+/**
+ * Rows per task and variant for the tasks that score an answer against a reference: how many
+ * runs call a classifier, precision, recall, and F1, and the F1 difference to the control,
+ * paired like `compareWithControl`. Runs recorded before a task had a score are measured again
+ * by the caller, so they carry one as long as their session exists.
+ */
+export function scoreRows(records, control = "baseline") {
+  const scored = records.filter((run) => !run.failure && run.score);
+  const key = (run) => `${run.task}\t${run.index}`;
+  const controls = new Map(
+    scored.filter((run) => run.variant === control).map((run) => [key(run), run]),
+  );
+  const groups = new Map();
+  for (const run of scored) {
+    const id = `${run.task}\t${run.variant}`;
+    groups.set(id, [...(groups.get(id) ?? []), run]);
+  }
+  return [...groups.entries()]
+    .map(([id, runs]) => {
+      const [task, variant] = id.split("\t");
+      const f1 = runs.map((run) => run.score.f1);
+      const paired = runs.filter((run) => controls.has(key(run)));
+      return {
+        task,
+        variant,
+        runs: runs.length,
+        classifyRuns: runs.filter((run) => (run.classifyScripts ?? 0) > 0).length,
+        scriptFirstRuns: runs.filter((run) => run.firstCallIsCodemode).length,
+        named: mean(runs.map((run) => run.score.named)).toFixed(0),
+        precision: mean(runs.map((run) => run.score.precision)).toFixed(2),
+        recall: mean(runs.map((run) => run.score.recall)).toFixed(2),
+        f1: `${mean(f1).toFixed(2)} (${Math.min(...f1).toFixed(2)}–${Math.max(...f1).toFixed(2)})`,
+        difference:
+          variant === control || paired.length === 0
+            ? "–"
+            : meanAndError(
+                paired.map((run) => run.score.f1 - controls.get(key(run)).score.f1),
+                2,
+              ),
+      };
+    })
+    .sort((a, b) => a.task.localeCompare(b.task) || a.variant.localeCompare(b.variant));
+}
+
+/** Markdown table of `scoreRows`. */
+export function renderScores(rows, control = "baseline") {
+  const columns = SCORE_COLUMNS.map(([key, label]) =>
+    key === "difference" ? [key, `F1 − \`${control}\``] : [key, label],
+  );
+  return markdownTable(columns, rows);
+}
