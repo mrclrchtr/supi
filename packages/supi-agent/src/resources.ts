@@ -36,6 +36,7 @@ export function createAgentSessionInputs(options: AgentSessionInputOptions): Age
     instructionFiles: selectInstructionFiles(options.profile, options.cwd, options.agentDir),
     codemode: profileTools.includes("codemode"),
     ...(options.webTools ? { webTools: { provision: options.webTools, toolNames: webTools } } : {}),
+    ...(options.skillPaths ? { skillPaths: options.skillPaths } : {}),
     extensions: [
       ...(usesHeadlessInspection(profileTools)
         ? [{ name: "supi-code-intelligence-headless", factory: headlessInspectionProfile }]

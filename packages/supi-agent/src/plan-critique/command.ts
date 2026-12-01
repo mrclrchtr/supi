@@ -23,6 +23,7 @@ import { readLastAnswer } from "./last-answer.ts";
 import { PLAN_CRITIC_PROFILE_ID, planCriticPolicy } from "./profile.ts";
 import { buildPlanCriticPrompt, framePlanCritique } from "./prompt.ts";
 import { loadPlanCritiqueSettings } from "./settings.ts";
+import { resolvePlanCriticSkills } from "./skills.ts";
 
 /** Slash command name, without the leading slash. */
 export const PLAN_CRITIQUE_COMMAND = "supi-plan-critique";
@@ -146,6 +147,11 @@ function resolvePlanCritic(
 ): ResolvedAgentProfile | { readonly refusal: string } {
   const settings = loadPlanCritiqueSettings(ctx.cwd, homeDir);
   if ("invalid" in settings) return { refusal: `Plan Critique cannot start: ${settings.invalid}` };
+  const skills = resolvePlanCriticSkills(
+    settings.skills,
+    settings.skills.length > 0 ? (ctx.getSystemPromptOptions().skills ?? []) : [],
+  );
+  if ("refusal" in skills) return { refusal: `Plan Critique cannot start: ${skills.refusal}` };
   // One capture per Plan Critique; absent when the session provides no Web tools (ADR 0026).
   const webTools = requestChildWebTools(pi.events, { configCwd: ctx.cwd });
   const resolved = resolveAgentProfile(planCriticPolicy(settings), buildModelContext(ctx), {
@@ -154,6 +160,7 @@ function resolvePlanCritic(
     projectTrusted: ctx.isProjectTrusted(),
     providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
     customTools: [askUser],
+    ...(skills.paths.length > 0 ? { skillPaths: skills.paths } : {}),
     ...(webTools ? { webTools } : {}),
   });
   if ("code" in resolved) {

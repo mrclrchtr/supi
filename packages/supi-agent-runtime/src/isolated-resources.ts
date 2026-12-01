@@ -40,6 +40,11 @@ export interface IsolatedAgentResourceOptions {
   };
   /** Caller-owned extensions, such as headless Code Intelligence or package tools. */
   readonly extensions?: readonly InlineExtension[];
+  /**
+   * `SKILL.md` files the child may use; default none. Callers resolve them from skills the
+   * containing session has loaded, so the child never discovers ambient skills itself.
+   */
+  readonly skillPaths?: readonly string[];
 }
 
 /** Resource and settings policy for one isolated Agent Run. */
@@ -56,10 +61,10 @@ export function resolveAgentRunAgentDir(): string {
 
 /**
  * Build the resources of one isolated Agent Run: no ambient extensions, skills, prompt
- * templates, themes, context files, or discovered system prompts. Every child gets shell
- * hints and the active tools' usage rules, which Pi omits under a custom prompt. `bash` calls
- * without `timeout` get the configured default, so a hung command cannot block a run. Compaction
- * is a safety net for a full context window and retries ride out transient provider
+ * templates, themes, context files, or discovered system prompts; only the caller's `skillPaths`
+ * load as skills. Every child gets shell hints and the active tools' usage rules, which Pi omits
+ * under a custom prompt. `bash` calls without `timeout` get the configured default, so a hung
+ * command cannot block a run. Compaction is a safety net for a full context window and retries ride out transient provider
  * failures; the runtime records each compaction of a registered run as a Debug event, and
  * each turn's system prompt as a `debug`-level Debug event.
  *
@@ -105,6 +110,8 @@ export function createIsolatedAgentResources(
     noExtensions: true,
     extensionFactories,
     noSkills: true,
+    // With noSkills, Pi loads exactly these paths and discovers nothing else.
+    additionalSkillPaths: [...(options.skillPaths ?? [])],
     noPromptTemplates: true,
     noThemes: true,
     noContextFiles: true,

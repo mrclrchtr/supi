@@ -22,10 +22,17 @@ interface PlanCritiqueConfig extends Record<string, unknown> {
   thinking: string;
   /** Give the Plan Critic codemode scripting and auxiliary models. */
   codemode: boolean;
+  /** Names of skills the containing session has loaded that the Plan Critic may use. */
+  skills: string[];
 }
 
 /** Defaults that work without configuration. */
-const DEFAULTS: PlanCritiqueConfig = { model: CURRENT, thinking: CURRENT, codemode: true };
+const DEFAULTS: PlanCritiqueConfig = {
+  model: CURRENT,
+  thinking: CURRENT,
+  codemode: true,
+  skills: [],
+};
 
 /** Validated settings of one Plan Critique. */
 export interface PlanCritiqueSettings {
@@ -34,6 +41,8 @@ export interface PlanCritiqueSettings {
   /** Requested level, clamped to the model later; omitted uses the session's level. */
   readonly thinking?: AgentThinkingLevel;
   readonly codemode: boolean;
+  /** Distinct skill names, resolved against the containing session's skills per run. */
+  readonly skills: readonly string[];
 }
 
 /**
@@ -60,10 +69,13 @@ export function loadPlanCritiqueSettings(
   if (typeof raw.codemode !== "boolean") {
     return invalid("codemode", raw.codemode, "Use true or false.");
   }
+  const skills = skillNames(raw.skills);
+  if (!skills) return invalid("skills", raw.skills, "Use a list of skill names.");
   return {
     ...(model === CURRENT ? {} : { model }),
     ...(thinking === CURRENT ? {} : { thinking }),
     codemode: raw.codemode,
+    skills,
   };
 }
 
@@ -102,11 +114,28 @@ export function registerPlanCritiqueSettings(pi: ExtensionAPI, homeDir?: string)
           description:
             "Give the Plan Critic codemode scripting and auxiliary-model requests; may transmit repository content and incur provider costs.",
         },
+        {
+          kind: "stringList",
+          key: "skills",
+          label: "Skills",
+          description:
+            "Comma-separated names of skills this session has loaded that the Plan Critic may use; empty gives it none.",
+        },
       ],
       ...(homeDir ? { homeDir } : {}),
     }),
     subsection: "Plan Critique",
   });
+}
+
+/** Distinct non-empty names in stored order, or `undefined` when the value is no name list. */
+function skillNames(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const names = value.map(trimmed);
+  if (!names.every((name): name is string => typeof name === "string" && name.length > 0)) {
+    return undefined;
+  }
+  return [...new Set(names)];
 }
 
 function trimmed(value: unknown): unknown {

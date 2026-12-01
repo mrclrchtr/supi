@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initTheme } from "@earendil-works/pi-coding-agent";
+import { initTheme, type Skill } from "@earendil-works/pi-coding-agent";
 import type {
   AgentRunOutcome,
   StartRegisteredAgentRunOptions,
@@ -199,6 +199,8 @@ interface Setup {
   modelRegistry?: Record<string, unknown>;
   /** Models the containing session is scoped to; none means every model is allowed. */
   scopedModels?: Array<{ model: unknown }>;
+  /** Skills the containing session has loaded. */
+  skills?: Skill[];
   /** Set up the containing session's extension API before the command runs. */
   prepare?: (pi: ReturnType<typeof createPiMock>) => void;
 }
@@ -241,6 +243,7 @@ async function invoke(setup: Setup = {}) {
     hasUI: setup.mode !== "print" && setup.mode !== "json",
     isIdle: setup.idle ?? (() => true),
     isProjectTrusted: () => true,
+    getSystemPromptOptions: () => ({ skills: setup.skills ?? [] }),
     ...(setup.model === undefined ? {} : { model: setup.model }),
     ...(setup.thinkingLevel ? { thinkingLevel: setup.thinkingLevel } : {}),
     ...(setup.scopedModels ? { scopedModels: setup.scopedModels } : {}),
@@ -261,6 +264,26 @@ async function invoke(setup: Setup = {}) {
   };
   await command.handler("", ctx);
   return { ctx, notify: ui.notify, sendUserMessage, setEditorText: ui.setEditorText, working };
+}
+
+/** A skill the containing session has loaded, backed by a real `SKILL.md` file. */
+function loadedSkill(name: string, disableModelInvocation = false): Skill {
+  const baseDir = join(root, "skills", name);
+  const filePath = join(baseDir, "SKILL.md");
+  mkdirSync(baseDir, { recursive: true });
+  const hidden = disableModelInvocation ? "disable-model-invocation: true\n" : "";
+  writeFileSync(
+    filePath,
+    `---\nname: ${name}\ndescription: ${name} workflow\n${hidden}---\nBody\n`,
+  );
+  return {
+    name,
+    description: `${name} workflow`,
+    filePath,
+    baseDir,
+    sourceInfo: {} as Skill["sourceInfo"],
+    disableModelInvocation,
+  };
 }
 
 /** The Plan Critique settings module as `/supi-settings` collects it. */
@@ -426,6 +449,21 @@ describe("/supi-plan-critique", () => {
       facts: ["plan-critique.codemode", '"yes"'],
     },
     {
+      name: "a skill setting is no name list",
+      setup: { settings: { skills: "tdd" } },
+      facts: ["plan-critique.skills", '"tdd"'],
+    },
+    {
+      name: "a configured skill is not loaded in the session",
+      setup: { settings: { skills: ["tdd", "nope", "gone"] } },
+      facts: ['"nope", "gone"', "plan-critique.skills"],
+    },
+    {
+      name: "a configured skill hides itself from the model",
+      setup: { settings: { skills: ["tdd", "release"] } },
+      facts: ['"release"', "disable-model-invocation", "plan-critique.skills"],
+    },
+    {
       name: "the configured model is unavailable",
       setup: { settings: { model: "test/other" }, modelRegistry: { find: () => undefined } },
       facts: ["unavailable", "test/other"],
@@ -448,7 +486,10 @@ describe("/supi-plan-critique", () => {
       facts: ["outside", "test/other"],
     },
   ])("stops with a specific error before a run when $name", async ({ setup, facts }) => {
-    const result = await invoke(setup);
+    const result = await invoke({
+      ...setup,
+      skills: [loadedSkill("tdd"), loadedSkill("release", true)],
+    });
 
     expect(run.calls).toHaveLength(0);
     expect(result.notify).toHaveBeenCalledOnce();
@@ -488,6 +529,32 @@ describe("/supi-plan-critique", () => {
 
     expect(run.calls).toHaveLength(2);
     expect(run.calls[1]?.inputs.thinkingLevel).toBe("high");
+  });
+
+  it("offers the Plan Critic exactly the skills named in /supi-settings", async () => {
+    const skills = [loadedSkill("tdd"), loadedSkill("design"), loadedSkill("commit")];
+    const loadedSkills = async (call: number) => {
+      const loader = run.calls[call]?.inputs.resourceLoader;
+      await loader?.reload();
+      return loader?.getSkills().skills.map((skill) => [skill.name, skill.filePath]);
+    };
+
+    await invoke({ skills });
+    expect(await loadedSkills(0)).toEqual([]);
+
+    await planCritiqueSettingsModule().apply({
+      scope: "project",
+      cwd,
+      fieldKey: "skills",
+      action: { kind: "set", value: "design, tdd" },
+    });
+    await invoke({ skills });
+
+    expect(run.calls).toHaveLength(2);
+    expect(await loadedSkills(1)).toEqual([
+      ["design", skills[1]?.filePath],
+      ["tdd", skills[0]?.filePath],
+    ]);
   });
 
   it("gives the Plan Critic the Web tools the containing session provides", async () => {

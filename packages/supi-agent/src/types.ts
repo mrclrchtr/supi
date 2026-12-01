@@ -218,4 +218,9 @@ export interface AgentSessionInputOptions {
    * They are not Agent Capabilities: Agent Profiles cannot name them.
    */
   readonly customTools?: AgentSessionInputs["customTools"];
+  /**
+   * `SKILL.md` files of skills the containing session has loaded, offered to the run, such as
+   * the Plan Critic's configured skills. Agent Profiles cannot name skills; omitted means none.
+   */
+  readonly skillPaths?: readonly string[];
 }

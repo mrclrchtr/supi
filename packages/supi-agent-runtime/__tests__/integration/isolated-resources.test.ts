@@ -187,6 +187,28 @@ describe("isolated Agent Run resources", () => {
     }
   }, 20_000);
 
+  it("offers only the supplied skills and discovers no ambient ones", async () => {
+    const skills = await mkdtemp(join(tmpdir(), "supi-isolated-skills-"));
+    roots.push(skills);
+    const selected = join(skills, "selected", "SKILL.md");
+    await mkdir(join(skills, "selected"), { recursive: true });
+    await writeFile(selected, "---\nname: selected\ndescription: SELECTED_SKILL\n---\nBody\n");
+
+    const prompt = await childSystemPrompt(
+      { systemPrompt: "OWNED PROTOCOL", skillPaths: [selected] },
+      async (root) => {
+        await mkdir(join(root, ".pi", "skills", "ambient"), { recursive: true });
+        await writeFile(
+          join(root, ".pi", "skills", "ambient", "SKILL.md"),
+          "---\nname: ambient\ndescription: AMBIENT_SKILL\n---\nBody\n",
+        );
+      },
+    );
+
+    expect(prompt).toContain("SELECTED_SKILL");
+    expect(prompt).not.toContain("AMBIENT_SKILL");
+  }, 20_000);
+
   it("ends a bash call without timeout at the configured default and names it in the rules", async () => {
     const contexts = await runChild(
       { systemPrompt: "OWNED PROTOCOL" },
