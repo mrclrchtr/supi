@@ -163,9 +163,10 @@ Events otherwise exclude prompts, answers, arbitrary tool names, raw stdout, std
 
 ## Security limits
 
-The Antigravity adapter writes its Consultation Permission Set to the Isolated Antigravity Home. It allows URL reads (`read_url(*)`), commands (`command(*)`), and file writes (`write_file(*)`) and denies nothing. Antigravity runs non-interactively, so it does not ask before an action.
+The Antigravity adapter writes its Consultation Permission Set to the Isolated Antigravity Home. It allows URL reads (`read_url(*)`) and commands (`command(*)`) and denies nothing. Antigravity runs non-interactively, so it does not ask before an action; an action that would need approval is denied and ends the run without an answer.
 
-- **Commands and file tools can change the selected workspace and every additional directory.** `run_command` runs in Antigravity's terminal sandbox (`--sandbox`). On macOS, that sandbox blocked writes outside the selected directories and the temporary directory, but it is Antigravity's mechanism, not a SuPi guarantee.
+- **Commands and file tools can change the selected workspace and every additional directory.** `run_command` runs in Antigravity's terminal sandbox (`--sandbox`). On macOS, that sandbox blocked command writes outside the selected directories and the temporary directory, but it is Antigravity's mechanism, not a SuPi guarantee. SuPi deliberately does not allow `write_file(*)`: that rule also opens the terminal sandbox to the whole file system.
+- Outside the selected directories, Antigravity's own approval policy still lets file tools create new files without asking, for example in your home directory. Changing existing files there needs approval, so it is denied.
 - Commands can read files outside the selected directories, such as other repositories, unless the sandbox blocks them, and they have network access. Instructions in fetched pages or workspace files can therefore steer the agent into changes or data exfiltration (prompt injection).
 - Without Workspace Access, the agent works in the empty Consultation Workspace, but configured additional directories remain writable.
 

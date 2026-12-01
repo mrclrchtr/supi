@@ -29,7 +29,7 @@ The package-owned Antigravity profile that separates configuration, authenticati
 _Avoid_: user home, temporary home, sandbox
 
 **Consultation Permission Set**:
-The Antigravity permission rules that SuPi writes to the Isolated Antigravity Home. They allow URL reads, commands, and file writes without asking. They are not an operating-system sandbox and do not control project-local hooks.
+The Antigravity permission rules that SuPi writes to the Isolated Antigravity Home. They allow URL reads and commands without asking; file tools can write inside the selected directories. They are not an operating-system sandbox and do not control project-local hooks.
 _Avoid_: Inspection Permission Set, read-only mode, safe mode, SuPi permissions
 
 **Model Catalogue**:

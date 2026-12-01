@@ -64,13 +64,14 @@ export function resolveAgentDirectory(): string {
 
 /**
  * The exact Consultation Permission Set written to the Isolated Antigravity Home. It allows
- * URL reads, commands, and file writes. Antigravity's terminal sandbox still limits command
- * writes to the selected directories and the temporary directory.
+ * URL reads and commands. Do not allow `write_file(*)`: that rule also opens Antigravity's
+ * terminal sandbox to the whole file system. Without it, file tools still write inside the
+ * selected directories, and command writes stay limited to them and the temporary directory.
  */
 export const CONSULTATION_PERMISSION_SET = Object.freeze({
   allowNonWorkspaceAccess: false,
   permissions: Object.freeze({
-    allow: Object.freeze(["read_url(*)", "command(*)", "write_file(*)"]),
+    allow: Object.freeze(["read_url(*)", "command(*)"]),
     deny: Object.freeze([] as string[]),
   }),
 });

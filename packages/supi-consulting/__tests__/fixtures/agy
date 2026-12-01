@@ -64,7 +64,7 @@ process.stdin.on("end", () => {
       (expectedRoots && JSON.stringify(roots) !== expectedRoots) ||
       settings.allowNonWorkspaceAccess !== false ||
       JSON.stringify(settings.permissions.allow) !==
-        JSON.stringify(["read_url(*)", "command(*)", "write_file(*)"]) ||
+        JSON.stringify(["read_url(*)", "command(*)"]) ||
       settings.permissions.deny.length !== 0
     ) {
       process.stderr.write("fixture expected per-process roots with unchanged consultation policy\n");
