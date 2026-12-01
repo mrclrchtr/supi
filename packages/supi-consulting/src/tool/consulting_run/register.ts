@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { ConsultingAgentAdapter, ConsultingAgentAvailability } from "../../agents/types.ts";
 import type { ConversationHandleStore } from "../../conversation/handles.ts";
 import { makeConsultingRunExecute } from "./execute.ts";
-import { toolDescription } from "./guidance.ts";
+import { promptGuidelines, promptSnippet, toolDescription } from "./guidance.ts";
 import { renderConsultingCall, renderConsultingResult } from "./render.ts";
 import { buildConsultingRunParameters, consultingRunSpec } from "./spec.ts";
 
@@ -25,6 +25,8 @@ export function registerConsultingRunTool(options: RegisterConsultingRunOptions)
   options.pi.registerTool({
     ...consultingRunSpec,
     description: toolDescription,
+    promptSnippet,
+    promptGuidelines: [...promptGuidelines],
     parameters,
     renderCall: renderConsultingCall,
     renderResult: renderConsultingResult,

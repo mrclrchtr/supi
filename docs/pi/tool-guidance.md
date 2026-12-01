@@ -227,7 +227,7 @@ SuPi additions:
 
 - To wrap built-ins, delegate to `createReadTool`, `createBashTool`, `createEditTool`, `createWriteTool`, etc. Use operations interfaces for remote/sandbox execution; use `createLocalBashOperations()` for `user_bash`; use `createBashTool(..., { spawnHook })` to adjust command/cwd/env before execution. `createBashTool` applies `commandPrefix` **before** `spawnHook`; strip the prefix manually if the hook needs the raw command.
 - Registration timing, `pi.setActiveTools()` / `getActiveTools()` / `getAllTools()`, `tool_call` blocking/input mutation, `tool_result` patching: installed Pi `docs/extensions.md` (§ Custom Tools, § Dynamic Tool Loading, § Tool Events).
-- **Activation decision:** keep the always-on active set minimal. Rarely needed tools use the loader pattern with additive activation. Lazy tools rely on their provider-level `description` after they load. They omit `promptSnippet` and `promptGuidelines`. Deferred-native models keep the initial prefix stable. The fallback can break it.
+- **Activation decision:** keep the always-on active set minimal. Rarely needed tools use the loader pattern with additive activation. Lazy tools rely on their provider-level `description` after they load. They omit `promptSnippet` and `promptGuidelines`. A tool that activates once at session start after an availability check, such as `consulting_run`, is not a lazy tool and may ship prompt metadata: its activation is already one tool transition, and the prompt change joins it. Deferred-native models keep the initial prefix stable. The fallback can break it.
 - New definitions added mid-session are Tier-2 additions for deferred-native models. On the fallback path, they re-bill with the full tool list.
 
 ## Shipping Checklist

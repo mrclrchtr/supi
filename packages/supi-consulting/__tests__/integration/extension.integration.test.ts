@@ -12,7 +12,11 @@ import { CONSULTING_HANDLE_ENTRY_TYPE } from "../../src/conversation/handles.ts"
 import consultingExtension from "../../src/extension.ts";
 import { unregisterConsultingFooterContribution } from "../../src/footer.ts";
 import { CONSULTING_FOOTER_KEY } from "../../src/footer-constants.ts";
-import { toolDescription } from "../../src/tool/consulting_run/guidance.ts";
+import {
+  promptGuidelines,
+  promptSnippet,
+  toolDescription,
+} from "../../src/tool/consulting_run/guidance.ts";
 import { fixtureDirectory } from "../helpers/test-paths.ts";
 
 type RegisteredTool = {
@@ -231,21 +235,24 @@ describe("supi-consulting extension", () => {
     expect(contribution?.render()).toBe("✦");
     expect(tool.name).toBe("consulting_run");
     expect(tool.description).toBe(toolDescription);
-    expect(tool.description).toMatch(/external agent.*web research.*design advice/i);
-    expect(tool.description).toMatch(/workspace analysis.*independent second opinion/i);
+    expect(tool.description).toMatch(/external agent.*independent second opinion/i);
+    expect(tool.description).toMatch(
+      /plan.*design decision.*failed attempts.*task done.*web research/i,
+    );
+    expect(tool.description).toMatch(/run commands and change files/i);
     expect(tool.description).toMatch(/direct tools.*repository facts/i);
     expect(tool.description).toMatch(
       /current workspace only when the Consultation needs repository evidence/i,
     );
-    expect(tool.description.length).toBeLessThanOrEqual(320);
+    expect(tool.description.length).toBeLessThanOrEqual(520);
 
     const schemaText = JSON.stringify(tool.parameters);
     expect(schemaText).toMatch(/true exposes the current Pi workspace/i);
     expect(schemaText).toMatch(/false uses the empty Consultation Workspace/i);
     expect(schemaText).toMatch(/original selection/i);
     expect(schemaText).toMatch(/Consulting Agent that will perform this Consultation/i);
-    expect(tool.promptSnippet).toBeUndefined();
-    expect(tool.promptGuidelines).toBeUndefined();
+    expect(tool.promptSnippet).toBe(promptSnippet);
+    expect(tool.promptGuidelines).toEqual(promptGuidelines);
 
     const first = await tool.execute(
       "call-1",

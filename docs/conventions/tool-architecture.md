@@ -71,7 +71,7 @@ Metadata rules:
 
 - Canonical names and labels are metadata and live in the tool's `spec.ts`; the prompt surface lives in the paired `guidance.ts`.
 - Do not split the prompt surface into per-field modules. `description`, `promptSnippet`, and `promptGuidelines` change together; the fields themselves are the fact homes.
-- Lazy/dynamic tools ship `description` only and omit `promptSnippet`/`promptGuidelines`.
+- Lazy tools that the model activates mid-session through a loader ship `description` only and omit `promptSnippet`/`promptGuidelines`. A tool gated by a session-start availability check (`consulting_run`) may ship them.
 - Prompt-surface config defaults derive from the same constants; keep them beside the content to prevent drift.
 
 Result rules:
