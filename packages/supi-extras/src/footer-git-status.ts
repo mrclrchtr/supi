@@ -99,7 +99,8 @@ export function countBranchStashes(stashSubjects: string, branch: string | null)
     .filter((subject) => prefixes.some((prefix) => subject.startsWith(prefix))).length;
 }
 
-async function git(args: string[], cwd: string): Promise<string | null> {
+/** Run a read-only Git command; returns stdout, or null on failure. */
+export async function git(args: string[], cwd: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync("git", ["--no-optional-locks", ...args], {
       cwd,
@@ -152,8 +153,8 @@ export function formatGitCounts(
  * into one trailing read. `flush()` runs pending work without waiting.
  * `dispose()` drops pending work and ignores in-flight results.
  */
-export class GitCountsRefresher {
-  private counts: GitCounts | null = null;
+export class GitReadRefresher<T extends object> {
+  private value: T | null = null;
   private pendingCwd: string | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private inFlight = false;
@@ -162,12 +163,12 @@ export class GitCountsRefresher {
 
   constructor(
     private readonly onChange: () => void,
-    private readonly read: (cwd: string) => Promise<GitCounts | null> = readGitCounts,
+    private readonly read: (cwd: string) => Promise<T | null>,
     private readonly intervalMs = DEFAULT_REFRESH_INTERVAL_MS,
   ) {}
 
-  get current(): GitCounts | null {
-    return this.counts;
+  get current(): T | null {
+    return this.value;
   }
 
   request(cwd: string, immediate = false): void {
@@ -183,7 +184,7 @@ export class GitCountsRefresher {
     this.generation++;
     this.clearTimer();
     this.pendingCwd = undefined;
-    this.counts = null;
+    this.value = null;
     this.lastStarted = Number.NEGATIVE_INFINITY;
   }
 
@@ -216,9 +217,9 @@ export class GitCountsRefresher {
     this.lastStarted = Date.now();
     const generation = this.generation;
     try {
-      const counts = await this.read(cwd);
-      if (generation === this.generation && !sameCounts(this.counts, counts)) {
-        this.counts = counts;
+      const value = await this.read(cwd);
+      if (generation === this.generation && !sameValues(this.value, value)) {
+        this.value = value;
         this.onChange();
       }
     } finally {
@@ -228,7 +229,9 @@ export class GitCountsRefresher {
   }
 }
 
-function sameCounts(a: GitCounts | null, b: GitCounts | null): boolean {
+/** Shallow comparison of flat read results. */
+function sameValues<T extends object>(a: T | null, b: T | null): boolean {
   if (a === null || b === null) return a === b;
-  return (Object.keys(a) as Array<keyof GitCounts>).every((key) => a[key] === b[key]);
+  const keys = Object.keys(a) as Array<keyof T>;
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }

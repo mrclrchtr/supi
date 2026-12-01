@@ -9,6 +9,8 @@ export interface FooterConfig extends Record<string, unknown> {
   icons: IconMode;
   /** Show ahead/behind, file counts, and branch stashes next to the branch. */
   gitStatus: boolean;
+  /** Show the Landing Status: whether the branch is Landed on the local Default Branch. */
+  landingStatus: boolean;
   /** Show and link the Session Issues named in the first user message. */
   issueLink: boolean;
 }
@@ -16,6 +18,7 @@ export interface FooterConfig extends Record<string, unknown> {
 export const FOOTER_DEFAULTS: FooterConfig = {
   icons: "auto",
   gitStatus: true,
+  landingStatus: false,
   issueLink: true,
 };
 
@@ -24,6 +27,8 @@ export function loadFooterConfig(cwd: string, homeDir?: string): FooterConfig {
   return {
     icons: isIconMode(raw.icons) ? raw.icons : FOOTER_DEFAULTS.icons,
     gitStatus: typeof raw.gitStatus === "boolean" ? raw.gitStatus : FOOTER_DEFAULTS.gitStatus,
+    landingStatus:
+      typeof raw.landingStatus === "boolean" ? raw.landingStatus : FOOTER_DEFAULTS.landingStatus,
     issueLink: typeof raw.issueLink === "boolean" ? raw.issueLink : FOOTER_DEFAULTS.issueLink,
   };
 }
@@ -50,6 +55,13 @@ export function registerFooterSettings(pi: ExtensionAPI, afterPersist: () => voi
           key: "gitStatus",
           label: "Git status",
           description: "Show ahead/behind, staged/modified/untracked counts, and branch stashes",
+        },
+        {
+          kind: "boolean",
+          key: "landingStatus",
+          label: "Landing status",
+          description:
+            "On a branch other than main, show whether all its commits are on local main (✓main) or how far it is ahead and behind (→main ⇡3 ⇣2)",
         },
         {
           kind: "boolean",

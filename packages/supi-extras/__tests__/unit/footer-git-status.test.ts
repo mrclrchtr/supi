@@ -4,7 +4,7 @@ import {
   emptyGitCounts,
   formatGitCounts,
   type GitCounts,
-  GitCountsRefresher,
+  GitReadRefresher,
   parsePorcelainStatus,
 } from "../../src/footer-git-status.ts";
 import { getFooterGlyphs, resolveIconMode } from "../../src/footer-icons.ts";
@@ -82,7 +82,7 @@ describe("resolveIconMode", () => {
   });
 });
 
-describe("GitCountsRefresher", () => {
+describe("GitReadRefresher", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -90,7 +90,7 @@ describe("GitCountsRefresher", () => {
   it("collapses bursts into one leading and one trailing read", async () => {
     vi.useFakeTimers();
     const read = vi.fn(async () => emptyGitCounts());
-    const refresher = new GitCountsRefresher(() => {}, read, 1000);
+    const refresher = new GitReadRefresher(() => {}, read, 1000);
 
     refresher.request("/repo");
     refresher.request("/repo");
@@ -105,7 +105,7 @@ describe("GitCountsRefresher", () => {
   it("ignores results that arrive after dispose", async () => {
     let resolve: (counts: GitCounts) => void = () => {};
     const onChange = vi.fn();
-    const refresher = new GitCountsRefresher(
+    const refresher = new GitReadRefresher<GitCounts>(
       onChange,
       () =>
         new Promise((r) => {

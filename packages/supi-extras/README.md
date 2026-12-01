@@ -148,6 +148,8 @@ The package replaces pi's default footer with two lines, each split into section
 
 The path line holds workspace state. It shows the Git branch with ahead/behind and file counts, for example `main ⇡2 +1 !3 ?1`. Counts refresh after tool runs, at most once per second. The stash count includes only stashes created on the current branch, because all worktrees of a repository share one stash stack. Workspace status from other SuPi packages, such as the LSP status, appears on the right.
 
+With **Landing status** on, a branch other than the Default Branch also shows whether it is Landed: every commit on it is on the local `main` (or the branch `origin/HEAD` names, else `master`), as after a fast-forward landing. `✓main` means Landed, `→main ⇡3 ⇣17` means 3 commits are not on `main` yet and `main` has 17 commits the branch lacks. A Landed branch still shows `⇣n` when `main` has moved on. Only ancestry counts, so squash or cherry-pick integrations stay unlanded. Uncommitted changes do not affect it; the file counts show them. The status is hidden on the Default Branch itself and on detached HEAD.
+
 The session line groups token totals, cache totals with the session cache-hit rate, cost, and context usage. Cache-hit and context values change color at their thresholds; context usage also shows a small bar unless icons are set to `ascii`. The model and thinking level appear on the right in theme colors, after status icons from other SuPi packages. When the window is narrow, the right side of each line shortens first.
 
 When the first user message on the current session branch names GitHub issues or pull requests, the path line shows them after the session name, for example `• #12 acme/app#5`. It recognizes `github.com` issue and pull request URLs, `owner/repo#12`, and a bare `#12`, which resolves against the `origin` remote when it points to GitHub. Expanded skills and code are ignored. If the terminal supports hyperlinks, each reference links to its GitHub page.
@@ -160,6 +162,7 @@ Configure the footer under `/supi-settings` → **Footer**:
 | --- | --- | --- |
 | `icons` | `auto`, `nerd`, `unicode`, `ascii` | `auto` |
 | `gitStatus` | `true`, `false` | `true` |
+| `landingStatus` | `true`, `false` | `false` |
 | `issueLink` | `true`, `false` | `true` |
 
 `auto` cannot detect the terminal font. It uses Nerd Font icons on a local UTF-8 terminal, Unicode symbols over SSH, and ASCII otherwise. If icons render as boxes, choose `unicode`. `ascii` keeps the former `path (branch)` layout.

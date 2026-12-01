@@ -28,6 +28,10 @@ export interface FooterGlyphs {
   renamed: string;
   conflicted: string;
   stashed: string;
+  /** Prefix for the Default Branch when the current branch is Landed. */
+  landed: string;
+  /** Prefix for the Default Branch when the current branch is not Landed. */
+  landingBase: string;
 }
 
 const NERD: FooterGlyphs = {
@@ -45,6 +49,8 @@ const NERD: FooterGlyphs = {
   renamed: "»",
   conflicted: "=",
   stashed: "\u{F120E}", // nf-md-archive_outline
+  landed: "✓",
+  landingBase: "→",
 };
 
 const UNICODE: FooterGlyphs = {
@@ -74,6 +80,8 @@ const ASCII: FooterGlyphs = {
   renamed: "r",
   conflicted: "=",
   stashed: "$",
+  landed: "=",
+  landingBase: "->",
 };
 
 /** Narrow an unknown config value to an icon mode. */

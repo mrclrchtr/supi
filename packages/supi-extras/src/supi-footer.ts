@@ -14,8 +14,9 @@ import {
   type FooterRenderContext,
   footerContributions,
 } from "@mrclrchtr/supi-core/footer-registry";
-import { formatGitCounts, GitCountsRefresher } from "./footer-git-status.ts";
+import { formatGitCounts, GitReadRefresher, readGitCounts } from "./footer-git-status.ts";
 import { type FooterGlyphs, getFooterGlyphs, resolveIconMode } from "./footer-icons.ts";
+import { formatLandingStatus, readLandingStatus } from "./footer-landing-status.ts";
 import { SessionIssueTracker } from "./session-issues.ts";
 import {
   type FooterConfig,
@@ -177,9 +178,9 @@ export default function supiFooter(pi: ExtensionAPI) {
 }
 
 /**
- * Icons, Git counts, and Session Issues for the path line.
+ * Icons, Git counts, Landing Status, and Session Issues for the path line.
  *
- * Owns the footer config, the resolved glyph set, the throttled Git reader,
+ * Owns the footer config, the resolved glyph set, the throttled Git readers,
  * and the Session Issue tracker. Tool executions request a Git refresh;
  * `agent_end` flushes pending work.
  */
@@ -187,7 +188,8 @@ function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
   let cwd: string | undefined;
   let config: FooterConfig | undefined;
   let glyphs: FooterGlyphs | undefined;
-  const git = new GitCountsRefresher(rerender);
+  const git = new GitReadRefresher(rerender, readGitCounts);
+  const landing = new GitReadRefresher(rerender, readLandingStatus);
   const issues = new SessionIssueTracker(rerender);
 
   function apply(nextCwd: string): void {
@@ -195,10 +197,14 @@ function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
     glyphs = getFooterGlyphs(resolveIconMode(config.icons));
     if (config.gitStatus) git.request(nextCwd, true);
     else git.dispose();
+    if (config.landingStatus) landing.request(nextCwd, true);
+    else landing.dispose();
   }
 
   function refreshGit(immediate = false): void {
-    if (cwd && config?.gitStatus) git.request(cwd, immediate);
+    if (!cwd) return;
+    if (config?.gitStatus) git.request(cwd, immediate);
+    if (config?.landingStatus) landing.request(cwd, immediate);
   }
 
   registerFooterSettings(pi, () => {
@@ -207,18 +213,23 @@ function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
     rerender();
   });
   pi.on("tool_execution_end", () => refreshGit());
-  pi.on("agent_end", () => git.flush());
+  pi.on("agent_end", () => {
+    git.flush();
+    landing.flush();
+  });
 
   return {
     start(nextCwd: string, branch: ReadonlyArray<{ type: string; message?: unknown }>): void {
       cwd = nextCwd;
       git.dispose();
+      landing.dispose();
       apply(nextCwd);
       issues.start(nextCwd, branch);
     },
     stop(): void {
       cwd = undefined;
       git.dispose();
+      landing.dispose();
       issues.stop();
     },
     refreshGit,
@@ -231,9 +242,18 @@ function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
       sessionIssues?: string;
     } {
       const counts = config?.gitStatus ? git.current : null;
+      const landingStatus = config?.landingStatus ? landing.current : null;
+      const gitStatus = glyphs
+        ? [
+            counts ? formatGitCounts(counts, glyphs, style) : "",
+            landingStatus ? formatLandingStatus(landingStatus, glyphs, style) : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : "";
       return {
         glyphs,
-        gitStatus: counts && glyphs ? formatGitCounts(counts, glyphs, style) : undefined,
+        gitStatus: gitStatus || undefined,
         sessionIssues: config?.issueLink
           ? issues.render((text) => style("accent", text))
           : undefined,
