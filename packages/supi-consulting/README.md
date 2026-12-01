@@ -169,8 +169,6 @@ These limits describe the Antigravity integration. The private adapter interface
 
 ## Development and live probe
 
-The repository's [rename plan](https://github.com/mrclrchtr/supi/blob/main/packages/supi-consulting/CONSULTING-RENAME-PLAN.md) records the approved scope and verification criteria. Its [original plan](https://github.com/mrclrchtr/supi/blob/main/packages/supi-consulting/PLAN.md) is the historical Antigravity specification, not the current tool contract.
-
 The live probe requires separate approval and sign-in. It never runs in normal tests or CI:
 
 ```bash
