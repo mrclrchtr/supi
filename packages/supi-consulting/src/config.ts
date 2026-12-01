@@ -11,13 +11,13 @@ export interface ConsultingConfig extends Record<string, unknown> {
   /** Enable agent availability discovery and the consulting_run tool. */
   agentToolEnabled: boolean;
   /** Absolute directories the agent can read and write with either Workspace Access selection. */
-  additionalReadOnlyDirectories: readonly string[];
+  additionalDirectories: readonly string[];
 }
 
 /** Default Consulting configuration. */
 export const CONSULTING_DEFAULTS: ConsultingConfig = Object.freeze({
   agentToolEnabled: true,
-  additionalReadOnlyDirectories: Object.freeze([]),
+  additionalDirectories: Object.freeze([]),
 });
 
 /** Load trusted scoped configuration; untrusted projects cannot grant external directory access. */
@@ -37,34 +37,30 @@ export function loadConsultingConfig(
       typeof raw.agentToolEnabled === "boolean"
         ? raw.agentToolEnabled
         : CONSULTING_DEFAULTS.agentToolEnabled,
-    additionalReadOnlyDirectories: validateAdditionalReadOnlyDirectories(
-      raw.additionalReadOnlyDirectories,
-    ),
+    additionalDirectories: validateAdditionalDirectories(raw.additionalDirectories),
   };
 }
 
 /** Validate directory-list syntax before persistence or execution; paths are literal, not globs. */
-export function validateAdditionalReadOnlyDirectories(value: unknown): string[] {
+export function validateAdditionalDirectories(value: unknown): string[] {
   if (
     !Array.isArray(value) ||
     value.some((path) => typeof path !== "string" || !isAbsolute(path) || path.includes("\0"))
   ) {
-    throw new Error(
-      "consulting.additionalReadOnlyDirectories must be a list of absolute directory paths.",
-    );
+    throw new Error("consulting.additionalDirectories must be a list of absolute directory paths.");
   }
   return [...new Set(value)];
 }
 
 /** Resolve current scoped grants for each run, following directory aliases and failing before process work. */
-export async function resolveAdditionalReadOnlyDirectories(
+export async function resolveAdditionalDirectories(
   cwd: string,
   homeDir?: string,
   projectTrusted = true,
 ): Promise<string[]> {
   const config = loadConsultingConfig(cwd, homeDir, projectTrusted);
   const directories = await Promise.all(
-    config.additionalReadOnlyDirectories.map(async (path) => {
+    config.additionalDirectories.map(async (path) => {
       try {
         const canonical = await realpath(path);
         if (!(await stat(canonical)).isDirectory()) throw new Error("Not a directory.");

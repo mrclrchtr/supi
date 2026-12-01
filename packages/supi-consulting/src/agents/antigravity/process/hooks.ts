@@ -15,7 +15,7 @@ export async function probeProjectHooks(options: {
   paths: IsolatedAntigravityPaths;
   cwd: string;
   /** Match the paid process's inspection roots when checking project hook state. */
-  additionalReadOnlyDirectories?: readonly string[];
+  additionalDirectories?: readonly string[];
   signal?: AbortSignal;
   onProcessStart?: () => void;
 }): Promise<ProjectHookProbeResult> {
@@ -25,10 +25,7 @@ export async function probeProjectHooks(options: {
       cwd: options.cwd,
       args: [
         ...PROJECT_HOOK_PROBE_ARGUMENTS,
-        ...(options.additionalReadOnlyDirectories ?? []).flatMap((directory) => [
-          "--add-dir",
-          directory,
-        ]),
+        ...(options.additionalDirectories ?? []).flatMap((directory) => ["--add-dir", directory]),
       ],
       signal: options.signal,
       timeoutMs: 15_000,

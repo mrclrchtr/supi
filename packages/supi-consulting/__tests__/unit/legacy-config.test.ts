@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadConsultingConfig } from "../../src/config.ts";
-import { checkLegacyAntigravityConfig } from "../../src/legacy-config.ts";
+import {
+  checkLegacyAntigravityConfig,
+  checkLegacyDirectoriesConfig,
+} from "../../src/legacy-config.ts";
 
 let home: string;
 let cwd: string;
@@ -68,5 +71,23 @@ describe("legacy antigravity configuration", () => {
     expect(warning).toContain("it is true (default)");
     expect(warning).toContain("project is not trusted");
     expect(warning).toContain("set consulting.agentToolEnabled to false");
+  });
+});
+
+describe("legacy additional directories key", () => {
+  it("stays quiet when only the current key is configured", () => {
+    save("consulting", "global", { additionalDirectories: ["/tmp"] });
+    expect(checkLegacyDirectoriesConfig({ cwd, homeDir: home })).toBeUndefined();
+  });
+
+  it("ignores read-only grants and names where to move them", () => {
+    save("consulting", "global", { additionalReadOnlyDirectories: ["/tmp"] });
+    save("consulting", "project", { additionalReadOnlyDirectories: ["/tmp"] });
+    const warning = checkLegacyDirectoriesConfig({ cwd, homeDir: home });
+    expect(warning).toContain("ignores consulting.additionalReadOnlyDirectories");
+    expect(warning).toContain("global ~/.pi/agent/supi/config.json; project");
+    expect(warning).toContain("add it to consulting.additionalDirectories");
+    expect(warning).not.toContain(home);
+    expect(loadConsultingConfig(cwd, home).additionalDirectories).toEqual([]);
   });
 });

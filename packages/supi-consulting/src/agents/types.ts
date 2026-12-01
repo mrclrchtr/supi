@@ -26,7 +26,7 @@ export interface ConsultingAgentExecutionOptions {
   canonicalWorkingDirectory: string;
   workspaceAccess: boolean;
   /** Canonical extra directory roots; the agent can read and write them. */
-  additionalReadOnlyDirectories?: readonly string[];
+  additionalDirectories?: readonly string[];
   continuation?: string;
   signal?: AbortSignal;
   onProgress?: (activity: string) => void;

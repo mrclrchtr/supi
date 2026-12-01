@@ -174,7 +174,7 @@ function safeDenialText(value: unknown, depth = 0): string {
 /** Approved filesystem roots for diagnostic location classification, not permission enforcement. */
 export interface DiagnosticReadScope {
   workspaceDirectory?: string;
-  additionalReadOnlyDirectories?: readonly string[];
+  additionalDirectories?: readonly string[];
 }
 
 /** Correlated target facts; null invalidates an earlier resource instead of reviving a stale path. */
@@ -236,7 +236,7 @@ export function fileAccessOutsideReadRoots(
   // Resolving '..' lexically can erase a symlink before its destination is inspected.
   if (path.split(/[\\/]/).includes("..")) return undefined;
   const target = canonicalDiagnosticPath(resolve(scope.workspaceDirectory, path));
-  const roots = [scope.workspaceDirectory, ...(scope.additionalReadOnlyDirectories ?? [])].map(
+  const roots = [scope.workspaceDirectory, ...(scope.additionalDirectories ?? [])].map(
     canonicalDiagnosticPath,
   );
   if (!target || roots.some((root) => root === undefined)) return undefined;

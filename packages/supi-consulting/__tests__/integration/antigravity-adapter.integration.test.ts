@@ -206,7 +206,7 @@ describe("Antigravity Consulting Agent adapter", () => {
         model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: cwd,
         workspaceAccess,
-        additionalReadOnlyDirectories: directory ? [directory, directory] : [],
+        additionalDirectories: directory ? [directory, directory] : [],
         continuation,
       });
     const [first] = await Promise.all([execute(firstRoot), execute(secondRoot)]);

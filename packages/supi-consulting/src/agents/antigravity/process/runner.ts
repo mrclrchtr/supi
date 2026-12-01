@@ -29,7 +29,7 @@ export function buildAntigravityRunArguments(options: {
   agentName?: string;
   conversationId?: string;
   workspaceDirectory?: string;
-  additionalReadOnlyDirectories?: readonly string[];
+  additionalDirectories?: readonly string[];
 }): string[] {
   return [
     "--input-format",
@@ -46,7 +46,7 @@ export function buildAntigravityRunArguments(options: {
     ...[
       ...new Set([
         ...(options.workspaceDirectory ? [options.workspaceDirectory] : []),
-        ...(options.additionalReadOnlyDirectories ?? []),
+        ...(options.additionalDirectories ?? []),
       ]),
     ].flatMap((directory) => ["--add-dir", directory]),
     "--disable-slash-commands",
@@ -78,7 +78,7 @@ export async function runAntigravityConversation(options: {
   /** Add the selected project directory to agy's sandbox workspace. */
   workspaceDirectory?: string;
   /** Canonical extra roots; the agent can read and write them. */
-  additionalReadOnlyDirectories?: readonly string[];
+  additionalDirectories?: readonly string[];
   schema: Record<string, unknown>;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -94,7 +94,7 @@ export async function runAntigravityConversation(options: {
   const accumulator = new AntigravityEventAccumulator({
     expectedResponseToken: responseToken,
     workspaceDirectory: options.cwd,
-    additionalReadOnlyDirectories: options.additionalReadOnlyDirectories,
+    additionalDirectories: options.additionalDirectories,
   });
   let eventCount = 0;
   try {
@@ -125,7 +125,7 @@ export async function runAntigravityConversation(options: {
       agentName: inspectionAgent?.name,
       conversationId: options.conversationId,
       workspaceDirectory: options.workspaceDirectory,
-      additionalReadOnlyDirectories: options.additionalReadOnlyDirectories,
+      additionalDirectories: options.additionalDirectories,
     });
     const processResult = await runBoundedChildProcess({
       args,

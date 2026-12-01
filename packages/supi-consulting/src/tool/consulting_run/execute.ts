@@ -6,7 +6,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { ConsultingAgentError } from "../../agents/errors.ts";
 import type { ConsultingAgentAdapter, ConsultingAgentAvailability } from "../../agents/types.ts";
-import { resolveAdditionalReadOnlyDirectories } from "../../config.ts";
+import { resolveAdditionalDirectories } from "../../config.ts";
 import {
   appendHandleCreated,
   appendHandleRetired,
@@ -88,7 +88,7 @@ async function runNew(options: NewRunOptions): Promise<ReturnType<typeof buildCo
     model: input.new.model,
     canonicalWorkingDirectory: cwd,
     workspaceAccess,
-    additionalReadOnlyDirectories: await resolveAdditionalReadOnlyDirectories(
+    additionalDirectories: await resolveAdditionalDirectories(
       ctx.cwd,
       dependencies.homeDir,
       ctx.isProjectTrusted(),
@@ -145,7 +145,7 @@ async function runContinue(
       model: record.model,
       canonicalWorkingDirectory: record.canonicalWorkingDirectory,
       workspaceAccess: record.workspaceAccess,
-      additionalReadOnlyDirectories: await resolveAdditionalReadOnlyDirectories(
+      additionalDirectories: await resolveAdditionalDirectories(
         ctx.cwd,
         dependencies.homeDir,
         ctx.isProjectTrusted(),

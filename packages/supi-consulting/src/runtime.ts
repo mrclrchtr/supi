@@ -9,7 +9,7 @@ import type {
 import { loadConsultingConfig } from "./config.ts";
 import { ConversationHandleStore } from "./conversation/handles.ts";
 import { CONSULTING_FOOTER_KEY, CONSULTING_READY_ICON } from "./footer-constants.ts";
-import { checkLegacyAntigravityConfig } from "./legacy-config.ts";
+import { checkLegacyAntigravityConfig, checkLegacyDirectoriesConfig } from "./legacy-config.ts";
 import { registerConsultingRunTool } from "./tool/consulting_run/register.ts";
 import { CONSULTING_RUN_TOOL_NAME } from "./tool/consulting_run/spec.ts";
 
@@ -157,7 +157,12 @@ export class ConsultingRuntime {
     if (!context) return;
     let warning: string | undefined;
     try {
-      warning = checkLegacyAntigravityConfig({ cwd, homeDir: this.#homeDir, projectTrusted });
+      const options = { cwd, homeDir: this.#homeDir, projectTrusted };
+      const warnings = [
+        checkLegacyAntigravityConfig(options),
+        checkLegacyDirectoriesConfig(options),
+      ];
+      warning = warnings.filter(Boolean).join("\n") || undefined;
     } catch {
       // Legacy detection is advisory and must not block availability discovery.
       return;

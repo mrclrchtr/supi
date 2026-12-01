@@ -109,11 +109,12 @@ Global configuration lives at `~/.pi/agent/supi/config.json`; project configurat
 ```json
 {
   "consulting": {
-    "additionalReadOnlyDirectories": ["/tmp/octalog-filter-previews"]
+    "additionalDirectories": ["/tmp/octalog-filter-previews"]
   }
 }
 ```
 
+- The former `consulting.additionalReadOnlyDirectories` key is ignored, because it granted only reads. While it remains in the global or project configuration, Pi shows one warning per session start or reload. To keep a directory, add it to `additionalDirectories` and remove the old key. SuPi does not rewrite the configuration.
 - Project values replace the global list, rather than extending it. An explicit `[]` removes inherited grants; Inherit/Reset deletes the scoped key. Untrusted project configuration cannot grant access; global grants still apply.
 - Directories must exist and be accessible when a Consultation starts. Symlinks are resolved and duplicate roots are removed, so `/tmp` resolves to `/private/tmp` on macOS without needing both entries.
 - Settings are read from the current Pi workspace before each new Consultation and follow-up. Changes apply to the next invocation without reloading. They do not modify an already-running process.

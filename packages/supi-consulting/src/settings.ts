@@ -3,7 +3,7 @@ import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/set
 import {
   CONSULTING_CONFIG_SECTION,
   CONSULTING_DEFAULTS,
-  validateAdditionalReadOnlyDirectories,
+  validateAdditionalDirectories,
 } from "./config.ts";
 import type { ConsultingRuntime } from "./runtime.ts";
 
@@ -27,7 +27,7 @@ export function registerConsultingSettings(
       },
       {
         kind: "stringList" as const,
-        key: "additionalReadOnlyDirectories",
+        key: "additionalDirectories",
         label: "Additional directories",
         description:
           "Comma-separated absolute directories for every Consultation, including without Workspace Access. The agent can read and change them. No shell expansion or globs; broad paths can expose sensitive files.",
@@ -39,8 +39,8 @@ export function registerConsultingSettings(
   registerSettings(pi, {
     ...fixedSettings,
     apply: async (request) => {
-      if (request.fieldKey === "additionalReadOnlyDirectories" && request.action.kind === "set") {
-        validateAdditionalReadOnlyDirectories(
+      if (request.fieldKey === "additionalDirectories" && request.action.kind === "set") {
+        validateAdditionalDirectories(
           request.action.value
             .split(",")
             .map((path) => path.trim())

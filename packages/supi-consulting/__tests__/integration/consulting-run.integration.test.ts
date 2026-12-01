@@ -177,7 +177,7 @@ describe("consulting_run with a private test adapter", () => {
     const save = (directories: string[]) =>
       writeSupiConfig(
         { section: "consulting", scope: "project", cwd },
-        { additionalReadOnlyDirectories: directories },
+        { additionalDirectories: directories },
         { homeDir: root },
       );
     save([directory]);
@@ -193,7 +193,7 @@ describe("consulting_run with a private test adapter", () => {
       context,
     );
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      additionalReadOnlyDirectories: [await realpath(directory)],
+      additionalDirectories: [await realpath(directory)],
     });
     save([]);
     await tool.execute(
@@ -203,7 +203,7 @@ describe("consulting_run with a private test adapter", () => {
       undefined,
       context,
     );
-    expect(execute.mock.calls[1]?.[0]).toMatchObject({ additionalReadOnlyDirectories: [] });
+    expect(execute.mock.calls[1]?.[0]).toMatchObject({ additionalDirectories: [] });
     save([join(root, "missing")]);
     await expect(
       tool.execute(
@@ -243,7 +243,7 @@ describe("consulting_run with a private test adapter", () => {
       };
       writeSupiConfig(
         { section: "consulting", scope: "project", cwd },
-        { additionalReadOnlyDirectories: [directory] },
+        { additionalDirectories: [directory] },
       );
       await chmod(directory, mode);
       try {
@@ -266,12 +266,12 @@ describe("consulting_run with a private test adapter", () => {
     await mkdir(directory);
     writeSupiConfig(
       { section: "consulting", scope: "global", cwd },
-      { additionalReadOnlyDirectories: [directory] },
+      { additionalDirectories: [directory] },
       { homeDir: root },
     );
     writeSupiConfig(
       { section: "consulting", scope: "project", cwd },
-      { additionalReadOnlyDirectories: ["/untrusted-external-root"] },
+      { additionalDirectories: ["/untrusted-external-root"] },
       { homeDir: root },
     );
     const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
@@ -286,7 +286,7 @@ describe("consulting_run with a private test adapter", () => {
       makeCtx({ cwd, isProjectTrusted: () => false }),
     );
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
-      additionalReadOnlyDirectories: [await realpath(directory)],
+      additionalDirectories: [await realpath(directory)],
     });
   });
 

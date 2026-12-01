@@ -9,7 +9,7 @@ import {
   CONSULTING_CONFIG_SECTION,
   CONSULTING_DEFAULTS,
   loadConsultingConfig,
-  resolveAdditionalReadOnlyDirectories,
+  resolveAdditionalDirectories,
 } from "../../src/config.ts";
 import { registerConsultingSettings } from "../../src/settings.ts";
 
@@ -47,36 +47,34 @@ describe("Consulting settings", () => {
     const save = (directories: string[]) =>
       writeSupiConfig(
         { section: CONSULTING_CONFIG_SECTION, scope: "global", cwd: root },
-        { additionalReadOnlyDirectories: directories },
+        { additionalDirectories: directories },
         { homeDir: root },
       );
     save([directory, alias]);
-    expect(await resolveAdditionalReadOnlyDirectories(root, root)).toEqual([
-      await realpath(directory),
-    ]);
+    expect(await resolveAdditionalDirectories(root, root)).toEqual([await realpath(directory)]);
     save([join(root, "missing")]);
-    await expect(resolveAdditionalReadOnlyDirectories(root, root)).rejects.toThrow(/directory/i);
+    await expect(resolveAdditionalDirectories(root, root)).rejects.toThrow(/directory/i);
     const file = join(root, "image.png");
     await writeFile(file, "image");
     save([file]);
-    await expect(resolveAdditionalReadOnlyDirectories(root, root)).rejects.toThrow(/directory/i);
+    await expect(resolveAdditionalDirectories(root, root)).rejects.toThrow(/directory/i);
   });
 
   it.each([
-    { additionalReadOnlyDirectories: "/tmp" },
-    { additionalReadOnlyDirectories: ["relative/path"] },
-    { additionalReadOnlyDirectories: ["/tmp", 7] },
-    { additionalReadOnlyDirectories: ["/tmp\0suffix"] },
+    { additionalDirectories: "/tmp" },
+    { additionalDirectories: ["relative/path"] },
+    { additionalDirectories: ["/tmp", 7] },
+    { additionalDirectories: ["/tmp\0suffix"] },
   ])(
-    "rejects malformed additional directory configuration: $additionalReadOnlyDirectories",
-    ({ additionalReadOnlyDirectories }) => {
+    "rejects malformed additional directory configuration: $additionalDirectories",
+    ({ additionalDirectories }) => {
       const root = roots[0] as string;
       writeSupiConfig(
         { section: CONSULTING_CONFIG_SECTION, scope: "global", cwd: root },
-        { additionalReadOnlyDirectories },
+        { additionalDirectories },
         { homeDir: root },
       );
-      expect(() => loadConsultingConfig(root, root)).toThrow(/additionalReadOnlyDirectories/);
+      expect(() => loadConsultingConfig(root, root)).toThrow(/additionalDirectories/);
     },
   );
 
@@ -94,31 +92,27 @@ describe("Consulting settings", () => {
       module.apply({
         scope,
         cwd,
-        fieldKey: "additionalReadOnlyDirectories",
+        fieldKey: "additionalDirectories",
         action: { kind: "set", value },
       });
     await apply("global", "/tmp/global-previews");
-    expect(loadConsultingConfig(cwd, root).additionalReadOnlyDirectories).toEqual([
-      "/tmp/global-previews",
-    ]);
+    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual(["/tmp/global-previews"]);
     await apply("project", "/tmp/project-previews, /tmp/other-previews");
-    expect(loadConsultingConfig(cwd, root).additionalReadOnlyDirectories).toEqual([
+    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual([
       "/tmp/project-previews",
       "/tmp/other-previews",
     ]);
     await expect(apply("project", "relative/path")).rejects.toThrow(/absolute/);
-    expect(loadConsultingConfig(cwd, root).additionalReadOnlyDirectories).toHaveLength(2);
+    expect(loadConsultingConfig(cwd, root).additionalDirectories).toHaveLength(2);
     await apply("project", "");
-    expect(loadConsultingConfig(cwd, root).additionalReadOnlyDirectories).toEqual([]);
+    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual([]);
     await module.apply({
       scope: "project",
       cwd,
-      fieldKey: "additionalReadOnlyDirectories",
+      fieldKey: "additionalDirectories",
       action: { kind: "unset" },
     });
-    expect(loadConsultingConfig(cwd, root).additionalReadOnlyDirectories).toEqual([
-      "/tmp/global-previews",
-    ]);
+    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual(["/tmp/global-previews"]);
     expect(runtime.refresh).not.toHaveBeenCalled();
   });
 

@@ -118,7 +118,7 @@ class AntigravityAdapter implements ConsultingAgentAdapter {
       : undefined;
     await prepareIsolatedAntigravityHome(this.#paths);
     const inspectHooks =
-      options.workspaceAccess || (options.additionalReadOnlyDirectories?.length ?? 0) > 0;
+      options.workspaceAccess || (options.additionalDirectories?.length ?? 0) > 0;
     if (inspectHooks) onPhase("hook-probe");
     const hookWarning = inspectHooks
       ? await inspectProjectHooks(this.#paths, options, options.onWarning)
@@ -133,7 +133,7 @@ class AntigravityAdapter implements ConsultingAgentAdapter {
       model: options.model,
       ...(expectedConversationId ? { conversationId: expectedConversationId } : {}),
       ...(options.workspaceAccess ? { workspaceDirectory: options.canonicalWorkingDirectory } : {}),
-      additionalReadOnlyDirectories: options.additionalReadOnlyDirectories,
+      additionalDirectories: options.additionalDirectories,
       schema: ANTIGRAVITY_ANSWER_SCHEMA as Record<string, unknown>,
       signal: options.signal,
       onActivity: options.onProgress,
@@ -178,7 +178,7 @@ async function inspectProjectHooks(
   const probe = await probeProjectHooks({
     paths,
     cwd: options.canonicalWorkingDirectory,
-    additionalReadOnlyDirectories: options.additionalReadOnlyDirectories,
+    additionalDirectories: options.additionalDirectories,
     signal: options.signal,
     onProcessStart: options.onProcessStart,
   });

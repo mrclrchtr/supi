@@ -42,7 +42,7 @@ function execute(
   prompt: string,
   options: Pick<
     ConsultingAgentExecutionOptions,
-    "signal" | "onProgress" | "additionalReadOnlyDirectories" | "continuation"
+    "signal" | "onProgress" | "additionalDirectories" | "continuation"
   > = {},
 ) {
   const paths = getIsolatedAntigravityPaths();
@@ -197,7 +197,7 @@ describe("Consultation failure diagnostics", () => {
     };
     const failure = await execute(
       `denied-target=${JSON.stringify({ name: "read_file", path: targets[scenario] })}`,
-      { additionalReadOnlyDirectories: [approved] },
+      { additionalDirectories: [approved] },
     ).catch((error: unknown) => error);
     expect(failure).toMatchObject({
       reason: "missing-answer",

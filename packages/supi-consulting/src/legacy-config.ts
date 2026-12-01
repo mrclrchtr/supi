@@ -119,6 +119,39 @@ export function formatLegacyAntigravityWarning(
   return lines.join(" ");
 }
 
+/** The retired key for additional directories, from when the agent could only read them. */
+export const LEGACY_DIRECTORIES_KEY = "additionalReadOnlyDirectories";
+
+/**
+ * Build the migration warning for an ignored `consulting.additionalReadOnlyDirectories` key,
+ * or return undefined.
+ *
+ * The old grants allowed only reads. The agent can now change files in additional
+ * directories, so the grants are not carried over; the user must add them again under
+ * `consulting.additionalDirectories`.
+ */
+export function checkLegacyDirectoriesConfig(
+  options: Pick<LegacyAntigravityCheckOptions, "cwd" | "homeDir">,
+): string | undefined {
+  const homeDir = options.homeDir ?? homedir();
+  const locations = (["global", "project"] as const)
+    .filter(
+      (scope) =>
+        readSection(CONSULTING_CONFIG_SECTION, scope, options)?.[LEGACY_DIRECTORIES_KEY] !==
+        undefined,
+    )
+    .map(
+      (scope) =>
+        `${scope} ${shortenPath(getSupiConfigPath(scope, options.cwd, { homeDir: options.homeDir }), homeDir)}`,
+    );
+  if (locations.length === 0) return undefined;
+  return [
+    `Consulting ignores consulting.${LEGACY_DIRECTORIES_KEY} (${locations.join("; ")}).`,
+    "The Consulting agent can now change files in additional directories, so read-only grants are not carried over.",
+    `To keep a directory, add it to consulting.additionalDirectories, then remove the old key and reload Pi.`,
+  ].join(" ");
+}
+
 function readSection(
   section: string,
   scope: Scope,
