@@ -13,6 +13,7 @@ const obsoleteReplacements = {
   "tree-sitter": "Bundled by supi-code-intelligence.",
   "bash-timeout": "Merged into supi-extras.",
   cache: "Merged into supi-debug.",
+  antigravity: "Install supi-consulting instead.",
   "claude-md": `Skills moved to skills.sh: ${skillsCommand(["claude-md-improver", "claude-md-revision"])} (add -g for Global).`,
 };
 
