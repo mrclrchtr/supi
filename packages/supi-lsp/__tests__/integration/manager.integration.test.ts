@@ -9,7 +9,7 @@ import { loadConfig } from "../../src/config/config.ts";
 import type { Diagnostic } from "../../src/config/types.ts";
 import { LspManager } from "../../src/manager/manager.ts";
 import { createAutomaticLspPathPolicy } from "../../src/workspace-path-policy.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
 
 // typescript-language-server resolves tsserver from the project root's
 // node_modules. The test's temp project has no node_modules, so we write
@@ -19,7 +19,7 @@ const TSSERVER = path.resolve(
   "../../../../node_modules/typescript/lib/tsserver.js",
 );
 
-const HAS_TS_LSP = hasCommand("typescript-language-server") && fs.existsSync(TSSERVER);
+const HAS_TS_LSP = hasServerCommand("typescript-language-server") && fs.existsSync(TSSERVER);
 
 let tmpDir: string;
 

@@ -11,13 +11,13 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { ServerConfig } from "../../src/config/types.ts";
-import { hasCommand } from "../helpers/integration-utils.ts";
+import { hasServerCommand } from "../helpers/integration-utils.ts";
 
 const TSSERVER = path.resolve(
   import.meta.dirname,
   "../../../../node_modules/typescript/lib/tsserver.js",
 );
-const HAS_TS_LSP = hasCommand("typescript-language-server") && fs.existsSync(TSSERVER);
+const HAS_TS_LSP = hasServerCommand("typescript-language-server") && fs.existsSync(TSSERVER);
 const TS_SERVER_CONFIG: ServerConfig = {
   command: "typescript-language-server",
   args: ["--stdio"],

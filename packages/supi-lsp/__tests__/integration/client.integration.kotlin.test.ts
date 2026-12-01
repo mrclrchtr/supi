@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { aroundAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { Diagnostic, ServerConfig } from "../../src/config/types.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasCommand, hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
 
 // The built-in Kotlin server definition, read from defaults.json so the test
 // exercises the actual shipped configuration (args must include `--stdio`).
@@ -26,7 +26,7 @@ const defaults = JSON.parse(fs.readFileSync(defaultsPath, "utf-8")) as {
 
 const KOTLIN_CONFIG: ServerConfig = defaults.servers.kotlin;
 
-const HAS_KOTLIN = hasCommand("kotlin-lsp") && hasCommand("gradle");
+const HAS_KOTLIN = hasServerCommand("kotlin-lsp") && hasCommand("gradle");
 
 describe.skipIf(!HAS_KOTLIN)("LspClient integration (kotlin-lsp)", () => {
   let projectDir: string;

@@ -1,5 +1,5 @@
 // Integration tests — LspClient against pyright-langserver for real Python LSP.
-// Requires pyright-langserver on PATH.
+// Requires pyright-langserver on PATH or CODE_BASELINE_PYTHON_SERVER (basedpyright in CI).
 
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -8,7 +8,7 @@ import type { CodeQueryResult } from "@mrclrchtr/supi-code-runtime/api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { Diagnostic, ServerConfig } from "../../src/config/types.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, PYTHON_SERVER_COMMAND, waitFor } from "../helpers/integration-utils.ts";
 
 function queryData<T>(result: CodeQueryResult<T>): T | null {
   return result.kind === "unavailable" ? null : result.data;
@@ -23,13 +23,13 @@ function completedDiagnostics(result: CodeQueryResult<Diagnostic[]>): Diagnostic
 }
 
 const PY_SERVER_CONFIG: ServerConfig = {
-  command: "pyright-langserver",
+  command: PYTHON_SERVER_COMMAND,
   args: ["--stdio"],
   fileTypes: ["py", "pyi"],
   rootMarkers: ["pyrightconfig.json", "pyproject.toml", "requirements.txt"],
 };
 
-const HAS_PYRIGHT = hasCommand("pyright-langserver");
+const HAS_PYRIGHT = hasServerCommand(PYTHON_SERVER_COMMAND);
 
 // ── Fixture Setup ─────────────────────────────────────────────────────
 

@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import * as path from "node:path";
 import type { WorkspaceLspDiagnosticSurface } from "../../src/session/runtime-diagnostic-surface.ts";
 
 export function hasCommand(command: string): boolean {
@@ -9,6 +10,29 @@ export function hasCommand(command: string): boolean {
     return false;
   }
 }
+
+/**
+ * Check a language-server command for `describe.skipIf`. CI lists the servers it
+ * provisions in `SUPI_REQUIRED_TEST_SERVERS` (comma-separated command names);
+ * a listed server that is missing throws, so its suite fails instead of skipping.
+ */
+export function hasServerCommand(command: string): boolean {
+  if (hasCommand(command)) return true;
+  const required = (process.env.SUPI_REQUIRED_TEST_SERVERS ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (required.includes(path.basename(command))) {
+    throw new Error(
+      `Required test language server is missing: ${command} (listed in SUPI_REQUIRED_TEST_SERVERS).`,
+    );
+  }
+  return false;
+}
+
+/** Python language server for real-server tests: the CI-provisioned one, else pyright on PATH. */
+export const PYTHON_SERVER_COMMAND =
+  process.env.CODE_BASELINE_PYTHON_SERVER || "pyright-langserver";
 
 interface WaitForOptions {
   timeoutMs?: number;

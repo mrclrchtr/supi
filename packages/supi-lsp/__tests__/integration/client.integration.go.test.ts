@@ -12,7 +12,7 @@ import type { CodeQueryResult } from "@mrclrchtr/supi-code-runtime/api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { Diagnostic, ServerConfig } from "../../src/config/types.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
 
 function completedDiagnostics(result: CodeQueryResult<Diagnostic[]>): Diagnostic[] {
   expect(result.kind).toBe("completed");
@@ -34,7 +34,7 @@ const GO_PULL_CONFIG: ServerConfig = {
   initializationOptions: { pullDiagnostics: true },
 };
 
-const HAS_GOPLS = hasCommand("gopls");
+const HAS_GOPLS = hasServerCommand("gopls");
 
 // ── Fixture Setup ─────────────────────────────────────────────────────
 

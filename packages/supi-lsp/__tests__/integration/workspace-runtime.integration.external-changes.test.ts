@@ -14,13 +14,15 @@ import type { Diagnostic, LspConfig, Position } from "../../src/config/types.ts"
 import { LspManager } from "../../src/manager/manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
 import type { WorkspaceLspRuntime } from "../../src/session/workspace-lsp-runtime.ts";
-import { hasCommand, waitFor, waitForConfirmedDiagnostics } from "../helpers/integration-utils.ts";
+import {
+  hasServerCommand,
+  PYTHON_SERVER_COMMAND,
+  waitFor,
+  waitForConfirmedDiagnostics,
+} from "../helpers/integration-utils.ts";
 
 const require = createRequire(import.meta.url);
 const NATIVE_TYPESCRIPT = path.dirname(require.resolve("@typescript/native/package.json"));
-
-/** CI provisions basedpyright; local runs fall back to pyright on PATH. */
-const PYTHON_SERVER = process.env.CODE_BASELINE_PYTHON_SERVER || "pyright-langserver";
 
 /** Shorter than the slowest server-side watcher, so a missing notification fails. */
 const FRESHNESS_TIMEOUT_MS = 5_000;
@@ -71,8 +73,8 @@ const CASES: readonly ExternalChangeCase[] = [
     deleted: "other.ts",
   },
   {
-    name: path.basename(PYTHON_SERVER).replace(/-langserver$/, ""),
-    available: fs.existsSync(PYTHON_SERVER) || hasCommand(PYTHON_SERVER),
+    name: path.basename(PYTHON_SERVER_COMMAND).replace(/-langserver$/, ""),
+    available: hasServerCommand(PYTHON_SERVER_COMMAND),
     files: {
       "pyrightconfig.json": "{}",
       "value.py": "VALUE: int = 1\n",
@@ -82,7 +84,7 @@ const CASES: readonly ExternalChangeCase[] = [
     config: () => ({
       servers: {
         python: {
-          command: PYTHON_SERVER,
+          command: PYTHON_SERVER_COMMAND,
           args: ["--stdio"],
           fileTypes: ["py", "pyi"],
           rootMarkers: ["pyrightconfig.json"],

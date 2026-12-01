@@ -6,15 +6,15 @@ import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { ServerConfig } from "../../src/config/types.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, PYTHON_SERVER_COMMAND, waitFor } from "../helpers/integration-utils.ts";
 
 const PYRIGHT_CONFIG: ServerConfig = {
-  command: "pyright-langserver",
+  command: PYTHON_SERVER_COMMAND,
   args: ["--stdio"],
   fileTypes: ["py", "pyi"],
   rootMarkers: ["pyrightconfig.json", "pyproject.toml", "requirements.txt"],
 };
-const HAS_PYRIGHT = hasCommand("pyright-langserver");
+const HAS_PYRIGHT = hasServerCommand(PYTHON_SERVER_COMMAND);
 const DOCUMENT_SYNC_METHODS = new Set([
   "textDocument/didChange",
   "textDocument/didClose",

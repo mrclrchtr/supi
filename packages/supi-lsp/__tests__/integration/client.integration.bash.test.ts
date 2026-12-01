@@ -12,7 +12,7 @@ import * as path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { ServerConfig } from "../../src/config/types.ts";
-import { hasCommand } from "../helpers/integration-utils.ts";
+import { hasServerCommand } from "../helpers/integration-utils.ts";
 
 const BASH_SERVER_CONFIG: ServerConfig = {
   command: "bash-language-server",
@@ -21,7 +21,7 @@ const BASH_SERVER_CONFIG: ServerConfig = {
   rootMarkers: [],
 };
 
-const HAS_BASH_LSP = hasCommand("bash-language-server");
+const HAS_BASH_LSP = hasServerCommand("bash-language-server");
 
 // ── Fixture Setup ─────────────────────────────────────────────────────
 

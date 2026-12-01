@@ -237,6 +237,8 @@ jobs:
       - name: Run real language-server integration tests
         env:
           SUPI_TEST_DEBUG_DIR: ${{ runner.temp }}/supi-test-debug
+          # Suites for these provisioned servers fail instead of skipping when a server is missing.
+          SUPI_REQUIRED_TEST_SERVERS: typescript-language-server,gopls,basedpyright-langserver
         run: pnpm exec vitest run --reporter=agent --project servers
       - name: Upload debug events of failed server tests
         if: failure()

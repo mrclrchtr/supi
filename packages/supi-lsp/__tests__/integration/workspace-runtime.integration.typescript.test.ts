@@ -7,13 +7,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Diagnostic, LspConfig } from "../../src/config/types.ts";
 import { LspManager } from "../../src/manager/manager.ts";
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
-import { hasCommand, waitFor, waitForConfirmedDiagnostics } from "../helpers/integration-utils.ts";
+import {
+  hasServerCommand,
+  waitFor,
+  waitForConfirmedDiagnostics,
+} from "../helpers/integration-utils.ts";
 
 const TSSERVER = path.resolve(
   import.meta.dirname,
   "../../../../node_modules/typescript/lib/tsserver.js",
 );
-const HAS_TS_LSP = hasCommand("typescript-language-server") && fs.existsSync(TSSERVER);
+const HAS_TS_LSP = hasServerCommand("typescript-language-server") && fs.existsSync(TSSERVER);
 
 const TS_CONFIG: LspConfig = {
   servers: {

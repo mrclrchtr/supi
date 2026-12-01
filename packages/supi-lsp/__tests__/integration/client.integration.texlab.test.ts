@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import { getServerForFile, loadConfig } from "../../src/config/config.ts";
 import type { ServerConfig } from "../../src/config/types.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
 
 const FIXTURE = fileURLToPath(new URL("../fixtures/lsp-semantic-server.mjs", import.meta.url));
-const HAS_TEXLAB = hasCommand("texlab");
+const HAS_TEXLAB = hasServerCommand("texlab");
 const TEXLAB_SOURCE = String.raw`\documentclass{article}
 \begin{document}
 \section{Introduction}

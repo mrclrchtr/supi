@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import type { Diagnostic, ServerConfig } from "../../src/config/types.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
 
 const TSSERVER = path.resolve(
   import.meta.dirname,
@@ -20,7 +20,7 @@ const TS_SERVER_CONFIG: ServerConfig = {
   rootMarkers: ["tsconfig.json", "package.json"],
   initializationOptions: { tsserver: { path: TSSERVER } },
 };
-const HAS_TS_LSP = hasCommand("typescript-language-server") && fs.existsSync(TSSERVER);
+const HAS_TS_LSP = hasServerCommand("typescript-language-server") && fs.existsSync(TSSERVER);
 
 type RawRpc = {
   sendNotification(method: string, params: unknown): Promise<unknown>;

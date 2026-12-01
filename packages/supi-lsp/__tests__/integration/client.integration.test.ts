@@ -12,7 +12,7 @@ import type { CodeAction, Diagnostic, ServerConfig } from "../../src/config/type
 import { createLspSemanticProvider } from "../../src/provider/lsp-semantic-provider.ts";
 import { normalizeSemanticEdit } from "../../src/provider/semantic-edit-normalizer.ts";
 import type { WorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
-import { hasCommand, waitFor } from "../helpers/integration-utils.ts";
+import { hasServerCommand, waitFor } from "../helpers/integration-utils.ts";
 
 // typescript-language-server resolves tsserver from the project root's
 // node_modules. The test's temp project has no node_modules, so we pass
@@ -49,7 +49,7 @@ let goodFile: string;
 let badFile: string;
 let overloadFile: string;
 
-const HAS_TS_LSP = hasCommand("typescript-language-server") && fs.existsSync(TSSERVER);
+const HAS_TS_LSP = hasServerCommand("typescript-language-server") && fs.existsSync(TSSERVER);
 
 beforeAll(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-integration-"));
