@@ -6,6 +6,7 @@
 
 ## Guidelines
 
+- Keep `supi-agent-tool-rules` last in `createIsolatedAgentResources()`: it renders the rules that earlier extensions changed. Test child prompt changes with a custom `systemPrompt`; under Pi's native prompt, Pi renders the rules itself.
 - Fix child isolation in `createIsolatedAgentResources()`, not in a caller. Keep capability-bearing extensions (such as headless Code Intelligence) injected by the caller; do not add a dependency on `supi-code-intelligence`.
 
 - Keep Agent Runs context-isolated but permission-shared; this package is not a sandbox.

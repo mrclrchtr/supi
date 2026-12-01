@@ -8,6 +8,7 @@ import {
 import { registerBashTimeoutGuard } from "@mrclrchtr/supi-core/bash-timeout";
 import type { ChildWebToolName, ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import { registerPiPatches } from "@mrclrchtr/supi-pi-patches/api";
+import { registerPromptDebug } from "./debug-prompt.ts";
 import { registerToolRules } from "./tool-rules.ts";
 
 /** One instruction file passed into an isolated Agent Run, as Pi's context files. */
@@ -59,7 +60,8 @@ export function resolveAgentRunAgentDir(): string {
  * hints and the active tools' usage rules, which Pi omits under a custom prompt. `bash` calls
  * without `timeout` get the configured default, so a hung command cannot block a run. Compaction
  * is a safety net for a full context window and retries ride out transient provider
- * failures; the runtime records each compaction of a registered run as a Debug event.
+ * failures; the runtime records each compaction of a registered run as a Debug event, and
+ * each turn's system prompt as a `debug`-level Debug event.
  *
  * Callers own the prompt, the instruction files, and the capability-bearing extensions.
  */
@@ -94,6 +96,7 @@ export function createIsolatedAgentResources(
       : []),
     // Last: renders the rules after every other extension adjusted them in `before_agent_start`.
     { name: "supi-agent-tool-rules", factory: registerToolRules },
+    { name: "supi-agent-run-prompt-debug", factory: registerPromptDebug },
   ];
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd,

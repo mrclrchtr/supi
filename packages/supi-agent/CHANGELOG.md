@@ -3,6 +3,7 @@
 ## [16.2.0]
 
 - `bash` calls in Delegated runs without `timeout` end after the default bash timeout (600 seconds, `bash-timeout` config section), so a hung command such as a test stuck in a loop no longer blocks the run indefinitely. The rules of `bash` in the run's system prompt name that default.
+- With SuPi Debug enabled, each turn of a Delegated run records its complete system prompt as an `agent-run-prompt` Debug event at level `debug`. The prompt is raw data, so `debug` shows it only with raw access, and persisted events keep only its length.
 
 ## [16.1.0]
 

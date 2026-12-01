@@ -12,6 +12,11 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -36,6 +41,7 @@ const chatModel: Model<"openai-completions"> = {
 };
 
 afterEach(async () => {
+  resetDebugRegistry();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -144,7 +150,8 @@ async function childSystemPrompt(
 }
 
 describe("isolated Agent Run resources", () => {
-  it("keeps active tool rules under a caller-owned prompt", async () => {
+  it("keeps active tool rules under a caller-owned prompt and records that prompt", async () => {
+    configureDebugRegistry({ enabled: true, agentAccess: "raw" });
     const prompt = await childSystemPrompt({
       systemPrompt: "OWNED PROTOCOL",
       extensions: [{ name: "probe", factory: probeTool }],
@@ -152,6 +159,12 @@ describe("isolated Agent Run resources", () => {
 
     expect(prompt.startsWith("OWNED PROTOCOL")).toBe(true);
     expect(prompt).toContain("- Use probe_tool before guessing.");
+    const recorded = getDebugEvents({
+      category: "agent-run-prompt",
+      includeRaw: true,
+      allowRaw: true,
+    }).events;
+    expect(recorded.map((event) => event.rawData)).toEqual([{ systemPrompt: prompt }]);
   }, 20_000);
 
   it("loads only the supplied instruction files and no ambient system prompt files", async () => {
