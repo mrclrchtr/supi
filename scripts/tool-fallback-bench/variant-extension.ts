@@ -1,7 +1,10 @@
 // Pi extension that applies one benchmark variant. The runner passes the variant as JSON in
 // TOOL_FALLBACK_BENCH_VARIANT, so a new wording needs no new extension file.
 
-import type { BuildSystemPromptOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  NormalizedBuildSystemPromptOptions,
+} from "@earendil-works/pi-coding-agent";
 
 interface Variant {
   /** Rules appended to a tool's own rules; rendered only while that tool and bash are active. */
@@ -69,7 +72,7 @@ function editSections(sections: Record<string, string>, variant: Variant): void 
 }
 
 /** Apply the variant's rules, tool descriptions, and sections to the prompt options. */
-function applyPromptOptions(options: BuildSystemPromptOptions, variant: Variant): void {
+function applyPromptOptions(options: NormalizedBuildSystemPromptOptions, variant: Variant): void {
   for (const [tool, rules] of Object.entries(variant.replaceToolGuidelines ?? {})) {
     options.toolGuidelines[tool] = [...rules];
   }

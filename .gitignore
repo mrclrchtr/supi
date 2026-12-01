@@ -10,6 +10,7 @@ node_modules/
 packages/*/dist/
 /tsconfig.tsbuildinfo
 packages/*/tsconfig.tsbuildinfo
+scripts/*/tsconfig.tsbuildinfo
 packages/*/__tests__/**/tsconfig.tsbuildinfo
 
 # Cargo build output of the Rust language-baseline fixture (rust-analyzer flycheck)
