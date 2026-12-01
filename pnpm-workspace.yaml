@@ -65,6 +65,8 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-schema@1.7.0'
   - '@earendil-works/pi-telemetry@1.7.0'
   - '@earendil-works/pi-tui@1.7.0'
+  # Security fix for GHSA-ghv9-86vm-4v8m (CVE-2026-137199); same publisher as 7.0.6.
+  - 'cross-spawn@7.1.0'
 
 patchedDependencies:
   # Apply the patch to new upstream versions and fail when it no longer applies.
