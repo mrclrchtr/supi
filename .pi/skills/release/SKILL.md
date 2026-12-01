@@ -51,7 +51,8 @@ Show the user:
 - the version and commit range;
 - the curated root section in full;
 - one line per touched package changelog, summarizing what its X.Y.Z entry says;
-- `git diff --stat`.
+- `git diff --stat`;
+- any public package not yet on npm (`npm view @mrclrchtr/<pkg> version` fails): CI cannot publish it, so tell the user it needs the bootstrap in *New packages* of `docs/conventions/release-preparation.md` after the push.
 
 Ask for approval. Apply requested edits and show the result again. Pushing publishes to npm, so wait for an explicit yes.
 

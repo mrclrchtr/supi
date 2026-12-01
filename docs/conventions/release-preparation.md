@@ -68,8 +68,17 @@ flowchart TD
 | Verification fails because of code | Fix on `main`, run `pnpm release:prepare` (re-prepares `X.Y.Z`), add notes for new commits, commit `chore: release X.Y.Z` again (`--allow-empty` when nothing changed), push. The newest Release Commit becomes the candidate; CI rejects earlier ones for the same version. |
 | Transient failure (runner, network) | Re-run failed jobs, or `gh workflow run ci.yml --ref main -f release_sha=<sha>`. |
 | Tag exists, release or publish missing | `release_sha` retry finishes the release; `publish_tag` retries npm only. |
+| Publish fails with `E404 Not Found - PUT` for a new package | See [New packages](#new-packages). |
 
 Never move or delete a tag. A tagged version is consumed; prepare a newer one.
+
+### New packages
+
+CI publishes through npm trusted publishing, which can only publish packages that already exist on npm and trust this repository's `ci.yml`. The first release of a new public package therefore fails with `E404 Not Found - PUT`; packages that sort after it stay unpublished. The maintainer bootstraps it once:
+
+1. In a detached worktree at the tag (`git worktree add --detach <dir> vX.Y.Z`, then `pnpm install --frozen-lockfile`), run `node scripts/publish.mjs packages/<pkg>` to pack and verify, then `npm publish <tarball> --access public` with npm login and two-factor confirmation.
+2. On npmjs.com, add the trusted publisher for the package: repository `mrclrchtr/supi`, workflow `ci.yml`.
+3. Retry the remaining packages with `gh workflow run ci.yml --ref main -f publish_tag=vX.Y.Z`; already published packages are skipped.
 
 ## Changing generated notes
 
