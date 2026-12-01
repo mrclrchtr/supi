@@ -2,7 +2,7 @@
 
 ## Ownership
 
-Keep these small utilities flat. Shared clipboard behavior belongs in `clipboard.ts`; both copy-prompt and prompt-stash use it. Session capability snapshots belong in `supi-core/session`, while this package owns the selector and reconciliation of explicit tool choices.
+Keep these small utilities flat. Clipboard writes (Alt+C, prompt stash, Block Menu) use Pi's exported `copyToClipboard`, which covers OSC 52 over SSH; do not add a local clipboard wrapper. Session capability snapshots belong in `supi-core/session`, while this package owns the selector and reconciliation of explicit tool choices.
 
 ## Gotchas
 

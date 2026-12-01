@@ -34,8 +34,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@mrclrchtr/supi-core": "workspace:*",
-    "clipboardy": "5.3.2"
+    "@mrclrchtr/supi-core": "workspace:*"
   },
   "bundledDependencies": [
     "@mrclrchtr/supi-core"

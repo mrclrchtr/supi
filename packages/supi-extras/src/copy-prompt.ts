@@ -4,8 +4,7 @@
  * Provides `Alt+C` (Option+C) to copy the current editor text to the system
  * clipboard, with a visual notification on success or failure.
  */
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { copyToClipboard } from "./clipboard.ts";
+import { copyToClipboard, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 /** Register the Alt+C copy-prompt shortcut. */
 export default function copyPrompt(pi: ExtensionAPI) {
@@ -18,11 +17,16 @@ export default function copyPrompt(pi: ExtensionAPI) {
         return;
       }
 
-      const ok = await copyToClipboard(text, ctx.cwd, pi);
-      ctx.ui.notify(
-        ok ? "Copied to clipboard" : "Failed to copy to clipboard",
-        ok ? "info" : "error",
-      );
+      try {
+        await copyToClipboard(text);
+      } catch (error) {
+        ctx.ui.notify(
+          `Failed to copy to clipboard: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
+        return;
+      }
+      ctx.ui.notify("Copied to clipboard", "info");
     },
   });
 }

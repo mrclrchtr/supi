@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { copyToClipboardMock } = vi.hoisted(() => ({
-  copyToClipboardMock: vi.fn(async () => true),
+  copyToClipboardMock: vi.fn(async (_text: string): Promise<void> => {}),
 }));
 
-vi.mock("../../src/clipboard.ts", () => ({
+vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@earendil-works/pi-coding-agent")>()),
   copyToClipboard: copyToClipboardMock,
 }));
 
@@ -161,7 +162,35 @@ describe("promptStash extension", () => {
     ) => Promise<unknown>;
     await cmd("", copyCtx);
 
-    expect(copyToClipboardMock).toHaveBeenCalledWith("copy me", "/tmp", pi);
+    expect(copyToClipboardMock).toHaveBeenCalledWith("copy me");
     expect(copyCtx.ui.notify).toHaveBeenCalledWith('Copied "copy test" to clipboard', "info");
+  });
+
+  it("reports the clipboard failure reason via /supi-stash", async () => {
+    copyToClipboardMock.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    const pi = createPiMock();
+    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+
+    const stashCtx = makeCtx({ cwd: "/tmp" });
+    stashCtx.ui.getEditorText = vi.fn(() => "copy me");
+    stashCtx.ui.input = vi.fn(async () => "copy test");
+    await pi.getShortcutHandlers("alt+s")[0](stashCtx);
+
+    const copyCtx = makeCtx({ cwd: "/tmp" });
+    copyCtx.ui.custom = vi.fn(async () => ({
+      action: "copy",
+      stash: { id: "stash-1", name: "copy test", text: "copy me", createdAt: Date.now() },
+    }));
+    const cmd = pi.getCommandHandler("supi-stash") as (
+      args: string,
+      ctx: unknown,
+    ) => Promise<unknown>;
+    await cmd("", copyCtx);
+
+    expect(copyCtx.ui.notify).toHaveBeenCalledWith(
+      "Failed to copy to clipboard: Clipboard unavailable",
+      "error",
+    );
+    expect(copyCtx.ui.notify).not.toHaveBeenCalledWith('Copied "copy test" to clipboard', "info");
   });
 });

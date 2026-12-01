@@ -11,10 +11,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { CONFIG_DIR_NAME, DynamicBorder } from "@earendil-works/pi-coding-agent";
+import { CONFIG_DIR_NAME, copyToClipboard, DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { Container, type SelectItem, SelectList, Spacer, Text } from "@earendil-works/pi-tui";
 import { readJsonFile } from "@mrclrchtr/supi-core/config";
-import { copyToClipboard } from "./clipboard.ts";
 
 /** In-memory stash entry. */
 interface Stash {
@@ -283,11 +282,16 @@ export default function promptStash(pi: ExtensionAPI) {
       }
 
       // copy
-      const ok = await copyToClipboard(result.stash.text, ctx.cwd, pi);
-      ctx.ui.notify(
-        ok ? `Copied "${result.stash.name}" to clipboard` : "Failed to copy to clipboard",
-        ok ? "info" : "error",
-      );
+      try {
+        await copyToClipboard(result.stash.text);
+      } catch (error) {
+        ctx.ui.notify(
+          `Failed to copy to clipboard: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
+        return;
+      }
+      ctx.ui.notify(`Copied "${result.stash.name}" to clipboard`, "info");
     },
   });
 

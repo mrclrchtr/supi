@@ -80,7 +80,6 @@
     "@types/node": "26.6.6",
     "@typescript/native": "npm:typescript@7.0.2",
     "@typescript/typescript6": "6.0.2",
-    "clipboardy": "5.3.2",
     "git-cliff": "2.14.2",
     "jiti": "2.7.0",
     "tree-sitter-javascript": "0.25.0",

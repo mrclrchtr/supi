@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.1.1]
+
+- `Alt+C` and the `/supi-stash` copy action now copy through Pi's clipboard, like `/copy`: over SSH they reach your local clipboard through OSC 52, and a failed copy names the cause, for example a missing `xclip` ([#706](https://github.com/mrclrchtr/supi/issues/706)).
+
 ## [16.1.0]
 
 - In fullscreen mode, a closed code block in the chat shows a `⋯` Block Menu on its opening fence line. Click it, then `copy`, to put the block's content on the clipboard without fences and with its original tabs. Under tmux, zellij, and screen, `⋯` stays visible because those terminals report no pointer movement. Turn it off under `/supi-settings` → **Block Menu**.
