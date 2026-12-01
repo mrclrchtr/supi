@@ -208,6 +208,19 @@ process.stdin.on("end", () => {
       emitEvent({ event: "result", result: { conversation_id: conversationId, status: "SUCCESS" } });
       return;
     }
+    if (input.includes("headless-approval-denied")) {
+      const stepIndex = nextStepIndex++;
+      const parameters = { Path: "/outside/existing.txt" };
+      emitToolStep(stepIndex, "ACTIVE", "edit_file", parameters);
+      emitToolStep(stepIndex, "ERROR", "edit_file", parameters, {
+        message: "Permission denied: approval required",
+      });
+      emitEvent({ event: "result", result: { conversation_id: conversationId, status: "SUCCESS" } });
+      process.stderr.write(
+        'Error: no output produced — a tool required the "write_file" permission that headless mode cannot prompt for, so it was auto-denied.\n',
+      );
+      return;
+    }
     const deniedTarget = userEvent.message.content.match(/^denied-target=(.*)$/)?.[1];
     if (deniedTarget) {
       const { name, path } = JSON.parse(deniedTarget);

@@ -96,7 +96,7 @@ Follow-up prompts get one fixed line asking the agent to end with `finish` using
 
 Antigravity caches fetched pages inside its own conversation state and may read them back with `read_file`. File activity whose path resolves outside the selected workspace and configured additional directories is treated as agent-internal: it does not count as workspace use or workspace evidence. File calls without a classifiable path remain counted.
 
-Web activity alone does not prove a cited page was read. For research, the agent is instructed to search for sources and read relevant pages before citing them. SuPi still classifies references from observed activity, not from the agent's claims. Only tool inputs with a URL make a source observed; `search_web` queries and pages fetched with `run_command` do not, so cited URLs usually stay claimed with the `gemini-4-hydrogen` models. Likewise, only files opened with a file tool become observed workspace evidence, not files searched with `run_command`. The CLI's startup tool inventory is not treated as proof that a tool is active for the selected agent.
+Web activity alone does not prove a cited page was read. For research, the agent is instructed to search for sources and read relevant pages before citing them. SuPi still classifies references from observed activity, not from the agent's claims. A source becomes observed when a URL-reading tool received its URL, or when a successful `curl` or `wget` command (exit code 0) requested it; the `gemini-4-hydrogen` models fetch pages this way. The URL fragment (`#…`) is ignored when matching. Such fetch commands also count as web use. URLs in other commands, such as `echo` or `grep`, and `search_web` queries are not page reads. Only files opened with a file tool become observed workspace evidence, not files searched with `run_command`. The CLI's startup tool inventory is not treated as proof that a tool is active for the selected agent.
 
 Use `/supi-settings` → **Consulting** to disable the tool. Disabling it skips availability checks and removes `consulting_run` from the active tool list.
 
@@ -117,17 +117,18 @@ Global configuration lives at `~/.pi/agent/supi/config.json`; project configurat
 - Project values replace the global list, rather than extending it. An explicit `[]` removes inherited grants; Inherit/Reset deletes the scoped key. Untrusted project configuration cannot grant access; global grants still apply.
 - Directories must exist and be accessible when a Consultation starts. Symlinks are resolved and duplicate roots are removed, so `/tmp` resolves to `/private/tmp` on macOS without needing both entries.
 - Settings are read from the current Pi workspace before each new Consultation and follow-up. Changes apply to the next invocation without reloading. They do not modify an already-running process.
-- The directories are registered with Antigravity per process using `--add-dir`, not persisted as permission grants in the shared profile. The fixed write, command, MCP, and URL-execution denials remain in force; `allowNonWorkspaceAccess` stays `false`.
-- Configured directories are available even with `workspace: false`. Prefer task-specific artifact folders over all of `/tmp`, which may contain unrelated sensitive files. This setting does not authorize shell-based browser automation.
-- Reads from extra directories can contribute inspection activity, but references outside the selected workspace are not reported as validated workspace-relative evidence.
+- The directories are registered with Antigravity per process using `--add-dir`, not persisted as permission grants in the shared profile. The agent can read and change files in them like in the selected workspace; `allowNonWorkspaceAccess` stays `false`.
+- Configured directories are available even with `workspace: false`. Prefer task-specific artifact folders over all of `/tmp`, which may contain unrelated sensitive files.
+- Reads from extra directories can contribute workspace activity, but references outside the selected workspace are not reported as validated workspace-relative evidence.
 
-Directory registration and deny-rule precedence follow Antigravity's [CLI reference](https://antigravity.google/docs/cli/reference/) and [permissions reference](https://antigravity.google/docs/permissions/). These are Antigravity policy restrictions, not a new operating-system security boundary.
+Directory registration and permission rules follow Antigravity's [CLI reference](https://antigravity.google/docs/cli/reference/) and [permissions reference](https://antigravity.google/docs/permissions/). These are Antigravity policy restrictions, not a new operating-system security boundary.
 
 ## Failure diagnostics
 
 Execution failures report a fixed reason when the adapter can identify it:
 
 - Missing final result, missing structured answer, answer schema mismatch, or an answer not bound to the current request.
+- `approval-required`: Antigravity ended the run without an answer because an action needed approval, which non-interactive Consultations cannot give. Antigravity reports this only on stderr; the failure keeps the usual denial diagnostics.
 - Unsuccessful final result or data received after the final result.
 - Malformed JSON, a non-object event, or an output limit exceeded.
 - Missing conversation identifier, process failure, timeout, or cancellation.
@@ -166,7 +167,7 @@ Events otherwise exclude prompts, answers, arbitrary tool names, raw stdout, std
 The Antigravity adapter writes its Consultation Permission Set to the Isolated Antigravity Home. It allows URL reads (`read_url(*)`) and commands (`command(*)`) and denies nothing. Antigravity runs non-interactively, so it does not ask before an action; an action that would need approval is denied and ends the run without an answer.
 
 - **Commands and file tools can change the selected workspace and every additional directory.** `run_command` runs in Antigravity's terminal sandbox (`--sandbox`). On macOS, that sandbox blocked command writes outside the selected directories and the temporary directory, but it is Antigravity's mechanism, not a SuPi guarantee. SuPi deliberately does not allow `write_file(*)`: that rule also opens the terminal sandbox to the whole file system.
-- Outside the selected directories, Antigravity's own approval policy still lets file tools create new files without asking, for example in your home directory. Changing existing files there needs approval, so it is denied.
+- Outside the selected directories, Antigravity's own approval policy still lets file tools create new files without asking, for example in your home directory. Changing existing files there needs approval, so it is denied and the Consultation fails with `approval-required`.
 - Commands can read files outside the selected directories, such as other repositories, unless the sandbox blocks them, and they have network access. Instructions in fetched pages or workspace files can therefore steer the agent into changes or data exfiltration (prompt injection).
 - Without Workspace Access, the agent works in the empty Consultation Workspace, but configured additional directories remain writable.
 
@@ -186,4 +187,4 @@ The live probe requires separate approval and sign-in. It never runs in normal t
 SUPI_CONSULTING_LIVE=1 pnpm exec jiti packages/supi-consulting/scripts/live-probe.ts
 ```
 
-It uses the isolated profile and requires a successful web search, a citation of the requested URL, and a schema-validated follow-up that retains context and web search after the temporary definition has been removed. It also checks that the agent finds unnamed fixture files, observed workspace evidence, and byte-identical fixture state after a request not to change files. The web checks use the private process interface; workspace checks use the Consulting Agent adapter. No paid capability checks run during normal discovery.
+It uses the isolated profile and requires a successful web search, a page fetched with `curl` as an observed source, and a schema-validated follow-up that retains context and web search after the temporary definition has been removed. It also checks that the agent finds unnamed fixture files, observed workspace evidence, and byte-identical fixture state after a request not to change files. The web checks use the private process interface; workspace checks use the Consulting Agent adapter. No paid capability checks run during normal discovery.

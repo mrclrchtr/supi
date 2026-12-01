@@ -263,6 +263,43 @@ describe("Consultation failure diagnostics", () => {
     expect(getDebugEvents().events).toEqual([]);
   });
 
+  it("names a required approval when agy ends a headless run without an answer", async () => {
+    const paths = getIsolatedAntigravityPaths();
+    const adapter = createAntigravityAdapter(paths);
+    const availability = await adapter.discover();
+    if (availability.status !== "available") throw new Error("Fixture discovery failed.");
+    const pi = createPiMock();
+    registerConsultingRunTool({
+      pi: pi as never,
+      adapter,
+      availability,
+      handles: new ConversationHandleStore(),
+      homeDir: root,
+    });
+    const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
+    const failure = await tool
+      .execute(
+        "approval-test",
+        {
+          prompt: "headless-approval-denied",
+          new: { agent: "antigravity", model: "gemini-4-hydrogen-low", workspace: false },
+        },
+        undefined,
+        undefined,
+        makeCtx({ cwd: paths.consultationWorkspace }),
+      )
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      reason: "approval-required",
+      diagnostics: {
+        permissionDenials: 1,
+        permissionDenialsByOperation: { "file-write": 1 },
+        deniedResources: [{ operation: "file-write", requestedPath: "/outside/existing.txt" }],
+      },
+    });
+    expect(String(failure)).toContain("an action needed approval");
+  });
+
   it("surfaces soft-denial summaries and unfinished targets through the registered tool", async () => {
     const paths = getIsolatedAntigravityPaths();
     const adapter = createAntigravityAdapter(paths);

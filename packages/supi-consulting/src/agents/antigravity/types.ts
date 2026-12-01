@@ -8,6 +8,8 @@ export interface AntigravityExecutionFacts {
   observedToolNames: string[];
   observedToolCounts: Record<string, number>;
   successfulToolNames: string[];
+  /** Successful `curl` or `wget` commands that requested at least one HTTP(S) URL. */
+  commandWebReads: number;
   permissionDenials: number;
   observedSourceHashes: string[];
   observedWorkspacePathHashes: string[];

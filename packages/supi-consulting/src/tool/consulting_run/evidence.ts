@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, normalize as normalizePath, relative, resolve } from "node:path";
-import { hashEvidence } from "../../evidence-hash.ts";
+import { hashEvidence, hashSourceUrl } from "../../evidence-hash.ts";
 import type {
   ClassifiedSource,
   ClassifiedWorkspaceEvidence,
@@ -58,7 +58,7 @@ function classifySources(
     const classified: ClassifiedSource = {
       title: source.title.trim(),
       url,
-      evidence: observedHashes.has(hashEvidence(url)) ? "observed" : "claimed",
+      evidence: observedHashes.has(hashSourceUrl(url)) ? "observed" : "claimed",
     };
     addClassified(result, classified);
   }

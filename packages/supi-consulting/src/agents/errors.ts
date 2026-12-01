@@ -14,6 +14,8 @@ const FAILURE_REASON_MESSAGES = {
   "missing-terminal": "The Consulting Agent did not return a final result.",
   "terminal-failed": "The Consulting Agent reported an unsuccessful final result.",
   "missing-answer": "The Consulting Agent did not return a final structured answer.",
+  "approval-required":
+    "The Consulting Agent ended without an answer because an action needed approval, which non-interactive Consultations cannot give. Actions outside the selected directories, such as changing existing files there, need approval.",
   "invalid-answer":
     "The Consulting Agent returned an answer that does not match the required schema.",
   "unbound-answer":

@@ -127,7 +127,7 @@ export async function runAntigravityConversation(options: {
       workspaceDirectory: options.workspaceDirectory,
       additionalReadOnlyDirectories: options.additionalReadOnlyDirectories,
     });
-    await runBoundedChildProcess({
+    const processResult = await runBoundedChildProcess({
       args,
       cwd: options.cwd,
       homeDir: options.paths.homeDir,
@@ -146,7 +146,7 @@ export async function runAntigravityConversation(options: {
       },
       onProcessStart: options.onProcessStart,
     });
-    return accumulator.finish();
+    return finishWithApprovalReason(accumulator, processResult.stderr);
   } catch (error) {
     const processError = error instanceof AntigravityProcessError ? error : undefined;
     // biome-ignore lint/style/useErrorCause: the custom process error preserves the protocol cause.
@@ -166,6 +166,28 @@ export async function runAntigravityConversation(options: {
       inspectionAgent?.dispose(),
       schemaDirectory ? rm(schemaDirectory, { recursive: true, force: true }) : undefined,
     ]);
+  }
+}
+
+// agy reports this on stderr and exits with code 0 when headless mode auto-denies an action.
+const HEADLESS_APPROVAL_DENIAL = /headless mode cannot prompt for/i;
+
+/** Name the cause when agy ends a run without an answer after auto-denying an approval. */
+function finishWithApprovalReason(
+  accumulator: AntigravityEventAccumulator,
+  stderr: string,
+): AntigravityExecutionFacts {
+  try {
+    return accumulator.finish();
+  } catch (error) {
+    if (
+      error instanceof AntigravityResponseError &&
+      (error.reason === "missing-answer" || error.reason === "missing-terminal") &&
+      HEADLESS_APPROVAL_DENIAL.test(stderr)
+    ) {
+      throw new AntigravityResponseError("approval-required", { cause: error });
+    }
+    throw error;
   }
 }
 

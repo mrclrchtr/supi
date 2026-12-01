@@ -149,9 +149,15 @@ class AntigravityAdapter implements ConsultingAgentAdapter {
       answer: rawFacts.answer,
       continuation: encodeContinuation(rawFacts.conversationId),
       ...(rawFacts.usage ? { usage: rawFacts.usage } : {}),
-      observedActivities: normalizeObservedActivities(rawFacts.observedToolCounts),
-      activityCounts: normalizeActivityCounts(rawFacts.observedToolCounts),
-      webUsed: rawFacts.successfulToolNames.some(isWebToolName),
+      observedActivities: normalizeObservedActivities(
+        rawFacts.observedToolCounts,
+        rawFacts.commandWebReads,
+      ),
+      activityCounts: normalizeActivityCounts(
+        rawFacts.observedToolCounts,
+        rawFacts.commandWebReads,
+      ),
+      webUsed: rawFacts.commandWebReads > 0 || rawFacts.successfulToolNames.some(isWebToolName),
       workspaceUsed: rawFacts.successfulToolNames.some(isWorkspaceToolName),
       permissionDenials: rawFacts.permissionDenials,
       observedSourceHashes: rawFacts.observedSourceHashes.slice(0, MAX_RETAINED_REFERENCE_HASHES),
@@ -182,19 +188,32 @@ async function inspectProjectHooks(
   return warning;
 }
 
-function normalizeObservedActivities(counts: Record<string, number>): ConsultationActivity[] {
-  const activities = new Set<ConsultationActivity>();
-  for (const name of Object.keys(counts)) activities.add(classifyActivity(name));
-  return [...activities];
+function normalizeObservedActivities(
+  counts: Record<string, number>,
+  commandWebReads: number,
+): ConsultationActivity[] {
+  return (
+    Object.entries(normalizeActivityCounts(counts, commandWebReads)) as [
+      ConsultationActivity,
+      number,
+    ][]
+  )
+    .filter(([, count]) => count > 0)
+    .map(([activity]) => activity);
 }
 
+/** Count fetch commands as web activity instead of other command activity. */
 function normalizeActivityCounts(
   counts: Record<string, number>,
+  commandWebReads: number,
 ): Record<ConsultationActivity, number> {
   const result: Record<ConsultationActivity, number> = { web: 0, workspace: 0, other: 0 };
   for (const [name, count] of Object.entries(counts)) {
     result[classifyActivity(name)] += Math.max(0, Math.floor(count));
   }
+  const moved = Math.min(result.other, Math.max(0, Math.floor(commandWebReads)));
+  result.other -= moved;
+  result.web += moved;
   return result;
 }
 

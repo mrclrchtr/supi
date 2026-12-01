@@ -1,10 +1,11 @@
 import { isAbsolute, normalize as normalizePath, relative } from "node:path";
-import { hashEvidence } from "../../../evidence-hash.ts";
+import { hashEvidence, hashOptionalSourceUrl } from "../../../evidence-hash.ts";
 import type { ConsultationUsage } from "../../../types.ts";
 import type { ConsultingDeniedOperation, ConsultingFailureDiagnostics } from "../../errors.ts";
 import { isWebToolName, isWorkspaceToolName } from "../activity.ts";
 import { validateAntigravityAnswer } from "../structured-output.ts";
 import type { AntigravityExecutionFacts } from "../types.ts";
+import { recordSuccessfulFetch } from "./command-fetch.ts";
 import {
   answerCandidate,
   conversationId,
@@ -75,6 +76,7 @@ export class AntigravityEventAccumulator {
   #deniedFileResources = new FileResources();
   #unattributedPermissionDenialSeen = false;
   #sourceHashes = new Set<string>();
+  #commandWebReads = 0;
   #workspacePathHashes = new Set<string>();
 
   constructor(options: DiagnosticReadScope & { expectedResponseToken?: string } = {}) {
@@ -156,6 +158,7 @@ export class AntigravityEventAccumulator {
       observedToolNames: [...this.#toolNames],
       observedToolCounts: Object.fromEntries(this.#toolCounts),
       successfulToolNames: [...this.#successfulToolNames],
+      commandWebReads: this.#commandWebReads,
       permissionDenials: this.#permissionDenials,
       observedSourceHashes: [...this.#sourceHashes],
       observedWorkspacePathHashes: [...this.#workspacePathHashes],
@@ -205,7 +208,7 @@ export class AntigravityEventAccumulator {
     if (!name) return;
     const input = toolInput(event) ?? event;
     const denied = isPermissionDenial(event);
-    const urlHash = hashValue(extractUrl(input));
+    const urlHash = hashOptionalSourceUrl(extractUrl(input));
     const path = extractWorkspacePath(input);
     const pathHash = path ? this.#hashWorkspacePath(path) : undefined;
     const id = eventId(event);
@@ -330,7 +333,8 @@ export class AntigravityEventAccumulator {
     if (isAgentInternalFileActivity(name, event, this.#readScope, pending)) return;
     this.#successfulToolNames.add(name);
     const input = toolInput(event) ?? event;
-    const sourceHash = pending?.urlHash ?? hashValue(extractUrl(input));
+    const sourceHash = pending?.urlHash ?? hashOptionalSourceUrl(extractUrl(input));
+    if (recordSuccessfulFetch(name, input, event, this.#sourceHashes)) this.#commandWebReads += 1;
     const pathHash = pending?.pathHash ?? this.#hashWorkspacePathValue(extractWorkspacePath(input));
     if (sourceHash && isWebToolName(name)) this.#sourceHashes.add(sourceHash);
     if (pathHash && isWorkspaceToolName(name)) this.#workspacePathHashes.add(pathHash);
@@ -391,10 +395,6 @@ function mergePendingTool(current: PendingTool, previous: PendingTool | undefine
   if (previous?.pathHash && !current.pathHash) current.pathHash = previous.pathHash;
   if (previous?.denied) current.denied = true;
   return current;
-}
-
-function hashValue(value: string | undefined): string | undefined {
-  return value ? hashEvidence(value) : undefined;
 }
 
 function normalizeWorkspacePath(value: string): string {

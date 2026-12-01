@@ -40,12 +40,12 @@ async function main(): Promise<void> {
   };
   const first = await runAntigravityConversation({
     ...processOptions,
-    prompt: `Remember the exact token ${CONTEXT_TOKEN}. Use search_web to find official Node.js subprocess cancellation documentation, then read ${SOURCE_URL}. Explain cancellation briefly and cite that exact URL.`,
+    prompt: `Remember the exact token ${CONTEXT_TOKEN}. Use search_web to find official Node.js subprocess cancellation documentation, then fetch ${SOURCE_URL} with curl through run_command. Explain cancellation briefly and cite that exact URL.`,
   });
   if (!first.successfulToolNames.includes("search_web")) {
     throw new Error("The live probe did not observe a successful web search.");
   }
-  requireCitedSource(first, consultationWorkspace);
+  requireObservedSource(first, consultationWorkspace);
 
   // The first run has already removed its temporary profile. Resume only by ID,
   // proving the CLI retains the tools and finish capability in conversation state.
@@ -119,8 +119,19 @@ type EvidenceFacts = Pick<
   "answer" | "observedSourceHashes" | "observedWorkspacePathHashes"
 >;
 
-// gemini-4-hydrogen has no URL-reading tool: search_web takes only a query and pages are
-// fetched through run_command. Neither yields an observed source, so cited URLs stay claimed.
+// gemini-4-hydrogen has no URL-reading tool: pages are fetched with curl through run_command.
+function requireObservedSource(result: AntigravityExecutionFacts, workspace: string): void {
+  if (result.commandWebReads === 0) {
+    throw new Error("The live probe did not observe a successful fetch command.");
+  }
+  requireValidSources(result);
+  const evidence = classifyAnswerEvidence(result.answer, result, workspace);
+  if (!evidence.observedSources.some((source) => source.url.startsWith(SOURCE_URL))) {
+    throw new Error("The live probe did not return the fetched URL as observed evidence.");
+  }
+}
+
+// search_web takes only a query, so a resumed search cites the URL without observing it.
 function requireCitedSource(result: AntigravityExecutionFacts, workspace: string): void {
   requireValidSources(result);
   const evidence = classifyAnswerEvidence(result.answer, result, workspace);

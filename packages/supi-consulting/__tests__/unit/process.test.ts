@@ -9,6 +9,7 @@ import {
   BoundedStderrCapture,
   StreamLimitError,
 } from "../../src/agents/antigravity/process/ndjson.ts";
+import { classifyAnswerEvidence } from "../../src/tool/consulting_run/evidence.ts";
 
 const answer = {
   answer: "A bounded answer.",
@@ -163,6 +164,65 @@ describe("bounded Antigravity streams", () => {
       successfulToolNames: ["grep_search"],
       observedWorkspacePathHashes: [expect.any(String)],
     });
+  });
+
+  it("treats successful curl and wget commands as direct page reads", () => {
+    const accumulator = new AntigravityEventAccumulator();
+    let step = 0;
+    const command = (commandLine: string, exitCode: number) => {
+      step += 1;
+      const update = { step_index: step, step_type: "tool", tool_name: "run_command" };
+      const parameters = { CommandLine: commandLine };
+      accumulator.consume({
+        event: "step_update",
+        step_update: { ...update, state: "ACTIVE", tool_info: { parameters } },
+      });
+      accumulator.consume({
+        event: "step_update",
+        step_update: {
+          ...update,
+          state: "DONE",
+          tool_info: {
+            parameters,
+            output: `Created At: now\nCommand exited with code ${exitCode}.\n\nCommand output:\n…`,
+          },
+        },
+      });
+    };
+    command("curl -sL https://nodejs.org/api/child_process.html | head -50", 0);
+    command("echo https://example.com/echoed", 0);
+    command("wget -qO- 'https://example.com/failed'", 8);
+    command("grep -rn https://example.com/pattern .", 0);
+    accumulator.consume({
+      event: "result",
+      result: {
+        conversation_id: "c-fetch",
+        status: "SUCCESS",
+        structured_output: {
+          answer: "Fetched.",
+          sources: [
+            {
+              title: "Node",
+              url: "https://nodejs.org/api/child_process.html#child_processspawncommand-args-options",
+            },
+            { title: "Echo", url: "https://example.com/echoed" },
+            { title: "Failed", url: "https://example.com/failed" },
+            { title: "Pattern", url: "https://example.com/pattern" },
+          ],
+          workspaceEvidence: [],
+        },
+      },
+    });
+
+    const facts = accumulator.finish();
+    expect(facts.commandWebReads).toBe(1);
+    const evidence = classifyAnswerEvidence(facts.answer, facts, "/tmp");
+    expect(evidence.observedSources.map((source) => source.title)).toEqual(["Node"]);
+    expect(evidence.claimedSources.map((source) => source.title)).toEqual([
+      "Echo",
+      "Failed",
+      "Pattern",
+    ]);
   });
 
   it("rejects malformed terminal output", () => {
