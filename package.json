@@ -77,7 +77,7 @@
     "@earendil-works/pi-tui": "1.7.0",
     "@mrclrchtr/supi-test-utils": "workspace:*",
     "@pnpm/exportable-manifest": "1000.4.2",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.7",
     "@typescript/native": "npm:typescript@7.0.2",
     "@typescript/typescript6": "6.0.2",
     "git-cliff": "2.14.2",
