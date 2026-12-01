@@ -144,7 +144,7 @@ describe("profile resource policy", () => {
     expect(registeredTools).toContain("code_find");
     expect(registeredTools).toContain("code_resolve");
     // Headless Code Intelligence, codemode, and the tool-free Pi patches and tool rules.
-    expect(extensions).toHaveLength(4);
+    expect(extensions).toHaveLength(5);
     expect(extensions.some((extension) => extension.path.includes("supi-pi-patches"))).toBe(true);
   });
 

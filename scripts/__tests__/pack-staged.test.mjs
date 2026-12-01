@@ -96,6 +96,7 @@ function makePackageWithBrokenBinLink(parentDir) {
 
 const CORE_EXPORTS = {
   "./api": "./src/api.ts",
+  "./bash-timeout": "./src/bash-timeout.ts",
   "./config": "./src/config.ts",
   "./context": "./src/context.ts",
   "./debug": "./src/debug.ts",

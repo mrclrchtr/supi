@@ -5,6 +5,7 @@ import {
   type InlineExtension,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import { registerBashTimeoutGuard } from "@mrclrchtr/supi-core/bash-timeout";
 import type { ChildWebToolName, ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import { registerPiPatches } from "@mrclrchtr/supi-pi-patches/api";
 import { registerToolRules } from "./tool-rules.ts";
@@ -55,7 +56,8 @@ export function resolveAgentRunAgentDir(): string {
 /**
  * Build the resources of one isolated Agent Run: no ambient extensions, skills, prompt
  * templates, themes, context files, or discovered system prompts. Every child gets shell
- * hints and the active tools' usage rules, which Pi omits under a custom prompt. Compaction
+ * hints and the active tools' usage rules, which Pi omits under a custom prompt. `bash` calls
+ * without `timeout` get the configured default, so a hung command cannot block a run. Compaction
  * is a safety net for a full context window and retries ride out transient provider
  * failures; the runtime records each compaction of a registered run as a Debug event.
  *
@@ -76,7 +78,10 @@ export function createIsolatedAgentResources(
   const webToolNames = options.webTools?.toolNames ?? [];
   const extensionFactories: InlineExtension[] = [
     { name: "supi-pi-patches", factory: registerPiPatches },
-    { name: "supi-agent-tool-rules", factory: registerToolRules },
+    {
+      name: "supi-bash-timeout",
+      factory: (pi) => registerBashTimeoutGuard(pi, { origin: "agent-run" }),
+    },
     ...(options.extensions ?? []),
     ...(options.codemode ? [createCodemodeExtension({ models: true, mode: "on" })] : []),
     ...(options.webTools && webToolNames.length > 0
@@ -87,6 +92,8 @@ export function createIsolatedAgentResources(
           },
         ]
       : []),
+    // Last: renders the rules after every other extension adjusted them in `before_agent_start`.
+    { name: "supi-agent-tool-rules", factory: registerToolRules },
   ];
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd,

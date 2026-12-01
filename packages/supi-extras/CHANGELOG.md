@@ -1,7 +1,9 @@
 # Changelog
 
-## [16.1.1]
+## [16.2.0]
 
+- The rules of `bash` in the system prompt name the default timeout, for example ``bash` calls without `timeout` stop after 600 seconds, despite the parameter description; set `timeout` for longer runs.`, so the model sets `timeout` for longer runs instead of relying on Pi's "no default timeout".
+- With SuPi Debug enabled, a `bash` timeout records a `bash-timeout` Debug event (timeout, default or explicit, elapsed time, time since the last output, session or Agent Run), and starting the same command again records `bash-timeout-retry` with the new timeout. Use them to check whether the default timeout fires too early.
 - `Alt+C` and the `/supi-stash` copy action now copy through Pi's clipboard, like `/copy`: over SSH they reach your local clipboard through OSC 52, and a failed copy names the cause, for example a missing `xclip` ([#706](https://github.com/mrclrchtr/supi/issues/706)).
 
 ## [16.1.0]

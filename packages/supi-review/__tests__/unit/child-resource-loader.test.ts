@@ -60,7 +60,7 @@ describe("createIsolatedResourceLoader", () => {
     );
     const codemode = registeredTools.find((tool) => tool.name === "codemode");
 
-    expect(extensions).toHaveLength(4);
+    expect(extensions).toHaveLength(5);
     expect(extensions.some((extension) => extension.path.includes("supi-pi-patches"))).toBe(true);
     expect(
       extensions.some((extension) => extension.path.includes("supi-code-intelligence-headless")),

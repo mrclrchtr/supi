@@ -27,6 +27,7 @@ vi.mock("@mrclrchtr/supi-agent-runtime/api", async (original) => ({
   openAgentsViewer: mocks.openAgentsViewer,
 }));
 vi.mock("@earendil-works/pi-coding-agent", () => ({
+  CONFIG_DIR_NAME: ".pi",
   BorderedLoader: class {
     readonly signal = new AbortController().signal;
     onAbort?: () => void;

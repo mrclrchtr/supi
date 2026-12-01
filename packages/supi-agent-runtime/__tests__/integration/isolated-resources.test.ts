@@ -50,15 +50,21 @@ function probeTool(pi: ExtensionAPI): void {
   });
 }
 
-/** Run one child turn and return the system prompt its provider received. */
-async function childSystemPrompt(
-  options: Omit<IsolatedAgentResourceOptions, "cwd" | "agentDir" | "projectTrusted">,
-  setup?: (root: string) => Promise<void>,
-): Promise<string> {
+type ChildOptions = Omit<IsolatedAgentResourceOptions, "cwd" | "agentDir" | "projectTrusted">;
+
+interface ChildScript {
+  readonly setup?: (root: string) => Promise<void>;
+  readonly tools?: string[];
+  /** Assistant content for each provider request; defaults to a final text answer. */
+  readonly respond?: (request: number) => AssistantMessage["content"];
+}
+
+/** Run one child and return every context its provider received. */
+async function runChild(options: ChildOptions, script: ChildScript = {}): Promise<Context[]> {
   const root = await mkdtemp(join(tmpdir(), "supi-isolated-resources-"));
   roots.push(root);
-  await setup?.(root);
-  let seen: Context | undefined;
+  await script.setup?.(root);
+  const seen: Context[] = [];
   const provider: Provider = {
     id: chatModel.provider,
     name: "Isolated Resources Test Provider",
@@ -67,10 +73,12 @@ async function childSystemPrompt(
     getAllModels: () => [chatModel],
     stream: () => createAssistantMessageEventStream(),
     streamSimple: (_model, context) => {
-      seen = context;
+      seen.push(context);
+      const content = script.respond?.(seen.length) ?? [{ type: "text", text: "done" }];
+      const stopReason = content.some((part) => part.type === "toolCall") ? "toolUse" : "stop";
       const message: AssistantMessage = {
         role: "assistant",
-        content: [{ type: "text", text: "done" }],
+        content,
         api: chatModel.api,
         provider: chatModel.provider,
         model: chatModel.id,
@@ -82,11 +90,11 @@ async function childSystemPrompt(
           totalTokens: 0,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
         },
-        stopReason: "stop",
+        stopReason,
         timestamp: Date.now(),
       };
       const stream = createAssistantMessageEventStream();
-      queueMicrotask(() => stream.push({ type: "done", reason: "stop", message }));
+      queueMicrotask(() => stream.push({ type: "done", reason: stopReason, message }));
       return stream;
     },
   };
@@ -110,7 +118,7 @@ async function childSystemPrompt(
       model: chatModel,
       providerAuthority: createAgentRunProviderAuthority(new ModelRegistry(runtime)),
       thinkingLevel: "off",
-      tools: ["read", "probe_tool"],
+      tools: script.tools ?? ["read", "probe_tool"],
       resourceLoader,
       settingsManager,
     },
@@ -122,6 +130,15 @@ async function childSystemPrompt(
   } finally {
     await run.stop();
   }
+  return seen;
+}
+
+/** Run one child turn and return the system prompt its provider received. */
+async function childSystemPrompt(
+  options: ChildOptions,
+  setup?: (root: string) => Promise<void>,
+): Promise<string> {
+  const seen = (await runChild(options, setup ? { setup } : {})).at(-1);
   if (!seen) throw new Error("The provider received no request.");
   return getCurrentSystemPrompt(seen.messages) ?? "";
 }
@@ -155,5 +172,32 @@ describe("isolated Agent Run resources", () => {
     for (const ambient of ["AMBIENT_PROJECT", "AMBIENT_SYSTEM", "AMBIENT_APPEND"]) {
       expect(prompt).not.toContain(ambient);
     }
+  }, 20_000);
+
+  it("ends a bash call without timeout at the configured default and names it in the rules", async () => {
+    const contexts = await runChild(
+      { systemPrompt: "OWNED PROTOCOL" },
+      {
+        tools: ["bash"],
+        setup: async (root) => {
+          await mkdir(join(root, ".pi", "supi"), { recursive: true });
+          await writeFile(
+            join(root, ".pi", "supi", "config.json"),
+            JSON.stringify({ "bash-timeout": { defaultTimeout: 1 } }),
+            "utf8",
+          );
+        },
+        respond: (request) =>
+          request === 1
+            ? [{ type: "toolCall", id: "hang", name: "bash", arguments: { command: "sleep 30" } }]
+            : [{ type: "text", text: "done" }],
+      },
+    );
+
+    const toolResult = contexts.at(-1)?.messages.find((message) => message.role === "toolResult");
+    expect(JSON.stringify(toolResult?.content)).toContain("Command timed out after 1 seconds");
+    expect(getCurrentSystemPrompt(contexts[0]?.messages ?? [])).toContain(
+      "`bash` calls without `timeout` stop after 1 seconds",
+    );
   }, 20_000);
 });

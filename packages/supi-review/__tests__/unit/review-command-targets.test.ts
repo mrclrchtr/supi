@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
+  CONFIG_DIR_NAME: ".pi",
   BorderedLoader: class {
     readonly signal = new AbortController().signal;
     onAbort?: () => void;

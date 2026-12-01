@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.2.0]
+
+- `bash` calls in Delegated runs without `timeout` end after the default bash timeout (600 seconds, `bash-timeout` config section), so a hung command such as a test stuck in a loop no longer blocks the run indefinitely. The rules of `bash` in the run's system prompt name that default.
+
 ## [16.1.0]
 
 - The `<shell>` system prompt section that names the installed `sed` (GNU or BSD) moved to the new `@mrclrchtr/supi-pi-patches` package. Install it to keep the section in the main session: `pi install npm:@mrclrchtr/supi-pi-patches`. Delegated runs still get the section.

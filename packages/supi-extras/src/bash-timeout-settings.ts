@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { BASH_TIMEOUT_DEFAULTS } from "@mrclrchtr/supi-core/bash-timeout";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
-import { BASH_TIMEOUT_DEFAULTS } from "./bash-timeout-config.ts";
 
 export function registerBashTimeoutSettings(pi: ExtensionAPI, homeDir?: string): void {
   registerSettings(

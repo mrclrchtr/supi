@@ -1,28 +1,16 @@
 // Bash Timeout — inject default timeouts on bash tool calls.
 //
-// The pi bash tool accepts an optional `timeout` parameter, but the LLM
-// doesn't always specify one.  In a headless gateway daemon with no human
-// watching, a single hung command (e.g. `find /` over a huge filesystem)
-// blocks all subsequent messages indefinitely.
-//
-// This extension intercepts every bash `tool_call` event and sets a default
-// timeout when the LLM omits one.  The timeout is configurable via
-// /supi-settings or the SuPi config system (default 600s).
+// Pi's bash tool has no default timeout, so a single hung command (a test stuck
+// in a loop, `find /` over a huge filesystem) blocks the session indefinitely.
+// The shared guard in supi-core injects the configured default (600s) when a
+// call sets none and records Debug events when a timeout fires; Agent Runs
+// register the same guard. This extension adds the /supi-settings entry.
 
-import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import { loadBashTimeoutConfig } from "./bash-timeout-config.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerBashTimeoutGuard } from "@mrclrchtr/supi-core/bash-timeout";
 import { registerBashTimeoutSettings } from "./bash-timeout-settings.ts";
 
 export default function bashTimeout(pi: ExtensionAPI) {
   registerBashTimeoutSettings(pi);
-
-  pi.on("tool_call", async (event, ctx) => {
-    if (!isToolCallEventType("bash", event)) return;
-
-    // Only inject when the LLM didn't specify a timeout
-    if (event.input.timeout !== undefined && event.input.timeout !== null) return;
-
-    const config = loadBashTimeoutConfig(ctx.cwd);
-    event.input.timeout = config.defaultTimeout;
-  });
+  registerBashTimeoutGuard(pi, { origin: "session" });
 }

@@ -7,6 +7,8 @@
 // (e.g. @mrclrchtr/supi-core/config, @mrclrchtr/supi-core/context).
 
 // biome-ignore lint/performance/noReExportAll: intentional convenience barrel
+export * from "./bash-timeout.ts";
+// biome-ignore lint/performance/noReExportAll: intentional convenience barrel
 export * from "./config.ts";
 // biome-ignore lint/performance/noReExportAll: intentional convenience barrel
 export * from "./context.ts";
