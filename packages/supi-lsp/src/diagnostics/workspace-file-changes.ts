@@ -7,38 +7,28 @@
 // registrations). This tracker compares a stat snapshot of the automatic
 // source inventory on demand and reports Created, Changed, and Deleted events.
 
-import { createHash } from "node:crypto";
-import { type BigIntStats, type Dirent, promises as fs, readFileSync, statSync } from "node:fs";
+import { type Dirent, statSync } from "node:fs";
 import * as path from "node:path";
 import { fileToUri } from "@mrclrchtr/supi-core/path";
-import { isMissingFileError } from "../client/client-file-state.ts";
 import { FileChangeType, type FileEvent } from "../config/types.ts";
 import type { AutomaticLspPathPolicy } from "../workspace-path-policy.ts";
+import {
+  type DirectoryStamp,
+  type FileStamp,
+  hashFile,
+  hashFileSync,
+  hashIfRacy,
+  isRacy,
+  readDirectoryListing,
+  sameDirectoryStamp,
+  sameFileStamp,
+  stampDirectory,
+  stampFile,
+  statOrNull,
+} from "./workspace-file-stamps.ts";
 import { MAX_SOURCE_INVENTORY_FILES } from "./workspace-sources.ts";
 
-/**
- * Entries modified this close to their observation can change again without a
- * visible stat difference (coarse timestamps, same-size rewrites). They are
- * re-read or content-hashed on the next pass, as Git does for racy entries.
- */
-const RACY_WINDOW_NS = 2_000_000_000n;
 const STAT_CONCURRENCY = 64;
-
-interface FileStamp {
-  readonly size: bigint;
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
-  readonly ino: bigint;
-  /** Content hash, kept only while the stamp is racy. */
-  readonly hash?: string;
-}
-
-interface DirectoryStamp {
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
-  readonly ino: bigint;
-  readonly racy: boolean;
-}
 
 /** Inputs for one workspace file-change tracker. */
 export interface WorkspaceFileChangeTrackerOptions {
@@ -47,8 +37,8 @@ export interface WorkspaceFileChangeTrackerOptions {
   readonly policy: AutomaticLspPathPolicy;
   /** Inventory size above which tracking stops. Defaults to the source inventory limit. */
   readonly maxFiles?: number;
-  /** Receives the non-empty events of each pass exactly once. */
-  readonly onChanges: (events: FileEvent[]) => void;
+  /** Receives the non-empty events of each pass exactly once, with the pass duration. */
+  readonly onChanges: (events: FileEvent[], pass: { readonly durationMs: number }) => void;
 }
 
 /** Tracker state; `limited` and `disposed` never report events. */
@@ -68,7 +58,7 @@ export class WorkspaceFileChangeTracker {
   readonly #extensions: ReadonlySet<string>;
   readonly #policy: AutomaticLspPathPolicy;
   readonly #maxFiles: number;
-  readonly #onChanges: (events: FileEvent[]) => void;
+  readonly #onChanges: WorkspaceFileChangeTrackerOptions["onChanges"];
   readonly #files = new Map<string, FileStamp>();
   readonly #directories = new Map<string, DirectoryStamp>();
   #status: WorkspaceFileChangeTrackerStatus = "unstarted";
@@ -152,6 +142,7 @@ export class WorkspaceFileChangeTracker {
   async #runPass(): Promise<void> {
     await this.start();
     if (this.#status !== "tracking") return;
+    const startedAt = performance.now();
     const events: FileEvent[] = [];
     try {
       await this.#reconcileDirectories(events);
@@ -161,7 +152,9 @@ export class WorkspaceFileChangeTracker {
       this.#stopTracking("limited");
       return;
     }
-    if (this.#status === "tracking" && events.length > 0) this.#onChanges(events);
+    if (this.#status === "tracking" && events.length > 0) {
+      this.#onChanges(events, { durationMs: Math.round(performance.now() - startedAt) });
+    }
   }
 
   async #reconcileDirectories(events: FileEvent[]): Promise<void> {
@@ -314,92 +307,6 @@ class InventoryLimitError extends Error {}
 
 function fileEvent(filePath: string, type: FileChangeType): FileEvent {
   return { uri: fileToUri(filePath), type };
-}
-
-function stampFile(stats: BigIntStats, hash: string | null): FileStamp {
-  return {
-    size: stats.size,
-    mtimeNs: stats.mtimeNs,
-    ctimeNs: stats.ctimeNs,
-    ino: stats.ino,
-    ...(hash === null ? {} : { hash }),
-  };
-}
-
-function stampDirectory(stats: BigIntStats): DirectoryStamp {
-  return {
-    mtimeNs: stats.mtimeNs,
-    ctimeNs: stats.ctimeNs,
-    ino: stats.ino,
-    racy: isRacy(stats),
-  };
-}
-
-function sameFileStamp(previous: FileStamp, stats: BigIntStats): boolean {
-  return (
-    previous.size === stats.size &&
-    previous.mtimeNs === stats.mtimeNs &&
-    previous.ctimeNs === stats.ctimeNs &&
-    previous.ino === stats.ino
-  );
-}
-
-function sameDirectoryStamp(previous: DirectoryStamp, stats: BigIntStats): boolean {
-  return (
-    previous.mtimeNs === stats.mtimeNs &&
-    previous.ctimeNs === stats.ctimeNs &&
-    previous.ino === stats.ino
-  );
-}
-
-function isRacy(stats: BigIntStats): boolean {
-  const threshold = BigInt(Date.now()) * 1_000_000n - RACY_WINDOW_NS;
-  return stats.mtimeNs >= threshold || stats.ctimeNs >= threshold;
-}
-
-async function hashIfRacy(stats: BigIntStats, filePath: string): Promise<string | null> {
-  return isRacy(stats) ? hashFile(filePath) : null;
-}
-
-async function hashFile(filePath: string): Promise<string | null> {
-  try {
-    return createHash("sha1")
-      .update(await fs.readFile(filePath))
-      .digest("hex");
-  } catch {
-    return null;
-  }
-}
-
-function hashFileSync(filePath: string): string | null {
-  try {
-    return createHash("sha1").update(readFileSync(filePath)).digest("hex");
-  } catch {
-    return null;
-  }
-}
-
-/** Stat a path: null proves it is missing, undefined means it could not be read. */
-async function statOrNull(filePath: string): Promise<BigIntStats | null | undefined> {
-  try {
-    return await fs.stat(filePath, { bigint: true });
-  } catch (error) {
-    return isMissingFileError(error) ? null : undefined;
-  }
-}
-
-/** Stat and read one directory; a path that is no longer a directory counts as missing. */
-async function readDirectoryListing(
-  directory: string,
-): Promise<{ stats: BigIntStats; entries: Dirent[] } | "missing" | "unreadable"> {
-  const stats = await statOrNull(directory);
-  if (stats === undefined) return "unreadable";
-  if (stats === null || !stats.isDirectory()) return "missing";
-  try {
-    return { stats, entries: await fs.readdir(directory, { withFileTypes: true }) };
-  } catch (error) {
-    return isMissingFileError(error) ? "missing" : "unreadable";
-  }
 }
 
 async function forEachLimited<T>(

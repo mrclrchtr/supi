@@ -581,7 +581,7 @@ export class LspManager {
       root: this.cwd,
       fileTypes: this.sourceFileTypes(),
       policy: this.automaticPathPolicy,
-      onChanges: (events) => this.applyDetectedWorkspaceChanges(events),
+      onChanges: (events, pass) => this.applyDetectedWorkspaceChanges(events, pass.durationMs),
     });
     return this.workspaceFileChanges.start();
   }
@@ -598,7 +598,7 @@ export class LspManager {
     return this.detectedWorkspaceChangeBatches !== before;
   }
 
-  private applyDetectedWorkspaceChanges(events: FileEvent[]): void {
+  private applyDetectedWorkspaceChanges(events: FileEvent[], durationMs: number): void {
     if (this.shuttingDown) return;
     this.detectedWorkspaceChangeBatches++;
     this.clearAllPullResultIds();
@@ -613,6 +613,7 @@ export class LspManager {
         created: events.filter((event) => event.type === FileChangeType.Created).length,
         changed: events.filter((event) => event.type === FileChangeType.Changed).length,
         deleted: events.filter((event) => event.type === FileChangeType.Deleted).length,
+        durationMs,
       },
     });
   }
