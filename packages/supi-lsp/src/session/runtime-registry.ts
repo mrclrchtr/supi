@@ -572,9 +572,9 @@ class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
   }
 
   /** Report source-file changes made outside the write tools; never fails the caller. */
-  async reconcileWorkspaceFiles(control?: CodeRequestControl): Promise<void> {
-    await raceRequestControl(
-      this.manager.reconcileWorkspaceFiles().catch(() => {}),
+  async reconcileWorkspaceFiles(control?: CodeRequestControl): Promise<boolean> {
+    return raceRequestControl(
+      this.manager.reconcileWorkspaceFiles().catch(() => false),
       control,
     );
   }

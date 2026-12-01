@@ -88,7 +88,12 @@ export async function runHealthWorkflow(
   const diagnosticsScope = diagnosticScope(scopeFilter);
   // Report shell and editor changes before any diagnostic evidence is read,
   // including the passive tracked-file snapshot that waits for no readiness.
-  if (fileReadinessRequested && runtime) await runtime.reconcileWorkspaceFiles(control);
+  if (fileReadinessRequested && runtime) {
+    await reportOutsideSourceChanges(runtime, {
+      reconfirm: request.refresh !== true && diagnosticsScope.kind === "tracked-files",
+      control,
+    });
+  }
   const refreshCollection = await collectRefreshState({
     refreshRequested: request.refresh === true,
     runtime,
@@ -154,6 +159,35 @@ export async function runHealthWorkflow(
   }
   return { kind: "completed", data };
 }
+
+/** Bound for re-confirming open documents after reported outside changes. */
+const RECONFIRM_MAX_WAIT_MS = 1_000;
+const RECONFIRM_QUIET_MS = 100;
+
+/**
+ * Report outside source changes and, for a passive tracked-file snapshot,
+ * re-collect open-document diagnostics when changes were reported. The report
+ * clears every confirmation, so without this the snapshot lists all files as
+ * unconfirmed until the server re-publishes them. A failed re-collection keeps
+ * that honest unconfirmed snapshot; interruptions propagate.
+ */
+async function reportOutsideSourceChanges(
+  runtime: WorkspaceLspRuntime,
+  options: { reconfirm: boolean; control?: WorkflowControl },
+): Promise<void> {
+  const { control } = options;
+  const changed = await runtime.reconcileWorkspaceFiles(control);
+  if (!changed || !options.reconfirm) return;
+  try {
+    await runtime.refreshOpenDiagnostics(
+      { maxWaitMs: RECONFIRM_MAX_WAIT_MS, quietMs: RECONFIRM_QUIET_MS },
+      control,
+    );
+  } catch (error) {
+    if (isCodeRequestInterruption(error, control)) throw error;
+  }
+}
+
 function healthNeedsSemantic(included: readonly HealthSection[]): boolean {
   return included.includes("diagnostics") || included.includes("servers");
 }

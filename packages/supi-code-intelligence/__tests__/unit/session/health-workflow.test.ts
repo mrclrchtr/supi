@@ -143,15 +143,25 @@ describe("semantic health state", () => {
     expect(waitUntilReadyForFile).not.toHaveBeenCalled();
   });
 
-  it("reports outside source changes before a passive workspace diagnostic snapshot", async () => {
+  /** Run a diagnostics call on a runtime that records evidence reads and fails them. */
+  async function runRecordingHealth(options: {
+    sourcesChanged: boolean;
+    scope?: string;
+    refresh?: boolean;
+  }): Promise<string[]> {
     const calls: string[] = [];
-    // Every diagnostic evidence read is recorded; the workflow reports the thrown read as a failure.
     const runtime = new Proxy(
       {
         reconcileWorkspaceFiles: async () => {
           calls.push("reconcileWorkspaceFiles");
+          return options.sourcesChanged;
+        },
+        refreshOpenDiagnostics: async () => {
+          calls.push("refreshOpenDiagnostics");
+          throw new Error("refresh failed");
         },
         getProjectServers: () => [],
+        waitUntilReadyForFile: async () => ({ kind: "unavailable", reason: "not under test" }),
       } as Record<string, unknown>,
       {
         get(target, property) {
@@ -167,9 +177,12 @@ describe("semantic health state", () => {
       },
     );
     const lspState = { kind: "ready", runtime } as unknown as WorkspaceLspRuntimeState;
-
     await runHealthWorkflow(
-      { include: ["diagnostics"], refresh: false },
+      {
+        include: ["diagnostics"],
+        refresh: options.refresh ?? false,
+        ...(options.scope ? { scope: options.scope } : {}),
+      },
       {
         cwd,
         capability: capability(lspState, { kind: "ready" }),
@@ -180,8 +193,33 @@ describe("semantic health state", () => {
         updateMaintenanceState: () => undefined,
       },
     );
+    return calls;
+  }
+
+  it("reports outside source changes before a passive workspace diagnostic snapshot", async () => {
+    const calls = await runRecordingHealth({ sourcesChanged: false });
+
     expect(calls[0]).toBe("reconcileWorkspaceFiles");
     expect(calls.length).toBeGreaterThan(1);
+    expect(calls).not.toContain("refreshOpenDiagnostics");
+  });
+
+  it("re-confirms open documents before the snapshot only after reported changes", async () => {
+    const calls = await runRecordingHealth({ sourcesChanged: true });
+
+    // A failed re-confirmation still yields the snapshot instead of failing the call.
+    expect(calls.slice(0, 2)).toEqual(["reconcileWorkspaceFiles", "refreshOpenDiagnostics"]);
+    expect(calls.length).toBeGreaterThan(2);
+  });
+
+  it("does not re-confirm for a live file request", async () => {
+    const file = path.join(cwd, "probe.ts");
+    writeFileSync(file, "export const probe = true;\n");
+
+    const calls = await runRecordingHealth({ sourcesChanged: true, scope: "probe.ts" });
+
+    expect(calls[0]).toBe("reconcileWorkspaceFiles");
+    expect(calls).not.toContain("refreshOpenDiagnostics");
   });
 
   it("lets a concrete ready project server override lagging pending publication", async () => {

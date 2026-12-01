@@ -232,6 +232,8 @@ export interface WorkspaceLspRuntime extends WorkspaceLspDiagnosticSurface {
    * Report source-file changes made outside the write tools (shell commands,
    * external editors) as watched-file events. Readiness waits run it before
    * every semantic query; callers may also run it right after such a change.
+   * Resolves to whether changes were reported, which invalidates cached
+   * diagnostic confirmation of open documents.
    */
-  reconcileWorkspaceFiles(control?: CodeRequestControl): Promise<void>;
+  reconcileWorkspaceFiles(control?: CodeRequestControl): Promise<boolean>;
 }

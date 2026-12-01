@@ -468,6 +468,8 @@ export class LspManager {
   private shuttingDown = false;
   /** Source-file change detection for edits that bypass the write tools; null until started. */
   private workspaceFileChanges: WorkspaceFileChangeTracker | null = null;
+  /** Number of detected change batches sent to clients; lets callers see whether a reconcile reported any. */
+  private detectedWorkspaceChangeBatches = 0;
   /** Coalesce per-file tracking transitions into one bulk transition. */
   private trackedFilesBatchDepth = 0;
   private trackedFilesBatchChanged = false;
@@ -587,14 +589,18 @@ export class LspManager {
   /**
    * Compare source files with the previous snapshot and send the Created,
    * Changed, and Deleted events to running clients as watched-file changes.
-   * Resolves immediately before tracking starts.
+   * Resolves to whether changes were reported while it ran; false before
+   * tracking starts.
    */
-  async reconcileWorkspaceFiles(): Promise<void> {
+  async reconcileWorkspaceFiles(): Promise<boolean> {
+    const before = this.detectedWorkspaceChangeBatches;
     await this.workspaceFileChanges?.reconcile();
+    return this.detectedWorkspaceChangeBatches !== before;
   }
 
   private applyDetectedWorkspaceChanges(events: FileEvent[]): void {
     if (this.shuttingDown) return;
+    this.detectedWorkspaceChangeBatches++;
     this.clearAllPullResultIds();
     this.applyWorkspaceWrites(events);
     recordDebugEvent({
