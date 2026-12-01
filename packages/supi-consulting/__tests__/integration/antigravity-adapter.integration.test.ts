@@ -64,7 +64,7 @@ async function schemaDirectories(directory = tmpdir()): Promise<string[]> {
 }
 
 describe("Antigravity Consulting Agent adapter", () => {
-  it("selects a temporary inspection agent only when starting a new conversation", async () => {
+  it("selects a temporary consultation agent only when starting a new conversation", async () => {
     const paths = getIsolatedAntigravityPaths();
     const adapter = createAntigravityAdapter(paths);
     const agentsDirectory = join(paths.homeDir, ".gemini", "config", "agents");
@@ -202,7 +202,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     const baseRoots = workspaceAccess ? [cwd] : [];
     const execute = (directory?: string, continuation?: string) =>
       adapter.execute({
-        prompt: `read-only-roots=${JSON.stringify(directory ? [...baseRoots, directory] : baseRoots)}`,
+        prompt: `extra-roots=${JSON.stringify(directory ? [...baseRoots, directory] : baseRoots)}`,
         model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: cwd,
         workspaceAccess,
@@ -316,7 +316,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     expect(String(failed)).not.toContain(paths.homeDir);
   });
 
-  it("cleans the inspection profile when schema setup fails before process start", async () => {
+  it("cleans the consultation profile when schema setup fails before process start", async () => {
     const paths = getIsolatedAntigravityPaths();
     const notDirectory = join(roots[0] as string, "not-a-directory");
     await writeFile(notDirectory, "fixture");

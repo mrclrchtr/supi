@@ -37,6 +37,7 @@ export function classifyDeniedOperation(name: string | undefined): ConsultingDen
     case "code_search":
       return "file-read";
     case "write_file":
+    case "edit_file":
     case "write_to_file":
     case "replace_file_content":
     case "multi_replace_file_content":

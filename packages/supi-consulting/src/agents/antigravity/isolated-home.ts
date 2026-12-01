@@ -62,12 +62,16 @@ export function resolveAgentDirectory(): string {
   return process.env.PI_CODING_AGENT_DIR || getAgentDir();
 }
 
-/** The exact Inspection Permission Set enforced in the Isolated Antigravity Home. */
-export const INSPECTION_PERMISSION_SET = Object.freeze({
+/**
+ * The exact Consultation Permission Set written to the Isolated Antigravity Home. It allows
+ * URL reads, commands, and file writes. Antigravity's terminal sandbox still limits command
+ * writes to the selected directories and the temporary directory.
+ */
+export const CONSULTATION_PERMISSION_SET = Object.freeze({
   allowNonWorkspaceAccess: false,
   permissions: Object.freeze({
-    allow: Object.freeze(["read_url(*)"]),
-    deny: Object.freeze(["write_file(*)", "command(*)", "mcp(*)", "execute_url(*)"]),
+    allow: Object.freeze(["read_url(*)", "command(*)", "write_file(*)"]),
+    deny: Object.freeze([] as string[]),
   }),
 });
 
@@ -155,7 +159,7 @@ export async function prepareIsolatedAntigravityHome(
   }
   await Promise.all([
     initializeConsultationWorkspace(paths),
-    mergeInspectionSettings(paths.settingsPath),
+    mergeConsultationSettings(paths.settingsPath),
     prepareIsolatedMacOSKeychain(paths, options),
   ]);
   return paths;
@@ -259,17 +263,17 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-/** Merge and atomically write the Inspection Permission Set. */
-export async function mergeInspectionSettings(settingsPath: string): Promise<void> {
+/** Merge and atomically write the Consultation Permission Set. */
+export async function mergeConsultationSettings(settingsPath: string): Promise<void> {
   const existing = await readSettingsObject(settingsPath);
   const existingPermissions = isRecord(existing.permissions) ? existing.permissions : {};
   const merged = {
     ...existing,
-    allowNonWorkspaceAccess: INSPECTION_PERMISSION_SET.allowNonWorkspaceAccess,
+    allowNonWorkspaceAccess: CONSULTATION_PERMISSION_SET.allowNonWorkspaceAccess,
     permissions: {
       ...existingPermissions,
-      allow: [...INSPECTION_PERMISSION_SET.permissions.allow],
-      deny: [...INSPECTION_PERMISSION_SET.permissions.deny],
+      allow: [...CONSULTATION_PERMISSION_SET.permissions.allow],
+      deny: [...CONSULTATION_PERMISSION_SET.permissions.deny],
     },
   };
   await writeJsonAtomically(settingsPath, merged);

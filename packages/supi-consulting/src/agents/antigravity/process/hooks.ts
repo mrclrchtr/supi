@@ -214,7 +214,7 @@ function activeHookResult(): ProjectHookProbeResult {
   return {
     state: "active",
     warning:
-      "Project-local Antigravity hooks are active. They can run commands, read the Antigravity transcript, and cause side effects outside the Inspection Permission Set.",
+      "Project-local Antigravity hooks are active. They can run commands, read the Antigravity transcript, and cause side effects outside the Consultation Permission Set.",
   };
 }
 
@@ -222,6 +222,6 @@ function unknownHookResult(): ProjectHookProbeResult {
   return {
     state: "unknown",
     warning:
-      "Project-local Antigravity hook state could not be determined. Hooks may run commands, read the Antigravity transcript, and cause side effects outside the Inspection Permission Set.",
+      "Project-local Antigravity hook state could not be determined. Hooks may run commands, read the Antigravity transcript, and cause side effects outside the Consultation Permission Set.",
   };
 }

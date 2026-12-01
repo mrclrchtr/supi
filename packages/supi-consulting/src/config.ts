@@ -10,7 +10,7 @@ export const CONSULTING_CONFIG_SECTION = "consulting";
 export interface ConsultingConfig extends Record<string, unknown> {
   /** Enable agent availability discovery and the consulting_run tool. */
   agentToolEnabled: boolean;
-  /** Absolute directories available for inspection with either Workspace Access selection. */
+  /** Absolute directories the agent can read and write with either Workspace Access selection. */
   additionalReadOnlyDirectories: readonly string[];
 }
 
@@ -72,7 +72,7 @@ export async function resolveAdditionalReadOnlyDirectories(
         return canonical;
       } catch (error) {
         throw new Error(
-          `Consulting additional read-only directory is missing, inaccessible, or not a directory: ${path}`,
+          `Consulting additional directory is missing, inaccessible, or not a directory: ${path}`,
           { cause: error },
         );
       }

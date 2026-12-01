@@ -51,7 +51,7 @@ process.stdin.on("end", () => {
     process.exitCode = 1;
     return;
   }
-  const expectedRoots = userEvent.message.content.match(/^read-only-roots=(.*)$/)?.[1];
+  const expectedRoots = userEvent.message.content.match(/^extra-roots=(.*)$/)?.[1];
   {
     const roots = args.flatMap((arg, index) =>
       arg === "--add-dir" ? [args[index + 1]] : [],
@@ -60,17 +60,14 @@ process.stdin.on("end", () => {
       join(process.env.HOME, ".gemini", "antigravity-cli", "settings.json"),
       "utf8",
     ));
-    const expectedDenials = [
-      "write_file(*)", "command(*)", "mcp(*)", "execute_url(*)",
-    ];
     if (
       (expectedRoots && JSON.stringify(roots) !== expectedRoots) ||
       settings.allowNonWorkspaceAccess !== false ||
-      JSON.stringify(settings.permissions.allow) !== JSON.stringify(["read_url(*)"]) ||
-      expectedDenials.some((rule) => !settings.permissions.deny.includes(rule)) ||
-      settings.permissions.deny.includes("unsandboxed(*)")
+      JSON.stringify(settings.permissions.allow) !==
+        JSON.stringify(["read_url(*)", "command(*)", "write_file(*)"]) ||
+      settings.permissions.deny.length !== 0
     ) {
-      process.stderr.write("fixture expected per-process roots with unchanged inspection policy\n");
+      process.stderr.write("fixture expected per-process roots with unchanged consultation policy\n");
       process.exitCode = 1;
       return;
     }
@@ -79,18 +76,18 @@ process.stdin.on("end", () => {
   const agentIndex = args.indexOf("--agent");
   const agentName = agentIndex < 0 ? null : args[agentIndex + 1];
   if (conversationIndex < 0) {
-    if (!agentName) throw new Error("fixture expected an explicit inspection agent");
+    if (!agentName) throw new Error("fixture expected an explicit consultation agent");
     const profile = readFileSync(
       join(process.env.HOME, ".gemini", "config", "agents", agentName, "agent.md"), "utf8",
     );
     const tools = [...profile.matchAll(/^  - (\w+)$/gm)].map((match) => match[1]).sort();
     const expectedTools = [
-      "search_web", "read_url_content", "view_file", "list_dir", "find_by_name", "grep_search", "finish",
+      "read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web", "finish",
     ].sort();
     if (
       JSON.stringify(tools) !== JSON.stringify(expectedTools) ||
       !profile.includes("mainAgent: true") || !profile.includes("subagent: false")
-    ) throw new Error("fixture expected the read-only tools and structured finish capability");
+    ) throw new Error("fixture expected the consultation tools and structured finish capability");
   } else if (agentName) {
     throw new Error("fixture must resume the saved agent without an override");
   }

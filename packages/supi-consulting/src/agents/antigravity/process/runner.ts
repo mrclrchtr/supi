@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInspectionAgent } from "../inspection-agent.ts";
+import { createConsultationAgent } from "../consultation-agent.ts";
 import { type IsolatedAntigravityPaths, prepareIsolatedAntigravityHome } from "../isolated-home.ts";
 import type { AntigravityExecutionFacts, AntigravityProgressCallback } from "../types.ts";
 import { eventType, isRecord, toolName } from "./event-values.ts";
@@ -19,8 +19,8 @@ export type { AntigravityProbeResult } from "./subprocess.ts";
 export { AntigravityProcessError } from "./subprocess.ts";
 
 /**
- * Register extra roots per process, never in the shared profile. The enforced
- * write_file(*) and command(*) denials keep these additional roots inspection-only.
+ * Register extra roots per process, never in the shared profile. Like the selected
+ * workspace, these roots are writable by the agent's commands and file tools.
  */
 export function buildAntigravityRunArguments(options: {
   schemaPath: string;
@@ -77,7 +77,7 @@ export async function runAntigravityConversation(options: {
   conversationId?: string;
   /** Add the selected project directory to agy's sandbox workspace. */
   workspaceDirectory?: string;
-  /** Canonical inspection roots; fixed profile rules still deny writes and commands. */
+  /** Canonical extra roots; the agent can read and write them. */
   additionalReadOnlyDirectories?: readonly string[];
   schema: Record<string, unknown>;
   signal?: AbortSignal;
@@ -89,7 +89,7 @@ export async function runAntigravityConversation(options: {
 }): Promise<AntigravityExecutionFacts> {
   await prepareIsolatedAntigravityHome(options.paths);
   let schemaDirectory: string | undefined;
-  let inspectionAgent: Awaited<ReturnType<typeof createInspectionAgent>> | undefined;
+  let inspectionAgent: Awaited<ReturnType<typeof createConsultationAgent>> | undefined;
   const responseToken = randomUUID();
   const accumulator = new AntigravityEventAccumulator({
     expectedResponseToken: responseToken,
@@ -99,7 +99,7 @@ export async function runAntigravityConversation(options: {
   let eventCount = 0;
   try {
     if (!options.conversationId) {
-      inspectionAgent = await createInspectionAgent(options.paths.homeDir);
+      inspectionAgent = await createConsultationAgent(options.paths.homeDir);
     }
     schemaDirectory = await mkdtemp(
       join(options.schemaDirectoryParent ?? tmpdir(), "supi-consulting-schema-"),

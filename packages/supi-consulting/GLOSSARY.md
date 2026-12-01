@@ -28,9 +28,9 @@ _Avoid_: SuPi web search, automatic web access, web mode
 The package-owned Antigravity profile that separates configuration, authentication, customizations, and conversation state from the user's normal Antigravity profile. It stays stable across Consultations so Conversation Handles can continue.
 _Avoid_: user home, temporary home, sandbox
 
-**Inspection Permission Set**:
-The Antigravity rules that allow external reads and deny known file, command, MCP, and browser-actuation paths. They limit Antigravity tools but are not an operating-system sandbox and do not control project-local hooks.
-_Avoid_: read-only mode, safe mode, SuPi permissions
+**Consultation Permission Set**:
+The Antigravity permission rules that SuPi writes to the Isolated Antigravity Home. They allow URL reads, commands, and file writes without asking. They are not an operating-system sandbox and do not control project-local hooks.
+_Avoid_: Inspection Permission Set, read-only mode, safe mode, SuPi permissions
 
 **Model Catalogue**:
 The immutable model choices available through one Consulting Agent for the current session. A new Consultation selects one entry explicitly.

@@ -14,7 +14,7 @@
 - Use `<Pi agent dir>/supi/consulting/antigravity/` for Antigravity state. Leave the old `supi/antigravity/` tree untouched.
 - Use the Isolated Antigravity Home for every `agy` process. On macOS, create and unlock its private keychain, exposed as the login keychain, before startup. Do not copy the normal profile, credentials, or Pi provider environment.
 - Spawn `agy` directly with an argument array. Keep raw stdout, stderr, tool parameters, tool output, and transcripts out of Pi state.
-- Treat the Inspection Permission Set as an Antigravity policy, not an operating-system sandbox. Project hooks and accepted `read_url(*)` targets remain explicit limitations.
+- Treat the Consultation Permission Set as an Antigravity policy, not an operating-system sandbox. It lets the agent run commands and change files in every selected directory; document that, together with project hooks and reachable URL targets, as an explicit limitation.
 - Build model-visible results in `tool/consulting_run/result.ts`. Renderers use structured details; they never parse result content for presentation.
 - Keep sources and workspace paths bounded. Distinguish observed references from claimed references.
 

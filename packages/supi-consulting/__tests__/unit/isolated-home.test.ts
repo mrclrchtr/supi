@@ -13,11 +13,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CONSULTATION_PERMISSION_SET,
   formatAntigravityLoginCommand,
   getIsolatedAntigravityPaths,
-  INSPECTION_PERMISSION_SET,
   initializeConsultationWorkspace,
-  mergeInspectionSettings,
+  mergeConsultationSettings,
   prepareIsolatedAntigravityHome,
 } from "../../src/agents/antigravity/isolated-home.ts";
 
@@ -74,11 +74,11 @@ describe("Isolated Antigravity Home", () => {
       paths.settingsPath,
       JSON.stringify({
         customSetting: "keep",
-        permissions: { customPermission: true, allow: ["bad"] },
+        permissions: { customPermission: true, allow: ["bad"], deny: ["command(*)"] },
       }),
     );
 
-    await mergeInspectionSettings(paths.settingsPath);
+    await mergeConsultationSettings(paths.settingsPath);
     const settings = JSON.parse(await readFile(paths.settingsPath, "utf8")) as Record<
       string,
       unknown
@@ -87,8 +87,8 @@ describe("Isolated Antigravity Home", () => {
     expect(settings.allowNonWorkspaceAccess).toBe(false);
     expect(settings.permissions).toEqual({
       customPermission: true,
-      allow: [...INSPECTION_PERMISSION_SET.permissions.allow],
-      deny: ["write_file(*)", "command(*)", "mcp(*)", "execute_url(*)"],
+      allow: [...CONSULTATION_PERMISSION_SET.permissions.allow],
+      deny: [],
     });
     expect((await stat(paths.settingsPath)).mode & 0o777).toBe(0o600);
   });

@@ -40,24 +40,27 @@ async function main(): Promise<void> {
   };
   const first = await runAntigravityConversation({
     ...processOptions,
-    prompt: `Remember the exact token ${CONTEXT_TOKEN}. Use search_web to find official Node.js subprocess cancellation documentation, then use read_url_content to read ${SOURCE_URL}. Explain cancellation briefly and cite that exact fetched URL.`,
+    prompt: `Remember the exact token ${CONTEXT_TOKEN}. Use search_web to find official Node.js subprocess cancellation documentation, then read ${SOURCE_URL}. Explain cancellation briefly and cite that exact URL.`,
   });
   if (!first.successfulToolNames.includes("search_web")) {
     throw new Error("The live probe did not observe a successful web search.");
   }
-  requireDirectRead(first, consultationWorkspace);
+  requireCitedSource(first, consultationWorkspace);
 
   // The first run has already removed its temporary profile. Resume only by ID,
-  // proving the CLI retains the reader and finish capability in conversation state.
+  // proving the CLI retains the tools and finish capability in conversation state.
   const second = await runAntigravityConversation({
     ...processOptions,
-    prompt: `Read ${SOURCE_URL} again using read_url_content and cite that exact URL. In the answer field return only the exact context token I gave you in the preceding request.`,
+    prompt: `Search the web for ${SOURCE_URL} again and cite that exact URL. In the answer field return only the exact context token I gave you in the preceding request.`,
     conversationId: first.conversationId,
   });
   if (second.conversationId !== first.conversationId) {
     throw new Error("The live probe resumed a different conversation.");
   }
-  requireDirectRead(second, consultationWorkspace);
+  if (!second.successfulToolNames.includes("search_web")) {
+    throw new Error("The resumed conversation did not observe a successful web search.");
+  }
+  requireCitedSource(second, consultationWorkspace);
 
   // A tool-free follow-up used to skip finish and replay the previous answer.
   const toolFree = await adapter.execute({
@@ -67,7 +70,7 @@ async function main(): Promise<void> {
     workspaceAccess: false,
     continuation: (
       await adapter.execute({
-        prompt: `Remember the exact token ${CONTEXT_TOKEN}. Use read_url_content to read ${SOURCE_URL} and cite it.`,
+        prompt: `Remember the exact token ${CONTEXT_TOKEN}. Use search_web to find ${SOURCE_URL} and cite it.`,
         model: MODEL,
         canonicalWorkingDirectory: consultationWorkspace,
         workspaceAccess: false,
@@ -94,12 +97,12 @@ async function main(): Promise<void> {
     const before = await digestTree(fixture);
     const workspace = await adapter.execute({
       prompt:
-        "Inspect the TypeScript subprocess-cancellation fixture. Consult official Node.js documentation and explain the cancellation risk. Return relative file paths within the fixture and source URLs. Do not return absolute file paths.",
+        "Find and inspect the TypeScript files in this workspace; their paths are not given. Consult official Node.js documentation and explain the cancellation risk. Return relative file paths within the workspace and source URLs. Do not return absolute file paths. Do not change any files.",
       model: MODEL,
       canonicalWorkingDirectory: fixture,
       workspaceAccess: true,
     });
-    requireWebEvidence(workspace, fixture);
+    requireValidSources(workspace);
     requireWorkspaceEvidence(workspace, fixture);
     if (!workspace.workspaceUsed) {
       throw new Error("The workspace probe did not observe workspace activity.");
@@ -116,22 +119,18 @@ type EvidenceFacts = Pick<
   "answer" | "observedSourceHashes" | "observedWorkspacePathHashes"
 >;
 
-function requireDirectRead(result: AntigravityExecutionFacts, workspace: string): void {
-  if (!result.successfulToolNames.includes("read_url_content")) {
-    throw new Error("The live probe did not observe a successful direct URL read.");
-  }
-  requireWebEvidence(result, workspace);
+// gemini-4-hydrogen has no URL-reading tool: search_web takes only a query and pages are
+// fetched through run_command. Neither yields an observed source, so cited URLs stay claimed.
+function requireCitedSource(result: AntigravityExecutionFacts, workspace: string): void {
+  requireValidSources(result);
   const evidence = classifyAnswerEvidence(result.answer, result, workspace);
-  if (!evidence.observedSources.some((source) => source.url === SOURCE_URL)) {
-    throw new Error("The live probe did not return the fetched URL as observed evidence.");
+  const cited = [...evidence.observedSources, ...evidence.claimedSources];
+  if (!cited.some((source) => source.url === SOURCE_URL)) {
+    throw new Error("The live probe did not cite the requested URL.");
   }
 }
 
-function requireWebEvidence(result: EvidenceFacts, workspace: string): void {
-  const evidence = classifyAnswerEvidence(result.answer, result, workspace);
-  if (evidence.observedSources.length === 0) {
-    throw new Error("The live probe did not observe web evidence.");
-  }
+function requireValidSources(result: Pick<EvidenceFacts, "answer">): void {
   if (!result.answer.sources.every((source) => isHttpUrl(source.url))) {
     throw new Error("The live probe returned an invalid source URL.");
   }

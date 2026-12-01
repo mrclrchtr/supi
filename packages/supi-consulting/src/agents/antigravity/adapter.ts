@@ -9,7 +9,7 @@ import type {
 } from "../types.ts";
 import { isWebToolName, isWorkspaceToolName } from "./activity.ts";
 import { discoverAntigravityAvailability } from "./availability.ts";
-import { INSPECTION_AGENT_FINGERPRINT } from "./inspection-agent.ts";
+import { CONSULTATION_AGENT_FINGERPRINT } from "./consultation-agent.ts";
 import {
   getIsolatedAntigravityPaths,
   type IsolatedAntigravityPaths,
@@ -25,7 +25,7 @@ const MAX_WARNING_COUNT = 24;
 const MAX_WARNING_CHARS = 500;
 // A resumed CLI retains its original profile and ignores --agent overrides.
 // Reject pre-profile conversations and changed contracts before any process work.
-const CONTINUATION_PREFIX = `agy2.${INSPECTION_AGENT_FINGERPRINT}.`;
+const CONTINUATION_PREFIX = `agy2.${CONSULTATION_AGENT_FINGERPRINT}.`;
 // Follow-ups saying "do not use any tools" can skip finish; agy then replays the
 // previous turn's structured answer, which the response token rejects. Tested live.
 const FOLLOW_UP_RESPONSE_CONTRACT = "\n\n[Always end with finish using the current schema.]";

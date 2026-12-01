@@ -25,7 +25,7 @@ export interface ConsultingAgentExecutionOptions {
   model: ConsultingModel;
   canonicalWorkingDirectory: string;
   workspaceAccess: boolean;
-  /** Canonical extra directory roots for inspection; writes and commands remain denied. */
+  /** Canonical extra directory roots; the agent can read and write them. */
   additionalReadOnlyDirectories?: readonly string[];
   continuation?: string;
   signal?: AbortSignal;

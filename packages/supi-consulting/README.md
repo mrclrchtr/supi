@@ -65,7 +65,9 @@ A new Consultation requires the agent, an available model, and Workspace Access:
 
 The Model Catalogue is the intersection of the curated Antigravity models and the models available to the signed-in account. It stays fixed until the next session start or reload. There is no default model or automatic agent fallback.
 
-Set `workspace` to `true` only when the Consultation needs repository evidence. This exposes the current Pi workspace. Set it to `false` to use the empty Consultation Workspace. Explicitly configured additional read-only directories remain accessible with either selection.
+Set `workspace` to `true` only when the Consultation needs repository evidence. This exposes the current Pi workspace. Set it to `false` to use the empty Consultation Workspace. Explicitly configured additional directories remain accessible with either selection.
+
+**The agent can run commands and change files in every exposed directory.** It is instructed to change files or run state-changing commands only when the request explicitly asks for it, but SuPi does not enforce that. See [Security limits](#security-limits).
 
 A follow-up supplies only a returned Conversation Handle:
 
@@ -80,25 +82,27 @@ Supply exactly one of `new` and `continue`. Follow-ups retain the original agent
 
 Results report web use, workspace use, observed and claimed references, warnings, token use, and the Conversation Handle. An answer can claim a reference without matching tool activity; SuPi labels that reference as claimed, not observed.
 
-### Inspection tools and existing handles
+### Agent tools and existing handles
 
-New Antigravity conversations use a package-owned temporary agent definition with explicit web search (`search_web`), direct URL reading (`read_url_content`), read-only file inspection (`view_file`, `list_dir`, `find_by_name`, `grep_search`), and structured completion (`finish`). The default Antigravity agent's tool selection is not used. A permission such as `read_url(*)` authorizes access; it does not itself make a URL-reading tool available.
+New Antigravity conversations use a package-owned temporary agent definition with Antigravity's native tools: file reading (`read_file`), file changes (`edit_file`, `write_file`), commands (`run_command`, with `manage_task` for its background tasks), web search (`search_web`), and structured completion (`finish`). The default Antigravity agent's tool selection is not used.
+
+The `gemini-4-hydrogen` models have no directory-listing, file-search, or URL-reading tool. `read_file` reads only files, and `search_web` returns search results, not page content. The agent lists and searches directories and fetches pages with `run_command`. Antigravity adds `manage_task` whenever `run_command` or `read_file` is selected.
 
 The definition lives in the Isolated Antigravity Home under a random name to avoid workspace-agent name collisions. SuPi removes it after the process, including ordinary failures, timeouts, and cancellation. A hard process crash can leave a temporary definition behind. Follow-ups resume the saved conversation without a new agent override; Antigravity retains the original definition even after its file is removed.
 
-**Start a new Consultation after upgrading from the default-agent integration.** Old Conversation Handles cannot acquire the inspection tools by resuming. SuPi rejects legacy or incompatible profile continuations before starting any Antigravity process, retires the handle, and asks for a new Consultation. Profile compatibility is tracked privately; the calling tool's input shape is unchanged.
+**Start a new Consultation after upgrading.** Old Conversation Handles cannot acquire the current tools by resuming. SuPi rejects legacy or incompatible profile continuations before starting any Antigravity process, retires the handle, and asks for a new Consultation. Profile compatibility is tracked privately; the calling tool's input shape is unchanged.
 
 Follow-up prompts get one fixed line asking the agent to end with `finish` using the current schema. Without it, a follow-up such as "do not use any tools" can skip `finish`, and Antigravity then replays the previous turn's answer, which SuPi rejects as unbound.
 
-Antigravity caches fetched pages inside its own conversation state and may read them back with `view_file`. File activity whose path resolves outside the selected workspace and configured read-only directories is treated as agent-internal: it does not count as workspace use or workspace evidence. File calls without a classifiable path remain counted.
+Antigravity caches fetched pages inside its own conversation state and may read them back with `read_file`. File activity whose path resolves outside the selected workspace and configured additional directories is treated as agent-internal: it does not count as workspace use or workspace evidence. File calls without a classifiable path remain counted.
 
-Web activity alone does not prove a cited page was read. For research, the agent is instructed to search for sources and directly read relevant pages before citing them. SuPi still classifies references from observed activity, not from the agent's claims. The CLI's startup tool inventory is not treated as proof that a tool is active for the selected agent.
+Web activity alone does not prove a cited page was read. For research, the agent is instructed to search for sources and read relevant pages before citing them. SuPi still classifies references from observed activity, not from the agent's claims. Only tool inputs with a URL make a source observed; `search_web` queries and pages fetched with `run_command` do not, so cited URLs usually stay claimed with the `gemini-4-hydrogen` models. Likewise, only files opened with a file tool become observed workspace evidence, not files searched with `run_command`. The CLI's startup tool inventory is not treated as proof that a tool is active for the selected agent.
 
 Use `/supi-settings` → **Consulting** to disable the tool. Disabling it skips availability checks and removes `consulting_run` from the active tool list.
 
-## Additional read-only directories
+## Additional directories
 
-Use `/supi-settings` → **Consulting** → **Additional read-only directories** to enter comma-separated absolute directory paths. The default is an empty list. No shell expansion or glob matching is performed. For paths containing commas, edit the JSON configuration instead.
+Use `/supi-settings` → **Consulting** → **Additional directories** to enter comma-separated absolute directory paths. The agent can read and change these directories like the selected workspace. The default is an empty list. No shell expansion or glob matching is performed. For paths containing commas, edit the JSON configuration instead.
 
 Global configuration lives at `~/.pi/agent/supi/config.json`; project configuration lives at `.pi/supi/config.json`:
 
@@ -130,9 +134,9 @@ Execution failures report a fixed reason when the adapter can identify it:
 
 Each invocation adds a unique response token to its private answer schema and validates the returned token locally before accepting the answer. The token is removed from public results and excluded from failure diagnostics. This prevents a resumed Antigravity conversation's previous structured answer from being accepted as the current result. Missing or mismatched tokens fail with `unbound-answer`; plain-text answers are not substituted for the structured contract. A started follow-up that fails retires its Conversation Handle; start a new Consultation.
 
-An observed tool permission denial is reported separately. It does not prove the cause of a later failure. A denial does not fail a Consultation that returns a valid answer. Workspace Access alone does not grant access to files outside the selected workspace; configure additional read-only directories explicitly.
+An observed tool permission denial is reported separately. It does not prove the cause of a later failure. A denial does not fail a Consultation that returns a valid answer. Workspace Access alone does not grant file-tool access outside the selected workspace; configure additional directories explicitly.
 
-Failure messages returned to the calling agent include the observed terminal status and denial counts by fixed operation category (`command`, `file-read`, `file-write`, `web-read`, `browser`, `mcp`, or `other`). They distinguish a successful agent terminal status from a usable final answer and recommend permitted inspection or a limited/blocked report rather than repeating denied actions unchanged. This feedback remains available when Debug is disabled.
+Failure messages returned to the calling agent include the observed terminal status and denial counts by fixed operation category (`command`, `file-read`, `file-write`, `web-read`, `browser`, `mcp`, or `other`). They distinguish a successful agent terminal status from a usable final answer and recommend permitted tools or a limited/blocked report rather than repeating denied actions unchanged. This feedback remains available when Debug is disabled.
 
 When SuPi Debug is enabled, failed executions emit one `consulting/consultation.failed` event at `error` level. Cancellations emit `consulting/consultation.cancelled` at `info` level. Rejected incompatible Conversation Handles emit `consulting/consultation.rejected` at `info` level; no process was started for them. Use the `debug` tool:
 
@@ -159,11 +163,17 @@ Events otherwise exclude prompts, answers, arbitrary tool names, raw stdout, std
 
 ## Security limits
 
-The Antigravity adapter enforces its Inspection Permission Set in the Isolated Antigravity Home. It allows `read_url(*)` and denies known file writes, commands, MCP, and URL execution. The `command(*)` rule covers commands inside and outside Antigravity's terminal sandbox; the obsolete, ignored `unsandboxed(*)` rule is not emitted. These rules are **not an operating-system sandbox**.
+The Antigravity adapter writes its Consultation Permission Set to the Isolated Antigravity Home. It allows URL reads (`read_url(*)`), commands (`command(*)`), and file writes (`write_file(*)`) and denies nothing. Antigravity runs non-interactively, so it does not ask before an action.
 
-For Consultations with Workspace Access or additional read-only directories, project-local hooks can run commands, read the Antigravity transcript, and cause side effects outside these permission rules. The adapter probes hook state with the additional roots before the paid process and warns when hooks are active or unknown. Directory grants are intended for inspection artifacts, not untrusted project customizations.
+- **Commands and file tools can change the selected workspace and every additional directory.** `run_command` runs in Antigravity's terminal sandbox (`--sandbox`). On macOS, that sandbox blocked writes outside the selected directories and the temporary directory, but it is Antigravity's mechanism, not a SuPi guarantee.
+- Commands can read files outside the selected directories, such as other repositories, unless the sandbox blocks them, and they have network access. Instructions in fetched pages or workspace files can therefore steer the agent into changes or data exfiltration (prompt injection).
+- Without Workspace Access, the agent works in the empty Consultation Workspace, but configured additional directories remain writable.
 
-`read_url(*)` can reach local, private-network, and link-local endpoints that Antigravity accepts. It does not enforce public-internet-only access.
+Expose the workspace only to Consultations you would trust with it, and commit or stash work you want to keep first.
+
+For Consultations with Workspace Access or additional directories, project-local hooks can run commands, read the Antigravity transcript, and cause side effects outside these permission rules. The adapter probes hook state with the additional roots before the paid process and warns when hooks are active or unknown. Directory grants are intended for trusted directories, not untrusted project customizations.
+
+URL reads and commands can reach local, private-network, and link-local endpoints. SuPi does not enforce public-internet-only access.
 
 These limits describe the Antigravity integration. The private adapter interface does not promise that future agents have the same permissions or isolation. There is no `supi-agent-runtime` integration in this package.
 
@@ -175,4 +185,4 @@ The live probe requires separate approval and sign-in. It never runs in normal t
 SUPI_CONSULTING_LIVE=1 pnpm exec jiti packages/supi-consulting/scripts/live-probe.ts
 ```
 
-It uses the isolated profile and requires successful web search and direct URL reading, an observed source matching the fetched URL, and a schema-validated follow-up that retains context and the URL reader after the temporary definition has been removed. It also checks observed workspace evidence and byte-identical fixture state. The direct-reader checks use the private process interface; workspace checks use the Consulting Agent adapter. No paid capability checks run during normal discovery.
+It uses the isolated profile and requires a successful web search, a citation of the requested URL, and a schema-validated follow-up that retains context and web search after the temporary definition has been removed. It also checks that the agent finds unnamed fixture files, observed workspace evidence, and byte-identical fixture state after a request not to change files. The web checks use the private process interface; workspace checks use the Consulting Agent adapter. No paid capability checks run during normal discovery.

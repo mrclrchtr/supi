@@ -15,10 +15,11 @@ export function buildConsultingRunParameters(agent: string, catalogue: readonly 
 export const consultingRunSpec = {
   name: CONSULTING_RUN_TOOL_NAME,
   label: CONSULTING_RUN_TOOL_LABEL,
-  // Sends the prompt (and optionally workspace evidence) to an external agent with web access.
+  // Sends the prompt to an external agent with web access that can run commands and change
+  // files in the selected directories.
   annotations: {
     readOnlyHint: false,
-    destructiveHint: false,
+    destructiveHint: true,
     idempotentHint: false,
     openWorldHint: true,
   },

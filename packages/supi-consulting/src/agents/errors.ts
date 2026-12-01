@@ -199,11 +199,8 @@ function formatPermissionDenials(facts: ConsultingFailureDiagnostics): string {
   const resources = formatDeniedResources(facts);
   if (resources) parts.push(resources);
   parts.push("Permission denials are observations, not proof of the failure cause.");
-  if (facts.permissionDenialsByOperation?.command) {
-    parts.push("Workspace access does not grant command execution.");
-  }
   parts.push(
-    "Do not retry denied actions unchanged. Use permitted inspection tools and artifacts in approved read roots, or request a limited/blocked report.",
+    "Do not retry denied actions unchanged. Use permitted tools and artifacts in approved roots, or request a limited/blocked report.",
   );
   return parts.join(" ");
 }

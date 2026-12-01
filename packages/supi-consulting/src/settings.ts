@@ -28,9 +28,9 @@ export function registerConsultingSettings(
       {
         kind: "stringList" as const,
         key: "additionalReadOnlyDirectories",
-        label: "Additional read-only directories",
+        label: "Additional directories",
         description:
-          "Comma-separated absolute directories for every Consultation, including without Workspace Access. No shell expansion or globs; broad paths can expose sensitive files.",
+          "Comma-separated absolute directories for every Consultation, including without Workspace Access. The agent can read and change them. No shell expansion or globs; broad paths can expose sensitive files.",
       },
     ],
     ...(homeDir ? { homeDir } : {}),

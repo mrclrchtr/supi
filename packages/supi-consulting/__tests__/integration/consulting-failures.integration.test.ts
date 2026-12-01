@@ -350,7 +350,6 @@ describe("Consultation failure diagnostics", () => {
     expect(String(failure)).toContain("command=3, file-read=1");
     expect(String(failure)).toContain('"requestedPath":"/private/tmp/private-image.png"');
     expect(String(failure)).toContain("outside approved read roots: 1");
-    expect(String(failure)).toContain("Workspace access does not grant command execution");
     expect(String(failure)).toContain("Do not retry denied actions unchanged");
     expect(String(failure)).toContain("not proof of the failure cause");
     const events = getDebugEvents({

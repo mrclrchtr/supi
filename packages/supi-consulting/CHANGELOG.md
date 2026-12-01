@@ -1,7 +1,10 @@
 # Changelog
 
-## [16.2.0]
+## [17.0.0]
 
+- **Breaking:** The Consulting agent can now run commands and change files. Antigravity's `gemini-4-hydrogen` models drop the previous read-only tools for listing and searching directories and for reading URLs, so new Consultations select `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, and `finish`, and the Isolated Antigravity Home allows commands and file writes. The selected workspace and every additional directory are writable; the agent is instructed to change files only when the request asks for it. **Migration:** Expose the workspace (`workspace: true`) and configure additional directories only for Consultations you trust to change them, and commit or stash work you want to keep. Existing Conversation Handles are rejected; start a new Consultation.
+- The **Additional read-only directories** setting is now labeled **Additional directories**; the `consulting.additionalReadOnlyDirectories` configuration key is unchanged.
+- `consulting_run` now declares `destructiveHint: true` for permission extensions that read `pi.getAllTools()`.
 - Consulting now offers the Antigravity `gemini-4-hydrogen-low`, `-medium`, `-high`, and `-xhigh` models instead of the retired `gemini-3.8-flash-*` and `gemini-3.1-pro-high` models. This removes the warning that no supported curated Antigravity model is available. Conversation Handles created with a retired model are rejected; start a new Consultation instead.
 
 ## [15.0.0]
