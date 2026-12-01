@@ -45,7 +45,7 @@ import {
   COMMAND_ONLY_ACTION_REASON,
   captureEligibleActions,
 } from "../provider/refactor-command-capture.ts";
-import { raceReadinessValue } from "./readiness.ts";
+import { raceReadinessValue, raceRequestControl } from "./readiness.ts";
 import { outsideRouteRootReason } from "./route-boundary.ts";
 import type {
   DiagnosticEvidenceSummary,
@@ -170,6 +170,8 @@ class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
 
   static createOwner(manager: LspManager) {
     const runtime = new DefaultWorkspaceLspRuntime(manager);
+    // Not awaited: the first reconcile waits for the baseline.
+    void manager.startWorkspaceFileTracking().catch(() => {});
     return { runtime: runtime as WorkspaceLspRuntime, shutdown: () => runtime.#shutdown() };
   }
 
@@ -422,6 +424,7 @@ class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
     control?: CodeRequestControl,
   ): Promise<SemanticReadinessResult> {
     const resolvedPath = this.resolveFilePath(filePath);
+    await this.reconcileWorkspaceFiles(control);
     if (!options.retryFailedRoute && !this.manager.canServeFile(resolvedPath)) {
       const processCrashRecovery = this.manager.getProcessCrashRecoveryReportForFile(resolvedPath);
       return {
@@ -489,6 +492,7 @@ class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
     options: { timeoutMs?: number } = {},
     control?: CodeRequestControl,
   ): Promise<SemanticReadinessResult> {
+    await this.reconcileWorkspaceFiles(control);
     const readiness = await raceReadinessValue(
       this.manager.waitUntilWorkspaceReady(control),
       options.timeoutMs,
@@ -565,6 +569,14 @@ class DefaultWorkspaceLspRuntime implements WorkspaceLspRuntime {
   noteWorkspaceWrites(changes: FileEvent[]): void {
     this.manager.clearAllPullResultIds();
     this.manager.noteWorkspaceWrites(changes);
+  }
+
+  /** Report source-file changes made outside the write tools; never fails the caller. */
+  async reconcileWorkspaceFiles(control?: CodeRequestControl): Promise<void> {
+    await raceRequestControl(
+      this.manager.reconcileWorkspaceFiles().catch(() => {}),
+      control,
+    );
   }
 
   async #shutdown(): Promise<void> {

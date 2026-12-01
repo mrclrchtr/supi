@@ -63,6 +63,7 @@ import {
   preferEvidenceDocument,
   summarizeDiagnosticEvidence,
 } from "../diagnostics/evidence.ts";
+import { WorkspaceFileChangeTracker } from "../diagnostics/workspace-file-changes.ts";
 import {
   scanWorkspaceSentinels as scanAutomaticWorkspaceSentinels,
   syncWorkspaceSentinelSnapshot as syncAutomaticWorkspaceSentinelSnapshot,
@@ -465,6 +466,8 @@ export class LspManager {
   private handledCrashGenerations = new Map<string, number>();
   /** Prevent late startup and lifecycle callbacks from republishing after shutdown. */
   private shuttingDown = false;
+  /** Source-file change detection for edits that bypass the write tools; null until started. */
+  private workspaceFileChanges: WorkspaceFileChangeTracker | null = null;
   /** Coalesce per-file tracking transitions into one bulk transition. */
   private trackedFilesBatchDepth = 0;
   private trackedFilesBatchChanged = false;
@@ -555,9 +558,56 @@ export class LspManager {
   /** Scan configured LSP source extensions with the runtime path policy. */
   scanWorkspaceSources(control?: CodeRequestControl): Promise<WorkspaceSourceInventory> {
     return scanAutomaticWorkspaceSources(this.cwd, {
-      fileTypes: Object.values(this.config.servers).flatMap((server) => server.fileTypes),
+      fileTypes: this.sourceFileTypes(),
       policy: this.automaticPathPolicy,
       control,
+    });
+  }
+
+  private sourceFileTypes(): string[] {
+    return Object.values(this.config.servers).flatMap((server) => server.fileTypes);
+  }
+
+  /**
+   * Record the source-file baseline for change detection. Changes made after
+   * the baseline and outside the write tools are reported by
+   * {@link reconcileWorkspaceFiles}.
+   */
+  startWorkspaceFileTracking(): Promise<void> {
+    if (this.shuttingDown) return Promise.resolve();
+    this.workspaceFileChanges ??= new WorkspaceFileChangeTracker({
+      root: this.cwd,
+      fileTypes: this.sourceFileTypes(),
+      policy: this.automaticPathPolicy,
+      onChanges: (events) => this.applyDetectedWorkspaceChanges(events),
+    });
+    return this.workspaceFileChanges.start();
+  }
+
+  /**
+   * Compare source files with the previous snapshot and send the Created,
+   * Changed, and Deleted events to running clients as watched-file changes.
+   * Resolves immediately before tracking starts.
+   */
+  async reconcileWorkspaceFiles(): Promise<void> {
+    await this.workspaceFileChanges?.reconcile();
+  }
+
+  private applyDetectedWorkspaceChanges(events: FileEvent[]): void {
+    if (this.shuttingDown) return;
+    this.clearAllPullResultIds();
+    this.applyWorkspaceWrites(events);
+    recordDebugEvent({
+      source: "lsp",
+      level: "debug",
+      category: "workspace-files.reconcile",
+      message: `Reported ${events.length} source-file changes made outside the write tools`,
+      cwd: boundCwd(this.cwd),
+      data: {
+        created: events.filter((event) => event.type === FileChangeType.Created).length,
+        changed: events.filter((event) => event.type === FileChangeType.Changed).length,
+        deleted: events.filter((event) => event.type === FileChangeType.Deleted).length,
+      },
     });
   }
 
@@ -2546,15 +2596,32 @@ export class LspManager {
     this.notifyWorkspaceFileChanges(changes);
   }
 
-  /** Synchronize tracked files after successful writes and send requested saves. */
+  /**
+   * Synchronize tracked files after successful writes and send requested saves.
+   * A Changed write to a source file that change tracking has not seen is
+   * reported as Created, because some servers ignore Changed for unknown files.
+   */
   noteWorkspaceWrites(changes: FileEvent[]): void {
     if (changes.length === 0) return;
+    const tracker = this.workspaceFileChanges;
+    this.applyWorkspaceWrites(
+      tracker
+        ? changes.map((change) =>
+            change.type === FileChangeType.Changed
+              ? { ...change, type: tracker.noteWrite(uriToFile(change.uri)) }
+              : change,
+          )
+        : changes,
+    );
+  }
+
+  private applyWorkspaceWrites(changes: FileEvent[]): void {
     this.noteWorkspaceChanges(changes);
 
     const writtenFiles = [
       ...new Set(
         changes
-          .filter((change) => change.type === FileChangeType.Changed)
+          .filter((change) => change.type !== FileChangeType.Deleted)
           .map((change) => uriToFile(change.uri)),
       ),
     ];
@@ -2709,6 +2776,7 @@ export class LspManager {
   /** Shut down all running LSP servers. */
   async shutdownAll(): Promise<void> {
     this.shuttingDown = true;
+    this.workspaceFileChanges?.dispose();
     for (const key of Array.from(this.backgroundWorkspaceSymbolWarmups.keys())) {
       this.abortBackgroundWorkspaceSymbolWarmup(key);
     }

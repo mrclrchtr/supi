@@ -3,11 +3,14 @@
 //
 // Notifies the workspace LSP runtime about file writes so document state and
 // diagnostics stay fresh for explicit code_health and semantic tool queries.
+// Shell commands do not name the files they change; after each shell call the
+// runtime compares source files with its snapshot instead.
 
 import * as nodePath from "node:path";
 import type {
   ExtensionAPI,
   ExtensionContext,
+  ToolExecutionEndEvent,
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 import { fileToUri } from "@mrclrchtr/supi-core/path";
@@ -20,8 +23,17 @@ import type { LspAdapterState } from "./state.ts";
 
 /** Tool names whose successful results should trigger workspace change notifications. */
 const MUTATING_TOOL_NAMES = new Set(["write", "edit", "code_refactor_apply"]);
+/** Tools that can change arbitrary files without reporting their paths. */
+const SHELL_TOOL_NAMES = new Set(["bash", "powershell"]);
 
 export function registerWorkspaceRecoveryHandler(pi: ExtensionAPI, state: LspAdapterState): void {
+  // tool_execution_end also covers failed and aborted calls, which can still
+  // have changed files. Not awaited: the next semantic query waits for it.
+  pi.on("tool_execution_end", (event: ToolExecutionEndEvent) => {
+    if (!SHELL_TOOL_NAMES.has(event.toolName)) return;
+    void state.controller?.workspaceRuntime?.reconcileWorkspaceFiles().catch(() => {});
+  });
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: handler branches per tool name; extracting helpers would add indirection
   pi.on("tool_result", async (event: ToolResultEvent, _ctx: ExtensionContext) => {
     const runtime = state.controller?.workspaceRuntime;

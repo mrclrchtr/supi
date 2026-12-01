@@ -16,6 +16,7 @@ import { registerCodeIntelligenceTools } from "../../../../src/tool/register.ts"
 import { writeIsolatedFixtureConfig } from "../../../helpers/public-lsp-config.ts";
 
 const FIXTURE = path.resolve(import.meta.dirname, "../../../fixtures/lsp-graph-server.mjs");
+const COLD_FILES = ["a", "b", "c", "d", "e", "f", "g", "h", "cancelled"] as const;
 
 interface ProtocolEvent {
   method: string;
@@ -87,9 +88,16 @@ describe("registered public code_graph concurrent first access", () => {
     const pi = createPiMock();
     registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeGraphSpec]);
     const graph = getTool(pi, "code_graph");
-    return (name: string, signal?: AbortSignal) => {
+    // Create every cold file before the first call. Source files that appear
+    // while a request runs are a real input change and invalidate the request.
+    for (const name of COLD_FILES) {
+      fs.writeFileSync(
+        path.join(cwd, `cold-${name}.test`),
+        "function work() {}\nwork();\nwork();\n",
+      );
+    }
+    return (name: (typeof COLD_FILES)[number], signal?: AbortSignal) => {
       const file = path.join(cwd, `cold-${name}.test`);
-      fs.writeFileSync(file, "function work() {}\nwork();\nwork();\n");
       expect(runtime.getOpenDocumentVersion(file)).toBeNull();
       const call = graph.execute(
         `graph-first-access-${name}`,
@@ -109,7 +117,7 @@ describe("registered public code_graph concurrent first access", () => {
     const graph = await start();
     const first = graph("a");
     await vi.waitFor(() => expect(referenceEvents("request")).toHaveLength(1));
-    const others = ["b", "c", "d", "e", "f", "g", "h"].map((name) => graph(name));
+    const others = (["b", "c", "d", "e", "f", "g", "h"] as const).map((name) => graph(name));
     const caller = new AbortController();
     const cancelled = graph("cancelled", caller.signal);
     const timer = setTimeout(() => caller.abort(new Error("waiting Graph cancelled")), 150);

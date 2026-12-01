@@ -10,6 +10,7 @@ vi.mock("@mrclrchtr/supi-core/debug", () => ({
 }));
 
 import { createWorkspaceLspRuntimeOwner } from "../../src/session/runtime-registry.ts";
+import { withInertFileTracking } from "../helpers/runtime-manager-fake.ts";
 
 const recoveryResult = {
   attemptedClients: 0,
@@ -58,7 +59,7 @@ function makeManager() {
 describe("workspace runtime recovery scope telemetry", () => {
   it("emits one diagnostics.scope event with the aggregate decision summary", async () => {
     const manager = makeManager();
-    const { runtime } = createWorkspaceLspRuntimeOwner(manager as never);
+    const { runtime } = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager) as never);
 
     const result = await runtime.recoverDiagnostics({ restartIfStillStale: false });
     expect(result).toBe(recoveryResult);
@@ -85,7 +86,7 @@ describe("workspace runtime recovery scope telemetry", () => {
 
   it("keeps the runtime.recovery event alongside the scope event", async () => {
     const manager = makeManager();
-    const { runtime } = createWorkspaceLspRuntimeOwner(manager as never);
+    const { runtime } = createWorkspaceLspRuntimeOwner(withInertFileTracking(manager) as never);
 
     await runtime.recoverDiagnostics({ restartIfStillStale: false });
 

@@ -39,4 +39,22 @@ describe("workspace LSP recovery", () => {
       { uri: "file:///workspace/link/b.ts", type: 2 },
     ]);
   });
+
+  it("reconciles workspace files after every shell call, including failed ones", async () => {
+    const pi = createPiMock();
+    const reconcileWorkspaceFiles = vi.fn().mockResolvedValue(undefined);
+    const state = createLspAdapterState();
+    state.controller = {
+      cwd: "/workspace",
+      workspaceRuntime: { reconcileWorkspaceFiles },
+    } as never;
+    registerWorkspaceRecoveryHandler(pi as never, state);
+
+    const handler = getHandlerOrThrow(pi, "tool_execution_end");
+    await handler({ toolName: "bash", isError: true }, makeCtx({ cwd: "/workspace" }));
+    await handler({ toolName: "powershell", isError: false }, makeCtx({ cwd: "/workspace" }));
+    await handler({ toolName: "read", isError: false }, makeCtx({ cwd: "/workspace" }));
+
+    expect(reconcileWorkspaceFiles).toHaveBeenCalledTimes(2);
+  });
 });

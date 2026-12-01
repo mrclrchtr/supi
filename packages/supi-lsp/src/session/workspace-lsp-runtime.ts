@@ -228,4 +228,10 @@ export interface WorkspaceLspRuntime extends WorkspaceLspDiagnosticSurface {
   noteWorkspaceChanges(changes: FileEvent[]): void;
   /** Synchronize tracked files after successful writes and send requested saves. */
   noteWorkspaceWrites(changes: FileEvent[]): void;
+  /**
+   * Report source-file changes made outside the write tools (shell commands,
+   * external editors) as watched-file events. Readiness waits run it before
+   * every semantic query; callers may also run it right after such a change.
+   */
+  reconcileWorkspaceFiles(control?: CodeRequestControl): Promise<void>;
 }

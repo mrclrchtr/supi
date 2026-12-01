@@ -8,7 +8,8 @@ import {
 import { raceRequestControl } from "../session/readiness.ts";
 import type { AutomaticLspPathPolicy } from "../workspace-path-policy.ts";
 
-const MAX_SOURCE_INVENTORY_FILES = 50_000;
+/** Upper bound for automatic source inventories and change tracking. */
+export const MAX_SOURCE_INVENTORY_FILES = 50_000;
 
 export type WorkspaceSourceInventoryReason = "file-limit" | "filesystem-error";
 

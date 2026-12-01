@@ -35,6 +35,8 @@ function makeManager(overrides: Record<string, unknown>): Manager {
       totalFiles: 0,
     }),
     getProcessCrashRecoveryReportForFile: () => null,
+    startWorkspaceFileTracking: async () => {},
+    reconcileWorkspaceFiles: async () => {},
     ...overrides,
   } as unknown as Manager;
 }

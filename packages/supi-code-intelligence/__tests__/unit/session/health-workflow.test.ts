@@ -143,6 +143,47 @@ describe("semantic health state", () => {
     expect(waitUntilReadyForFile).not.toHaveBeenCalled();
   });
 
+  it("reports outside source changes before a passive workspace diagnostic snapshot", async () => {
+    const calls: string[] = [];
+    // Every diagnostic evidence read is recorded; the workflow reports the thrown read as a failure.
+    const runtime = new Proxy(
+      {
+        reconcileWorkspaceFiles: async () => {
+          calls.push("reconcileWorkspaceFiles");
+        },
+        getProjectServers: () => [],
+      } as Record<string, unknown>,
+      {
+        get(target, property) {
+          if (typeof property !== "string" || property in target) {
+            return target[property as string];
+          }
+          if (property === "then") return undefined;
+          return () => {
+            calls.push(property);
+            throw new Error("diagnostic evidence read");
+          };
+        },
+      },
+    );
+    const lspState = { kind: "ready", runtime } as unknown as WorkspaceLspRuntimeState;
+
+    await runHealthWorkflow(
+      { include: ["diagnostics"], refresh: false },
+      {
+        cwd,
+        capability: capability(lspState, { kind: "ready" }),
+        lspController: { getMissingServers: () => [] } as never,
+        lastRefreshAttempt: null,
+        trackRefreshAttempt: () => undefined,
+        maintenanceState: emptyMaintenanceState(),
+        updateMaintenanceState: () => undefined,
+      },
+    );
+    expect(calls[0]).toBe("reconcileWorkspaceFiles");
+    expect(calls.length).toBeGreaterThan(1);
+  });
+
   it("lets a concrete ready project server override lagging pending publication", async () => {
     const outcome = await run(readyRuntime([{ status: "running", ready: true }]), {
       kind: "pending",

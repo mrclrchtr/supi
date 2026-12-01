@@ -58,6 +58,7 @@ function readyRuntime(overrides: Record<string, unknown> = {}): WorkspaceLspRunt
       current: true,
       evidence: emptyEvidence(),
     }),
+    reconcileWorkspaceFiles: async () => {},
     getWorkspaceDiagnosticSummary: () => ({
       entries: [],
       current: true,
@@ -139,6 +140,7 @@ describe("code_health refresh evidence", () => {
       ],
     };
     const runtime = readyRuntime({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({
         entries: [],
         current: false,
@@ -205,6 +207,7 @@ describe("code_health refresh evidence", () => {
         current: false,
         evidence,
       }),
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({ entries: [], current: false, evidence }),
     });
 
@@ -368,6 +371,7 @@ describe("code_health refresh evidence", () => {
       },
     };
     const runtime = readyRuntime({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: vi.fn(() => {
         throw new Error("stale runtime snapshot must not be read");
       }),
@@ -441,6 +445,7 @@ describe("code_health refresh evidence", () => {
       },
     };
     const runtime = readyRuntime({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: vi.fn(() => {
         throw new Error("stale runtime snapshot must not be read");
       }),
@@ -648,6 +653,7 @@ describe("code_health refresh evidence", () => {
     };
     const runtime = readyRuntime({
       refreshOpenDiagnostics: async () => evidence,
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => {
         throw new Error("snapshot projection failed");
       },
@@ -762,6 +768,7 @@ describe("code_health refresh evidence", () => {
       documents: [{ file: "src/a.ts", status: "failed" as const }],
     };
     const runtime = readyRuntime({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({
         entries: [],
         current: false,

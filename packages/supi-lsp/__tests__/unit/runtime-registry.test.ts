@@ -8,9 +8,10 @@ import {
   setWorkspaceLspRuntimeState,
   waitForWorkspaceLspRuntime,
 } from "../../src/session/runtime-registry.ts";
+import { withInertFileTracking } from "../helpers/runtime-manager-fake.ts";
 
 function createWorkspaceLspRuntime(manager: LspManager) {
-  return createWorkspaceLspRuntimeOwner(manager).runtime;
+  return createWorkspaceLspRuntimeOwner(withInertFileTracking(manager)).runtime;
 }
 
 describe("workspace LSP runtime registry", () => {

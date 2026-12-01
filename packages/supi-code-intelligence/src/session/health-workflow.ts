@@ -86,6 +86,9 @@ export async function runHealthWorkflow(
   const serverInventoryAvailable = lspState.kind === "ready" || lspState.kind === "disabled";
 
   const diagnosticsScope = diagnosticScope(scopeFilter);
+  // Report shell and editor changes before any diagnostic evidence is read,
+  // including the passive tracked-file snapshot that waits for no readiness.
+  if (fileReadinessRequested && runtime) await runtime.reconcileWorkspaceFiles(control);
   const refreshCollection = await collectRefreshState({
     refreshRequested: request.refresh === true,
     runtime,

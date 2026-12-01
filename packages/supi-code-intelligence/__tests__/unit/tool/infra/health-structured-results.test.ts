@@ -40,6 +40,7 @@ function ready(overrides: Record<string, unknown> = {}) {
     getProjectServers: () => [
       { name: "ts", root: cwd, fileTypes: ["ts"], status: "running", ready: true },
     ],
+    reconcileWorkspaceFiles: async () => {},
     getWorkspaceDiagnosticSummary: () => summary,
     getOutstandingDiagnostics: () => summary,
     waitUntilReadyForFile: async () => ({ kind: "ready" }),
@@ -243,6 +244,7 @@ describe("registered health structured results", () => {
   });
   it("explains zero-document partial evidence without treating an empty result as clean", async () => {
     ready({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({ entries: [], current: false, evidence: empty }),
     });
     const result = await call(tool(), {});
@@ -266,6 +268,7 @@ describe("registered health structured results", () => {
       documents: [{ file: "src/a.ts", status: "unconfirmed", reason: "disk-changed" }],
     };
     ready({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({ entries: [], current: false, evidence }),
     });
     const result = await call(tool(), {});
@@ -292,6 +295,7 @@ describe("registered health structured results", () => {
       documents: [{ file: "src/a.ts", status: "unconfirmed", secret: "private" }],
     };
     ready({
+      reconcileWorkspaceFiles: async () => {},
       getWorkspaceDiagnosticSummary: () => ({
         entries: [{ file: "src/a.ts", errors: 2, warnings: 0 }],
         current: false,

@@ -92,6 +92,7 @@ function mockReadyLsp(
         ready: true,
       },
     ]),
+    reconcileWorkspaceFiles: async () => {},
     getWorkspaceDiagnosticSummary: vi.fn().mockReturnValue({
       entries: [],
       current: true,
