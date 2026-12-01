@@ -167,13 +167,19 @@ it.each(["native-only", "mixed"])(
         file,
         'import { value } from "./value";\nexport const answer: number = value;\n',
       );
-      await expect(runtime.fileDiagnostics(file)).resolves.toMatchObject({
-        kind: "completed",
-        data: [],
-      });
+      // tsgo schedules its own `workspace/diagnostic/refresh` after workspace
+      // file changes; a query that overlaps it is released by design (ADR 0022).
+      // Wait for the eventual confirmation; a completed result is still fresh.
+      await expect(
+        waitForConfirmedDiagnostics(runtime, file, "diagnostics with a new dependency"),
+      ).resolves.toMatchObject({ kind: "completed", data: [] });
       await runtime.fileDiagnostics(dependency);
       fs.writeFileSync(dependency, 'export const value: string = "changed";\n');
-      const invalidated = await runtime.fileDiagnostics(file);
+      const invalidated = await waitForConfirmedDiagnostics(
+        runtime,
+        file,
+        "diagnostics after a dependency change",
+      );
       expect(invalidated).toMatchObject({
         kind: "completed",
         data: expect.arrayContaining([
@@ -190,10 +196,9 @@ it.each(["native-only", "mixed"])(
         unconfirmed: 0,
         failed: 0,
       });
-      await expect(runtime.fileDiagnostics(file)).resolves.toMatchObject({
-        kind: "completed",
-        data: [],
-      });
+      await expect(
+        waitForConfirmedDiagnostics(runtime, file, "diagnostics after a dependency repair"),
+      ).resolves.toMatchObject({ kind: "completed", data: [] });
     }
     await owner.shutdown();
     expect(runtime.getProjectServers()).toEqual([]);
