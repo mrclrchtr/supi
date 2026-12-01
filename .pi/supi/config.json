@@ -39,5 +39,12 @@
   "debug": {
     "tuiRenderTool": true,
     "persistLevel": "debug"
+  },
+  "plan-critique": {
+    "skills": [
+      "codebase-design",
+      "domain-modeling",
+      "writing-for-agents"
+    ]
   }
 }
