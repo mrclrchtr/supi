@@ -239,12 +239,13 @@ describe("supi-consulting extension", () => {
     expect(tool.description).toMatch(
       /plan.*design decision.*failed attempts.*task done.*web research/i,
     );
+    expect(tool.description).toMatch(/slow and costly; skip it for routine work/i);
     expect(tool.description).toMatch(/run commands and change files/i);
     expect(tool.description).toMatch(/direct tools.*repository facts/i);
     expect(tool.description).toMatch(
       /current workspace only when the Consultation needs repository evidence/i,
     );
-    expect(tool.description.length).toBeLessThanOrEqual(520);
+    expect(tool.description.length).toBeLessThanOrEqual(560);
 
     const schemaText = JSON.stringify(tool.parameters);
     expect(schemaText).toMatch(/true exposes the current Pi workspace/i);

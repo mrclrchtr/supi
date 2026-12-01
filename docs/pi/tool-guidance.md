@@ -35,11 +35,11 @@ const searchToolFields = {
 
 const consultationToolFields = {
   description:
-    "Consult an external model for focused web research, workspace analysis, or an independent second opinion.",
+    "Consult an external agent for an independent second opinion before a hard-to-reverse design decision or after two failed attempts at one problem. It is slow and costly; skip it for routine work.",
 };
 ```
 
-The search snippet summarizes the main capability. The consultation description states only the caller-visible capability and selection cases. Its provider and permission controls do not belong in the description unless they change tool selection or a required safety decision.
+The search snippet summarizes the main capability. The consultation description states the caller-visible capability, the concrete moments to select it, and the cost that argues against routine use. Its provider and permission controls do not belong in the description unless they change tool selection or a required safety decision.
 
 ## Content Budget and Placement
 
