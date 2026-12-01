@@ -6,6 +6,8 @@ export interface ConsultingAgentAvailability {
   agent: ConsultingAgentId;
   agentVersion: string;
   catalogue: readonly ConsultingModel[];
+  /** How to choose among the catalogue models; the tool schema shows it to the calling agent. */
+  modelGuidance?: string;
 }
 
 /** A bounded reason why a Consulting Agent is not available. */

@@ -63,7 +63,7 @@ A new Consultation requires the agent, an available model, and Workspace Access:
 }
 ```
 
-The Model Catalogue is the intersection of the curated Antigravity models and the models available to the signed-in account. It stays fixed until the next session start or reload. There is no default model or automatic agent fallback.
+The Model Catalogue is the intersection of the curated Antigravity models and the models available to the signed-in account. It stays fixed until the next session start or reload. There is no default model or automatic agent fallback. The `model` parameter tells the calling agent what each available model is for: the `gemini-4-hydrogen` entries are one model at rising reasoning levels (`low`, `medium`, `high`, `xhigh`), and higher levels are slower and cost more.
 
 Set `workspace` to `true` only when the Consultation needs repository evidence. This exposes the current Pi workspace. Set it to `false` to use the empty Consultation Workspace. Explicitly configured additional directories remain accessible with either selection.
 

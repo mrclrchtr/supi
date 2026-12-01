@@ -15,7 +15,7 @@ import {
   type IsolatedAntigravityPaths,
   prepareIsolatedAntigravityHome,
 } from "./isolated-home.ts";
-import { isCuratedModel } from "./models.ts";
+import { describeModelChoice, isCuratedModel } from "./models.ts";
 import { probeProjectHooks } from "./process/hooks.ts";
 import { AntigravityProcessError, runAntigravityConversation } from "./process/runner.ts";
 import { ANTIGRAVITY_ANSWER_SCHEMA } from "./structured-output.ts";
@@ -63,6 +63,7 @@ class AntigravityAdapter implements ConsultingAgentAdapter {
         agent: this.identity,
         agentVersion: availability.cliVersion,
         catalogue: availability.catalogue,
+        modelGuidance: describeModelChoice(availability.catalogue),
       };
       return Object.freeze({ ...result, catalogue: Object.freeze([...result.catalogue]) });
     }

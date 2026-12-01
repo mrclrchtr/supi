@@ -252,6 +252,11 @@ describe("supi-consulting extension", () => {
     expect(schemaText).toMatch(/false uses the empty Consultation Workspace/i);
     expect(schemaText).toMatch(/original selection/i);
     expect(schemaText).toMatch(/Consulting Agent that will perform this Consultation/i);
+    // The fake agy offers only the low and high models; the guidance must cover exactly those.
+    expect(schemaText).toMatch(
+      /slower and cost more\. gemini-4-hydrogen-low: [^;"]+; gemini-4-hydrogen-high: [^;"]+\."/,
+    );
+    expect(schemaText).not.toMatch(/hydrogen-(medium|xhigh)/);
     expect(tool.promptSnippet).toBe(promptSnippet);
     expect(tool.promptGuidelines).toEqual(promptGuidelines);
 

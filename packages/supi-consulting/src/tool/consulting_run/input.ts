@@ -24,7 +24,11 @@ export type ConsultingRunInput =
   | { prompt: string; new?: never; continue: ContinueConsultationInput };
 
 /** Build the dynamic tool schema from one immutable agent and model snapshot. */
-export function buildConsultingRunSchema(agent: string, catalogue: readonly string[]): TSchema {
+export function buildConsultingRunSchema(
+  agent: string,
+  catalogue: readonly string[],
+  modelGuidance?: string,
+): TSchema {
   if (!agent || catalogue.length === 0) {
     throw new Error("Cannot register consulting_run without an available agent and model.");
   }
@@ -43,7 +47,7 @@ export function buildConsultingRunSchema(agent: string, catalogue: readonly stri
               type: "string",
               description: "The Consulting Agent that will perform this Consultation.",
             }),
-            model: buildModelCatalogueEnum(catalogue),
+            model: buildModelCatalogueEnum(catalogue, modelGuidance),
             workspace: Type.Boolean({
               description:
                 "true exposes the current Pi workspace; false uses the empty Consultation Workspace.",

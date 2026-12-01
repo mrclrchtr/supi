@@ -1,13 +1,17 @@
 import { type TSchema, Type } from "typebox";
 
-/** Build a provider-facing model enum from one immutable agent catalogue. */
-export function buildModelCatalogueEnum(catalogue: readonly string[]): TSchema {
+/**
+ * Build a provider-facing model enum from one immutable agent catalogue.
+ *
+ * `guidance` is the agent's own advice for choosing a model; it replaces the generic description.
+ */
+export function buildModelCatalogueEnum(catalogue: readonly string[], guidance?: string): TSchema {
   if (catalogue.length === 0) {
     throw new Error("Cannot build a model enum from an empty Consulting Agent catalogue.");
   }
   return Type.Enum([...catalogue] as [string, ...string[]], {
     type: "string",
-    description: "Model available in the current Consulting Agent catalogue.",
+    description: guidance ?? "Model available in the current Consulting Agent catalogue.",
   });
 }
 

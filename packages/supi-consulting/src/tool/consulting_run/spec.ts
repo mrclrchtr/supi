@@ -7,8 +7,12 @@ export const CONSULTING_RUN_TOOL_NAME = "consulting_run";
 export const CONSULTING_RUN_TOOL_LABEL = "Consultation";
 
 /** Build provider-facing parameters from one immutable availability snapshot. */
-export function buildConsultingRunParameters(agent: string, catalogue: readonly string[]): TSchema {
-  return buildConsultingRunSchema(agent, catalogue);
+export function buildConsultingRunParameters(
+  agent: string,
+  catalogue: readonly string[],
+  modelGuidance?: string,
+): TSchema {
+  return buildConsultingRunSchema(agent, catalogue, modelGuidance);
 }
 
 /** Canonical machine-readable metadata for consulting_run. */

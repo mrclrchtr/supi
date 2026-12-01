@@ -21,6 +21,7 @@ export function registerConsultingRunTool(options: RegisterConsultingRunOptions)
   const parameters = buildConsultingRunParameters(
     options.availability.agent,
     options.availability.catalogue,
+    options.availability.modelGuidance,
   );
   options.pi.registerTool({
     ...consultingRunSpec,
