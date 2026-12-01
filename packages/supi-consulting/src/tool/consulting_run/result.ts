@@ -19,6 +19,8 @@ export interface ConsultationResultOptions {
   handle: ConversationHandleRecord;
   durationMs: number;
   hookWarning?: string;
+  /** Canonical additional directories of this run. */
+  additionalDirectories?: readonly string[];
 }
 
 /** Assemble model-visible evidence and free structured renderer details. */
@@ -26,7 +28,12 @@ export function buildConsultationResult(
   options: ConsultationResultOptions,
 ): AgentToolResult<ConsultationResultDetails> {
   const { facts, handle } = options;
-  const evidence = classifyAnswerEvidence(facts.answer, facts, handle.canonicalWorkingDirectory);
+  const evidence = classifyAnswerEvidence(
+    facts.answer,
+    facts,
+    handle.canonicalWorkingDirectory,
+    options.additionalDirectories,
+  );
   const warnings = buildWarnings({
     agentWarnings: facts.warnings,
     evidenceWarnings: evidence.warnings,

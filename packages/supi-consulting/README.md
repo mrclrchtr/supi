@@ -120,7 +120,7 @@ Global configuration lives at `~/.pi/agent/supi/config.json`; project configurat
 - Settings are read from the current Pi workspace before each new Consultation and follow-up. Changes apply to the next invocation without reloading. They do not modify an already-running process.
 - The directories are registered with Antigravity per process using `--add-dir`, not persisted as permission grants in the shared profile. The agent can read and change files in them like in the selected workspace; `allowNonWorkspaceAccess` stays `false`.
 - Configured directories are available even with `workspace: false`. Prefer task-specific artifact folders over all of `/tmp`, which may contain unrelated sensitive files.
-- File calls in extra directories count as workspace activity, but not as workspace use, and references outside the selected workspace are not reported as validated workspace-relative evidence. They therefore do not trigger the warning that workspace use produced no observed workspace path.
+- File calls in extra directories count as workspace activity, but not as workspace use, and references outside the selected workspace are not reported as validated workspace-relative evidence. They therefore do not trigger the warning that workspace use produced no observed workspace path. When the agent lists a file in an additional directory as workspace evidence anyway, SuPi omits it without a warning.
 
 Directory registration and permission rules follow Antigravity's [CLI reference](https://antigravity.google/docs/cli/reference/) and [permissions reference](https://antigravity.google/docs/permissions/). These are Antigravity policy restrictions, not a new operating-system security boundary.
 

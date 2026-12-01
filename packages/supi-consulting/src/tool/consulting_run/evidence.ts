@@ -17,17 +17,24 @@ export interface ClassifiedEvidence {
   warnings: string[];
 }
 
-/** Validate references, classify observed facts, and omit unsafe references. */
+/**
+ * Validate references, classify observed facts, and omit unsafe references.
+ *
+ * Absolute paths inside canonical `additionalDirectories` are omitted without a warning: the
+ * agent may list files it wrote there, but they can never be workspace-relative evidence.
+ */
 export function classifyAnswerEvidence(
   answer: ConsultationAnswer,
   facts: Pick<ConsultationExecutionFacts, "observedSourceHashes" | "observedWorkspacePathHashes">,
   workspaceDirectory: string,
+  additionalDirectories: readonly string[] = [],
 ): ClassifiedEvidence {
   const sources = classifySources(answer.sources, new Set(facts.observedSourceHashes));
   const workspace = classifyWorkspaceEvidence(
     answer.workspaceEvidence,
     new Set(facts.observedWorkspacePathHashes),
     workspaceDirectory,
+    additionalDirectories,
   );
   return {
     observedSources: sources.observed,
@@ -69,6 +76,7 @@ function classifyWorkspaceEvidence(
   evidence: readonly ConsultationAnswer["workspaceEvidence"][number][],
   observedHashes: ReadonlySet<string>,
   workspaceDirectory: string,
+  additionalDirectories: readonly string[],
 ): {
   observed: ClassifiedWorkspaceEvidence[];
   claimed: ClassifiedWorkspaceEvidence[];
@@ -81,6 +89,7 @@ function classifyWorkspaceEvidence(
   };
   for (const item of evidence) {
     if (!isSafeWorkspacePath(item.path, workspaceDirectory) || !item.summary.trim()) {
+      if (isInAdditionalDirectory(item.path, additionalDirectories)) continue;
       result.warnings.push(
         "Some workspace references were omitted because they were outside the selected workspace.",
       );
@@ -132,6 +141,19 @@ export function isSafeWorkspacePath(value: string, workspaceDirectory: string): 
   if (!isContainedPath(resolvedWorkspace, resolvedCandidate)) return false;
   const existingAncestor = findExistingAncestor(resolvedCandidate);
   return isContainedPath(resolvedWorkspace, safeRealpath(existingAncestor));
+}
+
+/** Check whether an absolute path resolves inside one of the canonical additional directories. */
+function isInAdditionalDirectory(value: string, additionalDirectories: readonly string[]): boolean {
+  if (additionalDirectories.length === 0 || hasControlCharacters(value) || !isAbsolute(value)) {
+    return false;
+  }
+  if (value.split(/[\\/]/).includes("..")) return false;
+  const resolved = resolve(value);
+  // Resolve aliases such as /tmp -> /private/tmp through the nearest existing ancestor.
+  const ancestor = findExistingAncestor(resolved);
+  const target = resolve(safeRealpath(ancestor), relative(ancestor, resolved));
+  return additionalDirectories.some((root) => isContainedPath(root, target));
 }
 
 function hasControlCharacters(value: string): boolean {

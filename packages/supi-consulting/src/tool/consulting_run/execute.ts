@@ -82,17 +82,18 @@ async function runNew(options: NewRunOptions): Promise<ReturnType<typeof buildCo
     workspaceAccess,
   );
   progress("starting Consultation");
+  const additionalDirectories = await resolveAdditionalDirectories(
+    ctx.cwd,
+    dependencies.homeDir,
+    ctx.isProjectTrusted(),
+  );
   let hookWarning: string | undefined;
   const facts = await dependencies.adapter.execute({
     prompt: input.prompt,
     model: input.new.model,
     canonicalWorkingDirectory: cwd,
     workspaceAccess,
-    additionalDirectories: await resolveAdditionalDirectories(
-      ctx.cwd,
-      dependencies.homeDir,
-      ctx.isProjectTrusted(),
-    ),
+    additionalDirectories,
     signal,
     onProgress: progress,
     onWarning: (warning) => {
@@ -113,6 +114,7 @@ async function runNew(options: NewRunOptions): Promise<ReturnType<typeof buildCo
     facts,
     handle: record,
     durationMs: Date.now() - startedAt,
+    additionalDirectories,
     ...(hookWarning ? { hookWarning } : {}),
   });
 }
@@ -139,17 +141,18 @@ async function runContinue(
       record.workspaceAccess,
     );
     progress("starting Consultation follow-up");
+    const additionalDirectories = await resolveAdditionalDirectories(
+      ctx.cwd,
+      dependencies.homeDir,
+      ctx.isProjectTrusted(),
+    );
     let hookWarning: string | undefined;
     const facts = await dependencies.adapter.execute({
       prompt,
       model: record.model,
       canonicalWorkingDirectory: record.canonicalWorkingDirectory,
       workspaceAccess: record.workspaceAccess,
-      additionalDirectories: await resolveAdditionalDirectories(
-        ctx.cwd,
-        dependencies.homeDir,
-        ctx.isProjectTrusted(),
-      ),
+      additionalDirectories,
       continuation: record.continuation,
       signal,
       onProgress: progress,
@@ -165,6 +168,7 @@ async function runContinue(
       facts,
       handle: record,
       durationMs: Date.now() - startedAt,
+      additionalDirectories,
       ...(hookWarning ? { hookWarning } : {}),
     });
   } catch (error) {
