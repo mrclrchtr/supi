@@ -94,7 +94,7 @@ describe("Conversation Handles", () => {
           details: {
             handle: record.handle,
             rawAntigravityId: "legacy-id",
-            model: "gemini-3.8-flash-low",
+            model: "gemini-4-hydrogen-low",
             workspaceAccess: true,
             cliVersion: "1.1.25",
             handleState: "active",

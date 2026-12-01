@@ -1,5 +1,9 @@
 # Changelog
 
+## [16.2.0]
+
+- Consulting now offers the Antigravity `gemini-4-hydrogen-low`, `-medium`, `-high`, and `-xhigh` models instead of the retired `gemini-3.8-flash-*` and `gemini-3.1-pro-high` models. This removes the warning that no supported curated Antigravity model is available. Conversation Handles created with a retired model are rejected; start a new Consultation instead.
+
 ## [15.0.0]
 
 - In RPC, the footer shows a static `⠋` while Consulting checks agent availability at session start, instead of sending a `setStatus` record about every 80 ms. The TUI animation is unchanged.

@@ -27,7 +27,7 @@ describe("consulting_run continuation identity", () => {
     const handles = new ConversationHandleStore();
     const record = handles.create({
       agent: "antigravity",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       agentVersion: "1.1.25",
       continuation: `agy1.${Buffer.from("legacy-conversation").toString("base64url")}`,
       canonicalWorkingDirectory: root,
@@ -41,7 +41,7 @@ describe("consulting_run continuation identity", () => {
         status: "available",
         agent: "antigravity",
         agentVersion: "1.4.9",
-        catalogue: ["gemini-3.8-flash-low"],
+        catalogue: ["gemini-4-hydrogen-low"],
       },
       handles,
       homeDir: root,
@@ -95,7 +95,7 @@ describe("consulting_run continuation identity", () => {
       "first",
       {
         prompt: "begin",
-        new: { agent: "antigravity", model: "gemini-3.8-flash-low", workspace: false },
+        new: { agent: "antigravity", model: "gemini-4-hydrogen-low", workspace: false },
       },
       undefined,
       undefined,

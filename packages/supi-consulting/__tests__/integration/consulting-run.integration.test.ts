@@ -113,7 +113,7 @@ describe("consulting_run with a private test adapter", () => {
         "wrong-model",
         {
           prompt: "begin",
-          new: { agent: "antigravity", model: "gemini-3.8-flash-low", workspace: false },
+          new: { agent: "antigravity", model: "gemini-4-hydrogen-low", workspace: false },
         },
         undefined,
         undefined,

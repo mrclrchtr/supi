@@ -44,18 +44,18 @@ describe("Antigravity adapter availability", () => {
   it("parses bounded model output and keeps the curated order", () => {
     expect(
       parseAvailableModels(
-        "Model\tDescription\ngemini-3.1-pro-high\tPro\ngemini-3.8-flash-low\tFlash",
+        "Model\tDescription\ngemini-4-hydrogen-high\tPro\ngemini-4-hydrogen-low\tFlash",
       ),
-    ).toEqual(["gemini-3.1-pro-high", "gemini-3.8-flash-low"]);
-    expect(intersectCuratedModels(["gemini-3.1-pro-high", "other"])).toEqual([
-      "gemini-3.1-pro-high",
+    ).toEqual(["gemini-4-hydrogen-high", "gemini-4-hydrogen-low"]);
+    expect(intersectCuratedModels(["gemini-4-hydrogen-high", "other"])).toEqual([
+      "gemini-4-hydrogen-high",
     ]);
   });
 
   it("builds a model enum from any agent-neutral identifier", () => {
     const model = buildModelCatalogueEnum(["local-model-v2"]);
     expect(Value.Check(model, "local-model-v2")).toBe(true);
-    expect(Value.Check(model, "gemini-3.8-flash-low")).toBe(false);
+    expect(Value.Check(model, "gemini-4-hydrogen-low")).toBe(false);
   });
 
   it("discovers an immutable Antigravity catalogue", async () => {
@@ -67,7 +67,7 @@ describe("Antigravity adapter availability", () => {
         : {
             exitCode: 0,
             signal: null,
-            stdout: "model\ngemini-3.8-flash-medium\tFlash",
+            stdout: "model\ngemini-4-hydrogen-medium\tFlash",
             stderr: "",
           },
     );
@@ -75,7 +75,7 @@ describe("Antigravity adapter availability", () => {
     expect(result).toEqual({
       status: "available",
       cliVersion: "1.4.9",
-      catalogue: ["gemini-3.8-flash-medium"],
+      catalogue: ["gemini-4-hydrogen-medium"],
     });
     if (result.status !== "available") throw new Error("expected available result");
     expect(Object.isFrozen(result.catalogue)).toBe(true);

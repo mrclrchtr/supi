@@ -12,7 +12,7 @@ const theme = {
 
 const details = {
   agent: "antigravity",
-  model: "gemini-3.8-flash-low",
+  model: "gemini-4-hydrogen-low",
   workingDirectoryKind: "workspace",
   canonicalWorkingDirectory: "/workspace",
   workspaceAccess: true,
@@ -42,14 +42,14 @@ describe("Consultation transcript rendering", () => {
     const component = renderConsultingCall(
       {
         prompt: "Inspect this project",
-        new: { agent: "antigravity", workspace: true, model: "gemini-3.8-flash-low" },
+        new: { agent: "antigravity", workspace: true, model: "gemini-4-hydrogen-low" },
       },
       theme,
     );
     const output = component.render(120).join("\n");
     expect(output).toContain("Consultation");
     expect(output).toContain("antigravity");
-    expect(output).toContain("gemini-3.8-flash-low");
+    expect(output).toContain("gemini-4-hydrogen-low");
     expect(output).toContain("workspace");
   });
 
@@ -57,7 +57,7 @@ describe("Consultation transcript rendering", () => {
     const result = {
       details: {
         agent: "antigravity",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         workspaceAccess: false,
         latestActivity: "activity: search_web",
       },

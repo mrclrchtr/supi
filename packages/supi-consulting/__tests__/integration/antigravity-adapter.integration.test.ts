@@ -50,7 +50,7 @@ function runRawConversation(
     paths,
     cwd: paths.consultationWorkspace,
     prompt,
-    model: "gemini-3.8-flash-low",
+    model: "gemini-4-hydrogen-low",
     schema,
     ...options,
   });
@@ -73,7 +73,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     await writeFile(unrelated, "Leave this customization alone.\n");
     const options = {
       prompt: "begin",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: false,
     };
@@ -99,12 +99,12 @@ describe("Antigravity Consulting Agent adapter", () => {
     expect(availability.status).toBe("available");
     if (availability.status !== "available") return;
     expect(availability.agent).toBe("antigravity");
-    expect(availability.catalogue).toEqual(["gemini-3.8-flash-low", "gemini-3.1-pro-high"]);
+    expect(availability.catalogue).toEqual(["gemini-4-hydrogen-low", "gemini-4-hydrogen-high"]);
     expect(Object.isFrozen(availability.catalogue)).toBe(true);
 
     const first = await adapter.execute({
       prompt: "first",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: false,
     });
@@ -117,7 +117,7 @@ describe("Antigravity Consulting Agent adapter", () => {
 
     const followUp = await adapter.execute({
       prompt: "follow this conversation",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: false,
       continuation: first.continuation,
@@ -128,7 +128,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     await expect(
       adapter.execute({
         prompt: "different-conversation",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
         continuation: first.continuation,
@@ -143,7 +143,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     const paths = getIsolatedAntigravityPaths();
     const adapter = createAntigravityAdapter(paths);
     const options = {
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: false,
     };
@@ -163,7 +163,7 @@ describe("Antigravity Consulting Agent adapter", () => {
       const adapter = createAntigravityAdapter(paths);
       const first = await adapter.execute({
         prompt: "begin",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
       });
@@ -177,7 +177,7 @@ describe("Antigravity Consulting Agent adapter", () => {
       await expect(
         adapter.execute({
           prompt: "follow up",
-          model: "gemini-3.8-flash-low",
+          model: "gemini-4-hydrogen-low",
           canonicalWorkingDirectory: paths.consultationWorkspace,
           workspaceAccess: true,
           continuation,
@@ -203,7 +203,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     const execute = (directory?: string, continuation?: string) =>
       adapter.execute({
         prompt: `read-only-roots=${JSON.stringify(directory ? [...baseRoots, directory] : baseRoots)}`,
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: cwd,
         workspaceAccess,
         additionalReadOnlyDirectories: directory ? [directory, directory] : [],
@@ -219,7 +219,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     const adapter = createAntigravityAdapter(paths);
     const permissionFacts = await adapter.execute({
       prompt: "permission",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: false,
     });
@@ -231,7 +231,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     let processStarts = 0;
     const workspaceFacts = await adapter.execute({
       prompt: "require-add-dir workspace",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: true,
       onProcessStart: () => {
@@ -248,7 +248,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     let hookStarts = 0;
     await adapter.execute({
       prompt: "require-add-dir workspace",
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: true,
       onProcessStart: () => {
@@ -270,7 +270,7 @@ describe("Antigravity Consulting Agent adapter", () => {
       const failure = await adapter
         .execute({
           prompt,
-          model: "gemini-3.8-flash-low",
+          model: "gemini-4-hydrogen-low",
           canonicalWorkingDirectory: paths.consultationWorkspace,
           workspaceAccess: false,
         })
@@ -290,7 +290,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     const canceled = await adapter
       .execute({
         prompt: "delay",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
         signal: controller.signal,
@@ -306,7 +306,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     const failed = await adapter
       .execute({
         prompt: "begin",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
       })
@@ -388,13 +388,13 @@ describe("Antigravity Consulting Agent adapter", () => {
     const parallel = await Promise.all([
       adapter.execute({
         prompt: "parallel one",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
       }),
       adapter.execute({
         prompt: "parallel two",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
       }),
@@ -413,7 +413,7 @@ describe("Antigravity Consulting Agent adapter", () => {
     await expect(
       adapter.execute({
         prompt: "missing executable",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         canonicalWorkingDirectory: paths.consultationWorkspace,
         workspaceAccess: false,
       }),

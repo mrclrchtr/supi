@@ -131,7 +131,7 @@ describe("supi-consulting extension", () => {
       "call-hooks",
       {
         prompt: "require-add-dir workspace",
-        new: { agent: "antigravity", workspace: true, model: "gemini-3.8-flash-low" },
+        new: { agent: "antigravity", workspace: true, model: "gemini-4-hydrogen-low" },
       },
       undefined,
       undefined,
@@ -154,7 +154,7 @@ describe("supi-consulting extension", () => {
       "call-first",
       {
         prompt: "first",
-        new: { agent: "antigravity", workspace: false, model: "gemini-3.8-flash-low" },
+        new: { agent: "antigravity", workspace: false, model: "gemini-4-hydrogen-low" },
       },
       undefined,
       undefined,
@@ -191,7 +191,7 @@ describe("supi-consulting extension", () => {
         "call-independent-1",
         {
           prompt: "parallel one",
-          new: { agent: "antigravity", workspace: false, model: "gemini-3.8-flash-low" },
+          new: { agent: "antigravity", workspace: false, model: "gemini-4-hydrogen-low" },
         },
         undefined,
         undefined,
@@ -201,7 +201,7 @@ describe("supi-consulting extension", () => {
         "call-independent-2",
         {
           prompt: "parallel two",
-          new: { agent: "antigravity", workspace: false, model: "gemini-3.8-flash-low" },
+          new: { agent: "antigravity", workspace: false, model: "gemini-4-hydrogen-low" },
         },
         undefined,
         undefined,
@@ -251,7 +251,7 @@ describe("supi-consulting extension", () => {
       "call-1",
       {
         prompt: "require-no-add-dir first",
-        new: { agent: "antigravity", workspace: false, model: "gemini-3.8-flash-low" },
+        new: { agent: "antigravity", workspace: false, model: "gemini-4-hydrogen-low" },
       },
       undefined,
       undefined,
@@ -283,7 +283,7 @@ describe("supi-consulting extension", () => {
       "call-workspace-1",
       {
         prompt: "require-add-dir workspace",
-        new: { agent: "antigravity", workspace: true, model: "gemini-3.8-flash-low" },
+        new: { agent: "antigravity", workspace: true, model: "gemini-4-hydrogen-low" },
       },
       undefined,
       undefined,

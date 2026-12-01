@@ -11,7 +11,7 @@ if (args.includes("--version")) {
 }
 if (args[0] === "models") {
   process.stdout.write(
-    "model\tdescription\ngemini-3.8-flash-low\tFlash\ngemini-3.1-pro-high\tPro\n",
+    "model\tdescription\ngemini-4-hydrogen-low\tFlash\ngemini-4-hydrogen-high\tPro\n",
   );
   process.exit(0);
 }

@@ -48,7 +48,7 @@ function execute(
   const paths = getIsolatedAntigravityPaths();
   return createAntigravityAdapter(paths).execute({
     prompt,
-    model: "gemini-3.8-flash-low",
+    model: "gemini-4-hydrogen-low",
     canonicalWorkingDirectory: paths.consultationWorkspace,
     workspaceAccess: false,
     ...options,
@@ -287,7 +287,7 @@ describe("Consultation failure diagnostics", () => {
         "summary-test",
         {
           prompt: `summary-events=${JSON.stringify(summary)}`,
-          new: { agent: "antigravity", model: "gemini-3.8-flash-low", workspace: true },
+          new: { agent: "antigravity", model: "gemini-4-hydrogen-low", workspace: true },
         },
         undefined,
         undefined,
@@ -325,7 +325,7 @@ describe("Consultation failure diagnostics", () => {
         "failure-test",
         {
           prompt: "denied-inspection",
-          new: { agent: "antigravity", model: "gemini-3.8-flash-low", workspace: true },
+          new: { agent: "antigravity", model: "gemini-4-hydrogen-low", workspace: true },
         },
         undefined,
         undefined,
@@ -402,7 +402,7 @@ describe("Consultation failure diagnostics", () => {
       category: "consultation.failed",
       data: {
         agent: "antigravity",
-        model: "gemini-3.8-flash-low",
+        model: "gemini-4-hydrogen-low",
         workspaceAccess: false,
         followUp: false,
         phase: "conversation",

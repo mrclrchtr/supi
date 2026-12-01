@@ -58,7 +58,7 @@ A new Consultation requires the agent, an available model, and Workspace Access:
   "new": {
     "agent": "antigravity",
     "workspace": false,
-    "model": "gemini-3.8-flash-low"
+    "model": "gemini-4-hydrogen-low"
   }
 }
 ```

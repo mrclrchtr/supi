@@ -38,7 +38,7 @@ async function replay(events: Record<string, unknown>[], deniedActions?: unknown
       prompt: deniedActions
         ? `summary-events=${JSON.stringify({ events, denied_actions: deniedActions })}`
         : `resource-events=${JSON.stringify(events)}`,
-      model: "gemini-3.8-flash-low",
+      model: "gemini-4-hydrogen-low",
       canonicalWorkingDirectory: paths.consultationWorkspace,
       workspaceAccess: false,
     })

@@ -15,7 +15,7 @@ import {
 import type { ConsultationExecutionFacts } from "../src/types.ts";
 
 const LIVE_ENVIRONMENT = "SUPI_CONSULTING_LIVE";
-const MODEL = "gemini-3.8-flash-low";
+const MODEL = "gemini-4-hydrogen-low";
 const CONTEXT_TOKEN = "supi-consulting-context-token";
 const SOURCE_URL = "https://nodejs.org/api/child_process.html";
 
