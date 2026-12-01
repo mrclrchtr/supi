@@ -22,6 +22,8 @@ Every finding carries its **evidence**: the file, command output, or tool result
 
 Read both config files before any check. A missing file is normal; invalid JSON is a finding.
 
+Project `code-intelligence` and `lsp` sections, and project tool prompt-surface overrides (e.g. in `ask-user`), apply only when Pi trusts the project. Prompt-surface overrides also need a trust-gated project resource such as `.pi/settings.json`. When such project settings exist but cannot apply, report it as a finding.
+
 ## Checks
 
 Run every check. Each ends with a verdict: **ok**, **finding**, or **not checked** (with the reason, e.g. package not installed, tool unavailable).
@@ -30,9 +32,10 @@ Run every check. Each ends with a verdict: **ok**, **finding**, or **not checked
 
 Run `pi list`.
 
-- **Obsolete direct declarations**: `@mrclrchtr/supi-agents`, `@mrclrchtr/supi-rtk`, `@mrclrchtr/supi-lsp`, `@mrclrchtr/supi-tree-sitter`, `@mrclrchtr/supi-bash-timeout` (now in `supi-extras`), `@mrclrchtr/supi-cache` (now in `supi-debug`), `@mrclrchtr/supi-claude-md` (skills now via `npx skills add mrclrchtr/supi -a pi --skill claude-md-improver claude-md-revision`). LSP and Tree-sitter are still bundled by Code Intelligence; only their direct declarations are obsolete. Propose `pi remove npm:<name>` (add `--local` for project scope).
+- **Obsolete direct declarations**: `@mrclrchtr/supi-agents`, `@mrclrchtr/supi-rtk`, `@mrclrchtr/supi-lsp`, `@mrclrchtr/supi-tree-sitter`, `@mrclrchtr/supi-bash-timeout` (now in `supi-extras`), `@mrclrchtr/supi-cache` (now in `supi-debug`), `@mrclrchtr/supi-antigravity` (now `supi-consulting`), `@mrclrchtr/supi-claude-md` (skills now via `npx skills add mrclrchtr/supi -a pi --skill claude-md-improver claude-md-revision`). LSP and Tree-sitter are still bundled by Code Intelligence; only their direct declarations are obsolete. Propose `pi remove npm:<name>` (add `--local` for project scope).
 - **Legacy root package** `@mrclrchtr/supi`, or Git/local SuPi checkouts outside SuPi development: conflicts that block the installer for that scope. Propose removal with `pi remove <source>`.
 - **The same package in both scopes**: the project entry replaces the personal one (with `autoload: false` it filters the personal package instead). Report it; propose keeping one only if the user did not intend the override.
+- **Prompt Improver without Ask User**: `supi-prompt-improver` no longer provides the `ask_user` tool. When it is declared and `supi-ask-user` is not, report that `ask_user` is unavailable; propose `pi install npm:@mrclrchtr/supi-ask-user` (add `--local` for project scope) only if the user wants the tool.
 - **Missing recommended packages**: propose `npx @mrclrchtr/supi-installer@latest` and pressing `r` for the Recommended column. The installer is interactive; the user runs it.
 - **Suggestions from project signals**, only with evidence, for example `supi-review` for a Git repository with active branches, or the `claude-md-improver`/`claude-md-revision` skills (`npx skills add mrclrchtr/supi -a pi --skill claude-md-improver claude-md-revision`) when `CLAUDE.md` or `AGENTS.md` exists.
 
@@ -80,6 +83,9 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 ### 5. Stale or orphaned config
 
 - `lsp.exclude` is a migration error: propose moving it to `code-intelligence.exclude`.
+- An `antigravity` section is ignored config from the retired `supi-antigravity` package. Propose removing it; if it disabled the tool, propose `consulting.agentToolEnabled: false` instead.
+- `consulting.additionalReadOnlyDirectories` is ignored. Its replacement `consulting.additionalDirectories` lets the Consulting agent change those directories, not only read them. Report the old key and propose removing it; propose moving a directory to `additionalDirectories` only after the user confirms that the agent may change it.
+- When `supi-debug` is declared, a prompt template `supi-tooling-retro.md` in `.pi/prompts/` or `~/.pi/agent/prompts/` no longer applies, because the `/supi-tooling-retro` extension command takes precedence. Propose renaming it, e.g. to `my-tooling-retro.md`.
 - A top-level section whose owning package is not declared (check 1) is dead config. Report it; propose removal only if the user confirms the package is gone for good.
 
 | Section | Owning package |
@@ -87,11 +93,14 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 | `agent` | `supi-agent` |
 | `ask-user` | `supi-ask-user` |
 | `bash-timeout` | `supi-extras` |
+| `block-menu` | `supi-extras` |
 | `cache` | `supi-debug` |
 | `code-intelligence`, `lsp` | `supi-code-intelligence` |
+| `codemode-view` | `supi-extras` |
 | `consulting` | `supi-consulting` |
 | `context` | `supi-context` |
 | `debug` | `supi-debug` |
+| `footer` | `supi-extras` |
 | `insights` | `supi-insights` |
 | `plan-critique` | `supi-agent` |
 | `promptImprover` | `supi-prompt-improver` |
