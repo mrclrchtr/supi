@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-pi-patches",
-  "version": "16.0.0",
+  "version": "16.1.0",
   "description": "Prompt rules for the Pi coding agent that correct recurring model mistakes with Pi's built-in tools",
   "license": "MIT",
   "repository": {

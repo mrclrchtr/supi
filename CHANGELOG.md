@@ -1,5 +1,48 @@
 # Changelog
 
+## [16.1.0](https://github.com/mrclrchtr/supi/compare/v16.0.0...v16.1.0) (2026-12-01)
+
+This release adds `@mrclrchtr/supi-pi-patches` with measured prompt rules for Pi's built-in tools, brings deep Herdr integration to SuPi Extras, keeps the code tools in sync with files changed outside the write tools, and upgrades Pi to 1.7.0.
+
+### Pi Patches
+
+* New package `@mrclrchtr/supi-pi-patches`, now part of the installer's Recommended preset: prompt rules that correct recurring model mistakes with Pi's built-in tools, each measured in a tool-choice benchmark ([#705](https://github.com/mrclrchtr/supi/issues/705), [#711](https://github.com/mrclrchtr/supi/issues/711)).
+* It takes over the `<shell>` system prompt section from `supi-agent` and `supi-review`: with `bash` active, the model learns whether `sed` is GNU or BSD sed. Install the package to keep the section in the main session (`pi install npm:@mrclrchtr/supi-pi-patches`); Agent Runs and Reviewer Sessions get it without it.
+* With `bash` active, three usage hints: no leading `cd` into the working directory, `jq` instead of `head`/`tail` for single-line JSON, and `--hidden` for `rg`.
+* Results of direct `bash` calls keep at most 2000 characters per line; a longer line is cut and marked with a note on how to print a part of it.
+* With `codemode` active and credentials for `openrouter/~typesafe/jev-latest`, the `codemode` description recommends Jev for classifying many texts, with a short `<jev_classification>` reference. Pi's own `codemode` rule stays.
+* When another extension forces the whole system prompt and the `<shell>` section is lost, a warning debug event makes that visible through the `debug` tool ([#704](https://github.com/mrclrchtr/supi/issues/704)).
+
+### Herdr & Extras
+
+* Inside a Herdr TUI pane, the tab is named after the working directory and, once the session has a name, after the session; your own tab labels are never changed. Waiting dialogs mark the pane `blocked`, and the tab title no longer duplicates Herdr's status with spinners, icons, or the bell ([#699](https://github.com/mrclrchtr/supi/issues/699)).
+* Pi reports the Herdr sidebar tokens `$model`, `$thinking`, `$ctx`, and `$cost`, which Herdr's sidebar rules can show and color.
+* Agent Runs still working after Pi's turn ends show in the Herdr pane state, for example `idle · 2 agent runs`. Screens you open yourself, such as `/agents`, `/supi-settings`, and progress loaders, no longer mark the pane `blocked`.
+* In the Herdr desktop app, the tab title also stays plain, and a Pi started there no longer renames the Herdr TUI tab it came from ([#701](https://github.com/mrclrchtr/supi/issues/701)).
+* In fullscreen mode, closed code blocks in the chat get a `⋯` Block Menu on their opening fence line to copy the block without fences. Turn it off under `/supi-settings` → **Block Menu**.
+* Only the TUI rings the terminal bell when a run finishes; `pi -p`, RPC, and JSON clients no longer get a BEL byte ([#700](https://github.com/mrclrchtr/supi/issues/700)).
+
+### Code Intelligence
+
+* The code tools now see source files changed, created, or deleted outside `write`, `edit`, and `code_refactor_apply`, for example by `sed -i` in `bash` or by an editor. Before, diagnostics and references could stay stale with TypeScript 7 on Linux and with pyright, even after `code_health` with `refresh: true` ([#712](https://github.com/mrclrchtr/supi/issues/712)).
+* After such changes, `code_health` without `refresh` first re-collects diagnostics of open files instead of listing every file as unconfirmed.
+* The Gradle consent prompt reports itself as a permission request, so terminals with program status (OSC 7501) show Pi as waiting for an approval.
+
+### Ask User & Prompts
+
+* `ask_user` text answers and comments paste from the clipboard with `Ctrl+V` like Pi's prompt: screenshots as temporary image paths, copied files as paths, other content as text.
+* The `/supi-improve` proposal review reports Pi as waiting for your answer in terminals with program status.
+* After accepting a prompt suggestion, deleting all editor text brings the suggestion back as ghost text.
+
+### Skills
+
+* The `implement-spec` skill in the SuPi skill catalog is patched for Pi: implementers run through `agent_run` in their own worktrees, tickets that span layers are cut into one-layer packages and reviewed per ticket, and implementer assumptions are presented with `ask_user` at merge time ([#708](https://github.com/mrclrchtr/supi/issues/708)).
+
+### Dependencies
+
+* Upgrade Pi to 1.7.0. The `supi-debug` docs now point to Pi's `notices.cacheMisses` setting, which replaced `showCacheMissNotices`.
+* Routine dependency and tooling updates.
+
 ## [16.0.0](https://github.com/mrclrchtr/supi/compare/v15.0.0...v16.0.0) (2026-11-25)
 
 This release lets `agent_run` writers run in parallel and in the background in their own worktrees, gives Reviewers the repository's instruction files, and asks retrospectives why Code Intelligence and `codemode` were or were not used.
