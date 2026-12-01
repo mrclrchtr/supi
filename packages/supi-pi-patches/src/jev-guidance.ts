@@ -5,9 +5,9 @@
 // the tools section that names such a question as a classification makes Sonnet 5.5 classify the
 // full texts with Jev in 31 of 32 runs on real issues, and it stays silent on few texts. The
 // same place with praise for Jev, or with doubt about an unread judgment, reaches 1 to 4 of 16;
-// the long rule this package shipped first 0 of 24 (docs/ops/tool-fallback-bench.md, "The Jev
-// rule"). The patch changes only the system prompt, leaves Pi's codemode rule in place, and
-// never registers `codemode`.
+// the long rule this package shipped first 0 of 24 (docs/ops/tool-fallback-bench/jev.md). The
+// patch changes only the system prompt, leaves Pi's codemode rule in place, and never registers
+// `codemode`.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { warnIfForcedPromptHides } from "./forced-prompt.ts";

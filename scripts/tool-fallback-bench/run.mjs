@@ -21,6 +21,9 @@
  * - `--out` keeps fixtures and sessions under opaque run directories, and `results.jsonl`, which
  *   names the directory of each run; runs append, so one directory can
  *   collect several invocations. `--report` measures the recorded runs again and prints the table.
+ *
+ * Before you test a prompt wording, follow "Wording experiments" in
+ * docs/ops/tool-fallback-bench.md.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";

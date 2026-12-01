@@ -13,7 +13,7 @@ export type SedFlavor = "gnu" | "bsd";
 /**
  * Rule placed in the `<shell>` prompt section for each detected `sed` implementation. The GNU line
  * is a bare fact: it is enough for the model to write the GNU form, and a command to copy pulls
- * the model towards `sed` (`facts-v1-bare` in docs/ops/tool-fallback-bench.md).
+ * the model towards `sed` (`facts-v1-bare` in docs/ops/tool-fallback-bench/generated-fixture.md).
  */
 export const SED_RULES: Record<SedFlavor, string> = {
   gnu: "`sed` is GNU sed.",

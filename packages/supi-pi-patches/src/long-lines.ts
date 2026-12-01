@@ -4,7 +4,8 @@
 // line of bundled or minified code fills the result; Pi's grep tool cuts lines at 500 characters.
 // In the session logs such lines were the largest single cost of `bash`. With the limit no run of
 // the `reduce` tasks was flooded (30 of 30 solved) at about a quarter of the cost; without it
-// 40 of 40 runs were, whatever the prompt said (`truncate-v1` in docs/ops/tool-fallback-bench.md).
+// 40 of 40 runs were, whatever the prompt said (`truncate-v1` in
+// docs/ops/tool-fallback-bench/output-size.md).
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 

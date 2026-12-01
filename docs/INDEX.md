@@ -53,7 +53,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 
 - [Session Capability Profiles](ops/session-capability-profiles-design.md) — approved profile configuration, session-copy rules, selector behavior, and implementation checks.
 - [Web Search design investigation](ops/web-search-design.md) — approved bx search design, automated verification, and live tool checks.
-- [Tool fallback benchmark](ops/tool-fallback-bench.md) — short tasks on a public repository that measure results, cost, and `read`/`edit` use against `bash` per prompt variant: method, results for Sonnet and Haiku, limits.
+- [Tool fallback benchmark](ops/tool-fallback-bench.md) — short tasks on a public repository that measure results, cost, and `read`/`edit` use against `bash` per prompt variant: method, steps for wording experiments, findings, limits; results per topic in `ops/tool-fallback-bench/`.
 - [Code tool usage report](ops/code-tool-usage.md) — session-log report of `code_*` result status, size, and the agent's next call, with interpretation limits.
 - [Code Orientation directory navigation](ops/code-orientation-directory-navigation.md) — inline entry points and direct files: evidence, change, benchmark results, and expected session effects to re-evaluate.
 
