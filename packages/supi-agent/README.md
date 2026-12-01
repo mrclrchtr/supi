@@ -10,7 +10,7 @@
 
 Profile catalogue, field-level profile settings, and resource policy for background and foreground Agent Runs in Pi.
 
-This package is the policy layer for `@mrclrchtr/supi-agent-runtime`. It discovers Profile Directory sources from package defaults, `~/.pi/agent/supi/agents/`, and trusted project `.pi/supi/agents/` directories. It also contributes per-profile Enabled, Model, Thinking, and Instructions rows to `/supi-settings`.
+This package is the policy layer for `@mrclrchtr/supi-agent-runtime`. It discovers Profile Directory sources from package defaults, `~/.pi/agent/supi/agents/`, and trusted project `.pi/supi/agents/` directories. It also contributes per-profile Enabled, Model, Thinking, and Instructions rows to `/supi-settings`, and the [`/supi-plan-critique`](#plan-critique) command.
 
 Built-in profiles:
 
@@ -62,6 +62,59 @@ Profiles can allow `web_fetch_md`, `web_search`, `web_docs_search`, and `web_doc
 Children follow the parent's Web behavior. For example, Context7 tools without `CONTEXT7_API_KEY` remain present and fail when called, and Firecrawl uses the existing Web settings. Web tools count as read-only for batch admission, so read-only profiles can still run in parallel and in the background. Queries and URLs reach external services. Web content is untrusted. Direct calls and codemode scripts see the same Web tools.
 
 Changes to **Agent Run tool**, **Active Agent Run limit**, **Worktree bootstrap command**, and each profile's **Model** and **Thinking** settings apply immediately. `/agents`, `agent_list`, `agent_result`, and `agent_cancel` stay available when new starts through `agent_run` are off.
+
+## Plan Critique
+
+Run `/supi-plan-critique` after an agent proposes a plan and before you approve it. An independent **Plan Critic** checks the plan, asks you about the decisions in it, and hands its critique back to the agent that wrote the plan.
+
+```mermaid
+flowchart TD
+    A["/supi-plan-critique"] --> B["Take the last agent answer verbatim"]
+    B --> C["Plan Critic checks the plan against the code and its sources"]
+    C --> D["Plan Critic asks you through the ask_user form"]
+    D --> C
+    C --> E["Closing message, sent inside a fixed frame as your message"]
+    E --> F["The agent revises the plan and implements nothing"]
+    D -- "Form dismissed" --> X["Run ends, nothing is sent"]
+    C -- "Failure or Escape" --> X
+```
+
+1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form and you canceled the form to start the Plan Critique, those questions go along as the plan's open questions.
+2. The Plan Critic starts with a fresh context in the session's working directory. It verifies the plan's claims against the code and the sources the plan cites, and states what it did not verify.
+3. It asks you through the same `ask_user` form, at any time during its check: about the plan's open questions, about changes with a real trade-off, and about anything it could not verify. Each question carries its recommendation and evidence. A question you leave unanswered stays undecided; plain factual corrections need no question.
+4. Its closing message reaches the agent as your next message, inside a fixed frame: your decisions are binding, undecided questions must be raised again, every other point must be verified before it is adopted, and nothing is implemented. The agent revises the plan and stops, so you can approve it, change it, or run another Plan Critique.
+
+While the Plan Critic works, a loader replaces the editor. Press Escape to cancel, or Ctrl+O to open the run in [`/agents`](#agents). On a failure, a cancellation, a dismissed form, or an empty closing message, nothing is sent and the session stays unchanged. If the agent became busy in the meantime, the framed critique is put into the editor instead.
+
+The command runs only in the interactive TUI, only while the agent is idle, and only when the last agent answer is complete and has text. It does not judge whether that answer is a plan.
+
+The Plan Critic gets `read`, `grep`, `find`, `ls`, `bash`, the headless Code Intelligence tools, `ask_user`, codemode when enabled, and the Web tools the containing session provides (see [Web tools](#web-tools)). It loads global and project instruction files, no ambient extensions or MCP servers, and only the skills you name. It is not an Agent Profile: it does not appear in the profile catalogue, and `agent_run` cannot start it. With Debug logging and **Debug → Agent Run Retrospectives** enabled, it records a retrospective like other Agent Runs.
+
+> [!WARNING]
+> The Plan Critic works in your real working directory and has an unrestricted `bash` tool. Only its instructions keep it from changing files; this is not an access control.
+
+### Plan Critique settings
+
+Set these in `/supi-settings` under **Agent → Plan Critique**, globally or per project. Inherit removes the scoped value. Changes apply to the next Plan Critique.
+
+| Setting | Key | Values | Default |
+| --- | --- | --- | --- |
+| Model | `plan-critique.model` | `current` or `provider/model-id` | `current`, the session's model |
+| Thinking level | `plan-critique.thinking` | `current` or a Pi thinking level, clamped to the model | `current`, the session's level |
+| Codemode | `plan-critique.codemode` | `true`, `false` | `true` |
+| Skills | `plan-critique.skills` | Names of skills this session has loaded | none |
+
+Choose a different model from the session's to let another model check the plan. It must be available, authenticated, and inside the session's model scope. For example, give the Plan Critic your project's testing and design workflows in `.pi/supi/config.json`:
+
+```json
+{ "plan-critique": { "skills": ["tdd", "codebase-design"] } }
+```
+
+The Plan Critic sees the named skills like a session does: their names and descriptions in its system prompt, and it reads a skill when the plan depends on it. A name this session has not loaded, or a skill whose `SKILL.md` sets `disable-model-invocation`, stops the command with an error that names it. The Plan Critic reads each skill file itself, so a Model Invocation override in SuPi Skills does not apply to it. An invalid stored value, or a model that is unavailable or has no credentials, stops it the same way, before any run starts.
+
+With codemode on, the Plan Critic's scripts can call the classifier and image models the session has when the Plan Critique starts (see [Codemode opt-in](#codemode-opt-in)). These calls may send supplied inputs, including repository content, to external providers and may incur provider costs. Turn **Codemode** off to keep repository content away from auxiliary models.
+
+Installing `supi-agent` adds no `ask_user` tool to your session: it bundles `@mrclrchtr/supi-ask-user` only for the form and does not load its extension. Install `@mrclrchtr/supi-ask-user` to give the agent itself the `ask_user` tool.
 
 ## Background delegation
 

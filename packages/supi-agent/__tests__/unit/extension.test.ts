@@ -70,6 +70,7 @@ describe("supi-agent extension", () => {
     });
     expect(mocks.syncAgentRunTool).toHaveBeenCalledWith(pi, process.cwd());
     expect(pi.commands.has("supi-agent-cleanup")).toBe(true);
+    expect(pi.commands.has("supi-plan-critique")).toBe(true);
     await sessionShutdown({ type: "session_shutdown", reason: "quit" }, {} as never);
   });
 
@@ -100,7 +101,7 @@ describe("supi-agent extension", () => {
           sections.push(section);
         },
       });
-      expect(sections).toHaveLength(2);
+      expect(sections).toHaveLength(3);
 
       await sessionShutdown({ type: "session_shutdown", reason: "quit" }, {
         cwd: process.cwd(),

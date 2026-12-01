@@ -8,6 +8,8 @@ import {
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { registerAgentSettings, syncAgentRunTool } from "./config.ts";
 import { type DelegationBatchData, DelegationController } from "./delegation/controller.ts";
+import { registerPlanCritiqueCommand } from "./plan-critique/command.ts";
+import { registerPlanCritiqueSettings } from "./plan-critique/settings.ts";
 import { agentProfilePages } from "./profile-pages.ts";
 import { registerProfileSettings } from "./profile-settings.ts";
 import { agentProfileCatalogueStore } from "./session.ts";
@@ -91,6 +93,8 @@ export default function agentExtension(pi: ExtensionAPI): void {
     return box;
   });
   registerAgentSettings(pi);
+  registerPlanCritiqueSettings(pi);
   registerAgentsCommand(pi, { profilePages: agentProfilePages });
   registerAgentCleanupCommand(pi);
+  registerPlanCritiqueCommand(pi);
 }
