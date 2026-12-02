@@ -11,7 +11,7 @@ SuPi is released on npm and follows semver with one shared version. Breaking cha
 Trunk-based: `main` is the only long-lived branch and every commit on it must be releasable.
 
 - Work in a linked worktree on its own branch, and rebase that branch onto local `main` as `main` advances. Small changes may be committed on `main` directly.
-- Land finished work yourself; this is the ready-for-release step. From the branch worktree, run `node scripts/land.mjs --expect <n> -- <check command>` with the number of commits you mean to land and the checks for the change: it lists the commits, rebases onto `main`, runs the check, and fast-forwards `main` in its worktree. If it fails, stop and report.
+- Land finished work yourself; this is the ready-for-release step. From the branch worktree, run `node scripts/land.mjs --expect <n> -- <check command>` with the number of commits you mean to land and the checks for the change: it lists the commits, rebases onto `main`, runs the check, and fast-forwards `main` in its worktree. If it fails, stop and report. Its check is the final gate for the tip; do not run the same full check (such as `pnpm verify:ai`) right before it.
 - Verify each commit before it lands. CI checks only the tip of a push, and the maintainer pushes `main` in batches.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.
@@ -74,6 +74,7 @@ Register a `SettingsModule` with `registerSettings()` from `@mrclrchtr/supi-core
 
 - Modules provide async `read()` and `apply()` and own persistence/refresh; the UI owns pending/error presentation.
 - Preserve explicit versus inherited/default values: Inherit/Reset deletes the scoped key.
+- Apply changes live where possible; a tool toggle follows `docs/conventions/tool-architecture.md` § Setting-gated tools. A field read only at startup sets `requiresReload: true` (or `apply` returns `reloadRequired`) so `/supi-settings` offers the reload; never return an own "/reload" notice.
 
 ## Shared gotchas
 

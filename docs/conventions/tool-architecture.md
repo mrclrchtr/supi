@@ -165,6 +165,12 @@ Current examples:
 
 Reuse the core session-registry helper for normalized workspace-keyed state. Keep package-specific state unions and wait policy local.
 
+## Setting-gated tools
+
+A tool that a setting turns on or off stays registered for the whole session. Register it with `defaultActive: false` in its spec, and switch it with `setToolsActive()` from `@mrclrchtr/supi-core/session` in `session_start` and in the setting's `afterPersist` (or the module's `apply`). Then a change in `/supi-settings` applies to the running session without `/reload`.
+
+Never gate `registerTool()` on config read at load time: such a tool appears or disappears only after a reload. Examples: `syncTuiRenderTool` (`supi-debug`), `syncContextReportTool` (`supi-context`), `syncWebSearchTool` (`supi-web`).
+
 ## Namespaces and annotations
 
 Pi passes both fields through `pi.getAllTools()` and does not enforce them ([Tool Exposure](https://github.com/earendil-works/pi/blob/main/docs/extensions.md#tool-exposure) in the installed Pi docs).
