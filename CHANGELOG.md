@@ -1,5 +1,48 @@
 # Changelog
 
+## [17.0.0](https://github.com/mrclrchtr/supi/compare/v16.1.0...v17.0.0) (2026-12-02)
+
+This release lets the Consulting agent work in your workspace on the new `gemini-4-hydrogen` models, ships `/supi-plan-critique`, and adds a Landing Status to the footer.
+
+### ⚠ BREAKING CHANGES
+
+* **consulting:** The Consulting agent can now run commands and change files in the selected workspace and in configured additional directories. **Migration:** Expose the workspace (`workspace: true`) and configure additional directories only for Consultations you trust to change them, and commit or stash work you want to keep. Existing Conversation Handles are rejected; start a new Consultation.
+* **consulting:** `consulting.additionalReadOnlyDirectories` is ignored (Pi warns while it remains). **Migration:** Add each directory the Consulting agent may read and change to `consulting.additionalDirectories` (**Additional directories** in `/supi-settings`), then remove the old key.
+
+### Consulting
+
+* Consulting offers the Antigravity `gemini-4-hydrogen-low`, `-medium`, `-high`, and `-xhigh` models instead of the retired `gemini-3.8-flash-*` and `gemini-3.1-pro-high` models; the `model` parameter says what each level is for.
+* `consulting_run` appears in the default system prompt's tool list and rules and names concrete triggers: before a non-trivial plan or hard-to-reverse design decision, after two failed attempts, and before declaring a larger task done. It also states that a Consultation is slow and costly. Expect agents to consult on their own more often ([#592](https://github.com/mrclrchtr/supi/issues/592)).
+* Command writes stay inside the selected directories and the temporary directory; `consulting_run` declares `destructiveHint: true` for permission extensions.
+* Pages fetched with `curl` or `wget` count as web use and observed sources.
+* Clearer failures: an action that needed approval reports `approval-required`, failure details count started tool calls by operation, and long workspace Consultations no longer fail with `event-limit` after about 500 stream events (the cap is now 4,096).
+* Files in additional directories no longer trigger false workspace-use warnings.
+
+### Agents & Review
+
+* New `/supi-plan-critique` command: after an agent proposes a plan, an independent Plan Critic checks it against the code and its sources, asks you about open questions and trade-offs through the `ask_user` form, and sends the agent your binding decisions to revise the plan. Configure its model, thinking level, codemode, and skills in `/supi-settings` under **Agent → Plan Critique** ([#652](https://github.com/mrclrchtr/supi/issues/652)).
+* `bash` calls in Delegated runs and Reviewer Sessions without `timeout` end after the default bash timeout (600 seconds), so a hung command no longer blocks the run.
+* With SuPi Debug enabled, each Agent Run turn records its complete system prompt as an `agent-run-prompt` Debug event.
+
+### Extras
+
+* The footer can show the Landing Status of a branch other than `main`, such as `✓main` or `→main ⇡3 ⇣17`. Turn it on under `/supi-settings` → **Footer** → **Landing status**.
+* The `bash` rules in the system prompt name the default timeout, and SuPi Debug records `bash-timeout` and `bash-timeout-retry` events.
+* `Alt+C` and the `/supi-stash` copy action copy through Pi's clipboard, so copies reach your local clipboard over SSH through OSC 52 and failures name their cause ([#706](https://github.com/mrclrchtr/supi/issues/706)).
+
+### Setup & Installer
+
+* The installer offers to remove the retired `supi-antigravity` package.
+* The `supi-setup` skill checks Plan Critique skills and recent migrations, including the retired `supi-antigravity` package and the old `consulting.additionalReadOnlyDirectories` key.
+
+### Code Intelligence & LSP
+
+* The `workspace-files.reconcile` Debug event records its duration again.
+
+### Dependencies
+
+* Updated Node.js to v26.14.0, cross-spawn to v7.1.0 (security fix), and routine dependencies.
+
 ## [16.1.0](https://github.com/mrclrchtr/supi/compare/v16.0.0...v16.1.0) (2026-12-01)
 
 This release adds `@mrclrchtr/supi-pi-patches` with measured prompt rules for Pi's built-in tools, brings deep Herdr integration to SuPi Extras, keeps the code tools in sync with files changed outside the write tools, and upgrades Pi to 1.7.0.

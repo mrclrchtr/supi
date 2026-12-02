@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.0.0]
+
+- With SuPi Debug enabled, the `workspace-files.reconcile` Debug event records the duration of each workspace file reconcile again.
+
 ## [16.1.0]
 
 - The startup prompt that asks whether to allow Gradle model collection reports itself as a permission request instead of a question, so terminals with program status (OSC 7501) show pi as waiting for an approval.

@@ -3,6 +3,7 @@
 ## [17.0.0]
 
 - The `supi-setup` skill maps the `plan-critique` config section to `supi-agent` and checks the skills named in `plan-critique.skills`: a skill whose `SKILL.md` sets `disable-model-invocation: true` is reported, because `/supi-plan-critique` refuses it.
+- The `supi-setup` skill also checks for the retired `supi-antigravity` package and its config section, the old `consulting.additionalReadOnlyDirectories` key, a shadowed `supi-tooling-retro` prompt template, Prompt Improver installed without Ask User, project settings that need Pi project trust, and the `block-menu`, `codemode-view`, and footer sections of `supi-extras`.
 
 ## [13.0.0]
 
