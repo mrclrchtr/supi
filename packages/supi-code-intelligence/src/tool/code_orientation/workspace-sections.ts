@@ -41,7 +41,7 @@ export function workspaceSections(
     : `${overview ? "Workspace Overview" : "Workspace Orientation"}: ${projects.map((project) => plain(project.name ?? project.manifestPath)).join(" / ") || plain(display(facts.cwd, root))}`;
   const notes = headerNotes(facts, { root, entries, projects, descriptions });
   const sections = overview
-    ? overviewSections(facts, collectWorkspaceInventory(entries).directories, limit, descriptions)
+    ? overviewSections(facts, collectWorkspaceInventory(entries).directories, limit)
     : [
         ...inventorySections(entries, facts, limit, fileLimit),
         ...projectSections(facts, limit, descriptions),
@@ -144,15 +144,13 @@ function headerNotes(
     notes.push(
       `Project: ${code(project.name ?? "Unnamed declaration")} (${project.kind}); source: ${code(sourcePath(facts, project.manifestPath))}.`,
     );
-    if (project.description && descriptions)
+    // The Overview is a topology map without repository prose (#729).
+    if (project.description && descriptions && !overview)
       notes.push(
-        overview
-          ? `Declared description: ${plain(project.description)}`
-          : `Declared description (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)}): ${plain(project.description)}`,
+        `Declared description (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)}): ${plain(project.description)}`,
       );
   }
   notes.push(overview ? overviewInventoryNote(entries, facts) : inventoryNote(entries, facts));
-  // The Overview's captured-details link already recovers omitted descriptions (#722).
   if (!overview && !descriptions && observation.projects.some((project) => project.description)) {
     notes.push(
       "Declared descriptions are omitted to preserve names and paths. They remain in the captured result.",

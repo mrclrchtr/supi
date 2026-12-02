@@ -297,8 +297,8 @@ describe("compact workspace project evidence", () => {
     );
 
     expect(output.content).not.toContain("Not listed");
-    for (const name of ["`@test/app`", "`@test/core`", "`api`", "`crate`", "`native`"])
-      expect(output.content).toContain(name);
+    expect(output.content).toContain("Each `units/<dir>` is named `@test/<dir>`:\n`app`, `core`.");
+    for (const name of ["`api`", "`crate`", "`native`"]) expect(output.content).toContain(name);
   });
   it("keeps a project beside a root workspace listed in the Overview", async () => {
     writeJson(root, "package.json", { name: "root", workspaces: ["units/*"] });
@@ -311,7 +311,7 @@ describe("compact workspace project evidence", () => {
     expect(output.content).toContain("`api`");
     expect(output.content).not.toContain("Not listed");
   });
-  it("keeps one Overview row per member when any member shows a description", async () => {
+  it("keeps descriptions out of the Overview without changing its list format", async () => {
     writeJson(root, "package.json", { name: "root", workspaces: ["units/*"] });
     writeJson(root, "units/app/package.json", { name: "@test/app", description: "App entry" });
     writeJson(root, "units/core/package.json", { name: "@test/core" });
@@ -319,11 +319,8 @@ describe("compact workspace project evidence", () => {
       workspaceOrientationData({ ...(await facts()), overview: true }),
     );
 
-    expect(output.content).not.toContain("<dir>");
-    expect(rows(section(output.data.sections, "workspace.projects"))).toEqual([
-      ["`@test/app`", "`units/app`", "App entry"],
-      ["`@test/core`", "`units/core`", "—"],
-    ]);
+    expect(output.content).not.toContain("App entry");
+    expect(output.content).toContain("Each `units/<dir>` is named `@test/<dir>`");
   });
 
   it("discloses Overview exclusions and bounds collapsed member lines by the list limit", async () => {

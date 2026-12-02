@@ -3,7 +3,7 @@ import { createEvidenceList } from "../../analysis/evidence.ts";
 import type { ProjectDeclaration } from "../../analysis/workspace/types.ts";
 import type { WorkspaceOrientationFacts } from "../../session/orientation/workspace-context.ts";
 import type { OrientationItem, OrientationSectionData } from "../../session/orientation-types.ts";
-import { code, plain, sourcePath } from "./workspace-format.ts";
+import { code, sourcePath } from "./workspace-format.ts";
 import { projectObservations } from "./workspace-observations.ts";
 import { projectListSection } from "./workspace-projects.ts";
 
@@ -16,13 +16,11 @@ export function overviewSections(
   facts: WorkspaceOrientationFacts,
   directories: readonly { path: string; entryCount: number }[],
   limit: number,
-  descriptions: boolean,
 ): OrientationSectionData[] {
   // Empty sections carry no navigation fact; the inventory note already states the counts.
   const sections: OrientationSectionData[] = [];
   if (directories.length > 0) sections.push(overviewDirectories(directories, limit));
-  if (projectObservations(facts).nested.length > 0)
-    sections.push(overviewProjects(facts, limit, descriptions));
+  if (projectObservations(facts).nested.length > 0) sections.push(overviewProjects(facts, limit));
   return sections;
 }
 
@@ -62,11 +60,7 @@ function overviewDirectories(
  * names (ADR 0003). A separate project beside the workspace, such as a Python service in a
  * Node monorepo, stays listed.
  */
-function overviewProjects(
-  facts: WorkspaceOrientationFacts,
-  limit: number,
-  descriptions: boolean,
-): OrientationSectionData {
+function overviewProjects(facts: WorkspaceOrientationFacts, limit: number): OrientationSectionData {
   const { nested } = projectObservations(facts);
   const members = nested.filter(isRootWorkspaceMember);
   const container = (project: ProjectDeclaration) =>
@@ -78,7 +72,7 @@ function overviewProjects(
   const items: OrientationItem[] = [];
   for (const group of groupDeclarations(selected)) {
     if (items.length > 0) items.push({ kind: "blank" });
-    items.push(...groupItems(group, facts, descriptions));
+    items.push(...groupItems(group, facts));
   }
   for (const text of collapsedLines(nested, container, facts, limit)) {
     if (items.length > 0) items.push({ kind: "blank" });
@@ -176,19 +170,17 @@ function groupDeclarations(projects: readonly ProjectDeclaration[]): Declaration
   return [...groups.values()];
 }
 
-function groupItems(
-  group: DeclarationGroup,
-  facts: WorkspaceOrientationFacts,
-  descriptions: boolean,
-): OrientationItem[] {
+/**
+ * Names and paths only: declared descriptions stay in Orientation and the capture, so the
+ * Overview has no budget-dependent content or format switch (#729).
+ */
+function groupItems(group: DeclarationGroup, facts: WorkspaceOrientationFacts): OrientationItem[] {
   const count = group.projects.length;
   const membership = group.membership.length
     ? `, workspace members via ${group.membership.map(code).join(", ")}`
     : "";
   const lead = `${count} ${group.kind} declaration${count === 1 ? "" : "s"}${membership}; identity: ${code(group.identity)} in each directory`;
-  const withDescriptions =
-    descriptions && group.projects.some((project) => project.description !== null);
-  const pattern = withDescriptions ? null : namePattern(group.projects, facts);
+  const pattern = namePattern(group.projects, facts);
   if (pattern) {
     return [
       {
@@ -202,13 +194,10 @@ function groupItems(
     { kind: "paragraph", text: `${lead}.` },
     {
       kind: "table",
-      headers: ["Name", "Path", ...(withDescriptions ? ["Declared description"] : [])],
+      headers: ["Name", "Path"],
       rows: group.projects.map((project) => [
         code(project.name ?? "Unnamed declaration"),
         code(sourcePath(facts, project.directory)),
-        // The Overview footer labels all repository text as untrusted; the description's
-        // source field changes no first-turn decision, so only Orientation shows it.
-        ...(withDescriptions ? [project.description ? plain(project.description) : "—"] : []),
       ]),
     },
   ];

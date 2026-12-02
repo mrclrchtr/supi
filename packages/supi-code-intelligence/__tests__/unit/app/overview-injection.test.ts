@@ -205,9 +205,9 @@ describe("overview injection", () => {
     expect(result?.message?.content).toContain("fixture-workspace");
     expect(result?.message?.content).toContain("fixture-pkg-000");
     expect(result?.message?.content).toContain("fixture-pkg-003");
-    // One-line manifest descriptions are included as untrusted evidence.
-    expect(result?.message?.content).toContain("Free-text workspace description");
-    expect(result?.message?.content).toContain("Free-text package description");
+    // Declared descriptions stay in Orientation; the Overview is a topology map (#729).
+    expect(result?.message?.content).not.toContain("Free-text workspace description");
+    expect(result?.message?.content).not.toContain("Free-text package description");
     expect(result?.message?.content).toContain("untrusted evidence");
   });
 

@@ -52,12 +52,11 @@ async function overview() {
 }
 
 describe("workspace Overview captures", () => {
-  it("does not link a raw inventory dump when navigation and descriptions fit inline", async () => {
+  it("does not link a raw inventory dump when navigation fits inline", async () => {
     put("package.json", JSON.stringify({ name: "example", description: "A small project" }));
     put("src/main.py", "pass\n");
     const output = await overview();
 
-    expect(output.content).toContain("A small project");
     expect(output.data.omittedCount).toBe(0);
     expect(capturedDetails(output.content)).toBeUndefined();
   });
@@ -100,16 +99,14 @@ describe("workspace Overview captures", () => {
     expect(capturedDetails((await overview()).content)).not.toBe(first);
   });
 
-  it("links omitted descriptions even when no navigation rows are omitted", async () => {
-    const description = "Declared project explanation. ".repeat(300);
-    put("package.json", JSON.stringify({ name: "example", description }));
+  it("shows no descriptions and does not count them as omitted evidence (#729)", async () => {
+    put("package.json", JSON.stringify({ name: "example", description: "Declared purpose" }));
+    put("units/app/package.json", JSON.stringify({ name: "app", description: "App purpose" }));
     const output = await overview();
-    const snapshot = capturedDetails(output.content);
 
     expect(output.data.omittedCount).toBe(0);
-    expect(output.content).not.toContain("Declared project explanation");
-    expect(snapshot).toBeDefined();
-    expect(readFileSync(snapshot as string, "utf8")).toContain(description.trimEnd());
+    expect(output.content).not.toContain("purpose");
+    expect(capturedDetails(output.content)).toBeUndefined();
   });
 
   it("retains explicit recovery guidance when the hard cap removes the inline map", async () => {

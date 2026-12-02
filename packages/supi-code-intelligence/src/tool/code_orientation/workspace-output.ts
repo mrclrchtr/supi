@@ -140,8 +140,9 @@ function withInstructionIndex(
 }
 
 /**
- * Shrink one observation's presentation until it fits: drop descriptions, then the uncapped
- * directory file list, then halve every list cap.
+ * Shrink one observation's presentation until it fits: drop Orientation descriptions, then the
+ * uncapped directory file list, then halve every list cap. The Overview never shows
+ * descriptions (#729).
  */
 function selectWithinBudget(
   input: OrientationResultData,
@@ -157,11 +158,11 @@ function selectWithinBudget(
     workspace.focus && !workspace.overview && !workspace.maxResultsExplicit
       ? Number.MAX_SAFE_INTEGER
       : limit;
-  let descriptions = true;
+  let descriptions = !workspace.overview;
   const select = () =>
     selectDirectoryNavigation(workspaceSections(input, limit, descriptions, fileLimit));
   let data = select();
-  if (navigationText(data).length > budget.warning * 4) {
+  if (descriptions && navigationText(data).length > budget.warning * 4) {
     descriptions = false;
     data = select();
   }
@@ -197,7 +198,9 @@ function needsCapturedResult(
     instructionsOmitted: boolean;
   },
 ): boolean {
+  // The Overview never shows descriptions, so their absence there is no omission (#729).
   const omittedDescriptions =
+    !workspace.overview &&
     !selection.descriptions &&
     workspace.observation.projects.some((project) => project.description);
   return (
