@@ -3,6 +3,7 @@
 ## [17.1.0]
 
 - The `supi-setup` skill proposes excluding test fixtures that declare their own projects, which otherwise appear in the Workspace Overview and start language servers.
+- When you change a setting that applies only after `/reload`, closing `/supi-settings` now asks once whether to reload Pi; while the screen is open it shows `Reload pending`. Setting the value back before closing withdraws the offer. The fixed "Reload or restart Pi after saving" line is gone, because most settings apply in the running session.
 
 ## [17.0.0]
 

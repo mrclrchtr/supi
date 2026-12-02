@@ -178,7 +178,7 @@ describe("skill settings", () => {
       "Disabled (global)",
     );
     expect(result).toEqual({
-      notice: { message: "Reload required for skill load changes", level: "info" },
+      reloadRequired: true,
     });
   });
 

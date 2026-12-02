@@ -318,7 +318,7 @@ describe("openSettingsOverlay", () => {
     expect(custom).toHaveBeenCalledOnce();
   });
 
-  it("renders the config path and reload notice", async () => {
+  it("renders the config path without a reload notice until a change requires reload", async () => {
     const pi = makePi([makeModule()]);
     let component: { render(width: number): string[] } | undefined;
     const custom = vi.fn((factory: (...args: unknown[]) => unknown) => {
@@ -338,6 +338,95 @@ describe("openSettingsOverlay", () => {
 
     const rendered = component?.render(80).join("\n") ?? "";
     expect(rendered).toContain("Config: /tmp/.pi/supi/config.json");
-    expect(rendered).toContain("Reload or restart Pi after saving");
+    expect(rendered).not.toContain("Reload");
+  });
+
+  describe("reload offer on close", () => {
+    /**
+     * Open the overlay over a stateful boolean setting, press Space `toggles` times,
+     * then close it. Each apply flips the stored value and returns `applyResult`.
+     */
+    async function toggleAndClose(
+      applyResult: Awaited<ReturnType<SettingsModule["apply"]>>,
+      { confirm, reload }: { confirm: () => Promise<boolean>; reload: () => Promise<void> },
+      toggles = 1,
+    ) {
+      let value = "on";
+      const apply = vi.fn(async () => {
+        value = value === "on" ? "off" : "on";
+        return applyResult;
+      });
+      const read = async () => ({
+        rows: [{ ...makeModuleRow(), editValue: value, displayValue: `state-${value}` }],
+      });
+      const pi = makePi([makeModule({ apply, read })]);
+      const notify = vi.fn();
+      let rendered = "";
+      const custom = vi.fn(async (factory: (...args: unknown[]) => unknown) => {
+        const component = factory({ requestRender: vi.fn() }, makeTheme(), undefined, vi.fn()) as {
+          handleInput(data: string): boolean;
+          render(width: number): string[];
+        };
+        for (let count = 1; count <= toggles; count++) {
+          component.handleInput(" ");
+          await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(count));
+          // Wait until the list has refreshed and accepts the next action.
+          await vi.waitFor(() =>
+            expect(component.render(120).join("\n")).toContain(`state-${value}`),
+          );
+        }
+        rendered = component.render(120).join("\n");
+      });
+
+      await openSettingsOverlay(
+        pi as never,
+        { cwd: "/tmp", ui: { custom, notify, confirm }, reload } as never,
+      );
+      return { notify, rendered };
+    }
+
+    it("reloads after the user confirms", async () => {
+      const confirm = vi.fn(async () => true);
+      const reload = vi.fn(async () => {});
+      const { notify, rendered } = await toggleAndClose(
+        { reloadRequired: true },
+        { confirm, reload },
+      );
+
+      expect(rendered).toContain("Reload pending");
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(reload).toHaveBeenCalledOnce();
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("leaves a /reload hint when the user declines", async () => {
+      const reload = vi.fn(async () => {});
+      const { notify } = await toggleAndClose(
+        { reloadRequired: true },
+        { confirm: vi.fn(async () => false), reload },
+      );
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledWith(expect.stringContaining("/reload"), "info");
+    });
+
+    it("does not ask after a reload-requiring change is set back before closing", async () => {
+      const confirm = vi.fn(async () => true);
+      const reload = vi.fn(async () => {});
+      const { rendered } = await toggleAndClose({ reloadRequired: true }, { confirm, reload }, 2);
+
+      expect(rendered).not.toContain("Reload pending");
+      expect(confirm).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("does not ask when no change requires reload", async () => {
+      const confirm = vi.fn(async () => true);
+      const reload = vi.fn(async () => {});
+      await toggleAndClose({}, { confirm, reload });
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
   });
 });

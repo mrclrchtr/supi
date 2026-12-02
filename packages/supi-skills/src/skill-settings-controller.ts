@@ -356,9 +356,7 @@ export class SkillSettingsController {
       await this.refreshCatalogs();
       if (error) throw error.error;
       this.updatePendingDisabled(fieldKey, nextLoadOverride, activeSkillIdentity);
-      return {
-        notice: { message: "Reload required for skill load changes", level: "info" },
-      };
+      return { reloadRequired: true };
     }
     return {};
   }

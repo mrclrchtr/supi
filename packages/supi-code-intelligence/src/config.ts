@@ -129,6 +129,7 @@ export function registerCodeIntelligenceSettings(pi: ExtensionAPI, homeDir?: str
         kind: "stringList" as const,
         key: "exclude",
         label: "Automatic Exclusions",
+        requiresReload: true,
         description:
           "Gitignore-style patterns for automatic navigation, LSP, and broad AST work. Reload or restart Pi for runtime scans; exact requests stay available.",
       },

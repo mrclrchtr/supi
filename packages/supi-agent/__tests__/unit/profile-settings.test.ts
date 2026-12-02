@@ -238,7 +238,7 @@ describe("profile settings", () => {
     expect(JSON.parse(await readFile(profilePath, "utf8"))).toEqual({
       instructionScopes: ["project"],
     });
-    expect(result.notice?.message).toContain("/reload");
+    expect(result).toEqual({ reloadRequired: true });
     expect(await instructions()).toMatchObject({ editValue: "project", source: "global" });
     // The written override is a valid partial manifest: the profile still resolves.
     const reloaded = await discoverProfileCatalogue({

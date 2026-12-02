@@ -56,6 +56,11 @@ interface BaseField {
   label: string;
   /** Optional description shown when the row is selected. */
   description?: string;
+  /**
+   * The value is read only at startup, so a change needs `/reload`.
+   * `defineConfigSettings()` reports it as `reloadRequired` after each change.
+   */
+  requiresReload?: boolean;
 }
 
 /** Boolean on/off toggle. */
@@ -414,7 +419,7 @@ async function applyConfigAction(
     helpers.unset(field.key);
   }
   notifyAfterPersist({ options, field, scope, cwd, action, storedValue, ctx });
-  return {};
+  return field.requiresReload ? { reloadRequired: true } : {};
 }
 
 /** Adapt one fixed SuPi config section to the canonical settings interface. */

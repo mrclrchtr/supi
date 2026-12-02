@@ -106,12 +106,7 @@ export function createProfileSettingsSection(
       persistProfileField({ entry, catalogue, scope, field: fieldKey, action });
       // Only Model and Thinking are read again for the next Agent Run.
       return fieldKey === "enabled" || fieldKey === "instructionScopes"
-        ? {
-            notice: {
-              message: "Profile setting saved. Run /reload to apply this change.",
-              level: "info",
-            },
-          }
+        ? { reloadRequired: true }
         : {};
     },
   };

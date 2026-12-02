@@ -8,6 +8,7 @@
 - The Plan Critic's fixed instructions are much shorter: they name its role, forbid changes, and fix what the closing message reports. How it checks the plan and what it asks you is left to the model.
 
 - The built-in profiles name their roles in `agent_run`: `explore` for local repository lookups, not external research; `general` for implementation, investigation with a shell, and external research. `general` runs get research rules: support each claim with its source, use `gh` for GitHub when it is installed, and mark unverified claims; a research report ends with the gaps that could change the answer.
+- Changing an Agent Profile's **Enabled** or **Instruction scopes** in `/supi-settings` now offers a reload when you close the screen, instead of a notice after each change.
 
 ## [17.0.0]
 

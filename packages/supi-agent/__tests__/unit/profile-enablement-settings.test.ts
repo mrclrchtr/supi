@@ -62,7 +62,7 @@ describe("profile enablement settings", () => {
     expect((await discoverProfileCatalogue(options)).profileIds).toEqual(["explore"]);
 
     const resetResult = await section.apply({ ...project, action: { kind: "unset" } });
-    expect(resetResult.notice?.message).toContain("/reload");
+    expect(resetResult).toEqual({ reloadRequired: true });
     expect((await section.read(project)).rows[0]).toMatchObject({
       editValue: "off",
       source: "global",
@@ -89,7 +89,7 @@ describe("profile enablement settings", () => {
     });
   });
 
-  it("saves a boolean override with a reload notice and keeps current choices fixed", async () => {
+  it("saves a boolean override that requires reload and keeps current choices fixed", async () => {
     const { options, catalogue, entry, section, profilePath } = await profileSettings();
     const request = { scope: "global" as const, cwd: options.cwd };
     expect((await section.read(request)).rows[0]).toMatchObject({
@@ -104,10 +104,7 @@ describe("profile enablement settings", () => {
       fieldKey: "enabled",
       action: { kind: "set", value: "off" },
     });
-    expect(result.notice).toMatchObject({
-      level: "info",
-      message: expect.stringContaining("/reload"),
-    });
+    expect(result).toEqual({ reloadRequired: true });
     expect(JSON.parse(await readFile(profilePath, "utf8"))).toEqual({ enabled: false });
     expect((await section.read(request)).rows[0]).toMatchObject({
       displayValue: "off (global)",

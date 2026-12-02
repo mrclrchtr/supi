@@ -58,6 +58,8 @@ Each value can have a `(project)`, `(global)`, or `(default)` source badge.
 
 In project scope, a project value overrides a global value or the package default. **Inherit from global** and **Use default** delete the project value. In global scope, **Reset to default** deletes the global value.
 
+Most changes apply to the running session. A few settings are read only at startup, such as LSP **Disabled Servers** or skill loading. After you change one, the screen shows `Reload pending`, and closing it asks once whether to reload Pi. Setting the value back before closing withdraws the offer. If you decline, run `/reload` later to apply the change.
+
 Free-text, list, model, and custom settings open a matching editor or picker when the contributing module provides one.
 
 ## Storage and boundaries

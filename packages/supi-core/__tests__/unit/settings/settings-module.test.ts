@@ -52,6 +52,30 @@ describe("fixed config settings module", () => {
     });
   });
 
+  it("reports reloadRequired only for fields that require reload", async () => {
+    const homeDir = tempHome();
+    const cwd = join(homeDir, "project");
+    const module = defineConfigSettings({
+      id: "test",
+      label: "Test",
+      section: "test",
+      defaults: { live: true, startup: true },
+      fields: [
+        { kind: "boolean", key: "live", label: "Live" },
+        { kind: "boolean", key: "startup", label: "Startup", requiresReload: true },
+      ],
+      homeDir,
+    });
+    const set = (fieldKey: string) =>
+      module.apply({ scope: "global", cwd, fieldKey, action: { kind: "set", value: "off" } });
+
+    expect(await set("live")).toEqual({});
+    expect(await set("startup")).toEqual({ reloadRequired: true });
+    expect(
+      await module.apply({ scope: "global", cwd, fieldKey: "startup", action: { kind: "unset" } }),
+    ).toEqual({ reloadRequired: true });
+  });
+
   it("awaits custom persistence before it resolves", async () => {
     let finish: (() => void) | undefined;
     const module = defineConfigSettings({

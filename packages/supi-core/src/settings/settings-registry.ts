@@ -31,6 +31,12 @@ export interface SettingsApplyResult {
     message: string;
     level: "info" | "warning" | "error";
   };
+  /**
+   * The saved change takes effect only after `/reload`. `/supi-settings` collects
+   * this flag and offers one reload when the overlay closes, so modules should not
+   * add their own reload notice.
+   */
+  reloadRequired?: boolean;
 }
 
 /**

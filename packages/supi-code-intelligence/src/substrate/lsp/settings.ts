@@ -226,6 +226,7 @@ export function registerLspSettings(pi: ExtensionAPI, homeDir?: string): void {
           kind: "custom" as const,
           key: "disabled_servers",
           label: "Disabled Servers",
+          requiresReload: true,
           description: "Press Enter to choose which language servers to disable",
           resolve: (scope, cwd, ctx) => {
             const projectTrusted = ctx?.isProjectTrusted() ?? true;
