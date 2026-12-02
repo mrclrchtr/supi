@@ -55,6 +55,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [Web Search design investigation](ops/web-search-design.md) — approved bx search design, automated verification, and live tool checks.
 - [Tool fallback benchmark](ops/tool-fallback-bench.md) — short tasks on a public repository that measure results, cost, and `read`/`edit` use against `bash` per prompt variant: method, steps for wording experiments, findings, limits; results per topic in `ops/tool-fallback-bench/`.
 - [Code tool usage report](ops/code-tool-usage.md) — session-log report of `code_*` result status, size, and the agent's next call, with interpretation limits.
+- [Agent Run routing report](ops/agent-run-routing.md) — session-log export and Jev classification of which profile the parent picks for which kind of Delegation Task, with the baseline before the `explore`/`general` roles.
 - [Code Orientation directory navigation](ops/code-orientation-directory-navigation.md) — inline entry points and direct files: evidence, change, benchmark results, and expected session effects to re-evaluate.
 
 ## Package design references
