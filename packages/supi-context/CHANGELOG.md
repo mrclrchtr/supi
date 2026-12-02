@@ -1,6 +1,6 @@
 # Changelog
 
-## [17.1.0]
+## [18.0.0]
 
 - Turning **Agent Tool** on or off in `/supi-settings` now adds or removes `context_report` in the running session; `/reload` is no longer needed. The setting is also read from the session's working directory instead of the process directory.
 
