@@ -71,8 +71,7 @@ export const runReviewSchema = Type.Object(
     mode: Type.Optional(
       Type.Enum(["background", "foreground"], {
         type: "string",
-        description:
-          "Default: background in TUI/RPC, foreground in print/JSON, where background is rejected. foreground waits and returns the report.",
+        description: "foreground waits and returns the report.",
       }),
     ),
     ...reviewInputSchema.properties,

@@ -93,11 +93,8 @@ describe("buildAgentRunSchema", () => {
 
     expect(profile).toMatchObject({ type: "string", enum: ["fix", "research", "trace"] });
     expect(profile.description.split("\n")).toEqual([
-      expect.stringMatching(
-        /no inherited parent tools.*only when the containing session provides/i,
-      ),
       "fix: Implement a focused code change. [shell; edit]",
-      "research: Research external docs. [read-only; no shell; web when available: web_search, web_docs_fetch]",
+      "research: Research external docs. [read-only; no shell]",
       "trace: Trace repository calls without changing files. [read-only; no shell; git queries]",
     ]);
     expect(JSON.stringify(schema)).not.toContain("/profiles/");
@@ -146,7 +143,7 @@ describe("buildAgentRunSchema", () => {
       makeProfile("trace", "  Trace\nrepository\r\ncalls\twithout  changes.  "),
     ]);
     const schema = JSON.parse(JSON.stringify(buildAgentRunSchema(catalogue)));
-    expect(getNewProfileProperty(schema).description.split("\n").slice(1)).toEqual([
+    expect(getNewProfileProperty(schema).description.split("\n")).toEqual([
       "trace: Trace repository calls without changes. [read-only; no shell]",
     ]);
   });
@@ -160,8 +157,8 @@ describe("buildAgentRunSchema", () => {
     const schema = JSON.parse(JSON.stringify(buildAgentRunSchema(catalogue)));
     const profile = getNewProfileProperty(schema);
     expect(profile.enum).toHaveLength(32);
-    // One shared policy line plus one compact choice per profile.
-    expect(profile.description.split("\n")).toHaveLength(33);
+    // One compact choice per profile.
+    expect(profile.description.split("\n")).toHaveLength(32);
     expect(profile.description.length).toBeLessThanOrEqual(9_500);
   });
 

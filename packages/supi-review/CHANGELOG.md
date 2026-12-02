@@ -2,6 +2,7 @@
 
 ## [17.1.0]
 
+- The `review_run` `mode` parameter description no longer repeats the background default from the tool description.
 - A `review_run` change task with an empty diff now names the compared range and explains the usual cause: the Review freezes the session's working directory, so work in another Git worktree must be committed and passed as `committed: { from, to: <branch> }`.
 
 ## [17.0.0]

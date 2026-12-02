@@ -1,5 +1,5 @@
 import { type TSchema, Type } from "typebox";
-import { isReadOnlyCapabilitySet, selectedWebCapabilities } from "../../capabilities.ts";
+import { isReadOnlyCapabilitySet } from "../../capabilities.ts";
 import { resolveProfileDefinition } from "../../profile-catalogue.ts";
 import type { AgentCapabilityId, ProfileCatalogue } from "../../types.ts";
 import {
@@ -16,9 +16,8 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
     ids.length > 0
       ? Type.Enum(ids as unknown as readonly string[] & [string, ...string[]], {
           type: "string",
-          description: [
-            "No inherited parent tools. Web tags list allowed Web tools; a run receives them only when the containing session provides them.",
-            ...ids.map((id) => {
+          description: ids
+            .map((id) => {
               const entry = catalogue.profiles.find((profile) => profile.id === id);
               const description = (entry?.description ?? id).replace(/\s+/g, " ").trim();
               // Resolve the captured sources without refreshing live Model/Thinking settings.
@@ -26,8 +25,8 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
               if (!profile || "code" in profile) return `${id}: ${description}`;
 
               return `${id}: ${description} [${summarizeCapabilities(profile.manifest.tools)}]`;
-            }),
-          ].join("\n"),
+            })
+            .join("\n"),
         })
       : Type.String({
           minLength: 1,
@@ -60,7 +59,7 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
                 minLength: 1,
                 maxLength: 4096,
                 description:
-                  "Absolute working directory for this conversation, such as a sibling Git worktree of the same repository. Default: the parent's cwd. Follow-ups keep it. A mutation-capable profile leases a linked worktree other than the parent's and the main worktree; that allows parallel and background runs. Rejected while another writer or lock holds the worktree.",
+                  "Absolute working directory for this conversation, such as a sibling Git worktree of the same repository. Default: the parent's cwd. Follow-ups keep it. Rejected while another writer or lock holds the worktree.",
               }),
             ),
             worktree: Type.Optional(
@@ -125,8 +124,7 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
       mode: Type.Optional(
         Type.Enum(["background", "foreground"], {
           type: "string",
-          description:
-            "Default: background in TUI/RPC when every mutation-capable task runs in its own linked worktree (new.cwd); foreground otherwise. Background rejects a mutation-capable task in the parent's or the main worktree, and print/JSON modes.",
+          description: "foreground waits for the results.",
         }),
       ),
       sharedContext: Type.Optional(
@@ -147,8 +145,6 @@ function summarizeCapabilities(tools: readonly AgentCapabilityId[]): string {
   // A shell already covers Git; name the query tool only where it is the sole Git access.
   if (tools.includes("git") && !tools.includes("bash")) tags.push("git queries");
   if (tools.includes("edit") || tools.includes("write")) tags.push("edit");
-  const web = selectedWebCapabilities(tools);
-  if (web.length > 0) tags.push(`web when available: ${web.join(", ")}`);
   return tags.join("; ");
 }
 
