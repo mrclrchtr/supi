@@ -3,6 +3,7 @@
 ## [18.0.0]
 
 - The system prompt no longer repeats the `consulting_run` selection cases from the tool description.
+- The `consulting_run` guideline no longer repeats that the agent does not see this conversation; the tool description says it.
 
 ## [17.0.0]
 
