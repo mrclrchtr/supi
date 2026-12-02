@@ -127,6 +127,8 @@ function buildSummaryData(): Record<string, string | number> | null {
  * plus prompt-cache history and forensics (formerly `supi-cache`).
  */
 export default function debugExtension(pi: ExtensionAPI) {
+  // session_start re-applies the config from ctx.cwd.
+  // biome-ignore lint/plugin: no session context exists in the extension factory.
   applyDebugConfig(process.cwd());
   registerDebugSettings(pi);
   registerDebugMessageRenderer(pi);

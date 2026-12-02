@@ -386,6 +386,7 @@ function readRelatedEntry(
 
 function resolveRelatedFile(file: string, cwd: string | undefined): string {
   if (file.startsWith("file://")) return uriToFile(file);
+  // biome-ignore lint/plugin: fallback only when the caller passes no cwd.
   return path.isAbsolute(file) ? file : path.resolve(cwd ?? process.cwd(), file);
 }
 

@@ -9,6 +9,10 @@
     {
       "path": "./biome-plugins/noUntypedLspFake.grit",
       "includes": ["packages/*/__tests__/**"]
+    },
+    {
+      "path": "./biome-plugins/noProcessCwd.grit",
+      "includes": ["packages/*/src/**/*.ts", "!packages/supi-test-utils/**"]
     }
   ],
   "files": {

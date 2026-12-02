@@ -1,0 +1,8 @@
+language js
+
+// Extension code runs for a session whose working directory is ctx.cwd. process.cwd()
+// is the directory Pi started in, which differs after /resume, session switches, and in
+// child sessions, so config read from it silently targets the wrong project.
+`process.cwd()` as $call where {
+  register_diagnostic(span=$call, message="Use the session's ctx.cwd (or a cwd passed in) instead of process.cwd() in extension code.")
+}
