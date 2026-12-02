@@ -222,14 +222,13 @@ function request(command) {
   });
 }
 
-/** Resolve true on the next `--exit-on` match, or false after `timeoutMs`. */
-function exitMatch(timeoutMs) {
+/**
+ * Resolve on the next `--exit-on` match. Holds no timer: a pending timer would keep Node running
+ * after Pi exits, until the caller's own timeout kills the probe.
+ */
+function exitMatch() {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), timeoutMs);
-    onExitMatch = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
+    onExitMatch = resolve;
   });
 }
 
@@ -256,8 +255,8 @@ if (values.commands !== undefined) {
 }
 
 let exited = false;
-const exitWatch = exitMatch(2 ** 31 - 1).then((matched) => {
-  exited = matched;
+const exitWatch = exitMatch().then(() => {
+  exited = true;
 });
 for (const [index, message] of positionals.entries()) {
   if (exited) break;
