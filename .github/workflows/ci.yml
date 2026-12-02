@@ -143,6 +143,7 @@ jobs:
           pnpm biome:ai
           pnpm typecheck:ai
           pnpm skills:check
+          pnpm declarations:check
       - name: Verify staged package tarballs
         if: needs.ci-plan.outputs.mode == 'full'
         run: pnpm pack:verify

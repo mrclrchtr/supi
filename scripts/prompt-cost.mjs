@@ -14,11 +14,18 @@
  * `defaultTools: ["+codemode"]`. Tools that need the interactive TUI are absent.
  * Token counts are estimates (characters / 4), for ranking, not for billing.
  *
- * Usage: node scripts/prompt-cost.mjs [--json]
+ * With `--max-declaration-chars <n>` the script is a guard: it ignores user
+ * settings and extensions (empty temporary agent directory), so local and CI
+ * runs agree, and exits non-zero naming every workspace tool whose
+ * declaration exceeds n characters. Tools that are inactive after
+ * `session_start`, such as opt-in tools, are not measured.
+ *
+ * Usage: node scripts/prompt-cost.mjs [--json] [--max-declaration-chars <n>]
  */
 /* biome-ignore-all lint/suspicious/noConsole: CLI report output */
-import { homedir } from "node:os";
-import { relative } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import {
   createAgentSession,
@@ -80,6 +87,19 @@ function measureTool(declared, definition, source, declaration) {
   return { name: declared.name, source, chars, total, declaration };
 }
 
+/** Whether a tool is registered by a package in this workspace. */
+function isWorkspaceTool(sourceInfo, cwd) {
+  const path = sourceInfo?.path;
+  return Boolean(path && !path.startsWith("<") && relative(cwd, path).startsWith("packages/"));
+}
+
+/** Workspace tools whose declaration exceeds the budget, largest first. */
+function overBudget(rows, sources, cwd, budget) {
+  return rows
+    .filter((row) => isWorkspaceTool(sources.get(row.name), cwd) && row.declaration > budget)
+    .sort((a, b) => b.declaration - a.declaration);
+}
+
 function printTable(rows, systemPromptChars) {
   const header = ["tool", "source", ...COLUMNS, "total", "~tokens", "declaration"];
   const body = rows.map((row) => [
@@ -108,17 +128,33 @@ function printTable(rows, systemPromptChars) {
   );
 }
 
-const { values } = parseArgs({ options: { json: { type: "boolean", default: false } } });
+const { values } = parseArgs({
+  options: {
+    json: { type: "boolean", default: false },
+    "max-declaration-chars": { type: "string" },
+  },
+});
+const budgetArg = values["max-declaration-chars"];
+const budget = budgetArg === undefined ? undefined : Number(budgetArg);
+if (budget !== undefined && !(Number.isInteger(budget) && budget > 0)) {
+  console.error(`--max-declaration-chars needs a positive integer, got ${budgetArg}`);
+  process.exit(2);
+}
 const cwd = process.cwd();
+// The guard must not depend on this machine's user settings or extensions.
+const isolatedAgentDir =
+  budget === undefined ? undefined : mkdtempSync(join(tmpdir(), "prompt-cost-"));
+const agentDir = isolatedAgentDir ?? getAgentDir();
 const resourceLoader = new DefaultResourceLoader({
   cwd,
-  agentDir: getAgentDir(),
+  agentDir,
   extensionFactories: [createCodemodeExtension({ models: false })],
 });
 await resourceLoader.reload();
-const settingsManager = SettingsManager.create(cwd);
+const settingsManager = SettingsManager.create(cwd, agentDir);
 settingsManager.applyOverrides({ defaultTools: ["+codemode"] });
 const { session } = await createAgentSession({
+  agentDir,
   resourceLoader,
   settingsManager,
   sessionManager: SessionManager.inMemory(),
@@ -142,12 +178,35 @@ try {
     .sort((a, b) => b.total - a.total);
   const systemPromptChars = session.systemPrompt.length;
   if (values.json) console.log(JSON.stringify({ systemPromptChars, tools: rows }, null, 2));
-  else printTable(rows, systemPromptChars);
+  else if (budget === undefined) printTable(rows, systemPromptChars);
+  if (budget !== undefined) {
+    const over = overBudget(rows, sources, cwd, budget);
+    const largest = rows
+      .filter((row) => isWorkspaceTool(sources.get(row.name), cwd))
+      .reduce((max, row) => (row.declaration > (max?.declaration ?? -1) ? row : max), undefined);
+    if (over.length === 0 && !values.json) {
+      console.log(
+        `Workspace tool declarations are within ${budget} chars (largest: ${largest?.name} ${largest?.declaration}).`,
+      );
+    }
+    for (const row of over) {
+      console.error(
+        `${row.name} (${row.source}): declaration ${row.declaration} chars exceeds --max-declaration-chars ${budget}`,
+      );
+    }
+    if (over.length > 0) {
+      console.error(
+        "Shrink the output schema: see docs/pi/tool-guidance.md § Execution and Results.",
+      );
+      exitCode = 1;
+    }
+  }
 } catch (error) {
   console.error(error);
   exitCode = 1;
 } finally {
   session.dispose();
+  if (isolatedAgentDir) rmSync(isolatedAgentDir, { recursive: true, force: true });
 }
 // Extensions keep language servers and timers alive; the report is complete here.
 process.exit(exitCode);
