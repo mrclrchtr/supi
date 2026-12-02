@@ -10,7 +10,7 @@ import { ReviewArtifactStore } from "../../src/session/review-artifact-store.ts"
 import { runReviewCommand } from "../../src/tui/review-command.ts";
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 }
 
 type ReviewCommandContext = Parameters<typeof runReviewCommand>[0];
@@ -93,6 +93,7 @@ describe("/supi-review target picker Git errors", () => {
     git(source, "commit", "-am", "tip");
     execFileSync("git", ["clone", "--depth=1", pathToFileURL(source).href, clone], {
       encoding: "utf8",
+      stdio: "pipe",
     });
     const tip = git(clone, "rev-parse", "HEAD");
     const command = scriptedContext(clone, ["One commit", `${tip.slice(0, 7)}  tip`]);

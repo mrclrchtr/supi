@@ -10,7 +10,7 @@ import { materializeReviewWorkspace } from "../../src/workspace/review-workspace
 vi.setConfig({ testTimeout: 20_000 });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 }
 
 const initializeRepository = useRepositoryTemplate((cwd) => {

@@ -59,9 +59,12 @@ export default defineConfig({
       TEMP: testTmpDir,
       // Git starts detached maintenance after a commit. Its lock files appear and vanish inside
       // fixture repositories while tests copy or delete them, which fails with ENOENT.
-      GIT_CONFIG_COUNT: "1",
+      // advice.defaultBranchName: fixture `git init` calls print a 13-line hint to the test output.
+      GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: "maintenance.auto",
       GIT_CONFIG_VALUE_0: "false",
+      GIT_CONFIG_KEY_1: "advice.defaultBranchName",
+      GIT_CONFIG_VALUE_1: "false",
       // Inside a Herdr pane, SuPi drops title decorations and calls the real `herdr` CLI.
       // Tests that need Herdr behavior stub these variables themselves.
       HERDR_ENV: "",
