@@ -23,13 +23,11 @@ export function projectSections(
   const { observation, focus } = facts;
   const { nested, focused, memberships } = projectObservations(facts);
   const result = [projectDeclarations(nested, facts, { limit, descriptions })];
-  if (!facts.overview) {
-    const section = membershipSection(memberships, facts, {
-      limit,
-      listedProjects: nested.slice(0, limit),
-    });
-    if (section) result.push(section);
-  }
+  const section = membershipSection(memberships, facts, {
+    limit,
+    listedProjects: nested.slice(0, limit),
+  });
+  if (section) result.push(section);
   if (!focus) return result;
   for (const project of focused) {
     result.push(declaredPaths(project, limit, facts));
@@ -170,7 +168,8 @@ function listedProjectReference(
     : null;
 }
 
-function projectListSection(
+/** Section for a project list whose shown rows were bounded before grouping. */
+export function projectListSection(
   key: string,
   title: string,
   options: {

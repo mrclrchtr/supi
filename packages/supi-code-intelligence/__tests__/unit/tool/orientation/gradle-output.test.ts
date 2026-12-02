@@ -115,8 +115,8 @@ it("Overview, Orientation, structured evidence, and captures distinguish model i
     expect(text).toContain(":alpha");
     expect(text).toContain(":beta");
     expect(text).toContain(join(home, "external-alpha"));
-    expect(text).toContain("0 observed. manifest");
   }
+  expect(orientation.content).toContain("0 observed. manifest");
   const captured = capture(orientation.content);
   expect(captured).toContain('"parentPath": ":"');
   expect(captured).toContain('"includedBuilds"');

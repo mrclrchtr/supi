@@ -73,31 +73,30 @@ describe("workspace Overview captures", () => {
 
     expect(output.warning?.surface).toBe("overview");
     expect(output.data.omittedCount).toBe(0);
-    expect(output.content).not.toContain("Declared descriptions are omitted");
     expect(capturedDetails(output.content)).toBeUndefined();
   });
 
   it("links omitted navigation rows with a concise snapshot disclaimer", async () => {
-    for (let index = 0; index < 6; index++) put(`file-${index}.txt`, "");
+    for (let index = 0; index < 11; index++) put(`dir-${String(index).padStart(2, "0")}/a.txt`, "");
     const output = await overview();
     const snapshot = capturedDetails(output.content);
 
-    expect(output.content).toContain("showing 5 of 6; 1 omitted");
+    expect(output.content).toContain("showing 10 of 11; 1 omitted");
     expect(output.content).toContain(`Captured details (not a fresh scan): \`${snapshot}\`.`);
     expect(output.content).not.toContain("Reading it does not refresh the observation");
     expect(snapshot).toBeDefined();
-    expect(readFileSync(snapshot as string, "utf8")).toContain('"path": "file-5.txt"');
+    expect(readFileSync(snapshot as string, "utf8")).toContain('"path": "dir-10/a.txt"');
   });
 
   it("reuses one captured file for repeated Overviews of an unchanged workspace", async () => {
-    for (let index = 0; index < 6; index++) put(`file-${index}.txt`, "");
+    for (let index = 0; index < 11; index++) put(`dir-${String(index).padStart(2, "0")}/a.txt`, "");
     const first = capturedDetails((await overview()).content);
     const second = capturedDetails((await overview()).content);
 
     expect(first).toBeDefined();
     expect(second).toBe(first);
 
-    put("file-6.txt", "");
+    put("dir-10/b.txt", "");
     expect(capturedDetails((await overview()).content)).not.toBe(first);
   });
 
@@ -108,7 +107,7 @@ describe("workspace Overview captures", () => {
     const snapshot = capturedDetails(output.content);
 
     expect(output.data.omittedCount).toBe(0);
-    expect(output.content).toContain("Declared descriptions are omitted");
+    expect(output.content).not.toContain("Declared project explanation");
     expect(snapshot).toBeDefined();
     expect(readFileSync(snapshot as string, "utf8")).toContain(description.trimEnd());
   });
@@ -120,7 +119,7 @@ describe("workspace Overview captures", () => {
     const snapshot = capturedDetails(output.content);
 
     expect(output.content).toContain("Read the complete captured result.");
-    expect(output.content).not.toContain("## Direct files");
+    expect(output.content).not.toContain("Inventory:");
     expect(output.content.length).toBeLessThanOrEqual(8000);
     expect(snapshot).toBeDefined();
     expect(readFileSync(snapshot as string, "utf8")).toContain(name);

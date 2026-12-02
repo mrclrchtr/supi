@@ -65,7 +65,8 @@ describe("overview injection", () => {
     );
     writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n");
     for (let index = 0; index < packageCount; index++) {
-      const dir = path.join(root, "packages", `pkg-${String(index).padStart(3, "0")}`);
+      // Directory basenames differ from the names, so the Overview keeps one row per package.
+      const dir = path.join(root, "packages", `unit-${String(index).padStart(3, "0")}`);
       mkdirSync(path.join(dir, "src"), { recursive: true });
       writeFileSync(path.join(dir, "src/index.ts"), "export const value = 1;\n");
       writeFileSync(
@@ -111,12 +112,13 @@ describe("overview injection", () => {
   it("injects a bounded overview without a package manifest", async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "ci-source-only-"));
     tempDirs.push(root);
-    writeFileSync(path.join(root, "main.py"), "pass\n");
+    mkdirSync(path.join(root, "src"));
+    writeFileSync(path.join(root, "src/main.py"), "pass\n");
     const ctx = makeCtx(root);
     await pi.getHandlers("session_start")[0]?.({ reason: "startup" }, ctx);
     const result = (await getOverviewHandler()(null, ctx)) as { message?: { content: string } };
     expect(result?.message?.content).toContain("1 regular file");
-    expect(result?.message?.content).toContain(".py");
+    expect(result?.message?.content).toContain("`src/` 1");
     expect(result?.message?.content).not.toContain("No package.json");
     expect(result?.message?.content.length).toBeLessThanOrEqual(8000);
   });

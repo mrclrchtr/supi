@@ -13,6 +13,7 @@ import type {
 import { gradleSections } from "./gradle-sections.ts";
 import { code, plain, sourcePath, tableSection } from "./workspace-format.ts";
 import { workspaceCollectionStatus } from "./workspace-observations.ts";
+import { overviewSections } from "./workspace-overview.ts";
 import { projectSections } from "./workspace-projects.ts";
 
 /** Project one captured observation without collecting new workspace facts. */
@@ -38,26 +39,13 @@ export function workspaceSections(
   const title = focus
     ? `Directory Orientation: ${code(display(facts.cwd, focus))}`
     : `${overview ? "Workspace Overview" : "Workspace Orientation"}: ${projects.map((project) => plain(project.name ?? project.manifestPath)).join(" / ") || plain(display(facts.cwd, root))}`;
-  const notes = [
-    `Root: ${code(display(facts.cwd, observation.root))}${focus ? "" : " (session working directory)"}.`,
-  ];
-  for (const project of projects) {
-    notes.push(
-      `Project: ${code(project.name ?? "Unnamed declaration")} (${project.kind}); source: ${code(sourcePath(facts, project.manifestPath))}.`,
-    );
-    if (project.description && descriptions)
-      notes.push(
-        `Declared description (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)}): ${plain(project.description)}`,
-      );
-  }
-  notes.push(inventoryNote(entries, facts));
-  if (!descriptions && observation.projects.some((project) => project.description)) {
-    notes.push(
-      "Declared descriptions are omitted to preserve names and paths. They remain in the captured result.",
-    );
-  }
-  const sections = inventorySections(entries, facts, limit, fileLimit);
-  sections.push(...projectSections(facts, limit, descriptions));
+  const notes = headerNotes(facts, { root, entries, projects, descriptions });
+  const sections = overview
+    ? overviewSections(facts, collectWorkspaceInventory(entries).directories, limit, descriptions)
+    : [
+        ...inventorySections(entries, facts, limit, fileLimit),
+        ...projectSections(facts, limit, descriptions),
+      ];
   sections.push(...gradleSections(observation.gradle, limit));
   const issues = [
     ...observation.collection.errors
@@ -137,6 +125,62 @@ export function containingProjects(facts: WorkspaceOrientationFacts, root: strin
   );
 }
 
+/** Root, containing-project, and inventory notes rendered under the title. */
+function headerNotes(
+  facts: WorkspaceOrientationFacts,
+  options: {
+    root: string;
+    entries: readonly InventoryEntry[];
+    projects: ReturnType<typeof containingProjects>;
+    descriptions: boolean;
+  },
+): string[] {
+  const { observation, focus, overview } = facts;
+  const { entries, projects, descriptions } = options;
+  const notes = [
+    `Root: ${code(display(facts.cwd, observation.root))}${focus ? "" : " (session working directory)"}.`,
+  ];
+  for (const project of projects) {
+    notes.push(
+      `Project: ${code(project.name ?? "Unnamed declaration")} (${project.kind}); source: ${code(sourcePath(facts, project.manifestPath))}.`,
+    );
+    if (project.description && descriptions)
+      notes.push(
+        `Declared description (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)}): ${plain(project.description)}`,
+      );
+  }
+  notes.push(overview ? overviewInventoryNote(entries, facts) : inventoryNote(entries, facts));
+  // The Overview's captured-details link already recovers omitted descriptions (#722).
+  if (!overview && !descriptions && observation.projects.some((project) => project.description)) {
+    notes.push(
+      "Declared descriptions are omitted to preserve names and paths. They remain in the captured result.",
+    );
+  }
+  return notes;
+}
+
+/** Overview form: counts, inclusion source, and exclusions; collection gaps stay visible. */
+function overviewInventoryNote(
+  entries: readonly InventoryEntry[],
+  facts: WorkspaceOrientationFacts,
+): string {
+  const files = entries.filter((entry) => entry.kind === "file").length;
+  const links = entries.length - files;
+  const { inclusion, collection } = facts.observation;
+  const policy =
+    inclusion.source === "git"
+      ? "Git-tracked and non-ignored untracked paths"
+      : "accessible filesystem paths";
+  const exclusions = inclusion.exclude.length
+    ? ` Explicit exclusions: ${inclusion.exclude.map(code).join(", ")}.`
+    : "";
+  const partial =
+    collection.status !== "complete"
+      ? ` Collection ${collection.status}${collection.stopReason !== "complete" ? ` (${collection.stopReason}; more entries may exist)` : ""}.`
+      : "";
+  return `Inventory: ${files} regular file${files === 1 ? "" : "s"} and ${links} symbolic link${links === 1 ? "" : "s"} (${policy}).${exclusions}${partial}`;
+}
+
 function inventoryNote(
   entries: readonly InventoryEntry[],
   facts: WorkspaceOrientationFacts,
@@ -206,13 +250,13 @@ function inventorySections(
       detail: "included paths",
     }),
   ];
-  if (facts.focus && !facts.overview) sections.push(directFileList(directFiles, fileLimit));
-  else if (directFiles.length > 0 || !facts.overview)
+  if (facts.focus) sections.push(directFileList(directFiles, fileLimit));
+  else
     sections.push(
       tableSection("workspace.files", "Direct files", {
         headers: ["Path", "Kind"],
         rows: directFiles.map((entry) => [code(entry.path), entry.kind]),
-        limit: facts.overview ? Math.min(5, limit) : limit,
+        limit,
         detail: "included paths",
       }),
     );
@@ -223,7 +267,7 @@ function inventorySections(
         extension ? code(extension) : "No extension",
         String(fileCount),
       ]),
-      limit: facts.overview ? Math.min(5, limit) : limit,
+      limit,
       detail: "included regular files",
     }),
   );

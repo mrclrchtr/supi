@@ -47,10 +47,9 @@ export function renderOrientationData(
   }
 
   for (const section of data.sections) {
-    lines.push(
-      `## ${section.title}`,
-      data.workspace ? compactSectionNote(section) : formatSectionNote(section),
-    );
+    lines.push(`## ${section.title}`);
+    const note = sectionNote(data, section);
+    if (note) lines.push(note);
     renderItems(lines, section.items, Boolean(data.workspace));
     lines.push("");
   }
@@ -125,6 +124,30 @@ function compactSectionNote(section: OrientationSectionData): string {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+function sectionNote(
+  data: import("../../session/orientation-types.ts").OrientationResultData,
+  section: OrientationSectionData,
+): string | null {
+  if (data.workspace?.overview) return overviewSectionNote(section);
+  return data.workspace ? compactSectionNote(section) : formatSectionNote(section);
+}
+
+/**
+ * Overview sections state only omissions and collection gaps; sources appear in the inventory
+ * note and the project lines, so per-section provenance would repeat them (#722).
+ */
+function overviewSectionNote(section: OrientationSectionData): string | null {
+  const facts = section.evidenceLists
+    .filter((list) => list.totalCount === null || (list.omittedCount ?? 0) > 0)
+    .map(evidenceSummary)
+    .join("; ");
+  const parts = [
+    facts ? `${facts}${/[.!?…]$/.test(facts) ? "" : "."}` : null,
+    section.reason ? literalReason(section.reason) : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" ") : null;
 }
 
 /** Render the same section status/provenance metadata stored in result details. */
