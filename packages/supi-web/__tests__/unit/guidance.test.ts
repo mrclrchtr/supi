@@ -8,7 +8,7 @@ import {
   WEB_TOOL_SPECS,
 } from "../../src/tool/tool-specs.ts";
 
-const MODEL_SURFACE_CHAR_BUDGET = 1100;
+const MODEL_SURFACE_CHAR_BUDGET = 1300;
 
 describe("web tool guidance", () => {
   const surfaces = WEB_TOOL_SPECS.map((spec) => ({

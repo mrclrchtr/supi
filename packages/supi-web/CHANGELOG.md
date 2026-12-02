@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- The `web_search` guideline names when to search the web: when the workspace and tools such as issue trackers or other CLIs cannot answer, for example current facts, standards, compatibility, or unfamiliar errors. The `web_docs_search` guideline prefers it for current docs of one specific library, framework, SDK, or tool.
+
 ## [14.1.0]
 
 - `web_fetch_md` now says when a successful fetch probably did not return the page: an empty response body, or HTML that yields almost no text, as JavaScript-rendered pages do. The result starts with a notice that suggests `fetchMode: "firecrawl"`, and the structured result carries it as `notice`. Before, such a fetch looked like a short but valid page.

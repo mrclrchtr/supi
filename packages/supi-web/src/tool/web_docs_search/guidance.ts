@@ -4,5 +4,5 @@ export const toolDescription =
 export const promptSnippet = "find Context7 library IDs";
 
 export const promptGuidelines = [
-  "Prefer web_docs_search for library, framework, or SDK usage questions.",
+  "Prefer web_docs_search for current docs of one specific library, framework, SDK, or tool.",
 ];

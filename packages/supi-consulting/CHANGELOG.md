@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- The system prompt no longer repeats the `consulting_run` selection cases from the tool description.
+
 ## [17.0.0]
 
 - **Breaking:** The Consulting agent can now run commands and change files. Antigravity's `gemini-4-hydrogen` models drop the previous read-only tools for listing and searching directories and for reading URLs, so new Consultations select `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, and `finish`, and the Isolated Antigravity Home allows commands. The selected workspace and every additional directory are writable; Antigravity's terminal sandbox limits command writes to them and the temporary directory, but its file tools can still create new files elsewhere; the agent is instructed to change files only when the request asks for it. **Migration:** Expose the workspace (`workspace: true`) and configure additional directories only for Consultations you trust to change them, and commit or stash work you want to keep. Existing Conversation Handles are rejected; start a new Consultation.

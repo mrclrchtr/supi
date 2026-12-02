@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- The system prompt no longer repeats `ask_user` schema and result details as a guideline.
+
 ## [16.1.0]
 
 - In text answers and comments, `Ctrl+V` (`app.clipboard.pasteImage`) now pastes from the clipboard like Pi's prompt: a screenshot is inserted as a temporary image path, copied files as their paths, and other content as text. Wayland-only and WSL sessions are not supported yet.

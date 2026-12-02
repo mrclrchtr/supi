@@ -201,7 +201,7 @@ describe("focused code intelligence tool registration", () => {
       /name contains a fragment/i,
     );
     expect((getTool(pi, "code_inspect").promptGuidelines ?? []).join(" ")).toMatch(
-      /when code_health is available/i,
+      /use code_health for broader diagnostics/i,
     );
     expect(getTool(pi, "code_health").promptGuidelines).toEqual([]);
 
