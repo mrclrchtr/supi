@@ -46,5 +46,8 @@
       "domain-modeling",
       "writing-for-agents"
     ]
+  },
+  "context": {
+    "agentToolEnabled": true
   }
 }
