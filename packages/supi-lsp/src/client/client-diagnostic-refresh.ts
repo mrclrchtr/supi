@@ -28,7 +28,11 @@ import type {
   DiagnosticPublicationSynchronization,
 } from "./client-diagnostic-publication.ts";
 import { isDiagnosticRequestInvalidated } from "./client-diagnostic-request.ts";
-import { DiagnosticObserver, isDiagnosticTimeout } from "./client-diagnostic-timing.ts";
+import {
+  DiagnosticObserver,
+  type DiagnosticRequestIncompleteReason,
+  isDiagnosticTimeout,
+} from "./client-diagnostic-timing.ts";
 import type { DiagnosticWaitRegistry } from "./client-diagnostic-waiters.ts";
 import { type DiskStamp, statDiskStampSync } from "./client-disk-stamp.ts";
 import {
@@ -507,17 +511,15 @@ export async function refreshClientOpenDiagnostics(
     });
     failedPullUris = new Set(request.failedPullUris);
     const source = requestSourceFor(options.host, requestSynchronizations);
-    if (pushSynchronizations.length === 0) {
-      if (request.completed) observer.requestCompleted(source, requestSynchronizations.length);
-      else observer.requestIncomplete(source, request.timedOut, requestSynchronizations.length);
+    const finish = pushSynchronizations.length === 0;
+    recordRequestOutcome(observer, source, request, {
+      documentCount: requestSynchronizations.length,
+      finish,
+    });
+    if (finish) {
       throwIfCodeRequestInterrupted(options.options);
       emitRefreshPublicationSummary(options, synchronizations);
       return buildEvidence();
-    }
-    if (request.completed) {
-      observer.requestCompleted(source, requestSynchronizations.length, false);
-    } else {
-      observer.requestIncomplete(source, request.timedOut, requestSynchronizations.length, false);
     }
     const finalSettle = await waitForDiagnosticSettle(pushSynchronizations, syncStart, settleEpoch);
     observer.mixedSettled(source, synchronizations.length, finalSettle);
@@ -534,6 +536,17 @@ export async function refreshClientOpenDiagnostics(
   throwIfCodeRequestInterrupted(options.options);
   emitRefreshPublicationSummary(options, synchronizations);
   return buildEvidence();
+}
+
+/** Record a request pass; `finish` ends the observation when no push follows. */
+function recordRequestOutcome(
+  observer: DiagnosticObserver,
+  source: "pull" | "typescript" | "mixed",
+  request: { completed: boolean; incompleteReason: DiagnosticRequestIncompleteReason },
+  { documentCount, finish }: { documentCount: number; finish: boolean },
+): void {
+  if (request.completed) observer.requestCompleted(source, documentCount, finish);
+  else observer.requestIncomplete(source, request.incompleteReason, documentCount, finish);
 }
 
 function emitRefreshPublicationSummary(
@@ -564,7 +577,11 @@ async function collectPullEvidenceForRefresh(options: {
   syncStart: number;
   maxWaitMs: number;
   requestTimings: RequestTimingBatch | undefined;
-}): Promise<{ completed: boolean; failedPullUris: ReadonlySet<string>; timedOut: boolean }> {
+}): Promise<{
+  completed: boolean;
+  failedPullUris: ReadonlySet<string>;
+  incompleteReason: DiagnosticRequestIncompleteReason;
+}> {
   const { options: refresh, synchronizations, syncStart, maxWaitMs } = options;
   try {
     const result = await pullDiagnosticsForOpenDocuments({
@@ -590,11 +607,16 @@ async function collectPullEvidenceForRefresh(options: {
     return {
       completed: !incomplete,
       failedPullUris,
-      timedOut: result.timedOut,
+      // Only stale answers, without a failure or timeout, were superseded.
+      incompleteReason: result.timedOut
+        ? "timed-out"
+        : failedPullUris.size > 0
+          ? "failed"
+          : "superseded",
     };
   } catch (error) {
     if (isCodeRequestInterruption(error, refresh.options)) throw error;
-    return { completed: false, failedPullUris: new Set(), timedOut: false };
+    return { completed: false, failedPullUris: new Set(), incompleteReason: "failed" };
   }
 }
 

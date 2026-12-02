@@ -352,6 +352,34 @@ describe("LSP diagnostic timing observations", () => {
     );
   });
 
+  it("records a stale single-file answer as superseded, not failed", async () => {
+    const file = join(cwd, "superseded.ts");
+    writeFileSync(file, "const superseded = true;\n");
+    const { client, rpc } = createPullTestClient({ root: cwd, cwd });
+    let resolvePull: (report: unknown) => void = () => {};
+    rpc.sendRequest.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePull = resolve;
+        }),
+    );
+
+    const sync = client.syncAndWaitForDiagnostics(file, "const superseded = true;\n");
+    await vi.waitFor(() => expect(rpc.sendRequest).toHaveBeenCalledTimes(1));
+    // A server-requested refresh advances the evidence revision mid-request.
+    (
+      client as unknown as { handleServerRequest(method: string, params: unknown): unknown }
+    ).handleServerRequest("workspace/diagnostic/refresh", {});
+    resolvePull({ kind: "full", items: [] });
+    await sync;
+
+    expect(
+      getDebugEvents({ source: "lsp", category: "diagnostics.timing" }).events.find(
+        (event) => (event.data as { operation?: string } | undefined)?.operation === "sync-file",
+      )?.data,
+    ).toEqual(expect.objectContaining({ pull: "superseded", outcome: "incomplete" }));
+  });
+
   it("records a bounded push-only timeout without a confirmation fallback", async () => {
     vi.useFakeTimers();
     try {

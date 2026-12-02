@@ -2,7 +2,7 @@
 
 ## [17.1.0]
 
-- `code_health` with `refresh: true` and diagnostic recovery after a language server crash no longer report a file as unconfirmed when the server asks for a diagnostic refresh during the pass. With TypeScript 7 this happened in about one of three crash recoveries: the replacement server requested a refresh right after startup, and confirmation arrived only milliseconds after the result. The pass now pulls the file again within its time limit, up to three passes in total, and shares the request with the server-requested refresh. A file whose input changed during the pass stays unconfirmed ([#650](https://github.com/mrclrchtr/supi/issues/650)).
+- `code_health` with `refresh: true` and diagnostic recovery after a language server crash no longer report a file as unconfirmed when the server asks for a diagnostic refresh during the pass. With TypeScript 7 this happened in about one of three crash recoveries: the replacement server requested a refresh right after startup, and confirmation arrived only milliseconds after the result. The pass now pulls the file again within its time limit, up to three passes in total, and shares the request with the server-requested refresh. A file whose input changed during the pass stays unconfirmed With SuPi Debug enabled, a `diagnostics.refresh-repeat` event records each further pass, and a `diagnostics.timing` event reports `pull: "superseded"` instead of `"failed"` when SuPi discarded a stale answer ([#650](https://github.com/mrclrchtr/supi/issues/650)).
 
 ## [17.0.0]
 

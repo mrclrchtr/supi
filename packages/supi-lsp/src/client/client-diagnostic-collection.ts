@@ -130,14 +130,14 @@ async function collectRequestEvidence(
       control,
     );
     if (!completed) {
-      options.observer.requestIncomplete(options.requestSource);
+      options.observer.requestIncomplete(options.requestSource, "superseded");
       return "released";
     }
     options.observer.requestCompleted(options.requestSource ?? "pull", 1);
     return "completed";
   } catch (error) {
     if (isDiagnosticRequestInvalidated(error)) {
-      options.observer.requestIncomplete(options.requestSource);
+      options.observer.requestIncomplete(options.requestSource, "superseded");
       return "released";
     }
     if (
@@ -153,7 +153,7 @@ async function collectRequestEvidence(
     }
     const timedOut = isDiagnosticCollectionTimeout(error);
     options.observer.requestFailed(options.requestSource, error);
-    options.observer.requestIncomplete(options.requestSource, timedOut);
+    options.observer.requestIncomplete(options.requestSource, timedOut ? "timed-out" : "failed");
     return "failed";
   }
 }

@@ -18,6 +18,7 @@ import {
 type AnyClient = any;
 
 const REFRESH_METHOD = "workspace/diagnostic/refresh";
+const OPERATION_ID = "op-refreshRepeatProbe650A";
 const tempDirs: string[] = [];
 
 function evidenceSummary(): DiagnosticEvidenceSummary {
@@ -220,7 +221,11 @@ describe("LSP server-requested diagnostic refresh", () => {
       )
       .mockResolvedValue({ kind: "full", items: [] });
 
-    const refresh = client.refreshOpenDiagnostics({ maxWaitMs: 2_000, quietMs: 1 });
+    const refresh = client.refreshOpenDiagnostics({
+      maxWaitMs: 2_000,
+      quietMs: 1,
+      operationId: OPERATION_ID,
+    });
     await vi.waitFor(() => expect(rpc.sendRequest).toHaveBeenCalledTimes(1));
     expect((client as AnyClient).handleServerRequest(REFRESH_METHOD, {})).toBeNull();
     await flushRefresh();
@@ -229,6 +234,29 @@ describe("LSP server-requested diagnostic refresh", () => {
     await expect(refresh).resolves.toMatchObject({ requested: 1, confirmed: 1, unconfirmed: 0 });
     // The repeated explicit pull shares the server pass's request.
     expect(rpc.sendRequest).toHaveBeenCalledTimes(2);
+    // The discarded first pass is superseded, not failed, and the repeat names its cause.
+    const passes = getDebugEvents({ source: "lsp", category: "diagnostics.timing" }).events.filter(
+      (event) => event.operationId === OPERATION_ID,
+    );
+    // Debug events are listed newest first.
+    expect(passes.map((event) => event.data)).toEqual([
+      expect.objectContaining({ outcome: "completed", pull: "completed" }),
+      expect.objectContaining({ outcome: "incomplete", pull: "superseded" }),
+    ]);
+    expect(
+      getDebugEvents({ source: "lsp", category: "diagnostics.refresh-repeat" }).events,
+    ).toEqual([
+      expect.objectContaining({
+        operationId: OPERATION_ID,
+        data: expect.objectContaining({
+          server: "test",
+          reason: "server-refresh",
+          pass: 2,
+          maxPasses: 3,
+          unconfirmed: 1,
+        }),
+      }),
+    ]);
   });
 
   it("keeps an explicit refresh unconfirmed when input changes during the pass", async () => {
@@ -254,6 +282,9 @@ describe("LSP server-requested diagnostic refresh", () => {
     resolveFirst({ kind: "full", items: [] });
 
     await expect(refresh).resolves.toMatchObject({ requested: 1, confirmed: 0 });
+    expect(
+      getDebugEvents({ source: "lsp", category: "diagnostics.refresh-repeat" }).events,
+    ).toEqual([]);
   });
 
   it("does not send pull requests when the client is not operational", async () => {

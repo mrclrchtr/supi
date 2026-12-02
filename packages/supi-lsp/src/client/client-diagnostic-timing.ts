@@ -15,7 +15,20 @@ type DiagnosticCollection =
   | "typescript";
 type DiagnosticFreshness = "not-observed" | "observed";
 type DiagnosticOutcome = "completed" | "incomplete" | "skipped" | "timed-out";
-type DiagnosticPullOutcome = "completed" | "failed" | "not-supported" | "not-used" | "timed-out";
+/**
+ * Pull result of one diagnostic operation. `superseded` means the server
+ * answered, but a newer evidence revision or document synchronization made the
+ * answer stale, so SuPi discarded it; it is not a protocol failure.
+ */
+type DiagnosticPullOutcome =
+  | "completed"
+  | "failed"
+  | "not-supported"
+  | "not-used"
+  | "superseded"
+  | "timed-out";
+/** Why a request-based collection ended without fresh evidence. */
+export type DiagnosticRequestIncompleteReason = "failed" | "superseded" | "timed-out";
 type DiagnosticRequestSource = "pull" | "typescript" | "mixed";
 type DiagnosticPushOutcome = "not-used" | "tentative" | "released" | "settled" | "timed-out";
 type DiagnosticSettleOutcome = "not-used" | "quiet" | "released" | "timed-out";
@@ -71,7 +84,7 @@ export class DiagnosticObserver {
   readonly requestTimings: RequestTimingBatch | undefined;
   #pull: "failed" | "not-supported" | "timed-out";
   #requestSource: DiagnosticRequestSource | undefined;
-  #request: "failed" | "timed-out" | undefined;
+  #request: DiagnosticRequestIncompleteReason | undefined;
 
   constructor(
     readonly operation: DiagnosticTimingOperation,
@@ -170,13 +183,19 @@ export class DiagnosticObserver {
   /** Finish an incomplete request collection without using push confirmation. */
   requestIncomplete(
     source: DiagnosticRequestSource | undefined,
-    timedOut = false,
+    reason: DiagnosticRequestIncompleteReason = "failed",
     documentCount = 1,
     finish = true,
   ): void {
     const requestSource = source ?? this.#requestSource ?? "pull";
     this.#requestSource = requestSource;
-    this.#request = timedOut || this.#request === "timed-out" ? "timed-out" : "failed";
+    // A recorded timeout or failure outranks a later stale-result report.
+    this.#request =
+      reason === "timed-out" || this.#request === "timed-out"
+        ? "timed-out"
+        : reason === "failed" || this.#request === "failed"
+          ? "failed"
+          : "superseded";
     if (!finish) {
       this.#timer.mark("request");
       return;
@@ -204,12 +223,7 @@ export class DiagnosticObserver {
     settle: DiagnosticSettleResult,
   ): void {
     const timedOut = settle.outcome === "timed-out" || this.#request === "timed-out";
-    const requestOutcome =
-      this.#request === "timed-out"
-        ? ("timed-out" as const)
-        : this.#request === "failed"
-          ? ("failed" as const)
-          : ("completed" as const);
+    const requestOutcome = this.#request ?? ("completed" as const);
     this.#finish(
       {
         collection: "mixed",
@@ -231,7 +245,7 @@ export class DiagnosticObserver {
     this.#requestSource = source;
     this.#request = "timed-out";
     this.#timer.mark("request");
-    this.requestIncomplete(source, true);
+    this.requestIncomplete(source, "timed-out");
   }
 
   pushSettled(documentCount: number, settle: DiagnosticSettleResult): void {

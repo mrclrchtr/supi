@@ -9,9 +9,13 @@ import {
   throwIfCodeRequestInterrupted,
   unavailableCodeQuery,
 } from "@mrclrchtr/supi-code-runtime/api";
+import {
+  recordDebugEvent,
+  truncateDebugIdentity as truncateIdentity,
+} from "@mrclrchtr/supi-core/debug";
 import { fileToUri, uriToFile } from "@mrclrchtr/supi-core/path";
 import type { Diagnostic, TextDocumentItem } from "../config/types.ts";
-import type { RequestTimingBatch } from "../debug-telemetry.ts";
+import { boundCwd, type RequestTimingBatch } from "../debug-telemetry.ts";
 import type { DiagnosticEvidenceSummary } from "../diagnostics/evidence.ts";
 import { detectLanguageId } from "../utils.ts";
 import { applyPushDiagnostics, buildClientDiagnosticSnapshot } from "./client-diagnostic-cache.ts";
@@ -652,8 +656,34 @@ export class ClientDiagnostics {
       ) {
         return evidence;
       }
+      this.#recordRefreshRepeat(pass + 1, remainingMs, evidence, options.operationId);
       passOptions = { ...options, maxWaitMs: remainingMs };
     }
+  }
+
+  /** Record why an explicit refresh starts another pass; counts only, no file identity. */
+  #recordRefreshRepeat(
+    pass: number,
+    remainingMs: number,
+    evidence: DiagnosticEvidenceSummary,
+    operationId: string | undefined,
+  ): void {
+    recordDebugEvent({
+      operationId,
+      source: "lsp",
+      level: "debug",
+      category: "diagnostics.refresh-repeat",
+      message: "LSP diagnostic refresh repeated after a server-requested refresh",
+      cwd: boundCwd(this.host.cwd),
+      data: {
+        server: truncateIdentity(this.host.server),
+        reason: "server-refresh",
+        pass,
+        maxPasses: MAX_EXPLICIT_REFRESH_PASSES,
+        remainingMs: Math.round(remainingMs),
+        unconfirmed: evidence.unconfirmed,
+      },
+    });
   }
 
   /** Whether a pull or adapter request could still confirm an unconfirmed file. */
