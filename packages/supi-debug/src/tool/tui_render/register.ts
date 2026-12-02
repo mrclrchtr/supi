@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { loadDebugConfig } from "../../config.ts";
 import { DEBUG_TOOL_NAMESPACE } from "../namespace.ts";
 import { makeTuiRenderExecute } from "./execute.ts";
@@ -29,10 +30,5 @@ export function registerTuiRenderTool(pi: ExtensionAPI): void {
 
 /** Activate tui_render only while the Debug setting `tuiRenderTool` is on. */
 export function syncTuiRenderTool(pi: ExtensionAPI, cwd: string): void {
-  const active = pi.getActiveTools();
-  const enabled = loadDebugConfig(cwd).tuiRenderTool;
-  const next = enabled
-    ? [...new Set([...active, TUI_RENDER_TOOL_NAME])]
-    : active.filter((name) => name !== TUI_RENDER_TOOL_NAME);
-  if (next.length !== active.length) pi.setActiveTools(next);
+  setToolsActive(pi, [TUI_RENDER_TOOL_NAME], loadDebugConfig(cwd).tuiRenderTool);
 }

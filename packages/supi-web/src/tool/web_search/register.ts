@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { loadWebConfig } from "../../config.ts";
 import { WEB_TOOL_NAMESPACE } from "../namespace.ts";
 import { isBxAvailable } from "./bx.ts";
@@ -28,10 +29,6 @@ export function registerWebSearchTool(
 
 /** Activate web_search only while the Web Search setting is on and bx is on PATH. */
 export function syncWebSearchTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
-  const active = pi.getActiveTools();
   const enabled = loadWebConfig(cwd, homeDir).webSearchEnabled && isBxAvailable();
-  const next = enabled
-    ? [...new Set([...active, WEB_SEARCH_TOOL_NAME])]
-    : active.filter((name) => name !== WEB_SEARCH_TOOL_NAME);
-  if (next.length !== active.length) pi.setActiveTools(next);
+  setToolsActive(pi, [WEB_SEARCH_TOOL_NAME], enabled);
 }

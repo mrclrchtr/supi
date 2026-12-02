@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { AGENT_CANCEL_TOOL_NAME, AGENT_RESULT_TOOL_NAME } from "../tool/names.ts";
 
 const COLLECTION_TOOL_NAMES = [AGENT_RESULT_TOOL_NAME, AGENT_CANCEL_TOOL_NAME];
@@ -21,9 +22,5 @@ export function syncCollectionTools(
   const collecting = [...owners].filter((owner) => owner.options.collection);
   if (collecting.every((owner) => owner.collectionToolsActive === undefined)) return;
   const active = collecting.some((owner) => owner.collectionToolsActive !== false);
-  const current = pi.getActiveTools();
-  const next = active
-    ? [...new Set([...current, ...COLLECTION_TOOL_NAMES])]
-    : current.filter((name) => !COLLECTION_TOOL_NAMES.includes(name));
-  if (next.length !== current.length) pi.setActiveTools(next);
+  setToolsActive(pi, COLLECTION_TOOL_NAMES, active);
 }

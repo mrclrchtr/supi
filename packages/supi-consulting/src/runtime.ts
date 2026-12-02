@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { FOOTER_INVALIDATE_EVENT } from "@mrclrchtr/supi-core/footer-registry";
+import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "@mrclrchtr/supi-core/spinner-frames";
 import type {
   ConsultingAgentAdapter,
@@ -183,17 +184,11 @@ export class ConsultingRuntime {
       });
       this.#toolRegistered = true;
     }
-    const activeTools = this.#pi.getActiveTools();
-    if (!activeTools.includes(CONSULTING_RUN_TOOL_NAME)) {
-      this.#pi.setActiveTools([...activeTools, CONSULTING_RUN_TOOL_NAME]);
-    }
+    setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], true);
   }
 
   #deactivateTool(): void {
-    const activeTools = this.#pi.getActiveTools();
-    if (activeTools.includes(CONSULTING_RUN_TOOL_NAME)) {
-      this.#pi.setActiveTools(activeTools.filter((name) => name !== CONSULTING_RUN_TOOL_NAME));
-    }
+    setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], false);
   }
 
   #startSpinner(): void {
