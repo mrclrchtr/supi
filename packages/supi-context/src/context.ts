@@ -29,7 +29,13 @@ export default function contextExtension(pi: ExtensionAPI) {
       description: "Show detailed context usage. Pass 'full' to show all guideline bullets.",
       handler: async (args, commandCtx) => {
         const mode = args.trim() === "full" ? "full" : "preview";
-        const analysis = analyzeContext(commandCtx, pi, cachedOptions);
+        // Before the first prompt after a start or reload, Pi's base options still know the
+        // hidden declarations and per-tool rules.
+        const analysis = analyzeContext(
+          commandCtx,
+          pi,
+          cachedOptions ?? commandCtx.getSystemPromptOptions(),
+        );
         pi.appendEntry<ContextReportEntryData>("supi-context", { mode, analysis });
       },
     });

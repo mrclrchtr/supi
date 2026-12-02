@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   type AssistantMessage,
   createAssistantMessageEventStream,
+  getCurrentTools,
   type ToolResultMessage,
 } from "@earendil-works/pi-ai";
 import {
@@ -72,6 +73,8 @@ it("routes actual snapshot, attribution, and file metadata through default codem
     });
     const model = modelRuntime.getModels()[0];
     if (!model) throw new Error("Missing local model catalog for the deterministic stream");
+    // A placeholder key passes the auth preflight; the stream below never reaches the provider.
+    await modelRuntime.setRuntimeApiKey(model.provider, "offline-test-key");
     const sessionManager = SessionManager.inMemory(directory);
     ({ session } = await createAgentSession({
       cwd: directory,
@@ -84,11 +87,19 @@ it("routes actual snapshot, attribution, and file metadata through default codem
     }));
     await session.bindExtensions({});
 
+    let sentDeclarations: Array<[string, number]> = [];
     async function runScript(code: string) {
       if (!session) throw new Error("Session not initialized");
       let requests = 0;
-      session.agent.streamFunction = (requestedModel) => {
+      session.agent.streamFunction = (requestedModel, context) => {
         const first = ++requests === 1;
+        // The declarations of the request that ran the script, which context_report reports on.
+        if (first) {
+          sentDeclarations = getCurrentTools(context.messages).map((tool) => [
+            tool.name,
+            Math.ceil(JSON.stringify(tool).length / 4),
+          ]);
+        }
         const message: AssistantMessage = {
           role: "assistant",
           content: first
@@ -120,8 +131,8 @@ it("routes actual snapshot, attribution, and file metadata through default codem
         stream.push({ type: "done", reason: first ? "toolUse" : "stop", message });
         return stream;
       };
-      // Only provider streaming/auth preflight is replaced; Pi runs the real tools and hooks.
-      await session.agent.prompt("Run the offline context fixture");
+      // Only provider streaming is replaced; Pi records the system message and runs the real tools and hooks.
+      await session.prompt("Run the offline context fixture");
       const result = [...session.messages]
         .reverse()
         .find(
@@ -142,14 +153,21 @@ it("routes actual snapshot, attribution, and file metadata through default codem
       return { capacity: typeof snapshot.headroomTokens === "number",
         pressure: typeof snapshot.pressurePercent === "number", model: snapshot.modelName,
         systemPrompt: typeof full.attribution.categories.systemPrompt === "number",
-        toolCount: full.attribution.toolDefinitions.count,
-        descriptionsExcluded: full.attribution.toolDefinitions.tools.every(tool => !("description" in tool)) };
+        declarations: full.attribution.toolDeclarations.map(tool => [tool.name, tool.tokens]),
+        sections: full.attribution.promptSections.map(section => section.name),
+        descriptionsExcluded: full.attribution.toolDeclarations.every(tool => !("description" in tool)) };
     `);
     expect(inline).toContain('"capacity":true,"pressure":true');
     expect(inline).toContain('"systemPrompt":true');
     expect(inline).toContain('"descriptionsExcluded":true');
     expect(inline).toContain(`"model":${JSON.stringify(model.name)}`);
-    expect(inline).toMatch(/"toolCount":[1-9]\d*/);
+    const attribution = JSON.parse(inline.slice(inline.indexOf("{"))) as {
+      declarations: Array<[string, number]>;
+      sections: string[];
+    };
+    expect(sentDeclarations.length).toBeGreaterThan(0);
+    expect(new Map(attribution.declarations)).toEqual(new Map(sentDeclarations));
+    expect(attribution.sections).toEqual(expect.arrayContaining(["preamble", "tools", "rules"]));
 
     // Seed existing injected-file observations, not a fabricated context_report result.
     sessionManager.appendMessage({

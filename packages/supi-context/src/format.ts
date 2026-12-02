@@ -4,17 +4,15 @@ import type { ContextAnalysis } from "./analysis.ts";
 import {
   renderCompactionNote,
   renderContextFilesSection,
-  renderGuidelinesSection,
   renderInjectedFilesSection,
   renderInstructionFilesSection,
   renderProviderSections,
-  renderSkillsSection,
-  renderToolDefinitionsSection,
+  renderToolDeclarationsSection,
 } from "./format-sections.ts";
 import {
   renderCategoryBreakdown,
+  renderPromptSections,
   renderSummary,
-  renderSystemPromptComposition,
   renderUsageBar,
 } from "./format-summary.ts";
 
@@ -37,16 +35,13 @@ export function formatContextReport(
   lines.push(...renderUsageBar(analysis, theme, safeWidth));
   lines.push("");
   lines.push(...renderCategoryBreakdown(analysis, theme, safeWidth));
-  lines.push("");
-  lines.push(...renderSystemPromptComposition(analysis, theme, safeWidth));
 
   const sections = [
+    renderPromptSections(analysis, theme, safeWidth, mode === "full"),
+    renderToolDeclarationsSection(analysis, theme, safeWidth, mode === "full"),
     renderInstructionFilesSection(analysis, theme, safeWidth),
     renderContextFilesSection(analysis, theme, safeWidth),
     renderInjectedFilesSection(analysis, theme, safeWidth),
-    renderSkillsSection(analysis, theme, safeWidth),
-    renderGuidelinesSection(analysis, theme, safeWidth, mode === "full"),
-    renderToolDefinitionsSection(analysis, theme, safeWidth, mode === "full"),
     renderCompactionNote(analysis, theme, safeWidth),
     renderProviderSections(analysis, theme, safeWidth),
   ].filter((section) => section.length > 0);

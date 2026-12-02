@@ -1,39 +1,53 @@
-// biome-ignore lint/style/noExcessiveLinesPerFile: analysis file is inherently large
 import { dirname, resolve } from "node:path";
+import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
 import {
   type BuildSystemPromptOptions,
   buildSessionContext,
   type ExtensionAPI,
   type ExtensionContext,
   estimateTokens,
-  formatSkillsForPrompt,
   getLatestCompactionEntry,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { getRegisteredContextProviders } from "@mrclrchtr/supi-core/context";
 
+import { calibratePrompt, calibrateRecord, measureCalibrationFactor } from "./calibration.ts";
 import {
   analyzeContextCapacity,
   type ContextPressureSnapshot,
   createContextPressureSnapshot,
 } from "./capacity.ts";
-import { deriveOptionsFromSystemPrompt, extractGuidelinesSection } from "./prompt-inference.ts";
+import {
+  attributeSystemPrompt,
+  type ContextFileInfo,
+  PI_SOURCE,
+  type PromptSectionInfo,
+  sourceLabel,
+  type ToolDeclarationInfo,
+  UNSENT_PROMPT,
+} from "./prompt-attribution.ts";
+import { estimateTextTokens } from "./utils.ts";
 
 type AgentMessage = Parameters<typeof estimateTokens>[0];
 
+/**
+ * Calibrated token estimates per attribution category. `unattributed` is the measured total
+ * minus the sum of all estimates: provider overhead plus the remaining estimation error. It is negative when the
+ * estimates exceed the measurement, and zero when no measurement exists.
+ */
 export interface CategoryTokens {
   systemPrompt: number;
+  toolDeclarations: number;
   userMessages: number;
   assistantMessages: number;
   toolCalls: number;
   toolResults: number;
-  other: number;
+  otherMessages: number;
+  unattributed: number;
 }
 
-export interface ContextFileInfo {
-  path: string;
-  tokens: number;
-  lines: number;
+/** A project_context file with where it was loaded from. */
+export interface ContextFileReport extends ContextFileInfo {
   origin: "global" | "project";
 }
 
@@ -44,30 +58,6 @@ export interface InjectedFileInfo {
   lines: number;
 }
 
-export interface SkillInfo {
-  name: string;
-  tokens: number;
-}
-
-export interface ToolInfo {
-  name: string;
-  description: string;
-  tokens: number;
-}
-
-/** Per-tool breakdown of the one-line tool snippet shown in "Available tools". */
-export interface ToolSnippetInfo {
-  name: string;
-  tokens: number;
-}
-
-/** Source-attributed guideline info. */
-export interface GuidelineSourceInfo {
-  source: string; // "default" | tool name | "other"
-  tokens: number;
-  bulletCount: number;
-}
-
 export interface ContextProviderSection {
   id: string;
   label: string;
@@ -75,31 +65,19 @@ export interface ContextProviderSection {
 }
 
 export interface ContextAnalysis extends ContextPressureSnapshot {
-  scaled: boolean;
+  /**
+   * Measured input of the latest request divided by the chars/4 estimate of what it sent.
+   * Every estimate is multiplied by it; null (estimates unchanged) before a measured request.
+   */
+  calibrationFactor: number | null;
+  /** Sum of all calibrated category estimates before comparing with the measured total. */
+  estimatedTokens: number;
   categories: CategoryTokens;
-  systemPromptBreakdown: {
-    base: number;
-    instructionFiles: ContextFileInfo[];
-    contextFiles: ContextFileInfo[];
-    skills: SkillInfo[];
-    guidelines: number;
-    toolSnippets: number;
-    toolSnippetDetails: ToolSnippetInfo[];
-    guidelineSources: GuidelineSourceInfo[];
-    appendText: number;
-  };
+  promptSections: PromptSectionInfo[];
+  toolDeclarations: ToolDeclarationInfo[];
+  contextFiles: ContextFileReport[];
   injectedFiles: InjectedFileInfo[];
-  skills: SkillInfo[];
-  guidelines: number;
-  guidelineBullets: string[];
-  guidelineSources: GuidelineSourceInfo[];
-  toolSnippetDetails: ToolSnippetInfo[];
-  toolDefinitions: { count: number; tokens: number; tools: ToolInfo[] };
   providerSections: ContextProviderSection[];
-}
-
-export function estimateTextTokens(text: string): number {
-  return Math.ceil(text.length / 4);
 }
 
 function estimateAssistantMessage(msg: Extract<AgentMessage, { role: "assistant" }>): {
@@ -123,75 +101,37 @@ function estimateAssistantMessage(msg: Extract<AgentMessage, { role: "assistant"
   return { text: Math.ceil(textChars / 4), toolCalls: Math.ceil(toolChars / 4) };
 }
 
-function estimateMessageByCategory(msg: AgentMessage): {
-  user: number;
-  assistantText: number;
-  toolCalls: number;
-  toolResult: number;
-  other: number;
-} {
-  if (msg.role === "user") {
-    return {
-      user: estimateTokens(msg),
-      assistantText: 0,
-      toolCalls: 0,
-      toolResult: 0,
-      other: 0,
-    };
-  }
-  if (msg.role === "assistant") {
-    const est = estimateAssistantMessage(msg);
-    return { user: 0, assistantText: est.text, toolCalls: est.toolCalls, toolResult: 0, other: 0 };
-  }
-  if (msg.role === "toolResult") {
-    return {
-      user: 0,
-      assistantText: 0,
-      toolCalls: 0,
-      toolResult: estimateTokens(msg),
-      other: 0,
-    };
-  }
+function emptyCategories(): CategoryTokens {
   return {
-    user: 0,
-    assistantText: 0,
-    toolCalls: 0,
-    toolResult: 0,
-    other: estimateTokens(msg),
-  };
-}
-
-function estimateMessageTokens(msg: AgentMessage): number {
-  return estimateTokens(msg);
-}
-
-function computeMessageCategories(messages: AgentMessage[]): CategoryTokens {
-  const categories: CategoryTokens = {
     systemPrompt: 0,
+    toolDeclarations: 0,
     userMessages: 0,
     assistantMessages: 0,
     toolCalls: 0,
     toolResults: 0,
-    other: 0,
+    otherMessages: 0,
+    unattributed: 0,
   };
-
-  for (const msg of messages) {
-    const est = estimateMessageByCategory(msg);
-    categories.userMessages += est.user;
-    categories.assistantMessages += est.assistantText;
-    categories.toolCalls += est.toolCalls;
-    categories.toolResults += est.toolResult;
-    categories.other += est.other;
-  }
-
-  return categories;
 }
 
-interface ScalingResult {
-  categories: CategoryTokens;
-  scaled: boolean;
-  approximationNote: string | null;
-  usedTokens: number;
+/** Bucket conversation messages. System messages are attributed by `attributeSystemPrompt`. */
+function computeMessageCategories(messages: AgentMessage[]): CategoryTokens {
+  const categories = emptyCategories();
+  for (const msg of messages) {
+    if (msg.role === "system") continue;
+    if (msg.role === "user") {
+      categories.userMessages += estimateTokens(msg);
+    } else if (msg.role === "assistant") {
+      const est = estimateAssistantMessage(msg);
+      categories.assistantMessages += est.text;
+      categories.toolCalls += est.toolCalls;
+    } else if (msg.role === "toolResult") {
+      categories.toolResults += estimateTokens(msg);
+    } else {
+      categories.otherMessages += estimateTokens(msg);
+    }
+  }
+  return categories;
 }
 
 type CurrentContextUsage = ReturnType<ExtensionContext["getContextUsage"]>;
@@ -205,33 +145,6 @@ function getApproximationNote(contextUsage: CurrentContextUsage): string | null 
   return hasMeasuredTokens(contextUsage.tokens)
     ? null
     : "Token count pending — send a message to refresh";
-}
-
-function applyScaling(
-  categories: CategoryTokens,
-  actualTokens: number | null,
-  rawTotal: number,
-  contextUsage:
-    | { tokens: number | null; contextWindow: number; percent: number | null }
-    | undefined,
-): ScalingResult {
-  let scaled = false;
-  const hasActualTotal = hasMeasuredTokens(actualTokens);
-  const usedTokens = hasActualTotal ? actualTokens : rawTotal;
-  const approximationNote = getApproximationNote(contextUsage);
-
-  if (hasActualTotal && rawTotal > 0) {
-    const scale = actualTokens / rawTotal;
-    categories.systemPrompt = Math.round(categories.systemPrompt * scale);
-    categories.userMessages = Math.round(categories.userMessages * scale);
-    categories.assistantMessages = Math.round(categories.assistantMessages * scale);
-    categories.toolCalls = Math.round(categories.toolCalls * scale);
-    categories.toolResults = Math.round(categories.toolResults * scale);
-    categories.other = Math.round(categories.other * scale);
-    scaled = true;
-  }
-
-  return { categories, scaled, approximationNote, usedTokens };
 }
 
 /**
@@ -248,13 +161,6 @@ function collectProviderData(): ContextProviderSection[] {
   return sections;
 }
 
-const INSTRUCTION_FILE_PATTERN = /^(AGENTS|CLAUDE|\.claude\.local)\.md$/i;
-
-function isInstructionFile(path: string): boolean {
-  const basename = path.replace(/\\/g, "/").split("/").pop() ?? "";
-  return INSTRUCTION_FILE_PATTERN.test(basename);
-}
-
 function determineOrigin(filePath: string, cwd: string): "global" | "project" {
   const resolvedPath = resolve(cwd, filePath);
   const fileDir = dirname(resolvedPath);
@@ -268,222 +174,6 @@ function determineOrigin(filePath: string, cwd: string): "global" | "project" {
     current = parent;
   }
   return "global";
-}
-
-function computeContextFiles(
-  promptOptions: BuildSystemPromptOptions | undefined,
-  cwd: string,
-): { contextFiles: ContextFileInfo[]; instructionFiles: ContextFileInfo[] } {
-  const contextFiles: ContextFileInfo[] = [];
-  const instructionFiles: ContextFileInfo[] = [];
-  if (promptOptions?.contextFiles) {
-    for (const cf of promptOptions.contextFiles) {
-      const info: ContextFileInfo = {
-        path: cf.path,
-        tokens: estimateTextTokens(cf.content),
-        lines: cf.content.split("\n").length,
-        origin: determineOrigin(cf.path, cwd),
-      };
-      if (isInstructionFile(cf.path)) {
-        instructionFiles.push(info);
-      } else {
-        contextFiles.push(info);
-      }
-    }
-  }
-  return { contextFiles, instructionFiles };
-}
-
-function computeSkills(promptOptions: BuildSystemPromptOptions | undefined): SkillInfo[] {
-  const skills: SkillInfo[] = [];
-  if (promptOptions?.skills) {
-    for (const skill of promptOptions.skills) {
-      const skillText = formatSkillsForPrompt([skill]);
-      skills.push({ name: skill.name, tokens: estimateTextTokens(skillText) });
-    }
-  }
-  return skills;
-}
-
-function extractGuidelineBullets(guidelinesText: string | null): string[] {
-  if (!guidelinesText) return [];
-  return guidelinesText
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("- "))
-    .map((line) => line.slice(2).trim());
-}
-
-/**
- * Known texts of Pi built-in default guidelines.
- * These are generated by buildSystemPrompt() in the system prompt builder.
- */
-const DEFAULT_GUIDELINE_TEXTS = new Set([
-  "Use bash for file operations like ls, rg, find",
-  "Prefer grep/find/ls tools over bash for file exploration (faster, respects .gitignore)",
-  "Be concise in your responses",
-  "Show file paths clearly when working with files",
-]);
-
-/**
- * Known promptGuidelines from Pi's built-in tools.
- * These are hardcoded in the tool definition modules (read, write, edit).
- */
-const BUILTIN_TOOL_GUIDELINES: Record<string, string[]> = {
-  read: ["Use read to examine files instead of cat or sed."],
-  write: ["Use write only for new files or complete rewrites."],
-  edit: [
-    "Use edit for precise changes (edits[].oldText must match exactly)",
-    "When changing multiple separate locations in one file, use one edit call with multiple entries in edits[] instead of multiple edit calls",
-    "Each edits[].oldText is matched against the original file, not after earlier edits are applied. Do not emit overlapping or nested edits. Merge nearby changes into one edit.",
-    "Keep edits[].oldText as small as possible while still being unique in the file. Do not pad with large unchanged regions.",
-  ],
-};
-
-/**
- * Build a reverse map from guideline text → tool name so we can look up
- * which built-in tool (if any) contributed each guideline bullet.
- */
-function buildGuidelineToToolMap(): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const [tool, guidelines] of Object.entries(BUILTIN_TOOL_GUIDELINES)) {
-    for (const guideline of guidelines) {
-      map.set(guideline, tool);
-    }
-  }
-  return map;
-}
-
-const GUIDELINE_TO_TOOL = buildGuidelineToToolMap();
-
-/**
- * Given guideline bullets extracted from the system prompt, classify each bullet
- * by source and compute per-source token counts.
- */
-function classifyGuidelines(bullets: string[], _activeToolNames: string[]): GuidelineSourceInfo[] {
-  const sources = new Map<string, { chars: number; count: number }>();
-
-  for (const bullet of bullets) {
-    let source: string;
-    if (DEFAULT_GUIDELINE_TEXTS.has(bullet)) {
-      source = "default";
-    } else {
-      const toolName = GUIDELINE_TO_TOOL.get(bullet);
-      source = toolName ?? "other";
-    }
-
-    const entry = sources.get(source) ?? { chars: 0, count: 0 };
-    entry.chars += bullet.length;
-    entry.count += 1;
-    sources.set(source, entry);
-  }
-
-  return Array.from(sources.entries())
-    .map(([source, { chars, count }]) => ({
-      source,
-      tokens: Math.ceil(chars / 4),
-      bulletCount: count,
-    }))
-    .sort((a, b) => {
-      // Default first, then tool sources (alphabetical), then "other" last
-      if (a.source === "default") return -1;
-      if (b.source === "default") return 1;
-      if (a.source === "other") return 1;
-      if (b.source === "other") return -1;
-      return a.source.localeCompare(b.source);
-    });
-}
-
-/**
- * Build per-tool snippet breakdown from the toolSnippets record.
- */
-function buildToolSnippetDetails(
-  toolSnippets: Record<string, string> | undefined,
-): ToolSnippetInfo[] {
-  if (!toolSnippets) return [];
-
-  return Object.entries(toolSnippets)
-    .map(([name, snippet]) => ({
-      name,
-      tokens: estimateTextTokens(snippet),
-    }))
-    .sort((a, b) => b.tokens - a.tokens);
-}
-
-function computeSystemPromptBreakdown(
-  promptOptions: BuildSystemPromptOptions | undefined,
-  systemPromptText: string,
-  systemPromptTokens: number,
-  cwd: string,
-): ContextAnalysis["systemPromptBreakdown"] {
-  const { contextFiles, instructionFiles } = computeContextFiles(promptOptions, cwd);
-  const skills = computeSkills(promptOptions);
-
-  const skillsTotal = skills.reduce((s, c) => s + c.tokens, 0);
-  const inferredGuidelines = extractGuidelinesSection(systemPromptText);
-  const guidelines = inferredGuidelines
-    ? estimateTextTokens(inferredGuidelines)
-    : promptOptions?.promptGuidelines
-      ? estimateTextTokens(promptOptions.promptGuidelines.join("\n"))
-      : 0;
-  const toolSnippetsTotal = promptOptions?.toolSnippets
-    ? estimateTextTokens(Object.values(promptOptions.toolSnippets).join("\n"))
-    : 0;
-  const toolSnippetDetails = buildToolSnippetDetails(promptOptions?.toolSnippets);
-  const guidelineBullets = extractGuidelineBullets(inferredGuidelines);
-  const activeToolNames = promptOptions?.selectedTools ?? [];
-  const guidelineSources = classifyGuidelines(guidelineBullets, activeToolNames);
-  const appendText = promptOptions?.appendSystemPrompt
-    ? estimateTextTokens(promptOptions.appendSystemPrompt)
-    : 0;
-  const customTokens = promptOptions?.customPrompt
-    ? estimateTextTokens(promptOptions.customPrompt)
-    : 0;
-
-  const knownSubtotal =
-    contextFiles.reduce((s, c) => s + c.tokens, 0) +
-    instructionFiles.reduce((s, c) => s + c.tokens, 0) +
-    skillsTotal +
-    guidelines +
-    toolSnippetsTotal +
-    appendText +
-    customTokens;
-
-  const base = Math.max(0, systemPromptTokens - knownSubtotal);
-
-  return {
-    base,
-    instructionFiles,
-    contextFiles,
-    skills,
-    guidelines,
-    toolSnippets: toolSnippetsTotal,
-    toolSnippetDetails,
-    guidelineSources,
-    appendText,
-  };
-}
-
-function computeToolDefinitions(pi: ExtensionAPI): {
-  count: number;
-  tokens: number;
-  tools: ToolInfo[];
-} {
-  const activeToolNames = new Set(pi.getActiveTools());
-  const allTools = pi.getAllTools();
-  const activeTools = allTools.filter((t) => activeToolNames.has(t.name));
-  const tools = activeTools.map((t) => ({
-    name: t.name,
-    description: t.description,
-    tokens: estimateTextTokens(
-      JSON.stringify({ name: t.name, description: t.description, parameters: t.parameters }),
-    ),
-  }));
-  return {
-    count: activeTools.length,
-    tokens: tools.reduce((sum, t) => sum + t.tokens, 0),
-    tools,
-  };
 }
 
 function hasCompactionOnActiveBranch(
@@ -538,15 +228,16 @@ interface CapacityObservation {
   fallback?: ContextFallback;
 }
 
-interface ContextObservation extends ContextFallback {
-  scaling: ScalingResult;
-  snapshot: ContextPressureSnapshot;
-}
-
+/**
+ * Estimate the whole context like a collapsed request: the current system message once, then
+ * the conversation. The prompt text counts only until a system message records it.
+ */
 function estimateContextTokens(fallback: ContextFallback): number {
-  return (
-    estimateTextTokens(fallback.systemPromptText) +
-    fallback.messages.reduce((total, message) => total + estimateMessageTokens(message), 0)
+  const system = getCurrentSystemMessage(fallback.messages);
+  const prompt = system ? estimateTokens(system) : estimateTextTokens(fallback.systemPromptText);
+  return fallback.messages.reduce(
+    (total, message) => (message.role === "system" ? total : total + estimateTokens(message)),
+    prompt,
   );
 }
 
@@ -603,6 +294,46 @@ export function analyzeContextPressure(ctx: ExtensionContext): ContextPressureSn
   return observeCapacity(ctx).snapshot;
 }
 
+function supportsMidConversationSystemMessages(ctx: ExtensionContext): boolean {
+  const compat = ctx.model?.compat as { supportsMidConvoSystemMessages?: boolean } | undefined;
+  return compat?.supportsMidConvoSystemMessages === true;
+}
+
+/** Before the first request: the prompt as one unsent section and the active registered tools. */
+function attributeUnsentPrompt(
+  pi: ExtensionAPI,
+  systemPromptText: string,
+): { sections: PromptSectionInfo[]; toolDeclarations: ToolDeclarationInfo[] } {
+  const active = new Set(pi.getActiveTools());
+  const toolDeclarations = pi
+    .getAllTools()
+    .filter((tool) => active.has(tool.name))
+    .map((tool) => ({
+      name: tool.name,
+      tokens: estimateTextTokens(
+        JSON.stringify({
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        }),
+      ),
+      source: sourceLabel(tool.sourceInfo),
+    }))
+    .sort((a, b) => b.tokens - a.tokens);
+  const tokens = estimateTextTokens(systemPromptText);
+  const sections =
+    tokens > 0 ? [{ name: UNSENT_PROMPT, tokens, source: PI_SOURCE, parts: [] }] : [];
+  return { sections, toolDeclarations };
+}
+
+function sumTokens(items: readonly { tokens: number }[]): number {
+  return items.reduce((total, item) => total + item.tokens, 0);
+}
+
+function sumCategories(categories: CategoryTokens): number {
+  return Object.values(categories).reduce((total, value) => total + value, 0);
+}
+
 /** Compose a full Context Usage Report from shared capacity and diagnostic attribution. */
 export function analyzeContext(
   ctx: ExtensionContext,
@@ -610,51 +341,55 @@ export function analyzeContext(
   cachedOptions: BuildSystemPromptOptions | undefined,
 ): ContextAnalysis {
   const capacity = observeCapacity(ctx);
-  const fallback = capacity.fallback ?? collectContextFallback(ctx, capacity.branch);
-  const categories = computeMessageCategories(fallback.messages);
-  categories.systemPrompt = estimateTextTokens(fallback.systemPromptText);
-  const rawTotal =
-    categories.systemPrompt +
-    categories.userMessages +
-    categories.assistantMessages +
-    categories.toolCalls +
-    categories.toolResults +
-    categories.other;
-  const observation: ContextObservation = {
-    ...fallback,
-    scaling: applyScaling(
-      categories,
-      capacity.contextUsage?.tokens ?? null,
-      rawTotal,
-      capacity.contextUsage,
-    ),
-    snapshot: capacity.snapshot,
+  const { messages, systemPromptText } =
+    capacity.fallback ?? collectContextFallback(ctx, capacity.branch);
+  const attribute = (prefix: AgentMessage[]) =>
+    attributeSystemPrompt({
+      messages: prefix,
+      options: cachedOptions,
+      tools: pi.getAllTools(),
+      midConversationSystemMessages: supportsMidConversationSystemMessages(ctx),
+    });
+  const attributed = attribute(messages) ?? {
+    ...attributeUnsentPrompt(pi, systemPromptText),
+    contextFiles: [],
   };
-  const promptOptions = deriveOptionsFromSystemPrompt(ctx, cachedOptions);
-  const breakdown = computeSystemPromptBreakdown(
-    promptOptions,
-    observation.systemPromptText,
-    observation.scaling.categories.systemPrompt,
-    ctx.cwd,
-  );
-  const injectedFiles = extractInjectedContextFiles(observation.messages);
-  const toolDefinitions = computeToolDefinitions(pi);
-  const guidelineBullets = extractGuidelineBullets(
-    extractGuidelinesSection(observation.systemPromptText),
-  );
+
+  const measured = capacity.contextUsage?.tokens;
+  const factor = hasMeasuredTokens(measured)
+    ? measureCalibrationFactor(messages as readonly { role: string }[], (count) => {
+        const prefix = messages.slice(0, count);
+        const prompt = attribute(prefix);
+        const promptTokens = prompt
+          ? sumTokens(prompt.sections) + sumTokens(prompt.toolDeclarations)
+          : 0;
+        return promptTokens + sumCategories(computeMessageCategories(prefix));
+      })
+    : null;
+  const calibrate = factor ?? 1;
+  const prompt = calibratePrompt(attributed.sections, attributed.toolDeclarations, calibrate);
+  const categories = calibrateRecord(computeMessageCategories(messages), calibrate);
+  categories.systemPrompt = sumTokens(prompt.sections);
+  categories.toolDeclarations = sumTokens(prompt.toolDeclarations);
+  const estimatedTokens = sumCategories(categories);
+  categories.unattributed = hasMeasuredTokens(measured) ? measured - estimatedTokens : 0;
 
   return {
-    ...observation.snapshot,
-    scaled: observation.scaling.scaled,
-    categories: observation.scaling.categories,
-    systemPromptBreakdown: breakdown,
-    injectedFiles,
-    skills: breakdown.skills,
-    guidelines: breakdown.guidelines,
-    guidelineBullets,
-    guidelineSources: breakdown.guidelineSources,
-    toolSnippetDetails: breakdown.toolSnippetDetails,
-    toolDefinitions,
+    ...capacity.snapshot,
+    calibrationFactor: factor === null ? null : Math.round(factor * 100) / 100,
+    estimatedTokens,
+    categories,
+    promptSections: prompt.sections,
+    toolDeclarations: prompt.toolDeclarations,
+    contextFiles: attributed.contextFiles.map((file) => ({
+      ...file,
+      tokens: Math.round(file.tokens * calibrate),
+      origin: determineOrigin(file.path, ctx.cwd),
+    })),
+    injectedFiles: extractInjectedContextFiles(messages).map((file) => ({
+      ...file,
+      tokens: Math.round(file.tokens * calibrate),
+    })),
     providerSections: collectProviderData(),
   };
 }

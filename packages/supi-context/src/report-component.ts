@@ -18,7 +18,15 @@ export class ContextReportComponent {
       return this.cachedLines;
     }
 
-    const lines = formatContextReport(this.analysis, this.theme, width, this.mode);
+    // Sessions keep reports from earlier versions, whose analysis has a different shape.
+    const lines = Array.isArray(this.analysis.promptSections)
+      ? formatContextReport(this.analysis, this.theme, width, this.mode)
+      : [
+          this.theme.fg(
+            "dim",
+            "Context Usage Report from an earlier SuPi version; run /supi-context again",
+          ),
+        ];
     this.cachedWidth = width;
     this.cachedLines = lines;
     return lines;

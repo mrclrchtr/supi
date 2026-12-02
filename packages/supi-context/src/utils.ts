@@ -13,3 +13,8 @@ export function formatTokens(tokens: number): string {
 export function pluralize(count: number, singular: string, plural: string): string {
   return count === 1 ? `${count} ${singular}` : `${count} ${plural}`;
 }
+
+/** Estimate text tokens with Pi's chars/4 heuristic (`estimateTokens`). */
+export function estimateTextTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}

@@ -19,63 +19,45 @@ export const contextPressureSnapshotSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const namedTokensSchema = Type.Object(
-  { name: Type.String(), tokens: Type.Number() },
-  { additionalProperties: false },
-);
-
-const contextFileSchema = Type.Object(
-  {
-    path: Type.String(),
-    tokens: Type.Number(),
-    lines: Type.Number(),
-    origin: Type.Union([Type.Literal("global"), Type.Literal("project")]),
-  },
+const sourcedTokensSchema = Type.Object(
+  { name: Type.String(), tokens: Type.Number(), source: Type.String() },
   { additionalProperties: false },
 );
 
 const attributionSchema = Type.Object(
   {
-    scaled: Type.Boolean(),
+    calibrationFactor: nullableNumber,
+    estimatedTokens: Type.Number(),
     categories: Type.Object(
       {
         systemPrompt: Type.Number(),
+        toolDeclarations: Type.Number(),
         userMessages: Type.Number(),
         assistantMessages: Type.Number(),
         toolCalls: Type.Number(),
         toolResults: Type.Number(),
-        other: Type.Number(),
+        otherMessages: Type.Number(),
+        unattributed: Type.Number(),
       },
       { additionalProperties: false },
     ),
-    systemPromptBreakdown: Type.Object(
-      {
-        base: Type.Number(),
-        instructionFiles: Type.Array(contextFileSchema),
-        contextFiles: Type.Array(contextFileSchema),
-        skills: Type.Array(namedTokensSchema),
-        guidelines: Type.Number(),
-        toolSnippets: Type.Number(),
-        toolSnippetDetails: Type.Array(namedTokensSchema),
-        guidelineSources: Type.Array(
-          Type.Object(
-            { source: Type.String(), tokens: Type.Number(), bulletCount: Type.Number() },
-            { additionalProperties: false },
-          ),
-        ),
-        appendText: Type.Number(),
-      },
-      { additionalProperties: false },
+    promptSections: Type.Array(
+      Type.Object(
+        {
+          name: Type.String(),
+          tokens: Type.Number(),
+          source: Type.String(),
+          parts: Type.Array(sourcedTokensSchema),
+        },
+        { additionalProperties: false },
+      ),
     ),
+    toolDeclarations: Type.Array(sourcedTokensSchema),
     injectedFiles: Type.Array(
       Type.Object(
         { file: Type.String(), turn: Type.Number(), tokens: Type.Number(), lines: Type.Number() },
         { additionalProperties: false },
       ),
-    ),
-    toolDefinitions: Type.Object(
-      { count: Type.Number(), tokens: Type.Number(), tools: Type.Array(namedTokensSchema) },
-      { additionalProperties: false },
     ),
   },
   { additionalProperties: false },

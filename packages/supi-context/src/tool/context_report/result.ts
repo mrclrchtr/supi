@@ -39,7 +39,8 @@ export function buildConciseResult(
 }
 
 /**
- * Project existing attribution facts without reconciling overlapping estimates.
+ * Project the attribution facts; the categories and their unattributed remainder add up
+ * to the measured total, and sections and parts break down the system prompt.
  * The complete compact public result alone determines whether attribution spills;
  * the human report, including excluded text, remains available only in details.
  */
@@ -50,15 +51,12 @@ export async function buildFullResult(
   const full: ContextReportInlineResult = {
     ...snapshot,
     attribution: {
-      scaled: analysis.scaled,
+      calibrationFactor: analysis.calibrationFactor,
+      estimatedTokens: analysis.estimatedTokens,
       categories: analysis.categories,
-      systemPromptBreakdown: analysis.systemPromptBreakdown,
+      promptSections: analysis.promptSections,
+      toolDeclarations: analysis.toolDeclarations,
       injectedFiles: analysis.injectedFiles,
-      toolDefinitions: {
-        count: analysis.toolDefinitions.count,
-        tokens: analysis.toolDefinitions.tokens,
-        tools: analysis.toolDefinitions.tools.map(({ name, tokens }) => ({ name, tokens })),
-      },
     },
   };
   let data: ContextReportOutput = full;

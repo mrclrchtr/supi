@@ -2,379 +2,151 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import type { ContextAnalysis } from "../../src/analysis.ts";
 import { formatContextReport } from "../../src/format.ts";
+import { ContextReportComponent } from "../../src/report-component.ts";
+import { makeAnalysis } from "../helpers/analysis-fixture.ts";
 
 const mockTheme = {
   fg: (color: string, text: string) => `[${color}]${text}[/${color}]`,
 } as unknown as Theme;
 
 // Pass-through theme for tests that only check content presence (not color tags).
-// Prevents mock tag inflation from interfering with truncateToWidth in file sections.
+// Prevents mock tag inflation from interfering with truncateToWidth.
 const plainTheme = {
   fg: (_color: string, text: string) => text,
   bold: (text: string) => text,
 } as unknown as Theme;
 
-function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnalysis {
-  return {
-    modelName: "Test Model",
-    contextWindow: 100_000,
-    usedTokens: 50_000,
-    usagePercent: 50,
-    compactionEnabled: true,
-    reserveTokens: 16_384,
-    headroomTokens: 33_616,
-    pressurePercent: 59.8,
-    compacted: false,
-    scaled: true,
-    approximationNote: null,
-    categories: {
-      systemPrompt: 10_000,
-      userMessages: 15_000,
-      assistantMessages: 20_000,
-      toolCalls: 2_000,
-      toolResults: 3_000,
-      other: 0,
-    },
-    systemPromptBreakdown: {
-      base: 5_000,
-      instructionFiles: [],
-      contextFiles: [{ path: "docs/readme.md", tokens: 3_000, lines: 120, origin: "project" }],
-      skills: [{ name: "test-skill", tokens: 1_000 }],
-      guidelines: 500,
-      toolSnippets: 300,
-      toolSnippetDetails: [
-        { name: "read", tokens: 50 },
-        { name: "bash", tokens: 80 },
-      ],
-      guidelineSources: [
-        { source: "default", tokens: 200, bulletCount: 2 },
-        { source: "read", tokens: 100, bulletCount: 1 },
-        { source: "edit", tokens: 150, bulletCount: 3 },
-        { source: "other", tokens: 50, bulletCount: 1 },
-      ],
-      appendText: 200,
-    },
-    injectedFiles: [{ file: "packages/foo/CLAUDE.md", turn: 3, tokens: 1_200, lines: 60 }],
-    skills: [{ name: "test-skill", tokens: 1_000 }],
-    guidelines: 500,
-    guidelineBullets: [],
-    guidelineSources: [
-      { source: "default", tokens: 200, bulletCount: 2 },
-      { source: "read", tokens: 100, bulletCount: 1 },
-      { source: "edit", tokens: 150, bulletCount: 3 },
-      { source: "other", tokens: 50, bulletCount: 1 },
-    ],
-    toolSnippetDetails: [
-      { name: "read", tokens: 50 },
-      { name: "bash", tokens: 80 },
-    ],
-    toolDefinitions: {
-      count: 5,
-      tokens: 2_500,
-      tools: [
-        { name: "read", description: "Read files", tokens: 500 },
-        { name: "bash", description: "Run commands", tokens: 600 },
-        { name: "edit", description: "Edit files", tokens: 700 },
-        { name: "write", description: "Write files", tokens: 400 },
-        { name: "search", description: "Search code", tokens: 300 },
-      ],
-    },
-    providerSections: [],
-    ...overrides,
-  };
+function has(lines: string[], text: string): boolean {
+  return lines.some((line) => line.includes(text));
 }
 
 describe("formatContextReport", () => {
-  it("renders a grid with model info", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
+  it("renders model, usage bar, and capacity outside the attribution categories", () => {
+    const lines = formatContextReport(makeAnalysis(), mockTheme);
 
-    const gridLine = lines.find((l) => l.includes("█") || l.includes("░"));
-    expect(gridLine).toBeDefined();
-
-    const modelLine = lines.find((l) => l.includes("Test Model"));
-    expect(modelLine).toBeDefined();
+    expect(has(lines, "Test Model")).toBe(true);
+    expect(has(lines, "[warning]▒[/warning] Compaction reserve")).toBe(true);
+    expect(has(lines, "[dim]░[/dim] Headroom")).toBe(true);
+    expect(has(lines, "Usage by category")).toBe(true);
+    expect(has(lines, "Tool declarations")).toBe(true);
+    expect(has(lines, "Free space")).toBe(false);
   });
 
-  it("keeps capacity values out of attribution categories", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    const breakdownHeader = lines.find((l) => l.includes("Usage by category"));
-    expect(breakdownHeader).toBeDefined();
-
-    expect(lines.some((l) => l.includes("System prompt"))).toBe(true);
-    expect(lines.some((l) => l.includes("User messages"))).toBe(true);
-    expect(lines.some((l) => l.includes("Assistant messages"))).toBe(true);
-    expect(lines.some((l) => l.includes("Autocompact buffer"))).toBe(false);
-    expect(lines.some((l) => l.includes("Free space"))).toBe(false);
-    expect(lines.some((l) => l.includes("Compaction reserve"))).toBe(true);
-    expect(lines.some((l) => l.includes("Headroom"))).toBe(true);
-  });
-
-  it("renders a compact usage bar with Headroom and Compaction reserve", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-    const barLine = lines.find(
-      (line) => line.includes("█") || line.includes("▒") || line.includes("░"),
+  it("shows the unattributed remainder and marks estimates above the measured total", () => {
+    const positive = formatContextReport(makeAnalysis(), plainTheme);
+    const negative = formatContextReport(
+      makeAnalysis({
+        categories: { ...makeAnalysis().categories, unattributed: -1_500 },
+      }),
+      plainTheme,
     );
 
-    expect(barLine).toBeDefined();
-    expect(lines.some((line) => line.includes("[warning]▒[/warning] Compaction reserve"))).toBe(
+    expect(has(positive, "Unattributed")).toBe(true);
+    expect(has(positive, "provider overhead")).toBe(true);
+    expect(has(negative, "-1.5k")).toBe(true);
+    expect(has(negative, "Estimates exceed the measured total")).toBe(true);
+  });
+
+  it("states whether estimates are calibrated", () => {
+    expect(has(formatContextReport(makeAnalysis(), plainTheme), "×1.6 calibrated")).toBe(true);
+    expect(
+      has(formatContextReport(makeAnalysis({ calibrationFactor: null }), plainTheme), "chars/4"),
+    ).toBe(true);
+  });
+
+  it("lists prompt sections and their parts with sources", () => {
+    const lines = formatContextReport(makeAnalysis(), plainTheme, 120);
+
+    expect(lines.some((l) => l.includes("jev_classification") && l.includes("extension"))).toBe(
       true,
     );
-    expect(lines.some((line) => line.includes("[dim]░[/dim] Headroom"))).toBe(true);
+    expect(
+      lines.some((l) => l.includes("review_run") && l.includes("npm:@mrclrchtr/supi-review")),
+    ).toBe(true);
   });
 
-  it("omits context files section when empty", () => {
-    const analysis = makeAnalysis({
-      systemPromptBreakdown: { ...makeAnalysis().systemPromptBreakdown, contextFiles: [] },
-    });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Context Files (system prompt)"))).toBe(false);
-  });
-
-  it("shows context files section when present", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Context Files (system prompt)"))).toBe(true);
-    expect(lines.some((l) => l.includes("docs/readme.md"))).toBe(true);
-  });
-
-  it("omits instruction files section when empty", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Instruction Files"))).toBe(false);
-  });
-
-  it("shows instruction files section when present", () => {
-    const analysis = makeAnalysis({
-      systemPromptBreakdown: {
-        ...makeAnalysis().systemPromptBreakdown,
-        instructionFiles: [
-          { path: "/project/AGENTS.md", tokens: 2_000, lines: 80, origin: "project" },
-          { path: "/project/CLAUDE.md", tokens: 1_500, lines: 60, origin: "project" },
-        ],
-      },
-    });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Instruction Files"))).toBe(true);
-    expect(lines.some((l) => l.includes("AGENTS.md"))).toBe(true);
-    expect(lines.some((l) => l.includes("CLAUDE.md"))).toBe(true);
-  });
-
-  it("moves CLAUDE.md from context files to instruction files", () => {
-    const analysis = makeAnalysis({
-      systemPromptBreakdown: {
-        ...makeAnalysis().systemPromptBreakdown,
-        contextFiles: [{ path: "docs/readme.md", tokens: 500, lines: 20, origin: "project" }],
-        instructionFiles: [{ path: "CLAUDE.md", tokens: 1_000, lines: 40, origin: "global" }],
-      },
-    });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Context Files (system prompt)"))).toBe(true);
-    expect(lines.some((l) => l.includes("Instruction Files"))).toBe(true);
-    expect(lines.some((l) => l.includes("docs/readme.md"))).toBe(true);
-    expect(lines.some((l) => l.includes("CLAUDE.md"))).toBe(true);
-  });
-
-  it("omits injected files section when empty", () => {
-    const analysis = makeAnalysis({ injectedFiles: [] });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("injected · supi-claude-md"))).toBe(false);
-  });
-
-  it("shows injected files section when present", () => {
-    const analysis = makeAnalysis();
-    // Use plainTheme — mock tags inflate visibleWidth and cause early truncation
-    const lines = formatContextReport(analysis, plainTheme);
-
-    expect(lines.some((l) => l.includes("injected · supi-claude-md"))).toBe(true);
-    expect(lines.some((l) => l.includes("packages/foo/CLAUDE.md"))).toBe(true);
-    expect(lines.some((l) => l.includes("turn 3"))).toBe(true);
-  });
-
-  it("always shows skills section even when empty", () => {
-    const analysis = makeAnalysis({ skills: [] });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Skills"))).toBe(true);
-    expect(lines.some((l) => l.includes("Send a message to see skill details"))).toBe(true);
-  });
-
-  it("shows skills with token estimates when present", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Skills (1)"))).toBe(true);
-    expect(lines.some((l) => l.includes("test-skill"))).toBe(true);
-  });
-
-  it("shows guidelines and tool definitions", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Guidelines"))).toBe(true);
-    expect(lines.some((l) => l.includes("Tool Definitions (5 active)"))).toBe(true);
-  });
-
-  it("shows all tools when count is within preview limit", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("read"))).toBe(true);
-    expect(lines.some((l) => l.includes("bash"))).toBe(true);
-    expect(lines.some((l) => l.includes("… and"))).toBe(false);
-  });
-
-  it("truncates tool descriptions in preview mode", () => {
-    const tools = [
-      { name: "read", description: "a".repeat(60), tokens: 500 },
-      { name: "bash", description: "Run commands", tokens: 600 },
-    ];
-    const analysis = makeAnalysis({ toolDefinitions: { count: 2, tokens: 1_100, tools } });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    const toolHeaderIdx = lines.findIndex((l) => l.includes("Tool Definitions"));
-    const toolLines = lines.slice(toolHeaderIdx + 1, toolHeaderIdx + 3);
-    const readLine = toolLines.find((l) => l.includes("read"));
-    expect(readLine).toBeDefined();
-    expect(readLine).toContain("…");
-  });
-
-  it("shows 'and N more' hint for tools in preview mode", () => {
-    const tools = Array.from({ length: 8 }, (_, i) => ({
-      name: `tool-${i + 1}`,
-      description: `Description ${i + 1}`,
-      tokens: 100,
+  it("limits section parts and tool declarations in preview and lists all in full mode", () => {
+    const parts = Array.from({ length: 7 }, (_, index) => ({
+      name: `tool_${index}`,
+      tokens: 10,
+      source: "pi",
     }));
-    const analysis = makeAnalysis({ toolDefinitions: { count: 8, tokens: 800, tools } });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("… and 3 more"))).toBe(true);
-    expect(lines.some((l) => l.includes("/supi-context full"))).toBe(true);
-  });
-
-  it("shows all tools in full mode", () => {
-    const tools = Array.from({ length: 8 }, (_, i) => ({
-      name: `tool-${i + 1}`,
-      description: `Description ${i + 1}`,
-      tokens: 100,
+    const tools = Array.from({ length: 10 }, (_, index) => ({
+      name: `decl_${index}`,
+      tokens: 100 - index,
+      source: "pi",
     }));
     const analysis = makeAnalysis({
-      toolDefinitions: { count: 8, tokens: 800, tools },
+      promptSections: [{ name: "rules", tokens: 70, source: "pi", parts }],
+      toolDeclarations: tools,
     });
-    const lines = formatContextReport(analysis, mockTheme, 200, "full");
 
-    for (const tool of tools) {
-      expect(lines.some((l) => l.includes(tool.name))).toBe(true);
-    }
-    expect(lines.some((l) => l.includes("… and"))).toBe(false);
+    const preview = formatContextReport(analysis, plainTheme, 120, "preview");
+    const full = formatContextReport(analysis, plainTheme, 120, "full");
+
+    expect(has(preview, "tool_6")).toBe(false);
+    expect(has(preview, "decl_9")).toBe(false);
+    expect(has(preview, "run /supi-context full")).toBe(true);
+    expect(has(full, "tool_6")).toBe(true);
+    expect(has(full, "decl_9")).toBe(true);
+    expect(has(full, "run /supi-context full")).toBe(false);
   });
 
-  it("shows guideline bullet count", () => {
-    const analysis = makeAnalysis({ guidelineBullets: ["Be helpful", "Use read for files"] });
-    const lines = formatContextReport(analysis, mockTheme);
+  it("separates instruction files from other context files", () => {
+    const lines = formatContextReport(makeAnalysis(), plainTheme, 160);
+    const instructionHeader = lines.findIndex((l) => l.includes("Instruction Files"));
+    const contextHeader = lines.findIndex((l) => l.includes("Context Files (system prompt)"));
 
-    expect(lines.some((l) => l.includes("Guidelines (2 bullets)"))).toBe(true);
+    expect(instructionHeader).toBeGreaterThanOrEqual(0);
+    expect(contextHeader).toBeGreaterThanOrEqual(0);
+    expect(lines[instructionHeader + 1]).toContain("AGENTS.md");
+    expect(lines[contextHeader + 1]).toContain("docs/readme.md");
   });
 
-  it("shows guideline bullets inline in the guidelines section", () => {
-    const analysis = makeAnalysis({
-      guidelineBullets: ["Be helpful", "Use read for files", "Avoid rm -rf"],
-    });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Guideline Details"))).toBe(false);
-    expect(lines.some((l) => l.includes("Be helpful"))).toBe(true);
-    expect(lines.some((l) => l.includes("Use read for files"))).toBe(true);
+  it("shows injected files only when present", () => {
+    expect(has(formatContextReport(makeAnalysis(), plainTheme), "turn 3")).toBe(true);
+    expect(
+      has(
+        formatContextReport(makeAnalysis({ injectedFiles: [] }), plainTheme),
+        "injected · supi-claude-md",
+      ),
+    ).toBe(false);
   });
 
-  it("omits a separate guideline details header when no bullets", () => {
-    const analysis = makeAnalysis({ guidelineBullets: [] });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Guideline Details"))).toBe(false);
-  });
-
-  it("truncates guideline bullets in preview mode", () => {
-    const longBullet = "a".repeat(120);
-    const analysis = makeAnalysis({ guidelineBullets: [longBullet] });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    const detailLine = lines.find((l) => l.includes("a".repeat(80)));
-    expect(detailLine).toBeDefined();
-    expect(detailLine).toContain("…");
-  });
-
-  it("shows 'and N more' hint in preview mode", () => {
-    const bullets = Array.from({ length: 10 }, (_, i) => `Bullet ${i + 1}`);
-    const analysis = makeAnalysis({ guidelineBullets: bullets });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("… and 4 more"))).toBe(true);
-    expect(lines.some((l) => l.includes("/supi-context full"))).toBe(true);
-  });
-
-  it("shows all guideline bullets in full mode", () => {
-    const bullets = Array.from({ length: 10 }, (_, i) => `Bullet ${i + 1}`);
-    const analysis = makeAnalysis({ guidelineBullets: bullets });
-    const lines = formatContextReport(analysis, mockTheme, 200, "full");
-
-    for (const bullet of bullets) {
-      expect(lines.some((l) => l.includes(bullet))).toBe(true);
-    }
-    expect(lines.some((l) => l.includes("… and"))).toBe(false);
-  });
-
-  it("shows factual compaction state when applicable", () => {
-    const analysis = makeAnalysis({ compacted: true });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Compaction present on the active branch"))).toBe(true);
-  });
-
-  it("omits the compaction note when no compaction is present", () => {
-    const analysis = makeAnalysis({ compacted: false });
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("Compaction present"))).toBe(false);
-  });
-
-  it("omits provider sections when empty", () => {
-    const analysis = makeAnalysis();
-    const lines = formatContextReport(analysis, mockTheme);
-
-    expect(lines.some((l) => l.includes("LSP"))).toBe(false);
+  it("shows the compaction note only when compaction is present", () => {
+    expect(
+      has(formatContextReport(makeAnalysis({ compacted: true }), mockTheme), "Compaction present"),
+    ).toBe(true);
+    expect(has(formatContextReport(makeAnalysis(), mockTheme), "Compaction present")).toBe(false);
   });
 
   it("renders provider sections when present", () => {
-    const analysis = makeAnalysis({
-      providerSections: [{ id: "lsp", label: "LSP", data: { rewrites: 5, fallbacks: 1 } }],
-    });
-    const lines = formatContextReport(analysis, mockTheme);
+    const lines = formatContextReport(
+      makeAnalysis({
+        providerSections: [
+          { id: "lsp", label: "LSP", data: { rewrites: 5 } },
+          { id: "cache", label: "Cache", data: { hits: 10 } },
+        ],
+      }),
+      mockTheme,
+    );
 
-    expect(lines.some((l) => l.includes("LSP"))).toBe(true);
-    expect(lines.some((l) => l.includes("[text]rewrites[/text]"))).toBe(true);
-    expect(lines.some((l) => l.includes("[text]fallbacks[/text]"))).toBe(true);
+    expect(has(lines, "LSP")).toBe(true);
+    expect(has(lines, "[text]rewrites[/text]")).toBe(true);
+    expect(has(lines, "Cache")).toBe(true);
   });
+});
 
-  it("renders multiple provider sections", () => {
-    const analysis = makeAnalysis({
-      providerSections: [
-        { id: "lsp", label: "LSP", data: { rewrites: 5 } },
-        { id: "cache", label: "Cache", data: { hits: 10 } },
-      ],
-    });
-    const lines = formatContextReport(analysis, mockTheme);
+describe("ContextReportComponent", () => {
+  it("renders a stored report from an earlier version as a notice instead of failing", () => {
+    const legacy = {
+      ...makeAnalysis(),
+      promptSections: undefined,
+      systemPromptBreakdown: {},
+    } as unknown as ContextAnalysis;
 
-    expect(lines.some((l) => l.includes("LSP"))).toBe(true);
-    expect(lines.some((l) => l.includes("Cache"))).toBe(true);
+    const lines = new ContextReportComponent(legacy, plainTheme).render(100);
+
+    expect(lines.join("\n")).toContain("earlier SuPi version");
   });
 });

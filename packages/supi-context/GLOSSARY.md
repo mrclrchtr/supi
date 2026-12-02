@@ -28,6 +28,14 @@ _Avoid_: pressure
 The share of the token budget up to the Active Context Limit currently occupied by the session. It reaches and can exceed 100% when Headroom reaches zero.
 _Avoid_: usage percentage, window committed
 
+**Unattributed Remainder**:
+The measured context total minus the sum of all calibrated attribution estimates: provider overhead plus remaining estimation error. It is negative when the estimates exceed the measurement.
+_Avoid_: other
+
+**Calibration Factor**:
+The measured input of the latest request divided by the chars/4 estimate of what that request sent. It corrects all attribution estimates for the model's tokenizer.
+_Avoid_: scaling to the total
+
 ## Surfaces
 
 - `context_report` returns a Context Pressure Snapshot by default. Its `full` mode returns a Context Usage Report only when diagnostic attribution is needed.

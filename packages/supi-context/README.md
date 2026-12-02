@@ -33,8 +33,8 @@ pi install ./packages/supi-context
 
 In interactive TUI mode, pi gets these commands:
 
-- `/supi-context` — render a report with guideline and tool previews
-- `/supi-context full` — render the same report with complete guideline and tool lists
+- `/supi-context` — render a report with previews of section parts and tool declarations
+- `/supi-context full` — render the same report with complete lists
 
 The command appends a durable `supi-context` custom entry and uses a dedicated entry renderer. The report remains in the transcript but never enters LLM context.
 
@@ -57,14 +57,16 @@ interface ContextPressureSnapshot {
 }
 ```
 
-Use `context_report({ mode: "full" })` only when diagnostic attribution is needed. Full mode returns `{ ...snapshot, attribution }`. Attribution contains only:
+Use `context_report({ mode: "full" })` only when diagnostic attribution is needed. Full mode returns `{ ...snapshot, attribution }`. The attribution describes what the last request sent, replayed from the system messages Pi records in the session:
 
-- `scaled` and `categories`
-- `systemPromptBreakdown`: composition totals, instruction/context files, skills, tool snippets, and guideline sources
-- `injectedFiles`: existing file, turn, token, and line records
-- `toolDefinitions`: count, token estimate, and `{ name, tokens }` records
+- `categories`: token estimates for the system prompt, tool declarations, user and assistant messages, tool calls, tool results, and other messages, plus `unattributed`: the measured total minus all estimates. A positive remainder is provider overhead and remaining estimation error; a negative one means the estimates exceed the measurement. Without a measurement it is `0`.
+- `calibrationFactor`: Pi estimates tokens as characters / 4, which current tokenizers undercount by up to 70 %. The factor is the measured input of the latest valid request divided by the estimate of what that request sent; every estimate is multiplied by it. It is `null` (estimates unchanged) while Pi reports no measured total, for example before the first request or right after a compaction.
+- `estimatedTokens`: the sum of the calibrated categories.
+- `promptSections`: each system-prompt section (`preamble`, `tools`, `rules`, `project_context`, `skills`, extension sections such as `shell`) with its tokens, its `source`, and `parts`. Parts attribute the rules and the tools list per tool, skills per skill, and project context per file; `(base)` holds Pi's fixed text and framing.
+- `toolDeclarations`: `{ name, tokens, source }` for each declaration as sent, including descriptions that codemode rewrites. Declarations that codemode hides from requests are left out.
+- `injectedFiles`: file, turn, token, and line records of injected context files.
 
-These are existing attribution estimates, not an exact or exhaustive accounting. Category scaling and detailed inventory estimates retain their separate meanings; overlapping inventories are not reconciled or summed. Raw tool descriptions, guideline text, duplicated top-level attribution fields, and provider telemetry are excluded.
+`source` is `pi` for Pi's own text and built-in tools, the `sourceInfo.source` of the registering package for other tools and skills (for example `npm:@mrclrchtr/supi-review`), and `extension` for sections and rules that an unidentified extension added. Before the first request, the prompt appears as one `(not yet sent)` section and the tool declarations are estimated from the active tools.
 
 If the complete compact result exceeds Pi's default output limits, the tool instead returns `{ ...snapshot, attributionFile: { path, bytes } }`, with no inline attribution. The temporary file contains the exact complete focused result, and `bytes` is its UTF-8 byte length. The path is ephemeral; no retention is guaranteed.
 
@@ -74,7 +76,7 @@ The registered output schema covers all three shapes. Codemode receives native d
 const snapshot = await tools.context_report({});
 text({ headroomTokens: snapshot.headroomTokens, pressurePercent: snapshot.pressurePercent });
 const report = await tools.context_report({ mode: "full" });
-if ("attribution" in report) text(report.attribution.toolDefinitions);
+if ("attribution" in report) text(report.attribution.toolDeclarations);
 else if ("attributionFile" in report) text(report.attributionFile);
 ```
 
@@ -87,8 +89,8 @@ The Context Usage Report includes:
 - model name, context-window size, used tokens, usage percentage, pressure percentage, and **Headroom**
 - the effective **Compaction reserve** and factual presence of compaction on the active branch
 - approximation or pending-usage notes when exact usage is not available
-- a visual usage bar and attribution-category breakdown for system prompt, messages, tool calls, tool results, and other context
-- system-prompt composition, instruction/context files, skills, guideline sources, tool definitions, injected files, and registered provider sections
+- a visual usage bar and attribution-category breakdown for system prompt, tool declarations, messages, tool calls, tool results, other messages, and the unattributed remainder
+- system-prompt sections with their sources and parts, instruction/context files, tool declarations with sources, injected files, and registered provider sections
 
 ## Configuration
 
@@ -110,7 +112,7 @@ The tool is disabled by default. Toggling it takes effect in the running session
 
 ## Notes
 
-- The extension caches the latest `systemPromptOptions` from `before_agent_start`. If those are missing or incomplete, it backfills context files and skills from the current system prompt.
+- The extension caches the latest `systemPromptOptions` from `before_agent_start` to attribute rules to tools and to leave out hidden declarations. Before the first prompt after a start or reload, `/supi-context` uses Pi's base prompt options instead; `context_report` always runs within a turn.
 - Exact usage comes from Pi's current context-usage data when available. Otherwise the extension estimates usage and preserves an approximation note.
 - The Active Context Limit is the auto-compaction threshold while auto-compaction is enabled, otherwise the raw model context window. Headroom and pressure use that limit.
 - **Compaction reserve** reduces the auto-compaction threshold; it is not a summary output budget. Pi summary requests use the model's output limit, reduced when needed so input and output fit the context window (see installed Pi `docs/compaction.md` § When It Triggers).
@@ -119,7 +121,8 @@ The tool is disabled by default. Toggling it takes effect in the running session
 
 - `src/context.ts` — surface registration and cached prompt-option handling
 - `src/capacity.ts` — shared capacity analysis and snapshot shape
-- `src/analysis.ts` — diagnostic attribution and report data assembly
+- `src/analysis.ts` — category estimates and report data assembly
+- `src/prompt-attribution.ts` — system-prompt and tool-declaration attribution replayed from the transcript
 - `src/entry-renderer.ts` — TUI-only custom-entry renderer for the human command
 - `src/format*.ts` and `src/report-component.ts` — Context Usage Report rendering
 - `src/snapshot-component.ts` — compact, width-safe snapshot rendering

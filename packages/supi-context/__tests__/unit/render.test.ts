@@ -1,13 +1,13 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
-import type { ContextAnalysis } from "../../src/analysis.ts";
 import type { ContextPressureSnapshot } from "../../src/capacity.ts";
 import {
   renderContextToolCall,
   renderContextToolResult,
 } from "../../src/tool/context_report/render.ts";
 import type { ContextToolDetails } from "../../src/tool/context_report/result.ts";
+import { makeAnalysis } from "../helpers/analysis-fixture.ts";
 
 const mockTheme = {
   fg: (color: string, text: string) => `[${color}]${text}[/${color}]`,
@@ -31,45 +31,6 @@ function makeSnapshot(overrides?: Partial<ContextPressureSnapshot>): ContextPres
     pressurePercent: 59.8,
     compacted: true,
     approximationNote: null,
-    ...overrides,
-  };
-}
-
-function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnalysis {
-  return {
-    ...makeSnapshot(),
-    scaled: true,
-    categories: {
-      systemPrompt: 10_000,
-      userMessages: 15_000,
-      assistantMessages: 20_000,
-      toolCalls: 2_000,
-      toolResults: 3_000,
-      other: 0,
-    },
-    systemPromptBreakdown: {
-      base: 5_000,
-      instructionFiles: [],
-      contextFiles: [],
-      skills: [],
-      guidelines: 500,
-      toolSnippets: 300,
-      toolSnippetDetails: [{ name: "read", tokens: 50 }],
-      guidelineSources: [{ source: "default", tokens: 200, bulletCount: 2 }],
-      appendText: 200,
-    },
-    injectedFiles: [],
-    skills: [],
-    guidelines: 500,
-    guidelineBullets: ["Be concise"],
-    guidelineSources: [{ source: "default", tokens: 200, bulletCount: 2 }],
-    toolSnippetDetails: [{ name: "read", tokens: 50 }],
-    toolDefinitions: {
-      count: 1,
-      tokens: 500,
-      tools: [{ name: "read", description: "Read files", tokens: 500 }],
-    },
-    providerSections: [],
     ...overrides,
   };
 }
@@ -153,7 +114,7 @@ describe("context_report tool rendering", () => {
 
     expect(output).toContain("Context Usage");
     expect(output).toContain("Usage by category");
-    expect(output).toContain("System prompt composition");
+    expect(output).toContain("Tool declarations");
   });
 
   it("renders partial and error states", () => {

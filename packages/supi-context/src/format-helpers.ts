@@ -1,39 +1,37 @@
 import type { ReportColor } from "@mrclrchtr/supi-core/report";
-import type { ContextAnalysis } from "./analysis.ts";
+import type { CategoryTokens, ContextAnalysis } from "./analysis.ts";
 
-export type CategoryKey =
-  | "systemPrompt"
-  | "userMessages"
-  | "assistantMessages"
-  | "toolCalls"
-  | "toolResults"
-  | "other";
+/** Content categories shown in the bar and the breakdown; `unattributed` is shown separately. */
+export type CategoryKey = Exclude<keyof CategoryTokens, "unattributed">;
 
 export const CATEGORY_ORDER: CategoryKey[] = [
   "systemPrompt",
+  "toolDeclarations",
   "userMessages",
   "assistantMessages",
   "toolCalls",
   "toolResults",
-  "other",
+  "otherMessages",
 ];
 
 export const CATEGORY_LABELS: Record<CategoryKey, string> = {
   systemPrompt: "System prompt",
+  toolDeclarations: "Tool declarations",
   userMessages: "User messages",
   assistantMessages: "Assistant messages",
   toolCalls: "Tool calls",
   toolResults: "Tool results",
-  other: "Other",
+  otherMessages: "Other messages",
 };
 
 export const CATEGORY_COLORS: Record<CategoryKey, ReportColor> = {
   systemPrompt: "accent",
+  toolDeclarations: "borderAccent",
   userMessages: "success",
   assistantMessages: "warning",
   toolCalls: "error",
   toolResults: "dim",
-  other: "muted",
+  otherMessages: "muted",
 };
 
 export function pct(value: number, total: number): string {

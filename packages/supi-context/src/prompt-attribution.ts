@@ -1,0 +1,341 @@
+// Attribute the system prompt and tool declarations the model received.
+//
+// Pi records the prompt and the tool loadout as system messages in the transcript: the first
+// one carries every section and tool declaration, later ones patch sections by name and add or
+// remove tools. Replaying them yields what the last request sent, including descriptions that
+// `prepareLoadout` hooks (codemode) rewrote. This module attributes those texts to their
+// sources instead of re-deriving them from the rendered prompt.
+
+import {
+  contentText,
+  getCurrentSystemMessage,
+  type SystemMessage,
+  type Tool,
+} from "@earendil-works/pi-ai";
+import type { BuildSystemPromptOptions, ToolInfo } from "@earendil-works/pi-coding-agent";
+import { estimateTextTokens } from "./utils.ts";
+
+/** Source label for text that Pi itself generates or that a Pi built-in registers. */
+export const PI_SOURCE = "pi";
+/** Source label for text added through `systemPromptOptions` by an unidentified extension. */
+export const EXTENSION_SOURCE = "extension";
+/** Source label when the transcript does not reveal who contributed the text. */
+export const UNKNOWN_SOURCE = "unknown";
+
+/** Part name for a section's fixed framing and Pi-generated text not attributed to an item. */
+export const BASE_PART = "(base)";
+/** Part name for rule bullets from `promptGuidelines`, which carry no tool owner. */
+export const CUSTOM_RULES_PART = "(custom rules)";
+/** Section name for system messages superseded by later patches but still sent in place. */
+export const EARLIER_SYSTEM_MESSAGES = "(earlier system messages)";
+/** Section name for system-message `content`: a custom or forced prompt, or appended text. */
+export const PROMPT_CONTENT = "(content)";
+/** Section name for the prompt before the first request records a system message. */
+export const UNSENT_PROMPT = "(not yet sent)";
+
+/** Section names Pi's default prompt builder generates (`buildSystemPromptSections`). */
+const PI_SECTION_NAMES = new Set([
+  "preamble",
+  "tools",
+  "rules",
+  "docs",
+  "addendum",
+  "project_context",
+  "skills",
+  "cwd",
+]);
+
+/** One attributed item within a prompt section, such as a tool's rules or a skill entry. */
+export interface PromptPartInfo {
+  name: string;
+  tokens: number;
+  source: string;
+}
+
+/** One system-prompt section as sent, with the source that set it and its attributed parts. */
+export interface PromptSectionInfo {
+  name: string;
+  tokens: number;
+  source: string;
+  parts: PromptPartInfo[];
+}
+
+/** One tool declaration as sent, with the description after `prepareLoadout` changes. */
+export interface ToolDeclarationInfo {
+  name: string;
+  tokens: number;
+  source: string;
+}
+
+/** An instruction or context file in the `project_context` section. */
+export interface ContextFileInfo {
+  path: string;
+  tokens: number;
+  lines: number;
+  kind: "instruction" | "context";
+}
+
+export interface PromptAttribution {
+  sections: PromptSectionInfo[];
+  toolDeclarations: ToolDeclarationInfo[];
+  contextFiles: ContextFileInfo[];
+}
+
+export interface PromptAttributionInput {
+  /** Session-context messages of the active branch, including system messages. */
+  messages: readonly { role: string }[];
+  /** Options of the last `before_agent_start`, if seen since the session started. */
+  options: BuildSystemPromptOptions | undefined;
+  /** Registered tools with their `sourceInfo`. */
+  tools: readonly ToolInfo[];
+  /** Whether the model receives later system messages in place instead of folded. */
+  midConversationSystemMessages: boolean;
+}
+
+/** Map Pi `sourceInfo.source` to a report label: built-ins become {@link PI_SOURCE}. */
+export function sourceLabel(sourceInfo: { source: string } | undefined): string {
+  if (!sourceInfo) return UNKNOWN_SOURCE;
+  return sourceInfo.source === "builtin" ? PI_SOURCE : sourceInfo.source;
+}
+
+function isSystemMessage(message: { role: string }): message is SystemMessage {
+  return message.role === "system";
+}
+
+function estimateDeclaration(tool: Tool): number {
+  return estimateTextTokens(JSON.stringify(tool));
+}
+
+function estimateSystemMessage(message: SystemMessage, hidden: ReadonlySet<string>): number {
+  const sections = Object.values(message.sections ?? {}).reduce(
+    (total, text) => total + (text ? estimateTextTokens(text) : 0),
+    0,
+  );
+  const tools = (message.toolsAdded ?? [])
+    .filter((tool) => !hidden.has(tool.name))
+    .reduce((total, tool) => total + estimateDeclaration(tool), 0);
+  return estimateTextTokens(contentText(message.content)) + sections + tools;
+}
+
+/**
+ * Make `parts` sum to `sectionTokens`: a positive rest becomes the {@link BASE_PART} part;
+ * a negative one, from per-part rounding, is taken from the largest part.
+ */
+export function balanceParts(
+  parts: PromptPartInfo[],
+  sectionTokens: number,
+  baseSource: string,
+): PromptPartInfo[] {
+  if (parts.length === 0) return [];
+  const sorted = [...parts].sort((a, b) => b.tokens - a.tokens);
+  const rest = sectionTokens - sorted.reduce((total, part) => total + part.tokens, 0);
+  if (rest > 0) return [...sorted, { name: BASE_PART, tokens: rest, source: baseSource }];
+  if (rest < 0) sorted[0] = { ...sorted[0], tokens: Math.max(0, sorted[0].tokens + rest) };
+  return sorted;
+}
+
+/**
+ * Attribute rule bullets the way Pi's `buildRules` adds them: each declared tool's
+ * guidelines in tool order, then `promptGuidelines`, deduplicated by first owner.
+ * Pi's own default rules and the section framing remain in the base part.
+ */
+function attributeRules(
+  text: string,
+  options: BuildSystemPromptOptions | undefined,
+  toolSources: ReadonlyMap<string, string>,
+): PromptPartInfo[] {
+  if (!options) return [];
+  const hidden = new Set(options.hiddenTools ?? []);
+  const declared = (options.selectedTools ?? []).filter((name) => !hidden.has(name));
+  const seen = new Set<string>();
+  const owners = new Map<string, PromptPartInfo>();
+  const add = (rule: string, owner: string, source: string) => {
+    const normalized = rule.trim();
+    if (!normalized || seen.has(normalized) || !text.includes(`- ${normalized}`)) return;
+    seen.add(normalized);
+    const part = owners.get(owner) ?? { name: owner, tokens: 0, source };
+    part.tokens += estimateTextTokens(`- ${normalized}\n`);
+    owners.set(owner, part);
+  };
+  for (const name of declared) {
+    for (const rule of options.toolGuidelines?.[name] ?? []) {
+      add(rule, name, toolSources.get(name) ?? UNKNOWN_SOURCE);
+    }
+  }
+  for (const rule of options.promptGuidelines ?? []) add(rule, CUSTOM_RULES_PART, EXTENSION_SOURCE);
+  return [...owners.values()];
+}
+
+/** Attribute each `- name: snippet` line of the tools section to its tool. */
+function attributeToolSnippets(
+  text: string,
+  toolSources: ReadonlyMap<string, string>,
+): PromptPartInfo[] {
+  const parts: PromptPartInfo[] = [];
+  for (const match of text.matchAll(/^- ([^\s:]+): .*$/gm)) {
+    const name = match[1];
+    if (!toolSources.has(name)) continue;
+    parts.push({
+      name,
+      tokens: estimateTextTokens(`${match[0]}\n`),
+      source: toolSources.get(name) ?? UNKNOWN_SOURCE,
+    });
+  }
+  return parts;
+}
+
+function unescapeXml(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/** Attribute each `<skill>` entry of the skills section, which lists only model-visible skills. */
+function attributeSkills(
+  text: string,
+  options: BuildSystemPromptOptions | undefined,
+): PromptPartInfo[] {
+  const sources = new Map(
+    (options?.skills ?? []).map((skill) => [skill.name, sourceLabel(skill.sourceInfo)]),
+  );
+  const parts: PromptPartInfo[] = [];
+  for (const match of text.matchAll(/<skill>\s*<name>([\s\S]*?)<\/name>[\s\S]*?<\/skill>/g)) {
+    const name = unescapeXml(match[1].trim());
+    parts.push({
+      name,
+      tokens: estimateTextTokens(match[0]),
+      source: sources.get(name) ?? UNKNOWN_SOURCE,
+    });
+  }
+  return parts;
+}
+
+const INSTRUCTION_FILE_PATTERN = /^(AGENTS|CLAUDE|\.claude\.local)\.md$/i;
+
+function isInstructionFile(path: string): boolean {
+  const basename = path.replace(/\\/g, "/").split("/").pop() ?? "";
+  return INSTRUCTION_FILE_PATTERN.test(basename);
+}
+
+/**
+ * Split the project_context section at each `<project_instructions path="…">` opener. A file
+ * runs to the last closing tag before the next opener, so file content that quotes the closing
+ * tag does not cut the file short.
+ */
+export function parseProjectContextFiles(text: string): ContextFileInfo[] {
+  const opener = '<project_instructions path="';
+  const closer = "</project_instructions>";
+  const files: ContextFileInfo[] = [];
+  let start = text.indexOf(opener);
+  while (start >= 0) {
+    const next = text.indexOf(opener, start + opener.length);
+    const chunk = text.slice(start, next >= 0 ? next : text.length);
+    const pathEnd = chunk.indexOf('">');
+    const end = chunk.lastIndexOf(closer);
+    if (pathEnd > 0 && end > pathEnd) {
+      const path = chunk.slice(opener.length, pathEnd);
+      const content = chunk
+        .slice(pathEnd + 2, end)
+        .replace(/^\n/, "")
+        .replace(/\n$/, "");
+      files.push({
+        path,
+        tokens: estimateTextTokens(chunk.slice(0, end + closer.length)),
+        lines: content.split("\n").length,
+        kind: isInstructionFile(path) ? "instruction" : "context",
+      });
+    }
+    start = next;
+  }
+  return files;
+}
+
+function attributeSection(
+  name: string,
+  text: string,
+  options: BuildSystemPromptOptions | undefined,
+  toolSources: ReadonlyMap<string, string>,
+): { section: PromptSectionInfo; files: ContextFileInfo[] } {
+  const tokens = estimateTextTokens(text);
+  const source = PI_SECTION_NAMES.has(name) ? PI_SOURCE : EXTENSION_SOURCE;
+  let files: ContextFileInfo[] = [];
+  let parts: PromptPartInfo[] = [];
+  if (name === "rules") parts = attributeRules(text, options, toolSources);
+  else if (name === "tools") parts = attributeToolSnippets(text, toolSources);
+  else if (name === "skills") parts = attributeSkills(text, options);
+  else if (name === "project_context") {
+    files = parseProjectContextFiles(text);
+    parts = files.map((file) => ({ name: file.path, tokens: file.tokens, source: PI_SOURCE }));
+  }
+  return {
+    section: { name, tokens, source, parts: balanceParts(parts, tokens, PI_SOURCE) },
+    files,
+  };
+}
+
+/**
+ * Attribute the current system prompt and tool declarations replayed from the transcript.
+ * Hidden declarations (`systemPromptOptions.hiddenTools`) are left out because requests omit
+ * them. Returns undefined before the first request records a system message.
+ */
+export function attributeSystemPrompt(
+  input: PromptAttributionInput,
+): PromptAttribution | undefined {
+  const current = getCurrentSystemMessage(input.messages);
+  if (!current) return undefined;
+
+  const toolSources = new Map(input.tools.map((tool) => [tool.name, sourceLabel(tool.sourceInfo)]));
+  const hidden = new Set(input.options?.hiddenTools ?? []);
+  const sections: PromptSectionInfo[] = [];
+  const contextFiles: ContextFileInfo[] = [];
+
+  const content = contentText(current.content);
+  if (content.length > 0) {
+    sections.push({
+      name: PROMPT_CONTENT,
+      tokens: estimateTextTokens(content),
+      source: UNKNOWN_SOURCE,
+      parts: [],
+    });
+  }
+  for (const [name, text] of Object.entries(current.sections ?? {})) {
+    if (!text) continue;
+    const { section, files } = attributeSection(name, text, input.options, toolSources);
+    sections.push(section);
+    contextFiles.push(...files);
+  }
+
+  const declared = (current.toolsAdded ?? []).filter((tool) => !hidden.has(tool.name));
+  const toolDeclarations = declared
+    .map((tool) => ({
+      name: tool.name,
+      tokens: estimateDeclaration(tool),
+      source: toolSources.get(tool.name) ?? UNKNOWN_SOURCE,
+    }))
+    .sort((a, b) => b.tokens - a.tokens);
+
+  const systemMessages = input.messages.filter(isSystemMessage);
+  if (input.midConversationSystemMessages && systemMessages.length > 1) {
+    const sent = systemMessages.reduce(
+      (total, message) => total + estimateSystemMessage(message, hidden),
+      0,
+    );
+    const currentTokens =
+      sections.reduce((total, section) => total + section.tokens, 0) +
+      toolDeclarations.reduce((total, tool) => total + tool.tokens, 0);
+    const earlier = sent - currentTokens;
+    if (earlier > 0) {
+      sections.push({
+        name: EARLIER_SYSTEM_MESSAGES,
+        tokens: earlier,
+        source: PI_SOURCE,
+        parts: [],
+      });
+    }
+  }
+
+  return { sections, toolDeclarations, contextFiles };
+}

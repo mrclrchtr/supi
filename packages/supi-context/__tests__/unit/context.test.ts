@@ -27,58 +27,20 @@ vi.mock("../../src/settings-registration.ts", () => ({
 import { createPiMock, getHandlerOrThrow, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import type { ContextAnalysis } from "../../src/analysis.ts";
 import contextExtension from "../../src/context.ts";
+import { makeAnalysis } from "../helpers/analysis-fixture.ts";
 
-const analysis: ContextAnalysis = {
-  modelName: "Test Model",
-  contextWindow: 100_000,
-  usedTokens: 50_000,
-  usagePercent: 50,
-  compactionEnabled: true,
-  reserveTokens: 16_384,
-  headroomTokens: 33_616,
-  pressurePercent: 59.8,
+const analysis: ContextAnalysis = makeAnalysis({
   compacted: true,
-  approximationNote: null,
-  scaled: true,
-  categories: {
-    systemPrompt: 10_000,
-    userMessages: 15_000,
-    assistantMessages: 20_000,
-    toolCalls: 2_000,
-    toolResults: 3_000,
-    other: 0,
-  },
-  systemPromptBreakdown: {
-    base: 5_000,
-    instructionFiles: [{ path: "/project/CLAUDE.md", tokens: 120, lines: 30, origin: "project" }],
-    contextFiles: [{ path: "/home/context.md", tokens: 80, lines: 20, origin: "global" }],
-    skills: [{ name: "testing", tokens: 150 }],
-    guidelines: 500,
-    toolSnippets: 300,
-    toolSnippetDetails: [{ name: "read", tokens: 12 }],
-    guidelineSources: [{ source: "read", tokens: 25, bulletCount: 2 }],
-    appendText: 0,
-  },
-  injectedFiles: [{ file: "/project/src/main.ts", turn: 3, tokens: 200, lines: 50 }],
-  skills: [{ name: "testing", tokens: 150 }],
-  guidelines: 500,
-  guidelineBullets: ["EXCLUDED_GUIDELINE"],
-  guidelineSources: [{ source: "read", tokens: 25, bulletCount: 2 }],
-  toolSnippetDetails: [{ name: "read", tokens: 12 }],
-  toolDefinitions: {
-    count: 1,
-    tokens: 600,
-    tools: [{ name: "read", tokens: 600, description: "EXCLUDED_DESCRIPTION" }],
-  },
   providerSections: [{ id: "telemetry", label: "EXCLUDED_PROVIDER", data: { calls: 2 } }],
-};
+});
 
 const focusedAttribution = {
-  scaled: analysis.scaled,
+  calibrationFactor: analysis.calibrationFactor,
+  estimatedTokens: analysis.estimatedTokens,
   categories: analysis.categories,
-  systemPromptBreakdown: analysis.systemPromptBreakdown,
+  promptSections: analysis.promptSections,
+  toolDeclarations: analysis.toolDeclarations,
   injectedFiles: analysis.injectedFiles,
-  toolDefinitions: { count: 1, tokens: 600, tools: [{ name: "read", tokens: 600 }] },
 };
 
 const snapshot = {
@@ -131,16 +93,11 @@ describe("supi-context extension surfaces", () => {
   it("registers the human command only for TUI sessions and appends a TUI-only entry", async () => {
     const entryAnalysis = {
       ...analysis,
-      guidelineBullets: Array.from({ length: 10 }, (_, index) => `Bullet ${index + 1}`),
-      toolDefinitions: {
-        count: 8,
-        tokens: 800,
-        tools: Array.from({ length: 8 }, (_, index) => ({
-          name: `tool-${index + 1}`,
-          description: `Tool ${index + 1}`,
-          tokens: 100,
-        })),
-      },
+      toolDeclarations: Array.from({ length: 10 }, (_, index) => ({
+        name: `tool-${index + 1}`,
+        tokens: 100 - index,
+        source: "pi",
+      })),
     };
     mockFns.analyzeContext.mockReturnValue(entryAnalysis);
     const pi = createPiMock();
@@ -154,10 +111,13 @@ describe("supi-context extension surfaces", () => {
     await sessionStart({}, { ...makeCtx(), mode: "print" });
     expect(pi.commands.has("supi-context")).toBe(false);
 
-    const tuiCtx = { ...makeCtx(), mode: "tui" };
+    // Before the first prompt, the command falls back to Pi's base prompt options.
+    const baseOptions = { cwd: "/project", hiddenTools: ["web_search"] };
+    const tuiCtx = { ...makeCtx(), mode: "tui", getSystemPromptOptions: () => baseOptions };
     await sessionStart({}, tuiCtx);
     await commandHandler(pi)("", tuiCtx);
     await commandHandler(pi)("full", tuiCtx);
+    expect(mockFns.analyzeContext).toHaveBeenCalledWith(tuiCtx, pi, baseOptions);
 
     expect(pi.entries).toEqual([
       { type: "supi-context", data: { mode: "preview", analysis: entryAnalysis } },
@@ -184,10 +144,8 @@ describe("supi-context extension surfaces", () => {
       .render(200)
       .join("\n");
 
-    expect(preview).not.toContain("tool-8");
-    expect(preview).not.toContain("Bullet 10");
-    expect(full).toContain("tool-8");
-    expect(full).toContain("Bullet 10");
+    expect(preview).not.toContain("tool-10");
+    expect(full).toContain("tool-10");
     expect(pi.messages).toEqual([]);
   });
 
@@ -327,16 +285,20 @@ describe("supi-context extension surfaces", () => {
     expect(result.details).toEqual({ mode: "full", analysis });
   });
 
-  it("does not spill large excluded descriptions, guideline text, or provider telemetry", async () => {
+  it("does not spill large context-file details or provider telemetry", async () => {
     const excludedText = "EXCLUDED_".repeat(DEFAULT_MAX_BYTES);
     const largeHumanReport = {
       ...analysis,
-      guidelineBullets: [excludedText],
       providerSections: [{ id: "provider", label: "Provider", data: { text: excludedText } }],
-      toolDefinitions: {
-        ...analysis.toolDefinitions,
-        tools: [{ name: "read", tokens: 600, description: excludedText }],
-      },
+      contextFiles: [
+        {
+          path: excludedText,
+          tokens: 1,
+          lines: 1,
+          kind: "context" as const,
+          origin: "project" as const,
+        },
+      ],
     };
     mockFns.analyzeContext.mockReturnValue(largeHumanReport);
     const pi = createPiMock();

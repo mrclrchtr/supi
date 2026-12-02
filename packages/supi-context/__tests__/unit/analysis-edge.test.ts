@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFns = vi.hoisted(() => ({
@@ -9,7 +6,6 @@ const mockFns = vi.hoisted(() => ({
   getLatestCompactionEntry: vi.fn(),
   getCompactionEnabled: vi.fn(() => true),
   getCompactionReserveTokens: vi.fn(() => 16384),
-  formatSkillsForPrompt: vi.fn(() => ""),
 }));
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
@@ -22,7 +18,6 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
       getCompactionReserveTokens: mockFns.getCompactionReserveTokens,
     }),
   },
-  formatSkillsForPrompt: mockFns.formatSkillsForPrompt,
 }));
 
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
@@ -48,7 +43,7 @@ describe("analyzeContext edge cases", () => {
     const result = analyzeContext(ctx as never, pi as never, undefined);
 
     expect(result.approximationNote).toBe("Token count pending — send a message to refresh");
-    expect(result.scaled).toBe(false);
+    expect(result.categories.unattributed).toBe(0);
     expect(result.usedTokens).toBe(0);
   });
 
@@ -61,7 +56,7 @@ describe("analyzeContext edge cases", () => {
     const result = analyzeContext(ctx as never, pi as never, undefined);
 
     expect(result.approximationNote).toBe("Approximate (no usage data available)");
-    expect(result.scaled).toBe(false);
+    expect(result.categories.unattributed).toBe(0);
   });
 
   it("handles empty branch", () => {
@@ -79,7 +74,7 @@ describe("analyzeContext edge cases", () => {
     expect(result.usedTokens).toBe(0);
   });
 
-  it("keeps raw estimates when usage tokens is zero", () => {
+  it("counts the unsent prompt and leaves nothing unattributed without a measurement", () => {
     const ctx = makeCtx({
       getContextUsage: () => ({ tokens: 0, contextWindow: 8192, percent: 0 }),
       getSystemPrompt: () => "S".repeat(400),
@@ -87,9 +82,9 @@ describe("analyzeContext edge cases", () => {
     const pi = createPiMock();
     const result = analyzeContext(ctx as never, pi as never, undefined);
 
-    expect(result.scaled).toBe(false);
     expect(result.approximationNote).toBe("Token count pending — send a message to refresh");
     expect(result.categories.systemPrompt).toBe(100);
+    expect(result.categories.unattributed).toBe(0);
     expect(result.usedTokens).toBe(100);
   });
 
@@ -153,61 +148,7 @@ describe("analyzeContext edge cases", () => {
 
     expect(snapshot.usedTokens).toBe(100);
     expect(snapshot.headroomTokens).toBe(800);
-    expect(report.categories.other).toBe(100);
-  });
-
-  it("derives skills and context files from the current system prompt", () => {
-    const dir = mkdtempSync(join(tmpdir(), "supi-context-"));
-    const agentsPath = join(dir, "AGENTS.md");
-    writeFileSync(agentsPath, "A".repeat(120));
-
-    try {
-      const ctx = makeCtx({
-        getContextUsage: () => ({ tokens: 0, contextWindow: 8192, percent: 0 }),
-        getSystemPrompt: () =>
-          [
-            "Base prompt",
-            "",
-            "Guidelines:",
-            "- Use bash for file operations like ls, rg, find",
-            "- Be concise in your responses",
-            "",
-            "# Project Context",
-            "",
-            "Project-specific instructions and guidelines:",
-            "",
-            `## ${agentsPath}`,
-            "",
-            "placeholder",
-            "",
-            "The following skills provide specialized instructions for specific tasks.",
-            "Use the read tool to load a skill's file when the task matches its description.",
-            "When a skill file references a relative path, resolve it against the skill directory (parent of SKILL.md / dirname of the path) and use that absolute path in tool commands.",
-            "",
-            "<available_skills>",
-            "  <skill>",
-            "    <name>find-docs</name>",
-            "    <description>Find docs</description>",
-            "    <location>/tmp/find-docs/SKILL.md</location>",
-            "  </skill>",
-            "</available_skills>",
-            "Current date: 2026-04-27",
-            `Current working directory: ${dir}`,
-          ].join("\n"),
-      });
-      const pi = createPiMock();
-      const result = analyzeContext(ctx as never, pi as never, undefined);
-
-      expect(result.skills).toHaveLength(1);
-      expect(result.skills[0].name).toBe("find-docs");
-      expect(result.guidelines).toBeGreaterThan(0);
-      expect(result.systemPromptBreakdown.instructionFiles).toHaveLength(1);
-      expect(result.systemPromptBreakdown.instructionFiles[0].path).toBe(agentsPath);
-      expect(result.systemPromptBreakdown.instructionFiles[0].tokens).toBe(3); // "placeholder" = 9 chars ≈ 3 tokens extracted from prompt text
-      expect(result.systemPromptBreakdown.contextFiles).toHaveLength(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect(report.categories.otherMessages).toBe(100);
   });
 
   it("reports factual compaction state on the active branch", () => {
