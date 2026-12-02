@@ -13,6 +13,15 @@
     {
       "path": "./biome-plugins/noProcessCwd.grit",
       "includes": ["packages/*/src/**/*.ts", "!packages/supi-test-utils/**"]
+    },
+    {
+      "path": "./biome-plugins/noDirectSetActiveTools.grit",
+      // tool-activation.ts implements setToolsActive(); session capabilities restore a whole tool set.
+      "includes": [
+        "packages/*/src/**/*.ts",
+        "!packages/supi-core/src/tool-activation.ts",
+        "!packages/supi-extras/src/session-capabilities-tools.ts"
+      ]
     }
   ],
   "files": {

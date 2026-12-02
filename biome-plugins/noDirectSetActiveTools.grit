@@ -1,0 +1,8 @@
+language js
+
+// A setting that turns tools on or off goes through setToolsActive() from
+// @mrclrchtr/supi-core/session (docs/conventions/tool-architecture.md), so every toggle
+// keeps the other active tools and skips no-op updates the same way.
+`$pi.setActiveTools($tools)` as $call where {
+  register_diagnostic(span=$call, message="Switch setting-gated tools with setToolsActive() from @mrclrchtr/supi-core/session instead of calling setActiveTools() directly.")
+}

@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { CURRENT_SESSION_REVIEW_MODEL } from "./model.ts";
 import {
@@ -108,19 +109,9 @@ export function syncReviewAgentTools(
   cwd: string,
   homeDir?: string,
 ): ReviewConfig {
-  const currentTools = pi.getActiveTools();
-  const nextTools = currentTools.filter(
-    (name) => name !== REVIEW_RUN_TOOL_NAME && name !== REVIEW_AUDIT_TOOL_NAME,
-  );
   const config = loadReviewConfig(cwd, homeDir);
-  if (config.agentToolEnabled) nextTools.push(REVIEW_RUN_TOOL_NAME);
-  if (config.agentToolEnabled && config.auditEnabled) nextTools.push(REVIEW_AUDIT_TOOL_NAME);
-  if (
-    nextTools.length !== currentTools.length ||
-    nextTools.some((name, index) => name !== currentTools[index])
-  ) {
-    pi.setActiveTools(nextTools);
-  }
+  setToolsActive(pi, [REVIEW_RUN_TOOL_NAME], config.agentToolEnabled);
+  setToolsActive(pi, [REVIEW_AUDIT_TOOL_NAME], config.agentToolEnabled && config.auditEnabled);
   return config;
 }
 
