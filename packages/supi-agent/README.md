@@ -80,8 +80,8 @@ flowchart TD
 ```
 
 1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form, cancel the form to start the Plan Critique; only the answer's text goes along.
-2. The first Plan Critic starts with a fresh context in the session's working directory. It verifies the plan's claims against the code and the sources the plan cites, and states what it did not verify.
-3. It asks you through the same `ask_user` form, at any time during its check: about the plan's open questions, about changes with a real trade-off, and about anything it could not verify. Each question carries its recommendation and evidence. A question you leave unanswered stays undecided; plain factual corrections need no question.
+2. The first Plan Critic starts with a fresh context in the session's working directory and checks the plan independently. Its short, fixed instructions leave the method to the model; they only keep it from changing anything and fix what its closing message reports, including what it did not verify.
+3. It can ask you through the same `ask_user` form at any time during its check. A question you leave unanswered stays undecided.
 4. Its closing message reaches the agent as your next message, inside a fixed frame: your decisions are binding, undecided questions must be raised again, every other point must be verified before it is adopted, and nothing is implemented. The agent revises the plan and stops, so you can approve it, change it, or run another Plan Critique.
 5. The next `/supi-plan-critique` continues the latest Plan Critic on the active branch: it keeps its earlier check and your answers and receives only the revised plan, not the messages in between. Run `/supi-plan-critique fresh` to start a new Plan Critic instead, for example when the plan is about something else.
 

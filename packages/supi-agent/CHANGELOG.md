@@ -4,6 +4,7 @@
 
 - `/supi-plan-critique` continues the earlier Plan Critic: after the agent revised the plan, the next Plan Critique on the active branch gives the latest Plan Critic only the revised plan, so it keeps its earlier check and your answers instead of asking again. Messages between the Plan Critiques do not reach it. `/supi-plan-critique fresh` starts a new Plan Critic. Each sent critique saves the Plan Critic's conversation, including tool results, in the session file; it follows branches, forks, and clones and is deleted with the session ([#659](https://github.com/mrclrchtr/supi/issues/659)).
 - The Plan Critic no longer receives the questions of an `ask_user` form that you canceled to start the Plan Critique; it gets only the text of the last agent answer.
+- The Plan Critic's fixed instructions are much shorter: they name its role, forbid changes, and fix what the closing message reports. How it checks the plan and what it asks you is left to the model.
 
 - The built-in profiles name their roles in `agent_run`: `explore` for local repository lookups, not external research; `general` for implementation, investigation with a shell, and external research. `general` runs get research rules: support each claim with its source, use `gh` for GitHub when it is installed, and mark unverified claims; a research report ends with the gaps that could change the answer.
 

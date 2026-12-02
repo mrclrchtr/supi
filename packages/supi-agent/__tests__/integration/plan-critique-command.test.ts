@@ -411,7 +411,7 @@ describe("/supi-plan-critique", () => {
     await options?.inputs.resourceLoader?.reload();
     const loader = options?.inputs.resourceLoader;
     expect(loader?.getSystemPrompt()).toContain("You are a Plan Critic.");
-    expect(loader?.getSystemPrompt()).toContain("Change nothing.");
+    expect(loader?.getSystemPrompt()).toContain("Change nothing:");
     expect(loader?.getSystemPrompt()).toContain("what you did not verify");
     expect(loader?.getAgentsFiles().agentsFiles.map((file) => file.content)).toEqual([
       "global rules",
@@ -622,7 +622,7 @@ describe("/supi-plan-critique", () => {
     expect(requests).toEqual([cwd]);
   });
 
-  it("gives the Plan Critic the parent's ask_user schema and the rules for asking", async () => {
+  it("gives the Plan Critic the parent's ask_user schema and tells it the user can answer", async () => {
     await invoke();
 
     const inputs = run.calls[0]?.inputs;
@@ -631,8 +631,8 @@ describe("/supi-plan-critique", () => {
     expect(tool?.exposure).toBe("model-only");
     await inputs?.resourceLoader?.reload();
     const prompt = inputs?.resourceLoader?.getSystemPrompt() ?? "";
-    expect(prompt).toContain("Do not ask about plain factual corrections");
-    expect(prompt).toContain("Name each question the user left undecided.");
+    expect(prompt).toContain("can answer through `ask_user`");
+    expect(prompt).toContain("each question the user left undecided");
   });
 
   it.each([
