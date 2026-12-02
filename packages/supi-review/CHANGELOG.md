@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- A `review_run` change task with an empty diff now names the compared range and explains the usual cause: the Review freezes the session's working directory, so work in another Git worktree must be committed and passed as `committed: { from, to: <branch> }`.
+
 ## [17.0.0]
 
 - `bash` calls in Reviewer Sessions without `timeout` end after the default bash timeout (600 seconds, `bash-timeout` config section), so a hung command such as a test stuck in a loop no longer blocks the run indefinitely. The rules of `bash` in the run's system prompt name that default.

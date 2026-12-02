@@ -551,10 +551,12 @@ describe("runReview exact Review Target workflow", () => {
   it("rejects a full batch with an empty change before workspace creation and permits empty state", async () => {
     const before = git(cwd, "worktree", "list", "--porcelain");
     const emptyChange = await review(cwd, {}, [changeTask]);
-    expect(emptyChange).toEqual({
-      kind: "invalid",
-      reason: "Every change Review Task requires a non-empty canonical change.",
-    });
+    expect(emptyChange).toMatchObject({ kind: "invalid" });
+    const reason = emptyChange.kind === "invalid" ? emptyChange.reason : "";
+    expect(reason).toContain("requires a non-empty canonical change");
+    expect(reason).toContain("the session's working tree has none");
+    // An empty working-tree change usually means the work lives in another worktree.
+    expect(reason).toContain("committed: { from: <base commit>, to: <branch> }");
     expect(git(cwd, "worktree", "list", "--porcelain")).toBe(before);
     expect(mocks.runReviewer).not.toHaveBeenCalled();
 

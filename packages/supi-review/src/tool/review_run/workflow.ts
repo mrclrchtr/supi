@@ -314,10 +314,23 @@ async function targetRuleError(
     const root = await isRootCommit(snapshot.repositoryRoot, snapshot.target.toCommit, signal);
     if (root) return "A committed change Review Target cannot use a root commit as to.";
   }
-  if (change && snapshot.changes.length === 0) {
-    return "Every change Review Task requires a non-empty canonical change.";
-  }
+  if (change && snapshot.changes.length === 0) return emptyChangeError(snapshot.target);
   return undefined;
+}
+
+/**
+ * Explain an empty change and the usual cause: the Review freezes the session's working
+ * directory, so work in another Git worktree only appears as a committed target.
+ */
+function emptyChangeError(target: ReviewSnapshot["target"]): string {
+  const from = target.fromCommit?.slice(0, 12) ?? "(none)";
+  const to = target.includeUncommittedChanges
+    ? "the session's working tree"
+    : target.toCommit.slice(0, 12);
+  return [
+    `Every change Review Task requires a non-empty canonical change; ${from} → ${to} has none.`,
+    "A Review freezes the session's working directory. For work in another Git worktree, commit it there and pass target committed: { from: <base commit>, to: <branch> }.",
+  ].join(" ");
 }
 
 type ResolvedReviewInput =
