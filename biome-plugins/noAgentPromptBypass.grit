@@ -1,0 +1,8 @@
+language js
+
+// session.agent.prompt() skips Pi's prompt path: before_agent_start, the prompt and tool
+// loadout with prepareLoadout, and the recorded transcript system messages. Integration
+// tests then pass while extension behavior that depends on that path stays untested.
+`$session.agent.prompt($input)` as $call where {
+  register_diagnostic(span=$call, message="Prompt through AgentSession.prompt(); for offline tool calls use createOfflineSession() from @mrclrchtr/supi-test-utils/session.")
+}

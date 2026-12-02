@@ -21,6 +21,7 @@ This is a **workspace-internal** package (`"private": true`). It is meant for te
 - `createMarkedTheme()` — test theme that marks colors and styles in rendered text, so TUI render tests can assert tone
 - `ToolDef` — simple tool type used by the tool helpers
 - `@mrclrchtr/supi-test-utils/background` — background harness for extensions that start Agent Runs in child SDK sessions (see below)
+- `@mrclrchtr/supi-test-utils/session` — `createOfflineSession()`, a real Pi session with a scripted faux provider for tool integration tests (see below)
 
 ## `createPiMock()`
 
@@ -134,6 +135,24 @@ await harness.close();
 
 The harness does not depend on any SuPi package. Read shared state such as the Agent Run Registry in the owner's test helper from `harness.pi`.
 
+## Offline session
+
+`@mrclrchtr/supi-test-utils/session` runs tools through Pi's full prompt path: `before_agent_start`, the prompt and tool loadout with codemode's `prepareLoadout`, the recorded transcript system messages, and tool hooks. `session.agent.prompt()` skips that path; the `noAgentPromptBypass` Biome plugin reports it in tests.
+
+```ts
+import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
+
+const offline = await createOfflineSession({ extensionFactories: [extension] });
+try {
+  const result = await offline.runScript("return await tools.my_tool({});");
+  const direct = await offline.callTool("my_tool", {}, { onRequest: (context) => requests.push(context) });
+} finally {
+  await offline.dispose();
+}
+```
+
+Pi's codemode extension is always loaded and active. `cwd` and `agentDir` default to a temporary directory that `dispose()` removes; `settings` override the defaults. The faux provider reports token usage, so code that reads usage sees measured values.
+
 ## Mocking guidance
 
 When mocking `@mrclrchtr/supi-core`, prefer `importOriginal` so new runtime exports do not break older tests:
@@ -164,6 +183,7 @@ src/
   tool-utils.ts    # getTools(), getTool(), ToolDef
   background-harness.ts # backgroundHarness() (subpath ./background)
   background-session.ts # controlledSession()
+  offline-session.ts # createOfflineSession() (subpath ./session)
 __tests__/
   helpers/         # Shared test utilities
   fixtures/        # Test data
@@ -181,3 +201,4 @@ __tests__/
 - `src/tool-utils.ts` — tool lookup helpers
 - `src/background-harness.ts` — background harness, exported as `./background`
 - `src/background-session.ts` — controlled Pi SDK child session
+- `src/offline-session.ts` — offline Pi session, exported as `./session`

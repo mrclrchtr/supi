@@ -1,21 +1,9 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import {
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  type JsonObject,
-  type ToolResultMessage,
-} from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  createCodemodeExtension,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ToolResultEvent,
-} from "@earendil-works/pi-coding-agent";
+import type { JsonObject } from "@earendil-works/pi-ai";
+import { SessionManager, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Value } from "typebox/value";
 import { expect, it, vi } from "vitest";
 import extension from "../../src/extension.ts";
@@ -85,7 +73,7 @@ it("selects real cache facts and spill references through Pi's default codemode 
   const directory = await mkdtemp(join(tmpdir(), "supi-cache-codemode-"));
   const events: ToolResultEvent[] = [];
   const spillDirectories = new Set<string>();
-  let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
+  let offline: OfflineSession | undefined;
   const listAll = vi.spyOn(SessionManager, "listAll");
   try {
     const historical = join(directory, "historical.jsonl");
@@ -113,22 +101,9 @@ it("selects real cache facts and spill references through Pi's default codemode 
       })),
     );
 
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      compaction: { enabled: false },
-      retry: { enabled: false },
-    });
-    const resourceLoader = new DefaultResourceLoader({
+    offline = await createOfflineSession({
       cwd: directory,
-      agentDir: directory,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
       extensionFactories: [
-        createCodemodeExtension(),
         extension,
         (pi) => {
           pi.on("tool_result", (event) => {
@@ -140,59 +115,12 @@ it("selects real cache facts and spill references through Pi's default codemode 
         },
       ],
     });
-    await resourceLoader.reload();
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(directory, "auth.json"),
-      modelsPath: null,
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    const model = modelRuntime.getModels()[0];
-    if (!model) throw new Error("Missing local model catalog for the deterministic stream");
-    ({ session } = await createAgentSession({
-      cwd: directory,
-      agentDir: directory,
-      model,
-      modelRuntime,
-      settingsManager,
-      resourceLoader,
-      sessionManager: SessionManager.inMemory(directory),
-    }));
-    await session.bindExtensions({});
+    const { session } = offline;
 
-    async function runTool(name: string, args: JsonObject) {
-      if (!session) throw new Error("Session not initialized");
-      let requests = 0;
-      session.agent.streamFunction = (requestedModel) => {
-        const first = ++requests === 1;
-        const message: AssistantMessage = {
-          role: "assistant",
-          api: requestedModel.api,
-          provider: requestedModel.provider,
-          model: requestedModel.id,
-          content: first
-            ? [{ type: "toolCall", id: `call-${session?.messages.length}`, name, arguments: args }]
-            : [{ type: "text", text: "done" }],
-          usage,
-          stopReason: first ? "toolUse" : "stop",
-          timestamp: Date.now(),
-        };
-        const stream = createAssistantMessageEventStream();
-        stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
-        stream.push({ type: "done", reason: first ? "toolUse" : "stop", message });
-        return stream;
-      };
-      // Replace only provider streaming/auth preflight; Pi executes real tools and nested hooks.
-      await session.agent.prompt("Run the offline cache fixture");
-      const result = [...session.messages]
-        .reverse()
-        .find(
-          (message): message is ToolResultMessage =>
-            message.role === "toolResult" && message.toolName === name,
-        );
-      if (!result) throw new Error(`Missing ${name} result`);
-      return result;
-    }
+    const runTool = (name: string, args: JsonObject) => {
+      if (!offline) throw new Error("Session not initialized");
+      return offline.callTool(name, args);
+    };
 
     const routed = await runTool("codemode", {
       code: `
@@ -296,7 +224,7 @@ it("selects real cache facts and spill references through Pi's default codemode 
     const directFailure = await runTool("cache_forensics", { pattern: "breakdown" });
     expect(directFailure.isError).toBe(true);
   } finally {
-    session?.dispose();
+    await offline?.dispose();
     listAll.mockRestore();
     for (const path of spillDirectories) await rm(path, { recursive: true, force: true });
     await rm(directory, { recursive: true, force: true });

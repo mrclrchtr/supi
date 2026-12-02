@@ -1,26 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  type JsonObject,
-  type ToolResultMessage,
-} from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  createCodemodeExtension,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ToolResultEvent,
-} from "@earendil-works/pi-coding-agent";
+import type { JsonObject } from "@earendil-works/pi-ai";
+import type { ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import {
   clearDebugEvents,
   DEBUG_EVENT_ENTRY_TYPE,
   recordDebugEvent,
 } from "@mrclrchtr/supi-core/debug";
+import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Value } from "typebox/value";
 import { expect, it } from "vitest";
 import extension from "../../src/extension.ts";
@@ -28,7 +16,7 @@ import extension from "../../src/extension.ts";
 it("delivers real debug query fields through Pi's default codemode, preserving direct calls and thrown failures", async () => {
   const directory = await mkdtemp(join(tmpdir(), "supi-debug-codemode-"));
   const events: ToolResultEvent[] = [];
-  let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
+  let offline: OfflineSession | undefined;
   try {
     const configDir = join(directory, ".pi", "supi");
     await mkdir(configDir, { recursive: true });
@@ -59,22 +47,9 @@ it("delivers real debug query fields through Pi's default codemode, preserving d
     await writeFile(malformedSession, '{"type":"custom","customType":"supi-debug-event","data":\n');
     const emptySession = join(directory, "empty.jsonl");
     await writeFile(emptySession, "");
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      compaction: { enabled: false },
-      retry: { enabled: false },
-    });
-    const resourceLoader = new DefaultResourceLoader({
+    offline = await createOfflineSession({
       cwd: directory,
-      agentDir: directory,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
       extensionFactories: [
-        createCodemodeExtension(),
         extension,
         (pi) => {
           pi.on("tool_result", (event) => {
@@ -83,25 +58,7 @@ it("delivers real debug query fields through Pi's default codemode, preserving d
         },
       ],
     });
-    await resourceLoader.reload();
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(directory, "auth.json"),
-      modelsPath: null,
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    const model = modelRuntime.getModels()[0];
-    if (!model) throw new Error("Missing local model catalog for the deterministic stream");
-    ({ session } = await createAgentSession({
-      cwd: directory,
-      agentDir: directory,
-      model,
-      modelRuntime,
-      settingsManager,
-      resourceLoader,
-      sessionManager: SessionManager.inMemory(directory),
-    }));
-    await session.bindExtensions({});
+    const { session } = offline;
     recordDebugEvent({
       source: "offline",
       level: "info",
@@ -111,46 +68,10 @@ it("delivers real debug query fields through Pi's default codemode, preserving d
       rawData: { private: "raw-only" },
     });
 
-    async function runTool(name: string, args: JsonObject) {
-      if (!session) throw new Error("Session not initialized");
-      let requests = 0;
-      session.agent.streamFunction = (requestedModel) => {
-        const first = ++requests === 1;
-        const message: AssistantMessage = {
-          role: "assistant",
-          content: first
-            ? [{ type: "toolCall", id: `call-${session?.messages.length}`, name, arguments: args }]
-            : [{ type: "text", text: "done" }],
-          api: requestedModel.api,
-          provider: requestedModel.provider,
-          model: requestedModel.id,
-          usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-          },
-          stopReason: first ? "toolUse" : "stop",
-          timestamp: Date.now(),
-        };
-        const stream = createAssistantMessageEventStream();
-        stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
-        stream.push({ type: "done", reason: first ? "toolUse" : "stop", message });
-        return stream;
-      };
-      // Replace only the provider stream/auth preflight. Pi executes the actual tools and hooks.
-      await session.agent.prompt("Run the offline debug fixture");
-      const result = [...session.messages]
-        .reverse()
-        .find(
-          (message): message is ToolResultMessage =>
-            message.role === "toolResult" && message.toolName === name,
-        );
-      if (!result) throw new Error(`Missing ${name} result`);
-      return result;
-    }
+    const runTool = (name: string, args: JsonObject) => {
+      if (!offline) throw new Error("Session not initialized");
+      return offline.callTool(name, args);
+    };
 
     const routed = await runTool("codemode", {
       code: `
@@ -229,7 +150,7 @@ it("delivers real debug query fields through Pi's default codemode, preserving d
       ]),
     );
   } finally {
-    session?.dispose();
+    await offline?.dispose();
     clearDebugEvents();
     await rm(directory, { recursive: true, force: true });
   }

@@ -1,20 +1,5 @@
-import { join } from "node:path";
-import {
-  type Api,
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  type Model,
-  type ToolResultMessage,
-} from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  createCodemodeExtension,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-} from "@earendil-works/pi-coding-agent";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it, vi } from "vitest";
 import extension from "../../src/extension.ts";
 import { WEB_TOOL_SPECS } from "../../src/tool/tool-specs.ts";
@@ -24,15 +9,6 @@ import { expectStructuredContent } from "../helpers/structured-result.ts";
 vi.mock("node:dns/promises", () => ({
   lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]),
 }));
-
-const usage = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
 
 function librarySearchResponse(name: string | null): Response {
   if (name === "missing") {
@@ -105,27 +81,6 @@ function pageResponse(pathname: string, init?: RequestInit): Response {
   });
 }
 
-function reply(
-  model: Model<Api>,
-  content: AssistantMessage["content"],
-  stopReason: "toolUse" | "stop",
-) {
-  const message: AssistantMessage = {
-    role: "assistant",
-    content,
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage,
-    stopReason,
-    timestamp: Date.now(),
-  };
-  const stream = createAssistantMessageEventStream();
-  stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
-  stream.push({ type: "done", reason: stopReason, message });
-  return stream;
-}
-
 it("delivers actual web tool data through Pi's default codemode and rejects thrown failures", async () => {
   const environment = Object.fromEntries(
     ["PATH", "BX_ARGS_FILE", "BX_OUTPUT", "BX_STDERR", "BX_EXIT_CODE"].map((key) => [
@@ -168,24 +123,12 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
     }),
   );
 
-  let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
+  let offline: OfflineSession | undefined;
   try {
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      compaction: { enabled: false },
-      retry: { enabled: false },
-    });
-    const resourceLoader = new DefaultResourceLoader({
+    offline = await createOfflineSession({
       cwd: fake.cwd,
       agentDir: fake.directory,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
       extensionFactories: [
-        createCodemodeExtension(),
         extension,
         (pi) => {
           pi.on("tool_result", (event) => {
@@ -196,26 +139,8 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
         },
       ],
     });
-    await resourceLoader.reload();
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(fake.directory, "auth.json"),
-      modelsPath: null,
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    const model = modelRuntime.getModels()[0];
-    if (!model) throw new Error("Missing local model catalog for the deterministic stream");
-    ({ session } = await createAgentSession({
-      cwd: fake.cwd,
-      agentDir: fake.directory,
-      model,
-      modelRuntime,
-      settingsManager,
-      resourceLoader,
-      sessionManager: SessionManager.inMemory(fake.cwd),
-    }));
+    const { session } = offline;
     // Context7 credentials must not be required for extension loading or registration.
-    await session.bindExtensions({});
     vi.stubEnv("CONTEXT7_API_KEY", "ctx7sk-test-key");
     vi.stubEnv("FIRECRAWL_API_KEY", "fixture-key");
     for (const spec of WEB_TOOL_SPECS) {
@@ -224,34 +149,9 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
       expect(tool?.outputSchema).toEqual(spec.outputSchema);
     }
 
-    const runScript = async (code: string) => {
-      if (!session) throw new Error("Session not initialized");
-      let requests = 0;
-      session.agent.streamFunction = (requestedModel) =>
-        ++requests === 1
-          ? reply(
-              requestedModel,
-              [
-                {
-                  type: "toolCall",
-                  id: `script-${session?.messages.length}`,
-                  name: "codemode",
-                  arguments: { code },
-                },
-              ],
-              "toolUse",
-            )
-          : reply(requestedModel, [{ type: "text", text: "done" }], "stop");
-      // Bypass only provider-auth preflight; the real AgentSession executes tools and nested hooks.
-      await session.agent.prompt("Run offline structured web tools");
-      const result = [...session.messages]
-        .reverse()
-        .find(
-          (message): message is ToolResultMessage =>
-            message.role === "toolResult" && message.toolName === "codemode",
-        );
-      if (!result) throw new Error("Missing codemode result");
-      return result;
+    const runScript = (code: string) => {
+      if (!offline) throw new Error("Session not initialized");
+      return offline.runScript(code);
     };
 
     const result = await runScript(`
@@ -381,7 +281,7 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
       ]),
     );
   } finally {
-    session?.dispose();
+    await offline?.dispose();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     for (const [key, value] of Object.entries(environment)) {

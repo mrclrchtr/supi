@@ -2,23 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  type Api,
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  type Model,
-  type ToolResultMessage,
-} from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  createCodemodeExtension,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ToolResultEvent,
-} from "@earendil-works/pi-coding-agent";
+import type { ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { completedCodeQuery } from "@mrclrchtr/supi-code-runtime/api";
+import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Value } from "typebox/value";
 import { expect, it, vi } from "vitest";
 import { createSessionCache } from "../../src/app/app.ts";
@@ -27,35 +13,6 @@ import { createLspAdapterState, type LspAdapterState } from "../../src/substrate
 import { registerCodeIntelligenceTools } from "../../src/tool/register.ts";
 import { CODE_INTELLIGENCE_TOOL_SPECS } from "../../src/tool/specs.ts";
 import { clearMockRuntime, registerMockProvider } from "../helpers/register-mock-runtime.ts";
-
-const usage = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-function reply(
-  model: Model<Api>,
-  content: AssistantMessage["content"],
-  stopReason: "toolUse" | "stop",
-) {
-  const message: AssistantMessage = {
-    role: "assistant",
-    content,
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage,
-    stopReason,
-    timestamp: Date.now(),
-  };
-  const stream = createAssistantMessageEventStream();
-  stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
-  stream.push({ type: "done", reason: stopReason, message });
-  return stream;
-}
 
 it("routes all five native tools through Pi default codemode, preserves recovery details, and mutates only on Apply", async () => {
   const directory = mkdtempSync(join(tmpdir(), "code-codemode-"));
@@ -89,24 +46,12 @@ it("routes all five native tools through Pi default codemode, preserves recovery
     cwd,
     workspaceRuntime: { noteWorkspaceWrites },
   } as unknown as LspAdapterState["controller"];
-  let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
+  let offline: OfflineSession | undefined;
   try {
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      compaction: { enabled: false },
-      retry: { enabled: false },
-    });
-    const resourceLoader = new DefaultResourceLoader({
+    offline = await createOfflineSession({
       cwd,
       agentDir,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
       extensionFactories: [
-        createCodemodeExtension(),
         (pi) => {
           // Actual public registrations and workflows; only provider observations are controlled.
           registerCodeIntelligenceTools(pi, sessions.getOrCreate);
@@ -117,57 +62,14 @@ it("routes all five native tools through Pi default codemode, preserves recovery
         },
       ],
     });
-    await resourceLoader.reload();
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(agentDir, "auth.json"),
-      modelsPath: null,
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    const model = modelRuntime.getModels()[0];
-    if (!model) throw new Error("Missing local model catalog for deterministic stream");
-    ({ session } = await createAgentSession({
-      cwd,
-      agentDir,
-      model,
-      modelRuntime,
-      settingsManager,
-      resourceLoader,
-      sessionManager: SessionManager.inMemory(cwd),
-    }));
-    await session.bindExtensions({});
+    const { session } = offline;
     for (const spec of CODE_INTELLIGENCE_TOOL_SPECS) {
       expect(session.getToolDefinition(spec.name)?.outputSchema).toEqual(spec.outputSchema);
       expect(spec.outputSchema).toBeDefined();
     }
-    const runScript = async (code: string) => {
-      if (!session) throw new Error("Session not initialized");
-      let calls = 0;
-      session.agent.streamFunction = (requestedModel) =>
-        ++calls === 1
-          ? reply(
-              requestedModel,
-              [
-                {
-                  type: "toolCall",
-                  id: `script-${session?.messages.length}`,
-                  name: "codemode",
-                  arguments: { code },
-                },
-              ],
-              "toolUse",
-            )
-          : reply(requestedModel, [{ type: "text", text: "done" }], "stop");
-      // Skip only provider auth preflight; real AgentSession executes nested tools and hooks.
-      await session.agent.prompt("Run offline native code tools");
-      const result = [...session.messages]
-        .reverse()
-        .find(
-          (message): message is ToolResultMessage =>
-            message.role === "toolResult" && message.toolName === "codemode",
-        );
-      if (!result) throw new Error("Missing codemode result");
-      return result;
+    const runScript = (code: string) => {
+      if (!offline) throw new Error("Session not initialized");
+      return offline.runScript(code);
     };
     const planned = await runScript(`
       const inspect = await tools.code_inspect({ anchor: { file: "index.ts", line: 1, character: 17 } });
@@ -275,7 +177,7 @@ it("routes all five native tools through Pi default codemode, preserves recovery
       ]),
     );
   } finally {
-    session?.dispose();
+    await offline?.dispose();
     sessions.clear();
     clearMockRuntime();
     rmSync(directory, { recursive: true, force: true });

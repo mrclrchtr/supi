@@ -1,25 +1,11 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import {
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  getCurrentTools,
-  type ToolResultMessage,
-} from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  createCodemodeExtension,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ToolResultEvent,
-} from "@earendil-works/pi-coding-agent";
+import { readFile } from "node:fs/promises";
+import { getCurrentTools, type TranscriptContext } from "@earendil-works/pi-ai";
+import type { ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import {
   clearRegisteredContextProviders,
   registerContextProvider,
 } from "@mrclrchtr/supi-core/context";
+import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Value } from "typebox/value";
 import { expect, it, vi } from "vitest";
 import extension from "../../src/extension.ts";
@@ -32,114 +18,33 @@ vi.mock("../../src/config.ts", async (importOriginal) => ({
 }));
 
 it("routes actual snapshot, attribution, and file metadata through default codemode and rejects thrown failures", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "supi-context-codemode-"));
   const events: ToolResultEvent[] = [];
   const spillPaths: string[] = [];
-  let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
+  const offline = await createOfflineSession({
+    extensionFactories: [
+      extension,
+      (pi) => {
+        pi.on("tool_result", (event) => {
+          if (event.toolName !== "context_report") return;
+          events.push(event);
+          const data = event.structuredContent as ContextReportOutput | undefined;
+          if (data && "attributionFile" in data) spillPaths.push(data.attributionFile.path);
+        });
+      },
+    ],
+  });
+  const { session } = offline;
   try {
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      compaction: { enabled: false },
-      retry: { enabled: false },
-    });
-    const resourceLoader = new DefaultResourceLoader({
-      cwd: directory,
-      agentDir: directory,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
-      extensionFactories: [
-        createCodemodeExtension(),
-        extension,
-        (pi) => {
-          pi.on("tool_result", (event) => {
-            if (event.toolName !== "context_report") return;
-            events.push(event);
-            const data = event.structuredContent as ContextReportOutput | undefined;
-            if (data && "attributionFile" in data) spillPaths.push(data.attributionFile.path);
-          });
-        },
-      ],
-    });
-    await resourceLoader.reload();
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(directory, "auth.json"),
-      modelsPath: null,
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    const model = modelRuntime.getModels()[0];
-    if (!model) throw new Error("Missing local model catalog for the deterministic stream");
-    // A placeholder key passes the auth preflight; the stream below never reaches the provider.
-    await modelRuntime.setRuntimeApiKey(model.provider, "offline-test-key");
-    const sessionManager = SessionManager.inMemory(directory);
-    ({ session } = await createAgentSession({
-      cwd: directory,
-      agentDir: directory,
-      model,
-      modelRuntime,
-      settingsManager,
-      resourceLoader,
-      sessionManager,
-    }));
-    await session.bindExtensions({});
-
+    // The declarations of the request that ran the script, which context_report reports on.
     let sentDeclarations: Array<[string, number]> = [];
-    async function runScript(code: string) {
-      if (!session) throw new Error("Session not initialized");
-      let requests = 0;
-      session.agent.streamFunction = (requestedModel, context) => {
-        const first = ++requests === 1;
-        // The declarations of the request that ran the script, which context_report reports on.
-        if (first) {
-          sentDeclarations = getCurrentTools(context.messages).map((tool) => [
-            tool.name,
-            Math.ceil(JSON.stringify(tool).length / 4),
-          ]);
-        }
-        const message: AssistantMessage = {
-          role: "assistant",
-          content: first
-            ? [
-                {
-                  type: "toolCall",
-                  id: `script-${session?.messages.length}`,
-                  name: "codemode",
-                  arguments: { code },
-                },
-              ]
-            : [{ type: "text", text: "done" }],
-          api: requestedModel.api,
-          provider: requestedModel.provider,
-          model: requestedModel.id,
-          usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-          },
-          stopReason: first ? "toolUse" : "stop",
-          timestamp: Date.now(),
-        };
-        const stream = createAssistantMessageEventStream();
-        stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
-        stream.push({ type: "done", reason: first ? "toolUse" : "stop", message });
-        return stream;
-      };
-      // Only provider streaming is replaced; Pi records the system message and runs the real tools and hooks.
-      await session.prompt("Run the offline context fixture");
-      const result = [...session.messages]
-        .reverse()
-        .find(
-          (message): message is ToolResultMessage =>
-            message.role === "toolResult" && message.toolName === "codemode",
-        );
-      if (!result) throw new Error("Missing codemode result");
+    const recordDeclarations = (context: TranscriptContext) => {
+      sentDeclarations = getCurrentTools(context.messages).map((tool) => [
+        tool.name,
+        Math.ceil(JSON.stringify(tool).length / 4),
+      ]);
+    };
+    async function runScript(code: string, onRequest?: (context: TranscriptContext) => void) {
+      const result = await offline.runScript(code, { onRequest });
       expect(result.isError).toBe(false);
       return result.content
         .filter((block) => block.type === "text")
@@ -147,7 +52,8 @@ it("routes actual snapshot, attribution, and file metadata through default codem
         .join("\n");
     }
 
-    const inline = await runScript(`
+    const inline = await runScript(
+      `
       const snapshot = await tools.context_report({});
       const full = await tools.context_report({ mode: "full" });
       return { capacity: typeof snapshot.headroomTokens === "number",
@@ -155,22 +61,34 @@ it("routes actual snapshot, attribution, and file metadata through default codem
         systemPrompt: typeof full.attribution.categories.systemPrompt === "number",
         declarations: full.attribution.toolDeclarations.map(tool => [tool.name, tool.tokens]),
         sections: full.attribution.promptSections.map(section => section.name),
+        calibrationFactor: full.attribution.calibrationFactor,
         descriptionsExcluded: full.attribution.toolDeclarations.every(tool => !("description" in tool)) };
-    `);
+    `,
+      recordDeclarations,
+    );
     expect(inline).toContain('"capacity":true,"pressure":true');
     expect(inline).toContain('"systemPrompt":true');
     expect(inline).toContain('"descriptionsExcluded":true');
-    expect(inline).toContain(`"model":${JSON.stringify(model.name)}`);
+    expect(inline).toContain(`"model":${JSON.stringify(session.model?.name)}`);
     const attribution = JSON.parse(inline.slice(inline.indexOf("{"))) as {
       declarations: Array<[string, number]>;
       sections: string[];
+      calibrationFactor: number | null;
     };
-    expect(sentDeclarations.length).toBeGreaterThan(0);
-    expect(new Map(attribution.declarations)).toEqual(new Map(sentDeclarations));
+    // The faux provider reports usage, so declarations carry the (rounded) calibration factor.
+    const factor = attribution.calibrationFactor ?? 1;
+    const sent = new Map(sentDeclarations);
+    expect(sent.size).toBeGreaterThan(0);
+    expect(new Set(attribution.declarations.map(([name]) => name))).toEqual(new Set(sent.keys()));
+    for (const [name, tokens] of attribution.declarations) {
+      const expected = (sent.get(name) ?? 0) * factor;
+      // The reported factor is rounded to two decimals.
+      expect(Math.abs(tokens - expected)).toBeLessThanOrEqual(1 + 0.005 * expected);
+    }
     expect(attribution.sections).toEqual(expect.arrayContaining(["preamble", "tools", "rules"]));
 
     // Seed existing injected-file observations, not a fabricated context_report result.
-    sessionManager.appendMessage({
+    session.sessionManager.appendMessage({
       role: "toolResult",
       toolCallId: "injected-fixture",
       toolName: "read",
@@ -235,8 +153,7 @@ it("routes actual snapshot, attribution, and file metadata through default codem
     expect(failure).toContain('"rejected":true,"expected":true');
     expect(events.at(-1)?.isError).toBe(true);
   } finally {
-    session?.dispose();
     clearRegisteredContextProviders();
-    await rm(directory, { recursive: true, force: true });
+    await offline.dispose();
   }
 }, 30_000);

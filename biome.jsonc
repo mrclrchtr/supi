@@ -22,6 +22,10 @@
         "!packages/supi-core/src/tool-activation.ts",
         "!packages/supi-extras/src/session-capabilities-tools.ts"
       ]
+    },
+    {
+      "path": "./biome-plugins/noAgentPromptBypass.grit",
+      "includes": ["packages/*/__tests__/**"]
     }
   ],
   "files": {

@@ -1,22 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Api,
-  type AssistantMessage,
-  createAssistantMessageEventStream,
-  type Model,
-  type ToolResultMessage,
-} from "@earendil-works/pi-ai";
-import {
-  createAgentSession,
-  createCodemodeExtension,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  SettingsManager,
-  type ToolResultEvent,
-} from "@earendil-works/pi-coding-agent";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import type { ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it } from "vitest";
 import { LocalReviewAuditStore } from "../../src/audit/local-review-audit-store.ts";
 import { ReviewArtifactStore } from "../../src/session/review-artifact-store.ts";
@@ -25,33 +12,6 @@ import { reviewAuditSpec } from "../../src/tool/review_audit/spec.ts";
 import { registerReviewOutputTool } from "../../src/tool/review_output/register.ts";
 import { reviewOutputSpec } from "../../src/tool/review_output/spec.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
-
-function reply(model: Model<Api>, code?: string) {
-  const message: AssistantMessage = {
-    role: "assistant",
-    content:
-      code === undefined
-        ? [{ type: "text", text: "done" }]
-        : [{ type: "toolCall", id: "script", name: "codemode", arguments: { code } }],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: code === undefined ? "stop" : "toolUse",
-    timestamp: Date.now(),
-  };
-  const stream = createAssistantMessageEventStream();
-  stream.push({ type: "start", partial: { ...message, content: [], stopReason: "pending" } });
-  stream.push({ type: "done", reason: message.stopReason as "stop" | "toolUse", message });
-  return stream;
-}
 
 function textContent(result: ToolResultMessage): string {
   return result.content
@@ -75,27 +35,14 @@ it("routes actual Review readers through Pi default codemode without paging repo
     null,
     2,
   );
-  let session: Awaited<ReturnType<typeof createAgentSession>>["session"] | undefined;
+  let offline: OfflineSession | undefined;
   try {
     const auditDirectory = join(directory, "supi-review", "audits");
     await mkdir(auditDirectory, { recursive: true });
     await writeFile(join(auditDirectory, `${artifactId}.json`), raw);
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      compaction: { enabled: false },
-      retry: { enabled: false },
-    });
-    const resourceLoader = new DefaultResourceLoader({
+    offline = await createOfflineSession({
       cwd: directory,
-      agentDir: directory,
-      settingsManager,
-      noExtensions: true,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      noContextFiles: true,
       extensionFactories: [
-        createCodemodeExtension(),
         (pi) => {
           registerReviewOutputTool(pi, reports);
           registerReviewAuditTool(pi, audits);
@@ -105,45 +52,15 @@ it("routes actual Review readers through Pi default codemode without paging repo
         },
       ],
     });
-    await resourceLoader.reload();
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(directory, "auth.json"),
-      modelsPath: null,
-      allowModelNetwork: false,
-      refreshOnCreate: false,
-    });
-    const model = modelRuntime.getModels()[0];
-    if (!model) throw new Error("Missing local model catalog for deterministic routing test");
-    ({ session } = await createAgentSession({
-      cwd: directory,
-      agentDir: directory,
-      model,
-      modelRuntime,
-      settingsManager,
-      resourceLoader,
-      sessionManager: SessionManager.inMemory(directory),
-    }));
-    await session.bindExtensions({});
+    const { session } = offline;
     const source = `${"complete report 😀\n".repeat(2_000)}REPORT TAIL`;
     const report = reports.create(source);
     for (const spec of [reviewOutputSpec, reviewAuditSpec]) {
       expect(session.getToolDefinition(spec.name)?.outputSchema).toEqual(spec.outputSchema);
     }
-    const runScript = async (code: string) => {
-      if (!session) throw new Error("Session not initialized");
-      let requests = 0;
-      session.agent.streamFunction = (requestedModel) =>
-        reply(requestedModel, ++requests === 1 ? code : undefined);
-      // Only provider/auth preflight is bypassed; Pi executes codemode, readers, and nested hooks.
-      await session.agent.prompt("Run deterministic Review reader script");
-      const result = [...session.messages]
-        .reverse()
-        .find(
-          (message): message is ToolResultMessage =>
-            message.role === "toolResult" && message.toolName === "codemode",
-        );
-      if (!result) throw new Error("Missing codemode result");
-      return result;
+    const runScript = (code: string) => {
+      if (!offline) throw new Error("Session not initialized");
+      return offline.runScript(code);
     };
     const result = await runScript(`
       const report = await tools.review_output({ artifactId: ${JSON.stringify(report.id)}, offset: 1000, limit: 1024 });
@@ -211,7 +128,7 @@ it("routes actual Review readers through Pi default codemode without paging repo
       expect(textContent(failure)).toContain(error);
     }
   } finally {
-    session?.dispose();
+    await offline?.dispose();
     await rm(directory, { recursive: true, force: true });
   }
 });
