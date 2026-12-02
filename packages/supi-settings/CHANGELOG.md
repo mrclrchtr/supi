@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- The `supi-setup` skill proposes excluding test fixtures that declare their own projects, which otherwise appear in the Workspace Overview and start language servers.
+
 ## [17.0.0]
 
 - The `supi-setup` skill maps the `plan-critique` config section to `supi-agent` and checks the skills named in `plan-critique.skills`: a skill whose `SKILL.md` sets `disable-model-invocation: true` is reported, because `/supi-plan-critique` refuses it.

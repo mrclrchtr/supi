@@ -78,7 +78,8 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 
 - Look for large **generated or vendored** directories that are none of these: tracked or non-ignored (`git ls-files`, `git status --porcelain --ignored=no`), e.g. `generated/`, `vendor/`, `third_party/`, snapshot or fixture dumps. Count files to show the size.
 - A large generated directory not covered is a finding. Propose a `code-intelligence.exclude` pattern (gitignore syntax). Remember that a project list **replaces** the global list.
-- Hand-written source is never an exclusion candidate, even when large.
+- Test fixtures with their own manifests appear as projects in the Workspace Overview and start language servers. Propose excluding the fixture root.
+- Hand-written production source is never an exclusion candidate, even when large.
 
 ### 5. Stale or orphaned config
 
