@@ -30,7 +30,7 @@ interface Tool {
 }
 function tools() {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+  registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
   return {
     plan: getTool(pi, "code_refactor_plan") as unknown as Tool,
     apply: getTool(pi, "code_refactor_apply") as unknown as Tool,
@@ -91,7 +91,7 @@ describe("registered refactor structured results", () => {
     const noteWorkspaceWrites = vi.fn();
     const state = createLspAdapterState();
     state.controller = { cwd, workspaceRuntime: { noteWorkspaceWrites } } as never;
-    registerWorkspaceRecoveryHandler(pi as never, state);
+    registerWorkspaceRecoveryHandler(pi, state);
     await getHandlerOrThrow(pi, "tool_result")(
       { toolName: "code_refactor_apply", isError: false, details: applied.details },
       makeCtx({ cwd }),

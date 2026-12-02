@@ -118,7 +118,7 @@ describe("LSP footer lifecycle adapter", () => {
   it("publishes the same text as a Pi status for other footers", async () => {
     const pi = createPiMock();
     const { state } = stateWith([server({ openFiles: ["/project/a.ts"] })]);
-    registerLspFooterContribution(pi as never, state);
+    registerLspFooterContribution(pi, state);
     const ctx = makeCtx({ mode: "tui" });
 
     await pi.emit("session_start", {}, ctx);
@@ -131,7 +131,7 @@ describe("LSP footer lifecycle adapter", () => {
   it("stops invalidation events when its listener is disposed", () => {
     const pi = createPiMock();
     const state = createLspAdapterState();
-    const contribution = registerLspFooterContribution(pi as never, state);
+    const contribution = registerLspFooterContribution(pi, state);
 
     state.stateChanges.dispatchEvent(new Event("server-status-changed"));
     expect(pi.events.emit).toHaveBeenCalledWith(FOOTER_INVALIDATE_EVENT, {});

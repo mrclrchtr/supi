@@ -168,7 +168,7 @@ describe("the Review Indicator", () => {
     const current = harness;
     const batchId = await startReview(current, ["alpha", "beta"]);
     await waitForReviewers(current, 2);
-    const registry = getAgentRunRegistry(current.pi as never);
+    const registry = getAgentRunRegistry(current.pi);
     const alpha = () =>
       registry.snapshot().runs.find((run) => run.batchId === batchId && run.taskId === "alpha")
         ?.result?.display;

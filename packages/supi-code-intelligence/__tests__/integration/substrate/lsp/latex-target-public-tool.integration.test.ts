@@ -119,7 +119,7 @@ function registerTools(runtime: Awaited<ReturnType<typeof startTexlab>>) {
   });
   const session = new WorkspaceCodeIntelligenceSession(cwd, capability);
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, () => session, undefined, [
+  registerCodeIntelligenceTools(pi, () => session, undefined, [
     codeResolveSpec,
     codeGraphSpec,
     codeRefactorPlanSpec,

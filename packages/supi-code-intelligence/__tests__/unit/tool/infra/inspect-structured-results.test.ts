@@ -31,7 +31,7 @@ interface Tool {
 }
 function tool() {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+  registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
   return getTool(pi, "code_inspect") as unknown as Tool;
 }
 async function execute(registered: Tool, args: unknown, signal?: AbortSignal) {

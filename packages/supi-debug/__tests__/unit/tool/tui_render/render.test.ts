@@ -9,7 +9,7 @@ const hints = { keyText: () => "ctrl+o", keyHint: (_id: string, text: string) =>
 
 function renderers(): ToolRenderers {
   const pi = createPiMock();
-  registerTuiRenderTool(pi as never);
+  registerTuiRenderTool(pi);
   return getTool(pi, "tui_render") as unknown as ToolRenderers;
 }
 

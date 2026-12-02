@@ -58,7 +58,7 @@ describe("mixed-language diagnostics through public code_health", () => {
 
     const pi = createPiMock();
     const session = new WorkspaceCodeIntelligenceSession(cwd, createPublicLspCapability(runtime));
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
     const health = getTool(pi, "code_health");
 
     const directoryResult = await health.execute(
@@ -132,7 +132,7 @@ describe("mixed-language diagnostics through public code_health", () => {
 
     const pi = createPiMock();
     const session = new WorkspaceCodeIntelligenceSession(cwd, createPublicLspCapability(runtime));
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
     const health = getTool(pi, "code_health");
 
     const passiveResult = await health.execute(

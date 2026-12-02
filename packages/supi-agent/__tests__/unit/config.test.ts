@@ -86,7 +86,7 @@ describe("Agent Run config", () => {
 
     try {
       await agentProfileCatalogueStore.reload({ cwd, agentDir: homeDir, projectTrusted: false });
-      registerAgentSettings(pi as never, homeDir);
+      registerAgentSettings(pi, homeDir);
       const options = settingsMocks.define.mock.calls.at(-1)?.[0] as
         | { afterPersist?: (change: { cwd: string }) => void }
         | undefined;

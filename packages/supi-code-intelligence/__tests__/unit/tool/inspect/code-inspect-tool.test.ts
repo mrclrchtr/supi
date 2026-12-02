@@ -141,7 +141,7 @@ function registerStructural(overrides: Partial<StructuralProvider> = {}): void {
 
 async function executeInspect(point = { file: "src/index.ts", line: 3, character: 12 }) {
   const pi = createPiMock();
-  codeIntelligenceExtension(pi as never);
+  codeIntelligenceExtension(pi);
   return getTool(pi, "code_inspect").execute(
     "inspect",
     { anchor: point },
@@ -154,7 +154,7 @@ async function executeInspect(point = { file: "src/index.ts", line: 3, character
 describe("code_inspect tool", () => {
   it("is registered with a nested point-only schema", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_inspect") as {
       parameters?: { properties?: Record<string, unknown> };
     };

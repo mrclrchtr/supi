@@ -96,7 +96,7 @@ describe("/agents with a stacked Ask User overlay", () => {
       ui,
     } as unknown as ExtensionCommandContext;
     const pi = createPiMock();
-    const registry = registerAgentsCommand(pi as never);
+    const registry = registerAgentsCommand(pi);
     registry.register({
       metadata: {
         runKey: "nested-input-run",

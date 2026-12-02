@@ -189,7 +189,7 @@ describe("review config", () => {
     pi.setActiveTools(["read", "review_output", "review_run", "review_audit"]);
 
     try {
-      registerReviewSettings(pi as never, homeDir);
+      registerReviewSettings(pi, homeDir);
       const options = settingsMocks.define.mock.calls.at(-1)?.[0] as
         | { afterPersist?: (change: { cwd: string }) => void }
         | undefined;

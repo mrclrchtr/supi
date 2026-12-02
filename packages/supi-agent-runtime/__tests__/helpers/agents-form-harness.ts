@@ -1,5 +1,4 @@
 import type {
-  ExtensionAPI,
   ExtensionCommandContext,
   ExtensionUIContext,
   KeybindingsManager,
@@ -64,8 +63,8 @@ export async function createAgentsFormHarness() {
         tui.addInputListener(listener),
     },
   } as unknown as ExtensionCommandContext;
-  registerAgentsCommand(pi as unknown as ExtensionAPI);
-  askUserExtension(pi as unknown as ExtensionAPI);
+  registerAgentsCommand(pi);
+  askUserExtension(pi);
   await pi.emit("session_start", { reason: "startup" }, ctx);
   const command = pi.commands.get("agents") as {
     handler(args: string, ctx: ExtensionCommandContext): Promise<void>;

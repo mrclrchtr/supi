@@ -40,7 +40,7 @@ describe("public Java AST search", () => {
     treeSitter = createTreeSitterSession(cwd);
     getDefaultWorkspaceRuntime().registerStructural(cwd, createTreeSitterProvider(treeSitter));
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_find");
 
     const result = await tool.execute(

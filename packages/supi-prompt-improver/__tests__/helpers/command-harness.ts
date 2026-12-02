@@ -309,7 +309,7 @@ export function createCommandHarness(options: CommandHarnessOptions = {}): Comma
       pi.appendEntry(DEBUG_EVENT_ENTRY_TYPE, event);
     });
   }
-  extension(pi as never);
+  extension(pi);
   const registered = pi.commands.get("supi-improve") as {
     handler: (args: string, ctx: ExtensionCommandContext) => Promise<void>;
   };

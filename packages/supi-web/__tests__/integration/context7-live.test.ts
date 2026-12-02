@@ -12,7 +12,7 @@ it.skipIf(process.env.SUPI_WEB_LIVE_TESTS !== "1")(
     if (!process.env.CONTEXT7_API_KEY)
       throw new Error("Set CONTEXT7_API_KEY for the live Context7 smoke test.");
     const pi = createPiMock();
-    docsExtension(pi as never);
+    docsExtension(pi);
     const search = getTool(pi, "web_docs_search");
     const fetch = getTool(pi, "web_docs_fetch");
     const ctx = makeCtx();

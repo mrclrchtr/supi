@@ -10,7 +10,7 @@ async function throughHooks(
   registrations = 1,
 ): Promise<Block[]> {
   const pi = createPiMock();
-  for (let index = 0; index < registrations; index++) registerLongLineLimit(pi as never);
+  for (let index = 0; index < registrations; index++) registerLongLineLimit(pi);
   let content = event.content;
   for (const handler of pi.handlers.get("tool_result") ?? []) {
     const patch = await handler({ ...event, content } as never, {} as never);

@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getTool } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalReviewAuditStore } from "../../src/audit/local-review-audit-store.ts";
@@ -101,7 +100,7 @@ async function setup(input = record()) {
   const store = createStore();
   const artifact = await store.create(input);
   const pi = createPiMock();
-  registerReviewAuditTool(pi as unknown as ExtensionAPI, store);
+  registerReviewAuditTool(pi, store);
   return { store, artifact, tool: getTool(pi, "review_audit") };
 }
 
@@ -378,7 +377,7 @@ describe("review_audit views", () => {
 
   it("keeps empty lists and message arrays as successful metadata-only results", async () => {
     const pi = createPiMock();
-    registerReviewAuditTool(pi as unknown as ExtensionAPI, createStore());
+    registerReviewAuditTool(pi, createStore());
     const emptyList = expectStructuredContent(
       getTool(pi, "review_audit"),
       await getTool(pi, "review_audit").execute("call", {}, undefined, undefined, {} as never),
@@ -456,7 +455,7 @@ describe("review_audit views", () => {
       list: vi.fn().mockResolvedValue([]),
     } as unknown as LocalReviewAuditStore;
     const pi = createPiMock();
-    registerReviewAuditTool(pi as unknown as ExtensionAPI, store);
+    registerReviewAuditTool(pi, store);
     const tool = getTool(pi, "review_audit");
 
     await expect(
@@ -485,7 +484,7 @@ describe("review_audit views", () => {
     }));
     const store = { list: vi.fn().mockResolvedValue(audits) } as unknown as LocalReviewAuditStore;
     const pi = createPiMock();
-    registerReviewAuditTool(pi as unknown as ExtensionAPI, store);
+    registerReviewAuditTool(pi, store);
 
     const result = (await getTool(pi, "review_audit").execute(
       "call",
@@ -505,7 +504,7 @@ describe("review_audit views", () => {
 
   it("reports expired artifacts and honors cancellation", async () => {
     const pi = createPiMock();
-    registerReviewAuditTool(pi as unknown as ExtensionAPI, createStore());
+    registerReviewAuditTool(pi, createStore());
     const tool = getTool(pi, "review_audit");
     await expect(
       tool.execute(

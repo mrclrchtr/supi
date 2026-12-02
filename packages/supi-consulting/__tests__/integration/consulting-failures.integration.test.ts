@@ -270,7 +270,7 @@ describe("Consultation failure diagnostics", () => {
     if (availability.status !== "available") throw new Error("Fixture discovery failed.");
     const pi = createPiMock();
     registerConsultingRunTool({
-      pi: pi as never,
+      pi: pi,
       adapter,
       availability,
       handles: new ConversationHandleStore(),
@@ -309,7 +309,7 @@ describe("Consultation failure diagnostics", () => {
     if (availability.status !== "available") throw new Error("Fixture discovery failed.");
     const pi = createPiMock();
     registerConsultingRunTool({
-      pi: pi as never,
+      pi: pi,
       adapter,
       availability,
       handles: new ConversationHandleStore(),
@@ -352,7 +352,7 @@ describe("Consultation failure diagnostics", () => {
     if (availability.status !== "available") throw new Error("Fixture discovery failed.");
     const pi = createPiMock();
     registerConsultingRunTool({
-      pi: pi as never,
+      pi: pi,
       adapter,
       availability,
       handles: new ConversationHandleStore(),

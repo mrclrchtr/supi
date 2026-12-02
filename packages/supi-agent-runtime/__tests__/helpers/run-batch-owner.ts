@@ -216,7 +216,7 @@ export async function ownerHarness(
     childPrompt: (taskId) => `Task ${taskId}`,
   });
   return Object.defineProperty(harness, "registry", {
-    get: () => runtimeApi.getAgentRunRegistry(harness.pi as unknown as ExtensionAPI),
+    get: () => runtimeApi.getAgentRunRegistry(harness.pi),
   }) as typeof harness & {
     readonly registry: ReturnType<typeof runtimeApi.getAgentRunRegistry>;
   };

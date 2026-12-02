@@ -83,7 +83,7 @@ describe("Consulting settings", () => {
     const cwd = join(root, "repo");
     const pi = createPiMock();
     const runtime = { refresh: vi.fn() };
-    registerConsultingSettings(pi as never, runtime as never, root);
+    registerConsultingSettings(pi, runtime as never, root);
     const collector = createSettingsContributionCollector();
     pi.events.emit("supi:settings:collect", collector);
     const module = collector.result().modules.find((item) => item.id === CONSULTING_CONFIG_SECTION);
@@ -124,7 +124,7 @@ describe("Consulting settings", () => {
         completed = true;
       }),
     };
-    registerConsultingSettings(pi as never, runtime as never, roots[0]);
+    registerConsultingSettings(pi, runtime as never, roots[0]);
     const collector = createSettingsContributionCollector();
     pi.events.emit("supi:settings:collect", collector);
     const module = collector.result().modules.find((item) => item.id === CONSULTING_CONFIG_SECTION);

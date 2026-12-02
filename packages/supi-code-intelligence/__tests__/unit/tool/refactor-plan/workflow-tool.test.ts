@@ -107,7 +107,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_refactor_plan");
 
     const result = (await tool.execute(
@@ -166,7 +166,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
       );
 
       const pi = createPiMock();
-      codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+      codeIntelligenceExtension(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, "code_refactor_plan");
 
       const result = (await tool.execute(
@@ -239,7 +239,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_refactor_plan");
 
     const result = (await tool.execute(
@@ -294,7 +294,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_refactor_plan");
 
     const result = (await tool.execute(
@@ -332,7 +332,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_refactor_plan");
 
     const result = (await tool.execute(
@@ -400,7 +400,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_refactor_plan");
 
     const result = (await tool.execute(
@@ -445,7 +445,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
 
     const refactorTool = getTool(pi, "code_refactor_plan");
     const planResult = (await refactorTool.execute(
@@ -502,7 +502,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
 
     const planResult = await executeRefactorPlanTool(
       {
@@ -551,7 +551,7 @@ describe("code_refactor_plan / code_refactor_apply workflow wrappers", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
 
     const refactorTool = getTool(pi, "code_refactor_plan");
     const planResult = (await refactorTool.execute(

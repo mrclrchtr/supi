@@ -65,7 +65,7 @@ function setup(edits: (files: { index: string; other: string }) => FileEdit[]) {
     }),
   });
   const pi = createPiMock();
-  codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+  codeIntelligenceExtension(pi, sessionCache.getOrCreate);
   const cwd = projectDir;
   const run = async (tool: string, params: unknown) =>
     (await getTool(pi, tool).execute(tool, params, undefined, undefined, makeCtx({ cwd }))) as {

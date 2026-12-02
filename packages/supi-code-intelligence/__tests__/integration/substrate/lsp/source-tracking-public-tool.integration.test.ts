@@ -77,7 +77,7 @@ describe("registered public code_health source tracking", () => {
       cwd,
       createPublicLspCapability(started.runtime),
     );
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
     const health = getTool(pi, "code_health");
     const context = makeCtx({ cwd });
 

@@ -34,7 +34,7 @@ function setup(trusted = true, hasUI = true) {
     ...base,
     ui: { ...base.ui, select: vi.fn<(...args: unknown[]) => Promise<string | undefined>>() },
   } as unknown as ExtensionContext;
-  const services = registerGradleObservations(pi as never, { homeDir: home });
+  const services = registerGradleObservations(pi, { homeDir: home });
   const start = async () => {
     for (const handler of pi.getHandlers("session_start")) await handler({}, ctx);
   };

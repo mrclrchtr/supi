@@ -42,10 +42,7 @@ beforeEach(() => {
     }),
   );
   pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, () => session, undefined, [
-    codeResolveSpec,
-    codeFindSpec,
-  ]);
+  registerCodeIntelligenceTools(pi, () => session, undefined, [codeResolveSpec, codeFindSpec]);
 });
 
 afterEach(() => {

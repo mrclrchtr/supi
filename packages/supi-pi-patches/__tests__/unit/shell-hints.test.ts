@@ -38,7 +38,7 @@ const bsd = {
 function setup(settings: Record<string, string> = {}, tools = ["read", "bash"]) {
   const pi = createPiMock();
   Object.assign(pi, { getSettings: () => settings });
-  registerShellHints(pi as never);
+  registerShellHints(pi);
   const handler = getHandlerOrThrow(pi, "before_agent_start");
   return async (sections: Record<string, string> = {}, forceSystemPrompt?: string) => {
     const systemPromptOptions = { selectedTools: tools, sections, forceSystemPrompt };

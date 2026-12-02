@@ -25,7 +25,7 @@ describe("LSP shared-host lifecycle", () => {
   it("mirrors an untrusted project's decision to the provider host", async () => {
     const pi = createPiMock();
     const state = createLspAdapterState();
-    registerLspSessionLifecycle(pi as never, state);
+    registerLspSessionLifecycle(pi, state);
 
     await pi.emit(
       "session_start",
@@ -47,7 +47,7 @@ describe("LSP shared-host lifecycle", () => {
       sentinelSnapshot: snapshot,
       release: mocks.release,
     });
-    registerLspSessionLifecycle(pi as never, state);
+    registerLspSessionLifecycle(pi, state);
 
     await pi.emit("session_start", {}, makeCtx({ cwd: "/trusted" }));
 
@@ -75,7 +75,7 @@ describe("LSP shared-host lifecycle", () => {
     });
     let stateChangeCount = 0;
     state.stateChanges.addEventListener("server-status-changed", () => stateChangeCount++);
-    registerLspSessionLifecycle(pi as never, state);
+    registerLspSessionLifecycle(pi, state);
 
     await pi.emit("session_start", {}, makeCtx({ cwd: "/trusted" }));
     const countAfterStart = stateChangeCount;
@@ -98,7 +98,7 @@ describe("LSP shared-host lifecycle", () => {
       sentinelSnapshot: new Map(),
       release: mocks.release,
     });
-    registerLspSessionLifecycle(pi as never, state);
+    registerLspSessionLifecycle(pi, state);
     await pi.emit("session_start", {}, makeCtx({ cwd: "/trusted" }));
 
     await pi.emit("session_shutdown", {}, makeCtx({ cwd: "/trusted" }));

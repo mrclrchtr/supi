@@ -12,7 +12,7 @@ describe("workspace LSP recovery", () => {
       cwd: "/workspace",
       workspaceRuntime: { noteWorkspaceWrites },
     } as never;
-    registerWorkspaceRecoveryHandler(pi as never, state);
+    registerWorkspaceRecoveryHandler(pi, state);
 
     const handler = getHandlerOrThrow(pi, "tool_result");
     await handler(
@@ -48,7 +48,7 @@ describe("workspace LSP recovery", () => {
       cwd: "/workspace",
       workspaceRuntime: { reconcileWorkspaceFiles },
     } as never;
-    registerWorkspaceRecoveryHandler(pi as never, state);
+    registerWorkspaceRecoveryHandler(pi, state);
 
     const handler = getHandlerOrThrow(pi, "tool_execution_end");
     await handler({ toolName: "bash", isError: true }, makeCtx({ cwd: "/workspace" }));

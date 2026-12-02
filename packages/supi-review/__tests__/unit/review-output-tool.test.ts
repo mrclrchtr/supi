@@ -1,4 +1,3 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getHandlerOrThrow, getTool } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import { ReviewArtifactStore } from "../../src/session/review-artifact-store.ts";
@@ -15,7 +14,7 @@ describe("review_output", () => {
   it("returns a directly callable continuation and retrieves the requested page", async () => {
     const store = new ReviewArtifactStore();
     const pi = createPiMock();
-    registerReviewOutputTool(pi as unknown as ExtensionAPI, store);
+    registerReviewOutputTool(pi, store);
     const source = "x".repeat(20_000);
 
     const first = createReviewOutput(store, source);
@@ -34,7 +33,7 @@ describe("review_output", () => {
   it("returns the complete native report independently of the bounded direct-call page", async () => {
     const store = new ReviewArtifactStore();
     const pi = createPiMock();
-    registerReviewOutputTool(pi as unknown as ExtensionAPI, store);
+    registerReviewOutputTool(pi, store);
     const source = `${"report line 😀\n".repeat(2_000)}END OF REPORT`;
     const artifact = store.create(source);
     const tool = getTool(pi, "review_output");
@@ -61,7 +60,7 @@ describe("review_output", () => {
   it("expires process-local continuations on branch changes", async () => {
     const store = new ReviewArtifactStore();
     const pi = createPiMock();
-    registerReviewOutputTool(pi as unknown as ExtensionAPI, store);
+    registerReviewOutputTool(pi, store);
     const output = createReviewOutput(store, "review");
 
     await getHandlerOrThrow(pi, "session_tree")({} as never, {} as never);
@@ -72,7 +71,7 @@ describe("review_output", () => {
   it("returns an empty native report while retaining the direct-call empty marker", async () => {
     const store = new ReviewArtifactStore();
     const pi = createPiMock();
-    registerReviewOutputTool(pi as unknown as ExtensionAPI, store);
+    registerReviewOutputTool(pi, store);
     const artifact = store.create("");
     const tool = getTool(pi, "review_output");
     const result = await tool.execute("call", { artifactId: artifact.id });
@@ -88,7 +87,7 @@ describe("review_output", () => {
     let now = 0;
     const store = new ReviewArtifactStore({ maxArtifacts: 1, maxAgeMs: 10, now: () => now });
     const pi = createPiMock();
-    registerReviewOutputTool(pi as unknown as ExtensionAPI, store);
+    registerReviewOutputTool(pi, store);
     const tool = getTool(pi, "review_output");
     const evicted = store.create("first");
     const artifact = store.create("second");
@@ -109,7 +108,7 @@ describe("review_output", () => {
 
   it("throws an actionable error for an unknown artifact", async () => {
     const pi = createPiMock();
-    registerReviewOutputTool(pi as unknown as ExtensionAPI, new ReviewArtifactStore());
+    registerReviewOutputTool(pi, new ReviewArtifactStore());
 
     await expect(
       getTool(pi, "review_output").execute("call", { artifactId: "missing" }),

@@ -200,9 +200,9 @@ async function openStatus(
   );
   if (options.extensionSession) {
     const session = options.extensionSession;
-    codeIntelligenceExtension(pi as never, () => session, options.homeDir);
+    codeIntelligenceExtension(pi, () => session, options.homeDir);
   } else {
-    registerCiStatusCommand(pi as never, options.homeDir, undefined, () => {
+    registerCiStatusCommand(pi, options.homeDir, undefined, () => {
       if (!options.session) throw new Error("No test health session");
       return options.session;
     });
@@ -677,7 +677,7 @@ describe("/supi-ci-status command", () => {
   it("reports custom UI failure and permits another attempt", async () => {
     readyRuntime();
     const pi = createPiMock();
-    registerCiStatusCommand(pi as never);
+    registerCiStatusCommand(pi);
     const ctx = makeCtx();
     Object.assign(ctx.ui, { setFooter: vi.fn() });
     vi.mocked(ctx.ui.custom).mockRejectedValue(new Error("cannot open inspector"));
@@ -697,7 +697,7 @@ describe("/supi-ci-status command", () => {
 
   it("explains that RPC cannot display a terminal inspector", async () => {
     const pi = createPiMock();
-    registerCiStatusCommand(pi as never);
+    registerCiStatusCommand(pi);
     const ctx = makeCtx({ mode: "rpc", hasUI: true });
     Object.assign(ctx.ui, { setFooter: vi.fn() });
     const command = pi.getCommandHandler("supi-ci-status") as (
@@ -712,7 +712,7 @@ describe("/supi-ci-status command", () => {
   it("cancels an opening inspector instead of creating duplicate overlays on rapid toggles", async () => {
     readyRuntime();
     const pi = createPiMock();
-    registerCiStatusCommand(pi as never);
+    registerCiStatusCommand(pi);
     const ctx = makeCtx();
     const command = pi.getCommandHandler("supi-ci-status") as (
       args: string,

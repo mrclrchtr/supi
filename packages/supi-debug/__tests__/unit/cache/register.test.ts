@@ -51,7 +51,7 @@ beforeEach(() => {
 
 async function executeForensics(params: Record<string, unknown>) {
   const pi = createPiMock();
-  cacheForensicsExtension(pi as never);
+  cacheForensicsExtension(pi);
   const tool = getTool(pi, "cache_forensics") as ReturnType<typeof getTool> & {
     outputSchema?: TSchema;
   };
@@ -77,7 +77,7 @@ describe("cacheForensicsExtension", () => {
   it("registers reports without installing live monitor handlers", () => {
     const pi = createPiMock();
 
-    cacheForensicsExtension(pi as never);
+    cacheForensicsExtension(pi);
 
     for (const event of ["message_end", "session_compact", "model_select", "before_agent_start"]) {
       expect(pi.handlers.has(event), `unexpected live handler: ${event}`).toBe(false);
@@ -93,7 +93,7 @@ describe("cacheForensicsExtension", () => {
     const root = mkdtempSync(join(tmpdir(), "cache-forensics-activation-"));
     try {
       const pi = createPiMock();
-      cacheForensicsExtension(pi as never);
+      cacheForensicsExtension(pi);
       expect(getTool(pi, "cache_forensics")).toMatchObject({ defaultActive: false });
       pi.setActiveTools(["read"]);
       const sessionStart = getHandlerOrThrow(pi, "session_start");
@@ -115,7 +115,7 @@ describe("cacheForensicsExtension", () => {
 
   it("builds history from native assistant messages", async () => {
     const pi = createPiMock();
-    cacheForensicsExtension(pi as never);
+    cacheForensicsExtension(pi);
     const ctx = makeCtx({
       sessionManager: {
         getBranch: vi.fn(() => [
@@ -139,7 +139,7 @@ describe("cacheForensicsExtension", () => {
 
   it("runs forensics with command arguments and persisted thresholds", async () => {
     const pi = createPiMock();
-    cacheForensicsExtension(pi as never);
+    cacheForensicsExtension(pi);
     mockFns.runForensics.mockResolvedValue({
       pattern: "hotspots",
       findings: [],
@@ -168,7 +168,7 @@ describe("cacheForensicsExtension", () => {
 
   it("registers historical-cache selection and pattern guidance", () => {
     const pi = createPiMock();
-    cacheForensicsExtension(pi as never);
+    cacheForensicsExtension(pi);
 
     const tool = getTool(pi, "cache_forensics");
     expect(tool.description).toMatch(/historical Pi sessions/i);
@@ -282,7 +282,7 @@ describe("cacheForensicsExtension", () => {
 
   it("does not expose a live message handler after registration", () => {
     const pi = createPiMock();
-    cacheForensicsExtension(pi as never);
+    cacheForensicsExtension(pi);
 
     expect(() => getHandlerOrThrow(pi, "message_end")).toThrow();
   });

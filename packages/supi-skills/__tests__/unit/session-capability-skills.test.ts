@@ -75,7 +75,7 @@ function commandContext(cwd: string, skills: Skill[]) {
 function createSkillSettings() {
   const workspace = createWorkspace();
   const pi = createPiMock();
-  skillSettings(pi as never, { agentDir: workspace.agentDir, homeDir: workspace.homeDir });
+  skillSettings(pi, { agentDir: workspace.agentDir, homeDir: workspace.homeDir });
   const collector = createSettingsContributionCollector();
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, collector);
   const module = collector.result().modules.find((item) => item.id === "skills");
@@ -123,10 +123,13 @@ describe("session capability skills", () => {
   it("keeps explicit skill commands and shortcuts when a skill is hidden from prompts", async () => {
     const { pi, cwd, loadedSkills, sessionCtx } = createSkillSettings();
     const sessionId = sessionIds[1] as string;
-    (pi as unknown as { getCommands: () => unknown[] }).getCommands = vi.fn(() => [
-      { name: "skill:supi-test-review", source: "skill" },
-    ]);
-    skillShortcut(pi as never);
+    const command = {
+      name: "skill:supi-test-review",
+      source: "skill",
+      sourceInfo: { path: "/skills", source: "local", scope: "user", origin: "top-level" },
+    } as const;
+    pi.getCommands = vi.fn(() => [command]);
+    skillShortcut(pi);
     const promptContext = { ...sessionCtx, sessionManager: { getSessionId: () => sessionId } };
     await pi.emit("session_start", { type: "session_start", reason: "startup" }, promptContext);
     sessionCapabilityState.set(sessionId, {
@@ -158,8 +161,6 @@ describe("session capability skills", () => {
       action: "transform",
       text: "/skill:supi-test-review",
     });
-    expect((pi as unknown as { getCommands: () => unknown[] }).getCommands()).toEqual([
-      { name: "skill:supi-test-review", source: "skill" },
-    ]);
+    expect(pi.getCommands()).toEqual([command]);
   });
 });

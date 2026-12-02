@@ -41,7 +41,7 @@ function providerPage(title: string | string[] = "Article") {
 
 function registerTool() {
   const pi = createPiMock();
-  webExtension(pi as never);
+  webExtension(pi);
   return pi.tools[0] as {
     execute: typeof runWebFetch;
     outputSchema: unknown;

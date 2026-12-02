@@ -46,7 +46,7 @@ function setConfig(overrides: Partial<DebugConfig> = {}) {
 
 function registeredTool() {
   const pi = createPiMock();
-  registerDebugTool(pi as never);
+  registerDebugTool(pi);
   const tool = getTool(pi, "debug");
   return {
     async execute(params: unknown = {}, signal?: AbortSignal) {
@@ -329,7 +329,7 @@ describe("debug native structured results", () => {
     expect(JSON.stringify(result)).not.toContain("must-not-be-echoed");
 
     const pi = createPiMock();
-    registerDebugCommand(pi as never, () => config, Number);
+    registerDebugCommand(pi, () => config, Number);
     const command = pi.commands.get("supi-debug") as {
       handler: (args: string, ctx: unknown) => Promise<void>;
     };

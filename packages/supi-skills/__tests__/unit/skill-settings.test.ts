@@ -66,7 +66,7 @@ async function setup(projectTrusted = true, globalSettings?: Record<string, unkn
     );
   }
   const pi = createPiMock();
-  skillSettings(pi as never, {
+  skillSettings(pi, {
     agentDir: workspace.agentDir,
     homeDir: workspace.homeDir,
   });

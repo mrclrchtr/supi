@@ -71,10 +71,7 @@ describe("registered tools with scoped workspace-symbol completeness", () => {
     await expect(started.runtime.trackFile(path.join(cwd, files[0]))).resolves.toBe(true);
     const session = new WorkspaceCodeIntelligenceSession(cwd);
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [
-      codeResolveSpec,
-      codeFindSpec,
-    ]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeResolveSpec, codeFindSpec]);
     const resolve = getTool(pi, "code_resolve");
     const callResolve = async (scope: string) => {
       const result = (await resolve.execute(

@@ -220,7 +220,7 @@ describe("codemodeCompact registration", () => {
       },
     });
     pi.registerTool({ name: "codemode", parameters });
-    codemodeCompact(pi as never);
+    codemodeCompact(pi);
     const native = { renderCall: () => nativeComponent, renderResult: () => nativeComponent };
     return { native, resolved: resolver?.("codemode", () => native) };
   }

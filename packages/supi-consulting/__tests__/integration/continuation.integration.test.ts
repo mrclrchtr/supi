@@ -35,7 +35,7 @@ describe("consulting_run continuation identity", () => {
     });
     const pi = createPiMock();
     registerConsultingRunTool({
-      pi: pi as never,
+      pi: pi,
       adapter,
       availability: {
         status: "available",
@@ -82,7 +82,7 @@ describe("consulting_run continuation identity", () => {
     const execute = vi.spyOn(adapter, "execute");
     const pi = createPiMock();
     registerConsultingRunTool({
-      pi: pi as never,
+      pi: pi,
       adapter,
       availability,
       handles: new ConversationHandleStore(),

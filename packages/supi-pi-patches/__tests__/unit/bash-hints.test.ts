@@ -16,7 +16,7 @@ const PI_BASH_RULE = "Use bash for file operations like ls, rg, find";
 async function bashRules(selectedTools: string[], registrations = 1) {
   const pi = createPiMock();
   Object.assign(pi, { getSettings: () => ({}) });
-  for (let index = 0; index < registrations; index++) registerPiPatches(pi as never);
+  for (let index = 0; index < registrations; index++) registerPiPatches(pi);
   const toolGuidelines: Record<string, string[]> = { bash: [PI_BASH_RULE] };
   const systemPromptOptions = { selectedTools, hiddenTools: [], sections: {}, toolGuidelines };
   for (const handler of pi.handlers.get("before_agent_start") ?? []) {

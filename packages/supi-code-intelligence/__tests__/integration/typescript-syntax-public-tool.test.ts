@@ -32,7 +32,7 @@ describe("public TypeScript AST completeness", () => {
     const session = createTreeSitterSession(cwd);
     getDefaultWorkspaceRuntime().registerStructural(cwd, createTreeSitterProvider(session));
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     try {
       const result = (await getTool(pi, "code_find").execute(
         "typescript-syntax",

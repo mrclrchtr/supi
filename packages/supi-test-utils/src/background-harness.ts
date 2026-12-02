@@ -102,7 +102,7 @@ export async function backgroundHarness(options: BackgroundHarnessOptions) {
     if (!ctx.isIdle()) queued.push({ role: "custom", timestamp: Date.now(), ...message });
     else if (delivery?.triggerTurn) turnsStarted++;
   });
-  options.extension(pi as unknown as ExtensionAPI);
+  options.extension(pi);
   await pi.emit("session_start", { type: "session_start", reason: "startup" }, ctx);
   const turns = parentTurns(pi, () => ctx, controlledUsage);
   return {

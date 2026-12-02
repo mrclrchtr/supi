@@ -51,7 +51,7 @@ afterEach(() => {
 
 async function execute(maxResults: number): Promise<ToolResult> {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+  registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
   const tool = getTool(pi, "code_graph") as {
     execute: (...args: unknown[]) => Promise<ToolResult>;
   };

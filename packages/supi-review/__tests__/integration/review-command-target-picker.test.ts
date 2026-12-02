@@ -35,7 +35,7 @@ function scriptedContext(cwd: string, selects: string[]) {
 async function runCommand(ctx: ReviewCommandContext, cwd: string) {
   const pi = createPiMock();
   await runReviewCommand(ctx, {
-    pi: pi as never,
+    pi: pi,
     artifactStore: new ReviewArtifactStore(),
     auditStore: new LocalReviewAuditStore({ agentDir: join(cwd, ".agent") }),
   });

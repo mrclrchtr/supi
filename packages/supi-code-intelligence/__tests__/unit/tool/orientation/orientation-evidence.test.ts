@@ -102,7 +102,7 @@ describe("code_orientation evidence sections", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_orientation").execute(
       "provider-file-facts",
       { focus: { path: "src/widget.ts" }, maxResults: 1 },
@@ -150,7 +150,7 @@ describe("code_orientation evidence sections", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_orientation").execute(
       "provider-file-partial-facts",
       { focus: { path: "src/widget.ts" } },
@@ -222,7 +222,7 @@ describe("code_orientation evidence sections", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_orientation").execute(
       "target-diagnostic-bounds",
       {

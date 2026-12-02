@@ -24,7 +24,7 @@ function put(file: string, text: string) {
 }
 async function orient(input: object = {}) {
   const pi = createPiMock();
-  extension(pi as never, undefined, home);
+  extension(pi, undefined, home);
   const result = (await getTool(pi, "code_orientation").execute(
     "workspace-output",
     input,

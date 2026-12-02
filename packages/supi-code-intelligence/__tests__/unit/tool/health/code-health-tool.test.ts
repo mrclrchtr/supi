@@ -137,7 +137,7 @@ function mockReadyLsp(
 describe("code_health tool", () => {
   it("is registered as an active public tool", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     expect(tool).toBeDefined();
@@ -148,7 +148,7 @@ describe("code_health tool", () => {
 
   it("has parameters matching the planned V2 schema", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health") as {
       parameters?: { properties?: Record<string, unknown> };
     };
@@ -165,7 +165,7 @@ describe("code_health tool", () => {
     registerMockProvider(tmpDir);
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -186,7 +186,7 @@ describe("code_health tool", () => {
   it("returns error-like output when LSP is not available", async () => {
     // No registerMockProvider call — LSP is unavailable
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -207,7 +207,7 @@ describe("code_health tool", () => {
     registerMockProvider(tmpDir);
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -227,7 +227,7 @@ describe("code_health tool", () => {
     registerMockProvider(tmpDir);
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -250,7 +250,7 @@ describe("code_health tool", () => {
     mockReadyLsp();
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -272,7 +272,7 @@ describe("code_health tool", () => {
     mockReadyLsp({ getProjectServers: vi.fn().mockReturnValue([]) });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
     const result = (await tool.execute(
       "test-ready-zero-servers",
@@ -324,7 +324,7 @@ describe("code_health tool", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "loading-projects",
       { include: ["servers"] },
@@ -363,7 +363,7 @@ describe("code_health tool", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "passive-file-server-status",
       { scope: "src/index.ts", include: ["servers"], refresh: false },
@@ -388,7 +388,7 @@ describe("code_health tool", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "file-readiness-timeout",
       { scope: "src/index.ts", include: ["diagnostics", "servers"] },
@@ -452,7 +452,7 @@ describe("code_health tool", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "test-recover-before-availability",
       { include: ["diagnostics"], refresh: true },
@@ -537,7 +537,7 @@ describe("code_health tool", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "test-final-diagnostic-report",
       { include: ["diagnostics"], refresh: true, level: "detailed" },
@@ -585,7 +585,7 @@ describe("code_health tool", () => {
       },
     });
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const run = async (refresh: boolean) =>
       (
         (await getTool(pi, "code_health").execute(
@@ -614,7 +614,7 @@ describe("code_health tool", () => {
     mockReadyLsp();
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -652,7 +652,7 @@ describe("code_health tool", () => {
     });
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -675,7 +675,7 @@ describe("code_health tool", () => {
     mockReadyLsp();
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -702,7 +702,7 @@ describe("code_health tool", () => {
     mockReadyLsp();
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "removed-health-input",
       input,
@@ -718,7 +718,7 @@ describe("code_health tool", () => {
     registerMockProvider(tmpDir);
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -738,7 +738,7 @@ describe("code_health tool", () => {
     registerMockProvider(tmpDir);
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -759,7 +759,7 @@ describe("code_health tool", () => {
 
     // Use "." as scope since the temp dir exists
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -779,7 +779,7 @@ describe("code_health tool", () => {
     registerMockProvider(tmpDir);
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_health");
 
     const result = (await tool.execute(
@@ -798,7 +798,7 @@ describe("code_health tool", () => {
 
   it("includes Capability Warnings in Markdown and structured details", async () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const result = (await getTool(pi, "code_health").execute(
       "capability-warnings",
       { include: ["diagnostics", "servers"] },

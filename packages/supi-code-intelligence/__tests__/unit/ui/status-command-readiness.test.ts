@@ -27,7 +27,7 @@ function registerSemantic(cwd: string): void {
 
 async function renderStatusOverlay(): Promise<string> {
   const pi = createPiMock();
-  registerCiStatusCommand(pi as never);
+  registerCiStatusCommand(pi);
   const ctx = makeCtx({ cwd: "/project" });
   Object.assign(ctx.ui, { setFooter: vi.fn() });
   const command = pi.getCommandHandler("supi-ci-status") as (

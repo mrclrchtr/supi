@@ -31,7 +31,7 @@ afterEach(async () => {
 
 async function runGitTool(args: string[]) {
   const pi = createPiMock();
-  registerGitTool(pi as never);
+  registerGitTool(pi);
   const tool = getTool(pi, "git");
   return (await tool.execute("call", { args }, undefined, undefined, makeCtx({ cwd: repo }))) as {
     content: { type: string; text: string }[];

@@ -54,7 +54,7 @@ function countRenderer(label: string): ToolRenderers {
 function setup(resolve: () => ToolRenderers | undefined = () => countRenderer("v1")) {
   const pi = createPiMock();
   Object.assign(pi, { getSettings: vi.fn(() => ({ outputPad: 1 })) });
-  registerTuiRenderTool(pi as never);
+  registerTuiRenderTool(pi);
   const [resolver] = pi.toolRenderers as Array<
     (name: string, next: () => ToolRenderers | undefined) => ToolRenderers | undefined
   >;

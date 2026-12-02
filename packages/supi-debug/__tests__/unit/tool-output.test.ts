@@ -63,7 +63,7 @@ function setup(config = { enabled: true, agentAccess: "sanitized", maxEvents: 10
   mockFns.getDebugEvents.mockReturnValue({ events: [], rawAccessDenied: false });
   mockFns.getDebugSummary.mockReturnValue(null);
   const pi = createPiMock();
-  void debugExtension(pi as never);
+  void debugExtension(pi);
   return pi;
 }
 

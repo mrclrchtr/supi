@@ -15,7 +15,7 @@ export interface ToolResult {
 /** Run plan and apply through the registered public tools of one workspace. */
 export function capturePlanTools(workspace: RealLanguageWorkspace) {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, () => workspace.session);
+  registerCodeIntelligenceTools(pi, () => workspace.session);
   const run = async (name: string, input: unknown): Promise<ToolResult> =>
     (await getTool(pi, name).execute(
       `capture-${name}`,

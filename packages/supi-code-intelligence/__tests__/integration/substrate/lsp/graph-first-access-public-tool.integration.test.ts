@@ -86,7 +86,7 @@ describe("registered public code_graph concurrent first access", () => {
     await expect(runtime.waitUntilReadyForFile(seed)).resolves.toMatchObject({ kind: "ready" });
     const session = new WorkspaceCodeIntelligenceSession(cwd);
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeGraphSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeGraphSpec]);
     const graph = getTool(pi, "code_graph");
     // Create every cold file before the first call. Source files that appear
     // while a request runs are a real input change and invalidate the request.

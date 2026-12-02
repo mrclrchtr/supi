@@ -137,9 +137,7 @@ describe("rename planning across document enrollment", () => {
     workspace = await startWorkspace();
     const active = workspace;
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, () => active.session, undefined, [
-      codeRefactorPlanSpec,
-    ]);
+    registerCodeIntelligenceTools(pi, () => active.session, undefined, [codeRefactorPlanSpec]);
     const plan = getTool(pi, "code_refactor_plan").execute(
       "rename-enrollment",
       { operation: { rename_symbol: { target: { handle: active.targetId }, newName: "newName" } } },

@@ -66,9 +66,9 @@ describe("Pi edit recovery through the public code tool", () => {
     const pi = createPiMock();
     const state = createLspAdapterState();
     state.controller = controller;
-    registerWorkspaceRecoveryHandler(pi as never, state);
+    registerWorkspaceRecoveryHandler(pi, state);
     const session = new WorkspaceCodeIntelligenceSession(cwd, createPublicLspCapability(runtime));
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
 
     fs.writeFileSync(dependency, "dependency-v2");
     await pi.emit(

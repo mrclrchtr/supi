@@ -19,7 +19,7 @@ let tmpDir: string;
 
 function setup(origin: "session" | "agent-run" = "session") {
   const pi = createPiMock();
-  registerBashTimeoutGuard(pi as never, { origin, homeDir: tmpDir });
+  registerBashTimeoutGuard(pi, { origin, homeDir: tmpDir });
   const ctx = makeCtx({ cwd: tmpDir });
   const toolCall = getHandlerOrThrow(pi, "tool_call");
   const update = getHandlerOrThrow(pi, "tool_execution_update");
@@ -96,7 +96,7 @@ describe("registerBashTimeoutGuard", () => {
       JSON.stringify({ "bash-timeout": { defaultTimeout: 900 } }),
     );
     const pi = createPiMock();
-    registerBashTimeoutGuard(pi as never, { origin: "session", homeDir: tmpDir });
+    registerBashTimeoutGuard(pi, { origin: "session", homeDir: tmpDir });
     const beforeAgentStart = getHandlerOrThrow(pi, "before_agent_start");
     const ctx = makeCtx({ cwd: tmpDir });
     const options = {

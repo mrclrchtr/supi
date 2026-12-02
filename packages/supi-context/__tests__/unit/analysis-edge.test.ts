@@ -42,7 +42,7 @@ describe("analyzeContext edge cases", () => {
       getSystemPrompt: () => "",
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.approximationNote).toBe("Token count pending — send a message to refresh");
     expect(result.categories.unattributed).toBe(0);
@@ -55,7 +55,7 @@ describe("analyzeContext edge cases", () => {
       getSystemPrompt: () => "",
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.approximationNote).toBe("Approximate (no usage data available)");
     expect(result.categories.unattributed).toBe(0);
@@ -68,7 +68,7 @@ describe("analyzeContext edge cases", () => {
       getSystemPrompt: () => "",
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.categories.userMessages).toBe(0);
     expect(result.categories.assistantMessages).toBe(0);
@@ -82,7 +82,7 @@ describe("analyzeContext edge cases", () => {
       getSystemPrompt: () => "S".repeat(400),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.approximationNote).toBe("Token count pending — send a message to refresh");
     expect(result.categories.systemPrompt).toBe(100);
@@ -116,7 +116,7 @@ describe("analyzeContext edge cases", () => {
     const pi = createPiMock();
 
     const snapshot = analyzeContextPressure(ctx as never);
-    const report = analyzeContext(ctx as never, pi as never, undefined);
+    const report = analyzeContext(ctx as never, pi, undefined);
 
     expect(snapshot.usedTokens).toBe(2_400);
     expect(report.usedTokens).toBe(2_400);
@@ -146,7 +146,7 @@ describe("analyzeContext edge cases", () => {
     const pi = createPiMock();
 
     const snapshot = analyzeContextPressure(ctx as never);
-    const report = analyzeContext(ctx as never, pi as never, undefined);
+    const report = analyzeContext(ctx as never, pi, undefined);
 
     expect(snapshot.usedTokens).toBe(100);
     expect(snapshot.headroomTokens).toBe(800);
@@ -217,7 +217,7 @@ describe("analyzeContext edge cases", () => {
       getContextUsage: () => ({ tokens: 0, contextWindow: 8192, percent: 0 }),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.compacted).toBe(true);
   });
@@ -228,7 +228,7 @@ describe("analyzeContext edge cases", () => {
       model: undefined,
     } as unknown as ExtensionCommandContext;
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.modelName).toBe("No model selected");
     expect(result.contextWindow).toBeNull();

@@ -113,7 +113,7 @@ describe("public target candidate completeness", () => {
   ])("keeps the provider reason and display counts with maxResults=$maxResults", async (case_) => {
     registerLimitedProvider();
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, undefined, homeDir);
+    codeIntelligenceExtension(pi, undefined, homeDir);
 
     const resolve = (await getTool(pi, "code_resolve").execute(
       "limited-resolve",
@@ -204,7 +204,7 @@ describe("public target candidate completeness", () => {
     markLspReady();
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, undefined, homeDir);
+    codeIntelligenceExtension(pi, undefined, homeDir);
     const orientation = (await getTool(pi, "code_orientation").execute(
       `orientation-${case_.name}`,
       { focus: { target: { symbol: case_.symbol } } },

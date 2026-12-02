@@ -59,7 +59,7 @@ describe("registered exact-file health refresh outside automatic scope", () => {
       cwd,
       createPublicLspCapability(started.runtime),
     );
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
     const health = getTool(pi, "code_health");
     const request = async (scope: string, refresh: boolean) => {
       const result = await health.execute(
@@ -160,7 +160,7 @@ describe("registered exact-file health refresh outside automatic scope", () => {
       cwd,
       createPublicLspCapability(started.runtime),
     );
-    registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+    registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
     const health = getTool(pi, "code_health");
     for (const refresh of [false, true]) {
       const result = await health.execute(

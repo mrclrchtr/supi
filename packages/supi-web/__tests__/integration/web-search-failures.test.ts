@@ -49,7 +49,7 @@ describe("web_search failures and output limits", () => {
     );
     writeWebSearchSetting(fake.cwd, true);
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
 
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
@@ -109,7 +109,7 @@ describe("web_search failures and output limits", () => {
     useFakeBx(fake, "", 3, "SECRET_TOKEN=do-not-show");
     writeWebSearchSetting(fake.cwd, true);
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
 
@@ -156,7 +156,7 @@ describe("web_search failures and output limits", () => {
     useFakeBx(fake, "");
     writeWebSearchSetting(fake.cwd, true);
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
     const controller = new AbortController();
@@ -186,7 +186,7 @@ describe("web_search failures and output limits", () => {
     );
     writeWebSearchSetting(fake.cwd, true);
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
     const result = (await tool.execute(

@@ -59,7 +59,7 @@ async function setup(): Promise<{
     execute,
   };
   const pi = createPiMock();
-  const runtime = new ConsultingRuntime({ pi: pi as never, adapter, homeDir: root });
+  const runtime = new ConsultingRuntime({ pi: pi, adapter, homeDir: root });
   const _context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
   await runtime.startRefresh(cwd);
   await vi.waitFor(() => expect(pi.tools).toHaveLength(1));
@@ -329,7 +329,7 @@ describe("consulting_run with a private test adapter", () => {
     ]);
     const pi = createPiMock();
     registerConsultingRunTool({
-      pi: pi as never,
+      pi: pi,
       adapter,
       availability: {
         status: "available",

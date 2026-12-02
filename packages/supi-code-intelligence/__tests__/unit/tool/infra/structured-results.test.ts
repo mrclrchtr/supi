@@ -36,7 +36,7 @@ interface StructuredTool {
 describe("structured navigation results", () => {
   it("returns reusable resolve handles without leaking target-store internals", async () => {
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_resolve") as unknown as StructuredTool;
     const result = await tool.execute(
       "resolve",
@@ -78,7 +78,7 @@ describe("structured navigation results", () => {
     { first: { character: 17, snapped: false }, second: { character: 1, snapped: true } },
   ])("keeps resolution request-local for $first.character → $second.character", async (points) => {
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_resolve") as unknown as StructuredTool;
     const resolve = (character: number) =>
       tool.execute(
@@ -183,7 +183,7 @@ describe("structured navigation results", () => {
         outline: structural.outline.bind(structural),
       });
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const resolve = getTool(pi, "code_resolve") as unknown as StructuredTool;
       const orient = getTool(pi, "code_orientation") as unknown as StructuredTool;
       let handle: string | undefined;
@@ -258,7 +258,7 @@ describe("structured navigation results", () => {
         ]),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_resolve") as unknown as StructuredTool;
     const resolve = (target: unknown) =>
       tool.execute("resolve", { target }, undefined, undefined, makeCtx({ cwd }));
@@ -290,7 +290,7 @@ describe("structured navigation results", () => {
     ["code_graph", { target: { handle: "tg-missing" } }],
   ])("returns schema-valid recovery data for %s invalid input", async (name, params) => {
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, name as string) as unknown as StructuredTool;
     const result = await tool.execute("invalid", params, undefined, undefined, makeCtx({ cwd }));
     expect(result.structuredContent).toMatchObject({
@@ -328,7 +328,7 @@ describe("structured navigation results", () => {
           ]),
       });
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, name) as unknown as StructuredTool;
       for (const symbolKind of [undefined, "class"]) {
         const symbol = { query: "widget", ...(symbolKind ? { symbolKind } : {}) };
@@ -368,7 +368,7 @@ describe("structured navigation results", () => {
       }),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_find") as unknown as StructuredTool;
     const result = await tool.execute(
       "ast",
@@ -410,7 +410,7 @@ describe("structured navigation results", () => {
       }),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_find") as unknown as StructuredTool;
     const result = await tool.execute(
       "partial",
@@ -452,7 +452,7 @@ describe("structured navigation results", () => {
       }),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_find") as unknown as StructuredTool;
     const result = await tool.execute(
       "exclusion-only",
@@ -488,7 +488,7 @@ describe("structured navigation results", () => {
         ]),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_find") as unknown as StructuredTool;
     const result = await tool.execute(
       "large",
@@ -530,7 +530,7 @@ describe("structured navigation results", () => {
         ]),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_find") as unknown as StructuredTool;
     const result = await tool.execute(
       "find",
@@ -564,7 +564,7 @@ describe("structured navigation results", () => {
         ]),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const resolve = getTool(pi, "code_resolve") as unknown as StructuredTool;
     const resolved = await resolve.execute(
       "resolve",

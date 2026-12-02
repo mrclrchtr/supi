@@ -27,7 +27,7 @@ describe("bashTimeout extension", () => {
 
   it("registers settings and the session guard on factory call", () => {
     const pi = createPiMock();
-    bashTimeout(pi as never);
+    bashTimeout(pi);
 
     expect(collectModule(pi)).toMatchObject({ id: "bash-timeout", label: "Bash Timeout" });
     expect(registerBashTimeoutGuard).toHaveBeenCalledWith(pi, { origin: "session" });

@@ -26,7 +26,7 @@ describe("registerCodeIntelligenceTools adapter", () => {
   it("forwards cwd, signal, and onUpdate from the pi execute() call to spec.run", async () => {
     const pi = createPiMock();
     const captured: Array<{ cwd: string; signal?: AbortSignal; onUpdate?: unknown }> = [];
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate, undefined, [
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate, undefined, [
       fakeSpec(async (_params, ctx) => {
         captured.push({ cwd: ctx.cwd, signal: ctx.signal, onUpdate: ctx.onUpdate });
         return { content: "ok" };
@@ -51,7 +51,7 @@ describe("registerCodeIntelligenceTools adapter", () => {
     async (displayTruncated) => {
       const pi = createPiMock();
       const big = `${Array.from({ length: 3000 }, (_, i) => `line ${i}`).join("\n")}\n`;
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate, undefined, [
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate, undefined, [
         fakeSpec(async () => ({
           content: big,
           details: {
@@ -94,7 +94,7 @@ describe("registerCodeIntelligenceTools adapter", () => {
 
   it("leaves short content unchanged (no notice)", async () => {
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate, undefined, [
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate, undefined, [
       fakeSpec(async () => ({ content: "small result" })),
     ]);
     const tool = getTool(pi, "code_find") as {

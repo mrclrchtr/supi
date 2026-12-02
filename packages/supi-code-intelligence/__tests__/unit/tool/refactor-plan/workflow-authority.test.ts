@@ -110,7 +110,7 @@ describe("semantic refactor mutation authority", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_refactor_plan");
 
     await expect(
@@ -156,7 +156,7 @@ describe("semantic refactor mutation authority", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const session = sessionCache.getOrCreate(sessionRoot);
     const planOutcome = await session.planRefactor({
       operation: {
@@ -209,7 +209,7 @@ describe("semantic refactor mutation authority", () => {
     );
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never, sessionCache.getOrCreate);
+    codeIntelligenceExtension(pi, sessionCache.getOrCreate);
     const refactorTool = getTool(pi, "code_refactor_plan");
     const planResult = (await refactorTool.execute(
       "workflow-refactor-version-plan",

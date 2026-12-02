@@ -1,4 +1,3 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AGENT_RUNS_WORKING_EVENT } from "@mrclrchtr/supi-core/session";
 import { createPiMock, getHandlerOrThrow } from "@mrclrchtr/supi-test-utils";
 import { afterEach, expect, it, vi } from "vitest";
@@ -55,13 +54,13 @@ it("announces each change of the working Agent Run count once per Pi runtime", a
   pi.events.on(AGENT_RUNS_WORKING_EVENT, (data) =>
     counts.push((data as { working: number }).working),
   );
-  const registry = getAgentRunRegistry(pi as unknown as ExtensionAPI);
+  const registry = getAgentRunRegistry(pi);
   const close = async () => {
     await getHandlerOrThrow(pi, "session_shutdown")({}, {});
   };
   shutdown = close;
   // A second bundled runtime copy finds the same state and must not announce twice.
-  expect(getAgentRunRegistry(pi as unknown as ExtensionAPI)).toBe(registry);
+  expect(getAgentRunRegistry(pi)).toBe(registry);
 
   const first = makeHandle();
   const second = makeHandle();

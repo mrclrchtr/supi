@@ -85,7 +85,7 @@ let exitCode = 0;
 try {
   validateTruth(scenarios, cwd);
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, () => workspace.session);
+  registerCodeIntelligenceTools(pi, () => workspace.session);
   const ctx = makeCtx({ cwd });
   const nativeTools = {
     grep: createGrepTool(cwd),

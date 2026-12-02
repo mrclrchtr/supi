@@ -137,7 +137,7 @@ describe("collecting a Background Review", () => {
     beta.fail();
     const gamma = current.child("gamma");
     gamma.bill("Inspecting.");
-    const registry = getAgentRunRegistry(current.pi as never);
+    const registry = getAgentRunRegistry(current.pi);
     const run = registry
       .snapshot()
       .runs.find((entry) => entry.batchId === batchId && entry.taskId === "gamma");

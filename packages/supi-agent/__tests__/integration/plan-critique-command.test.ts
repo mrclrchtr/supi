@@ -240,7 +240,7 @@ interface Setup {
 /** Invoke the captured command handler with a TUI loader that runs its operation. */
 async function invoke(setup: Setup = {}) {
   const pi = createPiMock();
-  registerPlanCritiqueCommand(pi as never, homeDir);
+  registerPlanCritiqueCommand(pi, homeDir);
   const working: string[] = [];
   pi.events.on("supi:working:start", () => working.push("start"));
   pi.events.on("supi:working:end", () => working.push("end"));
@@ -329,7 +329,7 @@ function loadedSkill(name: string, disableModelInvocation = false): Skill {
 /** The Plan Critique settings module as `/supi-settings` collects it. */
 function planCritiqueSettingsModule() {
   const pi = createPiMock();
-  registerPlanCritiqueSettings(pi as never, homeDir);
+  registerPlanCritiqueSettings(pi, homeDir);
   const collector = createSettingsContributionCollector();
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, collector);
   const [module, ...others] = collector.result().modules;
@@ -1022,7 +1022,7 @@ describe("/supi-plan-critique continuing the earlier Plan Critic", () => {
 
   it("completes the fresh argument", () => {
     const pi = createPiMock();
-    registerPlanCritiqueCommand(pi as never, homeDir);
+    registerPlanCritiqueCommand(pi, homeDir);
     const command = pi.commands.get(PLAN_CRITIQUE_COMMAND) as {
       getArgumentCompletions: (prefix: string) => Array<{ value: string }> | null;
     };

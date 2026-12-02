@@ -19,7 +19,7 @@ async function codemodeRules(
 ) {
   const pi = createPiMock();
   Object.assign(pi, { getAllTools: () => TOOLS });
-  for (let index = 0; index < registrations; index++) registerCodemodeDirectTools(pi as never);
+  for (let index = 0; index < registrations; index++) registerCodemodeDirectTools(pi);
   const toolGuidelines: Record<string, string[]> = { codemode: [PI_RULE] };
   const systemPromptOptions = { selectedTools, hiddenTools, sections: {}, toolGuidelines };
   await pi.emit("before_agent_start", { systemPromptOptions }, { cwd: "/repo" });

@@ -114,14 +114,14 @@ export async function registerAgentRunToolForTest(
   vi.stubEnv("PI_CODING_AGENT_DIR", "/tmp/supi-agent-boundary-test-agent-dir");
   vi.stubEnv("HOME", "/tmp/supi-agent-boundary-test-home");
   const pi = createPiMock();
-  extension(pi as unknown as ExtensionAPI);
+  extension(pi);
   await pi.emit("session_start", { type: "session_start", reason: "startup" }, context());
   shutdowns.push(async () => {
     await pi.emit("session_shutdown", { type: "session_shutdown", reason: "test" }, context());
   });
   return {
     ...(getTool(pi, "agent_run") as unknown as Omit<RegisteredAgentRunTool, "registry">),
-    registry: getAgentRunRegistry(pi as unknown as ExtensionAPI),
+    registry: getAgentRunRegistry(pi),
   };
 }
 

@@ -54,7 +54,7 @@ function setupSession(
   pi.appendEntry = vi.fn((customType: string, data: unknown) => {
     entries.push({ type: "custom", customType, data });
   });
-  sessionCapabilities(pi as unknown as Parameters<typeof sessionCapabilities>[0]);
+  sessionCapabilities(pi);
 
   const ctx = makeCtx({
     mode: "tui",

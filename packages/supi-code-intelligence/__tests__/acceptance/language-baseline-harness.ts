@@ -680,7 +680,7 @@ function findPoint(
 
 function createToolContext(workspace: RealLanguageWorkspace): ToolContext {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, () => workspace.session);
+  registerCodeIntelligenceTools(pi, () => workspace.session);
   return { workspace, pi, context: makeCtx({ cwd: workspace.cwd }) };
 }
 

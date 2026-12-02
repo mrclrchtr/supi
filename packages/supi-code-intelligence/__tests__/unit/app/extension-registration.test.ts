@@ -18,7 +18,7 @@ function propertiesOf(tool: unknown): Record<string, unknown> {
 describe("focused code intelligence tool registration", () => {
   it("registers exactly the eight public code_* tools", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     const codeTools = getTools(pi)
       .map((tool) => tool.name)
@@ -33,7 +33,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("registers every tool as executable", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     for (const name of CODE_INTELLIGENCE_TOOL_NAMES) {
       const tool = getTool(pi, name);
@@ -45,7 +45,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("uses nested target selectors instead of legacy flat target fields", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     const renameOperation = propertiesOf(getTool(pi, "code_refactor_plan")).operation as {
       properties: { rename_symbol: { properties: Record<string, unknown> } };
@@ -65,7 +65,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("keeps point inspection and Orientation focus structurally nested", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     expect(propertiesOf(getTool(pi, "code_inspect"))).toHaveProperty("anchor");
     const orientation = propertiesOf(getTool(pi, "code_orientation"));
@@ -76,7 +76,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("does not translate removed inputs through argument preparation", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     const removedInput = { query: "registerSettings", kind: "definition" };
     expect(getTool(pi, "code_find").prepareArguments?.(removedInput)).toBe(removedInput);
@@ -85,7 +85,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("decodes a nested argument sent as a JSON string and leaves other strings to validation", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const prepare = getTool(pi, "code_resolve").prepareArguments;
 
     const target = { symbol: { query: "git", scope: "packages/supi-extras" } };
@@ -104,7 +104,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("keeps selection-critical distinctions in registered descriptions", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     const selectionContracts = [
       {
@@ -171,7 +171,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("keeps a short snippet for every registered tool", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     for (const name of CODE_INTELLIGENCE_TOOL_NAMES) {
       const snippet = getTool(pi, name).promptSnippet;
@@ -185,7 +185,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("names the owning tool in every guideline bullet", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     // Guidelines name an action the agent is about to take, not a tool category.
     expect((getTool(pi, "code_graph").promptGuidelines ?? []).join(" ")).toMatch(
@@ -215,7 +215,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("lists symbolKind values in one shared guideline instead of every tool schema", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     // Pi drops repeated identical guidelines, so the list reaches the prompt once.
     const shared = TARGET_SYMBOL_KINDS.join(", ");
@@ -231,7 +231,7 @@ describe("focused code intelligence tool registration", () => {
 
   it("uses an exact-one nested refactor operation and a plan-only apply input", () => {
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
 
     const planner = propertiesOf(getTool(pi, "code_refactor_plan"));
     expect(Object.keys(planner)).toEqual(["operation"]);

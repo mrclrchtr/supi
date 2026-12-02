@@ -41,7 +41,7 @@ describe("overview injection", () => {
     // An isolated empty global config keeps every injection decision hermetic.
     homeDir = mkdtempSync(path.join(os.tmpdir(), "ci-overview-home-"));
     tempDirs.push(homeDir);
-    codeIntelligenceExtension(pi as never, undefined, homeDir);
+    codeIntelligenceExtension(pi, undefined, homeDir);
   });
 
   afterEach(() => {

@@ -57,7 +57,7 @@ describe("Consulting runtime activation", () => {
     const discover = vi.fn(async () => discovery.promise);
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(discover),
       homeDir: root,
     });
@@ -99,7 +99,7 @@ describe("Consulting runtime activation", () => {
     const discovery = deferred<typeof availability>();
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(vi.fn(async () => discovery.promise)),
       homeDir: root,
     });
@@ -126,7 +126,7 @@ describe("Consulting runtime activation", () => {
     const discovery = deferred<typeof availability>();
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(vi.fn(async () => discovery.promise)),
       homeDir: root,
     });
@@ -150,7 +150,7 @@ describe("Consulting runtime activation", () => {
     await mkdir(cwd, { recursive: true });
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(),
       homeDir: root,
     });
@@ -172,7 +172,7 @@ describe("Consulting runtime activation", () => {
     await mkdir(cwd, { recursive: true });
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(async () => ({
         status: "unavailable",
         reason: "missing",
@@ -196,7 +196,7 @@ describe("Consulting runtime activation", () => {
     const root = roots[0] as string;
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(async () => ({ ...availability, agent: "wrong-agent" })),
       homeDir: root,
     });
@@ -222,7 +222,7 @@ describe("Consulting runtime activation", () => {
     });
     const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(),
       homeDir: root,
     });
@@ -252,7 +252,7 @@ describe("Consulting runtime activation", () => {
     });
     const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(),
       homeDir: root,
     });
@@ -278,7 +278,7 @@ describe("Consulting runtime activation", () => {
     const first = deferred<typeof availability>();
     const pi = createPiMock();
     const runtime = new ConsultingRuntime({
-      pi: pi as never,
+      pi: pi,
       adapter: makeAdapter(vi.fn(async () => first.promise)),
       homeDir: root,
     });

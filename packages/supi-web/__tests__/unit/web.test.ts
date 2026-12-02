@@ -31,7 +31,7 @@ function renderToolResult(tool: RenderableTool, result: unknown, expanded: boole
 describe("webExtension", () => {
   it("registers web_fetch_md and an inactive web_search", () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     expect(pi.tools).toHaveLength(2);
     const tool = pi.tools[0] as { name: string; label: string };
     expect(tool.name).toBe("web_fetch_md");
@@ -41,7 +41,7 @@ describe("webExtension", () => {
 
   it("rejects invalid URLs", async () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const tool = pi.tools[0] as RenderableTool;
 
     await expect(
@@ -51,7 +51,7 @@ describe("webExtension", () => {
 
   it("rejects non-http schemes", async () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const tool = pi.tools[0] as RenderableTool;
 
     await expect(
@@ -61,7 +61,7 @@ describe("webExtension", () => {
 
   it("fetches and returns markdown inline for small content", async () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
 
     vi.stubGlobal(
       "fetch",
@@ -113,7 +113,7 @@ describe("webExtension", () => {
 
   it.each([true, false])("honors absLinks=%s for converted HTML", async (absLinks) => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const html = `
       <html><body><h1>Guide</h1>
       <p>Read the <a href="./reference">reference</a>.</p>
@@ -156,7 +156,7 @@ describe("webExtension", () => {
 
   it("returns native Markdown unchanged, including relative links and code examples", async () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const markdown = [
       "# Guide",
       "",
@@ -200,7 +200,7 @@ describe("webExtension", () => {
     "saves an image and returns its path in %s mode",
     async (outputMode) => {
       const pi = createPiMock();
-      webExtension(pi as never);
+      webExtension(pi);
       const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0xff, 0xfe]);
       vi.stubGlobal(
         "fetch",
@@ -240,7 +240,7 @@ describe("webExtension", () => {
     ["auto", "x".repeat(15_001)],
   ])("keeps %s file delivery usable without duplicating the body", async (outputMode, markdown) => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -296,7 +296,7 @@ describe("webExtension", () => {
     },
   ])("flags $name instead of returning it as an ordinary page", async ({ response, expected }) => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => response()),
@@ -327,7 +327,7 @@ describe("webExtension", () => {
 
   it("does not flag short content that is what the server sent", async () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -355,7 +355,7 @@ describe("webExtension", () => {
 
   it("truncates model-visible inline output and saves full content", async () => {
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const largeMarkdown = Array.from({ length: 2001 }, (_, index) => `line ${index}`).join("\n");
 
     vi.stubGlobal(

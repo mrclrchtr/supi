@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
 import { createPiMock, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
 import type { TSchema } from "typebox";
@@ -30,7 +29,7 @@ async function disabledProfilesSession() {
   const pi = createPiMock();
   pi.setActiveTools(["read", "agent_run"]);
   const ctx = makeCtx({ cwd, isProjectTrusted: () => true });
-  agentExtension(pi as unknown as ExtensionAPI);
+  agentExtension(pi);
   cleanups.push(() =>
     pi.emit("session_shutdown", { type: "session_shutdown", reason: "quit" }, ctx),
   );

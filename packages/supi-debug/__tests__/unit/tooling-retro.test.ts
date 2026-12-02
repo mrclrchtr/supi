@@ -56,7 +56,7 @@ function setup(run: Entry[] = [], onSend?: () => void) {
     onSend?.();
     branch.push({ type: "custom_message", id: "prompt", ...sent }, ...run);
   });
-  registerToolingRetroCommand(pi as never);
+  registerToolingRetroCommand(pi);
   const navigateTree = vi.fn(async (targetId: string) => {
     branch = branch.slice(0, branch.findIndex((entry) => entry.id === targetId) + 1);
     return { cancelled: false };

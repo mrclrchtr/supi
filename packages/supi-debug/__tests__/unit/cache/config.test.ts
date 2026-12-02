@@ -83,7 +83,7 @@ describe("CacheForensicsConfig", () => {
 
   it("registers the tool switch and the two forensics thresholds", async () => {
     const pi = createPiMock();
-    registerCacheForensicsSettings(pi as never);
+    registerCacheForensicsSettings(pi);
     let module: SettingsModule | undefined;
     pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, {
       add(candidate: SettingsModule) {

@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import agentExtension from "../../src/extension.ts";
@@ -42,7 +41,7 @@ async function startExtension(): Promise<ReturnType<typeof createPiMock>> {
   await writeFile(join(directory, "profile.json"), "{", "utf8");
   const pi = createPiMock();
   startedPis.push(pi);
-  agentExtension(pi as unknown as ExtensionAPI);
+  agentExtension(pi);
   await getHandlerOrThrow(pi, "session_start")(
     { type: "session_start", reason: "startup" },
     makeCtx({ cwd: process.cwd(), isProjectTrusted: () => false }),

@@ -49,7 +49,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     expect(pi.getActiveTools()).toContain("web_search");
 
@@ -78,7 +78,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
 
@@ -105,7 +105,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const ctx = makeCtx({ cwd: fake.cwd });
     await pi.emit("session_start", { reason: "startup" }, ctx);
 
@@ -119,7 +119,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const ctx = makeCtx({ cwd: fake.cwd });
     await pi.emit("session_start", { reason: "startup" }, ctx);
 
@@ -135,7 +135,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     const ctx = makeCtx({ cwd: fake.cwd });
     await pi.emit("session_start", { reason: "startup" }, ctx);
 
@@ -148,7 +148,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, false);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
 
     expect(pi.getActiveTools()).not.toContain("web_search");
@@ -187,7 +187,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
     const result = (await tool.execute(
@@ -236,7 +236,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
     const result = (await tool.execute(
@@ -256,7 +256,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
 
@@ -283,7 +283,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, false);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     expect(pi.getActiveTools()).not.toContain("web_search");
 
@@ -302,7 +302,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     expect(pi.getActiveTools()).not.toContain("web_search");
 
@@ -317,7 +317,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    extension(pi as never);
+    extension(pi);
     await pi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
 
     expect(getTools(pi).map((tool) => tool.name)).toEqual([
@@ -339,7 +339,7 @@ describe("web_search process integration", () => {
     writeWebSearchSetting(fake.cwd, true);
 
     const pi = createPiMock();
-    webExtension(pi as never);
+    webExtension(pi);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
     const result = (await tool.execute(

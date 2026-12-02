@@ -22,7 +22,7 @@ afterEach(() => {
 describe("/supi-improve command", () => {
   it("is command-only and warns that command text clears the previous editor draft", async () => {
     const pi = createPiMock();
-    extension(pi as never);
+    extension(pi);
 
     const registered = pi.commands.get("supi-improve") as {
       description: string;

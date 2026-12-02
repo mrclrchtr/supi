@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { deadPid, git, lockReasons, repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
@@ -24,7 +23,7 @@ function piOnBus(eventBus: ReturnType<typeof createEventBus>) {
   pi.events.emit = (channel, data) => eventBus.emit(channel, data);
   return {
     pi,
-    api: pi as unknown as ExtensionAPI,
+    api: pi,
     shutdown: () => pi.emit("session_shutdown", {}, {}),
   };
 }
@@ -114,7 +113,7 @@ describe("/supi-agent-cleanup", () => {
 
   async function runCleanup(confirm: () => Promise<boolean>) {
     const pi = createPiMock();
-    runtimeApi.registerAgentCleanupCommand(pi as unknown as ExtensionAPI);
+    runtimeApi.registerAgentCleanupCommand(pi);
     const handler = pi.getCommandHandler("supi-agent-cleanup") as CommandHandler | undefined;
     if (!handler) throw new Error("/supi-agent-cleanup was not registered.");
     const base = makeCtx({ cwd: repo });

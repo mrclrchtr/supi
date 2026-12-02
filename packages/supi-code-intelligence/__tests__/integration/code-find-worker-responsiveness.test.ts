@@ -56,7 +56,7 @@ describe("public AST responsiveness", () => {
       createTreeSitterProvider(session as never),
     );
     const pi = createPiMock();
-    codeIntelligenceExtension(pi as never);
+    codeIntelligenceExtension(pi);
     const tool = getTool(pi, "code_find");
     let ticks = 0;
     const heartbeat = setInterval(() => {

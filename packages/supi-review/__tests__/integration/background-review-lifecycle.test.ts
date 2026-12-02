@@ -188,7 +188,7 @@ describe("stopping a Background Review", () => {
 
   it("stops only the selected Reviewer Run from /agents", async () => {
     const { current, batchId } = await start();
-    const registry: AgentRunRegistry = getAgentRunRegistry(current.pi as never);
+    const registry: AgentRunRegistry = getAgentRunRegistry(current.pi);
     const run = registry
       .snapshot()
       .runs.find((entry) => entry.batchId === batchId && entry.taskId === "alpha");

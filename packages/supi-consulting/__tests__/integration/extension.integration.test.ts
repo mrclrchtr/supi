@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
@@ -90,7 +89,7 @@ describe("supi-consulting extension", () => {
       { homeDir: root },
     );
     const pi = createPiMock();
-    consultingExtension(pi as unknown as ExtensionAPI, { homeDir: root });
+    consultingExtension(pi, { homeDir: root });
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -105,7 +104,7 @@ describe("supi-consulting extension", () => {
     const { root, cwd } = await setup();
     vi.stubEnv("PATH", "/usr/bin:/bin");
     const pi = createPiMock();
-    consultingExtension(pi as unknown as ExtensionAPI, { homeDir: root });
+    consultingExtension(pi, { homeDir: root });
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -123,7 +122,7 @@ describe("supi-consulting extension", () => {
     const { root, cwd } = await setup();
     await writeFile(join(cwd, ".agy-hooks-active"), "active\\n");
     const pi = createPiMock();
-    consultingExtension(pi as unknown as ExtensionAPI, { homeDir: root });
+    consultingExtension(pi, { homeDir: root });
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -146,7 +145,7 @@ describe("supi-consulting extension", () => {
   it("rejects overlap on one handle while allowing independent runs", async () => {
     const { root, cwd } = await setup();
     const pi = createPiMock();
-    consultingExtension(pi as unknown as ExtensionAPI, { homeDir: root });
+    consultingExtension(pi, { homeDir: root });
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -217,7 +216,7 @@ describe("supi-consulting extension", () => {
   it("registers, runs, and continues consulting_run after discovery", async () => {
     const { root, cwd } = await setup();
     const pi = createPiMock();
-    consultingExtension(pi as unknown as ExtensionAPI, { homeDir: root });
+    consultingExtension(pi, { homeDir: root });
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },

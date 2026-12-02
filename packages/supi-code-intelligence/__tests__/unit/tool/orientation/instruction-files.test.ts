@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 function extensionWithIsolatedHome(pi: ReturnType<typeof createPiMock>): void {
-  codeIntelligenceExtension(pi as never, undefined, homeDir);
+  codeIntelligenceExtension(pi, undefined, homeDir);
 }
 
 afterEach(() => {

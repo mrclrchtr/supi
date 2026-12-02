@@ -43,7 +43,7 @@ afterEach(() => {
 
 function getCodeFindTool() {
   const pi = createPiMock();
-  codeIntelligenceExtension(pi as never);
+  codeIntelligenceExtension(pi);
   return getTool(pi, "code_find");
 }
 

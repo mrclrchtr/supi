@@ -32,9 +32,7 @@ function fakeSpec(
 
 function register(run: CodeIntelligenceToolDefinitionSpec["run"]) {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, () => fakeSession() as never, undefined, [
-    fakeSpec(run),
-  ]);
+  registerCodeIntelligenceTools(pi, () => fakeSession() as never, undefined, [fakeSpec(run)]);
   return getTool(pi, "code_find") as {
     execute: (...args: unknown[]) => Promise<unknown>;
   };

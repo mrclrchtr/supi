@@ -101,7 +101,7 @@ describe("supi-context extension surfaces", () => {
     };
     mockFns.analyzeContext.mockReturnValue(entryAnalysis);
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
 
     expect(pi.commands.has("supi-context")).toBe(false);
     expect(pi.entryRenderers.has("supi-context")).toBe(true);
@@ -151,7 +151,7 @@ describe("supi-context extension surfaces", () => {
 
   it("registers context_report inactive and activates it per session from the setting", async () => {
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     expect(getTool(pi, "context_report")).toMatchObject({ defaultActive: false });
     pi.setActiveTools(["read"]);
     const sessionStart = getHandlerOrThrow(pi, "session_start");
@@ -168,7 +168,7 @@ describe("supi-context extension surfaces", () => {
 
   it("returns a one-line, constant-shape concise snapshot by default", async () => {
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     const ctx = { ...makeCtx(), mode: "tui" };
     const tool = getTool(pi, "context_report");
     expect(tool.description).toContain("concise, constant-shape pressure snapshot");
@@ -213,7 +213,7 @@ describe("supi-context extension surfaces", () => {
       mockFns.analyzeContextPressure.mockReturnValue(expected);
       mockFns.analyzeContext.mockReturnValue({ ...analysis, ...expected });
       const pi = createPiMock();
-      contextExtension(pi as never);
+      contextExtension(pi);
       for (const mode of ["concise", "full"] as const) {
         const result = (await getTool(pi, "context_report").execute(
           "tool-call",
@@ -237,7 +237,7 @@ describe("supi-context extension surfaces", () => {
       throw failure;
     });
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     await expect(
       getTool(pi, "context_report").execute("tool-call", { mode }, undefined, undefined, makeCtx()),
     ).rejects.toBe(failure);
@@ -246,7 +246,7 @@ describe("supi-context extension surfaces", () => {
   it("takes the snapshot before its own tool result changes session state", async () => {
     const branch = [{ type: "message", id: "existing-result" }];
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     const ctx = {
       ...makeCtx(),
       mode: "tui",
@@ -266,7 +266,7 @@ describe("supi-context extension surfaces", () => {
 
   it("returns only focused attribution while retaining the human report in full-mode details", async () => {
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     const result = (await getTool(pi, "context_report").execute(
       "tool-call",
       { mode: "full" },
@@ -302,7 +302,7 @@ describe("supi-context extension surfaces", () => {
     };
     mockFns.analyzeContext.mockReturnValue(largeHumanReport);
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     const result = (await getTool(pi, "context_report").execute(
       "tool-call",
       { mode: "full" },
@@ -332,7 +332,7 @@ describe("supi-context extension surfaces", () => {
     expect(Buffer.byteLength(JSON.stringify(expected), "utf8")).toBeGreaterThan(DEFAULT_MAX_BYTES);
     mockFns.analyzeContext.mockReturnValue(oversizedAnalysis);
     const pi = createPiMock();
-    contextExtension(pi as never);
+    contextExtension(pi);
     const tool = getTool(pi, "context_report");
     const result = (await tool.execute(
       "tool-call",

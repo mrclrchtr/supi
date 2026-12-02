@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getHandlerOrThrow, getTools } from "@mrclrchtr/supi-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,7 +31,7 @@ describe("supi-agent extension", () => {
     try {
       const pi = createPiMock();
       const notify = vi.fn();
-      agentExtension(pi as unknown as ExtensionAPI);
+      agentExtension(pi);
       const sessionStart = getHandlerOrThrow(pi, "session_start");
       const sessionShutdown = getHandlerOrThrow(pi, "session_shutdown");
       await sessionStart({ type: "session_start", reason: "startup" }, {
@@ -55,7 +54,7 @@ describe("supi-agent extension", () => {
 
   it("registers the Agent Run tool before it syncs current availability", async () => {
     const pi = createPiMock();
-    agentExtension(pi as unknown as ExtensionAPI);
+    agentExtension(pi);
     const sessionStart = getHandlerOrThrow(pi, "session_start");
     const sessionShutdown = getHandlerOrThrow(pi, "session_shutdown");
 
@@ -79,7 +78,7 @@ describe("supi-agent extension", () => {
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     try {
       const pi = createPiMock();
-      agentExtension(pi as unknown as ExtensionAPI);
+      agentExtension(pi);
       const sessionStart = getHandlerOrThrow(pi, "session_start");
       const sessionShutdown = getHandlerOrThrow(pi, "session_shutdown");
 

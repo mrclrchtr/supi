@@ -99,7 +99,7 @@ describe("analyzeContext", () => {
 
     const ctx = makeCtx({ sessionManager: { getBranch: vi.fn(() => branch) } });
     const pi = createPiMock();
-    analyzeContext(ctx as never, pi as never, undefined);
+    analyzeContext(ctx as never, pi, undefined);
 
     expect(mockFns.buildSessionContext).toHaveBeenCalledWith(branch);
   });
@@ -116,7 +116,7 @@ describe("analyzeContext", () => {
       getContextUsage: () => ({ tokens: null, contextWindow: 8192, percent: null }),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.categories.userMessages).toBeGreaterThan(0);
     expect(result.categories.assistantMessages).toBeGreaterThan(0);
@@ -135,7 +135,7 @@ describe("analyzeContext", () => {
       getContextUsage: () => ({ tokens: null, contextWindow: 8192, percent: null }),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.categories.assistantMessages).toBeGreaterThan(0);
     expect(result.categories.toolCalls).toBeGreaterThan(0);
@@ -159,7 +159,7 @@ describe("analyzeContext", () => {
       getSystemPrompt: () => "S".repeat(4_000),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.categories.systemPrompt).toBe(100);
     expect(result.categories.toolDeclarations).toBeGreaterThan(0);
@@ -265,7 +265,7 @@ describe("analyzeContext", () => {
         },
       },
     ]);
-    const result = analyzeContext(ctx as never, pi as never, {
+    const result = analyzeContext(ctx as never, pi, {
       cwd: "/project",
       hiddenTools: ["web_search"],
     });
@@ -288,7 +288,7 @@ describe("analyzeContext", () => {
       getSystemPrompt: () => "",
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.usedTokens).toBe(50_000);
     expect(result.reserveTokens).toBe(16_384);
@@ -350,7 +350,7 @@ describe("analyzeContext", () => {
       getContextUsage: () => ({ tokens: null, contextWindow: 8192, percent: null }),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.providerSections).toHaveLength(1);
     expect(result.providerSections[0]).toMatchObject({
@@ -374,7 +374,7 @@ describe("analyzeContext", () => {
       getContextUsage: () => ({ tokens: null, contextWindow: 8192, percent: null }),
     });
     const pi = createPiMock();
-    const result = analyzeContext(ctx as never, pi as never, undefined);
+    const result = analyzeContext(ctx as never, pi, undefined);
 
     expect(result.providerSections).toHaveLength(0);
   });

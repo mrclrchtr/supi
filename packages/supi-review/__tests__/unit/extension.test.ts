@@ -1,4 +1,3 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 
@@ -19,7 +18,7 @@ import reviewExtension from "../../src/review.ts";
 describe("supi-review extension", () => {
   it("waits for session start before it syncs Review tool availability", async () => {
     const pi = createPiMock();
-    reviewExtension(pi as unknown as ExtensionAPI);
+    reviewExtension(pi);
 
     expect(getTools(pi).map((tool) => tool.name)).toEqual([
       "review_output",

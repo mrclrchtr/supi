@@ -161,7 +161,7 @@ describe("registered public code_health concurrent first access", () => {
 
       const pi = createPiMock();
       const session = new WorkspaceCodeIntelligenceSession(cwd, createPublicLspCapability(runtime));
-      registerCodeIntelligenceTools(pi as never, () => session, undefined, [codeHealthSpec]);
+      registerCodeIntelligenceTools(pi, () => session, undefined, [codeHealthSpec]);
       const health = getTool(pi, "code_health");
 
       fsPromisesMock.readFile.mockImplementation((filePath: string) =>

@@ -14,7 +14,7 @@ const PI_SNIPPET = "Run JavaScript that calls other tools";
 async function runTurn(options: { selectedTools: string[]; jev: boolean; registrations?: number }) {
   const pi = createPiMock();
   for (let index = 0; index < (options.registrations ?? 1); index++) {
-    registerJevGuidance(pi as never);
+    registerJevGuidance(pi);
   }
   const ctx = {
     cwd: "/repo",

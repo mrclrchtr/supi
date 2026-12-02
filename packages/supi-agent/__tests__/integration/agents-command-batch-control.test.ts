@@ -1,4 +1,3 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type {
   AgentRunHandle,
   AgentRunOutcome,
@@ -87,7 +86,7 @@ function controlledHandle(): ControlledHandle {
 
 afterEach(async () => {
   if (activePi) {
-    const registry = getAgentRunRegistry(activePi as unknown as ExtensionAPI);
+    const registry = getAgentRunRegistry(activePi);
     await registry.cancelAll();
     await activePi.emit(
       "session_shutdown",
@@ -107,7 +106,7 @@ describe("/agents selected-run control with an active Delegation Batch", () => {
     vi.stubEnv("HOME", "/tmp/supi-agent-batch-control-test-home");
     const pi = createPiMock();
     activePi = pi;
-    agentExtension(pi as unknown as ExtensionAPI);
+    agentExtension(pi);
     const start = getHandlerOrThrow(pi, "session_start");
     await start({ type: "session_start", reason: "startup" }, context());
     const tool = getTool(pi, "agent_run") as ToolDef;

@@ -1,11 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  ExtensionAPI,
-  ExtensionCommandContext,
-  ToolInfo,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionCommandContext, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import {
   clearPendingSessionCapabilityForks,
@@ -81,7 +77,7 @@ export function capabilitySession() {
     homeDir,
     isProjectTrusted: () => ctx.isProjectTrusted(),
   });
-  sessionCapabilities(pi as unknown as ExtensionAPI, { homeDir });
+  sessionCapabilities(pi, { homeDir });
   const command = pi.getCommandHandler("supi-capabilities") as (
     args: string,
     ctx: ExtensionCommandContext,

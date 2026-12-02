@@ -193,7 +193,7 @@ describe("registered code-tool external source paths", () => {
         }),
       });
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, "code_orientation") as unknown as RegisteredTool;
       const result = await tool.execute(
         "recovery",
@@ -258,7 +258,7 @@ describe("registered code-tool external source paths", () => {
         }),
       });
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, name) as unknown as RegisteredTool;
       const symbol = { query: "widget" };
       const input =
@@ -319,7 +319,7 @@ describe("registered code-tool external source paths", () => {
         ]),
     });
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_orientation") as unknown as RegisteredTool;
     const result = await tool.execute(
       "virtual",
@@ -372,7 +372,7 @@ describe("registered code-tool external source paths", () => {
     );
     symlinkSync(join(cwd, "rules/main.md"), join(cwd, "AGENTS.md"));
     const pi = createPiMock();
-    registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+    registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
     const tool = getTool(pi, "code_orientation") as unknown as RegisteredTool;
     const result = await tool.execute(
       "instructions",
@@ -415,7 +415,7 @@ describe("registered code-tool external source paths", () => {
         reason: "No semantic diagnostics in fixture",
       });
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, "code_orientation") as unknown as RegisteredTool;
       const result = await tool.execute(
         "file",
@@ -443,7 +443,7 @@ describe("registered code-tool external source paths", () => {
       writeFileSync(join(directory, "index.ts"), "export const value = 1;\n");
       const expected = inside ? "directory" : realpathSync(directory);
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, "code_orientation") as unknown as RegisteredTool;
       const result = await tool.execute(
         "directory",
@@ -484,7 +484,7 @@ describe("registered code-tool external source paths", () => {
         });
       }
       const pi = createPiMock();
-      registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+      registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
       const tool = getTool(pi, testCase.name) as unknown as RegisteredTool;
       const result = await tool.execute(
         testCase.label,

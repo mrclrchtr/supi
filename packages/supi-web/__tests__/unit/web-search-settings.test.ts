@@ -40,7 +40,7 @@ describe("Web Search settings", () => {
     const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));
     tempDirectories.push(homeDir, cwd);
     const pi = createPiMock();
-    registerWebSettings(pi as never, homeDir);
+    registerWebSettings(pi, homeDir);
     const module = collectSettings(pi);
 
     const initial = await module.read({ scope: "project", cwd });
@@ -86,7 +86,7 @@ describe("Web Search settings", () => {
     tempDirectories.push(homeDir);
     process.env.PATH = fake.directory;
     const pi = createPiMock();
-    registerWebSettings(pi as never, homeDir);
+    registerWebSettings(pi, homeDir);
     const module = collectSettings(pi);
     pi.setActiveTools(["read"]);
 
@@ -115,7 +115,7 @@ describe("Web Search settings", () => {
     tempDirectories.push(homeDir, cwd);
     vi.stubEnv("FIRECRAWL_API_KEY", undefined);
     const pi = createPiMock();
-    registerWebSettings(pi as never, homeDir);
+    registerWebSettings(pi, homeDir);
     const module = collectSettings(pi);
     const firecrawlRow = async () =>
       (await module.read({ scope: "project", cwd })).rows.find(
@@ -172,7 +172,7 @@ describe("Web Search settings", () => {
     process.env.PATH = emptyPath;
 
     const pi = createPiMock();
-    registerWebSettings(pi as never, homeDir);
+    registerWebSettings(pi, homeDir);
     const module = collectSettings(pi);
     const result = await module.apply({
       scope: "project",

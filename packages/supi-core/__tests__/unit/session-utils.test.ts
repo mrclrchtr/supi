@@ -77,17 +77,13 @@ describe("getActiveBranchEntries", () => {
 describe("createSessionNameTracker", () => {
   it("returns undefined before session_start", () => {
     const pi = createPiMock({ sessionName: "test" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
     expect(getSessionName()).toBeUndefined();
   });
 
   it("returns the session name from pi.getSessionName() after session_start", async () => {
     const pi = createPiMock({ sessionName: "my-session" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
 
     const handler = pi.handlers.get("session_start")?.[0];
     await handler?.({}, {});
@@ -97,9 +93,7 @@ describe("createSessionNameTracker", () => {
 
   it("updates the name on session_info_changed", async () => {
     const pi = createPiMock({ sessionName: "initial" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
 
     // Init via session_start
     const startHandler = pi.handlers.get("session_start")?.[0];
@@ -115,9 +109,7 @@ describe("createSessionNameTracker", () => {
 
   it("clears the name on session_shutdown", async () => {
     const pi = createPiMock({ sessionName: "session" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
 
     const startHandler = pi.handlers.get("session_start")?.[0];
     await startHandler?.({}, {});
@@ -131,9 +123,7 @@ describe("createSessionNameTracker", () => {
 
   it("re-initialises on a new session_start after shutdown", async () => {
     const pi = createPiMock({ sessionName: "second" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
 
     const startHandler = pi.handlers.get("session_start")?.[0];
     const shutdownHandler = pi.handlers.get("session_shutdown")?.[0];
@@ -153,9 +143,7 @@ describe("createSessionNameTracker", () => {
 
   it("handles session_info_changed with undefined name", async () => {
     const pi = createPiMock({ sessionName: "named" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
 
     const startHandler = pi.handlers.get("session_start")?.[0];
     await startHandler?.({}, {});
@@ -169,9 +157,7 @@ describe("createSessionNameTracker", () => {
 
   it("does not throw when session_info_changed event has no name property", async () => {
     const pi = createPiMock({ sessionName: "initial" });
-    const getSessionName = createSessionNameTracker(
-      pi as unknown as Parameters<typeof createSessionNameTracker>[0],
-    );
+    const getSessionName = createSessionNameTracker(pi);
 
     const startHandler = pi.handlers.get("session_start")?.[0];
     await startHandler?.({}, {});

@@ -88,7 +88,7 @@ function model(selectedRoot = root): GradleObservation {
 function setup(query: GradleModelQuery = async (selectedRoot) => model(selectedRoot)) {
   const pi = createPiMock();
   const ctx = makeCtx({ cwd: root, hasUI: false }) as unknown as ExtensionContext;
-  const service = registerGradleObservations(pi as never, { homeDir: home, query }).forContext(ctx);
+  const service = registerGradleObservations(pi, { homeDir: home, query }).forContext(ctx);
   const session = new WorkspaceCodeIntelligenceSession(root);
   session.setHomeDir(home);
   session.setProjectTrusted(true);

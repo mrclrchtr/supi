@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
@@ -19,7 +18,7 @@ describe("headless inspection profile", () => {
     registerMockProvider(cwd);
     try {
       const pi = createPiMock();
-      headlessInspectionProfile(pi as unknown as ExtensionAPI);
+      headlessInspectionProfile(pi);
       for (const [name, args] of [
         ["code_inspect", { anchor: { file: "index.ts", line: 1, character: 14 } }],
         ["code_orientation", {}],
@@ -55,7 +54,7 @@ describe("headless inspection profile", () => {
     }
     try {
       const pi = createPiMock();
-      headlessInspectionProfile(pi as unknown as ExtensionAPI);
+      headlessInspectionProfile(pi);
       const ctx = makeCtx({ cwd });
       const orient = async (path: string): Promise<string> => {
         const tool = getTool(pi, "code_orientation") as unknown as {
@@ -113,7 +112,7 @@ describe("headless inspection profile", () => {
     try {
       const pi = createPiMock();
       createHeadlessInspectionProfile({ knownInstructionPaths: ["CLAUDE.md", "pkg/CLAUDE.md"] })(
-        pi as unknown as ExtensionAPI,
+        pi,
       );
       const ctx = makeCtx({ cwd });
       await pi.emit("before_agent_start", { systemPromptOptions: { contextFiles: [] } }, ctx);
@@ -138,7 +137,7 @@ describe("headless inspection profile", () => {
 
   it("registers exactly the six non-mutating Code Intelligence tools", () => {
     const pi = createPiMock();
-    headlessInspectionProfile(pi as unknown as ExtensionAPI);
+    headlessInspectionProfile(pi);
 
     expect(
       getTools(pi)

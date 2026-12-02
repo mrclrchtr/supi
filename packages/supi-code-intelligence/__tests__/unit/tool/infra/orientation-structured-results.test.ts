@@ -32,7 +32,7 @@ interface StructuredTool {
 
 function tool(): StructuredTool {
   const pi = createPiMock();
-  registerCodeIntelligenceTools(pi as never, sessionCache.getOrCreate);
+  registerCodeIntelligenceTools(pi, sessionCache.getOrCreate);
   return getTool(pi, "code_orientation") as unknown as StructuredTool;
 }
 

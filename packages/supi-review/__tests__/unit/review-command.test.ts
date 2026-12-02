@@ -80,7 +80,6 @@ vi.mock("../../src/tool/review_run/workflow.ts", () => ({
   runReview: mocks.runReview,
 }));
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import reviewExtension from "../../src/review.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
@@ -141,7 +140,7 @@ function commandContext(selects: Array<string | undefined>, editors: Array<strin
 }
 
 async function runCommand(command: ReturnType<typeof commandContext>, pi = createPiMock()) {
-  reviewExtension(pi as unknown as ExtensionAPI);
+  reviewExtension(pi);
   const handler = pi.getCommandHandler("supi-review") as (
     args: string,
     context: typeof command.ctx,

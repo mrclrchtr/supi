@@ -19,7 +19,7 @@ describe("supi-settings extension", () => {
 
   it("registers /supi-settings and opens the settings UI", async () => {
     const pi = createPiMock();
-    registerSettingsExtension(pi as never);
+    registerSettingsExtension(pi);
 
     expect(pi.registerCommand).toHaveBeenCalledWith(
       "supi-settings",
@@ -37,7 +37,7 @@ describe("supi-settings extension", () => {
 
   it("discovers the user-invoked supi-setup skill", async () => {
     const pi = createPiMock();
-    registerSettingsExtension(pi as never);
+    registerSettingsExtension(pi);
 
     const discover = getHandlerOrThrow(pi, "resources_discover");
     const { skillPaths } = (await discover({}, { cwd: "/tmp" })) as { skillPaths: string[] };

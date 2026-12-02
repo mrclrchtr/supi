@@ -35,7 +35,7 @@ function put(file: string, text: string) {
 }
 function create() {
   const pi = createPiMock();
-  extension(pi as never, undefined, home);
+  extension(pi, undefined, home);
   return pi;
 }
 async function orient(pi: ReturnType<typeof createPiMock>, input: object = {}) {

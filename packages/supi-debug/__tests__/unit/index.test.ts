@@ -95,7 +95,7 @@ function setup(config: MockDebugConfig = ENABLED_CONFIG) {
   mockFns.getDebugEvents.mockReturnValue({ events: [], rawAccessDenied: false });
   mockFns.getDebugSummary.mockReturnValue(null);
   const pi = createPiMock();
-  void debugExtension(pi as never);
+  void debugExtension(pi);
   return pi;
 }
 

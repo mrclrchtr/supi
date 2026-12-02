@@ -55,7 +55,7 @@ describe("warnRetiredPackages", () => {
 
   async function startSession(ctxOverrides: Record<string, unknown> = {}) {
     const pi = createPiMock();
-    warnRetiredPackages(pi as never, [CACHE], { source: "supi-test", agentDir });
+    warnRetiredPackages(pi, [CACHE], { source: "supi-test", agentDir });
     const ctx = makeCtx({ cwd, hasUI: true, ...ctxOverrides });
     await getHandlerOrThrow(pi, "session_start")({ reason: "startup" }, ctx);
     return ctx;

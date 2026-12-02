@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import {
   type ControlledSdk,
@@ -40,6 +39,6 @@ export async function backgroundHarness(
     },
   });
   return Object.defineProperty(harness, "registry", {
-    get: () => getAgentRunRegistry(harness.pi as unknown as ExtensionAPI),
+    get: () => getAgentRunRegistry(harness.pi),
   }) as typeof harness & { readonly registry: ReturnType<typeof getAgentRunRegistry> };
 }

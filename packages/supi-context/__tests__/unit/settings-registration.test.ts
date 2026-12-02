@@ -31,7 +31,7 @@ describe("Context settings", () => {
     const cwd = mkdtempSync(join(tmpdir(), "supi-context-project-"));
     tempDirectories.push(homeDir, cwd);
     const pi = createPiMock();
-    registerContextSettings(pi as never, homeDir);
+    registerContextSettings(pi, homeDir);
     const module = collectSettings(pi);
     pi.setActiveTools(["read"]);
 

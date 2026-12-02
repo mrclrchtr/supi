@@ -51,7 +51,7 @@ describe("trusted C-family associations with real clangd", () => {
     if (!clangd) throw new Error("clangd is required for C-family association acceptance.");
     workspace = await createRealCFamilyAssociationWorkspace(clangd);
     ctx = makeCtx({ cwd: workspace.cwd, isProjectTrusted: () => true });
-    registerCodeIntelligenceTools(pi as never, () => workspace.session);
+    registerCodeIntelligenceTools(pi, () => workspace.session);
   }, 90_000);
 
   afterAll(async () => {

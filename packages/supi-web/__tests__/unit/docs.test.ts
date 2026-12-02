@@ -57,7 +57,7 @@ describe("docsExtension", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pi = createPiMock();
-    docsExtension(pi as never);
+    docsExtension(pi);
   });
 
   it("registers web_docs_search and web_docs_fetch tools", () => {
