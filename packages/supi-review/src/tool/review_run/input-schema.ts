@@ -59,7 +59,7 @@ const targetSchema = Type.Object(
     maxProperties: 1,
     additionalProperties: false,
     description:
-      "Omit target or use {} for the current filesystem; otherwise select workingTree or committed. All-state batches must omit from. Endpoints must resolve to commits; ranges, trees, and blobs are invalid. from is compared directly (two-dot): for branch work pass the merge base with the base branch, not the base branch tip.",
+      "Omit for the current filesystem, or select workingTree or committed. Endpoints are commits, not ranges. from is compared two-dot: for branch work pass the merge base, not the base branch tip. All-state batches omit from.",
   },
 );
 

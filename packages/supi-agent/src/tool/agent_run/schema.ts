@@ -119,7 +119,7 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
       tasks: Type.Array(taskSchema, {
         minItems: 1,
         maxItems: MAX_TASKS,
-        description: "One to four independent Delegation Tasks or Follow-Ups.",
+        description: "One to four independent tasks or follow-ups.",
       }),
       mode: Type.Optional(
         Type.Enum(["background", "foreground"], {
