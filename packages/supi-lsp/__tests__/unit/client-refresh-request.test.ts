@@ -205,6 +205,57 @@ describe("LSP server-requested diagnostic refresh", () => {
     ]);
   });
 
+  it("confirms an explicit refresh that a server-requested refresh overtakes", async () => {
+    const file = createDiagnosticTestFile("overtaken-refresh.ts");
+    tempDirs.push(file.tmpDir);
+    const { client, rpc } = createPullTestClient();
+    client.didOpen(file.filePath, "const x = 1;");
+    let resolveFirst: (report: unknown) => void = () => {};
+    rpc.sendRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue({ kind: "full", items: [] });
+
+    const refresh = client.refreshOpenDiagnostics({ maxWaitMs: 2_000, quietMs: 1 });
+    await vi.waitFor(() => expect(rpc.sendRequest).toHaveBeenCalledTimes(1));
+    expect((client as AnyClient).handleServerRequest(REFRESH_METHOD, {})).toBeNull();
+    await flushRefresh();
+    resolveFirst({ kind: "full", items: [] });
+
+    await expect(refresh).resolves.toMatchObject({ requested: 1, confirmed: 1, unconfirmed: 0 });
+    // The repeated explicit pull shares the server pass's request.
+    expect(rpc.sendRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an explicit refresh unconfirmed when input changes during the pass", async () => {
+    const file = createDiagnosticTestFile("changed-refresh.ts");
+    tempDirs.push(file.tmpDir);
+    const { client, rpc } = createPullTestClient();
+    client.didOpen(file.filePath, "const x = 1;");
+    let resolveFirst: (report: unknown) => void = () => {};
+    rpc.sendRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue({ kind: "full", items: [] });
+
+    const refresh = client.refreshOpenDiagnostics({ maxWaitMs: 2_000, quietMs: 1 });
+    await vi.waitFor(() => expect(rpc.sendRequest).toHaveBeenCalledTimes(1));
+    client.didChange(file.filePath, "const x = 2;");
+    expect((client as AnyClient).handleServerRequest(REFRESH_METHOD, {})).toBeNull();
+    await flushRefresh();
+    resolveFirst({ kind: "full", items: [] });
+
+    await expect(refresh).resolves.toMatchObject({ requested: 1, confirmed: 0 });
+  });
+
   it("does not send pull requests when the client is not operational", async () => {
     const { client, rpc } = createRunningTestClient();
     client.didOpen("/project/tracked.ts", "const tracked = true;\n");

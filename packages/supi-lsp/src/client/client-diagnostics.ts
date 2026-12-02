@@ -68,6 +68,12 @@ const DIAGNOSTIC_WAIT_MS = 3_000;
 /** Bound rejoin attempts for one synchronization pass, separate from request retries. */
 const MAX_SEMANTIC_INPUT_SYNCHRONIZATION_RETRIES = 1;
 
+/**
+ * Bound explicit refresh passes when only server-requested refreshes overtake
+ * them. A server that keeps requesting refreshes cannot hold a caller forever.
+ */
+const MAX_EXPLICIT_REFRESH_PASSES = 3;
+
 /** Bound abandoned adapter work without binding it to one caller's deadline. */
 const DIAGNOSTIC_REQUEST_OWNER_TIMEOUT_MS = 30_000;
 
@@ -112,6 +118,8 @@ export class ClientDiagnostics {
   /** One active server refresh plus one coalesced newer demand generation. */
   #serverRefreshGeneration = 0;
   #serverRefreshWork: ServerDiagnosticRefreshWork | undefined;
+  /** Evidence revisions advanced only by server-requested refreshes. */
+  #serverEvidenceInvalidations = 0;
 
   constructor(private readonly host: ClientDiagnosticsHost) {
     this.#publications = new DiagnosticPublicationTracker({
@@ -619,7 +627,42 @@ export class ClientDiagnostics {
     // The refresh helper owns its read, classification, and budget pass. Do
     // not run the query barrier first: one changed file could then invalidate
     // the whole maintenance generation and resend unchanged text.
-    return this.#refreshOpenDiagnostics(options);
+    const budgetEnd = Math.min(
+      Date.now() + (options.maxWaitMs ?? DIAGNOSTIC_WAIT_MS),
+      options.deadline ?? Number.POSITIVE_INFINITY,
+    );
+    let passOptions = options;
+    for (let pass = 1; ; pass++) {
+      const serverGeneration = this.#serverRefreshGeneration;
+      const otherInvalidations = this.#evidenceRevision - this.#serverEvidenceInvalidations;
+      const evidence = await this.#refreshOpenDiagnostics(passOptions);
+      // A server-requested refresh discards results of this pass without any
+      // input change. Pull again within the caller's budget: the new pull
+      // shares the server pass's request for the same file and revision.
+      // Any other invalidation (input, failure, close) stays fail-closed.
+      const overtakenOnlyByServer =
+        this.#serverRefreshGeneration !== serverGeneration &&
+        this.#evidenceRevision - this.#serverEvidenceInvalidations === otherInvalidations;
+      const remainingMs = budgetEnd - Date.now();
+      if (
+        pass >= MAX_EXPLICIT_REFRESH_PASSES ||
+        !overtakenOnlyByServer ||
+        remainingMs <= 0 ||
+        !this.#hasUnconfirmedRequestEvidence(evidence)
+      ) {
+        return evidence;
+      }
+      passOptions = { ...options, maxWaitMs: remainingMs };
+    }
+  }
+
+  /** Whether a pull or adapter request could still confirm an unconfirmed file. */
+  #hasUnconfirmedRequestEvidence(evidence: DiagnosticEvidenceSummary): boolean {
+    const adapter = this.host.diagnosticRequestAdapter;
+    if (!adapter) return false;
+    return evidence.documents.some(
+      (document) => document.status === "unconfirmed" && adapter.supports(fileToUri(document.file)),
+    );
   }
 
   /**
@@ -1170,6 +1213,7 @@ export class ClientDiagnostics {
   #invalidateDiagnosticEvidenceForServerRequest(): void {
     // Keep active adapter work owned until it settles. The refresh generation
     // below discards its evidence and starts the newer pass afterwards.
+    this.#serverEvidenceInvalidations++;
     this.#advanceEvidenceRevision(false);
     this.#waiters.cancelSettle();
   }
