@@ -98,8 +98,10 @@ describe("registered exact-file health refresh outside automatic scope", () => {
         ...(refresh
           ? {
               refresh: {
-                fileReadiness: "unavailable",
-                startupRetry: { recoveredRoutes: 0, failedRoutes: 0, entries: [] },
+                attempt: {
+                  fileReadiness: "unavailable",
+                  startupRetry: { recoveredRoutes: 0, failedRoutes: 0, entries: [] },
+                },
               },
             }
           : {}),
@@ -115,7 +117,9 @@ describe("registered exact-file health refresh outside automatic scope", () => {
         scope: { path: file },
         evidence: { confirmed: 1, failed: 0 },
       },
-      refresh: { fileReadiness: "ready", startupRetry: { recoveredRoutes: 1, failedRoutes: 0 } },
+      refresh: {
+        attempt: { fileReadiness: "ready", startupRetry: { recoveredRoutes: 1, failedRoutes: 0 } },
+      },
       servers: expect.arrayContaining([
         expect.objectContaining({ root: external, status: "running", ready: true }),
         expect.objectContaining({ root: alias, status: "running", ready: true }),
@@ -123,7 +127,9 @@ describe("registered exact-file health refresh outside automatic scope", () => {
     });
     expect(await request(file, true)).toMatchObject({
       diagnostics: { kind: "completed", evidence: { confirmed: 1, failed: 0 } },
-      refresh: { fileReadiness: "ready", startupRetry: { recoveredRoutes: 0, failedRoutes: 0 } },
+      refresh: {
+        attempt: { fileReadiness: "ready", startupRetry: { recoveredRoutes: 0, failedRoutes: 0 } },
+      },
     });
     expect(await request(aliasFile, false)).toMatchObject({
       semanticState: { kind: "ready" },
@@ -167,7 +173,14 @@ describe("registered exact-file health refresh outside automatic scope", () => {
       expect((result as { structuredContent: unknown }).structuredContent).toMatchObject({
         semanticState: { kind: "ready" },
         diagnostics: { kind: "completed", evidence: { requested: 1, confirmed: 1, failed: 0 } },
-        ...(refresh ? { refresh: { kind: "completed", fileReadiness: "ready" } } : {}),
+        ...(refresh
+          ? {
+              refresh: {
+                kind: "attempted",
+                attempt: { kind: "completed", fileReadiness: "ready" },
+              },
+            }
+          : {}),
       });
     }
   });

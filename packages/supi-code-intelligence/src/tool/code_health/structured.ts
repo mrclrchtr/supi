@@ -126,9 +126,9 @@ function copyRefresh(value: HealthRefreshState) {
     ? {
         kind: value.kind,
         reason: value.reason,
-        lastAttempt: value.lastAttempt ? copyAttempt(value.lastAttempt) : null,
+        attempt: value.lastAttempt ? copyAttempt(value.lastAttempt) : null,
       }
-    : copyAttempt(value);
+    : { kind: "attempted" as const, attempt: copyAttempt(value) };
 }
 /** Project health workflow facts without including session state or text-preview limits. */
 export function structuredHealthResult(data: HealthData): Output {
@@ -216,7 +216,6 @@ export function structuredHealthResult(data: HealthData): Output {
       : data.semanticState.kind === "ready"
         ? { kind: "ready" as const }
         : { kind: data.semanticState.kind, reason: data.semanticState.reason };
-  // The input types are discriminated more narrowly than the independently projected fields.
   return {
     kind: "completed",
     level: data.level,
@@ -247,7 +246,7 @@ export function structuredHealthResult(data: HealthData): Output {
           },
         }
       : {}),
-  } as Output;
+  };
 }
 
 /** Copy one operation-support entry, omitting absent optional fields. */

@@ -67,23 +67,18 @@ const coverage = Type.Enum(["unavailable", "none", "incomplete", "confirmed"], {
   description:
     "What the evidence establishes: none = zero files checked; incomplete = some requested files unconfirmed, failed, or removed; confirmed = every requested file confirmed (never project-wide validation).",
 });
+// Variants that share fields are merged: codemode renders every union branch in full.
 const diagnostics = Type.Union([
   object({ kind: Type.Literal("not-requested"), entries: Type.Array(diagnosticEntry) }),
   object({
-    kind: Type.Literal("completed"),
+    kind: Type.Enum(["completed", "partial", "unavailable"], { type: "string" }),
+    reason: Type.Optional(
+      Type.String({ description: "Present when kind is partial or unavailable." }),
+    ),
     scope,
     entries: Type.Array(diagnosticEntry),
     evidence,
     coverage,
-    scopeStatus: Type.Optional(scopeStatus),
-  }),
-  object({
-    kind: Type.Enum(["partial", "unavailable"], { type: "string" }),
-    scope,
-    entries: Type.Array(diagnosticEntry),
-    evidence,
-    coverage,
-    reason: Type.String(),
     scopeStatus: Type.Optional(scopeStatus),
   }),
 ]);
@@ -176,49 +171,36 @@ const tracking = object({
   unavailable: Type.Array(Type.String()),
   deferred: Type.Integer(),
 });
-const attemptFields = {
+const presentWhenCompleted = { description: "Present when kind is completed." };
+/** One refresh attempt; completed and failed attempts share one object to keep the codemode declaration small. */
+const attempt = object({
+  kind: Type.Enum(["completed", "failed"], { type: "string" }),
+  reason: Type.Optional(Type.String({ description: "Present when kind is failed." })),
   attemptedAt: Type.Number(),
   elapsedMs: Type.Number(),
   requestedDiagnosticScope: scope,
   operationScope: Type.Enum(["file-runtime", "workspace-runtime"], { type: "string" }),
-  attemptedActiveClients: Type.Optional(Type.Integer()),
-  restartedClients: Type.Optional(Type.Integer()),
+  attemptedActiveClients: Type.Optional(Type.Integer(presentWhenCompleted)),
+  restartedClients: Type.Optional(Type.Integer(presentWhenCompleted)),
   fileReadiness: Type.Optional(Type.Enum(["ready", "pending", "unavailable"], { type: "string" })),
-  staleAssessment: Type.Optional(stale),
-  diagnosticEvidence: Type.Optional(evidence),
-  processCrashRecovery: Type.Optional(crashRecovery),
+  staleAssessment: Type.Optional({ ...stale, ...presentWhenCompleted }),
+  diagnosticEvidence: Type.Optional({
+    ...evidence,
+    description: "Present when kind is completed and operationScope is workspace-runtime.",
+  }),
+  processCrashRecovery: Type.Optional({ ...crashRecovery, ...presentWhenCompleted }),
   startupRetry: Type.Optional(startupRetry),
   sourceTracking: Type.Optional(tracking),
-};
-const completedAttemptFields = {
-  ...attemptFields,
-  attemptedActiveClients: Type.Integer(),
-  restartedClients: Type.Integer(),
-  staleAssessment: stale,
-  processCrashRecovery: crashRecovery,
-};
-const attempt = Type.Union([
-  object({
-    kind: Type.Literal("completed"),
-    ...completedAttemptFields,
-    operationScope: Type.Literal("workspace-runtime"),
-    diagnosticEvidence: evidence,
+});
+const refresh = object({
+  kind: Type.Enum(["attempted", "not-requested", "not-attempted"], { type: "string" }),
+  reason: Type.Optional(
+    Type.String({ description: "Why no refresh ran; absent when kind is attempted." }),
+  ),
+  attempt: Type.Union([attempt, Type.Null()], {
+    description: "attempted: this call's attempt. Otherwise the last retained attempt, or null.",
   }),
-  object({
-    kind: Type.Literal("completed"),
-    ...completedAttemptFields,
-    operationScope: Type.Literal("file-runtime"),
-  }),
-  object({ kind: Type.Literal("failed"), ...attemptFields, reason: Type.String() }),
-]);
-const refresh = Type.Union([
-  attempt,
-  object({
-    kind: Type.Enum(["not-requested", "not-attempted"], { type: "string" }),
-    reason: Type.String(),
-    lastAttempt: Type.Union([attempt, Type.Null()]),
-  }),
-]);
+});
 const warningReport = object({
   hasWarnings: Type.Boolean(),
   warnings: Type.Array(

@@ -143,8 +143,8 @@ describe("registered health structured results", () => {
         expect(result.structuredContent).toMatchObject({
           servers: [{ root: cwd }, { root: alias }, { root: project }],
           refresh: refresh
-            ? { kind: "completed", ...expectedReports }
-            : { kind: "not-requested", lastAttempt: expectedReports },
+            ? { kind: "attempted", attempt: { kind: "completed", ...expectedReports } }
+            : { kind: "not-requested", attempt: expectedReports },
         });
         const text = result.content[0].text;
         expect(text).toContain(`**ts** @ \`${alias}\``);
@@ -412,7 +412,7 @@ describe("registered health structured results", () => {
       diagnostics: { kind: "unavailable", evidence: empty, coverage: "unavailable" },
       serverInventoryAvailable: false,
       servers: [],
-      refresh: { kind: "not-attempted", lastAttempt: null },
+      refresh: { kind: "not-attempted", attempt: null },
     });
   });
   it("keeps maintenance recovery separate from diagnostic confirmation", async () => {
@@ -421,11 +421,14 @@ describe("registered health structured results", () => {
     expect(result.structuredContent).toMatchObject({
       diagnostics: { kind: "completed", evidence: empty },
       refresh: {
-        kind: "completed",
-        operationScope: "workspace-runtime",
-        diagnosticEvidence: empty,
-        processCrashRecovery: { recoveredRoutes: 1, entries: [{ outcome: "recovered" }] },
-        sourceTracking: { status: "complete" },
+        kind: "attempted",
+        attempt: {
+          kind: "completed",
+          operationScope: "workspace-runtime",
+          diagnosticEvidence: empty,
+          processCrashRecovery: { recoveredRoutes: 1, entries: [{ outcome: "recovered" }] },
+          sourceTracking: { status: "complete" },
+        },
       },
     });
   });
@@ -439,9 +442,12 @@ describe("registered health structured results", () => {
     const failed = await call(t, { refresh: true });
     expect(failed.structuredContent).toMatchObject({
       refresh: {
-        kind: "failed",
-        reason: "source scan failed",
-        operationScope: "workspace-runtime",
+        kind: "attempted",
+        attempt: {
+          kind: "failed",
+          reason: "source scan failed",
+          operationScope: "workspace-runtime",
+        },
       },
       diagnostics: { kind: "completed" },
     });
@@ -449,7 +455,7 @@ describe("registered health structured results", () => {
     expect(next.structuredContent).toMatchObject({
       refresh: {
         kind: "not-requested",
-        lastAttempt: { kind: "failed", reason: "source scan failed" },
+        attempt: { kind: "failed", reason: "source scan failed" },
       },
     });
   });
