@@ -135,6 +135,13 @@ Context-edit rules:
 - Use projected messages for context-size analysis. Keep raw usage for historical cost reports; omitting a message does not reverse its recorded cost. A current projection is not a record of every earlier provider request.
 - Compaction uses the edited projection. `appendCompaction(summary, null, tokensBefore)` keeps no preceding entries and stores the compaction's own ID as `firstKeptEntryId`. Raw entries remain stored.
 
+Token accounting (source-verified: pi-coding-agent `core/compaction/compaction.js` `estimateTokens()`, `core/session-manager.js` `buildContextEntries()`, `core/agent-session.js` `getContextUsage()` and `_applyToolLoadout()`):
+
+- The prompt and the tool loadout live in transcript system messages. `getCurrentSystemMessage()` from `@earendil-works/pi-ai` replays them into the sections and declarations the last request sent. Declarations carry descriptions as `prepareLoadout` rewrote them (codemode's `Codemode:` lines); the rendered `ctx.getSystemPrompt()` and `pi.getAllTools()` do not. Declarations hidden by `prepareLoadout` stay in the transcript but leave the request; their names are in `systemPromptOptions.hiddenTools`.
+- `estimateTokens()` counts a system message with its content, sections, and `JSON.stringify(toolsAdded)`. Adding the rendered prompt to a sum over messages counts the prompt twice. Summing every system message also counts superseded snapshots, which a request collapses unless the model's `compat.supportsMidConvoSystemMessages` is true.
+- After a compaction, `buildSessionContext()` returns `[compaction system message, summary, kept messages…, new messages…]`. Kept assistant messages still carry the usage of the pre-compaction context. `getContextUsage().tokens` is `null` until an assistant after the compaction succeeds; only then is the latest valid assistant usage current. Skip `aborted` and `error` stop reasons.
+- The chars/4 estimate undercounts current tokenizers: on Claude Opus 4.7 and later, measured input runs 60–70 % above it, growing with code-heavy tool results. Calibrate estimates against measured usage (`packages/supi-context/src/calibration.ts`) rather than reading them as absolute counts.
+
 SDK context ownership:
 
 - `session.sessionManager` is the source of finalized provider context. `session.agent.state.messages` is an inspection cache, not a history-restoration API.
