@@ -75,6 +75,8 @@ export interface ConsultingFailureDiagnostics {
   unfinishedResourcesOmitted?: number;
   /** Unfinished file observations lacking a usable structured target. */
   unfinishedResourcePathsUnavailable?: number;
+  /** Started tool calls, classified into fixed operation categories, to explain stream limits. */
+  toolCallsByOperation?: Partial<Record<ConsultingDeniedOperation, number>>;
   eventCount?: number;
   terminalSeen?: boolean;
   terminalSucceeded?: boolean;
@@ -124,6 +126,9 @@ export class ConsultingAgentError extends Error {
             : {}),
           unfinishedResourcesOmitted: facts.unfinishedResourcesOmitted,
           unfinishedResourcePathsUnavailable: facts.unfinishedResourcePathsUnavailable,
+          ...(facts.toolCallsByOperation
+            ? { toolCallsByOperation: sanitizeOperationCounts(facts.toolCallsByOperation) }
+            : {}),
           eventCount: facts.eventCount,
           terminalSeen: facts.terminalSeen,
           terminalSucceeded: facts.terminalSucceeded,

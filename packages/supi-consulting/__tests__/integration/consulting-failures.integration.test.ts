@@ -405,6 +405,7 @@ describe("Consultation failure diagnostics", () => {
           reason: "missing-answer",
           permissionDenials: 4,
           permissionDenialsByOperation: { command: 3, "file-read": 1 },
+          toolCallsByOperation: { command: 3, "file-read": 1 },
           deniedFileAccessOutsideApprovedRoots: 1,
           deniedResources: [
             { operation: "file-read", requestedPath: "/private/tmp/private-image.png" },

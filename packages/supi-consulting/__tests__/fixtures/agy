@@ -310,7 +310,7 @@ function emitResponseCase(scenario, conversationId, emitEvent, responseToken) {
   }
   if (scenario === "no-terminal") return;
   if (scenario === "event-limit") {
-    for (let index = 0; index < 512; index++) emitEvent({ event: "init" });
+    for (let index = 0; index < 4096; index++) emitEvent({ event: "init" });
     return;
   }
   if (scenario === "terminal-error") result.status = "ERROR";

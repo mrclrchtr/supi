@@ -19,6 +19,18 @@ import {
   toolInput,
 } from "./event-values.ts";
 
+/** Sum tool-call counts by fixed operation category, without retaining tool names. */
+export function countToolCallsByOperation(
+  counts: ReadonlyMap<string, number>,
+): Partial<Record<ConsultingDeniedOperation, number>> {
+  const result: Partial<Record<ConsultingDeniedOperation, number>> = {};
+  for (const [name, count] of counts) {
+    const operation = classifyDeniedOperation(name);
+    result[operation] = (result[operation] ?? 0) + count;
+  }
+  return result;
+}
+
 /** Reduce known tool names to fixed diagnostic categories, without retaining arbitrary names. */
 export function classifyDeniedOperation(name: string | undefined): ConsultingDeniedOperation {
   switch (name) {

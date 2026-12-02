@@ -28,6 +28,7 @@ import {
 import {
   classifyDeniedOperation,
   classifyToolResult,
+  countToolCallsByOperation,
   type DiagnosticRootScope,
   FileResources,
   type FileTargetObservation,
@@ -71,7 +72,6 @@ export class AntigravityEventAccumulator {
   #terminalSeen = false;
   #terminalSucceeded = false;
   #usage: ConsultationUsage | undefined;
-  #toolNames: string[] = [];
   #toolCounts = new Map<string, number>();
   #successfulToolNames = new Set<string>();
   #permissionDenials = 0;
@@ -137,6 +137,7 @@ export class AntigravityEventAccumulator {
       unfinishedResources: pending.resources,
       unfinishedResourcesOmitted: pending.omitted,
       unfinishedResourcePathsUnavailable: pending.unavailable,
+      toolCallsByOperation: countToolCallsByOperation(this.#toolCounts),
       terminalSeen: this.#terminalSeen,
       terminalSucceeded: this.#terminalSucceeded,
     };
@@ -160,7 +161,7 @@ export class AntigravityEventAccumulator {
       answer,
       conversationId: this.#conversationId,
       ...(this.#usage ? { usage: this.#usage } : {}),
-      observedToolNames: [...this.#toolNames],
+      observedToolNames: [...this.#toolCounts.keys()],
       observedToolCounts: Object.fromEntries(this.#toolCounts),
       successfulToolNames: [...this.#successfulToolNames],
       commandWebReads: this.#commandWebReads,
@@ -307,7 +308,6 @@ export class AntigravityEventAccumulator {
   }
 
   #recordObservedTool(name: string): void {
-    this.#toolNames = this.#toolNames.includes(name) ? this.#toolNames : [...this.#toolNames, name];
     this.#toolCounts.set(name, (this.#toolCounts.get(name) ?? 0) + 1);
   }
 

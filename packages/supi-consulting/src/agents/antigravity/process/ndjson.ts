@@ -3,7 +3,12 @@ import { AntigravityResponseError } from "./response-error.ts";
 /** Limits for streamed Antigravity output. */
 export const MAX_STDOUT_LINE_BYTES = 128 * 1024;
 export const MAX_STDOUT_BYTES = 5 * 1024 * 1024;
-export const MAX_STREAM_EVENTS = 512;
+/**
+ * A safety net against runaway streams, not a work budget: the run timeout and
+ * the byte limits bound normal workspace Consultations. Each tool call emits
+ * several events, so a smaller cap ends long but valid investigations.
+ */
+export const MAX_STREAM_EVENTS = 4_096;
 export const MAX_RETAINED_STDERR_BYTES = 8 * 1024;
 
 /** Error raised when a process stream exceeds a package-owned bound. */
