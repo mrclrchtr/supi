@@ -6,7 +6,12 @@ import {
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import { registerReviewBatchOwner } from "./background/owner.ts";
-import { type ReviewConfig, registerReviewSettings, syncReviewAgentTools } from "./config.ts";
+import {
+  REVIEW_CONFIG_SECTION,
+  type ReviewConfig,
+  registerReviewSettings,
+  syncReviewAgentTools,
+} from "./config.ts";
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
 import { ReviewArtifactStore } from "./session/review-artifact-store.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
@@ -26,15 +31,19 @@ export default function reviewExtension(pi: ExtensionAPI): void {
   const batchOwner = registerReviewBatchOwner(pi, artifactStore);
   // agent_result and agent_cancel follow the Agent tools setting; another owner, such as Agent,
   // keeps them active when it needs them.
-  const syncCollectionTools = (config: ReviewConfig) => {
+  const syncCollectionTools = (config: ReviewConfig, cwd: string) => {
     const owner = batchOwner();
     // Batches created by an older bundled runtime copy may lack this control.
     if (typeof owner?.setCollectionToolsActive === "function")
-      owner.setCollectionToolsActive(config.agentToolEnabled);
+      owner.setCollectionToolsActive(config.agentToolEnabled, {
+        section: REVIEW_CONFIG_SECTION,
+        key: "agentToolEnabled",
+        cwd,
+      });
   };
   const indicator = registerReviewIndicator(pi, batchOwner);
-  registerReviewSettings(pi, undefined, (config) => {
-    syncCollectionTools(config);
+  registerReviewSettings(pi, undefined, (config, cwd) => {
+    syncCollectionTools(config, cwd);
     indicator.setEnabled(config.footerIndicator);
   });
   registerReviewOutputTool(pi, artifactStore);
@@ -45,7 +54,9 @@ export default function reviewExtension(pi: ExtensionAPI): void {
     indicator,
   });
   registerReviewAuditTool(pi, auditStore);
-  pi.on("session_start", (_event, ctx) => syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd)));
+  pi.on("session_start", (_event, ctx) =>
+    syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd), ctx.cwd),
+  );
   registerAgentCleanupCommand(pi);
 
   pi.registerMessageRenderer("supi-review", (message, options, theme) => {

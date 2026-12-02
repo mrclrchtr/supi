@@ -1,4 +1,5 @@
 import type { BuildSystemPromptOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { loadContextConfig } from "../../config.ts";
 import { CONTEXT_TOOL_NAMESPACE } from "../namespace.ts";
@@ -12,6 +13,7 @@ export function registerContextReportTool(
   pi: ExtensionAPI,
   getOptions: () => BuildSystemPromptOptions | undefined,
 ): void {
+  declareToolOwner(contextReportSpec.name, "supi-context");
   pi.registerTool({
     ...contextReportSpec,
     namespace: CONTEXT_TOOL_NAMESPACE,
@@ -25,5 +27,8 @@ export function registerContextReportTool(
 
 /** Activate context_report only while the Context setting `agentToolEnabled` is on. */
 export function syncContextReportTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
-  setToolsActive(pi, [CONTEXT_REPORT_TOOL_NAME], loadContextConfig(cwd, homeDir).agentToolEnabled);
+  setToolsActive(pi, [CONTEXT_REPORT_TOOL_NAME], loadContextConfig(cwd, homeDir).agentToolEnabled, {
+    owner: "supi-context",
+    setting: { section: "context", key: "agentToolEnabled", cwd, homeDir },
+  });
 }

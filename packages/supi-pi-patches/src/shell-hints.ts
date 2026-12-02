@@ -5,6 +5,7 @@
 // probes `sed` the way the bash tool runs commands and adds one matching `<shell>` prompt section.
 
 import { createLocalBashOperations, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declarePromptSection } from "@mrclrchtr/supi-core/context";
 import { warnIfForcedPromptHides } from "./forced-prompt.ts";
 
 /** Detected `sed` implementation. */
@@ -79,6 +80,7 @@ function detectSed(settings: ShellSettings, cwd: string): Promise<SedFlavor | un
  * hook then records a warning debug event instead of failing silently.
  */
 export function registerShellHints(pi: ExtensionAPI): void {
+  declarePromptSection(SHELL_SECTION, "supi-pi-patches");
   pi.on("before_agent_start", async (event, ctx) => {
     const options = event.systemPromptOptions;
     if (!options.selectedTools.includes("bash")) {

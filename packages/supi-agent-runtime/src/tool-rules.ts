@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declarePromptSection } from "@mrclrchtr/supi-core/context";
 
 /** System prompt section that carries the active tools' usage rules. */
 export const TOOL_RULES_SECTION = "tool_rules";
@@ -9,6 +10,7 @@ export const TOOL_RULES_SECTION = "tool_rules";
  * custom prompt would otherwise drop every tool's `promptGuidelines`.
  */
 export function registerToolRules(pi: ExtensionAPI): void {
+  declarePromptSection(TOOL_RULES_SECTION, "supi-agent-runtime");
   pi.on("before_agent_start", (event) => {
     const options = event.systemPromptOptions;
     // The native prompt already renders these rules.

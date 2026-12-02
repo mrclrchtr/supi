@@ -66,4 +66,14 @@ export {
 } from "./session-utils.ts";
 export type { SideRunEvent } from "./side-run.ts";
 export { runSideRun, SIDE_RUN_END_EVENT, SIDE_RUN_START_EVENT } from "./side-run.ts";
-export { setToolsActive } from "./tool-activation.ts";
+export type {
+  RecordedToolActivationCause,
+  ToolActivationCause,
+  ToolActivationRecord,
+  ToolActivationSetting,
+} from "./tool-activation.ts";
+export {
+  clearToolActivations,
+  getToolActivation,
+  setToolsActive,
+} from "./tool-activation.ts";

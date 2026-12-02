@@ -6,3 +6,9 @@ export {
   registerContextProvider,
 } from "./context/context-provider-registry.ts";
 export { wrapExtensionContext } from "./context/context-tag.ts";
+export {
+  declarePromptSection,
+  declareToolOwner,
+  getPromptSectionOwner,
+  getToolOwner,
+} from "./context/prompt-ownership.ts";

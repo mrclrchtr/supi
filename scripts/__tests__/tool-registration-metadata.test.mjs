@@ -1,8 +1,9 @@
 // Registered SuPi tools carry the namespace and annotation metadata that codemode and
-// permission extensions read from `pi.getAllTools()`. Spec-level hints are checked in
+// permission extensions read from `pi.getAllTools()`, and declare the owner package that
+// `context_report` attributes them to. Spec-level hints are checked in
 // tool-schema-integrity.test.mjs; this test covers what registration actually forwards.
 
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -26,9 +27,10 @@ const TOOL_PACKAGES = [
 const HINTS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"];
 
 describe("registered tool metadata", () => {
-  it("forwards annotations to every tool and one shared namespace to script-callable tools", {
+  it("forwards annotations and owners to every tool and one shared namespace to script-callable tools", {
     timeout: 30_000,
   }, async () => {
+    const { getToolOwner } = await import(`${PACKAGES}/supi-core/src/context.ts`);
     const factories = await Promise.all(
       TOOL_PACKAGES.map(
         async (pkg) => (await import(`${PACKAGES}/${pkg}/src/extension.ts`)).default,
@@ -81,6 +83,9 @@ describe("registered tool metadata", () => {
 
       const namespaces = new Map();
       for (const tool of supi) {
+        const owner = getToolOwner(tool.name);
+        expect(owner, `${tool.name} owner`).toMatch(/^supi-/);
+        expect(existsSync(join(PACKAGES, owner)), `${tool.name} owner ${owner} exists`).toBe(true);
         for (const hint of HINTS) {
           expect(typeof tool.annotations?.[hint], `${tool.name} ${hint}`).toBe("boolean");
         }

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import type { AskUserParamsSchema } from "../../schema.ts";
 import type { AskUserToolDetails } from "../../types.ts";
 import { executeAskUser } from "./execute.ts";
@@ -15,6 +16,7 @@ export function registerAskUserTool(
   surface: AskUserPromptSurface,
   getSessionName: () => string | undefined,
 ): void {
+  declareToolOwner(askUserSpec.name, "supi-ask-user");
   pi.registerTool<typeof AskUserParamsSchema, AskUserToolDetails>({
     ...askUserSpec,
     description: surface.description,

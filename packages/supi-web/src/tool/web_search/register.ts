@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
-import { loadWebConfig } from "../../config.ts";
+import { loadWebConfig, WEB_CONFIG_SECTION } from "../../config.ts";
 import { WEB_TOOL_NAMESPACE } from "../namespace.ts";
 import { isBxAvailable } from "./bx.ts";
 import { promptGuidelines, promptSnippet, toolDescription } from "./guidance.ts";
@@ -15,6 +16,7 @@ export function registerWebSearchTool(
   pi: ExtensionAPI,
   options: { defaultActive?: boolean } = {},
 ): void {
+  declareToolOwner(webSearchSpec.name, "supi-web");
   pi.registerTool({
     ...webSearchSpec,
     ...(options.defaultActive === undefined ? {} : { defaultActive: options.defaultActive }),
@@ -30,5 +32,8 @@ export function registerWebSearchTool(
 /** Activate web_search only while the Web Search setting is on and bx is on PATH. */
 export function syncWebSearchTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
   const enabled = loadWebConfig(cwd, homeDir).webSearchEnabled && isBxAvailable();
-  setToolsActive(pi, [WEB_SEARCH_TOOL_NAME], enabled);
+  setToolsActive(pi, [WEB_SEARCH_TOOL_NAME], enabled, {
+    owner: "supi-web",
+    setting: { section: WEB_CONFIG_SECTION, key: "webSearchEnabled", cwd, homeDir },
+  });
 }

@@ -20,8 +20,12 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
 }));
 
 vi.mock("@mrclrchtr/supi-core/context", () => ({
+  getPromptSectionOwner: () => undefined,
   getRegisteredContextProviders: mockFns.getRegisteredContextProviders,
+  getToolOwner: () => undefined,
 }));
+
+vi.mock("@mrclrchtr/supi-core/session", () => ({ getToolActivation: () => undefined }));
 
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { analyzeContext, analyzeContextPressure } from "../../src/analysis.ts";
@@ -255,7 +259,13 @@ describe("analyzeContext", () => {
     });
 
     expect(result.toolDeclarations).toEqual([
-      { name: "read", tokens: expect.any(Number), source: "pi" },
+      {
+        name: "read",
+        tokens: expect.any(Number),
+        source: "pi",
+        owner: null,
+        activation: { kind: "default", causes: [] },
+      },
     ]);
     expect(result.toolDeclarations[0].tokens).toBeGreaterThan(sentDescription.length / 4);
   });

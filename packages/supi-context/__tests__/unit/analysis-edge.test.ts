@@ -20,6 +20,8 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
   },
 }));
 
+vi.mock("@mrclrchtr/supi-core/session", () => ({ getToolActivation: () => undefined }));
+
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { analyzeContext, analyzeContextPressure } from "../../src/analysis.ts";

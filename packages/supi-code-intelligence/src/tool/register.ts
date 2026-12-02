@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import {
   recordDebugEvent,
   startDebugTimer,
@@ -101,6 +102,7 @@ export function registerCodeIntelligenceTools(
   for (const spec of specs) {
     const surface = promptSurfaces[spec.name];
     const decodeArguments = createJsonStringArgumentDecoder(spec.parameters);
+    declareToolOwner(spec.name, "supi-code-intelligence");
     pi.registerTool({
       name: spec.name,
       label: spec.label,

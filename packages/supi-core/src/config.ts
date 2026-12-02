@@ -3,6 +3,7 @@ export type {
   AutomaticExclusionOptions,
   SupiConfigLocation,
   SupiConfigOptions,
+  SupiConfigValueScope,
 } from "./config/config.ts";
 export {
   getSupiConfigPath,
@@ -13,5 +14,6 @@ export {
   readJsonFile,
   removeSupiConfigKey,
   replaceSupiConfigSection,
+  resolveSupiConfigValueScope,
   writeSupiConfig,
 } from "./config/config.ts";

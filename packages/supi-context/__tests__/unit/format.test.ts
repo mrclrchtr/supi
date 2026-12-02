@@ -54,12 +54,12 @@ describe("formatContextReport", () => {
     ).toBe(true);
   });
 
-  it("lists prompt sections and their parts with sources", () => {
+  it("lists prompt sections and their parts with owners or sources", () => {
     const lines = formatContextReport(makeAnalysis(), plainTheme, 120);
 
-    expect(lines.some((l) => l.includes("jev_classification") && l.includes("extension"))).toBe(
-      true,
-    );
+    expect(
+      lines.some((l) => l.includes("jev_classification") && l.includes("supi-pi-patches")),
+    ).toBe(true);
     expect(
       lines.some((l) => l.includes("review_run") && l.includes("npm:@mrclrchtr/supi-review")),
     ).toBe(true);
@@ -75,9 +75,11 @@ describe("formatContextReport", () => {
       name: `decl_${index}`,
       tokens: 100 - index,
       source: "pi",
+      owner: null,
+      activation: { kind: "default" as const, causes: [] },
     }));
     const analysis = makeAnalysis({
-      promptSections: [{ name: "rules", tokens: 70, source: "pi", parts }],
+      promptSections: [{ name: "rules", tokens: 70, source: "pi", owner: null, parts }],
       toolDeclarations: tools,
     });
 

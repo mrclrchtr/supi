@@ -211,12 +211,12 @@ export function renderPromptSections(
 
   const nameWidth = Math.max(18, Math.min(28, width - 40));
   const row = (
-    item: { name: string; source: string; tokens: number },
+    item: { name: string; source: string; owner?: string | null; tokens: number },
     indent: string,
     color: ReportColor,
   ) =>
     truncateToWidth(
-      `${indent}${theme.fg(color, padRight(item.name, nameWidth - indent.length + 2))} ${theme.fg("dim", padRight(item.source, 12))} ${padLeft(formatTokens(item.tokens), 8)} ${theme.fg("dim", padLeft(pct(item.tokens, total), 7))}`,
+      `${indent}${theme.fg(color, padRight(item.name, nameWidth - indent.length + 2))} ${theme.fg("dim", padRight(item.owner ?? item.source, 12))} ${padLeft(formatTokens(item.tokens), 8)} ${theme.fg("dim", padLeft(pct(item.tokens, total), 7))}`,
       width,
     );
 

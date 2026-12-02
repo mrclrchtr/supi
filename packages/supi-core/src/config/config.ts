@@ -230,6 +230,31 @@ export function loadSupiConfigSectionForScope(
   return extractSection(config, section);
 }
 
+/** The config scope that supplies a value: a SuPi config file, or the package default. */
+export type SupiConfigValueScope = "project" | "global" | "default";
+
+/**
+ * Return which scope supplies `section.key` under the resolution order of
+ * {@link loadSupiConfig}: project, then global, then the package default. An untrusted
+ * project (`projectTrusted: false`) is skipped, for packages that ignore it. Only the
+ * presence of the key counts: a value that the package's loader rejects as invalid still
+ * reports the scope that sets it.
+ */
+export function resolveSupiConfigValueScope(
+  section: string,
+  key: string,
+  cwd: string,
+  options: SupiConfigOptions & { projectTrusted?: boolean } = {},
+): SupiConfigValueScope {
+  const scopes =
+    options.projectTrusted === false ? ["global" as const] : (["project", "global"] as const);
+  for (const scope of scopes) {
+    const values = loadSupiConfigSectionForScope(section, cwd, { scope, homeDir: options.homeDir });
+    if (values && Object.hasOwn(values, key)) return scope;
+  }
+  return "default";
+}
+
 export interface SupiConfigLocation {
   section: string;
   scope: "global" | "project";

@@ -7,6 +7,7 @@ import type {
   ExtensionContext,
   SessionEntry,
 } from "@earendil-works/pi-coding-agent";
+import type { ToolActivationSetting } from "@mrclrchtr/supi-core/session";
 import type { AgentRunRegistry } from "../session/agent-run-registry.ts";
 import { collectedTaskIds } from "./collection.ts";
 import { syncCollectionTools } from "./collection-tools.ts";
@@ -32,8 +33,8 @@ import { waitForRunBatch } from "./wait.ts";
 interface OwnerRecord {
   pi: ExtensionAPI;
   options: RunBatchOwnerOptions<RunBatchHandle, unknown>;
-  /** Explicit collection-tool demand; `undefined` counts as needing the tools. */
-  collectionToolsActive?: boolean;
+  /** Explicit collection-tool demand and its setting; `undefined` counts as needing the tools. */
+  collectionToolsDemand?: { active: boolean; setting?: ToolActivationSetting };
 }
 
 /** One owned batch with the delivery state the runtime keeps for it. */
@@ -99,8 +100,8 @@ export class BackgroundRunBatches {
       retainOutput: (path) => {
         if (path) this.#outputPaths.add(path);
       },
-      setCollectionToolsActive: (active) => {
-        owner.collectionToolsActive = active;
+      setCollectionToolsActive: (active, setting) => {
+        owner.collectionToolsDemand = { active, setting };
         syncCollectionTools(owner.pi, this.#owners.values());
       },
     };

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { WEB_TOOL_NAMESPACE } from "../namespace.ts";
 import { createWebFetchExecute } from "./execute.ts";
 import { getWebFetchPromptSurface } from "./guidance.ts";
@@ -11,6 +12,7 @@ import { webFetchMdSpec } from "./spec.ts";
  */
 export function registerWebFetchMdTool(pi: ExtensionAPI, configCwd?: string): void {
   const surface = getWebFetchPromptSurface();
+  declareToolOwner(webFetchMdSpec.name, "supi-web");
   pi.registerTool({
     ...webFetchMdSpec,
     namespace: WEB_TOOL_NAMESPACE,

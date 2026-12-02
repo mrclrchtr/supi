@@ -24,6 +24,43 @@ const sourcedTokensSchema = Type.Object(
   { additionalProperties: false },
 );
 
+const nullableString = Type.Union([Type.String(), Type.Null()]);
+
+const toolDeclarationSchema = Type.Object(
+  {
+    name: Type.String(),
+    tokens: Type.Number(),
+    source: Type.String(),
+    owner: nullableString,
+    activation: Type.Object(
+      {
+        kind: Type.Union([
+          Type.Literal("default"),
+          Type.Literal("gated"),
+          Type.Literal("external"),
+        ]),
+        causes: Type.Array(
+          Type.Object(
+            {
+              owner: Type.String(),
+              setting: nullableString,
+              scope: Type.Union([
+                Type.Literal("project"),
+                Type.Literal("global"),
+                Type.Literal("default"),
+                Type.Null(),
+              ]),
+            },
+            { additionalProperties: false },
+          ),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);
+
 const attributionSchema = Type.Object(
   {
     calibrationFactor: nullableNumber,
@@ -47,12 +84,13 @@ const attributionSchema = Type.Object(
           name: Type.String(),
           tokens: Type.Number(),
           source: Type.String(),
+          owner: nullableString,
           parts: Type.Array(sourcedTokensSchema),
         },
         { additionalProperties: false },
       ),
     ),
-    toolDeclarations: Type.Array(sourcedTokensSchema),
+    toolDeclarations: Type.Array(toolDeclarationSchema),
     injectedFiles: Type.Array(
       Type.Object(
         { file: Type.String(), turn: Type.Number(), tokens: Type.Number(), lines: Type.Number() },

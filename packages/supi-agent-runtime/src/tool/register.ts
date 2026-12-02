@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { makeAgentCancelExecute } from "./agent_cancel/execute.ts";
 import { toolDescription as cancelDescription } from "./agent_cancel/guidance.ts";
 import { renderCall as renderCancelCall } from "./agent_cancel/render.ts";
@@ -14,6 +15,7 @@ import { renderOwnedResult } from "./render.ts";
  * owner of the Pi runtime: they find the session's batches at call time.
  */
 export function registerCollectionTools(pi: ExtensionAPI): void {
+  declareToolOwner(agentResultSpec.name, "supi-agent-runtime");
   pi.registerTool({
     ...agentResultSpec,
     description: resultDescription,
@@ -21,6 +23,7 @@ export function registerCollectionTools(pi: ExtensionAPI): void {
     renderResult: renderOwnedResult(pi, "renderResult"),
     execute: makeAgentResultExecute(pi, agentResultSpec.parameters),
   });
+  declareToolOwner(agentCancelSpec.name, "supi-agent-runtime");
   pi.registerTool({
     ...agentCancelSpec,
     description: cancelDescription,

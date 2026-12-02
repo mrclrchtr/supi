@@ -1,4 +1,7 @@
 import type { ContextAnalysis } from "../../src/analysis.ts";
+import type { ToolActivationInfo } from "../../src/prompt-attribution.ts";
+
+const DEFAULT_ACTIVATION: ToolActivationInfo = { kind: "default", causes: [] };
 
 /** A complete Context Usage Report analysis for renderer and result tests. */
 export function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnalysis {
@@ -30,6 +33,7 @@ export function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnaly
         name: "rules",
         tokens: 1_000,
         source: "pi",
+        owner: null,
         parts: [
           { name: "review_run", tokens: 400, source: "npm:@mrclrchtr/supi-review" },
           { name: "read", tokens: 300, source: "pi" },
@@ -40,17 +44,33 @@ export function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnaly
         name: "project_context",
         tokens: 5_000,
         source: "pi",
+        owner: null,
         parts: [
           { name: "/project/AGENTS.md", tokens: 3_000, source: "pi" },
           { name: "/project/docs/readme.md", tokens: 2_000, source: "pi" },
         ],
       },
-      { name: "jev_classification", tokens: 2_000, source: "extension", parts: [] },
+      {
+        name: "jev_classification",
+        tokens: 2_000,
+        source: "extension",
+        owner: "supi-pi-patches",
+        parts: [],
+      },
     ],
     toolDeclarations: [
-      { name: "review_run", tokens: 900, source: "npm:@mrclrchtr/supi-review" },
-      { name: "read", tokens: 600, source: "pi" },
-      { name: "bash", tokens: 500, source: "pi" },
+      {
+        name: "review_run",
+        tokens: 900,
+        source: "npm:@mrclrchtr/supi-review",
+        owner: "supi-review",
+        activation: {
+          kind: "gated",
+          causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" }],
+        },
+      },
+      { name: "read", tokens: 600, source: "pi", owner: null, activation: DEFAULT_ACTIVATION },
+      { name: "bash", tokens: 500, source: "pi", owner: null, activation: DEFAULT_ACTIVATION },
     ],
     contextFiles: [
       {

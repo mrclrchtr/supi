@@ -42,6 +42,18 @@ export function loadCacheForensicsConfig(cwd: string, homeDir?: string): CacheFo
   };
 }
 
+/**
+ * The section that supplies `agentToolEnabled`: `cache`, or the legacy `cache-monitor`
+ * when only it sets the key. Names the setting in the tool's activation cause.
+ */
+export function cacheForensicsToolSection(cwd: string, homeDir?: string): string {
+  if (Object.hasOwn(loadSection("cache", cwd, homeDir), "agentToolEnabled")) return "cache";
+  if (Object.hasOwn(loadSection("cache-monitor", cwd, homeDir), "agentToolEnabled")) {
+    return "cache-monitor";
+  }
+  return "cache";
+}
+
 function loadSection(
   section: string,
   cwd: string,

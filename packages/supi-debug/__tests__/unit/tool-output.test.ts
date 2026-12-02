@@ -26,6 +26,7 @@ vi.mock("@mrclrchtr/supi-core/settings", () => ({
 }));
 
 vi.mock("@mrclrchtr/supi-core/context", () => ({
+  declareToolOwner: vi.fn(),
   registerContextProvider: mockFns.registerContextProvider,
 }));
 

@@ -155,6 +155,53 @@ describe("attributeSystemPrompt", () => {
     }
   });
 
+  it("reports declared owners and why each declared tool is active", () => {
+    const reviewSetting = {
+      owner: "supi-review",
+      setting: "review.agentToolEnabled",
+      scope: "project" as const,
+    };
+    const result = attributeSystemPrompt({
+      messages: [
+        systemMessage(
+          { preamble: "You are a coding assistant.", shell: "<shell>\nsed\n</shell>" },
+          [
+            { name: "read", description: "read", parameters: {} },
+            { name: "bash", description: "bash", parameters: {} },
+            { name: "review_run", description: "review", parameters: {} },
+          ],
+        ),
+      ],
+      options: OPTIONS,
+      tools: TOOLS,
+      midConversationSystemMessages: false,
+      provenance: {
+        sectionOwner: (name) => (name === "shell" ? "supi-pi-patches" : undefined),
+        toolOwner: (name) => (name === "review_run" ? "supi-review" : undefined),
+        toolActivation: (name) => {
+          if (name === "review_run") return { active: true, causes: [reviewSetting] };
+          if (name === "bash") return { active: false, causes: [reviewSetting] };
+          return undefined;
+        },
+      },
+    });
+    const section = (name: string) => result?.sections.find((item) => item.name === name);
+    const declaration = (name: string) =>
+      result?.toolDeclarations.find((item) => item.name === name);
+
+    expect(section("shell")).toMatchObject({ source: "extension", owner: "supi-pi-patches" });
+    expect(section("preamble")).toMatchObject({ source: "pi", owner: null });
+    expect(declaration("review_run")).toMatchObject({
+      owner: "supi-review",
+      activation: { kind: "gated", causes: [reviewSetting] },
+    });
+    expect(declaration("read")).toMatchObject({
+      owner: null,
+      activation: { kind: "default", causes: [] },
+    });
+    expect(declaration("bash")?.activation).toEqual({ kind: "external", causes: [reviewSetting] });
+  });
+
   it("does not attribute rules of tools whose declarations are hidden", () => {
     const result = attributeSystemPrompt({
       messages: [systemMessage({ rules: RULES })],

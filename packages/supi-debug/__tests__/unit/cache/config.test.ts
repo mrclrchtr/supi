@@ -5,7 +5,11 @@ import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
-import { CACHE_FORENSICS_DEFAULTS, loadCacheForensicsConfig } from "../../../src/cache/config.ts";
+import {
+  CACHE_FORENSICS_DEFAULTS,
+  cacheForensicsToolSection,
+  loadCacheForensicsConfig,
+} from "../../../src/cache/config.ts";
 import { registerCacheForensicsSettings } from "../../../src/cache/settings-registration.ts";
 
 function makeTempDir(): string {
@@ -54,6 +58,27 @@ describe("CacheForensicsConfig", () => {
       idleThresholdMinutes: 2,
       agentToolEnabled: false,
     });
+  });
+
+  it("names the legacy section as the tool switch source only when it alone sets the switch", () => {
+    const root = makeTempDir();
+    testFiles.push(root);
+    const cwd = path.join(root, "project");
+    expect(cacheForensicsToolSection(cwd, root)).toBe("cache");
+
+    fs.mkdirSync(path.join(root, ".pi/agent/supi"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".pi/agent/supi/config.json"),
+      JSON.stringify({ "cache-monitor": { agentToolEnabled: true } }),
+    );
+    expect(cacheForensicsToolSection(cwd, root)).toBe("cache-monitor");
+
+    fs.mkdirSync(path.join(cwd, ".pi/supi"), { recursive: true });
+    fs.writeFileSync(
+      path.join(cwd, ".pi/supi/config.json"),
+      JSON.stringify({ cache: { agentToolEnabled: false } }),
+    );
+    expect(cacheForensicsToolSection(cwd, root)).toBe("cache");
   });
 
   it("registers the tool switch and the two forensics thresholds", async () => {

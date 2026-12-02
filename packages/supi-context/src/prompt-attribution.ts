@@ -13,6 +13,10 @@ import {
   type Tool,
 } from "@earendil-works/pi-ai";
 import type { BuildSystemPromptOptions, ToolInfo } from "@earendil-works/pi-coding-agent";
+import type {
+  RecordedToolActivationCause,
+  ToolActivationRecord,
+} from "@mrclrchtr/supi-core/session";
 import { estimateTextTokens } from "./utils.ts";
 
 /** Source label for text that Pi itself generates or that a Pi built-in registers. */
@@ -57,7 +61,21 @@ export interface PromptSectionInfo {
   name: string;
   tokens: number;
   source: string;
+  /** Package that declared the section through `declarePromptSection()`; null when undeclared. */
+  owner: string | null;
   parts: PromptPartInfo[];
+}
+
+/**
+ * Why a declared tool is active:
+ * - `default`: SuPi recorded no decision; Pi's registration default or tool selection applies.
+ * - `gated`: SuPi activated it; `causes` names each owner and the setting and scope behind it.
+ * - `external`: SuPi last deactivated it (a gating setting in `causes` was off, or a runtime
+ *   condition failed), and something else activated it again.
+ */
+export interface ToolActivationInfo {
+  kind: "default" | "gated" | "external";
+  causes: RecordedToolActivationCause[];
 }
 
 /** One tool declaration as sent, with the description after `prepareLoadout` changes. */
@@ -65,6 +83,39 @@ export interface ToolDeclarationInfo {
   name: string;
   tokens: number;
   source: string;
+  /** Package that declared the tool through `declareToolOwner()`; null when undeclared. */
+  owner: string | null;
+  activation: ToolActivationInfo;
+}
+
+/** Ownership and activation facts that packages declare through supi-core registries. */
+export interface PromptProvenance {
+  sectionOwner(name: string): string | undefined;
+  toolOwner(name: string): string | undefined;
+  toolActivation(name: string): ToolActivationRecord | undefined;
+}
+
+const NO_PROVENANCE: PromptProvenance = {
+  sectionOwner: () => undefined,
+  toolOwner: () => undefined,
+  toolActivation: () => undefined,
+};
+
+/** Classify the activation of a tool that the model was declared, from SuPi's last decision. */
+export function toolActivationInfo(record: ToolActivationRecord | undefined): ToolActivationInfo {
+  if (!record) return { kind: "default", causes: [] };
+  return { kind: record.active ? "gated" : "external", causes: record.causes };
+}
+
+/** Owner and activation of one declared tool. */
+export function toolProvenance(
+  name: string,
+  provenance: PromptProvenance = NO_PROVENANCE,
+): Pick<ToolDeclarationInfo, "owner" | "activation"> {
+  return {
+    owner: provenance.toolOwner(name) ?? null,
+    activation: toolActivationInfo(provenance.toolActivation(name)),
+  };
 }
 
 /** An instruction or context file in the `project_context` section. */
@@ -90,6 +141,8 @@ export interface PromptAttributionInput {
   tools: readonly ToolInfo[];
   /** Whether the model receives later system messages in place instead of folded. */
   midConversationSystemMessages: boolean;
+  /** Declared owners and SuPi activation decisions; none when omitted. */
+  provenance?: PromptProvenance;
 }
 
 /** Map Pi `sourceInfo.source` to a report label: built-ins become {@link PI_SOURCE}. */
@@ -258,7 +311,7 @@ function attributeSection(
   text: string,
   options: BuildSystemPromptOptions | undefined,
   toolSources: ReadonlyMap<string, string>,
-): { section: PromptSectionInfo; files: ContextFileInfo[] } {
+): { section: Omit<PromptSectionInfo, "owner">; files: ContextFileInfo[] } {
   const tokens = estimateTextTokens(text);
   const source = PI_SECTION_NAMES.has(name) ? PI_SOURCE : EXTENSION_SOURCE;
   let files: ContextFileInfo[] = [];
@@ -288,6 +341,7 @@ export function attributeSystemPrompt(
   if (!current) return undefined;
 
   const toolSources = new Map(input.tools.map((tool) => [tool.name, sourceLabel(tool.sourceInfo)]));
+  const provenance = input.provenance ?? NO_PROVENANCE;
   const hidden = new Set(input.options?.hiddenTools ?? []);
   const sections: PromptSectionInfo[] = [];
   const contextFiles: ContextFileInfo[] = [];
@@ -298,13 +352,14 @@ export function attributeSystemPrompt(
       name: PROMPT_CONTENT,
       tokens: estimateTextTokens(content),
       source: UNKNOWN_SOURCE,
+      owner: null,
       parts: [],
     });
   }
   for (const [name, text] of Object.entries(current.sections ?? {})) {
     if (!text) continue;
     const { section, files } = attributeSection(name, text, input.options, toolSources);
-    sections.push(section);
+    sections.push({ ...section, owner: provenance.sectionOwner(name) ?? null });
     contextFiles.push(...files);
   }
 
@@ -314,6 +369,7 @@ export function attributeSystemPrompt(
       name: tool.name,
       tokens: estimateDeclaration(tool),
       source: toolSources.get(tool.name) ?? UNKNOWN_SOURCE,
+      ...toolProvenance(tool.name, provenance),
     }))
     .sort((a, b) => b.tokens - a.tokens);
 
@@ -332,6 +388,7 @@ export function attributeSystemPrompt(
         name: EARLIER_SYSTEM_MESSAGES,
         tokens: earlier,
         source: PI_SOURCE,
+        owner: null,
         parts: [],
       });
     }

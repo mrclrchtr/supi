@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { Value } from "typebox/value";
 import { rejectGitArgs, runGitQuery } from "./execute.ts";
 import { promptGuidelines, promptSnippet, toolDescription } from "./guidance.ts";
@@ -7,6 +8,7 @@ import { gitSpec } from "./spec.ts";
 
 /** Child-only extension factory that registers the read-only Git tool. */
 export function registerGitTool(pi: ExtensionAPI): void {
+  declareToolOwner(gitSpec.name, "supi-agent");
   pi.registerTool({
     ...gitSpec,
     description: toolDescription,

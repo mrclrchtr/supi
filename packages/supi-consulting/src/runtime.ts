@@ -1,13 +1,13 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createFooterStatus, type FooterStatus } from "@mrclrchtr/supi-core/footer-registry";
-import { setToolsActive } from "@mrclrchtr/supi-core/session";
+import { setToolsActive, type ToolActivationCause } from "@mrclrchtr/supi-core/session";
 import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
 import type {
   ConsultingAgentAdapter,
   ConsultingAgentAvailability,
   ConsultingAvailability,
 } from "./agents/types.ts";
-import { loadConsultingConfig } from "./config.ts";
+import { CONSULTING_CONFIG_SECTION, loadConsultingConfig } from "./config.ts";
 import { ConversationHandleStore } from "./conversation/handles.ts";
 import { CONSULTING_FOOTER_KEY, CONSULTING_READY_ICON } from "./footer-constants.ts";
 import { checkLegacyAntigravityConfig, checkLegacyDirectoriesConfig } from "./legacy-config.ts";
@@ -91,8 +91,18 @@ export class ConsultingRuntime {
     const projectTrusted = context?.isProjectTrusted?.() ?? true;
     this.#warnAboutLegacyConfig(cwd, projectTrusted, context);
     const config = loadConsultingConfig(cwd, this.#homeDir, projectTrusted);
+    const cause: ToolActivationCause = {
+      owner: "supi-consulting",
+      setting: {
+        section: CONSULTING_CONFIG_SECTION,
+        key: "agentToolEnabled",
+        cwd,
+        homeDir: this.#homeDir,
+        projectTrusted,
+      },
+    };
     if (!config.agentToolEnabled) {
-      this.#deactivateTool();
+      this.#deactivateTool(cause);
       return;
     }
     this.#setFooterState("checking");
@@ -110,7 +120,7 @@ export class ConsultingRuntime {
       try {
         availability = freezeAvailability(availability, this.adapter.identity);
         this.#availability = availability;
-        this.#activateTool(availability);
+        this.#activateTool(availability, cause);
       } catch (error) {
         this.#setFooterState("idle");
         throw error;
@@ -119,7 +129,7 @@ export class ConsultingRuntime {
       return;
     }
     this.#setFooterState("idle");
-    this.#deactivateTool();
+    this.#deactivateTool(cause);
     notifyRefreshWarning(context, availability.warning);
   }
 
@@ -161,7 +171,7 @@ export class ConsultingRuntime {
     if (warning) notifyRefreshWarning(context, warning);
   }
 
-  #activateTool(availability: ConsultingAgentAvailability): void {
+  #activateTool(availability: ConsultingAgentAvailability, cause: ToolActivationCause): void {
     if (!this.#toolRegistered) {
       registerConsultingRunTool({
         pi: this.#pi,
@@ -172,11 +182,11 @@ export class ConsultingRuntime {
       });
       this.#toolRegistered = true;
     }
-    setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], true);
+    setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], true, cause);
   }
 
-  #deactivateTool(): void {
-    setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], false);
+  #deactivateTool(cause?: ToolActivationCause): void {
+    setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], false, cause);
   }
 
   /** The checking spinner, or its first frame outside the TUI, or the settled ready icon. */

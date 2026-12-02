@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import type { ConsultingAgentAdapter, ConsultingAgentAvailability } from "../../agents/types.ts";
 import type { ConversationHandleStore } from "../../conversation/handles.ts";
 import { makeConsultingRunExecute } from "./execute.ts";
@@ -23,6 +24,7 @@ export function registerConsultingRunTool(options: RegisterConsultingRunOptions)
     options.availability.catalogue,
     options.availability.modelGuidance,
   );
+  declareToolOwner(consultingRunSpec.name, "supi-consulting");
   options.pi.registerTool({
     ...consultingRunSpec,
     description: toolDescription,

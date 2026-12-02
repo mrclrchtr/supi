@@ -5,7 +5,7 @@ describe("calibratePrompt", () => {
   it("keeps calibrated parts summing to their section when rounding has no base part to absorb", () => {
     const parts = ["a", "b", "c"].map((name) => ({ name, tokens: 3, source: "pi" }));
     const { sections } = calibratePrompt(
-      [{ name: "rules", tokens: 9, source: "pi", parts }],
+      [{ name: "rules", tokens: 9, source: "pi", owner: null, parts }],
       [],
       1.5,
     );

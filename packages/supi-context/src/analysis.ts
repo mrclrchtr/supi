@@ -9,7 +9,12 @@ import {
   getLatestCompactionEntry,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { getRegisteredContextProviders } from "@mrclrchtr/supi-core/context";
+import {
+  getPromptSectionOwner,
+  getRegisteredContextProviders,
+  getToolOwner,
+} from "@mrclrchtr/supi-core/context";
+import { getToolActivation } from "@mrclrchtr/supi-core/session";
 
 import { calibratePrompt, calibrateRecord, measureCalibrationFactor } from "./calibration.ts";
 import {
@@ -21,12 +26,22 @@ import {
   attributeSystemPrompt,
   type ContextFileInfo,
   PI_SOURCE,
+  type PromptProvenance,
   type PromptSectionInfo,
   sourceLabel,
   type ToolDeclarationInfo,
+  toolProvenance,
   UNSENT_PROMPT,
 } from "./prompt-attribution.ts";
+
 import { estimateTextTokens } from "./utils.ts";
+
+/** Owners and activation decisions declared through the supi-core registries. */
+const REGISTERED_PROVENANCE: PromptProvenance = {
+  sectionOwner: getPromptSectionOwner,
+  toolOwner: getToolOwner,
+  toolActivation: getToolActivation,
+};
 
 type AgentMessage = Parameters<typeof estimateTokens>[0];
 
@@ -318,11 +333,12 @@ function attributeUnsentPrompt(
         }),
       ),
       source: sourceLabel(tool.sourceInfo),
+      ...toolProvenance(tool.name, REGISTERED_PROVENANCE),
     }))
     .sort((a, b) => b.tokens - a.tokens);
   const tokens = estimateTextTokens(systemPromptText);
   const sections =
-    tokens > 0 ? [{ name: UNSENT_PROMPT, tokens, source: PI_SOURCE, parts: [] }] : [];
+    tokens > 0 ? [{ name: UNSENT_PROMPT, tokens, source: PI_SOURCE, owner: null, parts: [] }] : [];
   return { sections, toolDeclarations };
 }
 
@@ -349,6 +365,7 @@ export function analyzeContext(
       options: cachedOptions,
       tools: pi.getAllTools(),
       midConversationSystemMessages: supportsMidConversationSystemMessages(ctx),
+      provenance: REGISTERED_PROVENANCE,
     });
   const attributed = attribute(messages) ?? {
     ...attributeUnsentPrompt(pi, systemPromptText),

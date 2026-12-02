@@ -144,7 +144,7 @@ export function renderToolDeclarationsSection(
   for (const tool of tools.slice(0, previewLimit)) {
     lines.push(
       truncateToWidth(
-        `  ${theme.fg("text", padRight(tool.name, nameWidth))}  ${theme.fg("dim", padRight(tool.source, 12))} ${padLeft(formatTokens(tool.tokens), 8)}`,
+        `  ${theme.fg("text", padRight(tool.name, nameWidth))}  ${theme.fg("dim", padRight(tool.owner ?? tool.source, 12))} ${padLeft(formatTokens(tool.tokens), 8)}`,
         width,
       ),
     );

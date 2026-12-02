@@ -171,6 +171,12 @@ A tool that a setting turns on or off stays registered for the whole session. Re
 
 Never gate `registerTool()` on config read at load time: such a tool appears or disappears only after a reload. Examples: `syncTuiRenderTool` (`supi-debug`), `syncContextReportTool` (`supi-context`), `syncWebSearchTool` (`supi-web`).
 
+Pass the setting as the cause, `setToolsActive(pi, [name], enabled, { owner: "supi-<pkg>", setting: { section, key, cwd, homeDir } })`, so `context_report` can report which setting and scope turned the tool on. Name every setting that the decision needs; a runtime condition such as an installed CLI needs no cause.
+
+## Ownership declarations
+
+Call `declareToolOwner(spec.name, "supi-<pkg>")` from `@mrclrchtr/supi-core/context` next to each `pi.registerTool()`, and `declarePromptSection(name, "supi-<pkg>")` where a package sets a `systemPromptOptions.sections` entry. Pi's `sourceInfo` names the installed package that loaded the code (the workspace root in development, the bundling package for bundled extensions); the declaration names the package that defines it. `scripts/__tests__/tool-registration-metadata.test.mjs` checks tool owners.
+
 ## Namespaces and annotations
 
 Pi passes both fields through `pi.getAllTools()` and does not enforce them ([Tool Exposure](https://github.com/earendil-works/pi/blob/main/docs/extensions.md#tool-exposure) in the installed Pi docs).

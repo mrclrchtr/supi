@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import type { ReviewArtifactStore } from "../../session/review-artifact-store.ts";
 import { makeRunReviewExecute, type RunReviewExecuteOptions } from "./execute.ts";
 import { promptGuidelines, promptSnippet, toolDescription } from "./guidance.ts";
@@ -11,6 +12,7 @@ export function registerReviewRunTool(
   artifactStore: ReviewArtifactStore,
   options: Omit<RunReviewExecuteOptions, "events"> = {},
 ): void {
+  declareToolOwner(reviewRunSpec.name, "supi-review");
   pi.registerTool({
     ...reviewRunSpec,
     description: toolDescription,

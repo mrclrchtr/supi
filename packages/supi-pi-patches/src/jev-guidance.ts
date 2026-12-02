@@ -10,6 +10,7 @@
 // `codemode`.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { declarePromptSection } from "@mrclrchtr/supi-core/context";
 import { warnIfForcedPromptHides } from "./forced-prompt.ts";
 
 /**
@@ -63,6 +64,7 @@ function isJevAvailable(ctx: ExtensionContext): boolean {
  * Records a warning Debug event when a forced prompt hides the hint or the reference.
  */
 export function registerJevGuidance(pi: ExtensionAPI): void {
+  declarePromptSection(JEV_SECTION, "supi-pi-patches");
   let jevAvailable = false;
 
   pi.on("session_start", (_event, ctx) => {

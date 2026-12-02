@@ -110,19 +110,31 @@ export function syncReviewAgentTools(
   homeDir?: string,
 ): ReviewConfig {
   const config = loadReviewConfig(cwd, homeDir);
-  setToolsActive(pi, [REVIEW_RUN_TOOL_NAME], config.agentToolEnabled);
-  setToolsActive(pi, [REVIEW_AUDIT_TOOL_NAME], config.agentToolEnabled && config.auditEnabled);
+  const setting = (key: string) => ({
+    owner: "supi-review",
+    setting: { section: REVIEW_CONFIG_SECTION, key, cwd, homeDir },
+  });
+  setToolsActive(pi, [REVIEW_RUN_TOOL_NAME], config.agentToolEnabled, setting("agentToolEnabled"));
+  // review_audit needs both settings; with agentToolEnabled off, that one alone decides.
+  setToolsActive(
+    pi,
+    [REVIEW_AUDIT_TOOL_NAME],
+    config.agentToolEnabled && config.auditEnabled,
+    config.agentToolEnabled
+      ? [setting("agentToolEnabled"), setting("auditEnabled")]
+      : setting("agentToolEnabled"),
+  );
   return config;
 }
 
 /**
  * Contribute reviewer and Planner model pickers to `/supi-settings`. `afterSync` receives the
- * config each time a persisted change re-applies Review tool availability.
+ * config and session cwd each time a persisted change re-applies Review tool availability.
  */
 export function registerReviewSettings(
   pi: ExtensionAPI,
   homeDir?: string,
-  afterSync?: (config: ReviewConfig) => void,
+  afterSync?: (config: ReviewConfig, cwd: string) => void,
 ): void {
   const currentOption = {
     value: CURRENT_SESSION_REVIEW_MODEL,
@@ -225,7 +237,7 @@ export function registerReviewSettings(
       ],
       afterPersist: ({ cwd }) => {
         const config = syncReviewAgentTools(pi, cwd, homeDir);
-        afterSync?.(config);
+        afterSync?.(config, cwd);
       },
       ...(homeDir ? { homeDir } : {}),
     }),

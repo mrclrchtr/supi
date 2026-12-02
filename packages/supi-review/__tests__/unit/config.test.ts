@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { getToolActivation } from "@mrclrchtr/supi-core/session";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,6 +21,7 @@ import {
   REVIEW_CONFIG_SECTION,
   REVIEW_DEFAULTS,
   registerReviewSettings,
+  syncReviewAgentTools,
 } from "../../src/config.ts";
 import { CURRENT_SESSION_REVIEW_MODEL } from "../../src/model.ts";
 import { resolveReviewThinkingLevel } from "../../src/thinking.ts";
@@ -215,6 +217,44 @@ describe("review config", () => {
       );
       options?.afterPersist?.({ cwd });
       expect(pi.getActiveTools()).toEqual(["read", "review_output", "review_run", "review_audit"]);
+    } finally {
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("names both settings behind review_audit while agent tools are on, else only that one", () => {
+    const homeDir = makeTempDir();
+    const cwd = path.join(homeDir, "repo");
+    try {
+      const pi = createPiMock();
+      writeSupiConfig(
+        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+        {
+          auditEnabled: true,
+        },
+      );
+
+      syncReviewAgentTools(pi as never, cwd, homeDir);
+      expect(getToolActivation("review_audit")).toEqual({
+        active: true,
+        causes: [
+          { owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" },
+          { owner: "supi-review", setting: "review.auditEnabled", scope: "project" },
+        ],
+      });
+
+      writeSupiConfig(
+        { section: REVIEW_CONFIG_SECTION, scope: "global", cwd },
+        {
+          agentToolEnabled: false,
+        },
+        { homeDir },
+      );
+      syncReviewAgentTools(pi as never, cwd, homeDir);
+      expect(getToolActivation("review_audit")).toEqual({
+        active: false,
+        causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "global" }],
+      });
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });
     }

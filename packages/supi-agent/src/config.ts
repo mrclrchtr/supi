@@ -50,7 +50,10 @@ export function syncAgentRunTool(pi: ExtensionAPI, cwd: string, homeDir?: string
   const enabled =
     loadAgentConfig(cwd, homeDir).agentToolEnabled &&
     (agentProfileCatalogueStore.get()?.profileIds.length ?? 0) > 0;
-  setToolsActive(pi, [AGENT_RUN_TOOL_NAME], enabled);
+  setToolsActive(pi, [AGENT_RUN_TOOL_NAME], enabled, {
+    owner: "supi-agent",
+    setting: { section: AGENT_CONFIG_SECTION, key: "agentToolEnabled", cwd, homeDir },
+  });
 }
 
 /** Contribute the Agent Run availability setting to `/supi-settings`. */

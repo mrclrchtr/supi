@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
-import { loadDebugConfig } from "../../config.ts";
+import { DEBUG_SECTION, loadDebugConfig } from "../../config.ts";
 import { DEBUG_TOOL_NAMESPACE } from "../namespace.ts";
 import { makeTuiRenderExecute } from "./execute.ts";
 import { promptGuidelines, promptSnippet, toolDescription } from "./guidance.ts";
@@ -16,6 +17,7 @@ import { TUI_RENDER_TOOL_NAME, tuiRenderSpec } from "./spec.ts";
 export function registerTuiRenderTool(pi: ExtensionAPI): void {
   const observer = createToolRendererObserver();
   pi.registerToolRenderer(observer.resolver);
+  declareToolOwner(tuiRenderSpec.name, "supi-debug");
   pi.registerTool({
     ...tuiRenderSpec,
     namespace: DEBUG_TOOL_NAMESPACE,
@@ -30,5 +32,8 @@ export function registerTuiRenderTool(pi: ExtensionAPI): void {
 
 /** Activate tui_render only while the Debug setting `tuiRenderTool` is on. */
 export function syncTuiRenderTool(pi: ExtensionAPI, cwd: string): void {
-  setToolsActive(pi, [TUI_RENDER_TOOL_NAME], loadDebugConfig(cwd).tuiRenderTool);
+  setToolsActive(pi, [TUI_RENDER_TOOL_NAME], loadDebugConfig(cwd).tuiRenderTool, {
+    owner: "supi-debug",
+    setting: { section: DEBUG_SECTION, key: "tuiRenderTool", cwd },
+  });
 }

@@ -7,6 +7,7 @@ import type {
   ToolRenderResultOptions,
 } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
+import type { ToolActivationSetting } from "@mrclrchtr/supi-core/session";
 import type { AgentRunStatus } from "../types.ts";
 
 /** Minimal view of one finalized task in a Run Batch. Owners add their own result fields. */
@@ -220,6 +221,7 @@ export interface RunBatchOwner<THandle extends RunBatchHandle = RunBatchHandle, 
    * State whether this owner needs `agent_result` and `agent_cancel` in the current session. The
    * runtime keeps both tools active while any collection owner needs them; an owner that never
    * states a demand counts as needing them. Takes effect immediately, without a reload.
+   * `setting` names the owner's SuPi setting behind the demand, which `context_report` shows.
    */
-  setCollectionToolsActive(active: boolean): void;
+  setCollectionToolsActive(active: boolean, setting?: ToolActivationSetting): void;
 }

@@ -62,11 +62,19 @@ Use `context_report({ mode: "full" })` only when diagnostic attribution is neede
 - `categories`: token estimates for the system prompt, tool declarations, user and assistant messages, tool calls, tool results, and other messages, plus `unattributed`: the measured total minus all estimates. A positive remainder is provider overhead and remaining estimation error; a negative one means the estimates exceed the measurement. Without a measurement it is `0`.
 - `calibrationFactor`: Pi estimates tokens as characters / 4, which current tokenizers undercount by up to 70 %. The factor is the measured input of the latest valid request divided by the estimate of what that request sent; every estimate is multiplied by it. It is `null` (estimates unchanged) while Pi reports no measured total, for example before the first request or right after a compaction.
 - `estimatedTokens`: the sum of the calibrated categories.
-- `promptSections`: each system-prompt section (`preamble`, `tools`, `rules`, `project_context`, `skills`, extension sections such as `shell`) with its tokens, its `source`, and `parts`. Parts attribute the rules and the tools list per tool, skills per skill, and project context per file; `(base)` holds Pi's fixed text and framing.
-- `toolDeclarations`: `{ name, tokens, source }` for each declaration as sent, including descriptions that codemode rewrites. Declarations that codemode hides from requests are left out.
+- `promptSections`: each system-prompt section (`preamble`, `tools`, `rules`, `project_context`, `skills`, extension sections such as `shell`) with its tokens, its `source`, its `owner`, and `parts`. Parts attribute the rules and the tools list per tool, skills per skill, and project context per file; `(base)` holds Pi's fixed text and framing.
+- `toolDeclarations`: `{ name, tokens, source, owner, activation }` for each declaration as sent, including descriptions that codemode rewrites. Declarations that codemode hides from requests are left out.
 - `injectedFiles`: file, turn, token, and line records of injected context files.
 
-`source` is `pi` for Pi's own text and built-in tools, the `sourceInfo.source` of the registering package for other tools and skills (for example `npm:@mrclrchtr/supi-review`), and `extension` for sections and rules that an unidentified extension added. Before the first request, the prompt appears as one `(not yet sent)` section and the tool declarations are estimated from the active tools.
+`source` is `pi` for Pi's own text and built-in tools, the `sourceInfo.source` of the registering package for other tools and skills (for example `npm:@mrclrchtr/supi-review`), and `extension` for sections and rules that an extension added. `owner` names the package that defines a section or tool, such as `supi-pi-patches` for `shell` or `supi-agent-runtime` for `agent_result`, even when another package bundles it; it is `null` for Pi's own text and for packages that do not declare their sections and tools. `/supi-context` shows the owner in place of the source when one is declared.
+
+`activation` says why a declared tool is active and how to turn it off:
+
+- `{ kind: "default", causes: [] }`: no SuPi setting gates the tool; Pi's registration default or tool selection (`defaultTools`, `--tools`) applies.
+- `{ kind: "gated", causes }`: SuPi activated it. Each cause names the `owner` package, the `setting` as `section.key` in the SuPi config (for example `review.agentToolEnabled`), and the `scope` that supplied its value: `project`, `global`, or `default`. A cause with `setting: null` is an owner that always needs the tool, such as Agent for `agent_result`.
+- `{ kind: "external", causes }`: SuPi last turned the tool off, because a gating setting was off or a runtime condition such as a missing CLI failed, and something else, such as Pi's `/tools` or a restored session, turned it on again. `causes` names the settings that gate it.
+
+Before the first request, the prompt appears as one `(not yet sent)` section and the tool declarations are estimated from the active tools.
 
 If the complete compact result exceeds Pi's default output limits, the tool instead returns `{ ...snapshot, attributionFile: { path, bytes } }`, with no inline attribution. The temporary file contains the exact complete focused result, and `bytes` is its UTF-8 byte length. The path is ephemeral; no retention is guaranteed.
 
