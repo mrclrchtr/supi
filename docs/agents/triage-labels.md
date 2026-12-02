@@ -18,6 +18,7 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 | --- | --- |
 | `to-be-refined` | Accepted direction; scope or design still needs refinement before an agent or human can implement it. |
 | `waiting` | Blocked on an external event, such as an upstream release or a soak period. Use `needs-info` when the reporter must answer. |
+| `claimed` | Someone is actively working on the issue; the assignee names who. |
 
 Kind labels (`bug`, `enhancement`, `documentation`) combine with one state label. Renovate applies `dependencies`; Wayfinder owns the `wayfinder:*` labels.
 
