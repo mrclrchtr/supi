@@ -6,11 +6,17 @@
  *
  * It lists the commits it will land first. With `--expect <n>`, it stops unless exactly n
  * commits are ahead of `main`, so unrelated work on the branch never lands by accident.
+ * With `--each "<command>"`, the rebase runs that shell command after each commit, so every
+ * landed commit passes a fast check, not only the last one.
  *
- * Usage: node scripts/land.mjs [--expect <n>] -- <check command...>
- * Example: node scripts/land.mjs --expect 1 -- pnpm test:ai
+ * A failed rebase (a conflict or a failed `--each` command) is aborted, so the branch is
+ * left as it was; the error names the conflicting files or the failing commit.
+ *
+ * Usage: node scripts/land.mjs [--expect <n>] [--each "<command>"] -- <check command...>
+ * Example: node scripts/land.mjs --expect 2 --each "pnpm typecheck:ai" -- pnpm verify:ai
  */
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
 const MAIN = "main";
 
@@ -23,24 +29,27 @@ function git(args, options = {}) {
   return result.stdout.trim();
 }
 
-const USAGE = "Usage: node scripts/land.mjs [--expect <n>] -- <check command...>";
+const USAGE =
+  'Usage: node scripts/land.mjs [--expect <n>] [--each "<command>"] -- <check command...>';
 
 function parseArgs(argv) {
   const separator = argv.indexOf("--");
   const check = separator === -1 ? [] : argv.slice(separator + 1);
   const options = separator === -1 ? argv : argv.slice(0, separator);
   if (check.length === 0) throw new Error(USAGE);
-  if (options.length === 0) return { check, expect: undefined };
-  const expect = Number(options[1]);
-  if (
-    options.length !== 2 ||
-    options[0] !== "--expect" ||
-    !Number.isInteger(expect) ||
-    expect < 1
-  ) {
-    throw new Error(USAGE);
+  let expect;
+  let each;
+  for (let index = 0; index < options.length; index += 2) {
+    const [name, value] = [options[index], options[index + 1]];
+    if (name === "--expect" && expect === undefined && /^[1-9]\d*$/.test(value ?? "")) {
+      expect = Number(value);
+    } else if (name === "--each" && each === undefined && value?.trim()) {
+      each = value;
+    } else {
+      throw new Error(USAGE);
+    }
   }
-  return { check, expect };
+  return { check, expect, each };
 }
 
 /** Path of the worktree that has `main` checked out. */
@@ -59,8 +68,33 @@ function assertClean(cwd, label) {
   }
 }
 
+/** Whether a rebase is stopped in this worktree. */
+function rebaseInProgress() {
+  return ["rebase-merge", "rebase-apply"].some((name) =>
+    existsSync(git(["rev-parse", "--git-path", name])),
+  );
+}
+
+/** Rebase onto `main`; on failure abort the rebase and throw what stopped it. */
+function rebase(each) {
+  const args = ["rebase", MAIN, ...(each ? ["--exec", each] : [])];
+  const result = spawnSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  if (result.status === 0) return;
+  const output = `${result.stdout}\n${result.stderr}`.trim();
+  if (!rebaseInProgress()) throw new Error(`git ${args.join(" ")} failed:\n${output}`);
+  const conflicts = git(["diff", "--name-only", "--diff-filter=U"]);
+  const stoppedAt = git(["log", "-1", "--format=%h %s"]);
+  git(["rebase", "--abort"]);
+  const cause = conflicts
+    ? `conflicts in:\n${conflicts.replace(/^/gm, "  ")}\nRebase onto ${MAIN} by hand, resolve them, and run land again.`
+    : `\`${each}\` failed after ${stoppedAt}:\n${output.split("\n").slice(-40).join("\n")}`;
+  throw new Error(
+    `Rebase onto ${MAIN} aborted; ${MAIN} and this branch unchanged. Cause: ${cause}`,
+  );
+}
+
 function land(argv) {
-  const { check, expect } = parseArgs(argv);
+  const { check, expect, each } = parseArgs(argv);
   const branch = git(["branch", "--show-current"]);
   if (!branch || branch === MAIN) {
     throw new Error(`Run land from a worktree branch other than ${MAIN}.`);
@@ -78,8 +112,10 @@ function land(argv) {
     );
   }
 
-  console.log(`→ rebase ${branch} onto ${MAIN}`);
-  git(["rebase", MAIN], { stdio: ["ignore", "pipe", "pipe"] });
+  console.log(
+    `→ rebase ${branch} onto ${MAIN}${each ? `, running \`${each}\` after each commit` : ""}`,
+  );
+  rebase(each);
   const head = git(["rev-parse", "HEAD"]);
 
   console.log(`→ check: ${check.join(" ")}`);
