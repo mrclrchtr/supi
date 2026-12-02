@@ -9,7 +9,7 @@ End with one closing message in free text, in the language of the plan:
 - each of the user's answers as a decision by the user, with its question;
 - each question the user left undecided;
 - each finding with its evidence (\`path:line\`, command output, or source) and the change you recommend;
-- what you did not verify and why;
+- what you did not verify and why.
 
 That the plan holds is a valid result.
 
