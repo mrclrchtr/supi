@@ -866,16 +866,6 @@ describe("orientation structured results", () => {
       },
     });
     expect(section?.facts.contextDefinitions).not.toHaveProperty("totalCount");
-    const malformed = structuredClone(result.structuredContent);
-    const definitions = (
-      malformed.sections as Array<{
-        key: string;
-        facts: { contextDefinitions?: { status: string } };
-      }>
-    ).find((item) => item.key === "defs")?.facts.contextDefinitions;
-    if (!definitions) throw new Error("Missing context definitions");
-    definitions.status = "complete";
-    expect(Value.Check(registered.outputSchema, malformed)).toBe(false);
   });
 
   it("marks position-strict observations withheld for declaration anchors", async () => {

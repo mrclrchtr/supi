@@ -70,57 +70,44 @@ const SourceListFields = {
   reason: nullableString,
   evidence: EvidenceListSchema,
 };
-const Observation = Type.Union([
-  Type.Object(
-    { status: Type.Literal("complete"), reason: Type.Null() },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      status: Type.Enum(["partial", "unavailable", "withheld"], { type: "string" }),
-      reason: Type.String(),
-    },
-    { additionalProperties: false },
-  ),
-]);
-const ContextDefinitionEntries = {
-  entries: Type.Array(
-    Type.Union([
-      Type.Object(
-        { file: Type.String(), range: RecoveryRangeSchema },
-        { additionalProperties: false },
-      ),
-      Type.Object(
-        {
-          uri: Type.String(),
-          range: RecoveryRangeSchema,
-          navigation: Type.Literal("unavailable"),
-          reason: Type.String(),
-        },
-        {
-          additionalProperties: false,
-          description:
-            "Retained provider observation; this URI is not a local filesystem navigation target.",
-        },
-      ),
-    ]),
-  ),
-  evidence: EvidenceListSchema,
+// Codemode renders every union variant in full (see docs/pi/tool-guidance.md), so status
+// variants are one object; reason is null exactly when status is complete.
+const ObservationFields = {
+  status: Type.Enum(["complete", "partial", "unavailable", "withheld"], { type: "string" }),
+  reason: Type.Union([Type.String(), Type.Null()], {
+    description: "null when status is complete.",
+  }),
 };
-const ContextDefinitions = Type.Union([
-  Type.Object(
-    { status: Type.Literal("complete"), reason: Type.Null(), ...ContextDefinitionEntries },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { status: Type.Literal("partial"), reason: Type.String(), ...ContextDefinitionEntries },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { status: Type.Enum(["unavailable", "withheld"], { type: "string" }), reason: Type.String() },
-    { additionalProperties: false },
-  ),
-]);
+const Observation = Type.Object(ObservationFields, { additionalProperties: false });
+const ContextDefinitions = Type.Object(
+  {
+    ...ObservationFields,
+    entries: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            file: Type.Optional(Type.String()),
+            uri: Type.Optional(Type.String()),
+            range: RecoveryRangeSchema,
+            navigation: Type.Optional(Type.Literal("unavailable")),
+            reason: Type.Optional(Type.String()),
+          },
+          {
+            additionalProperties: false,
+            description:
+              "Local definitions have file. Retained provider observations have uri, navigation, and reason instead; their URI is not a local filesystem navigation target.",
+          },
+        ),
+        { description: "Present when status is complete or partial." },
+      ),
+    ),
+    evidence: Type.Optional({
+      ...EvidenceListSchema,
+      description: "Present when status is complete or partial.",
+    }),
+  },
+  { additionalProperties: false },
+);
 const Facts = Type.Object(
   {
     fileSizeBytes: Type.Optional(Type.Integer()),
@@ -397,6 +384,8 @@ const Gradle = Type.Union([
     { additionalProperties: false },
   ),
 ]);
+const WORKSPACE_DESCRIPTION =
+  "root and focus are absolute. Direct inventory paths are relative to focus; project and metadata paths are relative to root. Selection counts exclude text-budget reductions.";
 const Workspace = Type.Object(
   {
     root: Type.String(),
@@ -538,8 +527,7 @@ const Workspace = Type.Object(
   },
   {
     additionalProperties: false,
-    description:
-      "root and focus are absolute. Direct inventory paths are relative to focus; project and metadata paths are relative to root. Selection counts exclude text-budget reductions.",
+    description: WORKSPACE_DESCRIPTION,
   },
 );
 
@@ -577,45 +565,43 @@ const Snapshot = Type.Object(
   { additionalProperties: false },
 );
 
-/** Native orientation data. Snapshot paths refer to captured facts, never a fresh observation. */
-export const OrientationOutputSchema = Type.Union([
-  Type.Object(
-    {
-      ...Common,
-      kind: Type.Literal("completed"),
-      focusKind: Type.Enum(["workspace", "directory", "module"], { type: "string" }),
-      focus: Type.Union([Type.String(), Type.Null()]),
-      workspace: Workspace,
-      snapshot: Type.Optional(Snapshot),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      ...Common,
-      kind: Type.Literal("completed"),
-      focusKind: Type.Enum(["file", "symbol"], { type: "string" }),
-      focus: Type.Union([Type.String(), Type.Null()]),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object({ ...Common, kind: Type.Literal("disambiguation") }, { additionalProperties: false }),
-  Type.Object(
-    { ...Common, kind: Type.Literal("kind-mismatch"), requestedKind: Type.String() },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      ...Common,
-      kind: Type.Literal("invalid-input"),
-      message: Type.String(),
-      symlinkRejection: Type.Optional(
-        Type.Object(
-          { requestedPath: Type.String(), blockedPath: Type.String() },
-          { additionalProperties: false },
-        ),
+/**
+ * Native orientation data. Snapshot paths refer to captured facts, never a fresh observation.
+ *
+ * One object instead of one union variant per `kind`: codemode renders every variant with all
+ * shared fields, which made the declaration about four times larger. Variant fields are
+ * optional and document the `kind` or `focusKind` they belong to.
+ */
+export const OrientationOutputSchema = Type.Object(
+  {
+    ...Common,
+    kind: Type.Enum(["completed", "disambiguation", "kind-mismatch", "invalid-input"], {
+      type: "string",
+    }),
+    focusKind: Type.Optional(
+      Type.Enum(["workspace", "directory", "module", "file", "symbol"], {
+        type: "string",
+        description: "Present when kind is completed.",
+      }),
+    ),
+    focus: Type.Optional(
+      Type.Union([Type.String(), Type.Null()], { description: "Present when kind is completed." }),
+    ),
+    workspace: Type.Optional({
+      ...Workspace,
+      description: `Present when focusKind is workspace, directory, or module. ${WORKSPACE_DESCRIPTION}`,
+    }),
+    snapshot: Type.Optional(Snapshot),
+    requestedKind: Type.Optional(
+      Type.String({ description: "Present when kind is kind-mismatch." }),
+    ),
+    message: Type.Optional(Type.String({ description: "Present when kind is invalid-input." })),
+    symlinkRejection: Type.Optional(
+      Type.Object(
+        { requestedPath: Type.String(), blockedPath: Type.String() },
+        { additionalProperties: false, description: "Only when kind is invalid-input." },
       ),
-    },
-    { additionalProperties: false },
-  ),
-]);
+    ),
+  },
+  { additionalProperties: false },
+);
