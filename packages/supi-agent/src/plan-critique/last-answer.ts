@@ -1,12 +1,9 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { type NormalizedQuestion, normalizeQuestionnaire } from "@mrclrchtr/supi-ask-user/api";
 
 const ASK_USER_TOOL = "ask_user";
 
-/** The Plan Author's last answer: its text verbatim, plus the questions it asked through a form. */
-export type LastAnswer =
-  | { kind: "text"; text: string; openQuestions?: string }
-  | { kind: "refused"; message: string };
+/** The Plan Author's last answer: its text verbatim. */
+export type LastAnswer = { kind: "text"; text: string } | { kind: "refused"; message: string };
 
 type BranchEntry = ReturnType<ExtensionCommandContext["sessionManager"]["getBranch"]>[number];
 type MessageEntry = Extract<BranchEntry, { type: "message" }>;
@@ -16,9 +13,8 @@ type AssistantMessage = Extract<AgentMessage, { role: "assistant" }>;
 /**
  * Read the Plan Author's last answer on the active branch.
  *
- * Text blocks are joined without separators, as Pi's `getLastAssistantText()` does. Questions the
- * answer asked through `ask_user` are rendered separately, because they are often the plan's open
- * questions. An empty, aborted message after a canceled `ask_user` form is skipped: canceling the
+ * Text blocks are joined without separators, as Pi's `getLastAssistantText()` does. An empty,
+ * aborted message after a canceled `ask_user` form is skipped: canceling the
  * form is how the user starts a Plan Critique while the Plan Author waits for answers.
  */
 export function readLastAnswer(branch: readonly BranchEntry[]): LastAnswer {
@@ -43,8 +39,7 @@ export function readLastAnswer(branch: readonly BranchEntry[]): LastAnswer {
   if (!text.trim()) {
     return { kind: "refused", message: "The last agent answer has no text to critique." };
   }
-  const openQuestions = formatAskUserCalls(message);
-  return { kind: "text", text, ...(openQuestions ? { openQuestions } : {}) };
+  return { kind: "text", text };
 }
 
 function findAnswerIndex(messages: readonly AgentMessage[]): number | undefined {
@@ -77,45 +72,4 @@ function findLastIndex(
     if (message && predicate(message)) return index;
   }
   return undefined;
-}
-
-/** Render the answer's ask_user calls as readable text; undefined when it made none. */
-function formatAskUserCalls(message: AssistantMessage): string | undefined {
-  const forms = message.content
-    .filter((part) => part.type === "toolCall" && part.name === ASK_USER_TOOL)
-    .map((part) => (part.type === "toolCall" ? formatForm(part.arguments) : ""))
-    .filter((form) => form.length > 0);
-  return forms.length > 0 ? forms.join("\n\n") : undefined;
-}
-
-function formatForm(args: unknown): string {
-  let questionnaire: ReturnType<typeof normalizeQuestionnaire>;
-  try {
-    questionnaire = normalizeQuestionnaire(args as Parameters<typeof normalizeQuestionnaire>[0]);
-  } catch {
-    // An invalid call still carries the Plan Author's questions; pass them on unformatted.
-    return JSON.stringify(args, null, 2);
-  }
-  const lines: string[] = [];
-  if (questionnaire.title) lines.push(`## ${questionnaire.title}`, "");
-  if (questionnaire.intro) lines.push(questionnaire.intro, "");
-  for (const question of questionnaire.questions) lines.push(...formatQuestion(question), "");
-  return lines.join("\n").trimEnd();
-}
-
-function formatQuestion(question: NormalizedQuestion): string[] {
-  const lines = [`### ${question.header} (\`${question.id}\`)`, question.prompt];
-  if (question.type === "text") {
-    lines.push("Free-text answer.");
-    if (question.recommendation) lines.push(`Recommendation: ${question.recommendation}`);
-    return lines;
-  }
-  if (question.multi) lines.push("Several options may be selected.");
-  question.options.forEach((option, index) => {
-    const recommended = question.recommendedIndexes.includes(index) ? " (recommended)" : "";
-    const description = option.description ? `: ${option.description}` : "";
-    lines.push(`- ${option.label}${recommended}${description}`);
-    if (option.details) lines.push(`  ${option.details.replaceAll("\n", "\n  ")}`);
-  });
-  return lines;
 }

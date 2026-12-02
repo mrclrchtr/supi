@@ -79,12 +79,15 @@ flowchart TD
     C -- "Failure or Escape" --> X
 ```
 
-1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form and you canceled the form to start the Plan Critique, those questions go along as the plan's open questions.
-2. The Plan Critic starts with a fresh context in the session's working directory. It verifies the plan's claims against the code and the sources the plan cites, and states what it did not verify.
+1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form, cancel the form to start the Plan Critique; only the answer's text goes along.
+2. The first Plan Critic starts with a fresh context in the session's working directory. It verifies the plan's claims against the code and the sources the plan cites, and states what it did not verify.
 3. It asks you through the same `ask_user` form, at any time during its check: about the plan's open questions, about changes with a real trade-off, and about anything it could not verify. Each question carries its recommendation and evidence. A question you leave unanswered stays undecided; plain factual corrections need no question.
 4. Its closing message reaches the agent as your next message, inside a fixed frame: your decisions are binding, undecided questions must be raised again, every other point must be verified before it is adopted, and nothing is implemented. The agent revises the plan and stops, so you can approve it, change it, or run another Plan Critique.
+5. The next `/supi-plan-critique` continues the latest Plan Critic on the active branch: it keeps its earlier check and your answers and receives only the revised plan, not the messages in between. Run `/supi-plan-critique fresh` to start a new Plan Critic instead, for example when the plan is about something else.
 
 While the Plan Critic works, a loader replaces the editor. Press Escape to cancel, or Ctrl+O to open the run in [`/agents`](#agents). On a failure, a cancellation, a dismissed form, or an empty closing message, nothing is sent and the session stays unchanged. If the agent became busy in the meantime, the framed critique is put into the editor instead.
+
+Each sent critique saves the Plan Critic's conversation, including tool results, in the session file next to the message. It follows the session's branches, forks, and clones, and is deleted with the session. A Plan Critique that sends nothing, or whose critique went to the editor, saves nothing, and the next one continues the Plan Critic before it.
 
 The command runs only in the interactive TUI, only while the agent is idle, and only when the last agent answer is complete and has text. It does not judge whether that answer is a plan.
 

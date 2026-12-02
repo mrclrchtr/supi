@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
-import { cloneAgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
+import { contextDelta, extendContext } from "../agent-run-context.ts";
 
 const CHECKPOINT_VERSION = 1;
 const CHECKPOINT_TOOL_NAMES = new Set(["agent_run", "agent_result"]);
@@ -75,28 +75,21 @@ export function createDelegationCheckpoint(options: {
   readonly failureCode?: string;
   readonly cwd?: string;
 }): DelegationCheckpoint | undefined {
-  if (!options.context) return undefined;
-  try {
-    const captured = cloneAgentRunContext(options.context);
-    const inheritedIds = new Set(options.baseContext?.entries.map((entry) => entry.id) ?? []);
-    const entries = captured.entries.filter((entry) => !inheritedIds.has(entry.id));
-    if (entries.length === 0) return undefined;
-    return {
-      version: CHECKPOINT_VERSION,
-      checkpointId: randomUUID(),
-      conversationId: options.conversationId,
-      label: options.label,
-      profileId: options.profileId,
-      parentCheckpointId: options.parentCheckpointId,
-      entries,
-      leafId: captured.leafId,
-      runStatus: options.runStatus,
-      ...(options.failureCode ? { failureCode: options.failureCode } : {}),
-      ...(options.cwd ? { cwd: options.cwd } : {}),
-    };
-  } catch {
-    return undefined;
-  }
+  const delta = contextDelta(options.context, options.baseContext);
+  if (!delta) return undefined;
+  return {
+    version: CHECKPOINT_VERSION,
+    checkpointId: randomUUID(),
+    conversationId: options.conversationId,
+    label: options.label,
+    profileId: options.profileId,
+    parentCheckpointId: options.parentCheckpointId,
+    entries: delta.entries,
+    leafId: delta.leafId,
+    runStatus: options.runStatus,
+    ...(options.failureCode ? { failureCode: options.failureCode } : {}),
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+  };
 }
 
 /** Read and validate checkpoint ancestry from one raw active parent branch. */
@@ -222,10 +215,7 @@ function saveCheckpoint(options: {
 }): void {
   const { index, conversation, checkpoint, parentContext, task } = options;
   try {
-    const context = cloneAgentRunContext({
-      entries: [...(parentContext?.entries ?? []), ...checkpoint.entries],
-      leafId: checkpoint.leafId,
-    });
+    const context = extendContext(parentContext, checkpoint);
     index.checkpoints.set(checkpoint.checkpointId, { record: checkpoint, context });
     conversation.label = checkpoint.label;
     conversation.profileId = checkpoint.profileId;

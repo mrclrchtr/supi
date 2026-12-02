@@ -19,31 +19,61 @@ import { buildModelContext, resolveAgentProfile } from "../model-policy.ts";
 import { resolveAgentDirectory } from "../resources.ts";
 import type { ResolvedAgentProfile } from "../types.ts";
 import { createPlanCriticAskUserTool } from "./ask-user-tool.ts";
+import {
+  type ContinuedPlanCritic,
+  createPlanCriticCheckpoint,
+  PLAN_CRITIC_CHECKPOINT_TYPE,
+  readSavedPlanCritic,
+} from "./checkpoint.ts";
 import { readLastAnswer } from "./last-answer.ts";
 import { PLAN_CRITIC_PROFILE_ID, planCriticPolicy } from "./profile.ts";
-import { buildPlanCriticPrompt, framePlanCritique } from "./prompt.ts";
+import { buildPlanCriticPrompt, buildRevisedPlanPrompt, framePlanCritique } from "./prompt.ts";
 import { loadPlanCritiqueSettings } from "./settings.ts";
 import { resolvePlanCriticSkills } from "./skills.ts";
 
 /** Slash command name, without the leading slash. */
 export const PLAN_CRITIQUE_COMMAND = "supi-plan-critique";
 
+/** Argument that starts a new Plan Critic instead of continuing the saved one. */
+const FRESH_ARGUMENT = "fresh";
 const WORKING_SOURCE = "supi-agent";
 const EXCERPT_CHARS = 60;
 
 /** Register `/supi-plan-critique`. `homeDir` overrides the home of the global settings in tests. */
 export function registerPlanCritiqueCommand(pi: ExtensionAPI, homeDir?: string): void {
   pi.registerCommand(PLAN_CRITIQUE_COMMAND, {
-    description: "Let an independent Plan Critic check the last answer and hand its critique back",
-    handler: (_args, ctx) => runPlanCritique(pi, ctx, homeDir),
+    description:
+      "Let a Plan Critic check the last answer and hand its critique back (fresh: start a new Plan Critic)",
+    getArgumentCompletions: (prefix) =>
+      FRESH_ARGUMENT.startsWith(prefix.trim())
+        ? [
+            {
+              value: FRESH_ARGUMENT,
+              label: FRESH_ARGUMENT,
+              description: "Start a new Plan Critic instead of continuing the earlier one",
+            },
+          ]
+        : null,
+    handler: (args, ctx) => runPlanCritique(pi, ctx, args, homeDir),
   });
 }
 
 async function runPlanCritique(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
+  args: string,
   homeDir?: string,
 ): Promise<void> {
+  const argument = args.trim();
+  if (argument !== "" && argument !== FRESH_ARGUMENT) {
+    if (ctx.hasUI) {
+      ctx.ui.notify(
+        `Unknown argument "${argument}". Use /${PLAN_CRITIQUE_COMMAND} or /${PLAN_CRITIQUE_COMMAND} ${FRESH_ARGUMENT}.`,
+        "warning",
+      );
+    }
+    return;
+  }
   if (ctx.mode !== "tui") {
     if (ctx.hasUI) ctx.ui.notify("Plan Critique runs only in the interactive TUI.", "warning");
     return;
@@ -52,11 +82,13 @@ async function runPlanCritique(
     ctx.ui.notify("Wait until the agent has finished before starting a Plan Critique.", "warning");
     return;
   }
-  const answer = readLastAnswer(ctx.sessionManager.getBranch());
+  const branch = ctx.sessionManager.getBranch();
+  const answer = readLastAnswer(branch);
   if (answer.kind === "refused") {
     ctx.ui.notify(answer.message, "warning");
     return;
   }
+  const continued = selectPlanCritic(ctx, branch, argument === FRESH_ARGUMENT);
 
   // Dismissing a form of the Plan Critic stops the whole Plan Critique.
   const dismissal = new AbortController();
@@ -75,16 +107,22 @@ async function runPlanCritique(
   try {
     const outcome = await withCancellableLoader(
       ctx,
-      "Plan Critic is checking the plan…",
+      continued ? "Plan Critic is checking the revised plan…" : "Plan Critic is checking the plan…",
       async (signal): Promise<AgentRunOutcome<string | undefined>> => {
-        const inputs = await authorizeAuxiliaryModels(resolved.inputs, signal);
-        if (!inputs) return { kind: "canceled", diagnostics: createEarlyCancellationDiagnostics() };
+        const authorized = await authorizeAuxiliaryModels(resolved.inputs, signal);
+        if (!authorized) {
+          return { kind: "canceled", diagnostics: createEarlyCancellationDiagnostics() };
+        }
+        const inputs = continued ? { ...authorized, context: continued.context } : authorized;
         const registry = getAgentRunRegistry(pi);
         const runKey = randomUUID();
         const batchId = randomUUID();
         const handle = startRegisteredAgentRun<string>({
           inputs,
-          prompt: buildPlanCriticPrompt(answer.text, answer.openQuestions),
+          prompt: continued
+            ? buildRevisedPlanPrompt(answer.text)
+            : buildPlanCriticPrompt(answer.text),
+          captureContext: true,
           signal: AbortSignal.any([signal, dismissal.signal]),
           readinessCheck: makeReadinessCheck(resolved.inputs.tools),
           completionResolver: (session) => session.getLastAssistantText(),
@@ -108,7 +146,9 @@ async function runPlanCritique(
               modelId: `${resolved.model.provider}/${resolved.model.id}`,
               thinkingLevel: resolved.thinkingLevel,
               tools: resolved.inputs.tools,
-              taskDescription: "Independent check of the last agent answer.",
+              taskDescription: continued
+                ? "Check of the revised plan by the earlier Plan Critic."
+                : "Independent check of the last agent answer.",
               startedAt: Date.now(),
             },
           },
@@ -129,10 +169,33 @@ async function runPlanCritique(
       },
     );
     // A rejected run was already reported by the loader.
-    if (outcome) deliverCritique(pi, ctx, outcome, dismissal.signal.aborted);
+    if (outcome)
+      deliverCritique(pi, ctx, outcome, { dismissed: dismissal.signal.aborted, continued });
   } finally {
     pi.events.emit("supi:working:end", { source: WORKING_SOURCE });
   }
+}
+
+/**
+ * Select the saved Plan Critic this Plan Critique continues: the latest one on the active branch,
+ * unless the user asked for a fresh one. An unusable saved conversation starts a new Plan Critic
+ * with a notice instead of blocking the command.
+ */
+function selectPlanCritic(
+  ctx: ExtensionCommandContext,
+  branch: ReturnType<ExtensionCommandContext["sessionManager"]["getBranch"]>,
+  fresh: boolean,
+): ContinuedPlanCritic | undefined {
+  if (fresh) return undefined;
+  const saved = readSavedPlanCritic(branch);
+  if (saved.kind === "invalid") {
+    ctx.ui.notify(
+      "The saved conversation of the earlier Plan Critic is unusable, so a new Plan Critic starts.",
+      "warning",
+    );
+    return undefined;
+  }
+  return saved.kind === "saved" ? saved : undefined;
 }
 
 /**
@@ -191,15 +254,18 @@ async function authorizeAuxiliaryModels(
   }
 }
 
-/** Send the framed critique, or report why nothing was sent. */
+/**
+ * Send the framed critique, or report why nothing was sent. Only a sent critique saves its Plan
+ * Critic for the next Plan Critique, as a checkpoint directly before the message.
+ */
 function deliverCritique(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
   outcome: AgentRunOutcome<string | undefined>,
-  dismissed: boolean,
+  run: { readonly dismissed: boolean; readonly continued: ContinuedPlanCritic | undefined },
 ): void {
   // A dismissed form ends the run as canceled; the child may still close an aborted turn.
-  if (dismissed) {
+  if (run.dismissed) {
     ctx.ui.notify("You dismissed the Plan Critic's questions. Nothing was sent.", "info");
     return;
   }
@@ -226,6 +292,8 @@ function deliverCritique(
     );
     return;
   }
+  const checkpoint = createPlanCriticCheckpoint(outcome.context, run.continued);
+  if (checkpoint) pi.appendEntry(PLAN_CRITIC_CHECKPOINT_TYPE, checkpoint);
   pi.sendUserMessage(message);
 }
 

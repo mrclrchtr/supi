@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initTheme, type Skill } from "@earendil-works/pi-coding-agent";
+import { initTheme, SessionManager, type Skill } from "@earendil-works/pi-coding-agent";
 import type {
+  AgentRunContext,
   AgentRunOutcome,
   StartRegisteredAgentRunOptions,
 } from "@mrclrchtr/supi-agent-runtime/api";
@@ -16,6 +17,7 @@ import {
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { testModelContext } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAN_CRITIC_CHECKPOINT_TYPE } from "../../src/plan-critique/checkpoint.ts";
 import {
   PLAN_CRITIQUE_COMMAND,
   registerPlanCritiqueCommand,
@@ -121,6 +123,34 @@ const askingCritic: ScriptedRun = async (options) => {
   }
 };
 
+/**
+ * A Plan Critic that ends with `text` and returns its native child context: the restored
+ * context, if any, extended by one exchange of the run.
+ */
+function criticWithContext(text: string): ScriptedRun {
+  return async (options) => {
+    const restored = options.inputs.context;
+    const manager = SessionManager.inMemory(cwd, undefined, [...(restored?.entries ?? [])]);
+    if (restored?.leafId) manager.branch(restored.leafId);
+    manager.appendMessage({ role: "user", content: options.prompt, timestamp: Date.now() });
+    manager.appendMessage({ role: "user", content: `(critic) ${text}`, timestamp: Date.now() });
+    const context: AgentRunContext = {
+      entries: manager.getEntries(),
+      leafId: manager.getLeafId(),
+    };
+    return { kind: "success", value: text, context };
+  };
+}
+
+/** A branch entry that saves a Plan Critic Checkpoint in the containing session. */
+function checkpointEntry(data: unknown) {
+  return { type: "custom", customType: PLAN_CRITIC_CHECKPOINT_TYPE, data };
+}
+
+function user(content: string) {
+  return { type: "message", message: { role: "user", content } };
+}
+
 function assistant(
   content: Array<
     | { type: "text"; text: string }
@@ -186,6 +216,8 @@ afterEach(() => {
 });
 
 interface Setup {
+  /** Arguments of the command; none by default. */
+  args?: string;
   branch?: unknown[];
   mode?: "tui" | "rpc" | "json" | "print";
   idle?: () => boolean;
@@ -213,7 +245,8 @@ async function invoke(setup: Setup = {}) {
   pi.events.on("supi:working:start", () => working.push("start"));
   pi.events.on("supi:working:end", () => working.push("end"));
   const sendUserMessage = vi.fn();
-  Object.assign(pi, { sendUserMessage });
+  const appendEntry = vi.fn();
+  Object.assign(pi, { sendUserMessage, appendEntry });
   setup.prepare?.(pi);
   if (setup.settings) {
     writeSupiConfig({ section: "plan-critique", scope: "project", cwd }, setup.settings, {
@@ -262,8 +295,15 @@ async function invoke(setup: Setup = {}) {
   const command = pi.commands.get(PLAN_CRITIQUE_COMMAND) as {
     handler: (args: string, ctx: unknown) => Promise<void>;
   };
-  await command.handler("", ctx);
-  return { ctx, notify: ui.notify, sendUserMessage, setEditorText: ui.setEditorText, working };
+  await command.handler(setup.args ?? "", ctx);
+  return {
+    ctx,
+    notify: ui.notify,
+    sendUserMessage,
+    appendEntry,
+    setEditorText: ui.setEditorText,
+    working,
+  };
 }
 
 /** A skill the containing session has loaded, backed by a real `SKILL.md` file. */
@@ -651,7 +691,7 @@ describe("/supi-plan-critique", () => {
     expect(result.working).toEqual(["start", "end"]);
   });
 
-  it("passes the questions of a canceled ask_user form on as open questions", async () => {
+  it("passes only the plan text when the user canceled the Plan Author's form", async () => {
     const plan = "## Plan\n\nI need two decisions.";
     await invoke({
       branch: [
@@ -677,11 +717,7 @@ describe("/supi-plan-critique", () => {
     });
 
     expect(run.calls).toHaveLength(1);
-    const prompt = run.calls[0]?.prompt ?? "";
-    expect(prompt).toContain(`<plan>\n${plan}\n</plan>`);
-    expect(prompt).toContain("<open_questions>\n### Scope (`scope`)\nKeep the migration");
-    expect(prompt).toContain("- Split (recommended)");
-    expect(prompt).toContain("### Note (`note`)\nAnything else?\nFree-text answer.");
+    expect(run.calls[0]?.prompt).toBe(`Check the following plan.\n\n<plan>\n${plan}\n</plan>`);
   });
 
   it("refuses an aborted, empty answer that no canceled form explains", async () => {
@@ -835,5 +871,163 @@ describe("/supi-plan-critique", () => {
     expect(run.calls).toHaveLength(0);
     expect(result.notify).toHaveBeenCalledWith(expect.stringContaining("no active model"), "error");
     expect(result.working).toEqual([]);
+  });
+});
+
+describe("/supi-plan-critique continuing the earlier Plan Critic", () => {
+  /** Run a first Plan Critique and return the checkpoint it saved. */
+  async function firstCritique(): Promise<Record<string, unknown>> {
+    run.script = criticWithContext("First critique.");
+    const first = await invoke({ branch: [assistant([{ type: "text", text: "Plan v1." }])] });
+    const saved = first.appendEntry.mock.calls[0];
+    expect(saved?.[0]).toBe(PLAN_CRITIC_CHECKPOINT_TYPE);
+    return saved?.[1] as Record<string, unknown>;
+  }
+
+  it("saves the Plan Critic directly before it sends the critique", async () => {
+    run.script = criticWithContext("Plan holds.");
+
+    const result = await invoke();
+
+    expect(run.calls[0]?.captureContext).toBe(true);
+    expect(run.calls[0]?.inputs.context).toBeUndefined();
+    expect(result.appendEntry).toHaveBeenCalledOnce();
+    const [type, checkpoint] = result.appendEntry.mock.calls[0] ?? [];
+    expect(type).toBe(PLAN_CRITIC_CHECKPOINT_TYPE);
+    expect(checkpoint).toMatchObject({ version: 1, parentCheckpointId: null });
+    expect((checkpoint as { entries: unknown[] }).entries).toHaveLength(2);
+    expect(result.appendEntry.mock.invocationCallOrder[0]).toBeLessThan(
+      result.sendUserMessage.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("continues the latest Plan Critic on the active branch with only the revised plan", async () => {
+    const first = await firstCritique();
+    run.script = criticWithContext("Second critique.");
+    const second = await invoke({
+      branch: [
+        assistant([{ type: "text", text: "Plan v1." }]),
+        checkpointEntry(first),
+        user("<plan_critique>First critique.</plan_critique>"),
+        assistant([{ type: "text", text: "Plan v2." }]),
+        // Messages between Plan Critiques never reach the Plan Critic.
+        user("Also drop the cache."),
+        assistant([{ type: "text", text: "Plan v3." }]),
+      ],
+    });
+
+    const options = run.calls[1];
+    expect(options?.prompt).toBe("Check the revised plan.\n\n<plan>\nPlan v3.\n</plan>");
+    expect(options?.inputs.context?.entries.map((entry) => entry.id)).toEqual(
+      (first.entries as Array<{ id: string }>).map((entry) => entry.id),
+    );
+    expect(options?.registration.metadata.taskDescription).toContain("revised plan");
+    const [, saved] = second.appendEntry.mock.calls[0] ?? [];
+    expect(saved).toMatchObject({ parentCheckpointId: first.checkpointId });
+    // The new checkpoint holds only the second run's entries, not the restored history.
+    expect((saved as { entries: unknown[] }).entries).toHaveLength(2);
+
+    // A third Plan Critique restores the whole chain.
+    run.script = criticWithContext("Third critique.");
+    await invoke({
+      branch: [
+        checkpointEntry(first),
+        checkpointEntry(saved),
+        assistant([{ type: "text", text: "Plan v4." }]),
+      ],
+    });
+    expect(run.calls[2]?.inputs.context?.entries).toHaveLength(4);
+    expect(run.calls[2]?.inputs.context?.leafId).toBe((saved as { leafId: string }).leafId);
+  });
+
+  it("starts a new Plan Critic with fresh and begins a new chain", async () => {
+    const first = await firstCritique();
+    run.script = criticWithContext("Fresh critique.");
+
+    const result = await invoke({
+      args: " fresh ",
+      branch: [checkpointEntry(first), assistant([{ type: "text", text: "Plan v2." }])],
+    });
+
+    expect(run.calls[1]?.inputs.context).toBeUndefined();
+    expect(run.calls[1]?.prompt).toContain("Check the following plan.");
+    expect(result.appendEntry.mock.calls[0]?.[1]).toMatchObject({ parentCheckpointId: null });
+  });
+
+  it.each([
+    { name: "an unsupported version", data: (first: object) => ({ ...first, version: 2 }) },
+    {
+      name: "a missing parent checkpoint",
+      data: (first: object) => ({ ...first, parentCheckpointId: "elsewhere" }),
+    },
+    { name: "invalid entries", data: (first: object) => ({ ...first, entries: [{ id: 1 }] }) },
+  ])("starts a new Plan Critic with a notice after $name", async ({ data }) => {
+    const first = await firstCritique();
+
+    const result = await invoke({
+      branch: [checkpointEntry(data(first)), assistant([{ type: "text", text: "Plan v2." }])],
+    });
+
+    expect(run.calls[1]?.inputs.context).toBeUndefined();
+    expect(result.notify).toHaveBeenCalledWith(expect.stringContaining("unusable"), "warning");
+    expect(result.appendEntry.mock.calls[0]?.[1]).toMatchObject({ parentCheckpointId: null });
+  });
+
+  it("continues again once a new chain follows an unusable checkpoint", async () => {
+    const first = await firstCritique();
+    const restarted = await firstCritique();
+
+    const result = await invoke({
+      branch: [
+        checkpointEntry({ ...first, version: 2 }),
+        checkpointEntry(restarted),
+        assistant([{ type: "text", text: "Plan v2." }]),
+      ],
+    });
+
+    expect(run.calls[2]?.inputs.context?.leafId).toBe(restarted.leafId);
+    expect(result.notify).not.toHaveBeenCalledWith(expect.stringContaining("unusable"), "warning");
+  });
+
+  it.each([
+    {
+      name: "a failed run",
+      script: (async () => ({
+        kind: "failed",
+        failureCode: "provider-error",
+        diagnostics,
+      })) as ScriptedRun,
+      idle: () => true,
+    },
+    { name: "a critique that went to the editor", script: undefined, idle: undefined },
+  ])("saves no Plan Critic after $name", async ({ script, idle }) => {
+    let checks = 0;
+    run.script = script ?? criticWithContext("Busy.");
+
+    const result = await invoke({ idle: idle ?? (() => checks++ === 0) });
+
+    expect(result.sendUserMessage).not.toHaveBeenCalled();
+    expect(result.appendEntry).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown argument without starting a run", async () => {
+    const result = await invoke({ args: "again" });
+
+    expect(run.calls).toHaveLength(0);
+    expect(result.notify).toHaveBeenCalledWith(
+      expect.stringContaining('Unknown argument "again"'),
+      "warning",
+    );
+  });
+
+  it("completes the fresh argument", () => {
+    const pi = createPiMock();
+    registerPlanCritiqueCommand(pi as never, homeDir);
+    const command = pi.commands.get(PLAN_CRITIQUE_COMMAND) as {
+      getArgumentCompletions: (prefix: string) => Array<{ value: string }> | null;
+    };
+
+    expect(command.getArgumentCompletions("fr")?.map((item) => item.value)).toEqual(["fresh"]);
+    expect(command.getArgumentCompletions("x")).toBeNull();
   });
 });

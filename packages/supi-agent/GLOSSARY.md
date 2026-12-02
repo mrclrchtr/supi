@@ -117,12 +117,16 @@ An Agent Profile restricted to tools that cannot intentionally change workspace 
 _Avoid_: Safe profile, inspection-only reviewer
 
 **Plan Critique**:
-One run of `/supi-plan-critique`, from taking the Plan Author's last answer verbatim, with the questions it asked through an Ask User form, to delivering the Plan Critic's closing message inside a fixed frame. Each Plan Critique starts a new Plan Critic; nothing is sent after a failure, a cancellation (including a dismissed Ask User form), or an empty closing message.
+One run of `/supi-plan-critique`, from taking the text of the Plan Author's last answer verbatim to delivering the Plan Critic's closing message inside a fixed frame. A Plan Critique continues the Plan Critic of the latest Plan Critic Checkpoint on the active branch, unless the user asks for a fresh one; nothing is sent after a failure, a cancellation (including a dismissed Ask User form), or an empty closing message.
 _Avoid_: Review, plan review, second opinion
 
 **Plan Critic**:
-The managed child agent that checks one plan with a fresh context in the session's working directory, asks the user through the shared Ask User form, and ends with a free-text closing message that reports the user's decisions and the questions left undecided. It runs as an Agent Run with a fixed, package-owned policy defined in code. It is neither an Agent Profile nor a Delegation Task: it has no Profile Directory, is absent from the Profile Catalogue and the profile settings, and `agent_run` cannot select it.
+The managed child agent that checks a plan in the session's working directory, first with a fresh context and then each revision in the same conversation. It asks the user through the shared Ask User form and ends each check with a free-text closing message that reports the user's decisions and the questions left undecided. It runs as an Agent Run with a fixed, package-owned policy defined in code. It is neither an Agent Profile nor a Delegation Task: it has no Profile Directory, is absent from the Profile Catalogue and the profile settings, and `agent_run` cannot select it.
 _Avoid_: Reviewer, Planner, critic profile
+
+**Plan Critic Checkpoint**:
+The Plan Critic's child context saved as a custom entry directly before a delivered closing message, holding only the entries its run added to the Plan Critic it continued. The next Plan Critique on the same branch restores the chain of checkpoints and sends only the revised plan.
+_Avoid_: Delegation Checkpoint, critic memory, critique history
 
 **Plan Author**:
 The agent of the containing session whose last answer a Plan Critique checks. It receives the framed closing message as a user message, verifies the points itself, revises the plan, and implements nothing.
