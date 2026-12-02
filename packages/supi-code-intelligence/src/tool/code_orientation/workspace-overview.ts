@@ -188,17 +188,6 @@ function groupItems(
   const lead = `${count} ${group.kind} declaration${count === 1 ? "" : "s"}${membership}; identity: ${code(group.identity)} in each directory`;
   const withDescriptions =
     descriptions && group.projects.some((project) => project.description !== null);
-  // Descriptions keep their source field (ADR 0003): once per group when all share it.
-  const descriptionFields = new Set(
-    group.projects.flatMap((project) =>
-      project.description && project.descriptionField
-        ? [
-            `${path.posix.relative(project.directory, project.manifestPath)}#${project.descriptionField}`,
-          ]
-        : [],
-    ),
-  );
-  const sharedDescription = descriptionFields.size === 1 ? [...descriptionFields][0] : null;
   const pattern = withDescriptions ? null : namePattern(group.projects, facts);
   if (pattern) {
     return [
@@ -210,30 +199,19 @@ function groupItems(
     ];
   }
   return [
-    {
-      kind: "paragraph",
-      text: `${lead}${withDescriptions && sharedDescription ? `; description: ${code(sharedDescription)}` : ""}.`,
-    },
+    { kind: "paragraph", text: `${lead}.` },
     {
       kind: "table",
       headers: ["Name", "Path", ...(withDescriptions ? ["Declared description"] : [])],
       rows: group.projects.map((project) => [
         code(project.name ?? "Unnamed declaration"),
         code(sourcePath(facts, project.directory)),
-        ...(withDescriptions ? [descriptionCell(project, facts, sharedDescription)] : []),
+        // The Overview footer labels all repository text as untrusted; the description's
+        // source field changes no first-turn decision, so only Orientation shows it.
+        ...(withDescriptions ? [project.description ? plain(project.description) : "—"] : []),
       ]),
     },
   ];
-}
-
-function descriptionCell(
-  project: ProjectDeclaration,
-  facts: WorkspaceOrientationFacts,
-  shared: string | null,
-): string {
-  if (!project.description) return "—";
-  if (shared) return plain(project.description);
-  return `${plain(project.description)} (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)})`;
 }
 
 /**

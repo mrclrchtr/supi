@@ -311,7 +311,7 @@ describe("compact workspace project evidence", () => {
     expect(output.content).toContain("`api`");
     expect(output.content).not.toContain("Not listed");
   });
-  it("attributes Overview descriptions and keeps one row per described member", async () => {
+  it("keeps one Overview row per member when any member shows a description", async () => {
     writeJson(root, "package.json", { name: "root", workspaces: ["units/*"] });
     writeJson(root, "units/app/package.json", { name: "@test/app", description: "App entry" });
     writeJson(root, "units/core/package.json", { name: "@test/core" });
@@ -320,7 +320,6 @@ describe("compact workspace project evidence", () => {
     );
 
     expect(output.content).not.toContain("<dir>");
-    expect(output.content).toContain("`package.json#description`");
     expect(rows(section(output.data.sections, "workspace.projects"))).toEqual([
       ["`@test/app`", "`units/app`", "App entry"],
       ["`@test/core`", "`units/core`", "—"],

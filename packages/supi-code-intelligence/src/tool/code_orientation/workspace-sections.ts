@@ -146,7 +146,9 @@ function headerNotes(
     );
     if (project.description && descriptions)
       notes.push(
-        `Declared description (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)}): ${plain(project.description)}`,
+        overview
+          ? `Declared description: ${plain(project.description)}`
+          : `Declared description (${code(`${sourcePath(facts, project.manifestPath)}#${project.descriptionField}`)}): ${plain(project.description)}`,
       );
   }
   notes.push(overview ? overviewInventoryNote(entries, facts) : inventoryNote(entries, facts));
