@@ -31,7 +31,11 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## Closing work
 
-Work lands on `main` without a pull request; see "Development model" in the root `CLAUDE.md`. The last commit of a ticket carries a `Closes #<n>` footer, so the push closes the issue; earlier commits of the same ticket use `Refs #<n>`. Close a parent spec by hand once its last ticket is closed.
+Work lands on `main` without a pull request; see "Development model" in the root `CLAUDE.md`.
+
+- Earlier commits of a ticket use a `Refs #<n>` footer. The last commit uses `Closes #<n>` instead.
+- Close the issue by hand with `gh issue close` once its work has landed on local `main`. Do not wait for the push: the maintainer pushes `main` in batches. In the closing comment, name the landed commits by subject and say that they are not pushed yet.
+- Close a parent spec by hand once its last ticket is closed.
 
 Name a commit that is not pushed yet by its subject, not by its hash: `scripts/land.mjs` rebases, and a later rebase before the push changes the hash again. Use hashes once the commit is on `origin/main`.
 
