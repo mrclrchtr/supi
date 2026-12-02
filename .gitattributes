@@ -1,3 +1,5 @@
 # Patch context uses one leading space on otherwise blank lines.
 # Keep patch line endings at LF for pnpm on Windows.
 packages/supi-skill-patches/patches/**/*.patch text eol=lf -whitespace
+# Concurrent worktrees add notes at the top of the same release section; keep both sides.
+packages/*/CHANGELOG.md merge=union
