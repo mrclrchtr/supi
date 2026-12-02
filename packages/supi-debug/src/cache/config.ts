@@ -8,15 +8,18 @@ export interface CacheForensicsConfig extends Record<string, unknown> {
   regressionThreshold: number;
   /** Gap in minutes used to classify unknown findings as idle. */
   idleThresholdMinutes: number;
+  /** Activate the opt-in `cache_forensics` agent tool. */
+  agentToolEnabled: boolean;
 }
 
 export const CACHE_FORENSICS_DEFAULTS: CacheForensicsConfig = {
   regressionThreshold: 25,
   idleThresholdMinutes: 5,
+  agentToolEnabled: false,
 };
 
 /**
- * Load forensics thresholds from the current or legacy cache section.
+ * Load forensics settings from the current or legacy cache section.
  *
  * The old `enabled` and `notifications` settings are intentionally ignored.
  * Pi owns live cache notices through `notices.cacheMisses`.
@@ -35,6 +38,7 @@ export function loadCacheForensicsConfig(cwd: string, homeDir?: string): CacheFo
       merged.idleThresholdMinutes,
       CACHE_FORENSICS_DEFAULTS.idleThresholdMinutes,
     ),
+    agentToolEnabled: merged.agentToolEnabled === true,
   };
 }
 

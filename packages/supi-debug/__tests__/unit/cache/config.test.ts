@@ -29,6 +29,7 @@ describe("CacheForensicsConfig", () => {
     expect(loadCacheForensicsConfig(path.join(root, "project"), root)).toEqual({
       regressionThreshold: 25,
       idleThresholdMinutes: 5,
+      agentToolEnabled: false,
     });
   });
 
@@ -51,10 +52,11 @@ describe("CacheForensicsConfig", () => {
     expect(loadCacheForensicsConfig(cwd, root)).toEqual({
       regressionThreshold: 40,
       idleThresholdMinutes: 2,
+      agentToolEnabled: false,
     });
   });
 
-  it("registers only the two forensics thresholds", async () => {
+  it("registers the tool switch and the two forensics thresholds", async () => {
     const pi = createPiMock();
     registerCacheForensicsSettings(pi as never);
     let module: SettingsModule | undefined;
@@ -67,6 +69,7 @@ describe("CacheForensicsConfig", () => {
     expect(module?.label).toBe("Cache Forensics");
     const snapshot = await module?.read({ scope: "project", cwd: "/tmp" });
     expect(snapshot?.rows.map((row) => row.field.key)).toEqual([
+      "agentToolEnabled",
       "regressionThreshold",
       "idleThresholdMinutes",
     ]);

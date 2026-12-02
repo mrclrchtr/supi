@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFns = vi.hoisted(() => ({
@@ -76,13 +79,7 @@ describe("cacheForensicsExtension", () => {
 
     cacheForensicsExtension(pi as never);
 
-    for (const event of [
-      "message_end",
-      "session_compact",
-      "model_select",
-      "before_agent_start",
-      "session_start",
-    ]) {
+    for (const event of ["message_end", "session_compact", "model_select", "before_agent_start"]) {
       expect(pi.handlers.has(event), `unexpected live handler: ${event}`).toBe(false);
     }
     expect(pi.commands.has("supi-cache-history")).toBe(true);
@@ -90,6 +87,30 @@ describe("cacheForensicsExtension", () => {
     expect(pi.renderers.has("supi-cache-history")).toBe(true);
     expect(pi.renderers.has("supi-cache-forensics-report")).toBe(true);
     expect(pi.tools.map((tool) => (tool as { name: string }).name)).toEqual(["cache_forensics"]);
+  });
+
+  it("activates cache_forensics only while its setting is on", () => {
+    const root = mkdtempSync(join(tmpdir(), "cache-forensics-activation-"));
+    try {
+      const pi = createPiMock();
+      cacheForensicsExtension(pi as never);
+      expect(getTool(pi, "cache_forensics")).toMatchObject({ defaultActive: false });
+      pi.setActiveTools(["read"]);
+      const sessionStart = getHandlerOrThrow(pi, "session_start");
+
+      sessionStart({}, makeCtx({ cwd: root }));
+      expect(pi.getActiveTools()).toEqual(["read"]);
+
+      mkdirSync(join(root, ".pi/supi"), { recursive: true });
+      writeFileSync(
+        join(root, ".pi/supi/config.json"),
+        JSON.stringify({ cache: { agentToolEnabled: true } }),
+      );
+      sessionStart({}, makeCtx({ cwd: root }));
+      expect(pi.getActiveTools()).toEqual(["read", "cache_forensics"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("builds history from native assistant messages", async () => {

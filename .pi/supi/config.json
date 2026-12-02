@@ -49,5 +49,8 @@
   },
   "context": {
     "agentToolEnabled": true
+  },
+  "cache": {
+    "agentToolEnabled": true
   }
 }

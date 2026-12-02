@@ -298,7 +298,7 @@ Useful flags:
 
 #### `cache_forensics`
 
-Adds one model-callable tool with the same four patterns. The result uses structural tool fingerprints and removes raw command and path details before it reaches the model.
+Adds one model-callable tool with the same four patterns. It is off by default, so it adds no prompt cost until you enable **Cache Forensics Tool** under **Cache Forensics** in `/supi-settings` (`cache.agentToolEnabled`). The result uses structural tool fingerprints and removes raw command and path details before it reaches the model.
 
 List patterns return at most 50 findings by default. Use the tool's `limit` parameter, or the command's `--limit` flag, to request up to 200 findings. Hotspots exclude structural events with no measurable drop. The result is also bounded to 2,000 lines or 51,200 bytes. Large results are written to a private temporary file and return a summary envelope.
 
@@ -318,13 +318,14 @@ Forensics reads these optional values from the `cache` section. They are also av
 ```json
 {
   "cache": {
+    "agentToolEnabled": false,
     "regressionThreshold": 25,
     "idleThresholdMinutes": 5
   }
 }
 ```
 
-The loader also reads these two values from the old `cache-monitor` section. Old `enabled` and `notifications` values are ignored. Configure live Pi cache notices with Pi's `notices.cacheMisses` setting.
+The loader also reads the two thresholds from the old `cache-monitor` section. Old `enabled` and `notifications` values are ignored. Configure live Pi cache notices with Pi's `notices.cacheMisses` setting.
 
 ### Cache Native session data
 

@@ -2,7 +2,10 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
-import { registerCacheForensicsTool } from "../tool/cache_forensics/register.ts";
+import {
+  registerCacheForensicsTool,
+  syncCacheForensicsTool,
+} from "../tool/cache_forensics/register.ts";
 import { loadCacheForensicsConfig } from "./config.ts";
 import { extractCacheTurnEntries } from "./forensics/extract.ts";
 import { runForensics } from "./forensics/forensics.ts";
@@ -93,6 +96,7 @@ export function registerCacheSurfaces(pi: ExtensionAPI): void {
   });
 
   registerCacheForensicsTool(pi);
+  pi.on("session_start", (_event, ctx) => syncCacheForensicsTool(pi, ctx.cwd));
 }
 
 function linesToContainer(lines: string[]): Container {

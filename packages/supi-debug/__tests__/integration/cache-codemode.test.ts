@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -92,6 +92,11 @@ it("selects real cache facts and spill references through Pi's default codemode 
     const empty = join(directory, "empty.jsonl");
     await writeFile(historical, historicalSession());
     await writeFile(empty, "");
+    await mkdir(join(directory, ".pi/supi"), { recursive: true });
+    await writeFile(
+      join(directory, ".pi/supi/config.json"),
+      JSON.stringify({ cache: { agentToolEnabled: true } }),
+    );
     listAll.mockResolvedValue(
       [
         { id: "fixture", path: historical },

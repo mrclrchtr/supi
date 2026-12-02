@@ -17,5 +17,7 @@ export const cacheForensicsSpec = {
   },
   parameters: cacheForensicsParameters,
   outputSchema: cacheForensicsOutputSchema,
+  // Opt-in through the cache setting `agentToolEnabled`; see `syncCacheForensicsTool()`.
+  defaultActive: false,
   execute: makeCacheForensicsExecute(),
 } as const;

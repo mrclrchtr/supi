@@ -1,5 +1,9 @@
 # Changelog
 
+## [18.0.0]
+
+- **Breaking:** The `cache_forensics` tool is off by default, so it no longer adds about 500 tokens to every request. Migration: to keep using it, enable **Cache Forensics Tool** under **Cache Forensics** in `/supi-settings`, or set `"cache": { "agentToolEnabled": true }` in `~/.pi/agent/supi/config.json` or `.pi/supi/config.json`. `/supi-cache-forensics` is unchanged.
+
 ## [16.0.0]
 
 - `/supi-tooling-retro` now asks why the task used or did not use Code Intelligence (`code_*`) and `codemode`, for the families among the session's active tools. A **Tool selection** section lists one line per moment where such a tool fit, `- <family> | <question> | <tool> | <code> | <note>`, or `- <family> | No such moment.`, with the same codes and wording as Agent and Reviewer Run retrospectives. Reports from this prompt carry `promptRevision` 5 ([#687](https://github.com/mrclrchtr/supi/issues/687)).

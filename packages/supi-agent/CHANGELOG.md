@@ -1,6 +1,6 @@
 # Changelog
 
-## [17.1.0]
+## [18.0.0]
 
 - The `agent_run` tool definition is about 100 tokens shorter. The parameter descriptions no longer repeat the worktree lease rules from the tool description or explain background defaults, and profile choices no longer list their web tools.
 - `/supi-plan-critique` continues the earlier Plan Critic: after the agent revised the plan, the next Plan Critique on the active branch gives the latest Plan Critic only the revised plan, so it keeps its earlier check and your answers instead of asking again. Messages between the Plan Critiques do not reach it. `/supi-plan-critique fresh` starts a new Plan Critic. Each sent critique saves the Plan Critic's conversation, including tool results, in the session file; it follows branches, forks, and clones and is deleted with the session ([#659](https://github.com/mrclrchtr/supi/issues/659)).

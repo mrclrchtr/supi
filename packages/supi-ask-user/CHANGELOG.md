@@ -1,6 +1,6 @@
 # Changelog
 
-## [17.1.0]
+## [18.0.0]
 
 - The system prompt no longer repeats `ask_user` schema and result details as a guideline.
 
