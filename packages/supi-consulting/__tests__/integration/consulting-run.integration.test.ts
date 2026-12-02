@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { getToolOwner } from "@mrclrchtr/supi-core/context";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -62,6 +63,8 @@ async function setup(): Promise<{
   const _context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
   await runtime.startRefresh(cwd);
   await vi.waitFor(() => expect(pi.tools).toHaveLength(1));
+  // scripts/__tests__/tool-registration-metadata.test.mjs cannot discover this tool.
+  expect(getToolOwner("consulting_run")).toBe("supi-consulting");
   return { cwd, execute, pi };
 }
 

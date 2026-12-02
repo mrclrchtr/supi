@@ -3,7 +3,7 @@
 // `context_report` attributes them to. Spec-level hints are checked in
 // tool-schema-integrity.test.mjs; this test covers what registration actually forwards.
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,26 +15,44 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
+import { quietMaxListenersWarnings } from "../quiet-max-listeners.mjs";
 
 const PACKAGES = new URL("../../packages", import.meta.url).pathname;
-const TOOL_PACKAGES = [
-  "supi-agent",
-  "supi-code-intelligence",
-  "supi-debug",
-  "supi-review",
-  "supi-web",
-];
+/** Tool packages whose tools this session cannot register, with where they are checked instead. */
+const EXCLUDED_PACKAGES = {
+  "supi-consulting":
+    "registers consulting_run only after Antigravity CLI discovery; consulting-run.integration.test.ts checks its owner",
+};
+
+/** Extension packages whose source registers a tool. */
+function toolPackages() {
+  return globSync("*/package.json", { cwd: PACKAGES })
+    .map((file) => file.split("/")[0])
+    .filter((pkg) => {
+      const manifest = JSON.parse(readFileSync(join(PACKAGES, pkg, "package.json"), "utf8"));
+      if (!manifest.pi?.extensions?.length) return false;
+      return globSync("src/**/*.ts", { cwd: join(PACKAGES, pkg) }).some((file) =>
+        /\.registerTool[(<]/.test(readFileSync(join(PACKAGES, pkg, file), "utf8")),
+      );
+    })
+    .sort();
+}
 const HINTS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"];
 
 describe("registered tool metadata", () => {
   it("forwards annotations and owners to every tool and one shared namespace to script-callable tools", {
     timeout: 30_000,
   }, async () => {
+    quietMaxListenersWarnings();
+    const packages = toolPackages();
+    for (const pkg of Object.keys(EXCLUDED_PACKAGES)) {
+      expect(packages, `stale exclusion ${pkg}: ${EXCLUDED_PACKAGES[pkg]}`).toContain(pkg);
+    }
     const { getToolOwner } = await import(`${PACKAGES}/supi-core/src/context.ts`);
     const factories = await Promise.all(
-      TOOL_PACKAGES.map(
-        async (pkg) => (await import(`${PACKAGES}/${pkg}/src/extension.ts`)).default,
-      ),
+      packages
+        .filter((pkg) => !(pkg in EXCLUDED_PACKAGES))
+        .map(async (pkg) => (await import(`${PACKAGES}/${pkg}/src/extension.ts`)).default),
     );
     const directory = mkdtempSync(join(tmpdir(), "supi-tool-metadata-"));
     const cwd = join(directory, "workspace");
@@ -75,7 +93,8 @@ describe("registered tool metadata", () => {
         resourceLoader,
         sessionManager: SessionManager.inMemory(cwd),
       }));
-      await session.bindExtensions({});
+      // ask_user registers only in TUI sessions.
+      await session.bindExtensions({ mode: "tui" });
 
       const tools = session.getAllTools().filter((tool) => tool.sourceInfo.source !== "builtin");
       const supi = tools.filter((tool) => tool.name !== "codemode");
@@ -102,6 +121,7 @@ describe("registered tool metadata", () => {
       expect([...namespaces.keys()].sort((a, b) => a.localeCompare(b))).toEqual([
         "cache",
         "code",
+        "context",
         "debug",
         "review",
         "web",
