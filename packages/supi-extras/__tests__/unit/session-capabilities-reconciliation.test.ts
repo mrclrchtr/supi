@@ -1,4 +1,4 @@
-import { initTheme } from "@earendil-works/pi-coding-agent";
+import { initTheme, type ToolInfo } from "@earendil-works/pi-coding-agent";
 import { footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import {
   createEmptySessionCapabilityState,
@@ -10,17 +10,15 @@ import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-u
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import sessionCapabilities from "../../src/session-capabilities.ts";
 
-type Tool = {
-  name: string;
-  description: string;
-  sourceInfo: { source: string; path: string; scope: "user"; origin: "package" };
-};
+type Tool = ToolInfo;
 type Selector = { handleInput(data: string): void };
 
 function tool(name: string, source = "@example/tools"): Tool {
   return {
     name,
     description: `${name} description`,
+    parameters: {} as ToolInfo["parameters"],
+    exposure: "direct",
     sourceInfo: { source, path: `/${name}.ts`, scope: "user", origin: "package" },
   };
 }

@@ -31,7 +31,7 @@ Use this when testing extension wiring.
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 
 const pi = createPiMock();
-myExtension(pi as unknown as ExtensionAPI);
+myExtension(pi); // PiMock is typed as ExtensionAPI; no cast needed
 
 expect(pi.handlers.has("session_start")).toBe(true);
 expect(pi.tools.length).toBe(1);

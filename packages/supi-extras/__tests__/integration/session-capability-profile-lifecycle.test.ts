@@ -208,7 +208,14 @@ describe("late capability profile tools", () => {
         session.tools.push({
           name,
           description: name,
-          sourceInfo: { source: name === "sdk-tool" ? "sdk" : "example", path: `/${name}.ts` },
+          parameters: {} as never,
+          exposure: "direct",
+          sourceInfo: {
+            source: name === "sdk-tool" ? "sdk" : "example",
+            path: `/${name}.ts`,
+            scope: "user",
+            origin: "package",
+          },
         });
       }
       session.pi.setActiveTools([...session.active(), "late", "unlisted", "sdk-tool", "inactive"]);

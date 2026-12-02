@@ -243,14 +243,26 @@ describe("analyzeContext", () => {
       {
         name: "read",
         description: "Read files",
-        parameters: {},
-        sourceInfo: { source: "builtin" },
+        parameters: {} as never,
+        exposure: "direct",
+        sourceInfo: {
+          source: "builtin",
+          path: "builtin:read",
+          scope: "temporary",
+          origin: "top-level",
+        },
       },
       {
         name: "web_search",
         description: "Search",
-        parameters: {},
-        sourceInfo: { source: "npm:@mrclrchtr/supi-web" },
+        parameters: {} as never,
+        exposure: "direct",
+        sourceInfo: {
+          source: "npm:@mrclrchtr/supi-web",
+          path: "/supi-web/src/extension.ts",
+          scope: "user",
+          origin: "package",
+        },
       },
     ]);
     const result = analyzeContext(ctx as never, pi as never, {

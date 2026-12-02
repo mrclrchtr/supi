@@ -1,3 +1,4 @@
+import type { SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 import skillShortcut from "../../src/skill-shortcut.ts";
@@ -16,16 +17,20 @@ type WrappedProvider = {
 };
 
 function setupExtension() {
-  const pi = createPiMock() as ReturnType<typeof createPiMock> & {
-    getCommands: ReturnType<typeof vi.fn>;
-  };
-  pi.getCommands = vi.fn(() => [
-    { name: "skill:agent-browser", source: "skill", description: "Browse the web" },
-    { name: "skill:reviewer", source: "skill", description: "Review code" },
-    { name: "supi-settings", source: "extension", description: "Settings" },
+  const pi = createPiMock();
+  const sourceInfo = {
+    path: "/skills",
+    source: "local",
+    scope: "user",
+    origin: "top-level",
+  } as const;
+  pi.getCommands = vi.fn((): SlashCommandInfo[] => [
+    { name: "skill:agent-browser", source: "skill", description: "Browse the web", sourceInfo },
+    { name: "skill:reviewer", source: "skill", description: "Review code", sourceInfo },
+    { name: "supi-settings", source: "extension", description: "Settings", sourceInfo },
   ]);
 
-  skillShortcut(pi as unknown as Parameters<typeof skillShortcut>[0]);
+  skillShortcut(pi);
 
   return pi;
 }

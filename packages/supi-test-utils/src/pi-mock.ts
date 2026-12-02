@@ -1,3 +1,4 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { vi } from "vitest";
 
 /**
@@ -163,7 +164,14 @@ interface MockHandlerContext {
   isProjectTrusted: () => boolean;
 }
 
-export interface PiMock {
+/**
+ * The mock as the `ExtensionAPI` it stands in for, plus the captured registrations. Pass it to
+ * extension code without a cast.
+ */
+export type PiMock = PiMockRecorder & ExtensionAPI;
+
+/** Captured registrations and test accessors of {@link createPiMock}. */
+interface PiMockRecorder {
   on: (event: string, handler: (...args: unknown[]) => unknown) => void;
   registerCommand: (name: string, spec: unknown) => void;
   registerTool: (tool: unknown) => void;

@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionCommandContext,
+  ToolInfo,
+} from "@earendil-works/pi-coding-agent";
 import { footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import {
   clearPendingSessionCapabilityForks,
@@ -24,11 +28,20 @@ export function capabilitySession() {
   const homeDir = join(root, "home");
   const entries: Array<Record<string, unknown>> = [];
   let active = ["read", "first", "second"];
-  const tools = ["read", "first", "second", "inactive"].map((name) => ({
-    name,
-    description: `${name} description`,
-    sourceInfo: { source: name === "read" ? "builtin" : "example", path: `/${name}.ts` },
-  }));
+  const tools = ["read", "first", "second", "inactive"].map(
+    (name): ToolInfo => ({
+      name,
+      description: `${name} description`,
+      parameters: {} as ToolInfo["parameters"],
+      exposure: "direct",
+      sourceInfo: {
+        source: name === "read" ? "builtin" : "example",
+        path: `/${name}.ts`,
+        scope: "user",
+        origin: "package",
+      },
+    }),
+  );
   const pi = createPiMock();
   pi.getAllTools = vi.fn(() => tools);
   pi.getActiveTools = vi.fn(() => [...active]);

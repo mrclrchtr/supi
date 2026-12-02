@@ -234,7 +234,7 @@ describe("review config", () => {
         },
       );
 
-      syncReviewAgentTools(pi as never, cwd, homeDir);
+      syncReviewAgentTools(pi, cwd, homeDir);
       expect(getToolActivation("review_audit")).toEqual({
         active: true,
         causes: [
@@ -250,7 +250,7 @@ describe("review config", () => {
         },
         { homeDir },
       );
-      syncReviewAgentTools(pi as never, cwd, homeDir);
+      syncReviewAgentTools(pi, cwd, homeDir);
       expect(getToolActivation("review_audit")).toEqual({
         active: false,
         causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "global" }],
