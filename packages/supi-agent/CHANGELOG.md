@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- The built-in profiles name their roles in `agent_run`: `explore` for local repository lookups, not external research; `general` for implementation, investigation with a shell, and external research. `general` runs get research rules: support each claim with its source, use `gh` for GitHub when it is installed, and mark unverified claims; a research report ends with the gaps that could change the answer.
+
 ## [17.0.0]
 
 - New `/supi-plan-critique` command: run it after an agent proposes a plan. An independent Plan Critic with a fresh context checks the last agent answer against the code and its cited sources, asks you through the `ask_user` form about the plan's open questions, trade-offs, and anything it could not verify, and sends its closing message back to the agent inside a fixed frame: your decisions are binding, undecided questions are raised again, and the agent revises the plan without implementing it. Escape cancels, a dismissed form ends the run, and nothing is sent after a failure. The run appears in `/agents`. Set the Plan Critic's model, thinking level, codemode, and skills in `/supi-settings` under **Agent → Plan Critique**. The Plan Critic works in the real working directory and is kept from changing it by instruction only; with codemode on, its scripts may send repository content to external providers. Installing `supi-agent` adds no `ask_user` tool to your session ([#652](https://github.com/mrclrchtr/supi/issues/652)).

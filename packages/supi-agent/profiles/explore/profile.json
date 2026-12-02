@@ -1,5 +1,5 @@
 {
-  "description": "Repository inspection",
+  "description": "Local repository lookups; not for external research",
   "tools": [
     "read",
     "grep",
