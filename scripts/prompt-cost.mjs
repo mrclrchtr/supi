@@ -2,11 +2,16 @@
 /**
  * Report what each active tool adds to the request prefix: description, the
  * codemode call signature Pi appends to it, parameter schema, prompt snippet,
- * and prompt guidelines.
+ * and prompt guidelines. The `declaration` column is not part of the prefix:
+ * it is the codemode sample (description, guidelines, and TypeScript
+ * declaration including the full output type) that every `searchTools()` hit
+ * and `describeTool()` call returns.
  *
  * Loads the extensions Pi would load for the current directory (project and
  * user settings) in an in-memory SDK session, so the numbers reflect this
- * machine's configuration. Tools that need the interactive TUI are absent.
+ * machine's configuration. SDK sessions do not load Pi's built-in codemode
+ * extension, so the report adds it and activates `codemode` as with
+ * `defaultTools: ["+codemode"]`. Tools that need the interactive TUI are absent.
  * Token counts are estimates (characters / 4), for ranking, not for billing.
  *
  * Usage: node scripts/prompt-cost.mjs [--json]
@@ -17,9 +22,11 @@ import { relative } from "node:path";
 import { parseArgs } from "node:util";
 import {
   createAgentSession,
+  createCodemodeExtension,
   DefaultResourceLoader,
   getAgentDir,
   SessionManager,
+  SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
 const CHARS_PER_TOKEN = 4;
@@ -36,8 +43,30 @@ function sourceOf(sourceInfo, cwd) {
   return local.match(/^packages\/([^/]+)/)?.[1] ?? local;
 }
 
+/** Codemode script that returns the `describeTool()` sample length of every callable tool. */
+const DECLARATION_SCRIPT =
+  'const sizes = {}; for (const tool of ALL_TOOLS) sizes[tool.name] = ((await describeTool(tool.name)) ?? "").length; return sizes;';
+
+/** Run DECLARATION_SCRIPT through the session's `codemode` tool and read its JSON output. */
+async function measureDeclarations(tools) {
+  const codemode = tools.find((tool) => tool.name === "codemode");
+  if (!codemode)
+    throw new Error("The codemode tool is not active; declaration sizes are unavailable.");
+  const result = await codemode.execute(
+    "prompt-cost-declarations",
+    { code: DECLARATION_SCRIPT },
+    new AbortController().signal,
+    () => {},
+  );
+  const output = result.content.at(-1)?.text ?? "";
+  if (result.isError || !output.startsWith("{")) {
+    throw new Error(`The declaration script failed: ${result.content.map((c) => c.text).join("")}`);
+  }
+  return JSON.parse(output);
+}
+
 /** Character counts per prefix surface for one declared tool. */
-function measureTool(declared, definition, source) {
+function measureTool(declared, definition, source, declaration) {
   const base = definition?.description?.trim().length ?? 0;
   const chars = {
     description: base,
@@ -48,21 +77,22 @@ function measureTool(declared, definition, source) {
     guidelines: (definition?.promptGuidelines ?? []).join("\n").length,
   };
   const total = COLUMNS.reduce((sum, column) => sum + chars[column], 0);
-  return { name: declared.name, source, chars, total };
+  return { name: declared.name, source, chars, total, declaration };
 }
 
 function printTable(rows, systemPromptChars) {
-  const header = ["tool", "source", ...COLUMNS, "total", "~tokens"];
+  const header = ["tool", "source", ...COLUMNS, "total", "~tokens", "declaration"];
   const body = rows.map((row) => [
     row.name,
     row.source,
     ...COLUMNS.map((column) => String(row.chars[column])),
     String(row.total),
     String(tokens(row.total)),
+    row.declaration === undefined ? "-" : String(row.declaration),
   ]);
   const sums = COLUMNS.map((column) => rows.reduce((sum, row) => sum + row.chars[column], 0));
   const grand = sums.reduce((sum, value) => sum + value, 0);
-  body.push(["TOTAL", "", ...sums.map(String), String(grand), String(tokens(grand))]);
+  body.push(["TOTAL", "", ...sums.map(String), String(grand), String(tokens(grand)), ""]);
 
   const widths = header.map((_, i) => Math.max(...[header, ...body].map((line) => line[i].length)));
   const format = (line) =>
@@ -73,14 +103,24 @@ function printTable(rows, systemPromptChars) {
   console.log(
     `\nSystem prompt: ${systemPromptChars} chars (~${tokens(systemPromptChars)} tokens); it already contains the snippet and guidelines columns.`,
   );
+  console.log(
+    "declaration: not in the prefix; chars returned per searchTools() hit or describeTool() call.",
+  );
 }
 
 const { values } = parseArgs({ options: { json: { type: "boolean", default: false } } });
 const cwd = process.cwd();
-const resourceLoader = new DefaultResourceLoader({ cwd, agentDir: getAgentDir() });
+const resourceLoader = new DefaultResourceLoader({
+  cwd,
+  agentDir: getAgentDir(),
+  extensionFactories: [createCodemodeExtension({ models: false })],
+});
 await resourceLoader.reload();
+const settingsManager = SettingsManager.create(cwd);
+settingsManager.applyOverrides({ defaultTools: ["+codemode"] });
 const { session } = await createAgentSession({
   resourceLoader,
+  settingsManager,
   sessionManager: SessionManager.inMemory(),
 });
 
@@ -89,12 +129,14 @@ try {
   // Emits session_start, where several extensions register or activate their tools.
   await session.bindExtensions({});
   const sources = new Map(session.getAllTools().map((tool) => [tool.name, tool.sourceInfo]));
+  const declarations = await measureDeclarations(session.agent.state.tools);
   const rows = session.agent.state.tools
     .map((tool) =>
       measureTool(
         tool,
         session.getToolDefinition(tool.name),
         sourceOf(sources.get(tool.name), cwd),
+        declarations[tool.name],
       ),
     )
     .sort((a, b) => b.total - a.total);
