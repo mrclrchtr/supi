@@ -880,7 +880,7 @@ export class LspManager {
           client.name,
           client.root,
           "exhausted",
-          existing.pending ? existing.attemptStartedAt : Date.now(),
+          existing.pending !== null ? existing.attemptStartedAt : Date.now(),
         );
       }
       return;
