@@ -104,9 +104,9 @@ To enable the agent-callable `context_report` tool, set `agentToolEnabled` to `t
 }
 ```
 
-Or toggle it via `/supi-settings` → **Context** → **Agent Tool**, then `/reload`.
+Or toggle it via `/supi-settings` → **Context** → **Agent Tool**.
 
-The tool is disabled by default and requires a `/reload` or restart after toggling.
+The tool is disabled by default. Toggling it takes effect in the running session without `/reload`.
 
 ## Notes
 

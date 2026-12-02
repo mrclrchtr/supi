@@ -1,9 +1,11 @@
 import type { BuildSystemPromptOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { analyzeContext } from "./analysis.ts";
-import { loadContextConfig } from "./config.ts";
 import { type ContextReportEntryData, registerContextEntryRenderer } from "./entry-renderer.ts";
 import { registerContextSettings } from "./settings-registration.ts";
-import { registerContextReportTool } from "./tool/context_report/register.ts";
+import {
+  registerContextReportTool,
+  syncContextReportTool,
+} from "./tool/context_report/register.ts";
 
 export default function contextExtension(pi: ExtensionAPI) {
   let cachedOptions: BuildSystemPromptOptions | undefined;
@@ -19,6 +21,7 @@ export default function contextExtension(pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event, ctx) => {
     cachedOptions = undefined;
+    syncContextReportTool(pi, ctx.cwd);
     if (ctx.mode !== "tui" || commandRegistered) return;
 
     commandRegistered = true;
@@ -32,9 +35,6 @@ export default function contextExtension(pi: ExtensionAPI) {
     });
   });
 
-  // ── context_report agent tool (gated on config) ────────────
-
-  if (loadContextConfig(process.cwd()).agentToolEnabled) {
-    registerContextReportTool(pi, () => cachedOptions);
-  }
+  // context_report stays registered; the `agentToolEnabled` setting toggles it live.
+  registerContextReportTool(pi, () => cachedOptions);
 }

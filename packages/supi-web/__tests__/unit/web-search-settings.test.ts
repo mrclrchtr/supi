@@ -6,6 +6,7 @@ import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadWebConfig } from "../../src/config.ts";
 import { registerWebSettings } from "../../src/settings-registration.ts";
+import { createFakeBx } from "../helpers/fake-bx.ts";
 
 type SettingsCollector = { add: (module: SettingsModule) => void };
 
@@ -51,8 +52,7 @@ describe("Web Search settings", () => {
       fieldKey: "webSearchEnabled",
       action: { kind: "set", value: "off" },
     });
-    expect(globalNotice.notice?.message).toContain("/reload");
-    expect(globalNotice.notice?.level).toBe("info");
+    expect(globalNotice.notice).toBeUndefined();
 
     const inherited = await module.read({ scope: "project", cwd });
     expect(inherited.rows[0]).toMatchObject({ editValue: "off", source: "global" });
@@ -72,12 +72,41 @@ describe("Web Search settings", () => {
       fieldKey: "webSearchEnabled",
       action: { kind: "unset" },
     });
-    expect(resetNotice.notice?.message).toContain("/reload");
+    expect(resetNotice.notice).toBeUndefined();
     expect((await module.read({ scope: "project", cwd })).rows[0]).toMatchObject({
       editValue: "off",
       source: "global",
     });
-    expect(pi.setActiveTools).not.toHaveBeenCalled();
+  });
+
+  it("toggles web_search in the running session without /reload", async () => {
+    const fake = createFakeBx();
+    tempDirectories.push(fake.directory, fake.cwd);
+    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
+    tempDirectories.push(homeDir);
+    process.env.PATH = fake.directory;
+    const pi = createPiMock();
+    registerWebSettings(pi as never, homeDir);
+    const module = collectSettings(pi);
+    pi.setActiveTools(["read"]);
+
+    const on = await module.apply({
+      scope: "project",
+      cwd: fake.cwd,
+      fieldKey: "webSearchEnabled",
+      action: { kind: "set", value: "on" },
+    });
+    expect(on.notice).toBeUndefined();
+    expect(pi.getActiveTools()).toEqual(["read", "web_search"]);
+
+    const off = await module.apply({
+      scope: "project",
+      cwd: fake.cwd,
+      fieldKey: "webSearchEnabled",
+      action: { kind: "set", value: "off" },
+    });
+    expect(off.notice).toBeUndefined();
+    expect(pi.getActiveTools()).toEqual(["read"]);
   });
 
   it("keeps Firecrawl off by default and respects scoped enable, disable, and reset", async () => {

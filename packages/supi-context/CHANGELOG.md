@@ -1,5 +1,9 @@
 # Changelog
 
+## [17.1.0]
+
+- Turning **Agent Tool** on or off in `/supi-settings` now adds or removes `context_report` in the running session; `/reload` is no longer needed. The setting is also read from the session's working directory instead of the process directory.
+
 ## [13.0.0]
 
 - Oversized `context_report` attribution files are now written to one private per-user directory, `$TMPDIR/supi-<uid>/`, instead of a new `supi-*` directory per call. Identical content reuses one file. SuPi never deletes these files; the OS temp purge does ([#597](https://github.com/mrclrchtr/supi/issues/597)).

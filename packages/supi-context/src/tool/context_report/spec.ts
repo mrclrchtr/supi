@@ -23,4 +23,6 @@ export const contextReportSpec = {
       }),
     ),
   }),
+  // Opt-in through the Context setting `agentToolEnabled`; see `syncContextReportTool()`.
+  defaultActive: false,
 } as const;

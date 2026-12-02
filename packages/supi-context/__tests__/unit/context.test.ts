@@ -191,13 +191,21 @@ describe("supi-context extension surfaces", () => {
     expect(pi.messages).toEqual([]);
   });
 
-  it("keeps the existing agent-tool configuration gate", () => {
-    mockFns.loadContextConfig.mockReturnValue({ agentToolEnabled: false });
+  it("registers context_report inactive and activates it per session from the setting", async () => {
     const pi = createPiMock();
-
     contextExtension(pi as never);
+    expect(getTool(pi, "context_report")).toMatchObject({ defaultActive: false });
+    pi.setActiveTools(["read"]);
+    const sessionStart = getHandlerOrThrow(pi, "session_start");
 
-    expect(pi.tools).toEqual([]);
+    mockFns.loadContextConfig.mockReturnValue({ agentToolEnabled: false });
+    await sessionStart({ reason: "startup" }, makeCtx({ cwd: "/repo" }));
+    expect(pi.getActiveTools()).toEqual(["read"]);
+
+    mockFns.loadContextConfig.mockReturnValue({ agentToolEnabled: true });
+    await sessionStart({ reason: "reload" }, makeCtx({ cwd: "/repo" }));
+    expect(pi.getActiveTools()).toEqual(["read", "context_report"]);
+    expect(mockFns.loadContextConfig).toHaveBeenLastCalledWith("/repo", undefined);
   });
 
   it("returns a one-line, constant-shape concise snapshot by default", async () => {

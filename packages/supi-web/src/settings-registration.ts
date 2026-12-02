@@ -12,10 +12,9 @@ import {
   WEB_SEARCH_ENABLED_KEY,
 } from "./config.ts";
 import { isBxAvailable } from "./tool/web_search/bx.ts";
+import { syncWebSearchTool } from "./tool/web_search/register.ts";
 
-const RELOAD_NOTICE = "Web Search setting saved. Run /reload to apply this change.";
-
-/** Contribute Web settings; Firecrawl applies per call, Web Search requires reload. */
+/** Contribute Web settings; both apply live without /reload. */
 export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
   const fixedSettings = defineConfigSettings({
     id: WEB_CONFIG_SECTION,
@@ -58,26 +57,20 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
           },
         };
       }
-      if (
-        request.fieldKey === WEB_SEARCH_ENABLED_KEY &&
-        loadWebConfig(request.cwd, homeDir).webSearchEnabled &&
-        !isBxAvailable()
-      ) {
+      if (request.fieldKey !== WEB_SEARCH_ENABLED_KEY) return result;
+
+      syncWebSearchTool(pi, request.cwd, homeDir);
+      if (loadWebConfig(request.cwd, homeDir).webSearchEnabled && !isBxAvailable()) {
         return {
+          ...result,
           notice: {
-            message: `${RELOAD_NOTICE} bx is not available on PATH, so web_search will stay unavailable until bx is available.`,
+            message:
+              "Web Search enabled, but bx is not available on PATH. Install bx, then run /reload to activate web_search.",
             level: "warning",
           },
         };
       }
-
-      return {
-        ...result,
-        notice: {
-          message: RELOAD_NOTICE,
-          level: "info",
-        },
-      };
+      return result;
     },
   };
 

@@ -50,8 +50,8 @@ describe("web_search process integration", () => {
 
     const pi = createPiMock();
     webExtension(pi as never);
-    expect(pi.tools).toHaveLength(1);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
+    expect(pi.getActiveTools()).toContain("web_search");
 
     const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
     await tool.execute(
@@ -109,7 +109,7 @@ describe("web_search process integration", () => {
     const ctx = makeCtx({ cwd: fake.cwd });
     await pi.emit("session_start", { reason: "startup" }, ctx);
 
-    expect(pi.tools).toHaveLength(1);
+    expect(pi.getActiveTools()).not.toContain("web_search");
     expect(ctx.ui.notify).toHaveBeenCalledWith(expect.stringContaining("bx"), "warning");
   });
 
@@ -123,7 +123,7 @@ describe("web_search process integration", () => {
     const ctx = makeCtx({ cwd: fake.cwd });
     await pi.emit("session_start", { reason: "startup" }, ctx);
 
-    expect(getTool(pi, "web_search")).toBeDefined();
+    expect(pi.getActiveTools()).toContain("web_search");
     expect(ctx.ui.notify).toHaveBeenCalledWith(
       expect.stringContaining("no Brave API key"),
       "warning",
@@ -139,7 +139,7 @@ describe("web_search process integration", () => {
     const ctx = makeCtx({ cwd: fake.cwd });
     await pi.emit("session_start", { reason: "startup" }, ctx);
 
-    expect(getTool(pi, "web_search")).toBeDefined();
+    expect(pi.getActiveTools()).toContain("web_search");
     expect(ctx.ui.notify).not.toHaveBeenCalled();
   });
 
@@ -151,7 +151,7 @@ describe("web_search process integration", () => {
     webExtension(pi as never);
     await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
 
-    expect(pi.tools).toHaveLength(1);
+    expect(pi.getActiveTools()).not.toContain("web_search");
     expect(getTool(pi, "web_fetch_md")).toBeDefined();
   });
 
@@ -278,41 +278,37 @@ describe("web_search process integration", () => {
     });
   });
 
-  it("applies persisted settings only in fresh extension instances", async () => {
+  it("syncs web_search with the persisted setting at each session start", async () => {
     useFakeBx(fake, JSON.stringify({ grounding: { generic: [] } }));
     writeWebSearchSetting(fake.cwd, false);
 
-    const disabledPi = createPiMock();
-    webExtension(disabledPi as never);
-    await disabledPi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
-    expect(getTools(disabledPi).some((tool) => tool.name === "web_search")).toBe(false);
+    const pi = createPiMock();
+    webExtension(pi as never);
+    await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
+    expect(pi.getActiveTools()).not.toContain("web_search");
 
     writeWebSearchSetting(fake.cwd, true);
-    const enabledPi = createPiMock();
-    webExtension(enabledPi as never);
-    await enabledPi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
-    expect(getTool(enabledPi, "web_search")).toBeDefined();
+    await pi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
+    expect(pi.getActiveTools()).toContain("web_search");
 
     writeWebSearchSetting(fake.cwd, false);
-    await enabledPi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
-    expect(getTool(enabledPi, "web_search")).toBeDefined();
+    await pi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
+    expect(pi.getActiveTools()).not.toContain("web_search");
   });
 
-  it("applies a fresh reload when bx changes from missing to installed", async () => {
+  it("activates web_search at the next session start once bx is installed", async () => {
     useFakeBx(fake, JSON.stringify({ grounding: { generic: [] } }));
     rmSync(join(fake.directory, "bx"));
     writeWebSearchSetting(fake.cwd, true);
 
-    const missingPi = createPiMock();
-    webExtension(missingPi as never);
-    await missingPi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
-    expect(getTools(missingPi).some((tool) => tool.name === "web_search")).toBe(false);
+    const pi = createPiMock();
+    webExtension(pi as never);
+    await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
+    expect(pi.getActiveTools()).not.toContain("web_search");
 
     restoreFakeBx(fake);
-    const installedPi = createPiMock();
-    webExtension(installedPi as never);
-    await installedPi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
-    expect(getTools(installedPi).some((tool) => tool.name === "web_search")).toBe(true);
+    await pi.emit("session_start", { reason: "reload" }, makeCtx({ cwd: fake.cwd }));
+    expect(pi.getActiveTools()).toContain("web_search");
   });
 
   it("loads the existing web tools when bx is missing", async () => {
@@ -326,9 +322,11 @@ describe("web_search process integration", () => {
 
     expect(getTools(pi).map((tool) => tool.name)).toEqual([
       "web_fetch_md",
+      "web_search",
       "web_docs_search",
       "web_docs_fetch",
     ]);
+    expect(pi.getActiveTools()).not.toContain("web_search");
   });
 
   it("does not slice a large provider source list", async () => {

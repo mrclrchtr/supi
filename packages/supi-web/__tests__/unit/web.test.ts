@@ -29,13 +29,14 @@ function renderToolResult(tool: RenderableTool, result: unknown, expanded: boole
 }
 
 describe("webExtension", () => {
-  it("registers the web_fetch_md tool", () => {
+  it("registers web_fetch_md and an inactive web_search", () => {
     const pi = createPiMock();
     webExtension(pi as never);
-    expect(pi.tools).toHaveLength(1);
+    expect(pi.tools).toHaveLength(2);
     const tool = pi.tools[0] as { name: string; label: string };
     expect(tool.name).toBe("web_fetch_md");
     expect(tool.label).toBe("Web Fetch");
+    expect(pi.tools[1]).toMatchObject({ name: "web_search", defaultActive: false });
   });
 
   it("rejects invalid URLs", async () => {

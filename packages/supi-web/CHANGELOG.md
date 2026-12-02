@@ -3,6 +3,7 @@
 ## [17.1.0]
 
 - The `web_search` guideline names when to search the web: when the workspace and tools such as issue trackers or other CLIs cannot answer, for example current facts, standards, compatibility, or unfamiliar errors. The `web_docs_search` guideline prefers it for current docs of one specific library, framework, SDK, or tool.
+- Turning **Web Search tool** on or off in `/supi-settings` now adds or removes `web_search` in the running session; `/reload` is no longer needed. Before, turning it off left `web_search` available until Pi reloaded.
 
 ## [14.1.0]
 

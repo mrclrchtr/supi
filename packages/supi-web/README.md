@@ -104,7 +104,7 @@ Uncaught failures stop the codemode script; `store()` writes are committed only 
 
 Install `bx` and configure it with the [Brave Search CLI instructions](https://github.com/brave/brave-search-cli). Start Pi from the shell where `command -v bx` finds the executable, then verify it with `bx --version`. `bx` handles its own credentials and configuration. Do not put credentials in Pi settings, prompts, or repository files.
 
-To enable or disable the tool, open `/supi-settings`, choose **Web**, and change **Web Search tool**. Run `/reload` after the change. The setting applies only when the extension starts or reloads. If `bx` was not available, install or configure it, make sure it is on `PATH`, and run `/reload`.
+To enable or disable the tool, open `/supi-settings`, choose **Web**, and change **Web Search tool**. The change applies to the running session without `/reload`. `web_search` is active only while `bx` is on `PATH`; if it was missing, install it, make sure it is on `PATH`, and run `/reload`.
 
 Search results are provider-reported source material. A source date can be a publication or modification date and is not a publication-date guarantee.
 

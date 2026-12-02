@@ -5,19 +5,17 @@ import { loadWebConfig } from "./config.ts";
 import { registerWebSettings } from "./settings-registration.ts";
 import { registerWebFetchMdTool } from "./tool/web_fetch_md/register.ts";
 import { hasBxApiKey, isBxAvailable } from "./tool/web_search/bx.ts";
-import { registerWebSearchTool } from "./tool/web_search/register.ts";
+import { registerWebSearchTool, syncWebSearchTool } from "./tool/web_search/register.ts";
 
-/** Register web tools and evaluate Web Search at the session load boundary. */
+/** Register web tools; the Web Search setting and bx availability toggle web_search live. */
 export default function webExtension(pi: ExtensionAPI): void {
   registerWebSettings(pi);
   registerWebFetchMdTool(pi);
+  registerWebSearchTool(pi, { defaultActive: false });
 
-  let webSearchRegistered = false;
   pi.on("session_start", async (_event, ctx) => {
-    if (webSearchRegistered) return;
-
-    const config = loadWebConfig(ctx.cwd);
-    if (!config.webSearchEnabled) return;
+    syncWebSearchTool(pi, ctx.cwd);
+    if (!loadWebConfig(ctx.cwd).webSearchEnabled) return;
 
     if (!isBxAvailable()) {
       ctx.ui.notify(
@@ -27,10 +25,7 @@ export default function webExtension(pi: ExtensionAPI): void {
       return;
     }
 
-    registerWebSearchTool(pi);
-    webSearchRegistered = true;
-
-    // Stay registered without a key: bx rereads its config per call, so a later
+    // Stay active without a key: bx rereads its config per call, so a later
     // `bx config set-key` takes effect without /reload.
     if ((await hasBxApiKey(ctx.cwd)) === false) {
       ctx.ui.notify(
