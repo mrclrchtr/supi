@@ -3,12 +3,11 @@ import {
   type AgentRunRegistry,
   createAgentRunProviderAuthority,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import { StatusSpinner } from "@mrclrchtr/supi-core/status-spinner";
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
 import { type ReviewBatchHandle, startReviewBatch } from "../../background/handle.ts";
 import type { ReviewBatchOwner } from "../../background/owner.ts";
-import type { BackgroundReviewStatus } from "../../background/status.ts";
 import { loadReviewConfig, type PostReviewPolicy } from "../../config.ts";
+import type { ReviewIndicator } from "../../indicator/review-indicator.ts";
 import {
   CURRENT_SESSION_REVIEW_MODEL,
   resolveAgentReviewModel,
@@ -17,6 +16,7 @@ import {
 import type { ReviewArtifactStore } from "../../session/review-artifact-store.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
+import type { ReviewExecutionUpdate } from "./execution.ts";
 import { parseRunReviewToolInput, type ReviewRunMode } from "./input-schema.ts";
 import { buildBackgroundStartResult, buildRunResult } from "./result.ts";
 import { prepareReview, type RunReviewInput, runReview } from "./workflow.ts";
@@ -29,44 +29,6 @@ function resolveReviewerModel(
   if (!reviewer)
     throw new Error(`Configured reviewer model "${configuredModelId}" is unavailable.`);
   return reviewer;
-}
-
-/**
- * Wraps onUpdate to also update a StatusSpinner with progress counts.
- * Returns the adapted callback that both updates the spinner and calls onUpdate.
- */
-function wireSpinnerToProgress(
-  // biome-ignore lint/suspicious/noExplicitAny: tool execute ctx type is narrower than ExtensionContext
-  ctx: any,
-  // biome-ignore lint/suspicious/noExplicitAny: onUpdate callback type varies per tool
-  onUpdate: any,
-): {
-  statusSpinner?: StatusSpinner;
-  wrappedUpdate: (result: {
-    content: Array<{ type: "text"; text: string }>;
-    details: Record<string, unknown>;
-  }) => void;
-} {
-  const statusSpinner = ctx.hasUI ? new StatusSpinner(ctx, "supi-review") : undefined;
-  statusSpinner?.start("Reviewing…");
-
-  let completedCount = 0;
-  let totalCount = 0;
-  const wrappedUpdate = (result: {
-    content: Array<{ type: "text"; text: string }>;
-    details: Record<string, unknown>;
-  }) => {
-    const details = result.details as { completedCount?: number; totalCount?: number };
-    completedCount = details.completedCount ?? completedCount;
-    totalCount = details.totalCount ?? totalCount;
-    const label =
-      totalCount > 0
-        ? `Reviewing… (${completedCount} of ${totalCount} tasks finished)`
-        : "Reviewing…";
-    statusSpinner?.update(label);
-    onUpdate?.(result);
-  };
-  return { statusSpinner, wrappedUpdate };
 }
 
 function initialReviewProgress(input: ReturnType<typeof parseRunReviewToolInput>) {
@@ -87,8 +49,8 @@ export interface RunReviewExecuteOptions {
   registry?: AgentRunRegistry;
   /** Current Background Review owner; absent outside a session or without background support. */
   batchOwner?: () => ReviewBatchOwner | undefined;
-  /** Status line of the session's active Background Reviews. */
-  backgroundStatus?: BackgroundReviewStatus;
+  /** Footer Review Indicator of the session. */
+  indicator?: ReviewIndicator;
   events?: Pick<ExtensionAPI["events"], "on" | "emit">;
 }
 
@@ -102,7 +64,7 @@ interface BackgroundReviewStart {
   readonly request: RunReviewInput;
   readonly postReviewPolicy: PostReviewPolicy;
   readonly ctx: ToolContext;
-  readonly status?: BackgroundReviewStatus;
+  readonly indicator?: ReviewIndicator;
 }
 
 /**
@@ -131,7 +93,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
           signal: control.signal,
           onTaskResult: (batchId) => {
             control.taskSettled(batchId);
-            start.status?.refresh();
+            start.indicator?.refresh();
           },
         });
         return { result: Promise.resolve(handle) };
@@ -143,7 +105,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
     throw error;
   }
   if (!handle) throw new Error("The Background Review did not start.");
-  start.status?.track(handle, ctx);
+  start.indicator?.trackBackground(handle, ctx);
   return buildBackgroundStartResult(handle, prepared.review);
 }
 
@@ -200,7 +162,7 @@ function buildReviewRequest(
   };
 }
 
-/** Factory for the review_run execute function with animated status-bar spinner. */
+/** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
 export function makeRunReviewExecute(
   artifactStore: ReviewArtifactStore,
   options: RunReviewExecuteOptions = {},
@@ -217,10 +179,16 @@ export function makeRunReviewExecute(
         request,
         postReviewPolicy: config.postReviewPolicy,
         ctx,
-        ...(options.backgroundStatus ? { status: options.backgroundStatus } : {}),
+        ...(options.indicator ? { indicator: options.indicator } : {}),
       });
     }
-    const { statusSpinner, wrappedUpdate } = wireSpinnerToProgress(ctx, onUpdate);
+    const run = ctx.hasUI
+      ? options.indicator?.startForeground(ctx, input.review.tasks.length)
+      : undefined;
+    const wrappedUpdate: ReviewExecutionUpdate = (result) => {
+      run?.update(result.details);
+      onUpdate?.(result);
+    };
     wrappedUpdate({
       content: [{ type: "text", text: "Starting review…" }],
       details: initialReviewProgress(input),
@@ -230,7 +198,7 @@ export function makeRunReviewExecute(
       if (outcome.kind !== "completed") throw new Error(outcome.reason);
       return buildRunResult(artifactStore, outcome, config.postReviewPolicy);
     } finally {
-      statusSpinner?.stop();
+      run?.end();
     }
   };
 }

@@ -40,6 +40,8 @@ export interface ReviewConfig extends Record<string, unknown> {
   bootstrapCommand: string;
   /** Default containing-Agent behavior after a review returns findings. */
   postReviewPolicy: PostReviewPolicy;
+  /** Show the Review Indicator in the footer. */
+  footerIndicator: boolean;
 }
 
 /** Shared SuPi configuration section owned by this package. */
@@ -57,6 +59,7 @@ export const REVIEW_DEFAULTS: ReviewConfig = {
   auditEnabled: false,
   bootstrapCommand: "",
   postReviewPolicy: "ask",
+  footerIndicator: true,
 };
 
 /** Load merged and normalized review configuration. */
@@ -95,6 +98,7 @@ export function loadReviewConfig(cwd: string, homeDir?: string): ReviewConfig {
     auditEnabled: readBoolean(raw.auditEnabled, REVIEW_DEFAULTS.auditEnabled),
     bootstrapCommand: readCommand(raw.bootstrapCommand),
     postReviewPolicy: readPostReviewPolicy(raw.postReviewPolicy),
+    footerIndicator: readBoolean(raw.footerIndicator, REVIEW_DEFAULTS.footerIndicator),
   };
 }
 
@@ -219,6 +223,13 @@ export function registerReviewSettings(
           key: "auditEnabled",
           label: "Local reviewer replay",
           description: "Record every reviewer's raw messages and tool output for seven days.",
+        },
+        {
+          kind: "boolean",
+          key: "footerIndicator",
+          label: "Footer indicator",
+          description:
+            "Show running Reviews, Background Reviews awaiting collection, and the Task Verdict counts of the latest Review in the footer.",
         },
       ],
       afterPersist: ({ cwd }) => {

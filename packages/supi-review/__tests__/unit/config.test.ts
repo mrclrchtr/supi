@@ -46,6 +46,7 @@ describe("review config", () => {
         auditEnabled: false,
         bootstrapCommand: "",
         postReviewPolicy: "ask",
+        footerIndicator: true,
       });
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });
@@ -86,6 +87,7 @@ describe("review config", () => {
         auditEnabled: false,
         bootstrapCommand: "pnpm install --frozen-lockfile",
         postReviewPolicy: "verify-and-fix",
+        footerIndicator: true,
       });
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });
@@ -170,6 +172,7 @@ describe("review config", () => {
             values: ["ask", "verify", "verify-and-fix", "fix", "report"],
           }),
           expect.objectContaining({ kind: "boolean", key: "auditEnabled" }),
+          expect.objectContaining({ kind: "boolean", key: "footerIndicator" }),
         ],
       }),
     );

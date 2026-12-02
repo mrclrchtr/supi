@@ -51,7 +51,7 @@ A **Background Review** returns a handle instead: the `batchId`, each task id wi
 - Reviewer Usage reaches the parent's totals at the first stored collection, including failed and canceled tasks.
 - `agent_cancel` stops the Review. Parent abort, leaving the launch branch, reload, session replacement, and shutdown stop it too. A Background Review does not survive a restart.
 - The Review Workspace is removed once every task is terminal, before collection. A cleanup warning is part of the collected result.
-- The status line shows `Background Review running (1 of 2 tasks finished)` while any Background Review is active, and summarizes several Reviews in one line.
+- The Review Indicator in the footer shows the Review's progress while it runs and `review ready` once it awaits collection (see [Review Indicator](#review-indicator)).
 
 There is no limit on concurrent Reviews; each has its own Review Workspace and up to four Reviewer Sessions. Stop unwanted Reviewer Runs in `/agents`. `/supi-review` always runs in the foreground.
 
@@ -196,6 +196,20 @@ const report = await tools.review_output({ artifactId });
 // Select what reaches the model; the script receives the full stored report.
 return report.text.slice(-2000);
 ```
+
+## Review Indicator
+
+One footer entry, before the model name, shows the Reviews of the current session branch, from `review_run` and `/supi-review` alike. The first matching state wins:
+
+| State | Example | Shown when |
+| --- | --- | --- |
+| Running | `⠋ review 1/3`, `⠋ 2 reviews 1/5` | Any Review runs; finished and total tasks across all running Reviews |
+| Ready | `review ready` | A Background Review is finished but its report is not collected with `agent_result` |
+| Latest | `review ✗1 ?1 ⚠1 ✓2` | The latest Review with at least one Task Verdict: `✗` issues, `?` incomplete, `⚠` pass with findings, `✓` pass |
+
+The counts stay separate; the indicator never combines them into one judgment. It does not track whether the checkout changed after the Review. A Review that ended without a Task Verdict, such as a stopped one, does not replace the previous state. After a reload, resume, or `/tree` navigation the latest state is rebuilt from the branch; the ready state lasts only as long as its Background Review, which does not survive a reload. Without the SuPi footer, Pi's status line shows the same text.
+
+`review.footerIndicator` (**Footer indicator**) defaults to `true`. Turning it off hides the whole entry, including running Reviews.
 
 ## Local reviewer replay
 

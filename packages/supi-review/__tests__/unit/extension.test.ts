@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createPiMock, getTool, getTools } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/config.ts", () => ({
+  loadReviewConfig: () => ({ footerIndicator: true }),
   registerReviewSettings: mocks.registerReviewSettings,
   syncReviewAgentTools: mocks.syncReviewAgentTools,
 }));
@@ -34,7 +35,11 @@ describe("supi-review extension", () => {
     expect(pi.commands.has("supi-agent-cleanup")).toBe(true);
     expect(pi.commands.has("supi-review-cleanup")).toBe(false);
 
-    await pi.emit("session_start", { type: "session_start", reason: "startup" }, { cwd: "/repo" });
+    await pi.emit(
+      "session_start",
+      { type: "session_start", reason: "startup" },
+      makeCtx({ cwd: "/repo" }),
+    );
     expect(mocks.syncReviewAgentTools).toHaveBeenCalledWith(pi, "/repo");
   });
 });

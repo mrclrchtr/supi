@@ -1,5 +1,6 @@
 import agentExtension from "@mrclrchtr/supi-agent/extension";
 import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
+import { footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,9 +28,9 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const STATUS_KEY = "supi-review-background";
+const STATUS_KEY = "supi-review";
 
-/** The text of the Background Review status line; empty once it is cleared. */
+/** The Review Indicator's status fallback text; empty once it is cleared. */
 function statusLine(current: BackgroundHarness): string {
   const calls = vi
     .mocked(current.ctx.ui.setStatus)
@@ -45,6 +46,16 @@ async function startReview(current: BackgroundHarness, ids: string[]) {
   return (started.details as { batchId: string }).batchId;
 }
 
+/** Collect a Background Review the way Pi runs it: the tool_result hook sees it before storage. */
+async function collect(current: BackgroundHarness, batchId: string) {
+  const result = await current.invoke("agent_result", { batchId });
+  await current.pi.emit(
+    "tool_result",
+    { type: "tool_result", toolName: "agent_result", details: result.details },
+    current.ctx,
+  );
+}
+
 const collectionTools = (current: BackgroundHarness) =>
   current.pi.getActiveTools().filter((name) => name === "agent_result" || name === "agent_cancel");
 
@@ -58,38 +69,35 @@ function reviewSettings(current: BackgroundHarness): SettingsModule {
   return review;
 }
 
-describe("a running Background Review", () => {
-  it("shows one status line that counts finished tasks across Reviews and clears at the end", async () => {
+describe("the Review Indicator", () => {
+  it("counts finished tasks across running Reviews, then shows the uncollected Reviews", async () => {
     harness = await reviewHarness(sdk);
     const current = harness;
     const emitted = vi.mocked(current.pi.events.emit);
     await startReview(current, ["alpha", "beta"]);
     await waitForReviewers(current, 2);
-    expect(statusLine(current)).toContain("Background Review");
-    expect(statusLine(current)).toContain("0 of 2 tasks finished");
+    expect(statusLine(current)).toContain("review 0/2");
     // The session is free while the Review runs: no working indicator stays open.
     const working = (name: string) =>
       emitted.mock.calls.filter(([channel]) => channel === name).length;
     expect(working("supi:working:start")).toBe(working("supi:working:end"));
 
     await submitReview(sdk, current, "alpha");
-    await vi.waitFor(() => expect(statusLine(current)).toContain("1 of 2 tasks finished"));
+    await vi.waitFor(() => expect(statusLine(current)).toContain("review 1/2"));
 
     await startReview(current, ["gamma"]);
     await waitForReviewers(current, 2);
-    // The spinner renders a changed label on its next frame.
-    await vi.waitFor(() => expect(statusLine(current)).toContain("2 Background Reviews"));
-    expect(statusLine(current)).toContain("1 of 3 tasks finished");
+    await vi.waitFor(() => expect(statusLine(current)).toContain("2 reviews 1/3"));
 
     await submitReview(sdk, current, "beta");
-    await vi.waitFor(() => expect(statusLine(current)).not.toContain("2 Background Reviews"));
-    expect(statusLine(current)).toContain("0 of 1 tasks finished");
+    await vi.waitFor(() => expect(statusLine(current)).toContain("review 0/1"));
+    expect(statusLine(current)).not.toContain("2 reviews");
 
     await submitReview(sdk, current, "gamma");
-    await vi.waitFor(() => expect(statusLine(current)).toBe(""));
+    await vi.waitFor(() => expect(statusLine(current)).toBe("2 reviews ready"));
   });
 
-  it("sets a static status line in RPC mode and re-sends it only when the count changes", async () => {
+  it("sets static text in RPC mode and re-sends it only when it changes", async () => {
     harness = await reviewHarness(sdk);
     const current = harness;
     Object.assign(current.ctx, { mode: "rpc" });
@@ -97,30 +105,71 @@ describe("a running Background Review", () => {
       vi.mocked(current.ctx.ui.setStatus).mock.calls.filter(([key]) => key === STATUS_KEY);
     await startReview(current, ["alpha", "beta"]);
     await waitForReviewers(current, 2);
-    expect(statusLine(current)).toBe("Background Review running (0 of 2 tasks finished)");
+    expect(statusLine(current)).toBe("review 0/2");
     const before = statusCalls().length;
     // Several spinner frames pass; an RPC client receives no event while nothing changes.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(statusCalls()).toHaveLength(before);
 
     await submitReview(sdk, current, "alpha");
-    await vi.waitFor(() =>
-      expect(statusLine(current)).toBe("Background Review running (1 of 2 tasks finished)"),
-    );
+    await vi.waitFor(() => expect(statusLine(current)).toBe("review 1/2"));
     expect(statusCalls()).toHaveLength(before + 1);
 
     await submitReview(sdk, current, "beta");
-    await vi.waitFor(() => expect(statusLine(current)).toBe(""));
+    await vi.waitFor(() => expect(statusLine(current)).toBe("review ready"));
   });
 
-  it("clears the status line when the last active Review is stopped", async () => {
+  it("shows the Task Verdict counts of the collected Review and rebuilds them from the branch", async () => {
+    harness = await reviewHarness(sdk);
+    const current = harness;
+    const batchId = await startReview(current, ["alpha", "beta"]);
+    await waitForReviewers(current, 2);
+    await submitReview(sdk, current, "alpha", [finding]);
+    await submitReview(sdk, current, "beta");
+    await vi.waitFor(() => expect(statusLine(current)).toBe("review ready"));
+
+    await collect(current, batchId);
+    expect(statusLine(current)).toBe("review ✗1 ✓1");
+
+    // A reload starts a new extension instance; the stored collection restores the indicator.
+    vi.mocked(current.ctx.ui.setStatus).mockClear();
+    await current.pi.emit(
+      "session_shutdown",
+      { type: "session_shutdown", reason: "reload" },
+      current.ctx,
+    );
+    expect(statusLine(current)).toBe("");
+    await current.pi.emit(
+      "session_start",
+      { type: "session_start", reason: "reload" },
+      current.ctx,
+    );
+    expect(statusLine(current)).toBe("review ✗1 ✓1");
+  });
+
+  it("shows nothing for a Review stopped before any Task Verdict", async () => {
     harness = await reviewHarness(sdk);
     const current = harness;
     const batchId = await startReview(current, ["alpha"]);
     await waitForReviewers(current, 1);
-    expect(statusLine(current)).toContain("0 of 1 tasks finished");
+    expect(statusLine(current)).toContain("review 0/1");
     await current.invoke("agent_cancel", { batchId });
     await vi.waitFor(() => expect(statusLine(current)).toBe(""));
+  });
+
+  it("hides the whole entry while the footer indicator setting is off", async () => {
+    harness = await reviewHarness(sdk);
+    const current = harness;
+    await reviewSettings(current).apply({
+      scope: "project",
+      cwd: current.ctx.cwd,
+      fieldKey: "footerIndicator",
+      action: { kind: "set", value: "off" },
+    });
+    await startReview(current, ["alpha"]);
+    await waitForReviewers(current, 1);
+    expect(statusLine(current)).toBe("");
+    expect(footerContributions.getAll().map((entry) => entry.key)).not.toContain(STATUS_KEY);
   });
 
   it("marks terminal Reviewer Usage as uncollected in /agents until the first stored collection", async () => {

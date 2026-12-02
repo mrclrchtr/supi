@@ -3,6 +3,7 @@
 ## [17.1.0]
 
 - The `review_run` `mode` parameter description no longer repeats the background default from the tool description.
+- A Review Indicator in the footer shows the Reviews of the current session branch: running Reviews with their finished tasks (`⠋ review 1/3`), finished Background Reviews awaiting `agent_result` (`review ready`), and otherwise the Task Verdict counts of the latest Review (`review ✗1 ✓2`). It replaces the separate status lines of running Foreground and Background Reviews, and it is rebuilt from the branch after a reload, resume, or `/tree` navigation. Turn it off with **Review → Footer indicator** (`review.footerIndicator`).
 - A `review_run` change task with an empty diff now names the compared range and explains the usual cause: the Review freezes the session's working directory, so work in another Git worktree must be committed and passed as `committed: { from, to: <branch> }`.
 
 ## [17.0.0]

@@ -9,6 +9,7 @@ import {
 import type { LocalReviewAuditStore } from "../audit/local-review-audit-store.ts";
 import { loadReviewConfig } from "../config.ts";
 import { collectPlannerContext } from "../history/collect.ts";
+import type { ReviewIndicator } from "../indicator/review-indicator.ts";
 import {
   CURRENT_SESSION_REVIEW_MODEL,
   getSelectableReviewModels,
@@ -237,6 +238,7 @@ async function executeInteractiveReview(
     provenance: "caller-supplied" | "planner-assisted";
     auditStore?: LocalReviewAuditStore;
     registry?: AgentRunRegistry;
+    indicator?: ReviewIndicator;
   },
 ) {
   const config = loadReviewConfig(ctx.cwd);
@@ -247,38 +249,44 @@ async function executeInteractiveReview(
     input.pi.events,
     ctx.cwd,
   );
-  return withCancellableLoader(
-    ctx,
-    `Reviewing… (${formatInteractiveReviewScope(input.scope)})`,
-    (signal) =>
-      runReview({
-        cwd: ctx.cwd,
-        providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
-        target: input.target,
-        review: input.review,
-        scope: input.scope,
-        reviewerModel: input.reviewerModel,
-        reviewerThinkingLevel: input.reviewerThinkingLevel,
-        reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
-        ...(reviewerWebTools ? { reviewerWebTools } : {}),
-        ...(recoveryModel ? { recoveryModel } : {}),
-        ...(config.recoveryModel !== "disabled" &&
-        config.recoveryModel !== CURRENT_SESSION_REVIEW_MODEL &&
-        !recoveryModel
-          ? { recoveryModelId: config.recoveryModel }
-          : {}),
-        expectedSnapshot: input.expectedSnapshot,
-        expectedSnapshotTarget: input.expectedSnapshotTarget,
-        ...(input.planning ? { planning: input.planning } : {}),
-        provenance: input.provenance,
-        bootstrapCommand: config.bootstrapCommand,
-        projectTrusted: ctx.isProjectTrusted(),
-        ...(auditStore ? { auditStore } : {}),
-        ...(input.registry ? { registry: input.registry } : {}),
-        signal,
-      }),
-    { openAgents: () => openAgentsViewer(input.pi, ctx), failureMessage: REVIEW_FAILURE_MESSAGE },
-  );
+  const run = input.indicator?.startForeground(ctx, input.review.tasks.length);
+  try {
+    return await withCancellableLoader(
+      ctx,
+      `Reviewing… (${formatInteractiveReviewScope(input.scope)})`,
+      (signal) =>
+        runReview({
+          cwd: ctx.cwd,
+          providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
+          target: input.target,
+          review: input.review,
+          scope: input.scope,
+          reviewerModel: input.reviewerModel,
+          reviewerThinkingLevel: input.reviewerThinkingLevel,
+          reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
+          ...(reviewerWebTools ? { reviewerWebTools } : {}),
+          ...(recoveryModel ? { recoveryModel } : {}),
+          ...(config.recoveryModel !== "disabled" &&
+          config.recoveryModel !== CURRENT_SESSION_REVIEW_MODEL &&
+          !recoveryModel
+            ? { recoveryModelId: config.recoveryModel }
+            : {}),
+          expectedSnapshot: input.expectedSnapshot,
+          expectedSnapshotTarget: input.expectedSnapshotTarget,
+          ...(input.planning ? { planning: input.planning } : {}),
+          provenance: input.provenance,
+          bootstrapCommand: config.bootstrapCommand,
+          projectTrusted: ctx.isProjectTrusted(),
+          ...(auditStore ? { auditStore } : {}),
+          ...(input.registry ? { registry: input.registry } : {}),
+          signal,
+          onUpdate: (update) => run?.update(update.details),
+        }),
+      { openAgents: () => openAgentsViewer(input.pi, ctx), failureMessage: REVIEW_FAILURE_MESSAGE },
+    );
+  } finally {
+    run?.end();
+  }
 }
 
 interface ReviewCommandServices {
@@ -286,6 +294,8 @@ interface ReviewCommandServices {
   artifactStore: ReviewArtifactStore;
   auditStore: LocalReviewAuditStore;
   registry?: AgentRunRegistry;
+  /** Footer Review Indicator of the session. */
+  indicator?: ReviewIndicator;
 }
 
 /** Select the target after Review Modes are edited. State batches never pass a before endpoint. */
@@ -302,7 +312,7 @@ export async function runReviewCommand(
   ctx: CommandContext,
   services: ReviewCommandServices,
 ): Promise<void> {
-  const { pi, artifactStore, auditStore, registry } = services;
+  const { pi, artifactStore, auditStore, registry, indicator } = services;
   if (!ctx.hasUI) return;
   let selectedTarget: InteractiveTarget | undefined;
   try {
@@ -395,6 +405,7 @@ export async function runReviewCommand(
     provenance: usePlannerDraft ? "planner-assisted" : "caller-supplied",
     auditStore,
     ...(registry ? { registry } : {}),
+    ...(indicator ? { indicator } : {}),
   });
   if (!outcome) return;
   if (outcome.kind !== "completed") {
@@ -408,6 +419,7 @@ export async function runReviewCommand(
     display: true,
     details: { ...outcome.details, output: output.reference, usage: outcome.usage },
   });
+  indicator?.record(outcome.details);
   queuePostReviewTurn(
     pi,
     loadReviewConfig(ctx.cwd).postReviewPolicy,

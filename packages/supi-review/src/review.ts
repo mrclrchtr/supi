@@ -6,8 +6,8 @@ import {
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import { registerReviewBatchOwner } from "./background/owner.ts";
-import { registerBackgroundReviewStatus } from "./background/status.ts";
 import { type ReviewConfig, registerReviewSettings, syncReviewAgentTools } from "./config.ts";
+import { registerReviewIndicator } from "./indicator/review-indicator.ts";
 import { ReviewArtifactStore } from "./session/review-artifact-store.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
 import { registerReviewOutputTool } from "./tool/review_output/register.ts";
@@ -32,13 +32,17 @@ export default function reviewExtension(pi: ExtensionAPI): void {
     if (typeof owner?.setCollectionToolsActive === "function")
       owner.setCollectionToolsActive(config.agentToolEnabled);
   };
-  registerReviewSettings(pi, undefined, syncCollectionTools);
+  const indicator = registerReviewIndicator(pi, batchOwner);
+  registerReviewSettings(pi, undefined, (config) => {
+    syncCollectionTools(config);
+    indicator.setEnabled(config.footerIndicator);
+  });
   registerReviewOutputTool(pi, artifactStore);
   registerReviewRunTool(pi, artifactStore, {
     localAuditStore: auditStore,
     registry,
     batchOwner,
-    backgroundStatus: registerBackgroundReviewStatus(pi),
+    indicator,
   });
   registerReviewAuditTool(pi, auditStore);
   pi.on("session_start", (_event, ctx) => syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd)));
@@ -61,6 +65,6 @@ export default function reviewExtension(pi: ExtensionAPI): void {
   pi.registerCommand("supi-review", {
     description: "Run one or more caller-defined Inspection-only review tasks",
     handler: async (_args, ctx) =>
-      runReviewCommand(ctx, { pi, artifactStore, auditStore, registry }),
+      runReviewCommand(ctx, { pi, artifactStore, auditStore, registry, indicator }),
   });
 }

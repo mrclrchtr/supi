@@ -114,6 +114,10 @@ _Avoid_: async review, detached review, partial review
 A Review whose caller waits until every Review Task is terminal and receives the result directly.
 _Avoid_: synchronous review, blocking review
 
+**Review Indicator**:
+The single footer entry that shows Reviews of the current session branch: running Reviews with finished-task progress first, then a Background Review whose result awaits collection, otherwise the latest Review that produced at least one Task Verdict, shown as per-verdict counts. It never combines verdicts into one judgment and does not show whether the checkout changed since that Review.
+_Avoid_: review badge, reviewed flag, freshness indicator, aggregate verdict
+
 **Reviewer Packet**:
 The canonical, protocol-versioned input compiled for one Review Task from its resolved target, review input, and reviewer model. Each result carries the SHA-256 of the exact packet bytes.
 _Avoid_: caller prompt, methodology template, mutable brief
