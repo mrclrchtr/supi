@@ -1,5 +1,9 @@
 # Changelog
 
+## [18.0.0]
+
+- The `bash` timeout rule in the system prompt is shorter: ``bash` calls without `timeout` stop after 600 seconds; set `timeout` for longer runs.`
+
 ## [17.0.0]
 
 - The footer can show the Landing Status of a branch other than `main`: `✓main` when every commit is on local `main`, as after a fast-forward landing, or `→main ⇡3 ⇣17` with the commits not yet on `main` and those it lacks. Useful when you develop in worktrees and land with fast-forwards. Turn it on under `/supi-settings` → **Footer** → **Landing status**.

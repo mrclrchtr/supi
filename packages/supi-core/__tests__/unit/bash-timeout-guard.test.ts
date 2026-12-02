@@ -114,7 +114,7 @@ describe("registerBashTimeoutGuard", () => {
 
     expect(options.toolGuidelines.bash).toEqual([
       "Existing rule.",
-      "`bash` calls without `timeout` stop after 900 seconds, despite the parameter description; set `timeout` for longer runs.",
+      "`bash` calls without `timeout` stop after 900 seconds; set `timeout` for longer runs.",
     ]);
     expect(withoutBash.toolGuidelines).toEqual({});
   });

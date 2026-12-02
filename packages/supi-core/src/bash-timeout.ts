@@ -35,7 +35,7 @@ const RULE_PREFIX = "`bash` calls without `timeout` stop after ";
 
 /** Usage rule of `bash` that names the default timeout in seconds. */
 export function bashTimeoutRule(defaultTimeout: number): string {
-  return `${RULE_PREFIX}${defaultTimeout} seconds, despite the parameter description; set \`timeout\` for longer runs.`;
+  return `${RULE_PREFIX}${defaultTimeout} seconds; set \`timeout\` for longer runs.`;
 }
 
 function isValidTimeout(value: unknown): value is number {
