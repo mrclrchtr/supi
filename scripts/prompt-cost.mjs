@@ -36,6 +36,15 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
+// Every SuPi package with settings listens on Pi's shared extension event bus, which exceeds
+// Node's default of 10 listeners per event. Pi's CLI disables process warnings
+// (dist/cli/setup.js); this SDK script drops only that one so other warnings stay visible.
+const emitWarning = process.emitWarning.bind(process);
+process.emitWarning = (warning, ...rest) => {
+  if (warning?.name === "MaxListenersExceededWarning") return;
+  emitWarning(warning, ...rest);
+};
+
 const CHARS_PER_TOKEN = 4;
 const COLUMNS = ["description", "codemode", "parameters", "snippet", "guidelines"];
 
