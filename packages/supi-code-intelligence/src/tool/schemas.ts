@@ -3,7 +3,6 @@ import {
   PUBLIC_REFACTOR_OPERATION_NAMES,
   type PublicRefactorOperationName,
 } from "../session/refactor-types.ts";
-import { TARGET_SYMBOL_KINDS } from "../session/target-input.ts";
 import { CODE_FIND_AST_KINDS } from "./code_find/ast-kinds.ts";
 
 export const ScopeParam = Type.String({
@@ -37,11 +36,9 @@ const SymbolTargetParam = Type.Object(
   {
     query: QueryParam,
     scope: Type.Optional(ScopeParam),
+    // The accepted values live once in SYMBOL_KIND_GUIDELINE, not in every tool schema.
     symbolKind: Type.Optional(
-      Type.Enum(TARGET_SYMBOL_KINDS, {
-        type: "string",
-        description: "LSP SymbolKind filter; omit when uncertain.",
-      }),
+      Type.String({ description: "LSP SymbolKind filter; omit when uncertain." }),
     ),
   },
   { additionalProperties: false },

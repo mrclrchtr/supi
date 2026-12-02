@@ -1,6 +1,8 @@
 import { createPiMock, getTool, getTools } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import codeIntelligenceExtension from "../../../src/extension.ts";
+import { TARGET_SYMBOL_KINDS } from "../../../src/session/target-input.ts";
+import { SYMBOL_KIND_GUIDELINE } from "../../../src/tool/symbol-kind-guideline.ts";
 import { CODE_INTELLIGENCE_TOOL_NAMES } from "../../../src/types/index.ts";
 
 function propertiesOf(tool: unknown): Record<string, unknown> {
@@ -208,6 +210,22 @@ describe("focused code intelligence tool registration", () => {
       for (const bullet of guidelines) {
         expect(bullet, `${name} guideline`).toContain(name);
       }
+    }
+  });
+
+  it("lists symbolKind values in one shared guideline instead of every tool schema", () => {
+    const pi = createPiMock();
+    codeIntelligenceExtension(pi as never);
+
+    // Pi drops repeated identical guidelines, so the list reaches the prompt once.
+    const shared = TARGET_SYMBOL_KINDS.join(", ");
+    for (const name of ["code_resolve", "code_graph", "code_orientation"]) {
+      const tool = getTool(pi, name);
+      const matches = (tool.promptGuidelines ?? []).filter((bullet: string) =>
+        bullet.includes(shared),
+      );
+      expect(matches, `${name} guideline`).toEqual([SYMBOL_KIND_GUIDELINE]);
+      expect(JSON.stringify(tool.parameters), `${name} schema`).not.toContain('"enum":["file"');
     }
   });
 

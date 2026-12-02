@@ -73,8 +73,7 @@ describe("symbol-kind validation", () => {
       parseTargetInput({ symbol: { query: "Widget", symbolKind: "type" } }, ["symbol"]),
     ).toEqual({
       kind: "invalid-input",
-      message:
-        "target.symbol.symbolKind must be a provider-reported LSP SymbolKind; omit it when the provider category is uncertain.",
+      message: `target.symbol.symbolKind must be one of ${TARGET_SYMBOL_KINDS.join(", ")}; omit it when the provider category is uncertain.`,
     });
   });
 });

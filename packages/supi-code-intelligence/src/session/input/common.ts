@@ -146,7 +146,7 @@ function parseSymbolTarget(value: unknown): InputValidation<SymbolTargetInput> {
   if (symbolKind.kind === "invalid-input") return symbolKind;
   if (symbolKind.value !== undefined && !SYMBOL_KINDS.has(symbolKind.value as TargetSymbolKind)) {
     return invalid(
-      "target.symbol.symbolKind must be a provider-reported LSP SymbolKind; omit it when the provider category is uncertain.",
+      `target.symbol.symbolKind must be one of ${TARGET_SYMBOL_KINDS.join(", ")}; omit it when the provider category is uncertain.`,
     );
   }
   return valid({
