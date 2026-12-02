@@ -125,7 +125,7 @@ harness.child("Inspect one").finish("Done");
 await harness.close();
 ```
 
-- `invoke(name, params, options?)` stores the assistant tool call and the tool result, and ends the parent turn once no invocation is in flight. Pass `{ persist: false }`, `{ endTurn: false }`, or a `resultHook` to model other Pi paths.
+- `invoke(name, params, options?)` stores the assistant tool call, runs the extensions' `tool_result` handlers like Pi, stores the patched tool result, and ends the parent turn once no invocation is in flight. Pass `{ persist: false }`, `{ endTurn: false }`, or a `resultHook` to model other Pi paths.
 - `beginParent()` / `endParent(aborted?)` / `deliverQueued()` model a running parent turn, its settlement, and delivery of queued custom messages through the extension's `context` handler.
 - `replaceSession()`, `reopenParent()`, and `openParent(manager)` shut down and restart the parent session.
 - `children` and `child(key)` expose controlled sessions; `finish()`, `fail()`, `failProvider()`, and `holdDisposal()` drive a child. `holdNextStartup()` pauses the next child creation.

@@ -46,16 +46,6 @@ async function startReview(current: BackgroundHarness, ids: string[]) {
   return (started.details as { batchId: string }).batchId;
 }
 
-/** Collect a Background Review the way Pi runs it: the tool_result hook sees it before storage. */
-async function collect(current: BackgroundHarness, batchId: string) {
-  const result = await current.invoke("agent_result", { batchId });
-  await current.pi.emit(
-    "tool_result",
-    { type: "tool_result", toolName: "agent_result", details: result.details },
-    current.ctx,
-  );
-}
-
 const collectionTools = (current: BackgroundHarness) =>
   current.pi.getActiveTools().filter((name) => name === "agent_result" || name === "agent_cancel");
 
@@ -128,7 +118,7 @@ describe("the Review Indicator", () => {
     await submitReview(sdk, current, "beta");
     await vi.waitFor(() => expect(statusLine(current)).toBe("review ready"));
 
-    await collect(current, batchId);
+    await current.invoke("agent_result", { batchId });
     expect(statusLine(current)).toBe("review ✗1 ✓1");
 
     // A reload starts a new extension instance; the stored collection restores the indicator.

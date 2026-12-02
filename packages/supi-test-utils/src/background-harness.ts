@@ -283,6 +283,43 @@ function createParentContext(
   return ctx;
 }
 
+/**
+ * Run the extensions' `tool_result` handlers like Pi does after a tool executes: in registration
+ * order, each seeing the latest result, each returned patch replacing only the fields it sets.
+ */
+async function runToolResultHandlers(
+  pi: PiMock,
+  ctx: ExtensionContext,
+  call: {
+    toolCallId: string;
+    name: string;
+    params: unknown;
+    result: AgentToolResult<Record<string, unknown>>;
+  },
+): Promise<{ result: AgentToolResult<Record<string, unknown>>; isError: boolean }> {
+  let result = call.result;
+  let isError = false;
+  for (const handler of pi.handlers.get("tool_result") ?? []) {
+    const patch = (await handler(
+      {
+        type: "tool_result",
+        toolName: call.name,
+        toolCallId: call.toolCallId,
+        input: call.params,
+        content: result.content,
+        details: result.details,
+        isError,
+        usage: result.usage,
+      },
+      ctx,
+    )) as ToolResultEventResult | undefined;
+    if (!patch) continue;
+    result = { ...result, ...patch } as AgentToolResult<Record<string, unknown>>;
+    isError = patch.isError ?? isError;
+  }
+  return { result, isError };
+}
+
 /** A turn ends after all in-flight results are stored, not after each sibling tool. */
 function parentTurns(pi: PiMock, current: () => ExtensionContext, usage: Usage) {
   let call = 0;
@@ -325,19 +362,20 @@ function parentTurns(pi: PiMock, current: () => ExtensionContext, usage: Usage) 
           undefined,
           ctx,
         )) as AgentToolResult<Record<string, unknown>>;
+        const hooked = await runToolResultHandlers(pi, ctx, { toolCallId, name, params, result });
         if (settings.persist !== false) {
-          const patch = settings.resultHook?.(result);
-          // Pi preserves original Usage and details unless the result hook replaces them.
+          const patch = settings.resultHook?.(hooked.result);
+          // Pi preserves original Usage and details unless a result hook replaces them.
           entryIds.push(
             manager.appendMessage({
               role: "toolResult",
               toolCallId,
               toolName: name,
-              ...result,
+              ...hooked.result,
               ...patch,
-              usage: patch?.usage ?? result.usage,
-              details: patch?.details ?? result.details,
-              isError: patch?.isError ?? false,
+              usage: patch?.usage ?? hooked.result.usage,
+              details: patch?.details ?? hooked.result.details,
+              isError: patch?.isError ?? hooked.isError,
               timestamp: Date.now(),
             } as Parameters<typeof manager.appendMessage>[0]),
           );
