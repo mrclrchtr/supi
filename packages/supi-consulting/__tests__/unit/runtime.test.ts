@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
-import { FOOTER_INVALIDATE_EVENT } from "@mrclrchtr/supi-core/footer-registry";
+import { FOOTER_INVALIDATE_EVENT, footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "@mrclrchtr/supi-core/spinner-frames";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,8 +25,15 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.useRealTimers();
+  footerContributions.unregister(CONSULTING_FOOTER_KEY);
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
+
+/** The Consulting footer entry as the custom footer renders it; `undefined` when hidden. */
+function footerIcon(): string | undefined {
+  const contribution = footerContributions.getAll().find((c) => c.key === CONSULTING_FOOTER_KEY);
+  return contribution?.render() || undefined;
+}
 
 function makeAdapter(
   discover: ConsultingAgentAdapter["discover"] = async () => availability,
@@ -66,7 +73,7 @@ describe("Consulting runtime activation", () => {
     expect(settled).toBe(false);
     expect(pi.tools).toHaveLength(0);
     expect(runtime.isReady).toBe(false);
-    expect(runtime.footerIcon).toBe(BRAILLE_SPINNER_FRAMES[0]);
+    expect(footerIcon()).toBe(BRAILLE_SPINNER_FRAMES[0]);
     expect(context.ui.setStatus).toHaveBeenLastCalledWith(
       CONSULTING_FOOTER_KEY,
       BRAILLE_SPINNER_FRAMES[0],
@@ -80,7 +87,7 @@ describe("Consulting runtime activation", () => {
       exposure: "model-only",
     });
     expect(runtime.isReady).toBe(true);
-    expect(runtime.footerIcon).toBe("✦");
+    expect(footerIcon()).toBe("✦");
     expect(context.ui.setStatus).toHaveBeenLastCalledWith(CONSULTING_FOOTER_KEY, "✦");
   });
 
@@ -100,12 +107,11 @@ describe("Consulting runtime activation", () => {
 
     const refreshing = runtime.startRefresh(cwd, { ui: context.ui, mode: "rpc" });
     vi.advanceTimersByTime(SPINNER_INTERVAL_MS * 10);
-    expect(runtime.footerIcon).toBe(BRAILLE_SPINNER_FRAMES[0]);
+    expect(footerIcon()).toBe(BRAILLE_SPINNER_FRAMES[0]);
 
     discovery.resolve(availability);
     await refreshing;
     expect(vi.mocked(context.ui.setStatus).mock.calls).toEqual([
-      [CONSULTING_FOOTER_KEY, undefined],
       [CONSULTING_FOOTER_KEY, BRAILLE_SPINNER_FRAMES[0]],
       [CONSULTING_FOOTER_KEY, "✦"],
     ]);
@@ -127,13 +133,13 @@ describe("Consulting runtime activation", () => {
     const context = makeCtx({ cwd });
 
     const refreshing = runtime.startRefresh(cwd, { ui: context.ui, mode: "tui" });
-    expect(runtime.footerIcon).toBe(BRAILLE_SPINNER_FRAMES[0]);
+    expect(footerIcon()).toBe(BRAILLE_SPINNER_FRAMES[0]);
     vi.advanceTimersByTime(SPINNER_INTERVAL_MS);
-    expect(runtime.footerIcon).toBe(BRAILLE_SPINNER_FRAMES[1]);
+    expect(footerIcon()).toBe(BRAILLE_SPINNER_FRAMES[1]);
 
     discovery.resolve(availability);
     await refreshing;
-    expect(runtime.footerIcon).toBe("✦");
+    expect(footerIcon()).toBe("✦");
     expect(context.ui.setStatus).toHaveBeenLastCalledWith(CONSULTING_FOOTER_KEY, "✦");
     await runtime.shutdown();
   });
@@ -198,7 +204,7 @@ describe("Consulting runtime activation", () => {
     try {
       await expect(runtime.refresh(root, context)).rejects.toThrow(/invalid availability snapshot/);
       expect(pi.tools).toHaveLength(0);
-      expect(runtime.footerIcon).toBeUndefined();
+      expect(footerIcon()).toBeUndefined();
       expect(context.ui.setStatus).toHaveBeenLastCalledWith(CONSULTING_FOOTER_KEY, undefined);
       expect(vi.getTimerCount()).toBe(0);
     } finally {

@@ -18,7 +18,7 @@ describe("StatusSpinner", () => {
     vi.useRealTimers();
   });
 
-  it("animates frames in the TUI and shows an updated message on the next frame", () => {
+  it("animates frames in the TUI and shows an updated message at once", () => {
     const { spinner, setStatus } = spinnerIn("tui");
     spinner.start("working");
     vi.advanceTimersByTime(SPINNER_INTERVAL_MS);
@@ -30,6 +30,7 @@ describe("StatusSpinner", () => {
     expect(setStatus.mock.calls).toEqual([
       ["test", "a working"],
       ["test", "b working"],
+      ["test", "b still working"],
       ["test", "a still working"],
       ["test", undefined],
     ]);

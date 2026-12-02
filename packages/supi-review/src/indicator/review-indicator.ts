@@ -1,10 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import {
-  FOOTER_INVALIDATE_EVENT,
-  type FooterRenderContext,
-  footerContributions,
-} from "@mrclrchtr/supi-core/footer-registry";
-import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "@mrclrchtr/supi-core/spinner-frames";
+import { createFooterStatus, type FooterStatus } from "@mrclrchtr/supi-core/footer-registry";
 import type { ReviewBatchHandle } from "../background/handle.ts";
 import type { ReviewBatchOwner } from "../background/owner.ts";
 import { loadReviewConfig } from "../config.ts";
@@ -53,30 +48,30 @@ type BatchOwnerAccess = () => ReviewBatchOwner | undefined;
 
 /** Indicator state and its publication to the footer registry and the Pi status fallback. */
 class ReviewIndicatorController implements ReviewIndicator {
-  readonly #pi: ExtensionAPI;
   readonly #batchOwner: BatchOwnerAccess;
   readonly #runs = new Set<() => ReviewRunProgress>();
   #latest: ReviewVerdictCounts | undefined;
   #collected = new Set<string>();
   #ready: string[] = [];
   #enabled = true;
-  #statusUi: ExtensionContext["ui"] | undefined;
-  #animate = false;
-  #frame = 0;
-  #timer: ReturnType<typeof setInterval> | undefined;
-  #published: string | undefined;
+  readonly #footer: FooterStatus;
 
   constructor(pi: ExtensionAPI, batchOwner: BatchOwnerAccess) {
-    this.#pi = pi;
     this.#batchOwner = batchOwner;
+    this.#footer = createFooterStatus({
+      pi,
+      key: REVIEW_INDICATOR_KEY,
+      placement: "model-start",
+      priority: 105,
+      render: (frame, ctx) => (this.#enabled ? formatReviewIndicator(this.#state(frame), ctx) : ""),
+    });
   }
 
   /** Bind a new session: read the setting and rebuild stored results from the branch. */
   open(ctx: ExtensionContext): void {
-    this.#bind(ctx);
     this.#enabled = loadReviewConfig(ctx.cwd).footerIndicator;
-    this.#contribute();
     this.rebuild(ctx);
+    this.#footer.bind(ctx);
   }
 
   /** Rebuild stored results from the active branch, for example after tree navigation. */
@@ -100,15 +95,7 @@ class ReviewIndicatorController implements ReviewIndicator {
   close(): void {
     this.#runs.clear();
     this.#ready = [];
-    this.#syncTimer();
-    footerContributions.unregister(REVIEW_INDICATOR_KEY);
-    try {
-      this.#statusUi?.setStatus(REVIEW_INDICATOR_KEY, undefined);
-    } catch {
-      // The UI may already be gone.
-    }
-    this.#statusUi = undefined;
-    this.#published = undefined;
+    this.#footer.dispose();
   }
 
   startForeground(ctx: ExtensionContext, total: number): ReviewIndicatorRun {
@@ -134,8 +121,10 @@ class ReviewIndicatorController implements ReviewIndicator {
 
   /** Show a running Review; `progress` is read on every render. Returns its end callback. */
   #addRun(ctx: ExtensionContext, progress: () => ReviewRunProgress): () => void {
-    this.#bind(ctx);
     this.#runs.add(progress);
+    // Mark it animating before binding, so binding sends the first frame in one status call.
+    this.#footer.setAnimating(this.#enabled);
+    this.#footer.bind(ctx);
     this.refresh();
     return () => {
       if (this.#runs.delete(progress)) this.refresh();
@@ -144,8 +133,7 @@ class ReviewIndicatorController implements ReviewIndicator {
 
   refresh(): void {
     this.#recomputeReady();
-    this.#syncTimer();
-    this.#publish();
+    this.#footer.setAnimating(this.#enabled && this.#runs.size > 0);
   }
 
   record(details: unknown): void {
@@ -158,11 +146,10 @@ class ReviewIndicatorController implements ReviewIndicator {
   setEnabled(enabled: boolean): void {
     if (enabled === this.#enabled) return;
     this.#enabled = enabled;
-    this.#contribute();
     this.refresh();
   }
 
-  #state(): ReviewIndicatorState {
+  #state(frame: string | undefined): ReviewIndicatorState {
     if (this.#runs.size > 0) {
       let finished = 0;
       let total = 0;
@@ -171,34 +158,16 @@ class ReviewIndicatorController implements ReviewIndicator {
         finished += current.finished;
         total += current.total;
       }
-      const frame = this.#animate
-        ? { frame: BRAILLE_SPINNER_FRAMES[this.#frame % BRAILLE_SPINNER_FRAMES.length] }
-        : {};
-      return { kind: "running", reviews: this.#runs.size, finished, total, ...frame };
+      return {
+        kind: "running",
+        reviews: this.#runs.size,
+        finished,
+        total,
+        ...(frame ? { frame } : {}),
+      };
     }
     if (this.#ready.length > 0) return { kind: "ready", reviews: this.#ready.length };
     return this.#latest ? { kind: "latest", counts: this.#latest } : { kind: "none" };
-  }
-
-  #render = (ctx?: FooterRenderContext): string =>
-    this.#enabled ? formatReviewIndicator(this.#state(), ctx) : "";
-
-  #bind(ctx: ExtensionContext): void {
-    this.#statusUi = ctx.ui;
-    this.#animate = ctx.mode === "tui";
-  }
-
-  #contribute(): void {
-    if (!this.#enabled) {
-      footerContributions.unregister(REVIEW_INDICATOR_KEY);
-      return;
-    }
-    footerContributions.register({
-      key: REVIEW_INDICATOR_KEY,
-      placement: "model-start",
-      priority: 105,
-      render: this.#render,
-    });
   }
 
   /** Completed Background Reviews on the active branch whose report is not collected yet. */
@@ -218,33 +187,6 @@ class ReviewIndicatorController implements ReviewIndicator {
           owner.isOnBranch(batch),
       )
       .map((batch) => batch.handle.batchId);
-  }
-
-  #syncTimer(): void {
-    const spinning = this.#enabled && this.#animate && this.#runs.size > 0;
-    if (spinning && !this.#timer) {
-      this.#timer = setInterval(() => {
-        this.#frame++;
-        this.#publish();
-      }, SPINNER_INTERVAL_MS);
-      this.#timer.unref?.();
-    } else if (!spinning && this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = undefined;
-    }
-  }
-
-  #publish(): void {
-    const text = this.#render() || undefined;
-    // Outside the TUI each setStatus call is a record sent to the client; send changes only.
-    if (text === this.#published) return;
-    this.#published = text;
-    try {
-      this.#statusUi?.setStatus(REVIEW_INDICATOR_KEY, text);
-      this.#pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
-    } catch {
-      // Pi may be shutting down while the indicator changes.
-    }
   }
 }
 

@@ -8,7 +8,8 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "./spinner-frames.ts";
+import { AnimatedStatus } from "./animated-status.ts";
+import { BRAILLE_SPINNER_FRAMES } from "./spinner-frames.ts";
 
 /**
  * Manages a status-bar spinner that animates only in the TUI.
@@ -28,69 +29,42 @@ import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "./spinner-frames.ts
  * ```
  */
 export class StatusSpinner {
-  private interval: ReturnType<typeof setInterval> | null = null;
-  private frame = 0;
-  private currentMessage = "";
-  /** Last text sent outside the TUI; `undefined` when no status is shown. */
-  private sentMessage: string | undefined;
+  readonly #status: AnimatedStatus;
+  readonly #ctx: ExtensionContext;
+  #message = "";
 
   constructor(
-    private ctx: ExtensionContext,
-    private source: string,
-    private frames: readonly string[] = BRAILLE_SPINNER_FRAMES,
-  ) {}
+    ctx: ExtensionContext,
+    source: string,
+    frames: readonly string[] = BRAILLE_SPINNER_FRAMES,
+  ) {
+    this.#ctx = ctx;
+    this.#status = new AnimatedStatus({
+      key: source,
+      frames,
+      render: (frame) => (frame ? `${frame} ${this.#message}` : this.#message),
+    });
+  }
 
-  /** Start the spinner with the given message. Overwrites any active spinner. */
+  /** Start the spinner with the given message. Overwrites the message of an active spinner. */
   start(message: string): void {
-    this.stopTimer();
-    this.currentMessage = message;
-    if (!this.animates()) {
-      this.sendStatic();
-      return;
-    }
-    this.render();
-    this.interval = setInterval(() => {
-      this.frame++;
-      this.render();
-    }, SPINNER_INTERVAL_MS);
+    this.#message = message;
+    // Mark it animating before binding, so binding sends the first frame in one status call.
+    this.#status.setAnimating(true);
+    this.#status.bind(this.#ctx);
   }
 
   /**
-   * Update the display message without resetting the spinner. The TUI shows it on the
-   * next frame; other modes send it at once when it differs from the shown message.
+   * Update the display message without resetting the spinner. Sent at once when it differs
+   * from the shown message; ignored after {@link StatusSpinner.stop}.
    */
   update(message: string): void {
-    this.currentMessage = message;
-    if (this.interval === null && this.sentMessage !== undefined) this.sendStatic();
+    this.#message = message;
+    this.#status.refresh();
   }
 
   /** Stop the spinner and clear the status. */
   stop(): void {
-    this.stopTimer();
-    this.sentMessage = undefined;
-    this.ctx.ui.setStatus(this.source, undefined);
-  }
-
-  // ── Private ──────────────────────────────────────────────────────────
-
-  private stopTimer(): void {
-    if (this.interval === null) return;
-    clearInterval(this.interval);
-    this.interval = null;
-  }
-
-  private animates(): boolean {
-    return this.ctx.mode === "tui";
-  }
-
-  private render(): void {
-    const icon = this.frames[this.frame % this.frames.length];
-    this.ctx.ui.setStatus(this.source, `${icon} ${this.currentMessage}`);
-  }
-
-  private sendStatic(): void {
-    if (this.sentMessage === this.currentMessage) return;
-    this.sentMessage = this.currentMessage;
-    this.ctx.ui.setStatus(this.source, this.currentMessage);
+    this.#status.clear();
   }
 }

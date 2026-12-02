@@ -159,7 +159,8 @@ describe("the Review Indicator", () => {
     await startReview(current, ["alpha"]);
     await waitForReviewers(current, 1);
     expect(statusLine(current)).toBe("");
-    expect(footerContributions.getAll().map((entry) => entry.key)).not.toContain(STATUS_KEY);
+    const entry = footerContributions.getAll().find((item) => item.key === STATUS_KEY);
+    expect(entry?.render() ?? "").toBe("");
   });
 
   it("marks terminal Reviewer Usage as uncollected in /agents until the first stored collection", async () => {

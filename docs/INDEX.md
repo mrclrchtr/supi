@@ -63,7 +63,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 
 - [Background delegation](../packages/supi-agent/docs/background-delegation.md) — approved execution, completion, cancellation, capacity, and Usage accounting for background Agent Runs.
 - [Resumable Delegation Conversations](../packages/supi-agent/docs/resumable-conversations.md) — reusable child context, parent-owned persistence, branch behavior, and follow-up Agent Runs.
-- [Footer contributions](../packages/supi-core/src/footer-registry.ts) — read before adding a footer entry: placements, priorities, glyph modes, the same-key `setStatus` fallback, and `FOOTER_INVALIDATE_EVENT`. Reference implementations: static text in [`supi-code-intelligence/src/ui/footer.ts`](../packages/supi-code-intelligence/src/ui/footer.ts); a spinner in [`supi-review/src/indicator/review-indicator.ts`](../packages/supi-review/src/indicator/review-indicator.ts).
+- [Footer contributions](../packages/supi-core/src/footer-registry.ts) — read before adding a footer entry: placements, priorities, glyph modes, the same-key `setStatus` fallback, and `FOOTER_INVALIDATE_EVENT`. Use `createFooterStatus` for an entry with a status fallback or spinner; it sends the status only on change and animates only in the TUI. Reference implementation: [`supi-review/src/indicator/review-indicator.ts`](../packages/supi-review/src/indicator/review-indicator.ts).
 - [Code Intelligence tool-output benchmark](../packages/supi-code-intelligence/docs/bench.md) — deterministic native-vs-`code_*` token, call, and precision/recall comparison on a frozen corpus, with a committed baseline.
 
 ## Design examples

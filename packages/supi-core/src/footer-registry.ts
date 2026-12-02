@@ -5,6 +5,8 @@
 // built-in metrics. Extensions can use Pi's status API with the same key as a
 // fallback when the custom footer is not installed.
 
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { AnimatedStatus, type AnimatedStatusTarget } from "./animated-status.ts";
 import { createRegistry } from "./registry-utils.ts";
 
 /** Event emitted when a dynamic footer contribution needs a new render. */
@@ -94,3 +96,76 @@ export const footerContributions = {
     registry.clear();
   },
 };
+
+/** The UI and run mode a {@link FooterStatus} publishes its status fallback to. */
+export type FooterStatusTarget = AnimatedStatusTarget;
+
+/** Options for {@link createFooterStatus}. */
+export interface FooterStatusOptions {
+  /** Emits {@link FOOTER_INVALIDATE_EVENT} when the entry changes. */
+  pi: Pick<ExtensionAPI, "events">;
+  /** Footer contribution key; also the key of the same-key Pi status fallback. */
+  key: string;
+  placement: FooterPlacement;
+  /** See {@link FooterContribution.priority}. */
+  priority?: number;
+  /**
+   * Return the entry text; empty hides it. `frame` is the current spinner frame and is set
+   * only while the entry animates in the TUI. `ctx` is absent for the Pi status fallback.
+   */
+  render: (frame: string | undefined, ctx?: FooterRenderContext) => string;
+}
+
+/** A footer entry with a Pi status fallback and an optional TUI-only spinner. */
+export interface FooterStatus {
+  /** Register the footer contribution, publish the status to this UI and mode, and refresh. */
+  bind(target: FooterStatusTarget): void;
+  /** Re-render; the status and the invalidate event are sent only when the text changed. */
+  refresh(): void;
+  /** Start or stop the spinner frame, then refresh. The frame advances only in the TUI. */
+  setAnimating(animating: boolean): void;
+  /** Stop the spinner, remove the contribution, and clear a shown status once. Repeatable. */
+  dispose(): void;
+}
+
+/**
+ * Create a footer entry that owns its contribution, the same-key Pi status fallback,
+ * the TUI-only spinner timer, change-only publishing, and cleanup.
+ *
+ * Outside the TUI each `setStatus` call is a record sent to the client, so the status is sent
+ * once per distinct text and the frame does not advance there.
+ *
+ * Usage:
+ * ```ts
+ * const status = createFooterStatus({
+ *   pi, key: "my-ext", placement: "model-start",
+ *   render: (frame) => (busy ? (frame ?? "…") : ""),
+ * });
+ * pi.on("session_start", (_event, ctx) => status.bind(ctx));
+ * pi.on("session_shutdown", () => status.dispose());
+ * ```
+ */
+export function createFooterStatus(options: FooterStatusOptions): FooterStatus {
+  const { pi, key, placement, priority, render } = options;
+  const invalidate = () => pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
+  const status = new AnimatedStatus({ key, render, onChange: invalidate });
+  const contribution: FooterContribution = {
+    key,
+    placement,
+    priority,
+    render: (ctx) => render(status.frame, ctx),
+  };
+  return {
+    bind(target) {
+      footerContributions.register(contribution);
+      status.bind(target);
+    },
+    refresh: () => status.refresh(),
+    setAnimating: (animating) => status.setAnimating(animating),
+    dispose() {
+      // Unregister first, so the invalidate sent by clearing renders the footer without it.
+      footerContributions.unregister(key);
+      status.clear();
+    },
+  };
+}

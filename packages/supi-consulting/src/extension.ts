@@ -1,6 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createAntigravityAdapter } from "./agents/antigravity/adapter.ts";
-import { registerConsultingFooterContribution } from "./footer.ts";
 import { ConsultingRuntime } from "./runtime.ts";
 import { registerConsultingSettings } from "./settings.ts";
 
@@ -18,7 +17,6 @@ export default function consultingExtension(
     adapter: createAntigravityAdapter(),
     homeDir: options.homeDir,
   });
-  const footer = registerConsultingFooterContribution(runtime);
   registerConsultingSettings(pi, runtime, options.homeDir);
 
   pi.on("session_start", (_event, ctx) => {
@@ -32,6 +30,5 @@ export default function consultingExtension(
 
   pi.on("session_shutdown", async () => {
     await runtime.shutdown();
-    footer.dispose();
   });
 }

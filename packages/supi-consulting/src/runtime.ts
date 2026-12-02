@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { FOOTER_INVALIDATE_EVENT } from "@mrclrchtr/supi-core/footer-registry";
+import { createFooterStatus, type FooterStatus } from "@mrclrchtr/supi-core/footer-registry";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
-import { BRAILLE_SPINNER_FRAMES, SPINNER_INTERVAL_MS } from "@mrclrchtr/supi-core/spinner-frames";
+import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
 import type {
   ConsultingAgentAdapter,
   ConsultingAgentAvailability,
@@ -33,12 +33,9 @@ export class ConsultingRuntime {
   #availability: ConsultingAgentAvailability | undefined;
   #refreshGeneration = 0;
   #refreshAbort: AbortController | undefined;
-  #statusUi: Pick<ExtensionContext["ui"], "setStatus"> | undefined;
   #footerState: FooterState = "idle";
-  #spinnerTimer: ReturnType<typeof setInterval> | undefined;
-  #spinnerFrame = 0;
-  /** Whether the checking spinner animates: only in the TUI, where a frame is not a client record. */
-  #animateSpinner = false;
+  /** Footer entry before the model name, with the same-key Pi status fallback. */
+  readonly #footer: FooterStatus;
   #toolRegistered = false;
   #legacyConfigWarning: string | undefined;
 
@@ -46,6 +43,13 @@ export class ConsultingRuntime {
     this.#pi = options.pi;
     this.adapter = options.adapter;
     this.#homeDir = options.homeDir;
+    this.#footer = createFooterStatus({
+      pi: options.pi,
+      key: CONSULTING_FOOTER_KEY,
+      placement: "model-start",
+      priority: 110,
+      render: (frame) => this.#footerIcon(frame) ?? "",
+    });
   }
 
   /** The immutable discovery result, if session discovery has completed. */
@@ -56,14 +60,6 @@ export class ConsultingRuntime {
   /** Whether the discovered Consultation tool is ready for use. */
   get isReady(): boolean {
     return this.#footerState === "ready";
-  }
-
-  /** Return the animated checking icon or the settled ready icon for the footer. */
-  get footerIcon(): string | undefined {
-    if (this.#footerState === "checking") {
-      return BRAILLE_SPINNER_FRAMES[this.#spinnerFrame % BRAILLE_SPINNER_FRAMES.length];
-    }
-    return this.#footerState === "ready" ? CONSULTING_READY_ICON : undefined;
   }
 
   /** Rebuild handles from the current Pi branch. */
@@ -90,11 +86,7 @@ export class ConsultingRuntime {
     this.#refreshAbort?.abort();
     const abortController = new AbortController();
     this.#refreshAbort = abortController;
-    if (context) {
-      this.#statusUi = context.ui;
-      this.#animateSpinner = context.mode === "tui";
-    }
-    this.#stopSpinner();
+    if (context) this.#footer.bind(context);
     this.#setFooterState("idle");
     const projectTrusted = context?.isProjectTrusted?.() ?? true;
     this.#warnAboutLegacyConfig(cwd, projectTrusted, context);
@@ -103,7 +95,7 @@ export class ConsultingRuntime {
       this.#deactivateTool();
       return;
     }
-    this.#startSpinner();
+    this.#setFooterState("checking");
 
     let availability: ConsultingAvailability =
       this.#availability ??
@@ -120,15 +112,12 @@ export class ConsultingRuntime {
         this.#availability = availability;
         this.#activateTool(availability);
       } catch (error) {
-        this.#stopSpinner();
         this.#setFooterState("idle");
         throw error;
       }
-      this.#stopSpinner();
       this.#setFooterState("ready");
       return;
     }
-    this.#stopSpinner();
     this.#setFooterState("idle");
     this.#deactivateTool();
     notifyRefreshWarning(context, availability.warning);
@@ -139,10 +128,9 @@ export class ConsultingRuntime {
     this.#refreshGeneration += 1;
     this.#refreshAbort?.abort();
     this.#refreshAbort = undefined;
-    this.#stopSpinner();
-    this.#setFooterState("idle");
+    this.#footerState = "idle";
+    this.#footer.dispose();
     this.#deactivateTool();
-    this.#statusUi = undefined;
     this.#legacyConfigWarning = undefined;
     this.handles.clear();
     await Promise.resolve();
@@ -191,49 +179,15 @@ export class ConsultingRuntime {
     setToolsActive(this.#pi, [CONSULTING_RUN_TOOL_NAME], false);
   }
 
-  #startSpinner(): void {
-    this.#stopSpinner();
-    this.#spinnerFrame = 0;
-    this.#setFooterState("checking");
-    // Outside the TUI every setStatus call is a record sent to the client, such as an RPC event.
-    if (!this.#animateSpinner) return;
-    this.#spinnerTimer = setInterval(() => {
-      if (this.#footerState !== "checking") return;
-      this.#spinnerFrame = (this.#spinnerFrame + 1) % BRAILLE_SPINNER_FRAMES.length;
-      this.#publishFooter();
-      this.#invalidateFooter();
-    }, SPINNER_INTERVAL_MS);
-    this.#spinnerTimer.unref?.();
-  }
-
-  #stopSpinner(): void {
-    if (this.#spinnerTimer === undefined) return;
-    clearInterval(this.#spinnerTimer);
-    this.#spinnerTimer = undefined;
+  /** The checking spinner, or its first frame outside the TUI, or the settled ready icon. */
+  #footerIcon(frame: string | undefined): string | undefined {
+    if (this.#footerState === "checking") return frame ?? BRAILLE_SPINNER_FRAMES[0];
+    return this.#footerState === "ready" ? CONSULTING_READY_ICON : undefined;
   }
 
   #setFooterState(state: FooterState): void {
-    const changed = this.#footerState !== state;
     this.#footerState = state;
-    this.#publishFooter();
-    if (!changed) return;
-    this.#invalidateFooter();
-  }
-
-  #publishFooter(): void {
-    try {
-      this.#statusUi?.setStatus(CONSULTING_FOOTER_KEY, this.footerIcon);
-    } catch {
-      // Pi may be shutting down while the footer status changes.
-    }
-  }
-
-  #invalidateFooter(): void {
-    try {
-      this.#pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
-    } catch {
-      // Footer refresh is optional and must not change runtime state.
-    }
+    this.#footer.setAnimating(state === "checking");
   }
 }
 

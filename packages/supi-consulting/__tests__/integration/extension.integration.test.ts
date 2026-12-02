@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONSULTING_CONFIG_SECTION } from "../../src/config.ts";
 import { CONSULTING_HANDLE_ENTRY_TYPE } from "../../src/conversation/handles.ts";
 import consultingExtension from "../../src/extension.ts";
-import { unregisterConsultingFooterContribution } from "../../src/footer.ts";
 import { CONSULTING_FOOTER_KEY } from "../../src/footer-constants.ts";
 import {
   promptGuidelines,
@@ -38,7 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  unregisterConsultingFooterContribution();
+  footerContributions.unregister(CONSULTING_FOOTER_KEY);
   vi.unstubAllEnvs();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
