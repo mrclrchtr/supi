@@ -88,7 +88,8 @@ local postrewrite = new Mapping<String, Step> {
 // stash = "none" because "git" and "patch-file" have data-loss bugs:
 // - "git": discards fixer changes (#368), resurrects deleted files (#209), corrupts binaries (#743)
 // - "patch-file": corrupts binaries (#743), removes untracked files (#209)
-// Trade-off: unstaged changes in fixed files may get staged together.
+// To avoid silently committing auto-fixed unstaged work, pre-commit does not stage fixes and
+// fails when a fixer changed files, so the author reviews and re-stages them.
 // See: https://github.com/jdx/hk/discussions/209
 hooks {
   ["commit-msg"] {
@@ -98,6 +99,8 @@ hooks {
   ["pre-commit"] {
     fix = true
     stash = "none"
+    stage = false
+    fail_on_fix = true
     steps = precommit
   }
 
