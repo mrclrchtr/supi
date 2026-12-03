@@ -1,5 +1,9 @@
 # Changelog
 
+## [19.0.0]
+
+- With SuPi Debug enabled, `readiness.progress-begin` Debug events carry the progress title a language server reports, and a per-token readiness timeout repeats it, so a stalled JDT LS Maven import reads as "Importing Maven project(s)" instead of an anonymous timeout.
+
 ## [18.0.0]
 
 - RPC clients receive the LSP status (`lsp-status`, for example `λ 3✓ ◫43`) as a plain `setStatus` record, sent only when its text changes. Before, only the TUI showed it, and the TUI received it again on every LSP state change even when the text stayed the same ([#734](https://github.com/mrclrchtr/supi/issues/734)).

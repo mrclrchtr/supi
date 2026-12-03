@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-settings",
-  "version": "18.0.0",
+  "version": "19.0.0",
   "description": "One project/global settings UI for SuPi packages in the Pi coding agent",
   "license": "MIT",
   "repository": {

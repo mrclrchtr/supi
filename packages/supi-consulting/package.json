@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-consulting",
-  "version": "18.0.0",
+  "version": "19.0.0",
   "description": "Bounded consultations with external agents for the Pi coding agent, with explicit workspace selection and observed evidence",
   "license": "MIT",
   "repository": {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [19.0.0]
+
+- The Plan Critic's `ask_user` results no longer carry `outcome: "needs_discussion"`. Unanswered questions still arrive with `answered: false`, and the result text lists them as `(unanswered)` without interpreting them ([#738](https://github.com/mrclrchtr/supi/issues/738)).
+
 ## [18.0.0]
 
 - The `agent_run`, `agent_result`, `agent_cancel`, and `agent_list` descriptions no longer say that codemode scripts cannot call the tool. Pi's `codemode` already lists only the tools a script can call, and a measurement found no benefit in a hint ([#728](https://github.com/mrclrchtr/supi/issues/728)).

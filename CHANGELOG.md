@@ -1,5 +1,29 @@
 # Changelog
 
+## [19.0.0](https://github.com/mrclrchtr/supi/compare/v18.0.0...v19.0.0) (2026-12-03)
+
+This release makes `ask_user` report unanswered questions plainly, shrinks the codemode annotations of three more tools, and names stalled language-server work in debug events.
+
+### ⚠ BREAKING CHANGES
+
+* **ask-user:** the `outcome` field (`"submitted" | "needs_discussion"`) is removed from `AskUserOutcome` and from the `ask_user` result `details`, and `AskUserOutcomeKind` is no longer exported from `@mrclrchtr/supi-ask-user/api`. **Migration:** read `responses[].answer.answered` instead; a form result is recognized by its `responses` array.
+
+### Ask User
+
+* An unanswered question no longer turns a submitted form into "needs discussion". The agent gets one line per question in form order, with `(unanswered)` for a question without an answer, and no interpretation; say what you want to discuss in a form, question, or option comment. The chat shows `Submitted · 1/2 answered` instead of `Needs discussion · 1/2 answered`, and the Plan Critic's `ask_user` results follow the same shape ([#738](https://github.com/mrclrchtr/supi/issues/738)).
+
+### Codemode
+
+* With codemode on, the `resolves to` line that Pi appends to a tool description in every request is shorter for `cache_forensics` (about 310 → 100 estimated tokens), `review_audit` (about 105 → 50), and `context_report` (about 135 → 90). Returned values are unchanged; only the output type that `describeTool()` shows is looser ([#727](https://github.com/mrclrchtr/supi/issues/727)).
+
+### Code Intelligence & LSP
+
+* With SuPi Debug enabled, readiness debug events name the work a language server reported: `readiness.progress-begin` carries the progress title, and a per-token readiness timeout repeats it, so a stalled JDT LS Maven import reads as "Importing Maven project(s)" instead of an anonymous timeout.
+
+### Maintenance
+
+* Routine dependency updates (`@types/node` 26.6.11, `vscode-jsonrpc` 10.0.2, `vscode-languageserver-protocol` 3.18.7).
+
 ## [18.0.0](https://github.com/mrclrchtr/supi/compare/v17.0.0...v18.0.0) (2026-12-03)
 
 This release cuts what SuPi adds to every request, makes `context_report` attribute tokens to what the last request actually sent, lets the Plan Critic continue on a revised plan, and adds a Review Indicator to the footer.
