@@ -35,9 +35,14 @@ export function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnaly
         source: "pi",
         owner: null,
         parts: [
-          { name: "review_run", tokens: 400, source: "npm:@mrclrchtr/supi-review" },
-          { name: "read", tokens: 300, source: "pi" },
-          { name: "(base)", tokens: 300, source: "pi" },
+          {
+            name: "review_run",
+            tokens: 400,
+            source: "npm:@mrclrchtr/supi-review",
+            owner: "supi-review",
+          },
+          { name: "read", tokens: 300, source: "pi", owner: null },
+          { name: "(base)", tokens: 300, source: "pi", owner: null },
         ],
       },
       {
@@ -46,8 +51,8 @@ export function makeAnalysis(overrides?: Partial<ContextAnalysis>): ContextAnaly
         source: "pi",
         owner: null,
         parts: [
-          { name: "/project/AGENTS.md", tokens: 3_000, source: "pi" },
-          { name: "/project/docs/readme.md", tokens: 2_000, source: "pi" },
+          { name: "/project/AGENTS.md", tokens: 3_000, source: "pi", owner: null },
+          { name: "/project/docs/readme.md", tokens: 2_000, source: "pi", owner: null },
         ],
       },
       {

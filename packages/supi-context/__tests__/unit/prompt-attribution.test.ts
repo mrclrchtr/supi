@@ -164,7 +164,16 @@ describe("attributeSystemPrompt", () => {
     const result = attributeSystemPrompt({
       messages: [
         systemMessage(
-          { preamble: "You are a coding assistant.", shell: "<shell>\nsed\n</shell>" },
+          {
+            preamble: "You are a coding assistant.",
+            shell: "<shell>\nsed\n</shell>",
+            rules: RULES,
+            tools: TOOLS_SECTION.replace(
+              "- bash:",
+              "- review_run: Run independent reviews\n- bash:",
+            ),
+            skills: SKILLS,
+          },
           [
             { name: "read", description: "read", parameters: {} },
             { name: "bash", description: "bash", parameters: {} },
@@ -191,6 +200,18 @@ describe("attributeSystemPrompt", () => {
 
     expect(section("shell")).toMatchObject({ source: "extension", owner: "supi-pi-patches" });
     expect(section("preamble")).toMatchObject({ source: "pi", owner: null });
+    const part = (sectionName: string, name: string) =>
+      section(sectionName)?.parts.find((item) => item.name === name);
+    for (const sectionName of ["rules", "tools"]) {
+      expect(part(sectionName, "review_run")).toMatchObject({
+        source: "npm:@mrclrchtr/supi-review",
+        owner: "supi-review",
+      });
+      expect(part(sectionName, "read")).toMatchObject({ source: "pi", owner: null });
+      expect(part(sectionName, "(base)")?.owner).toBeNull();
+    }
+    expect(part("rules", "(custom rules)")?.owner).toBeNull();
+    expect(part("skills", "commit")?.owner).toBeNull();
     expect(declaration("review_run")).toMatchObject({
       owner: "supi-review",
       activation: { kind: "gated", causes: [reviewSetting] },

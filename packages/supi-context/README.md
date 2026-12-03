@@ -66,7 +66,7 @@ Use `context_report({ mode: "full" })` only when diagnostic attribution is neede
 - `toolDeclarations`: `{ name, tokens, source, owner, activation }` for each declaration as sent, including descriptions that codemode rewrites. Declarations that codemode hides from requests are left out.
 - `injectedFiles`: file, turn, token, and line records of injected context files.
 
-`source` is `pi` for Pi's own text and built-in tools, the `sourceInfo.source` of the registering package for other tools and skills (for example `npm:@mrclrchtr/supi-review`), and `extension` for sections and rules that an extension added. `owner` names the package that defines a section or tool, such as `supi-pi-patches` for `shell` or `supi-agent-runtime` for `agent_result`, even when another package bundles it; it is `null` for Pi's own text and for packages that do not declare their sections and tools. `/supi-context` shows the owner in place of the source when one is declared.
+`source` is `pi` for Pi's own text and built-in tools, the `sourceInfo.source` of the registering package for other tools and skills (for example `npm:@mrclrchtr/supi-review`), and `extension` for sections and rules that an extension added. `owner` names the package that defines a section or tool, such as `supi-pi-patches` for `shell` or `supi-agent-runtime` for `agent_result`, even when another package bundles it; the per-tool parts of `rules` and `tools` carry the owner of their tool. `owner` is `null` for Pi's own text, for skill, file, `(base)`, and `(custom rules)` parts, and for packages that do not declare their sections and tools. `/supi-context` shows the owner in place of the source when one is declared.
 
 `activation` says why a declared tool is active and how to turn it off:
 

@@ -19,12 +19,12 @@ export const contextPressureSnapshotSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const sourcedTokensSchema = Type.Object(
-  { name: Type.String(), tokens: Type.Number(), source: Type.String() },
+const nullableString = Type.Union([Type.String(), Type.Null()]);
+
+const promptPartSchema = Type.Object(
+  { name: Type.String(), tokens: Type.Number(), source: Type.String(), owner: nullableString },
   { additionalProperties: false },
 );
-
-const nullableString = Type.Union([Type.String(), Type.Null()]);
 
 const toolDeclarationSchema = Type.Object(
   {
@@ -85,7 +85,7 @@ const attributionSchema = Type.Object(
           tokens: Type.Number(),
           source: Type.String(),
           owner: nullableString,
-          parts: Type.Array(sourcedTokensSchema),
+          parts: Type.Array(promptPartSchema),
         },
         { additionalProperties: false },
       ),

@@ -60,9 +60,8 @@ describe("formatContextReport", () => {
     expect(
       lines.some((l) => l.includes("jev_classification") && l.includes("supi-pi-patches")),
     ).toBe(true);
-    expect(
-      lines.some((l) => l.includes("review_run") && l.includes("npm:@mrclrchtr/supi-review")),
-    ).toBe(true);
+    expect(lines.some((l) => l.includes("review_run") && l.includes("supi-review"))).toBe(true);
+    expect(has(lines, "npm:@mrclrchtr/supi-review")).toBe(false);
   });
 
   it("limits section parts and tool declarations in preview and lists all in full mode", () => {
@@ -70,6 +69,7 @@ describe("formatContextReport", () => {
       name: `tool_${index}`,
       tokens: 10,
       source: "pi",
+      owner: null,
     }));
     const tools = Array.from({ length: 10 }, (_, index) => ({
       name: `decl_${index}`,

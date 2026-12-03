@@ -54,6 +54,11 @@ export interface PromptPartInfo {
   name: string;
   tokens: number;
   source: string;
+  /**
+   * Package that declared the tool this part belongs to through `declareToolOwner()`; null for
+   * parts that belong to no tool (skills, files, base text, custom rules) or to undeclared tools.
+   */
+  owner: string | null;
 }
 
 /** One system-prompt section as sent, with the source that set it and its attributed parts. */
@@ -100,6 +105,14 @@ const NO_PROVENANCE: PromptProvenance = {
   toolOwner: () => undefined,
   toolActivation: () => undefined,
 };
+
+/** Report source and declared owner of a registered tool. */
+interface ToolOrigin {
+  source: string;
+  owner: string | null;
+}
+
+const UNKNOWN_TOOL_ORIGIN: ToolOrigin = { source: UNKNOWN_SOURCE, owner: null };
 
 /** Classify the activation of a tool that the model was declared, from SuPi's last decision. */
 export function toolActivationInfo(record: ToolActivationRecord | undefined): ToolActivationInfo {
@@ -182,7 +195,9 @@ export function balanceParts(
   if (parts.length === 0) return [];
   const sorted = [...parts].sort((a, b) => b.tokens - a.tokens);
   const rest = sectionTokens - sorted.reduce((total, part) => total + part.tokens, 0);
-  if (rest > 0) return [...sorted, { name: BASE_PART, tokens: rest, source: baseSource }];
+  if (rest > 0) {
+    return [...sorted, { name: BASE_PART, tokens: rest, source: baseSource, owner: null }];
+  }
   if (rest < 0) sorted[0] = { ...sorted[0], tokens: Math.max(0, sorted[0].tokens + rest) };
   return sorted;
 }
@@ -195,44 +210,43 @@ export function balanceParts(
 function attributeRules(
   text: string,
   options: BuildSystemPromptOptions | undefined,
-  toolSources: ReadonlyMap<string, string>,
+  toolOrigins: ReadonlyMap<string, ToolOrigin>,
 ): PromptPartInfo[] {
   if (!options) return [];
   const hidden = new Set(options.hiddenTools ?? []);
   const declared = (options.selectedTools ?? []).filter((name) => !hidden.has(name));
   const seen = new Set<string>();
-  const owners = new Map<string, PromptPartInfo>();
-  const add = (rule: string, owner: string, source: string) => {
+  const parts = new Map<string, PromptPartInfo>();
+  const add = (rule: string, name: string, origin: ToolOrigin) => {
     const normalized = rule.trim();
     if (!normalized || seen.has(normalized) || !text.includes(`- ${normalized}`)) return;
     seen.add(normalized);
-    const part = owners.get(owner) ?? { name: owner, tokens: 0, source };
+    const part = parts.get(name) ?? { name, tokens: 0, ...origin };
     part.tokens += estimateTextTokens(`- ${normalized}\n`);
-    owners.set(owner, part);
+    parts.set(name, part);
   };
   for (const name of declared) {
     for (const rule of options.toolGuidelines?.[name] ?? []) {
-      add(rule, name, toolSources.get(name) ?? UNKNOWN_SOURCE);
+      add(rule, name, toolOrigins.get(name) ?? UNKNOWN_TOOL_ORIGIN);
     }
   }
-  for (const rule of options.promptGuidelines ?? []) add(rule, CUSTOM_RULES_PART, EXTENSION_SOURCE);
-  return [...owners.values()];
+  for (const rule of options.promptGuidelines ?? []) {
+    add(rule, CUSTOM_RULES_PART, { source: EXTENSION_SOURCE, owner: null });
+  }
+  return [...parts.values()];
 }
 
 /** Attribute each `- name: snippet` line of the tools section to its tool. */
 function attributeToolSnippets(
   text: string,
-  toolSources: ReadonlyMap<string, string>,
+  toolOrigins: ReadonlyMap<string, ToolOrigin>,
 ): PromptPartInfo[] {
   const parts: PromptPartInfo[] = [];
   for (const match of text.matchAll(/^- ([^\s:]+): .*$/gm)) {
     const name = match[1];
-    if (!toolSources.has(name)) continue;
-    parts.push({
-      name,
-      tokens: estimateTextTokens(`${match[0]}\n`),
-      source: toolSources.get(name) ?? UNKNOWN_SOURCE,
-    });
+    const origin = toolOrigins.get(name);
+    if (!origin) continue;
+    parts.push({ name, tokens: estimateTextTokens(`${match[0]}\n`), ...origin });
   }
   return parts;
 }
@@ -261,6 +275,7 @@ function attributeSkills(
       name,
       tokens: estimateTextTokens(match[0]),
       source: sources.get(name) ?? UNKNOWN_SOURCE,
+      owner: null,
     });
   }
   return parts;
@@ -310,18 +325,23 @@ function attributeSection(
   name: string,
   text: string,
   options: BuildSystemPromptOptions | undefined,
-  toolSources: ReadonlyMap<string, string>,
+  toolOrigins: ReadonlyMap<string, ToolOrigin>,
 ): { section: Omit<PromptSectionInfo, "owner">; files: ContextFileInfo[] } {
   const tokens = estimateTextTokens(text);
   const source = PI_SECTION_NAMES.has(name) ? PI_SOURCE : EXTENSION_SOURCE;
   let files: ContextFileInfo[] = [];
   let parts: PromptPartInfo[] = [];
-  if (name === "rules") parts = attributeRules(text, options, toolSources);
-  else if (name === "tools") parts = attributeToolSnippets(text, toolSources);
+  if (name === "rules") parts = attributeRules(text, options, toolOrigins);
+  else if (name === "tools") parts = attributeToolSnippets(text, toolOrigins);
   else if (name === "skills") parts = attributeSkills(text, options);
   else if (name === "project_context") {
     files = parseProjectContextFiles(text);
-    parts = files.map((file) => ({ name: file.path, tokens: file.tokens, source: PI_SOURCE }));
+    parts = files.map((file) => ({
+      name: file.path,
+      tokens: file.tokens,
+      source: PI_SOURCE,
+      owner: null,
+    }));
   }
   return {
     section: { name, tokens, source, parts: balanceParts(parts, tokens, PI_SOURCE) },
@@ -340,8 +360,13 @@ export function attributeSystemPrompt(
   const current = getCurrentSystemMessage(input.messages);
   if (!current) return undefined;
 
-  const toolSources = new Map(input.tools.map((tool) => [tool.name, sourceLabel(tool.sourceInfo)]));
   const provenance = input.provenance ?? NO_PROVENANCE;
+  const toolOrigins = new Map<string, ToolOrigin>(
+    input.tools.map((tool) => [
+      tool.name,
+      { source: sourceLabel(tool.sourceInfo), owner: provenance.toolOwner(tool.name) ?? null },
+    ]),
+  );
   const hidden = new Set(input.options?.hiddenTools ?? []);
   const sections: PromptSectionInfo[] = [];
   const contextFiles: ContextFileInfo[] = [];
@@ -358,7 +383,7 @@ export function attributeSystemPrompt(
   }
   for (const [name, text] of Object.entries(current.sections ?? {})) {
     if (!text) continue;
-    const { section, files } = attributeSection(name, text, input.options, toolSources);
+    const { section, files } = attributeSection(name, text, input.options, toolOrigins);
     sections.push({ ...section, owner: provenance.sectionOwner(name) ?? null });
     contextFiles.push(...files);
   }
@@ -368,7 +393,7 @@ export function attributeSystemPrompt(
     .map((tool) => ({
       name: tool.name,
       tokens: estimateDeclaration(tool),
-      source: toolSources.get(tool.name) ?? UNKNOWN_SOURCE,
+      source: toolOrigins.get(tool.name)?.source ?? UNKNOWN_SOURCE,
       ...toolProvenance(tool.name, provenance),
     }))
     .sort((a, b) => b.tokens - a.tokens);
