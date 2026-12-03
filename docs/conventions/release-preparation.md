@@ -18,7 +18,7 @@ Implemented. Replaces Release Please. CI gates and retries are in [CI and releas
 | Trigger | Manual and local: `pnpm release:prepare [--version X.Y.Z]`. |
 | Draft source | [git-cliff](https://git-cliff.org) (`cliff.toml`) computes the next version and drafts notes from Conventional Commits since the last `vX.Y.Z` tag. Only `feat`, `fix`, `perf`, `revert`, and breaking changes appear. |
 | Editorial step | An agent curates the draft and package changelogs in the working tree; the maintainer reviews the diff. Nothing regenerates notes after preparation. |
-| Preparation output | Non-interactive Markdown on stdout: version, commit range, changed files, root draft, per-package drafts, next steps. No editor, no prompts. |
+| Preparation output | Non-interactive Markdown on stdout: version, commit range, changed files, root draft, per-package drafts, untagged package headings, next steps. No editor, no prompts. |
 | Published notes | The first `CHANGELOG.md` section at the verified Release Commit becomes the GitHub release body. |
 | Version identity | Root `package.json#version`. One shared version and one `vX.Y.Z` tag. |
 | Lockstep packages | Root plus every non-private `packages/*/package.json`, derived at preparation time. |

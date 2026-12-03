@@ -18,7 +18,11 @@ const releasedTemplate = {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     writeFileSync(
       manifestPath,
-      `${JSON.stringify({ ...manifest, pi: { extensions: ["./extension.ts"] } })}\n`,
+      `${JSON.stringify({
+        ...manifest,
+        pi: { extensions: ["./extension.ts"] },
+        bundledDependencies: ["@mrclrchtr/test-core"],
+      })}\n`,
     );
     writeFileSync(join(cwd, "CHANGELOG.md"), "# Changelog\n\n## 6.3.1\n\n* Previous\n");
     git(["add", "-A"]);
@@ -82,11 +86,13 @@ describe("release preparation", { timeout: 20_000 }, () => {
     expect(changelog).toContain("* **core:** repair a bug");
     expect(changelog).not.toContain("unrelated docs");
     expect(changelog).toContain("## 6.3.1\n\n* Previous");
-    // Package drafts only cover public Extension Packages and only their own paths.
+    // Extension Packages get their own paths; a bundled library names the packages that ship it.
     expect(result.stdout).toContain(
       "### packages/a-app\n\n#### Features\n* **app:** add a feature",
     );
-    expect(result.stdout).not.toContain("### packages/z-core");
+    expect(result.stdout).toContain(
+      "### packages/z-core (library, bundled by packages/a-app)\n\n#### Bug Fixes\n* **core:** repair a bug",
+    );
     expect(repo.git(["rev-parse", "HEAD"])).toBe(head);
     expect(repo.git(["tag", "--list", "v6.4.0"])).toBe("");
   });
@@ -110,6 +116,29 @@ describe("release preparation", { timeout: 20_000 }, () => {
     // Package notes may still be missing, so package drafts cover the whole release.
     expect(packageDrafts).toContain("add a feature");
     expect(packageDrafts).toContain("repair verification failure");
+  });
+
+  it("drafts no package notes for commits that only edit its changelog", () => {
+    change("packages/a-app/CHANGELOG.md", "fix(app): note an earlier fix");
+    change("docs.txt", "fix: repair the root");
+    const result = prepare();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("No Extension Package has release-relevant commits.");
+  });
+
+  it("lists untagged package changelog headings for the prepared version", () => {
+    writeFileSync(
+      join(repo.cwd, "packages/a-app/CHANGELOG.md"),
+      "# Changelog\n\n## [6.3.2]\n\n- Note\n",
+    );
+    repo.git(["add", "packages/a-app/CHANGELOG.md"]);
+    repo.git(["commit", "-qm", "feat(app): add a feature"]);
+    syncOrigin();
+    const result = prepare();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain(
+      "Rename these headings to ## [6.4.0], merging with an existing 6.4.0 entry:\n\n- packages/a-app/CHANGELOG.md: 6.3.2",
+    );
   });
 
   it.each([

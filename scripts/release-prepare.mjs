@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { topHeading } from "./changelog-headings.mjs";
 import { firstChangelogSection, releaseSubjectVersion } from "./release-candidate.mjs";
 import { validateReleaseIdentity } from "./release-validation.mjs";
 
@@ -42,13 +43,15 @@ function lockstepManifests() {
   return paths;
 }
 
-/** Return public Extension Package directories, which own package changelogs. */
-function extensionPackages() {
+/** Return public package directories with their manifests. */
+function publicPackages() {
   return lockstepManifests()
     .filter((path) => path !== "package.json")
-    .filter((path) => (readJson(path).pi?.extensions?.length ?? 0) > 0)
-    .map((path) => path.slice(0, -"/package.json".length));
+    .map((path) => ({ dir: path.slice(0, -"/package.json".length), manifest: readJson(path) }));
 }
+
+/** Extension Packages own package changelogs; the others are bundled libraries. */
+const isExtensionPackage = ({ manifest }) => (manifest.pi?.extensions?.length ?? 0) > 0;
 
 function setVersion(path, version) {
   const text = readFileSync(path, "utf8");
@@ -131,26 +134,64 @@ function insertSection(changelog, section) {
   writeFileSync("CHANGELOG.md", `${head}${section}\n\n${rest}`.replace(/\n*$/, "\n"));
 }
 
-/** Package notes may still be missing from an earlier attempt, so drafts span the whole release. */
+/** Draft lines of one package, ignoring commits that only touch its own changelog. */
+function draftPackage(dir, releaseArgs, tag) {
+  return cliff(
+    ...releaseArgs,
+    "--tag",
+    tag,
+    "--strip",
+    "all",
+    "--include-path",
+    `${dir}/**`,
+    "--exclude-path",
+    `${dir}/CHANGELOG.md`,
+  )
+    .trim()
+    .split("\n")
+    .filter((line) => line.startsWith("* ") || line.startsWith("### "));
+}
+
+/**
+ * Package notes may still be missing from an earlier attempt, so drafts span the whole release.
+ * Library packages have no changelog; their drafts name the Extension Packages that bundle them,
+ * because a library change reaches users only through those packages' notes.
+ */
 function packageDrafts(previous, tag) {
   const releaseArgs = previous ? [`v${previous}..HEAD`] : ["--unreleased"];
+  const all = publicPackages();
+  const extensions = all.filter(isExtensionPackage);
   const packages = [];
-  for (const dir of extensionPackages()) {
-    const notes = cliff(
-      ...releaseArgs,
-      "--tag",
-      tag,
-      "--strip",
-      "all",
-      "--include-path",
-      `${dir}/**`,
-    )
-      .trim()
-      .split("\n")
-      .filter((line) => line.startsWith("* ") || line.startsWith("### "));
-    if (notes.some((line) => line.startsWith("* "))) packages.push({ dir, notes });
+  for (const pkg of all) {
+    const bundledBy = extensions
+      .filter(({ manifest }) => manifest.bundledDependencies?.includes(pkg.manifest.name))
+      .map(({ dir }) => dir);
+    const extension = isExtensionPackage(pkg);
+    if (!extension && bundledBy.length === 0) continue;
+    const notes = draftPackage(pkg.dir, releaseArgs, tag);
+    if (notes.some((line) => line.startsWith("* "))) {
+      packages.push({ dir: pkg.dir, notes, ...(extension ? {} : { bundledBy }) });
+    }
   }
   return packages;
+}
+
+/** Package changelog headings without a tag other than the prepared version belong to it. */
+function untaggedPackageHeadings(version) {
+  const headings = [];
+  for (const { dir } of publicPackages().filter(isExtensionPackage)) {
+    let heading;
+    try {
+      heading = topHeading(readFileSync(join(dir, "CHANGELOG.md"), "utf8"));
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    if (heading && heading !== version && git("tag", "--list", `v${heading}`) === "") {
+      headings.push({ dir, heading });
+    }
+  }
+  return headings;
 }
 
 /**
@@ -194,6 +235,7 @@ export function prepareRelease({ version: requested = "" } = {}) {
     changed,
     draft: draft || "(no new release-relevant commits)",
     packages: packageDrafts(previous, tag),
+    untaggedHeadings: untaggedPackageHeadings(version),
   };
 }
 
@@ -228,16 +270,26 @@ function report(result) {
   lines.push(
     "## Package drafts",
     "",
-    `Commits since ${result.previous ? `v${result.previous}` : "the start"} touching each Extension Package:`,
+    `Commits since ${result.previous ? `v${result.previous}` : "the start"} touching each Extension Package or bundled library:`,
     "",
   );
   if (result.packages.length === 0)
     lines.push("No Extension Package has release-relevant commits.", "");
-  for (const { dir, notes } of result.packages) {
+  for (const { dir, notes, bundledBy } of result.packages) {
     lines.push(
-      `### ${dir}`,
+      bundledBy ? `### ${dir} (library, bundled by ${bundledBy.join(", ")})` : `### ${dir}`,
       "",
       ...notes.map((line) => (line.startsWith("### ") ? `#${line}` : line)),
+      "",
+    );
+  }
+  if (result.untaggedHeadings.length > 0) {
+    lines.push(
+      "## Untagged package headings",
+      "",
+      `Rename these headings to ## [${result.version}], merging with an existing ${result.version} entry:`,
+      "",
+      ...result.untaggedHeadings.map(({ dir, heading }) => `- ${dir}/CHANGELOG.md: ${heading}`),
       "",
     );
   }
