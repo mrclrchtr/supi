@@ -51,3 +51,20 @@ Which part of the package costs more, same task with `codemode` declared, two fu
 - No run called `models.classify`; the task is an exact match, which the Jev rule excludes. The Jev text still makes the scripts return more.
 
 `supi-pi-patches` therefore no longer replaces Pi's `codemode` rule. In the tables of this document, `package` and its ablations mean the package with its four codemode rules, as it was when they were measured.
+
+## Tools that scripts cannot call
+
+2026-12-03, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, `codemode` declared ([#728](https://github.com/mrclrchtr/supi/issues/728)). `model-only-tools.ts` declares stubs of SuPi's six tools of `model-only` exposure (`agent_run`, `agent_result`, `agent_cancel`, `agent_list`, `review_run`, `ask_user`) next to the tracker tools. A script that calls one fails with Pi's error `tools.agent_run does not exist. … ALL_TOOLS lists every tool; …`. 68 runs, 5.68 $, all solved.
+
+| Variant | Text | Runs on `tracker-delegate-each` | Runs with a script that failed on such a tool |
+| --- | --- | --- | --- |
+| `baseline` | none; Pi's `codemode` lists only the tools a script can call | 20 (8 + 12, two batches) | 5 (4 of 8, 1 of 12) |
+| `model-only-rule-v1` | the rule `supi-pi-patches` appended to the `codemode` rules: "`agent_run`, … and `ask_user` are not callable from codemode scripts; call them directly." | 12 | 0 |
+| `model-only-error-note-v1` | the rule's words for the one tool, appended to Pi's error | 12 | 0 (the note never fired) |
+
+- Of the two tasks, only the one that starts agents provokes the mistake. In `tracker-delegate-each` ("For each open issue … reported against yargs 18.0.0 on zsh, have a separate agent draft a fix plan"), a script that filtered the issues sometimes ends with `tools.agent_run`. In `tracker-ask-pick` (filter, then ask the user which to fix) no script of 8 called `ask_user`.
+- The mistake costs one turn. After the failure every run called `agent_run` directly; no run wrote another script or searched `ALL_TOOLS`, although Pi's error points there.
+- The rule shows no benefit beyond the spread: `error-note` ran 12 runs without a failure that its note could act on, so runs without any hint vary from 0 of 12 to 4 of 8. Paired with `baseline` of the same batch, neither variant costs measurably more: `rule` −0.96 ± 1.07 ¢ on `tracker-delegate-each` and −0.79 ± 1.09 ¢ on the control `tracker-filter-model-only` (`tracker-filter-details` with the stubs declared, 8 runs each); `error-note` −1.20 ± 0.57 ¢ and +0.15 ± 1.21 ¢. Unlike the rules above, this one does not make scripts return more.
+- The sentence "<name> is unavailable inside codemode; call it only directly." in each tool's description (`model-only-per-tool-v1`) was not measured beyond one run: it stood in the descriptions also without `codemode`.
+
+`supi-pi-patches` therefore no longer adds the rule, and the tool descriptions do not get their sentence back.
