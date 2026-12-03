@@ -58,6 +58,11 @@
       "minimumReleaseAge": "7 days"
     },
     {
+      "description": "Our own package: propose its updates without the cooldown; pnpm exempts it too.",
+      "matchPackageNames": ["@mrclrchtr/devkit"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Wait one week before tool and release-asset updates; these run in CI with secrets. Upstream skill synchronization is reviewed manually.",
       "matchDatasources": ["github-releases", "github-release-attachments", "github-tags"],
       "matchUpdateTypes": ["major", "minor", "patch"],

@@ -37,7 +37,7 @@ Work lands on `main` without a pull request; see "Development model" in the root
 - Close the issue by hand with `gh issue close` once its work has landed on local `main`. Do not wait for the push: the maintainer pushes `main` in batches. In the closing comment, name the landed commits by subject and say that they are not pushed yet.
 - Close a parent spec by hand once its last ticket is closed.
 
-Name a commit that is not pushed yet by its subject, not by its hash: `scripts/land.mjs` rebases, and a later rebase before the push changes the hash again. Use hashes once the commit is on `origin/main`.
+Name a commit that is not pushed yet by its subject, not by its hash: `devkit land` rebases, and a later rebase before the push changes the hash again. Use hashes once the commit is on `origin/main`.
 
 ## When a skill says "publish to the issue tracker"
 

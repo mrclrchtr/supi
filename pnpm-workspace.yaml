@@ -55,7 +55,7 @@ allowBuilds:
   tree-sitter-typescript: true
   esbuild: true
 
-# Exceptions are version-specific; future Pi upgrades must be reviewed again.
+# Exceptions are version-specific (except our own devkit); future Pi upgrades must be reviewed again.
 minimumReleaseAgeExclude:
   - '@earendil-works/pi-agent-core@1.7.0'
   - '@earendil-works/pi-ai@1.7.0'
@@ -67,6 +67,8 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-tui@1.7.0'
   # Security fix for GHSA-ghv9-86vm-4v8m (CVE-2026-137199); same publisher as 7.0.6.
   - 'cross-spawn@7.1.0'
+  # Our own package is exempt in every version (CLAUDE.md, Development model).
+  - '@mrclrchtr/devkit'
 
 patchedDependencies:
   # Apply the patch to new upstream versions and fail when it no longer applies.
