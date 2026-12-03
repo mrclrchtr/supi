@@ -9,11 +9,15 @@
  * With `--each "<command>"`, the rebase runs that shell command after each commit, so every
  * landed commit passes a fast check, not only the last one.
  *
+ * The check runs as a shell command when it is a single argument (`-- "a && b"`), as with
+ * `--each`; several arguments run as one program with its arguments, without a shell.
+ *
  * A failed rebase (a conflict or a failed `--each` command) is aborted, so the branch is
  * left as it was; the error names the conflicting files or the failing commit.
  *
  * Usage: node scripts/land.mjs [--expect <n>] [--each "<command>"] -- <check command...>
  * Example: node scripts/land.mjs --expect 2 --each "pnpm typecheck:ai" -- pnpm verify:ai
+ * Example: node scripts/land.mjs --expect 1 -- "pnpm typecheck:ai && pnpm test:ai"
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -119,7 +123,13 @@ function land(argv) {
   const head = git(["rev-parse", "HEAD"]);
 
   console.log(`→ check: ${check.join(" ")}`);
-  const result = spawnSync(check[0], check.slice(1), { stdio: "inherit" });
+  const result =
+    check.length === 1
+      ? spawnSync(check[0], { stdio: "inherit", shell: true })
+      : spawnSync(check[0], check.slice(1), { stdio: "inherit" });
+  if (result.error) {
+    throw new Error(`Check could not start: ${result.error.message}; ${MAIN} unchanged.`);
+  }
   if (result.status !== 0) {
     throw new Error(`Check failed (exit ${result.status ?? result.signal}); ${MAIN} unchanged.`);
   }

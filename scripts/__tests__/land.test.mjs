@@ -79,3 +79,26 @@ it("runs --each after every commit and stops at the first commit that fails it",
   expect(landed.status, landed.stderr).toBe(0);
   expect(git(main, "rev-parse", "HEAD")).toBe(git(feature, "rev-parse", "HEAD"));
 });
+
+it("runs a single-argument check through the shell and reports a check that cannot start", () => {
+  const { main, feature, git, land } = fixture();
+  const mainBefore = git(main, "rev-parse", "HEAD");
+
+  const missing = land("--", "land-test-missing-command", "arg");
+
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toContain("Check could not start");
+  expect(missing.stderr).toContain("land-test-missing-command");
+  expect(git(main, "rev-parse", "HEAD")).toBe(mainBefore);
+
+  const failed = land("--", "true && false");
+
+  expect(failed.status).toBe(1);
+  expect(failed.stderr).toContain("Check failed (exit 1)");
+  expect(git(main, "rev-parse", "HEAD")).toBe(mainBefore);
+
+  const landed = land("--", "test -f a.txt && true");
+
+  expect(landed.status, landed.stderr).toBe(0);
+  expect(git(main, "rev-parse", "HEAD")).toBe(git(feature, "rev-parse", "HEAD"));
+});
