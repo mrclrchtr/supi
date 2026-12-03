@@ -297,6 +297,30 @@ describe("release publication", { timeout: 15_000 }, () => {
     }
   });
 
+  it("retries a transient publication failure once and continues the release", () => {
+    const result = fixture.run({
+      TEST_NPM_PUBLISH_TRANSIENT: "1",
+      SUPI_PUBLISH_RETRY_DELAY_MS: "0",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    const published = fixture.events().filter((event) => event.args[0] === "publish");
+    expect(published.map((event) => event.manifest.name)).toEqual([
+      "@mrclrchtr/test-core",
+      "@mrclrchtr/test-core",
+      "@mrclrchtr/test-app",
+    ]);
+  });
+
+  it("stops when the retry of a transient publication failure fails too", () => {
+    const result = fixture.run({
+      TEST_NPM_PUBLISH_TRANSIENT: "2",
+      SUPI_PUBLISH_RETRY_DELAY_MS: "0",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("TLOG_CREATE_ENTRY_ERROR");
+    expect(fixture.events().filter((event) => event.args[0] === "publish")).toHaveLength(2);
+  });
+
   it("stops on publication failure and removes staged tarballs", () => {
     const result = fixture.run({ TEST_NPM_PUBLISH_FAIL: "true" });
     expect(result.status).toBe(1);

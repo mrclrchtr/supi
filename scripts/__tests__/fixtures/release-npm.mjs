@@ -62,6 +62,15 @@ switch (args[0]) {
   }
   case "publish":
     if (process.env.TEST_NPM_PUBLISH_FAIL === "true") process.exit(1);
+    if (process.env.TEST_NPM_PUBLISH_TRANSIENT) {
+      const failures = readFileSync(process.env.TEST_NPM_LOG, "utf8")
+        .split("\n")
+        .filter((line) => line.includes('"publish"')).length;
+      if (failures <= Number(process.env.TEST_NPM_PUBLISH_TRANSIENT)) {
+        console.error("npm error code TLOG_CREATE_ENTRY_ERROR");
+        process.exit(1);
+      }
+    }
     break;
   default:
     throw new Error(`Unexpected npm command: ${JSON.stringify(args)}`);

@@ -110,13 +110,44 @@ async function publishAll() {
     verifyTarball(tarballPath, { release: true });
 
     console.log(`Publishing ${name}@${version} from ${tarballPath} ...`);
-    execFileSync(
-      "npm",
-      ["publish", tarballPath, "--access", "public", "--provenance", "--tag", tag],
-      {
-        stdio: "inherit",
-      },
-    );
+    await publishTarball(name, version, [
+      "publish",
+      tarballPath,
+      "--access",
+      "public",
+      "--provenance",
+      "--tag",
+      tag,
+    ]);
+  }
+}
+
+/** npm failures that a later attempt can pass: Sigstore transparency log, registry 5xx, network. */
+const TRANSIENT_PUBLISH_ERROR =
+  /TLOG_CREATE_ENTRY_ERROR|\bE5\d\d\b|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up/;
+const PUBLISH_RETRY_DELAY_MS = Number(process.env.SUPI_PUBLISH_RETRY_DELAY_MS ?? 20_000);
+
+/**
+ * Publish one tarball and retry once after a transient npm failure, so one Sigstore or registry
+ * hiccup does not leave a partial release that needs a manual `publish_tag` run. npm's stderr is
+ * passed through; a version that reached the registry despite the error counts as published.
+ */
+async function publishTarball(name, version, args) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      execFileSync("npm", args, { stdio: ["inherit", "inherit", "pipe"] });
+      return;
+    } catch (error) {
+      const stderr = String(error.stderr ?? "");
+      process.stderr.write(stderr);
+      if (attempt > 1 || !TRANSIENT_PUBLISH_ERROR.test(stderr)) throw error;
+      console.log(`Transient npm failure for ${name}@${version}; retrying once ...`);
+      await new Promise((done) => setTimeout(done, PUBLISH_RETRY_DELAY_MS));
+      if (registryVersions(`${name}@${version}`).includes(version)) {
+        console.log(`${name}@${version} reached the registry despite the error`);
+        return;
+      }
+    }
   }
 }
 
