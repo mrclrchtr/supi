@@ -10,5 +10,7 @@ export default defineConfig({
     maxWorkers: 3,
     testTimeout: 120_000,
     hookTimeout: 120_000,
+    // Writes LSP debug events of failed tests and suite hooks when SUPI_TEST_DEBUG_DIR is set.
+    setupFiles: ["../supi-lsp/__tests__/helpers/server-test-debug.ts"],
   },
 });

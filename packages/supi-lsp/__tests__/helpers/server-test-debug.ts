@@ -1,6 +1,9 @@
 /**
- * Vitest setup file for the `servers` project: capture SuPi debug events per
- * test and write them as JSON when the test fails.
+ * Vitest setup file for real-server suites (the `servers` project and the
+ * language-baseline acceptance suite): capture SuPi debug events per test and
+ * write them as JSON when the test fails. A failing suite hook such as
+ * `beforeAll` skips its tests, so a file-level capture also writes the whole
+ * file's events when a hook fails.
  *
  * Capture runs only when `SUPI_TEST_DEBUG_DIR` names an output directory.
  * `SUPI_TEST_DEBUG_PASSED=1` also writes passing tests, which turns a local
@@ -20,13 +23,39 @@ import {
   isDebugRegistryEnabled,
   subscribeDebugEvents,
 } from "@mrclrchtr/supi-core/debug";
-import { beforeEach } from "vitest";
+import type { RunnerTask } from "vitest";
+import { afterAll, beforeAll, beforeEach } from "vitest";
 
 const outputDir = process.env.SUPI_TEST_DEBUG_DIR;
 const writePassed = process.env.SUPI_TEST_DEBUG_PASSED === "1";
 const MAX_CAPTURED_EVENTS = 1_000;
 
 if (outputDir) {
+  let unsubscribeFile: (() => void) | undefined;
+  const fileStartedAt = Date.now();
+  const fileEvents: DebugEventView[] = [];
+
+  beforeAll(() => {
+    if (!isDebugRegistryEnabled()) configureDebugRegistry({ enabled: true });
+    unsubscribeFile = subscribeDebugEvents((event) => {
+      fileEvents.push(event);
+      if (fileEvents.length > MAX_CAPTURED_EVENTS) fileEvents.shift();
+    });
+  });
+
+  // biome-ignore lint/correctness/noEmptyPattern: Vitest requires a destructured first hook argument.
+  afterAll(({}, file) => {
+    unsubscribeFile?.();
+    if (!hasFailedHook(file)) return;
+    writeCapture(outputDir, {
+      file: path.relative(process.cwd(), file.file.filepath),
+      test: `${file.name} suite hooks`,
+      state: "fail",
+      startedAt: fileStartedAt,
+      events: fileEvents.map((event) => ({ elapsedMs: event.timestamp - fileStartedAt, ...event })),
+    });
+  });
+
   beforeEach((context) => {
     if (!isDebugRegistryEnabled()) configureDebugRegistry({ enabled: true });
     const startedAt = Date.now();
@@ -48,6 +77,14 @@ if (outputDir) {
       });
     });
   });
+}
+
+/** Report whether a suite below the file failed outside its tests, e.g. in `beforeAll`. */
+function hasFailedHook(task: RunnerTask): boolean {
+  if (task.type !== "suite") return false;
+  if (task.result?.state === "fail" && task.tasks.every((child) => child.result?.state !== "fail"))
+    return true;
+  return task.tasks.some(hasFailedHook);
 }
 
 function writeCapture(
