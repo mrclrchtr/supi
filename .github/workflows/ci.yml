@@ -118,6 +118,17 @@ jobs:
           # NODE_PATH lets commitlint.config.mjs resolve the shared config from the dlx install.
           pnpm --package "$cli" --package "$config" dlx -c \
             "NODE_PATH=\"\$(dirname \"\$(dirname \"\$(command -v commitlint)\")\")\" commitlint $range --verbose"
+      # Package changelog notes need a commit type that the root changelog includes.
+      - name: Check commit types of package changelog notes
+        env:
+          FROM_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TO_SHA: ${{ github.event.pull_request.head.sha || needs.ci-plan.outputs.sha }}
+        run: |
+          range=(--last)
+          if [[ -n "$FROM_SHA" ]] && git cat-file -e "$FROM_SHA^{commit}" 2>/dev/null; then
+            range=(--from "$FROM_SHA" --to "$TO_SHA")
+          fi
+          node scripts/changelog-commit-type.mjs "${range[@]}"
 
   workspace-checks:
     needs: ci-plan
