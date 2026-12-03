@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 
 const MAX_EXCERPT_LINES = 150;
-const ERROR_MARKER = /##\[error\]|AssertionError|^\s*FAIL\s|^\s*×|Error: /;
+const ERROR_MARKER = /##\[error\]|AssertionError|^\s*FAIL\s|^\s*×|Error: |^npm error code /;
 
 function gh(args, { retries = 3 } = {}) {
   for (let attempt = 1; ; attempt++) {
