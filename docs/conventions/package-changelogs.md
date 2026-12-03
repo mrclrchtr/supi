@@ -28,6 +28,7 @@ Implemented. Package notes are curated by hand (usually by an agent) during [rel
 - Derive eligibility from package declarations rather than maintaining another hardcoded package catalog.
 - Do not add a changelog obligation for library-only Infrastructure Packages, private packages, or the standalone installer.
 - Keep the root changelog as the source for the Workspace Extension Surface when loaded as one local or Git package.
+- The root `skills/` catalog (installed through skills.sh) has no package changelog; its user-visible changes appear only in the root changelog. Release preparation drafts that from `feat`, `fix`, `perf`, and `revert` commits only (`cliff.toml`), so commit skill behavior changes with one of these types, such as `fix(skills): …`, not `docs`.
 - Do not change Pi settings, last-seen versions, rendering, or global `collapseChangelog` behavior.
 
 ## Manual editorial workflow
