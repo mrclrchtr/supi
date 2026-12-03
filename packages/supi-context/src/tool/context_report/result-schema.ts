@@ -101,34 +101,42 @@ const attributionSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const inlineResultSchema = Type.Object(
-  { ...contextPressureSnapshotSchema.properties, attribution: attributionSchema },
+const attributionFileSchema = Type.Object(
+  { path: Type.String(), bytes: Type.Integer({ minimum: 0 }) },
   { additionalProperties: false },
 );
 
-const fileResultSchema = Type.Object(
+/**
+ * Capacity fields, plus in full mode either the complete inline attribution or a reference to
+ * a file that holds the complete result.
+ *
+ * One object instead of one union variant per outcome: codemode's "resolves to" line, sent with
+ * every request, lists the fields of every variant, which repeated the capacity fields three
+ * times.
+ */
+export const contextReportOutputSchema = Type.Object(
   {
     ...contextPressureSnapshotSchema.properties,
-    attributionFile: Type.Object(
-      { path: Type.String(), bytes: Type.Integer({ minimum: 0 }) },
-      { additionalProperties: false },
-    ),
+    attribution: Type.Optional({
+      ...attributionSchema,
+      description: "Present in full mode when the result fits inline.",
+    }),
+    attributionFile: Type.Optional({
+      ...attributionFileSchema,
+      description:
+        "Present in full mode instead of attribution when the result is too large to inline; the file holds the complete result as JSON.",
+    }),
   },
   { additionalProperties: false },
 );
-
-/** Capacity-only, complete inline attribution, or a reference to that complete result. */
-export const contextReportOutputSchema = Type.Union([
-  contextPressureSnapshotSchema,
-  inlineResultSchema,
-  fileResultSchema,
-]);
 
 /** Capacity-only native result. */
 export type ContextReportSnapshot = Static<typeof contextPressureSnapshotSchema>;
 
 /** Complete focused result before applying the inline output limit. */
-export type ContextReportInlineResult = Static<typeof inlineResultSchema>;
+export type ContextReportInlineResult = ContextReportSnapshot & {
+  attribution: Static<typeof attributionSchema>;
+};
 
 /** JSON-serializable public contract, independent of the human report details. */
 export type ContextReportOutput = Static<typeof contextReportOutputSchema>;

@@ -1,5 +1,9 @@
 # Changelog
 
+## [18.1.0]
+
+- With codemode on, the `resolves to` line that Pi appends to the `context_report` description in every request shrinks from 545 to 357 characters (about 135 to 90 estimated tokens). The output schema is one object instead of three variants that each repeated the ten capacity fields: `attribution` and `attributionFile` are optional and documented with the case they belong to. The returned values are unchanged; only the type that `describeTool()` shows is looser ([#727](https://github.com/mrclrchtr/supi/issues/727)).
+
 ## [18.0.0]
 
 - **Breaking:** `context_report` full mode now attributes what the last request sent ([#723](https://github.com/mrclrchtr/supi/issues/723)). The system prompt was counted twice before, and most of it landed in `other`; all categories were then scaled to the measured total. Now every category is counted once: `toolDeclarations` is its own category, `other` is now `otherMessages`, all estimates are multiplied by `calibrationFactor` (measured input of the latest request divided by its chars/4 estimate), and `unattributed` holds the small rest between the measured total and the estimates. `promptSections` lists each section with its source and per-tool, per-skill, and per-file parts, and `toolDeclarations` lists each declaration as sent, including codemode's additions, with its source (`pi` for Pi's own tools). Hidden tools and skills are no longer listed.

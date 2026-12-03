@@ -28,7 +28,7 @@ it("routes actual snapshot, attribution, and file metadata through default codem
           if (event.toolName !== "context_report") return;
           events.push(event);
           const data = event.structuredContent as ContextReportOutput | undefined;
-          if (data && "attributionFile" in data) spillPaths.push(data.attributionFile.path);
+          if (data?.attributionFile) spillPaths.push(data.attributionFile.path);
         });
       },
     ],
