@@ -60,6 +60,9 @@ local commitmsg = new Mapping<String, Step> {
   ["changelog-commit-type"] = new Step {
     check = "node scripts/changelog-commit-type.mjs --edit {{commit_msg_file}}"
   }
+  ["changelog-headings"] = new Step {
+    check = "node scripts/changelog-headings.mjs --edit {{commit_msg_file}}"
+  }
 }
 
 // Keeps node_modules in sync after pulls, merges, rebases, and branch switches.
