@@ -2,6 +2,15 @@
 
 Part of the [tool fallback benchmark](../tool-fallback-bench.md), which describes the method.
 
+The batches below were run with this command; variants, tasks, and `--repeat` are named per entry. `package` is the control wherever a `package-*` variant is compared.
+
+```bash
+node scripts/tool-fallback-bench/run.mjs --model claude-code/claude-sonnet-5-5 \
+  --extension ~/path/to/pi-claude-code/src/index.ts --extension builtin:codemode \
+  --variants package,package-jev-kind-v1 --tasks tracker-classify-real,file-classify-reviews \
+  --repeat 16 --control package --thinking medium --out /tmp/tfb-jev
+```
+
 State on 2026-12-01: the package ships "Asking which of many texts are of a kind is a classification: run it with Jev (`models.classify`) on each full text in the codemode script that fetches them. It is fast and costs almost nothing." on codemode's line in the tools section (`package-jev-kind-v1`). The entries below are in the order they were measured, so earlier ones describe hints the package no longer ships.
 
 2026-11-30, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, opaque run directories, as in [Results on codemode](codemode.md). `tracker-classify-kind` asks which open issues are about the documentation; the tracker's second data set has 78 open issues of four kinds whose wording shares its keywords (a defect report says "I followed the documentation", a documentation issue says "throws"). 8 runs per variant. `tracker-classify-kind-large` asks the same over 392 open issues, 6 runs per variant. 46 runs, 3.43 $. Cost includes the `models.classify` calls, which a `codemode` result reports itself. F1 compares the numbers on the answer's last line with the generated kinds.

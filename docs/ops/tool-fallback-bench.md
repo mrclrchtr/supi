@@ -6,6 +6,7 @@
 node scripts/tool-fallback-bench/run.mjs --model claude-code/claude-sonnet-5-5 \
   --extension ~/path/to/provider-package --variants baseline,rules-v8-flat-scripts --out /tmp/tfb
 node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escaped-block
+node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb-1 --report /tmp/tfb-2 --control package
 ```
 
 ## Method
@@ -13,7 +14,8 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escape
 - The fixture is a public repository at a pinned commit (`fixture.mjs`: `yargs/yargs`, 171 files, the largest source file 2444 lines). It is fetched once into a cache; each run gets a fresh copy with a one-commit history, so the agent finds no later commit to read a solution from. A public repository keeps the fixture free of this repository's own texts about tool choice.
 - The run directory has an opaque name. The agent sees its working directory, and a name such as `truncate-v1/reduce-long-lines` changes its behavior ([Results on output size](tool-fallback-bench/output-size.md)).
 - A task can load extensions and set environment variables of its own. The `tracker-*` tasks load two tracker tools with generated data (`tracker-data.mjs`). Three of them also load stubs of SuPi's tools of `model-only` exposure (`model-only-tools.ts`), which scripts cannot call.
-- Each run starts `pi -p` in that copy with no discovered extensions, context files, skills, or MCP servers. `--extension` adds what the model needs, such as a provider package. Global Pi settings still apply.
+- Each run starts `pi -p` in that copy with no discovered extensions, context files, skills, or MCP servers, and without Pi's built-in extensions. `--extension` adds what the model needs, such as a provider package or `builtin:codemode`; the `*-classify-*` tasks load `builtin:codemode` themselves. Global Pi settings still apply.
+- Each run records the version of the `pi` binary, and the report names the versions above its tables. The runner warns when that version differs from the workspace's Pi dependency.
 - A variant (`variants.mjs`) changes one thing through `variant-extension.ts`: per-tool rules, a prompt section, the rendered rules, a hidden message next to the prompt, a note on `bash` results, or a blocked `bash` call. A variant can also load an extension of this repository, such as `package` for `supi-pi-patches`. A variant is frozen once results refer to it.
 - Tasks (`tasks.mjs`) are short user requests that never name a tool, with one decision each. Their shapes follow what 78 sessions showed to be common ([#711](https://github.com/mrclrchtr/supi/issues/711)): a multi-line block with characters that need escaping (`change-escaped-block`), several different replacements next to places that look alike (`change-distinct-lookalike`), the same replacement in 31 files, where a script is the right tool (`change-mechanical-many`), one place in a large file (`lookup-large-file`), and three small files (`view-small-files`).
 - `--tasks quick`, the default, runs the three change tasks: 9 runs per variant with `--repeat 3`. Confirm a result with `--tasks all`.
@@ -34,7 +36,7 @@ Follow these steps before a prompt wording is tested, so runs are spent on a cau
 4. Write candidates that change one thing each and say which cause each addresses. Set the pass criterion as numbers, and state runs and expected cost. Done when the user has approved the proposal.
 5. Stage 1: all candidates and the control in one batch on the task that separates them, 16 runs per variant. Done when each candidate passes or fails the criterion.
 6. Stage 2: the passing candidate against the control on the other tasks, 8 runs each. Done when it fires where the control fires and stays silent where the tool is not needed.
-7. Confirm with a second batch of stage 1 before the wording ships. Count runs over several batches with a script over their `results.jsonl`, never by adding numbers from earlier reports.
+7. Confirm with a second batch of stage 1 before the wording ships. Count runs over several batches with `--report <dir> --report <dir>`, never by adding numbers from earlier reports.
 8. Record the result: the variant ids stay frozen, the measurement goes into the topic file below, and `packages/supi-pi-patches/README.md` states what was measured for a shipped patch.
 
 What moved Sonnet 5.5 so far, as a start for step 4 ([Jev hint](tool-fallback-bench/jev.md), [generated fixture](tool-fallback-bench/generated-fixture.md)):

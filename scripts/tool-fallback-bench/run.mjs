@@ -9,23 +9,30 @@
  *     [--variants baseline,rules-v8-flat-scripts] [--tasks <id,...>|quick|reduce|all] [--repeat 3]
  *     [--control baseline] [--concurrency 4] [--thinking medium] [--timeout-s 300] [--out <dir>]
  *     [--fixture-cache <dir>] [--pi <binary>]
- *   node scripts/tool-fallback-bench/run.mjs --report <dir> [--tasks <id,...>|quick|reduce|all]
+ *   node scripts/tool-fallback-bench/run.mjs --report <dir> [--report <dir>]...
+ *     [--tasks <id,...>|quick|reduce|all]
  *
  * - The fixture (fixture.mjs) is fetched once into `--fixture-cache`; later runs need no network.
  * - Each run starts `pi -p` with no discovered extensions, context files, skills, or MCP servers.
- *   `--extension` loads what the model needs, such as a provider package. A variant other than
- *   `baseline` loads variant-extension.ts. Global Pi settings (shell prefix, auth) still apply.
+ *   `--extension` loads what the model needs, such as a provider package, or `builtin:codemode`
+ *   for tasks that do not load it themselves. A variant other than `baseline` loads
+ *   variant-extension.ts. Global Pi settings (shell prefix, auth) still apply.
  * - `--tasks` defaults to `quick`: three change tasks, 9 runs per variant with `--repeat 3`.
  *   Confirm a result with `all`. `reduce` runs the tasks whose naive view floods the context.
  *   The `--control` variant runs interleaved in the same batch.
  * - `--out` keeps fixtures and sessions under opaque run directories, and `results.jsonl`, which
  *   names the directory of each run; runs append, so one directory can
- *   collect several invocations. `--report` measures the recorded runs again and prints the table.
+ *   collect several invocations. `--report` measures the recorded runs again and prints the
+ *   table; given several times, it reports the runs of all directories together, still paired
+ *   within a batch.
+ * - Each run records the version of the `pi` binary, and the report names it. A version other
+ *   than the workspace's Pi dependency, whose docs and sources this repository reads, is warned
+ *   about before the batch starts.
  *
  * Before you test a prompt wording, follow "Wording experiments" in
  * docs/ops/tool-fallback-bench.md.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
@@ -66,7 +73,7 @@ const { values } = parseArgs({
     pi: { type: "string", default: "pi" },
     control: { type: "string", default: "baseline" },
     "fixture-cache": { type: "string", default: defaultCacheDir() },
-    report: { type: "string" },
+    report: { type: "string", multiple: true, default: [] },
   },
 });
 
@@ -92,6 +99,41 @@ function selectTasks(selector) {
   });
 }
 
+/** Paths of `--extension`, a task, and a variant as `-e` arguments, each extension once. */
+function extensionArgs(task, variant) {
+  const paths = [
+    ...values.extension.map((path) => (path.startsWith("builtin:") ? path : resolve(path))),
+    ...[...(task.extensions ?? []), ...(variant?.extensions ?? [])].map((path) =>
+      path.startsWith("builtin:") ? path : join(REPOSITORY, path),
+    ),
+  ];
+  return [...new Set(paths)].flatMap((path) => ["-e", path]);
+}
+
+/** Version the `pi` binary reports, or undefined when it cannot be run. */
+function piVersion() {
+  const { stdout, stderr } = spawnSync(values.pi, ["--version"], { encoding: "utf8" });
+  return /\d+\.\d+\.\d+\S*/.exec(`${stdout ?? ""}${stderr ?? ""}`)?.[0];
+}
+
+/** Version of the Pi package this workspace depends on. */
+function workspacePiVersion() {
+  const manifest = join(REPOSITORY, "node_modules/@earendil-works/pi-coding-agent/package.json");
+  return existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")).version : undefined;
+}
+
+/** The version of the `pi` binary, after a warning when the workspace depends on another one. */
+function checkedPiVersion() {
+  const pi = piVersion();
+  const expected = workspacePiVersion();
+  if (pi !== expected) {
+    console.error(
+      `Warning: ${values.pi} is Pi ${pi ?? "of unknown version"}, the workspace depends on ${expected ?? "an uninstalled Pi"}.`,
+    );
+  }
+  return pi;
+}
+
 function runPi(args, { cwd, env, timeoutMs }) {
   return new Promise((done) => {
     const child = spawn(values.pi, args, { cwd, env, stdio: ["ignore", "ignore", "pipe"] });
@@ -108,7 +150,7 @@ function runPi(args, { cwd, env, timeoutMs }) {
   });
 }
 
-async function runOne({ task, variantId, index, out }) {
+async function runOne({ task, variantId, index, out, pi }) {
   // The agent sees its working directory, so the path must not name the variant or the task: a
   // directory called `truncate-v1/reduce-long-lines` made runs limit line lengths unprompted.
   const id = createHash("sha256").update(`${variantId}\t${task.id}\t${index}`).digest("hex");
@@ -121,14 +163,7 @@ async function runOne({ task, variantId, index, out }) {
   const variant = VARIANTS[variantId];
   const args = [
     "-ne",
-    ...values.extension.flatMap((path) => [
-      "-e",
-      path.startsWith("builtin:") ? path : resolve(path),
-    ]),
-    ...[...(task.extensions ?? []), ...(variant?.extensions ?? [])].flatMap((path) => [
-      "-e",
-      join(REPOSITORY, path),
-    ]),
+    ...extensionArgs(task, variant),
     ...(variant ? ["-e", VARIANT_EXTENSION] : []),
     ...["-nc", "-ns", "-np", "-na", "--no-mcp", "--no-themes", "--offline"],
     ...["--model", values.model, "--thinking", values.thinking],
@@ -155,6 +190,7 @@ async function runOne({ task, variantId, index, out }) {
     index,
     seconds,
     dir,
+    ...(pi ? { pi } : {}),
   };
 
   const sessionFile = readdirSync(sessions).find((name) => name.endsWith(".jsonl"));
@@ -169,8 +205,9 @@ async function runOne({ task, variantId, index, out }) {
  * again, so a change to the analysis applies to runs that were recorded earlier.
  */
 function measure(record) {
-  const { task: taskId, kind, variant, model, thinking, index, seconds, dir, session } = record;
+  const { task: taskId, kind, variant, model, thinking, index, seconds, dir, session, pi } = record;
   const base = { task: taskId, kind, variant, model, thinking, index, seconds, dir, session };
+  if (pi) base.pi = pi;
   const entries = readFileSync(session, "utf8")
     .split("\n")
     .filter(Boolean)
@@ -207,10 +244,16 @@ function readRecords(dir, taskIds) {
     .map((record) => (record.session && existsSync(record.session) ? measure(record) : record));
 }
 
-/** Per-variant table, then the paired differences to the control of the same batch. */
+/**
+ * The Pi versions of the runs, then the per-variant table and the paired differences to the
+ * control of the same batch.
+ */
 function report(records) {
   const comparison = compareWithControl(records, values.control);
-  const tables = [renderTable(aggregate(records))];
+  const versions = [...new Set(records.map((record) => record.pi ?? "not recorded"))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const tables = [`Pi: ${versions.join(", ")}`, renderTable(aggregate(records))];
   if (comparison.length > 0) tables.push(renderComparison(comparison, values.control));
   const scores = scoreRows(records, values.control);
   if (scores.length > 0) tables.push(renderScores(scores, values.control));
@@ -218,9 +261,9 @@ function report(records) {
 }
 
 async function main() {
-  if (values.report) {
+  if (values.report.length > 0) {
     const ids = new Set(selectTasks(values.tasks ?? "all").map((task) => task.id));
-    console.log(report(readRecords(resolve(values.report), ids)));
+    console.log(report(values.report.flatMap((dir) => readRecords(resolve(dir), ids))));
     return;
   }
   if (!values.model) throw new Error("--model is required (or --report <dir>).");
@@ -233,13 +276,14 @@ async function main() {
     : mkdtempSync(join(tmpdir(), "tool-fallback-bench-"));
   mkdirSync(out, { recursive: true });
   const stamp = Date.now();
+  const pi = checkedPiVersion();
 
   // Interleave variants so provider-side drift during the batch hits them equally.
   const queue = [];
   for (let repeat = 0; repeat < Number(values.repeat); repeat++) {
     for (const task of tasks) {
       for (const variantId of variantIds)
-        queue.push({ task, variantId, index: `${stamp}-${repeat}`, out });
+        queue.push({ task, variantId, index: `${stamp}-${repeat}`, out, pi });
     }
   }
   console.error(`${queue.length} runs → ${out}`);
