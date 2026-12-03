@@ -1,4 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import { createDebugMessageDetails, registerDebugMessageRenderer } from "../../src/renderer.ts";
 import { renderDebugToolCall, renderDebugToolResult } from "../../src/tool/debug/render.ts";
@@ -10,22 +11,6 @@ function createMockTheme(): Theme {
     italic: (text: string) => text,
     strikethrough: (text: string) => text,
   } as unknown as Theme;
-}
-
-function createMockPi() {
-  const renderers = new Map<
-    string,
-    (message: unknown, options: unknown, theme: unknown) => unknown
-  >();
-  return {
-    renderers,
-    registerMessageRenderer: (customType: string, renderer: unknown) => {
-      renderers.set(
-        customType,
-        renderer as (message: unknown, options: unknown, theme: unknown) => unknown,
-      );
-    },
-  };
 }
 
 function makeMessage(content: string, details?: unknown) {
@@ -42,13 +27,13 @@ function makeOptions(expanded: boolean, isPartial = false) {
 }
 
 function getRegisteredRenderer() {
-  const pi = createMockPi();
-  registerDebugMessageRenderer(pi as never);
+  const pi = createPiMock();
+  registerDebugMessageRenderer(pi);
   const renderer = pi.renderers.get("supi-debug-report");
   if (!renderer) {
     throw new Error("Expected supi-debug-report renderer to be registered");
   }
-  return renderer;
+  return renderer as (message: unknown, options: unknown, theme: unknown) => unknown;
 }
 
 describe("debug tool renderer", () => {

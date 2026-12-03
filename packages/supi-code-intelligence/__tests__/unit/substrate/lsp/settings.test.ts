@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerLspSettings } from "../../../../src/substrate/lsp/settings.ts";
 
@@ -81,7 +82,7 @@ describe("LSP settings UI", () => {
   it("registers language-server controls without a second exclusion list", {
     timeout: 30_000,
   }, () => {
-    registerLspSettings({ on: vi.fn(), events: { on: vi.fn(), emit: vi.fn() } } as never);
+    registerLspSettings(createPiMock());
 
     expect(settingsSpies.define).toHaveBeenCalledTimes(1);
     expect(settingsSpies.register).toHaveBeenCalledTimes(1);
@@ -110,8 +111,7 @@ describe("LSP settings UI", () => {
       lsp: { servers: { python: { enabled: false } } },
     });
 
-    const pi = { on: vi.fn(), events: { on: vi.fn(), emit: vi.fn() } };
-    registerLspSettings(pi as never, homeDir);
+    registerLspSettings(createPiMock(), homeDir);
     const module = registeredModule();
     const context = makeTrustedContext();
 
@@ -159,8 +159,7 @@ describe("LSP settings UI", () => {
       },
     });
 
-    const pi = { on: vi.fn(), events: { on: vi.fn(), emit: vi.fn() } };
-    registerLspSettings(pi as never, homeDir);
+    registerLspSettings(createPiMock(), homeDir);
     const module = registeredModule();
     await module.apply({
       scope: "project",
@@ -184,8 +183,7 @@ describe("LSP settings UI", () => {
   it("writes global and project enablement to their own config paths", async () => {
     const cwd = makeTempDir();
     const homeDir = makeTempDir();
-    const pi = { on: vi.fn(), events: { on: vi.fn(), emit: vi.fn() } };
-    registerLspSettings(pi as never, homeDir);
+    registerLspSettings(createPiMock(), homeDir);
     const module = registeredModule();
 
     await module.apply({
@@ -224,8 +222,7 @@ describe("LSP settings UI", () => {
       },
     });
 
-    const pi = { on: vi.fn(), events: { on: vi.fn(), emit: vi.fn() } };
-    registerLspSettings(pi as never, homeDir);
+    registerLspSettings(createPiMock(), homeDir);
     const module = registeredModule();
     const context = makeTrustedContext(false);
 

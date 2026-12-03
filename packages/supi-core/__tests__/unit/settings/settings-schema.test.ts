@@ -1,6 +1,8 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import { registerSettings, type SettingsModule } from "../../../src/settings/settings-registry.ts";
 import type {
@@ -243,25 +245,7 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "supi-settings-schema-test-"));
 }
 
-function makePi() {
-  const handlers = new Map<string, Array<(data: unknown) => void>>();
-  return {
-    events: {
-      on(channel: string, handler: (data: unknown) => void) {
-        const list = handlers.get(channel) ?? [];
-        list.push(handler);
-        handlers.set(channel, list);
-        return () => list.splice(list.indexOf(handler), 1);
-      },
-      emit(channel: string, data: unknown) {
-        for (const handler of handlers.get(channel) ?? []) handler(data);
-      },
-    },
-    on() {},
-  };
-}
-
-function collectOnlyModule(pi: ReturnType<typeof makePi>): SettingsModule {
+function collectOnlyModule(pi: ExtensionAPI): SettingsModule {
   let captured: SettingsModule | undefined;
   pi.events.emit("supi:settings:collect", {
     add(module: SettingsModule) {
@@ -276,9 +260,9 @@ describe("defineConfigSettings", () => {
   it("keeps display and edit values separate for empty string lists", async () => {
     const tmpDir = makeTempDir();
     try {
-      const pi = makePi();
+      const pi = createPiMock();
       registerSettings(
-        pi as never,
+        pi,
         defineConfigSettings({
           homeDir: tmpDir,
           id: "test",
@@ -303,9 +287,9 @@ describe("defineConfigSettings", () => {
     const tmpDir = makeTempDir();
     try {
       const changes: unknown[] = [];
-      const pi = makePi();
+      const pi = createPiMock();
       registerSettings(
-        pi as never,
+        pi,
         defineConfigSettings({
           homeDir: tmpDir,
           id: "test",
@@ -339,9 +323,9 @@ describe("defineConfigSettings", () => {
 
   it("reports custom-field afterPersist changes", async () => {
     const changes: unknown[] = [];
-    const pi = makePi();
+    const pi = createPiMock();
     registerSettings(
-      pi as never,
+      pi,
       defineConfigSettings({
         id: "custom",
         label: "Custom",

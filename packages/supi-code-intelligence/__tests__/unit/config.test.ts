@@ -1,9 +1,11 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   CODE_INTELLIGENCE_DEFAULTS,
   loadCodeIntelligenceConfig,
@@ -16,25 +18,7 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "code-intelligence-config-test-"));
 }
 
-function makePi() {
-  const eventHandlers = new Map<string, Array<(data: unknown) => void>>();
-  return {
-    events: {
-      on: vi.fn((channel: string, handler: (data: unknown) => void) => {
-        const list = eventHandlers.get(channel) ?? [];
-        list.push(handler);
-        eventHandlers.set(channel, list);
-        return () => void 0;
-      }),
-      emit: vi.fn((channel: string, data: unknown) => {
-        for (const handler of eventHandlers.get(channel) ?? []) handler(data);
-      }),
-    },
-    on: vi.fn(),
-  };
-}
-
-function collectModule(pi: ReturnType<typeof makePi>): SettingsModule {
+function collectModule(pi: ExtensionAPI): SettingsModule {
   let captured: SettingsModule | undefined;
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, {
     add(module: SettingsModule) {
@@ -284,8 +268,8 @@ describe("resolveOverviewEnabled", () => {
 
 describe("registerCodeIntelligenceSettings", () => {
   it("registers a code-intelligence settings section", () => {
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi);
 
     const module = collectModule(pi);
 
@@ -296,8 +280,8 @@ describe("registerCodeIntelligenceSettings", () => {
     const tmpDir = makeTempDir();
     const homeDir = makeTempDir();
     tempDirs.push(tmpDir, homeDir);
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never, homeDir);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi, homeDir);
 
     const module = collectModule(pi);
     const { rows: values } = await module.read({ scope: "project", cwd: tmpDir });
@@ -325,8 +309,8 @@ describe("registerCodeIntelligenceSettings", () => {
       path.join(tmpDir, ".pi/supi/config.json"),
       JSON.stringify({ lsp: { exclude: ["fixtures/"] } }),
     );
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never, tmpDir);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi, tmpDir);
     const module = collectModule(pi);
 
     await expect(module.read({ scope: "project", cwd: tmpDir })).rejects.toThrow(
@@ -343,8 +327,8 @@ describe("registerCodeIntelligenceSettings", () => {
       path.join(homeDir, ".pi/agent/supi/config.json"),
       JSON.stringify({ "code-intelligence": { exclude: ["generated/"] } }),
     );
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never, homeDir);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi, homeDir);
     const module = collectModule(pi);
 
     const inherited = await module.read({ scope: "project", cwd: tmpDir });
@@ -383,8 +367,8 @@ describe("registerCodeIntelligenceSettings", () => {
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
 
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never, homeDir);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi, homeDir);
 
     const module = collectModule(pi);
     const { rows: values } = await module.read({ scope: "project", cwd: tmpDir });
@@ -398,8 +382,8 @@ describe("registerCodeIntelligenceSettings", () => {
   it("persists instructionFileNames through apply", async () => {
     const tmpDir = makeTempDir();
     tempDirs.push(tmpDir);
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never, tmpDir);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi, tmpDir);
 
     const module = collectModule(pi);
     await module.apply({
@@ -416,8 +400,8 @@ describe("registerCodeIntelligenceSettings", () => {
   it("persists overviewEnabled through apply", async () => {
     const tmpDir = makeTempDir();
     tempDirs.push(tmpDir);
-    const pi = makePi();
-    registerCodeIntelligenceSettings(pi as never, tmpDir);
+    const pi = createPiMock();
+    registerCodeIntelligenceSettings(pi, tmpDir);
 
     const module = collectModule(pi);
     await module.apply({

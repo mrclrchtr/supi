@@ -12,10 +12,11 @@ vi.mock("@earendil-works/pi-coding-agent", async () => {
 
 import {
   type BoolField,
+  registerSettings,
   type ScopedFieldValue,
   type SettingsModule,
-  SUPI_SETTINGS_COLLECT_EVENT,
 } from "@mrclrchtr/supi-core/settings";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import {
   createInputSubmenu,
   createModelPickerSubmenu,
@@ -43,15 +44,11 @@ function makeModule(overrides: Partial<SettingsModule> = {}): SettingsModule {
   };
 }
 
+/** A Pi mock whose extensions contributed `modules` through the settings registry. */
 function makePi(modules: SettingsModule[]) {
-  return {
-    events: {
-      emit: vi.fn((channel: string, collector: { add(module: SettingsModule): void }) => {
-        expect(channel).toBe(SUPI_SETTINGS_COLLECT_EVENT);
-        for (const module of modules) collector.add(module);
-      }),
-    },
-  };
+  const pi = createPiMock();
+  for (const module of modules) registerSettings(pi, module);
+  return pi;
 }
 
 function makeTheme() {
@@ -156,7 +153,7 @@ describe("openSettingsOverlay", () => {
     const custom = vi.fn();
     const pi = makePi([]);
 
-    await openSettingsOverlay(pi as never, { cwd: "/tmp", ui: { notify, custom } } as never);
+    await openSettingsOverlay(pi, { cwd: "/tmp", ui: { notify, custom } } as never);
 
     expect(notify).toHaveBeenCalledWith("No settings registered by SuPi extensions", "info");
     expect(custom).not.toHaveBeenCalled();
@@ -178,13 +175,10 @@ describe("openSettingsOverlay", () => {
       return Promise.resolve();
     });
 
-    await openSettingsOverlay(
-      pi as never,
-      {
-        cwd: "/tmp",
-        ui: { custom, notify: vi.fn() },
-      } as never,
-    );
+    await openSettingsOverlay(pi, {
+      cwd: "/tmp",
+      ui: { custom, notify: vi.fn() },
+    } as never);
 
     const lines = component?.render(80) ?? [];
     const rendered = lines.join("\n");
@@ -223,13 +217,10 @@ describe("openSettingsOverlay", () => {
       return Promise.resolve();
     });
 
-    await openSettingsOverlay(
-      pi as never,
-      {
-        cwd: "/tmp",
-        ui: { custom, notify: vi.fn() },
-      } as never,
-    );
+    await openSettingsOverlay(pi, {
+      cwd: "/tmp",
+      ui: { custom, notify: vi.fn() },
+    } as never);
 
     expect(custom).toHaveBeenCalledOnce();
     expect(readScopes).toEqual(["project"]);
@@ -261,13 +252,10 @@ describe("openSettingsOverlay", () => {
       return Promise.resolve();
     });
 
-    await openSettingsOverlay(
-      pi as never,
-      {
-        cwd: "/tmp",
-        ui: { custom, notify: vi.fn() },
-      } as never,
-    );
+    await openSettingsOverlay(pi, {
+      cwd: "/tmp",
+      ui: { custom, notify: vi.fn() },
+    } as never);
     component?.handleInput?.("\r");
     component?.handleInput?.("\t");
 
@@ -285,13 +273,10 @@ describe("openSettingsOverlay", () => {
       return Promise.resolve();
     });
 
-    await openSettingsOverlay(
-      pi as never,
-      {
-        cwd: "/tmp",
-        ui: { custom, notify: vi.fn() },
-      } as never,
-    );
+    await openSettingsOverlay(pi, {
+      cwd: "/tmp",
+      ui: { custom, notify: vi.fn() },
+    } as never);
 
     expect(component?.handleInput?.("\u001b")).toBe(true);
     expect(done).toHaveBeenCalled();
@@ -307,13 +292,10 @@ describe("openSettingsOverlay", () => {
       return Promise.resolve();
     });
 
-    await openSettingsOverlay(
-      pi as never,
-      {
-        cwd: "/tmp",
-        ui: { custom, notify: vi.fn() },
-      } as never,
-    );
+    await openSettingsOverlay(pi, {
+      cwd: "/tmp",
+      ui: { custom, notify: vi.fn() },
+    } as never);
 
     expect(custom).toHaveBeenCalledOnce();
   });
@@ -328,13 +310,10 @@ describe("openSettingsOverlay", () => {
       return Promise.resolve();
     });
 
-    await openSettingsOverlay(
-      pi as never,
-      {
-        cwd: "/tmp",
-        ui: { custom, notify: vi.fn() },
-      } as never,
-    );
+    await openSettingsOverlay(pi, {
+      cwd: "/tmp",
+      ui: { custom, notify: vi.fn() },
+    } as never);
 
     const rendered = component?.render(80).join("\n") ?? "";
     expect(rendered).toContain("Config: /tmp/.pi/supi/config.json");
@@ -378,10 +357,11 @@ describe("openSettingsOverlay", () => {
         rendered = component.render(120).join("\n");
       });
 
-      await openSettingsOverlay(
-        pi as never,
-        { cwd: "/tmp", ui: { custom, notify, confirm }, reload } as never,
-      );
+      await openSettingsOverlay(pi, {
+        cwd: "/tmp",
+        ui: { custom, notify, confirm },
+        reload,
+      } as never);
       return { notify, rendered };
     }
 

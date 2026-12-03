@@ -75,22 +75,14 @@ vi.mock("@mrclrchtr/supi-core/api", () => ({
   StatusSpinner: mockStatusSpinner,
 }));
 
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import extension from "../../src/extension.ts";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function setup() {
-  const handlers = new Map<string, Array<(...args: unknown[]) => unknown>>();
   let editorFactory: ((...args: unknown[]) => unknown) | null = null;
-
-  const pi = {
-    on(event: string, handler: (...args: unknown[]) => unknown) {
-      const list = handlers.get(event) ?? [];
-      list.push(handler);
-      handlers.set(event, list);
-    },
-    events: { on: vi.fn(() => () => {}), emit: vi.fn() },
-  };
+  const pi = createPiMock();
 
   const ctx = {
     cwd: "/fake/project",
@@ -107,9 +99,9 @@ function setup() {
     },
   };
 
-  extension(pi as never);
+  extension(pi);
 
-  return { handlers, ctx, editorFactory };
+  return { handlers: pi.handlers, ctx, editorFactory };
 }
 
 function getHandler(

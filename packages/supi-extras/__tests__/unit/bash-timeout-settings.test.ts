@@ -1,34 +1,18 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { afterEach, describe, expect, it } from "vitest";
 import { registerBashTimeoutSettings } from "../../src/bash-timeout-settings.ts";
 
 function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "bash-timeout-settings-test-"));
 }
 
-function makePi() {
-  const eventHandlers = new Map<string, Array<(data: unknown) => void>>();
-  return {
-    events: {
-      on: vi.fn((_channel: string, handler: (data: unknown) => void) => {
-        const list = eventHandlers.get(SUPI_SETTINGS_COLLECT_EVENT) ?? [];
-        list.push(handler);
-        eventHandlers.set(SUPI_SETTINGS_COLLECT_EVENT, list);
-        return () => void 0;
-      }),
-      emit: vi.fn((channel: string, data: unknown) => {
-        for (const handler of eventHandlers.get(channel) ?? []) handler(data);
-      }),
-    },
-    on: vi.fn(),
-  };
-}
-
-function collect(pi: ReturnType<typeof makePi>): SettingsModule {
+function collect(pi: ExtensionAPI): SettingsModule {
   let captured: SettingsModule | undefined;
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, {
     add(module: SettingsModule) {
@@ -53,15 +37,15 @@ afterEach(() => {
 
 describe("registerBashTimeoutSettings", () => {
   it("registers a bash-timeout settings section", () => {
-    const pi = makePi();
-    registerBashTimeoutSettings(pi as never);
+    const pi = createPiMock();
+    registerBashTimeoutSettings(pi);
     const module = collect(pi);
     expect(module).toMatchObject({ id: "bash-timeout", label: "Bash Timeout" });
   });
 
   it("read returns one field value with default source", async () => {
-    const pi = makePi();
-    registerBashTimeoutSettings(pi as never);
+    const pi = createPiMock();
+    registerBashTimeoutSettings(pi);
     const module = collect(pi);
     const { rows: values } = await module.read({ scope: "project", cwd: "/tmp" });
 
@@ -88,8 +72,8 @@ describe("registerBashTimeoutSettings", () => {
       JSON.stringify({ "bash-timeout": { defaultTimeout: 60 } }),
     );
 
-    const pi = makePi();
-    registerBashTimeoutSettings(pi as never, tmpDir);
+    const pi = createPiMock();
+    registerBashTimeoutSettings(pi, tmpDir);
     const module = collect(pi);
 
     const { rows: globalValues } = await module.read({ scope: "global", cwd: tmpDir });
@@ -111,8 +95,8 @@ describe("registerBashTimeoutSettings", () => {
       JSON.stringify({ "bash-timeout": { defaultTimeout: 300 } }),
     );
 
-    const pi = makePi();
-    registerBashTimeoutSettings(pi as never, tmpDir);
+    const pi = createPiMock();
+    registerBashTimeoutSettings(pi, tmpDir);
     const module = collect(pi);
     const { rows: projectValues } = await module.read({ scope: "project", cwd: tmpDir });
 
@@ -124,8 +108,8 @@ describe("registerBashTimeoutSettings", () => {
     const tmpDir = makeTempDir();
     testFiles.push(tmpDir);
 
-    const pi = makePi();
-    registerBashTimeoutSettings(pi as never, tmpDir);
+    const pi = createPiMock();
+    registerBashTimeoutSettings(pi, tmpDir);
     const module = collect(pi);
     await module.apply({
       scope: "global",
