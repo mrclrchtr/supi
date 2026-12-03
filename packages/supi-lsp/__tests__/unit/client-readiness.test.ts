@@ -168,6 +168,27 @@ describe("LspClient readiness state machine", () => {
     );
   });
 
+  it("names the stalled work by its begin title when a token times out", async () => {
+    const client = createClient({ readinessTimeoutMs: 50 });
+
+    sendProgress(client, "maven-import", "begin");
+    await vi.advanceTimersByTimeAsync(50);
+
+    const events = getDebugEvents({ source: "lsp" }).events;
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          category: "readiness.progress-begin",
+          data: expect.objectContaining({ title: "Indexing" }),
+        }),
+        expect.objectContaining({
+          category: "readiness.token-timeout",
+          data: expect.objectContaining({ title: "Indexing", timeoutMs: 50 }),
+        }),
+      ]),
+    );
+  });
+
   // ── Test 1: No progress → 2s window → ready ────────────────────────
   it("resolves ready after 2s when no progress token arrives", async () => {
     const client = createClient();

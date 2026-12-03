@@ -563,6 +563,8 @@ export class LspClient {
   private everReady = false;
   private noProgressTimer: ReturnType<typeof setTimeout> | null = null;
   private tokenTimeouts = new Map<ProgressToken, ReturnType<typeof setTimeout>>();
+  /** Begin titles of active tokens, so a token timeout names the stalled work. */
+  private tokenTitles = new Map<ProgressToken, string>();
   /** Wall-clock start of the current client generation, for stall detection. */
   private startedAt = 0;
 
@@ -753,7 +755,9 @@ export class LspClient {
       if (method === "textDocument/publishDiagnostics") {
         this.handlePublishDiagnostics(params);
       } else if (method === "$/progress") {
-        this.handleProgress(params as { token: ProgressToken; value: { kind: string } });
+        this.handleProgress(
+          params as { token: ProgressToken; value: { kind: string; title?: unknown } },
+        );
       }
     });
     this.rpc.onRequest((method, params) => this.handleServerRequest(method, params));
@@ -2041,19 +2045,27 @@ export class LspClient {
   }
 
   /** Handle the $/progress notification from the server. */
-  private handleProgress(params: { token: ProgressToken; value: { kind: string } }): void {
+  private handleProgress(params: {
+    token: ProgressToken;
+    value: { kind: string; title?: unknown };
+  }): void {
     const { token, value } = params;
     // Defensive: guard against malformed notifications without a value.
     if (!value || typeof value.kind !== "string") return;
 
     if (value.kind === "begin") {
+      const title = this.rememberTokenTitle(token, value.title);
       recordDebugEvent({
         source: "lsp",
         level: "debug",
         category: "readiness.progress-begin",
         message: `Readiness progress begin for ${this.name}`,
         cwd: boundCwd(this.cwd),
-        data: { server: truncateIdentity(this.name), root: truncateIdentity(this.root) },
+        data: {
+          server: truncateIdentity(this.name),
+          root: truncateIdentity(this.root),
+          ...(title === undefined ? {} : { title }),
+        },
       });
       // begin is the only transition that proves active work: it cancels
       // the no-progress grace timer, blocks readiness, and arms the
@@ -2088,6 +2100,7 @@ export class LspClient {
       const state = this.trackedTokens.get(token);
       if (state === undefined) return; // Unknown token: ignore fail-closed.
       this.tokenCreatedAt.delete(token);
+      this.tokenTitles.delete(token);
       if (state === "created") {
         // A pending token never blocked readiness; its end removes it.
         this.trackedTokens.delete(token);
@@ -2098,6 +2111,17 @@ export class LspClient {
       this.checkAllTokensEnded();
     }
     // kind: "report" — intentionally no-op; active state is retained.
+  }
+
+  /** Remember a begin title, bounded for debug telemetry, until the token ends. */
+  private rememberTokenTitle(token: ProgressToken, title: unknown): string | undefined {
+    if (typeof title !== "string") {
+      this.tokenTitles.delete(token);
+      return undefined;
+    }
+    const bounded = truncateIdentity(title);
+    this.tokenTitles.set(token, bounded);
+    return bounded;
   }
 
   /** Test whether any token has active (begun) work. */
@@ -2112,6 +2136,7 @@ export class LspClient {
   private checkAllTokensEnded(): void {
     if (this.hasActiveTokens()) return;
     this.trackedTokens.clear();
+    this.tokenTitles.clear();
     this.resolveReady();
   }
 
@@ -2166,6 +2191,7 @@ export class LspClient {
     this._isReady = false;
     this.trackedTokens.clear();
     this.tokenCreatedAt.clear();
+    this.tokenTitles.clear();
     for (const timer of this.tokenTimeouts.values()) clearTimeout(timer);
     this.tokenTimeouts.clear();
     recordDebugEvent({
@@ -2194,13 +2220,20 @@ export class LspClient {
     const timer = setTimeout(() => {
       this.trackedTokens.set(token, "ended");
       this.tokenTimeouts.delete(token);
+      const title = this.tokenTitles.get(token);
+      this.tokenTitles.delete(token);
       recordDebugEvent({
         source: "lsp",
         level: "info",
         category: "readiness.token-timeout",
         message: `Readiness per-token timeout fired for ${this.name} after ${timeoutMs}ms`,
         cwd: boundCwd(this.cwd),
-        data: { server: truncateIdentity(this.name), root: truncateIdentity(this.root), timeoutMs },
+        data: {
+          server: truncateIdentity(this.name),
+          root: truncateIdentity(this.root),
+          timeoutMs,
+          ...(title === undefined ? {} : { title }),
+        },
       });
       this.checkAllTokensEnded();
     }, timeoutMs);
