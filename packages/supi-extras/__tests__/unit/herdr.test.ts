@@ -95,7 +95,7 @@ function setup(
   pi.exec = fake.exec as unknown as typeof pi.exec;
   const usage = { thinking: "off", percent: null as number | null, entries: [] as unknown[] };
   Object.assign(pi, { getThinkingLevel: () => usage.thinking });
-  herdr(pi as unknown as Parameters<typeof herdr>[0]);
+  herdr(pi);
   let name = options.name;
   const ctx = makeCtx({
     mode: options.mode ?? "tui",

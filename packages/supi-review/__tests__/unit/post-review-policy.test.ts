@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildPostReviewInstruction,
@@ -194,7 +194,8 @@ describe("post-review policy", () => {
 
   it("queues an invisible follow-up turn for interactive policies but not report", () => {
     const sendMessage = vi.fn();
-    const pi = { sendMessage } as unknown as ExtensionAPI;
+    const pi = createPiMock();
+    pi.sendMessage = sendMessage;
 
     queuePostReviewTurn(pi, "ask", makeDetails(), output);
     expect(sendMessage).toHaveBeenCalledWith(

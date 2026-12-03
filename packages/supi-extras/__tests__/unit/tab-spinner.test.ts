@@ -13,7 +13,7 @@ describe("tabSpinner extension", () => {
 
   it("shows spinner during agent_start and ✓ on agent_settled", async () => {
     const pi = createPiMock({ sessionName: "my-project" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     // Capture setTitle calls
     const titles: string[] = [];
@@ -78,7 +78,7 @@ describe("tabSpinner extension", () => {
 
   it("reacts to supi:working:start and supi:working:end events after session_start", async () => {
     const pi = createPiMock({ sessionName: "ws" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -124,7 +124,7 @@ describe("tabSpinner extension", () => {
 
   it("stops spinner on session_shutdown", async () => {
     const pi = createPiMock();
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -179,7 +179,7 @@ describe("tabSpinner extension", () => {
 
   it("keeps the session name in the title it restores on session_shutdown", async () => {
     const pi = createPiMock({ sessionName: "named" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -201,7 +201,7 @@ describe("tabSpinner extension", () => {
 
   it("unregisters event-bus listeners on session_shutdown", async () => {
     const pi = createPiMock({ sessionName: "after-reload" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -226,7 +226,7 @@ describe("tabSpinner extension", () => {
 
   it("does not crash when getSessionName becomes stale before shutdown cleanup runs", async () => {
     const pi = createPiMock({ sessionName: "stale-test" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -258,7 +258,7 @@ describe("tabSpinner extension", () => {
 
   it("pauses spinner on supi:ask-user:start and resumes on supi:ask-user:end", async () => {
     const pi = createPiMock({ sessionName: "my-project" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const startHandlers = pi.getHandlers("agent_start");
     const titles: string[] = [];
@@ -290,7 +290,7 @@ describe("tabSpinner extension", () => {
 
   it("unbalanced supi:working:end does not stop spinner while agent is active", async () => {
     const pi = createPiMock({ sessionName: "my-project" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const startHandlers = pi.getHandlers("agent_start");
     const settledHandlers = pi.getHandlers("agent_settled");
@@ -323,7 +323,7 @@ describe("tabSpinner extension", () => {
 
   it("keeps the spinner active when agent work resumes during the settle window", async () => {
     const pi = createPiMock({ sessionName: "my-project" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const startHandlers = pi.getHandlers("agent_start");
     const settledHandlers = pi.getHandlers("agent_settled");
@@ -357,7 +357,7 @@ describe("tabSpinner extension", () => {
 
   it("waits for agent_settled before showing completion", async () => {
     const pi = createPiMock({ sessionName: "my-project" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const startHandlers = pi.getHandlers("agent_start");
     const settledHandlers = pi.getHandlers("agent_settled");
@@ -384,7 +384,7 @@ describe("tabSpinner extension", () => {
 
   it("updates the spinner title when session_info_changed fires after session_start", async () => {
     const pi = createPiMock({ sessionName: "before" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -420,7 +420,7 @@ describe("tabSpinner extension", () => {
     const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     onTestFinished(() => write.mockRestore());
     const pi = createPiMock({ sessionName: "before" });
-    tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+    tabSpinner(pi);
 
     const titles: string[] = [];
     const ctx = makeCtx({
@@ -459,7 +459,7 @@ describe("tabSpinner extension", () => {
     const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     try {
       const pi = createPiMock({ sessionName: "fix-login" });
-      tabSpinner(pi as unknown as Parameters<typeof tabSpinner>[0]);
+      tabSpinner(pi);
       const titles: string[] = [];
       const ctx = makeCtx({ cwd: "/tmp", ui: { setTitle: (t: string) => titles.push(t) } });
       const fire = async (event: string) => {

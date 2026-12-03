@@ -119,7 +119,7 @@ describe("supiFooter extension", () => {
   describe("color mapping", () => {
     it("maps Anthropic/Claude to accent", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -144,7 +144,7 @@ describe("supiFooter extension", () => {
 
     it("maps OpenAI/GPT to success", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -167,7 +167,7 @@ describe("supiFooter extension", () => {
 
     it("maps unknown provider to dim", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -192,8 +192,8 @@ describe("supiFooter extension", () => {
   describe("thinking level coloring", () => {
     it("shows thinking level for reasoning models", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
-      (pi as unknown as Record<string, unknown>).getThinkingLevel = vi.fn(() => "high");
+      supiFooter(pi);
+      pi.getThinkingLevel = vi.fn(() => "high" as const);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -216,8 +216,8 @@ describe("supiFooter extension", () => {
 
     it("shows max thinking level for reasoning models", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
-      (pi as unknown as Record<string, unknown>).getThinkingLevel = vi.fn(() => "max");
+      supiFooter(pi);
+      pi.getThinkingLevel = vi.fn(() => "max" as const);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -242,7 +242,7 @@ describe("supiFooter extension", () => {
   describe("footer rendering", () => {
     it("returns three lines when extension statuses exist", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -277,7 +277,7 @@ describe("supiFooter extension", () => {
 
     it("returns two lines when no extension statuses", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -299,7 +299,7 @@ describe("supiFooter extension", () => {
 
     it("shows git branch in cwd line", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -327,7 +327,7 @@ describe("supiFooter extension", () => {
 
     it("shows context window percentage with warning threshold", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -365,7 +365,7 @@ describe("supiFooter extension", () => {
       events: (pi: ReturnType<typeof createPiMock>) => void = () => {},
     ) {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
         sessionManager: { getBranch: vi.fn(() => branch) },
@@ -421,7 +421,7 @@ describe("supiFooter extension", () => {
   describe("event handling", () => {
     it("re-renders on model_select", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -450,7 +450,7 @@ describe("supiFooter extension", () => {
 
     it("re-renders on thinking_level_select", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -480,7 +480,7 @@ describe("supiFooter extension", () => {
 
     it("re-renders on footer invalidation", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -505,7 +505,7 @@ describe("supiFooter extension", () => {
 
     it("cleans up on session_shutdown", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -541,7 +541,7 @@ describe("supiFooter extension", () => {
   describe("stats line", () => {
     it("includes CH when cache data is present", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -583,7 +583,7 @@ describe("supiFooter extension", () => {
 
     it("omits CH when no cache data", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       let footerFactory: FooterFactory | undefined;
       const ctx = makeFooterCtx({
@@ -624,7 +624,7 @@ describe("supiFooter extension", () => {
 
     it("places extra parts after CH and before cost/context", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       // Register a real stats contribution before rendering
       footerContributions.register({
@@ -681,7 +681,7 @@ describe("supiFooter extension", () => {
 
     it("places workspace state on the path line and status icons before the model", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
       const glyphModes: unknown[] = [];
       footerContributions.register({
         key: "lsp-status",
@@ -738,7 +738,7 @@ describe("supiFooter extension", () => {
 
     it("drops the path-end side before truncating the path", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
       footerContributions.register({
         key: "lsp-status",
         placement: "path-end",
@@ -765,7 +765,7 @@ describe("supiFooter extension", () => {
 
     it("renders TCH from real registry after CH", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       // Simulate what supi-cache does: register a stats contribution
       footerContributions.register({
@@ -816,7 +816,7 @@ describe("supiFooter extension", () => {
 
     it("places priority-0 contribution before default-priority ones", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       // TCH at priority 0, another at default 100
       footerContributions.register({
@@ -875,7 +875,7 @@ describe("supiFooter extension", () => {
 
     it("omits stats contributions that return empty strings", async () => {
       const pi = createPiMock();
-      supiFooter(pi as unknown as Parameters<typeof supiFooter>[0]);
+      supiFooter(pi);
 
       footerContributions.register({
         key: "empty",

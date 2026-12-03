@@ -1,6 +1,6 @@
 import type { ExtensionAPI, RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { makeCtx } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface TestExtensionApi {
@@ -16,33 +16,14 @@ interface Overlay {
 
 const runtimes: TestExtensionApi[][] = [];
 
+/** One extension API on the event bus that every runtime copy in the process shares. */
 function makeExtensionApi(eventBus: ReturnType<typeof createEventBus>): TestExtensionApi {
-  const handlers = new Map<string, Array<(...args: unknown[]) => unknown>>();
-  const commands = new Map<string, RegisteredCommand>();
-  const api = {
-    on(event: string, handler: (...args: unknown[]) => unknown) {
-      const eventHandlers = handlers.get(event) ?? [];
-      eventHandlers.push(handler);
-      handlers.set(event, eventHandlers);
-      return () => {
-        const index = eventHandlers.indexOf(handler);
-        if (index >= 0) eventHandlers.splice(index, 1);
-      };
-    },
-    registerCommand(name: string, command: RegisteredCommand) {
-      commands.set(name, command);
-    },
-    events: {
-      on: (channel: string, listener: (data: unknown) => void) => eventBus.on(channel, listener),
-      emit: (channel: string, data: unknown) => eventBus.emit(channel, data),
-    },
-  } as unknown as ExtensionAPI;
+  const pi = createPiMock();
+  pi.events = eventBus;
   return {
-    api,
-    commands,
-    async emit(event, ...args) {
-      for (const handler of handlers.get(event) ?? []) await handler(...args);
-    },
+    api: pi,
+    commands: pi.commands as Map<string, RegisteredCommand>,
+    emit: pi.emit,
   };
 }
 

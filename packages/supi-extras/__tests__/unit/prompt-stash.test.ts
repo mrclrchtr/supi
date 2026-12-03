@@ -20,21 +20,21 @@ describe("promptStash extension", () => {
 
   it("registers alt+s shortcut", () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     expect(pi.getShortcutHandlers("alt+s")).toHaveLength(1);
   });
 
   it("registers /supi-stash command", () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     expect(pi.getCommandHandler("supi-stash")).toBeDefined();
   });
 
   it("stashes editor text on alt+s and clears editor", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "Fix the auth bug in login.ts");
@@ -48,7 +48,7 @@ describe("promptStash extension", () => {
 
   it("uses auto-generated name when input is empty", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "Refactor the database layer");
@@ -61,7 +61,7 @@ describe("promptStash extension", () => {
 
   it("warns when editor is empty on alt+s", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "   ");
@@ -74,7 +74,7 @@ describe("promptStash extension", () => {
 
   it("restores stash via /supi-stash command", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const stashCtx = makeCtx({ cwd: "/tmp" });
     stashCtx.ui.getEditorText = vi.fn(() => "restore me");
@@ -105,7 +105,7 @@ describe("promptStash extension", () => {
 
   it("notifies when no stashes exist for /supi-stash", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     const cmd = pi.getCommandHandler("supi-stash") as (
@@ -119,7 +119,7 @@ describe("promptStash extension", () => {
 
   it("clears all stashes via /supi-stash", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "text to clear");
@@ -139,7 +139,7 @@ describe("promptStash extension", () => {
 
   it("copies selected stash via /supi-stash", async () => {
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const stashCtx = makeCtx({ cwd: "/tmp" });
     stashCtx.ui.getEditorText = vi.fn(() => "copy me");
@@ -169,7 +169,7 @@ describe("promptStash extension", () => {
   it("reports the clipboard failure reason via /supi-stash", async () => {
     copyToClipboardMock.mockRejectedValueOnce(new Error("Clipboard unavailable"));
     const pi = createPiMock();
-    promptStash(pi as unknown as Parameters<typeof promptStash>[0]);
+    promptStash(pi);
 
     const stashCtx = makeCtx({ cwd: "/tmp" });
     stashCtx.ui.getEditorText = vi.fn(() => "copy me");

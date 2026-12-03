@@ -21,7 +21,7 @@ type CloneSessionCommand = {
 
 function setup() {
   const pi = createPiMock();
-  cloneSession(pi as unknown as Parameters<typeof cloneSession>[0]);
+  cloneSession(pi);
   return pi.commands.get("clone-session") as CloneSessionCommand;
 }
 

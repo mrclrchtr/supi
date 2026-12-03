@@ -19,14 +19,14 @@ describe("copyPrompt extension", () => {
 
   it("registers alt+c shortcut", () => {
     const pi = createPiMock();
-    copyPrompt(pi as unknown as Parameters<typeof copyPrompt>[0]);
+    copyPrompt(pi);
 
     expect(pi.getShortcutHandlers("alt+c")).toHaveLength(1);
   });
 
   it("copies editor text to clipboard on alt+c", async () => {
     const pi = createPiMock();
-    copyPrompt(pi as unknown as Parameters<typeof copyPrompt>[0]);
+    copyPrompt(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "some prompt text");
@@ -40,7 +40,7 @@ describe("copyPrompt extension", () => {
   it("reports the clipboard failure reason on alt+c", async () => {
     copyToClipboardMock.mockRejectedValueOnce(new Error("Clipboard unavailable"));
     const pi = createPiMock();
-    copyPrompt(pi as unknown as Parameters<typeof copyPrompt>[0]);
+    copyPrompt(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "some prompt text");
@@ -56,7 +56,7 @@ describe("copyPrompt extension", () => {
 
   it("warns when editor is empty on alt+c", async () => {
     const pi = createPiMock();
-    copyPrompt(pi as unknown as Parameters<typeof copyPrompt>[0]);
+    copyPrompt(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "");
@@ -69,7 +69,7 @@ describe("copyPrompt extension", () => {
 
   it("warns when editor has only whitespace on alt+c", async () => {
     const pi = createPiMock();
-    copyPrompt(pi as unknown as Parameters<typeof copyPrompt>[0]);
+    copyPrompt(pi);
 
     const ctx = makeCtx({ cwd: "/tmp" });
     ctx.ui.getEditorText = vi.fn(() => "   ");

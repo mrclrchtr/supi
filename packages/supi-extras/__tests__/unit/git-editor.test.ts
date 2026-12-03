@@ -28,13 +28,13 @@ describe("gitEditor extension", () => {
 
   it("sets GIT_EDITOR to true", () => {
     const pi = createPiMock();
-    gitEditor(pi as unknown as Parameters<typeof gitEditor>[0]);
+    gitEditor(pi);
     expect(process.env.GIT_EDITOR).toBe("true");
   });
 
   it("sets GIT_SEQUENCE_EDITOR to true", () => {
     const pi = createPiMock();
-    gitEditor(pi as unknown as Parameters<typeof gitEditor>[0]);
+    gitEditor(pi);
     expect(process.env.GIT_SEQUENCE_EDITOR).toBe("true");
   });
 });
