@@ -2,7 +2,7 @@
 
 ## [18.0.0]
 
-- The `agent_run`, `agent_result`, `agent_cancel`, and `agent_list` descriptions no longer say that codemode scripts cannot call the tool. With `@mrclrchtr/supi-pi-patches` installed, one rule of `codemode` names all such tools, and only while `codemode` is declared.
+- The `agent_run`, `agent_result`, `agent_cancel`, and `agent_list` descriptions no longer say that codemode scripts cannot call the tool. Pi's `codemode` already lists only the tools a script can call, and a measurement found no benefit in a hint ([#728](https://github.com/mrclrchtr/supi/issues/728)).
 - The `agent_run`, `agent_result`, `agent_cancel`, and `agent_list` descriptions use plain words instead of SuPi glossary terms such as Run Batch, Delegation Task, Usage, and lease, and `agent_run` states the worktree rule for mutation-capable tasks in fewer words.
 - The `agent_run` tool definition is about 100 tokens shorter. The parameter descriptions no longer repeat the worktree lease rules from the tool description or explain background defaults, and profile choices no longer list their web tools.
 - `/supi-plan-critique` continues the earlier Plan Critic: after the agent revised the plan, the next Plan Critique on the active branch gives the latest Plan Critic only the revised plan, so it keeps its earlier check and your answers instead of asking again. Messages between the Plan Critiques do not reach it. `/supi-plan-critique fresh` starts a new Plan Critic. Each sent critique saves the Plan Critic's conversation, including tool results, in the session file; it follows branches, forks, and clones and is deleted with the session ([#659](https://github.com/mrclrchtr/supi/issues/659)).

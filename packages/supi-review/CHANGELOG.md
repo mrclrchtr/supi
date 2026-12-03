@@ -2,7 +2,7 @@
 
 ## [18.0.0]
 
-- The `review_run` description no longer says that codemode scripts cannot call the tool. With `@mrclrchtr/supi-pi-patches` installed, one rule of `codemode` names all such tools, and only while `codemode` is declared.
+- The `review_run` description no longer says that codemode scripts cannot call the tool. Pi's `codemode` already lists only the tools a script can call, and a measurement found no benefit in a hint ([#728](https://github.com/mrclrchtr/supi/issues/728)).
 - The `review_run` `target` description is about a third shorter and keeps the merge-base hint for branch reviews.
 - The `review_run` `mode` parameter description no longer repeats the background default from the tool description.
 - A Review Indicator in the footer shows the Reviews of the current session branch: running Reviews with their finished tasks (`⠋ review 1/3`), finished Background Reviews awaiting `agent_result` (`review ready`), and otherwise the Task Verdict counts of the latest Review (`review ✗1 ✓2`). It replaces the separate status lines of running Foreground and Background Reviews, and it is rebuilt from the branch after a reload, resume, or `/tree` navigation. Turn it off with **Review → Footer indicator** (`review.footerIndicator`).

@@ -1,9 +1,5 @@
 # Changelog
 
-## [18.0.0]
-
-- With `codemode` declared, its rules name the declared tools of `model-only` exposure from every extension, for example ``agent_run` and `ask_user` are not callable from codemode scripts; call them directly.` Without `codemode` the rule is absent.
-
 ## [16.1.0]
 
 - New package for prompt rules that correct recurring model mistakes with Pi's built-in tools. It takes over the `<shell>` system prompt section from `@mrclrchtr/supi-agent` and `@mrclrchtr/supi-review`: with `bash` active, the model learns whether `sed` is GNU sed or BSD sed (`sed -i '' ...`). The GNU line no longer shows a command. Install this package to keep the section in the main session; Agent Runs and Reviewer Sessions get it without it.

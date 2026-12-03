@@ -2,7 +2,7 @@
 
 ## [18.0.0]
 
-- The `ask_user` description no longer says that codemode scripts cannot call the tool. With `@mrclrchtr/supi-pi-patches` installed, one rule of `codemode` names all such tools, and only while `codemode` is declared.
+- The `ask_user` description no longer says that codemode scripts cannot call the tool. Pi's `codemode` already lists only the tools a script can call, and a measurement found no benefit in a hint ([#728](https://github.com/mrclrchtr/supi/issues/728)).
 - The system prompt no longer repeats `ask_user` schema and result details as a guideline.
 
 ## [16.1.0]
