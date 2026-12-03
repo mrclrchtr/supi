@@ -68,36 +68,34 @@ const findingLimitFields = {
   findingsLimit: Type.Optional(Type.Number()),
 };
 
-/** Complete public query result, before applying the all-or-spill size policy. */
-export const forensicsDataSchema = Type.Union([
-  Type.Object(
-    {
-      pattern: Type.Literal("breakdown"),
-      ...scanFields,
-      breakdown: Type.Object(
-        {
-          compaction: Type.Number(),
-          branch_summary: Type.Number(),
-          model_change: Type.Number(),
-          prompt_change: Type.Number(),
-          unknown: Type.Number(),
-          idle: Type.Number(),
-        },
-        { additionalProperties: false },
-      ),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      pattern: Type.Enum(["hotspots", "correlate", "idle"], { type: "string" }),
-      ...scanFields,
-      findings: Type.Array(findingSchema),
-      ...findingLimitFields,
-    },
-    { additionalProperties: false },
-  ),
-]);
+const breakdownSchema = Type.Object(
+  {
+    pattern: Type.Literal("breakdown"),
+    ...scanFields,
+    breakdown: Type.Object(
+      {
+        compaction: Type.Number(),
+        branch_summary: Type.Number(),
+        model_change: Type.Number(),
+        prompt_change: Type.Number(),
+        unknown: Type.Number(),
+        idle: Type.Number(),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);
+
+const findingsSchema = Type.Object(
+  {
+    pattern: Type.Enum(["hotspots", "correlate", "idle"], { type: "string" }),
+    ...scanFields,
+    findings: Type.Array(findingSchema),
+    ...findingLimitFields,
+  },
+  { additionalProperties: false },
+);
 
 /** Existing spill summary; the referenced file contains the complete query-limited public data. */
 export const forensicsSpillSchema = Type.Object(
@@ -119,8 +117,18 @@ export const forensicsSpillSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** Native cache_forensics contract: a complete public result or an all-or-spill summary. */
-export const cacheForensicsOutputSchema = Type.Union([forensicsDataSchema, forensicsSpillSchema]);
+/**
+ * Native cache_forensics contract: a complete public result (breakdown or findings) or an
+ * all-or-spill summary.
+ *
+ * One flat union: Pi's codemode "resolves to" line lists field names only when every variant is
+ * an object, and prints the whole type for a union nested in a union.
+ */
+export const cacheForensicsOutputSchema = Type.Union([
+  breakdownSchema,
+  findingsSchema,
+  forensicsSpillSchema,
+]);
 
 /** JSON-serializable public result accepted by the registered output schema. */
 export type ForensicsOutput = Static<typeof cacheForensicsOutputSchema>;

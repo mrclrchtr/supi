@@ -1,5 +1,9 @@
 # Changelog
 
+## [18.1.0]
+
+- With codemode on, the `resolves to` line that Pi appends to the `cache_forensics` description in every request shrinks from 1,248 to 403 characters (about 310 to 100 estimated tokens). It now lists the field names of the three result shapes instead of the full output type. The output schema lists the breakdown, findings, and spill results side by side instead of nesting the first two in an inner union; the returned values are unchanged ([#727](https://github.com/mrclrchtr/supi/issues/727)).
+
 ## [18.0.0]
 
 - **Breaking:** The `cache_forensics` tool is off by default, so it no longer adds about 500 tokens to every request. Migration: to keep using it, enable **Cache Forensics Tool** under **Cache Forensics** in `/supi-settings`, or set `"cache": { "agentToolEnabled": true }` in `~/.pi/agent/supi/config.json` or `.pi/supi/config.json`. `/supi-cache-forensics` is unchanged.
