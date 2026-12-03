@@ -119,6 +119,29 @@ describe("analyzeRun", () => {
       stopReason: "stop",
     });
   });
+
+  it("counts scripts that fail on a model-only tool, the scripts after, and direct calls", () => {
+    const entries = [
+      assistant(["1", "codemode", { code: "await tools.issue_get({ number: 1 })" }]),
+      // An unknown tool of another kind fails too, but is not model-only.
+      result("1", true, "TypeError: tools.issue_lookup does not exist. ALL_TOOLS lists every tool"),
+      assistant(["2", "codemode", { code: 'await tools["ask_user"]({ questions })' }]),
+      result("2", true, "TypeError: tools.ask_user does not exist. ALL_TOOLS lists every tool"),
+      assistant(["3", "codemode", { code: "return searchTools('ask')" }]),
+      result("3"),
+      assistant(["4", "ask_user", { questions: [] }]),
+      result("4"),
+      assistant(),
+    ];
+    const metrics = analyzeRun(entries, { dir: DIR, files: FILES, changedFiles: [] });
+
+    expect(metrics).toMatchObject({
+      modelOnlyScripts: 1,
+      modelOnlyScriptErrors: 1,
+      scriptsAfterModelOnlyError: 1,
+      modelOnlyDirectCalls: 1,
+    });
+  });
 });
 
 describe("compareWithExpected", () => {

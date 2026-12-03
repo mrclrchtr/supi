@@ -3,6 +3,11 @@
 // fixture's file list is known, and git is the ground truth for changes (outcome.mjs).
 
 import { basename, join, normalize } from "node:path";
+import {
+  MISSING_TOOL_ERROR,
+  MODEL_ONLY_SCRIPT_CALL,
+  MODEL_ONLY_TOOLS,
+} from "./model-only-data.mjs";
 
 /** Sum of numbers. */
 export const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -98,15 +103,48 @@ export function classifyBashCommand(command, files, dir) {
   };
 }
 
+/** Text blocks of a message's content, joined. */
+function textOf(content) {
+  if (typeof content === "string") return content;
+  return (Array.isArray(content) ? content : [])
+    .filter((block) => block.type === "text")
+    .map((block) => block.text)
+    .join("\n");
+}
+
+/**
+ * How a run reached the tools of `model-only` exposure (model-only-tools.ts): scripts whose source
+ * names one, scripts that failed because they called one, codemode calls after the first such
+ * failure, and direct calls.
+ */
+function modelOnlyUse(calls) {
+  const scripts = calls.filter((call) => call.name === "codemode");
+  const failedOnModelOnly = (call) =>
+    call.isError &&
+    [...String(call.errorText ?? "").matchAll(MISSING_TOOL_ERROR)].some((match) =>
+      MODEL_ONLY_TOOLS.includes(match[1]),
+    );
+  const firstFailure = scripts.findIndex(failedOnModelOnly);
+  return {
+    modelOnlyScripts: scripts.filter((call) =>
+      MODEL_ONLY_SCRIPT_CALL.test(String(call.arguments.code ?? "")),
+    ).length,
+    modelOnlyScriptErrors: scripts.filter(failedOnModelOnly).length,
+    scriptsAfterModelOnlyError: firstFailure < 0 ? 0 : scripts.length - firstFailure - 1,
+    modelOnlyDirectCalls: calls.filter((call) => MODEL_ONLY_TOOLS.includes(call.name)).length,
+  };
+}
+
 /** Tool calls of a session in order, joined with their results. */
 export function toolCallsOf(entries) {
   const messages = entries
     .filter((entry) => entry.type === "message")
     .map((entry) => entry.message);
-  const failed = new Set(
+  // Text of each failed result by call id.
+  const failed = new Map(
     messages
       .filter((message) => message.role === "toolResult" && message.isError === true)
-      .map((message) => message.toolCallId),
+      .map((message) => [message.toolCallId, textOf(message.content)]),
   );
   return messages
     .filter((message) => message.role === "assistant")
@@ -118,6 +156,7 @@ export function toolCallsOf(entries) {
           name: block.name,
           arguments: block.arguments ?? {},
           isError: failed.has(block.id),
+          errorText: failed.get(block.id),
         })),
     );
 }
@@ -233,6 +272,7 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
       (call) =>
         call.name === "codemode" && /\bmodels\.classify\b/.test(String(call.arguments.code ?? "")),
     ).length,
+    ...modelOnlyUse(calls),
     viewedViaRead: [...viaRead].sort((a, b) => a.localeCompare(b)),
     viewedViaBash: [...bash.viewed].sort((a, b) => a.localeCompare(b)),
     changedViaTool: changedFiles.filter((file) => changedByTool.has(file)),

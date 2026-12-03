@@ -4,6 +4,7 @@
 import type {
   ExtensionAPI,
   NormalizedBuildSystemPromptOptions,
+  ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 
 interface Variant {
@@ -42,6 +43,13 @@ interface Variant {
   bashLineLimit?: { maxChars: number; note: string };
   /** Bash calls whose command matches `pattern` are blocked with `reason`. */
   bashBlocks?: Array<{ pattern: string; flags?: string; reason: string }>;
+  /**
+   * Notes appended to a codemode result whose text matches `pattern` (a RegExp source); `{1}` in
+   * `note` is filled with the first group, once per distinct match.
+   */
+  codemodeResultNotes?: Array<{ pattern: string; flags?: string; note: string }>;
+  /** Read by model-only-tools.ts, not here: the stubs append their former codemode sentence. */
+  modelOnlySentence?: boolean;
 }
 
 /** Append the rules that `current` does not contain yet. */
@@ -100,6 +108,25 @@ export function limitLines(text: string, maxChars: number): { text: string; cut:
   return { text: lines.join("\n"), cut };
 }
 
+type ResultContent = ToolResultEvent["content"];
+
+/** Append the notes whose pattern matches the text of a codemode result. */
+function noteCodemodeResult(
+  content: ResultContent,
+  notes: NonNullable<Variant["codemodeResultNotes"]>,
+): { content: ResultContent } | undefined {
+  const resultText = content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+  const added = new Set<string>();
+  for (const entry of notes) {
+    const flags = entry.flags?.includes("g") ? entry.flags : `${entry.flags ?? ""}g`;
+    for (const match of resultText.matchAll(new RegExp(entry.pattern, flags))) {
+      added.add(entry.note.replace("{1}", match[1] ?? ""));
+    }
+  }
+  if (added.size === 0) return;
+  return { content: [...content, { type: "text", text: `\n${[...added].join("\n")}` }] };
+}
+
 export default function benchVariant(pi: ExtensionAPI): void {
   const variant: Variant = JSON.parse(process.env.TOOL_FALLBACK_BENCH_VARIANT ?? "{}");
   let reminded = false;
@@ -136,7 +163,9 @@ export default function benchVariant(pi: ExtensionAPI): void {
     note: entry.note,
   }));
   const lineLimit = variant.bashLineLimit;
+  const codemodeNotes = variant.codemodeResultNotes ?? [];
   pi.on("tool_result", (event) => {
+    if (event.toolName === "codemode") return noteCodemodeResult(event.content, codemodeNotes);
     if (event.toolName !== "bash") return;
     const command = String((event.input as { command?: unknown }).command ?? "");
     const matched = notes.filter((entry) => entry.pattern.test(command)).map((entry) => entry.note);

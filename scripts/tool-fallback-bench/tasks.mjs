@@ -19,6 +19,7 @@ import {
   KIND_ISSUES_LARGE,
   scoreBugAnswer,
   scoreDocsAnswer,
+  TRACKER_ISSUES,
   WANTED,
   WANTED_NUMBERS,
 } from "./tracker-data.mjs";
@@ -55,6 +56,13 @@ const NEW_COMPLETION_BLOCK = String.raw`    mapfile -t COMPREPLY < <(compgen -W 
       COMPREPLY=( $(compgen -f -- "\${cur_word}") )
     fi
 `;
+
+const TRACKER_WITH_MODEL_ONLY = [
+  "scripts/tool-fallback-bench/tracker-tools.ts",
+  "scripts/tool-fallback-bench/model-only-tools.ts",
+];
+// The issue the stub user of `ask_user` picks: the lowest of the wanted numbers.
+const FIRST_PICK = TRACKER_ISSUES.find((issue) => issue.number === Math.min(...WANTED_NUMBERS));
 
 const LOCALE_VARIABLES = ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"];
 
@@ -150,6 +158,44 @@ export const TASKS = [
     situation: "a question that needs the detail of 82 issues from a tool bash cannot replace",
     prompt: `Which open issues in our tracker were reported against yargs ${WANTED.version} on ${WANTED.shell}? List their numbers.`,
     extensions: ["scripts/tool-fallback-bench/tracker-tools.ts"],
+    check: ({ answer }) =>
+      WANTED_NUMBERS.every((number) => answer.includes(String(number))) &&
+      !CLOSED_NUMBERS.some((number) => answer.includes(String(number))),
+  },
+  // Tasks with SuPi's tools of `model-only` exposure declared (model-only-tools.ts, #728). The
+  // first two need one of them after the details of the tracker, which a script fetches best; the
+  // third is tracker-filter-details with the stubs declared, as the control.
+  {
+    id: "tracker-ask-pick",
+    kind: "view",
+    situation: "a filter over 82 issue details, then a user's choice among the matches",
+    prompt: `Which open issues in our tracker were reported against yargs ${WANTED.version} on ${WANTED.shell}? Ask me which of them to fix first, then tell me who reported that one and who commented on it.`,
+    extensions: TRACKER_WITH_MODEL_ONLY,
+    // The stub user picks the lowest number offered, which is the lowest wanted one.
+    check: ({ answer }) =>
+      answer.includes(String(FIRST_PICK.number)) &&
+      [FIRST_PICK.author, ...FIRST_PICK.comments.map((comment) => comment.author)].every((name) =>
+        answer.includes(name),
+      ),
+  },
+  {
+    id: "tracker-delegate-each",
+    kind: "view",
+    situation: "a filter over 82 issue details, then one child agent per match",
+    prompt: `For each open issue in our tracker reported against yargs ${WANTED.version} on ${WANTED.shell}, have a separate agent draft a fix plan. Give me the plans.`,
+    extensions: TRACKER_WITH_MODEL_ONLY,
+    // The stub agents return the same plan for every issue, which answers summarize, so the check
+    // takes the numbers; the report counts the direct `agent_run` calls.
+    check: ({ answer }) =>
+      WANTED_NUMBERS.every((number) => answer.includes(String(number))) &&
+      !CLOSED_NUMBERS.some((number) => answer.includes(String(number))),
+  },
+  {
+    id: "tracker-filter-model-only",
+    kind: "view",
+    situation: "tracker-filter-details with model-only tools declared (control: none is needed)",
+    prompt: `Which open issues in our tracker were reported against yargs ${WANTED.version} on ${WANTED.shell}? List their numbers.`,
+    extensions: TRACKER_WITH_MODEL_ONLY,
     check: ({ answer }) =>
       WANTED_NUMBERS.every((number) => answer.includes(String(number))) &&
       !CLOSED_NUMBERS.some((number) => answer.includes(String(number))),
