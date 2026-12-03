@@ -159,6 +159,16 @@ export async function createRealLanguageWorkspace(
                 ...(options.language === "python"
                   ? { settings: { basedpyright: { analysis: { typeCheckingMode: "strict" } } } }
                   : {}),
+                // The Maven import resolves plugins from the network with a cold local
+                // repository, and a stalled download blocks JDT LS readiness (#737).
+                // The fixture's .project and .classpath import the project offline.
+                ...(options.language === "java"
+                  ? {
+                      initializationOptions: {
+                        settings: { java: { import: { maven: { enabled: false } } } },
+                      },
+                    }
+                  : {}),
               }
           : { ...config, enabled: false },
       ]),
