@@ -9,6 +9,30 @@ import { defineConfig } from "vitest/config";
 const testTmpDir = join(tmpdir(), "supi-vitest");
 mkdirSync(testTmpDir, { recursive: true });
 
+// Git exports GIT_DIR and related variables to hooks and to `git rebase --exec` in a linked
+// worktree. Fixture repositories that run git with process.env would then operate on this
+// repository instead of their temporary directory (`git init` once set core.bare=true here).
+// Workers inherit this process's environment; the list is `git rev-parse --local-env-vars`.
+for (const name of [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+]) {
+  delete process.env[name];
+}
+
 // Ignore the known benign vscode-jsonrpc stream-destroyed rejection that can
 // surface during optional LSP integration-test shutdown on some servers.
 function isBenignVscodeJsonRpcShutdownNoise(error: unknown): boolean {
