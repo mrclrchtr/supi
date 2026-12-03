@@ -177,6 +177,8 @@ Do not create a shared cross-package TUI component library. Each package owns it
 
 Pure, domain-neutral formatters may be shared when the shared package owns the meaning. A formatter such as an evidence badge is different from a package-independent tool renderer.
 
+For aligned report tables, use `formatColumns()` from `@mrclrchtr/supi-core/report`: it sizes each column from the cells shown, caps it with `maxWidth`, and shrinks one `flex` column to fit the width. Fixed `padEnd(n)` widths let one long name or label shift every column after it.
+
 ## Keybinding hints
 
 The default binding for `app.tools.expand` is `Ctrl+O`, but users can change or disable it. Use the injected render-context `keyText()` and `keyHint()` functions, not static imports: an extension's own Pi copy may not know the host's bindings. Show `context.keyHint("app.tools.expand", "to expand")` only when `context.keyText("app.tools.expand")` is non-empty. Do not hardcode `Ctrl+O` in rendered UI text.
@@ -192,6 +194,7 @@ Before merging a tool, check that its renderer:
 - Discloses truncation and continuation paths.
 - Keeps settled output compact and progress output bounded.
 - Fits custom components to the available width and supports invalidation.
+- Aligns tabular rows with data-sized columns (`formatColumns()`), not fixed pad widths.
 - Has focused tests for the main states.
 
 ## Package examples

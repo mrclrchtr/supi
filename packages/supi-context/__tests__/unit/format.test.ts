@@ -64,6 +64,39 @@ describe("formatContextReport", () => {
     expect(has(lines, "npm:@mrclrchtr/supi-review")).toBe(false);
   });
 
+  it("labels path-loaded and auto-discovered sources readably and aligns columns", () => {
+    const analysis = makeAnalysis({
+      promptSections: [
+        {
+          name: "project_context",
+          tokens: 100,
+          source: "pi",
+          owner: null,
+          parts: [
+            {
+              name: "/a/very/long/path/to/the/workspace/root/CLAUDE.md",
+              tokens: 60,
+              source: "pi",
+              owner: null,
+            },
+            { name: "dev-skill", tokens: 30, source: "..", owner: null },
+            { name: "found-skill", tokens: 10, source: "auto", owner: null },
+          ],
+        },
+      ],
+    });
+    const lines = formatContextReport(analysis, plainTheme, 100);
+    const rows = ["CLAUDE.md", "dev-skill", "found-skill"].map(
+      (name) => lines.find((l) => l.includes(name)) ?? "",
+    );
+
+    expect(rows[1]).toContain("local:..");
+    expect(rows[2]).toContain("auto-discovered");
+    // Token columns line up even when a name or label is longer than the others.
+    const tokenEnds = rows.map((row) => row.search(/\d+\s+[\d.]+%$/));
+    expect(new Set(tokenEnds).size).toBe(1);
+  });
+
   it("limits section parts and tool declarations in preview and lists all in full mode", () => {
     const parts = Array.from({ length: 7 }, (_, index) => ({
       name: `tool_${index}`,

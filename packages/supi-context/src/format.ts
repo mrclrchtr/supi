@@ -2,6 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { clampReportWidth, formatReportTitle } from "@mrclrchtr/supi-core/report";
 import type { ContextAnalysis } from "./analysis.ts";
 import {
+  renderAttributionLegend,
   renderCompactionNote,
   renderContextFilesSection,
   renderInjectedFilesSection,
@@ -39,6 +40,7 @@ export function formatContextReport(
   const sections = [
     renderPromptSections(analysis, theme, safeWidth, mode === "full"),
     renderToolDeclarationsSection(analysis, theme, safeWidth, mode === "full"),
+    renderAttributionLegend(analysis, theme, safeWidth),
     renderInstructionFilesSection(analysis, theme, safeWidth),
     renderContextFilesSection(analysis, theme, safeWidth),
     renderInjectedFilesSection(analysis, theme, safeWidth),

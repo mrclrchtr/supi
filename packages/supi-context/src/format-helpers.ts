@@ -47,6 +47,18 @@ export function padRight(text: string, width: number): string {
   return text.padEnd(width, " ");
 }
 
+/**
+ * Readable "from" label for a prompt part or tool declaration: the declared owner package, or
+ * how Pi loaded it. Pi reports path-based package sources (such as `..` for a development
+ * install) as the raw path, which reads like a placeholder, so they get a `local:` prefix.
+ */
+export function fromLabel(item: { source: string; owner?: string | null }): string {
+  if (item.owner) return item.owner;
+  if (item.source === "auto") return "auto-discovered";
+  if (/^(\.|\/|~)/.test(item.source)) return `local:${item.source}`;
+  return item.source;
+}
+
 export function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }

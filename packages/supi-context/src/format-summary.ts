@@ -1,8 +1,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import {
+  formatColumns,
   formatOverflowHint,
   formatSectionHeader,
+  type ReportCell,
   type ReportColor,
   wrapReportText,
 } from "@mrclrchtr/supi-core/report";
@@ -12,9 +14,8 @@ import {
   CATEGORY_COLORS,
   CATEGORY_LABELS,
   CATEGORY_ORDER,
+  fromLabel,
   healthColor,
-  padLeft,
-  padRight,
   pct,
 } from "./format-helpers.ts";
 import { formatTokens } from "./utils.ts";
@@ -143,37 +144,44 @@ export function renderCategoryBreakdown(
     ),
   );
 
-  const labelWidth = Math.max(18, Math.min(22, width - 22));
   const total = analysis.contextWindow ?? 0;
-  const row = (bullet: string, label: string, tokens: string, percentage: string) =>
-    truncateToWidth(
-      `  ${bullet} ${padRight(label, labelWidth)} ${padLeft(tokens, 8)} ${padLeft(percentage, 7)}`,
-      width,
-    );
+  const rows: ReportCell[][] = [];
   for (const key of CATEGORY_ORDER) {
     const tokens = analysis.categories[key];
     if (tokens <= 0) continue;
-    lines.push(
-      row(
-        theme.fg(CATEGORY_COLORS[key], "●"),
-        CATEGORY_LABELS[key],
-        formatTokens(tokens),
-        pct(tokens, total),
-      ),
-    );
+    rows.push([
+      { text: "●", color: CATEGORY_COLORS[key] },
+      CATEGORY_LABELS[key],
+      formatTokens(tokens),
+      pct(tokens, total),
+    ]);
   }
-
   const unattributed = analysis.categories.unattributed;
+  const sign = unattributed < 0 ? "-" : "";
   if (unattributed !== 0) {
-    const sign = unattributed < 0 ? "-" : "";
-    lines.push(
-      row(
-        theme.fg("dim", "▓"),
-        "Unattributed",
-        `${sign}${formatTokens(Math.abs(unattributed))}`,
-        `${sign}${pct(Math.abs(unattributed), total)}`,
-      ),
-    );
+    rows.push([
+      { text: "▓", color: "dim" },
+      "Unattributed",
+      `${sign}${formatTokens(Math.abs(unattributed))}`,
+      `${sign}${pct(Math.abs(unattributed), total)}`,
+    ]);
+  }
+  lines.push(
+    ...formatColumns({
+      columns: [
+        {},
+        { minWidth: 18, flex: true },
+        { align: "right", minWidth: 8 },
+        { align: "right" },
+      ],
+      header: ["", "category", "tokens", "% window"],
+      rows,
+      theme,
+      width,
+    }),
+  );
+
+  if (unattributed !== 0) {
     lines.push(
       ...wrapReportText(
         theme.fg(
@@ -209,26 +217,27 @@ export function renderPromptSections(
     ),
   ];
 
-  const nameWidth = Math.max(18, Math.min(28, width - 40));
+  const partLimit = full ? Number.POSITIVE_INFINITY : 5;
+  const rows: ReportCell[][] = [];
+  // Overflow hints follow the row at the given index; the table header shifts lines by one.
+  const hints = new Map<number, string>();
   const row = (
     item: { name: string; source: string; owner?: string | null; tokens: number },
-    indent: string,
+    indent: number,
     color: ReportColor,
-  ) =>
-    truncateToWidth(
-      `${indent}${theme.fg(color, padRight(item.name, nameWidth - indent.length + 2))} ${theme.fg("dim", padRight(item.owner ?? item.source, 12))} ${padLeft(formatTokens(item.tokens), 8)} ${theme.fg("dim", padLeft(pct(item.tokens, total), 7))}`,
-      width,
-    );
-
-  const partLimit = full ? Number.POSITIVE_INFINITY : 5;
+  ): ReportCell[] => [
+    { text: item.name, indent, color },
+    fromLabel(item),
+    formatTokens(item.tokens),
+    pct(item.tokens, total),
+  ];
   for (const section of [...sections].sort((a, b) => b.tokens - a.tokens)) {
-    lines.push(row(section, "  ", "text"));
+    rows.push(row(section, 0, "text"));
     const shown = section.parts.slice(0, partLimit);
-    for (const part of shown) {
-      lines.push(row(part, "    ", "dim"));
-    }
+    for (const part of shown) rows.push(row(part, 2, "dim"));
     if (section.parts.length > shown.length) {
-      lines.push(
+      hints.set(
+        rows.length - 1,
         formatOverflowHint(section.parts.length - shown.length, theme, width, {
           indent: 4,
           hint: "run /supi-context full",
@@ -236,5 +245,25 @@ export function renderPromptSections(
       );
     }
   }
+
+  const [header, ...body] = formatColumns({
+    columns: [
+      { maxWidth: 48, minWidth: 12, truncate: "start", flex: true },
+      { maxWidth: 28, color: "dim", truncate: "start" },
+      { align: "right", minWidth: 6 },
+      { align: "right", color: "dim" },
+    ],
+    header: ["section / part", "from", "tokens", "% prompt"],
+    gap: "  ",
+    rows,
+    theme,
+    width,
+  });
+  lines.push(header ?? "");
+  body.forEach((line, index) => {
+    lines.push(line);
+    const hint = hints.get(index);
+    if (hint) lines.push(hint);
+  });
   return lines;
 }

@@ -1,13 +1,15 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import {
+  formatColumns,
   formatDimLine,
   formatKeyValueLine,
   formatOverflowHint,
   formatSectionHeader,
+  wrapReportText,
 } from "@mrclrchtr/supi-core/report";
 import type { ContextAnalysis } from "./analysis.ts";
-import { padLeft, padRight, pct, sum } from "./format-helpers.ts";
+import { fromLabel, padLeft, padRight, pct, sum } from "./format-helpers.ts";
 import { formatTokens, pluralize } from "./utils.ts";
 
 interface FileSectionOptions {
@@ -140,15 +142,28 @@ export function renderToolDeclarationsSection(
   ];
 
   const previewLimit = full ? tools.length : Math.min(8, tools.length);
-  const nameWidth = Math.max(12, Math.min(24, Math.max(...tools.map((tool) => tool.name.length))));
-  for (const tool of tools.slice(0, previewLimit)) {
-    lines.push(
-      truncateToWidth(
-        `  ${theme.fg("text", padRight(tool.name, nameWidth))}  ${theme.fg("dim", padRight(tool.owner ?? tool.source, 12))} ${padLeft(formatTokens(tool.tokens), 8)}`,
-        width,
-      ),
-    );
-  }
+  const shown = tools.slice(0, previewLimit);
+  const total = analysis.categories.toolDeclarations;
+  lines.push(
+    ...formatColumns({
+      columns: [
+        { maxWidth: 24, minWidth: 12, flex: true },
+        { maxWidth: 24, color: "dim", truncate: "start" },
+        { align: "right", minWidth: 6 },
+        { align: "right", color: "dim" },
+      ],
+      header: ["tool", "from", "tokens", "% tools"],
+      gap: "  ",
+      rows: shown.map((tool) => [
+        tool.name,
+        fromLabel(tool),
+        formatTokens(tool.tokens),
+        pct(tool.tokens, total),
+      ]),
+      theme,
+      width,
+    }),
+  );
 
   if (tools.length > previewLimit) {
     lines.push(
@@ -159,6 +174,22 @@ export function renderToolDeclarationsSection(
   }
 
   return lines;
+}
+
+/** Explain the `from` column and `(base)` once, below the prompt and tool tables. */
+export function renderAttributionLegend(
+  analysis: ContextAnalysis,
+  theme: Theme,
+  width: number,
+): string[] {
+  if (analysis.promptSections.length === 0 && analysis.toolDeclarations.length === 0) return [];
+  return wrapReportText(
+    theme.fg(
+      "dim",
+      "from: the package that owns the item, else how Pi loaded it — pi = built into Pi, auto-discovered = found in a skills or extensions directory, local:<path> = package from a path in settings, npm:/git: = installed package. (base) = Pi's own framing text in a section.",
+    ),
+    width,
+  );
 }
 
 export function renderCompactionNote(
