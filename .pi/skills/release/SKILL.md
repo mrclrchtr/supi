@@ -38,8 +38,8 @@ Done when every commit in `git log --oneline vPREVIOUS..HEAD` is covered by a bu
 
 Follow `docs/conventions/package-changelogs.md`.
 
-1. For each package in **Package drafts**, make sure its `## [X.Y.Z]` entry in `packages/<pkg>/CHANGELOG.md` covers every user-visible change, adding bullets where missing. Include visible effects of bundled packages (check `bundledDependencies`). Dependency bumps without visible behavior change stay out.
-2. Find unreleased headings: any package heading whose `vVERSION` tag does not exist (`git tag -l v<version>`) and is below X.Y.Z belongs to this release. Rename it to `## [X.Y.Z]`, merging with an existing X.Y.Z entry.
+1. For each package in **Package drafts**, make sure its `## [X.Y.Z]` entry in `packages/<pkg>/CHANGELOG.md` covers every user-visible change, adding bullets where missing. A library draft names the Extension Packages that bundle it; put its visible effects into their entries. Dependency bumps without visible behavior change stay out.
+2. Rename each heading under **Untagged package headings** to `## [X.Y.Z]`, merging with an existing X.Y.Z entry.
 3. Skip unchanged packages entirely.
 
 Done when every package draft is either reflected in its changelog or judged internal, and no package changelog has an untagged heading other than X.Y.Z.
@@ -52,7 +52,7 @@ Show the user:
 - the curated root section in full;
 - one line per touched package changelog, summarizing what its X.Y.Z entry says;
 - `git diff --stat`;
-- any public package not yet on npm (`npm view @mrclrchtr/<pkg> version` fails): CI cannot publish it, so tell the user it needs the bootstrap in *New packages* of `docs/conventions/release-preparation.md` after the push.
+- any public package that `node scripts/release-registry.mjs` reports as not on npm: CI cannot publish it, so tell the user it needs the bootstrap in *New packages* of `docs/conventions/release-preparation.md` after the push.
 
 Ask for approval. Apply requested edits and show the result again. Pushing publishes to npm, so wait for an explicit yes.
 
@@ -68,5 +68,5 @@ Ask for approval. Apply requested edits and show the result again. Pushing publi
 
 1. Find the run: `gh run list --workflow ci.yml --commit $(git rev-parse HEAD) --limit 1`.
 2. `gh run watch <id> --exit-status`. It also exits non-zero on GitHub API errors such as HTTP 502; confirm the outcome with `gh api repos/mrclrchtr/supi/actions/runs/<id> --jq '.status + " " + .conclusion'`.
-3. Success: confirm that every public package's `dist-tags.latest` on `https://registry.npmjs.org/@mrclrchtr/<pkg>` is X.Y.Z; the last published packages can take several minutes to appear. Then report the release URL (`gh release view vX.Y.Z --json url`).
+3. Success: `node scripts/release-registry.mjs --wait X.Y.Z` (bash `timeout` 1000) waits until every public package's `dist-tags.latest` is X.Y.Z; the last published packages can take several minutes to appear. Then report the release URL (`gh release view vX.Y.Z --json url`).
 4. Failure: print the failure excerpts with `node scripts/ci-failed-log.mjs <id>` (`--attempt N` for an earlier attempt), classify it as code or transient, and propose the matching recovery from the recovery table in `docs/conventions/release-preparation.md`. A code fix is a new ordinary commit followed by this skill again; the same version is re-prepared.
