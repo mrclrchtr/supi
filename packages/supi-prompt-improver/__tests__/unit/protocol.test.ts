@@ -10,7 +10,7 @@ describe("request instructions", () => {
   };
   const clarification = {
     questionnaire,
-    outcome: { outcome: "needs_discussion" as const, responses: [] },
+    outcome: { responses: [] },
   };
 
   it("keeps the first payload data-only and preserves literal text", () => {

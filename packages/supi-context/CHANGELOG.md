@@ -1,6 +1,6 @@
 # Changelog
 
-## [18.1.0]
+## [19.0.0]
 
 - With codemode on, the `resolves to` line that Pi appends to the `context_report` description in every request shrinks from 545 to 357 characters (about 135 to 90 estimated tokens). The output schema is one object instead of three variants that each repeated the ten capacity fields: `attribution` and `attributionFile` are optional and documented with the case they belong to. The returned values are unchanged; only the type that `describeTool()` shows is looser ([#727](https://github.com/mrclrchtr/supi/issues/727)).
 

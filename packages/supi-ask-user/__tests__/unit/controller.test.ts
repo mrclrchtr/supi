@@ -69,7 +69,6 @@ describe("AskUserController", () => {
       const ctrl = new AskUserController(questionnaire);
       ctrl.setTextAnswer("reason", "Fast linting");
       const outcome = ctrl.outcome();
-      expect(outcome.outcome).toBe("submitted");
       const resp = responseById(outcome, "formatter");
       expect(resp.answer.answered).toBe(true);
       if (resp.answer.kind === "choice") {
@@ -368,27 +367,21 @@ describe("AskUserController", () => {
       const ctrl = new AskUserController(questionnaire);
       ctrl.markCurrentQuestionUnanswered();
       const outcome = ctrl.outcome();
-      expect(outcome.outcome).toBe("needs_discussion");
       const resp = responseById(outcome, "formatter");
       expect(resp.answer.answered).toBe(false);
     });
   });
 
   describe("outcome computation", () => {
-    it("submitted when every question is answered", () => {
+    it("reports an empty text answer as unanswered without interpreting it", () => {
       const ctrl = new AskUserController(questionnaire);
-      // formatter already answered by default
-      ctrl.setTextAnswer("reason", "Fast linting");
-      const outcome = ctrl.outcome();
-      expect(outcome.outcome).toBe("submitted");
-      expect(outcome.responses).toHaveLength(2);
-    });
-
-    it("needs_discussion when a question is unanswered", () => {
-      const ctrl = new AskUserController(questionnaire);
-      // formatter already answered, reason is unanswered
-      const outcome = ctrl.outcome();
-      expect(outcome.outcome).toBe("needs_discussion");
+      // formatter is answered by default, reason is left empty
+      expect(ctrl.outcome()).toEqual({
+        responses: [
+          expect.objectContaining({ answer: expect.objectContaining({ answered: true }) }),
+          { questionId: "reason", answer: { kind: "text", answered: false } },
+        ],
+      });
     });
 
     it("responses preserve original question order", () => {

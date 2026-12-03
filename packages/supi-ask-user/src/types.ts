@@ -38,8 +38,6 @@ export interface NormalizedQuestionnaire {
 
 // ── User-facing outcome types ──────────────────────────────────────
 
-export type AskUserOutcomeKind = "submitted" | "needs_discussion";
-
 export interface ChoiceQuestionResponse {
   questionId: string;
   questionComment?: string;
@@ -67,8 +65,11 @@ export interface TextQuestionResponse {
 
 export type AskUserResponse = ChoiceQuestionResponse | TextQuestionResponse;
 
+/**
+ * What the user submitted. An unanswered question is reported as `answered: false` and nothing
+ * more: a user who wants to discuss says so in a comment.
+ */
 export interface AskUserOutcome {
-  outcome: AskUserOutcomeKind;
   comment?: string;
   responses: AskUserResponse[];
 }

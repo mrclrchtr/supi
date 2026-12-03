@@ -20,8 +20,6 @@ function isQuestionnaireResult(
   result: AskUserOutcome | AskUserInteractionResult | undefined,
 ): result is AskUserOutcome | AskUserInteractionResult {
   if (!result || typeof result !== "object") return false;
-  if ("outcome" in result) {
-    return result.outcome === "submitted" || result.outcome === "needs_discussion";
-  }
+  if ("responses" in result) return Array.isArray(result.responses);
   return "kind" in result && (result.kind === "cancel" || result.kind === "abort");
 }

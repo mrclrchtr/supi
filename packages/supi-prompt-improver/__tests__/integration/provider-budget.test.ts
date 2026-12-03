@@ -34,7 +34,6 @@ describe("Pi continuation output allowance", () => {
         clarification: {
           questionnaire,
           outcome: {
-            outcome: "needs_discussion",
             responses: [],
             comment: "C".repeat(commentLength),
           },

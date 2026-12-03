@@ -288,8 +288,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
-      expect(outcome.outcome).toBe("submitted");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]?.answer).toMatchObject({
         kind: "choice",
         answered: true,
@@ -422,7 +421,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]?.answer).toMatchObject({
         kind: "text",
         answered: true,
@@ -529,8 +528,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
-      expect(outcome.outcome).toBe("submitted");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]?.answer).toMatchObject({
         kind: "text",
         answered: true,
@@ -561,8 +559,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected needs_discussion outcome");
-      expect(outcome.outcome).toBe("needs_discussion");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]?.answer).toMatchObject({ kind: "text", answered: false });
     });
 
@@ -597,7 +594,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]).toMatchObject({
         questionComment: "Text note",
         answer: { kind: "text", answered: true, value: "cat" },
@@ -621,7 +618,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) {
+      if (!("responses" in outcome)) {
         throw new Error("The form did not produce a submitted outcome.");
       }
       expect(outcome.responses[0]).toMatchObject({
@@ -644,7 +641,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]?.answer).toMatchObject({
         kind: "text",
         answered: true,
@@ -703,8 +700,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected needs_discussion outcome");
-      expect(outcome.outcome).toBe("needs_discussion");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       const resp = outcome.responses.find((r) => r.questionId === "formatter");
       expect(resp?.answer.answered).toBe(false);
     });
@@ -769,7 +765,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.responses[0]?.questionComment).toBe("See /tmp/pi-clipboard-shot.png");
     });
   });
@@ -876,10 +872,9 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome && outcome.outcome === "submitted")) {
+      if (!("responses" in outcome)) {
         throw new Error("Expected submitted outcome");
       }
-      expect(outcome.outcome).toBe("submitted");
       expect(outcome.responses).toHaveLength(2);
     });
 
@@ -911,7 +906,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected submitted outcome");
+      if (!("responses" in outcome)) throw new Error("Expected submitted outcome");
       expect(outcome.comment).toBe("Need team sign-off");
     });
 
@@ -974,7 +969,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome && outcome.outcome === "submitted")) {
+      if (!("responses" in outcome)) {
         throw new Error("Expected submitted outcome");
       }
       expect(outcome.responses[1]?.answer).toMatchObject({
@@ -1214,7 +1209,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
 
       const outcome2 = await outcomePromise;
-      if (!("outcome" in outcome2)) throw new Error("Expected submitted outcome");
+      if (!("responses" in outcome2)) throw new Error("Expected submitted outcome");
       expect(outcome2.responses[0]?.answer).toMatchObject({
         kind: "text",
         answered: true,
@@ -1307,7 +1302,7 @@ describe("runFormQuestionnaire", () => {
 
       captured.value.handleInput?.(enterKey());
       captured.value.handleInput?.(enterKey());
-      await expect(outcomePromise).resolves.toMatchObject({ outcome: "submitted" });
+      await expect(outcomePromise).resolves.toMatchObject({ responses: expect.any(Array) });
     });
 
     it("falls back to the default editor when no custom editor is registered", async () => {
@@ -1326,7 +1321,7 @@ describe("runFormQuestionnaire", () => {
       captured.value.handleInput?.(enterKey());
       captured.value.handleInput?.(enterKey());
       const outcome = await outcomePromise;
-      if (!("outcome" in outcome)) throw new Error("Expected outcome");
+      if (!("responses" in outcome)) throw new Error("Expected outcome");
       expect(outcome.responses[0]?.answer).toMatchObject({ kind: "text", answered: true });
     });
   });

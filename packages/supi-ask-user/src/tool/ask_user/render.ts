@@ -3,7 +3,6 @@ import { Text } from "@earendil-works/pi-tui";
 import type { AskUserParams } from "../../schema.ts";
 import type {
   AskUserDetails,
-  AskUserOutcomeKind,
   AskUserResponse,
   AskUserToolDetails,
   NormalizedQuestion,
@@ -63,11 +62,8 @@ export function renderAskUserResult(
 function isAskUserDetails(details: unknown): details is AskUserDetails {
   if (typeof details !== "object" || details === null) return false;
   const candidate = details as Partial<AskUserDetails>;
-  return (
-    (candidate.outcome === "submitted" || candidate.outcome === "needs_discussion") &&
-    Array.isArray(candidate.questions) &&
-    Array.isArray(candidate.responses)
-  );
+  // Results stored before the `outcome` field was removed still carry it; it is ignored.
+  return Array.isArray(candidate.questions) && Array.isArray(candidate.responses);
 }
 
 function formatErrorResult(
@@ -123,7 +119,7 @@ function buildExpandedResultLines(details: AskUserDetails, theme: Theme): string
     }
   }
 
-  if (unansweredCount > 0 && details.outcome === "needs_discussion") {
+  if (unansweredCount > 0) {
     lines.push("");
     lines.push(
       theme.fg("dim", `${unansweredCount} question${unansweredCount > 1 ? "s" : ""} unanswered`),
@@ -221,25 +217,7 @@ function formatStatusLine(details: AskUserDetails, theme: Theme): string {
   const answeredCount = details.responses.filter((r) => r.answer.answered).length;
   const totalCount = details.responses.length;
   return theme.fg(
-    statusColor(details.outcome),
-    `${statusLabel(details.outcome)} \u00B7 ${answeredCount}/${totalCount} answered`,
+    answeredCount === totalCount ? "success" : "warning",
+    `Submitted \u00B7 ${answeredCount}/${totalCount} answered`,
   );
-}
-
-function statusColor(outcome: AskUserOutcomeKind): "success" | "warning" | "error" {
-  switch (outcome) {
-    case "submitted":
-      return "success";
-    case "needs_discussion":
-      return "warning";
-  }
-}
-
-function statusLabel(outcome: AskUserOutcomeKind): string {
-  switch (outcome) {
-    case "submitted":
-      return "Submitted";
-    case "needs_discussion":
-      return "Needs discussion";
-  }
 }

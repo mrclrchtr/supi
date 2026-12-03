@@ -1,6 +1,6 @@
 # Changelog
 
-## [18.1.0]
+## [19.0.0]
 
 - With codemode on, the `resolves to` line that Pi appends to the `review_audit` description in every request shrinks from 416 to 197 characters (about 105 to 50 estimated tokens). The output schema is one object instead of four variants that each repeated the paging fields: `audits`, `totalAudits`, `artifactId`, `rows`, `messageIndexes`, `totalMessages`, and `messageIndex` are optional and documented with the `mode` they belong to. The returned values are unchanged; only the type that `describeTool()` shows is looser ([#727](https://github.com/mrclrchtr/supi/issues/727)).
 

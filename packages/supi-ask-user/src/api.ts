@@ -10,7 +10,6 @@ export type {
   AskUserInteractionCancel,
   AskUserInteractionResult,
   AskUserOutcome,
-  AskUserOutcomeKind,
   AskUserResponse,
   AskUserToolDetails,
   ChoiceQuestionResponse,

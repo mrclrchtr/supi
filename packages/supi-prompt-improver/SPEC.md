@@ -80,7 +80,7 @@ Reuse Ask User behavior rather than create a reduced question form:
 
 Custom explanations for choice questions use the existing comment surfaces. Do not invent an unsupported `Other` field or remove comments. Retain Ask User recommendation and default-selection behavior; a displayed or prefilled value is not an answer until the user submits the reviewed form.
 
-Use the shared Ask User question limits without a feature-specific limit. A result with `needs_discussion` ends the clarification round and carries its actual answers, comments, and unanswered states to the final request. It does not start another form or require later clarification by the main agent.
+Use the shared Ask User question limits without a feature-specific limit. A result with unanswered questions ends the clarification round and carries its actual answers, comments, and unanswered states to the final request. It does not start another form or require later clarification by the main agent.
 
 Cancellation is not an answer. Preserve Ask User's local Escape behavior, including discarding unsaved comment edits before returning to the form. Cancelling the form ends improvement; it must not abort the main agent.
 

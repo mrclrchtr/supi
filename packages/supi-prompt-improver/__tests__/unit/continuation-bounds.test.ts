@@ -8,7 +8,7 @@ const questionnaire = {
   questions: [{ type: "text" as const, id: "scope", header: "Scope", prompt: "Which file?" }],
 };
 const response = makeAssistantMessage({ kind: "clarification", questionnaire });
-const outcome = { outcome: "needs_discussion" as const, responses: [] };
+const outcome = { responses: [] };
 const empty = { guidance: [], conversation: [] };
 
 describe("continuation context limits", () => {
@@ -28,7 +28,6 @@ describe("continuation context limits", () => {
       clarification: {
         questionnaire,
         outcome: {
-          outcome: "submitted" as const,
           comment: "Form comment 😀".repeat(200),
           responses: [
             {

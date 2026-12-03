@@ -223,10 +223,7 @@ export class AskUserController {
   outcome(): AskUserOutcome {
     const responses = this.questionnaire.questions.map((q) => this.buildResponse(q));
 
-    const allAnswered = responses.every((r) => r.answer.answered);
-
     return {
-      outcome: allAnswered ? "submitted" : "needs_discussion",
       ...(this.formComment ? { comment: this.formComment } : {}),
       responses,
     };

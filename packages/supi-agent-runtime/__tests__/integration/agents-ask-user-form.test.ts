@@ -25,9 +25,7 @@ describe("/agents with the Ask User tool", () => {
     );
     harness.tui.getFocusedComponent()?.handleInput?.("\r");
     harness.tui.getFocusedComponent()?.handleInput?.("\r");
-    await expect(form).resolves.toMatchObject({
-      details: { outcome: "submitted" },
-    });
+    await expect(form).resolves.toMatchObject({ details: { responses: expect.any(Array) } });
     expect(harness.abort).not.toHaveBeenCalled();
     expect(harness.tui.hasOverlay()).toBe(false);
   });
@@ -44,7 +42,7 @@ describe("/agents with the Ask User tool", () => {
     expect(harness.abort).not.toHaveBeenCalled();
     harness.tui.getFocusedComponent()?.handleInput?.("\r");
     harness.tui.getFocusedComponent()?.handleInput?.("\r");
-    await expect(form).resolves.toMatchObject({ details: { outcome: "submitted" } });
+    await expect(form).resolves.toMatchObject({ details: { responses: expect.any(Array) } });
   });
 
   it("waits for mounting before closing a viewer whose form started in its factory", async () => {
@@ -69,7 +67,7 @@ describe("/agents with the Ask User tool", () => {
     );
     harness.tui.getFocusedComponent()?.handleInput?.("\r");
     harness.tui.getFocusedComponent()?.handleInput?.("\r");
-    await expect(form).resolves.toMatchObject({ details: { outcome: "submitted" } });
+    await expect(form).resolves.toMatchObject({ details: { responses: expect.any(Array) } });
   });
 
   it("keeps Escape local to a reusable overlay form above the viewer", async () => {

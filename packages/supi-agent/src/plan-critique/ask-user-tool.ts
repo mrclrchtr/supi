@@ -33,7 +33,7 @@ export interface PlanCriticAskUserOptions {
  * by the shared Ask User form in the containing session (ADR 0015).
  *
  * A submitted form returns the `AskUserOutcome` as JSON; unanswered questions arrive with
- * `answered: false` under `outcome: "needs_discussion"`. Dismissing the form calls `onDismiss`
+ * `answered: false`. Dismissing the form calls `onDismiss`
  * and fails the call, so the run ends as canceled.
  */
 export function createPlanCriticAskUserTool(options: PlanCriticAskUserOptions) {
@@ -42,7 +42,7 @@ export function createPlanCriticAskUserTool(options: PlanCriticAskUserOptions) {
     name: "ask_user",
     label: "Ask User",
     description:
-      "Ask the user in a blocking form. Use it for the plan's open questions (with your recommendation), for changes with a real trade-off, and for claims you could not verify; not for plain factual corrections. Supports 1-10 choice/text questions per form, one form at a time. Unanswered questions return answered: false under outcome needs_discussion: the user left them undecided.",
+      "Ask the user in a blocking form. Use it for the plan's open questions (with your recommendation), for changes with a real trade-off, and for claims you could not verify; not for plain factual corrections. Supports 1-10 choice/text questions per form, one form at a time. Unanswered questions return answered: false: the user left them undecided.",
     parameters: AskUserParamsSchema,
     annotations: {
       readOnlyHint: true,

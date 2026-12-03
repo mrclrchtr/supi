@@ -18,7 +18,7 @@ Adds `ask_user`, a structured decision-form tool for the [Pi coding agent](https
 - **Option context** — focused options can show descriptions, trade-offs, consequences, or code samples.
 - **Comments at each level** — add a form comment, a question comment, or a comment on a selected or unselected option.
 - **Review before submission** — inspect each answer, edit a question, and see unanswered items.
-- **Structured results** — complete forms return `submitted`. Forms with unanswered questions return `needs_discussion`.
+- **Structured results** — each question returns its answer or `answered: false`. The form does not interpret an unanswered question; say what you want to discuss in a comment.
 
 ## Example requests
 
@@ -122,7 +122,7 @@ On wide terminals, option details appear beside the choices. On narrow terminals
 - The package needs no additional binary, service, or API key.
 - Only one form can be active. The tool uses sequential execution, so sibling tool calls do not run beside a live form.
 - Cancelling a form cancels the current agent turn. It does not record a user response.
-- All questions are expected for a complete submission. Mark a question unanswered to request discussion.
+- A form can be submitted with unanswered questions. The agent sees them as `(unanswered)`; add a comment to tell it why.
 - A form contains 1-10 questions. A choice question contains 2-12 options with unique values.
 - If a single-choice question has no recommendation, the first option is selected. A multi-select question has no selection by default.
 - Titles can contain 120 characters. Headers can contain 60 characters. Intros and prompts can contain 4,000 characters. Text placeholders can contain 200 characters.

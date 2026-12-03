@@ -167,7 +167,6 @@ describe("ask_user tool", () => {
     const pi = await setupTuiExtension({ sessionName: "My Session" });
     const tool = getTool(pi, "ask_user");
     const ctx = makeFormCtx({
-      outcome: "submitted",
       comment: "Form-level note",
       responses: [
         {
@@ -188,13 +187,11 @@ describe("ask_user tool", () => {
     const result = (await tool.execute("tc-3", request, undefined, undefined, ctx)) as {
       content: { type: string; text: string }[];
       details: {
-        outcome: string;
         comment?: string;
         responses: Array<{ questionId: string }>;
       };
     };
 
-    expect(result.details.outcome).toBe("submitted");
     expect(result.details.comment).toBe("Form-level note");
     expect(result.details.responses).toHaveLength(1);
     expect(result.details.responses[0].questionId).toBe("formatter");
@@ -211,7 +208,6 @@ describe("ask_user tool", () => {
     const pi = await setupTuiExtension();
     const tool = getTool(pi, "ask_user");
     const ctx = makeFormCtx({
-      outcome: "submitted",
       responses: [
         {
           questionId: "formatter",
@@ -299,7 +295,6 @@ describe("ask_user tool", () => {
     });
 
     resolveFirst?.({
-      outcome: "submitted",
       comment: "Done",
       responses: [
         {
@@ -336,7 +331,6 @@ describe("ask_user tool", () => {
       undefined,
       undefined,
       makeFormCtx({
-        outcome: "submitted",
         responses: [
           {
             questionId: "formatter",
@@ -358,11 +352,10 @@ describe("ask_user tool", () => {
     });
   });
 
-  it("handles needs_discussion outcome without aborting", async () => {
+  it("returns a form with an unanswered question without aborting", async () => {
     const pi = await setupTuiExtension({ sessionName: "My Session" });
     const tool = getTool(pi, "ask_user");
     const ctx = makeFormCtx({
-      outcome: "needs_discussion",
       comment: "Need more context",
       responses: [
         {
@@ -386,12 +379,10 @@ describe("ask_user tool", () => {
 
     const result = (await tool.execute("tc-8", request, undefined, undefined, ctx)) as {
       content: { type: string; text: string }[];
-      details: { outcome: string };
     };
 
-    expect(result.details.outcome).toBe("needs_discussion");
     expect(ctx.abort).not.toHaveBeenCalled();
-    expect(result.content[0]?.text).toMatch(/unanswered|Unanswered/);
+    expect(result.content[0]?.text).toContain("(unanswered)");
     expect(result.content[0]?.text).toContain("Need more context");
     expect(result.content[0]?.text).toContain("Need formatter trade-offs");
     expect(result.content[0]?.text).toContain("May fit the team better");
@@ -403,7 +394,6 @@ describe("ask_user tool", () => {
 
     const setTitleCalls: string[] = [];
     const ctx = makeFormCtx({
-      outcome: "submitted",
       responses: [
         {
           questionId: "formatter",
@@ -451,7 +441,6 @@ describe("ask_user tool", () => {
       const pi = await setupTuiExtension({ sessionName: "fix-login" });
       const setTitleCalls: string[] = [];
       const ctx = makeFormCtx({
-        outcome: "submitted",
         responses: [
           {
             questionId: "formatter",

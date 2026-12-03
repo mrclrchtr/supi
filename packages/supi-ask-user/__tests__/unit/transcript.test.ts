@@ -51,7 +51,6 @@ describe("ask_user transcript rendering", () => {
           choiceQuestion("formatter", "Formatter", "Which formatter?"),
           textQuestion("reason", "Reason", "Anything else?"),
         ],
-        outcome: "submitted",
         responses: [
           {
             questionId: "formatter",
@@ -85,7 +84,6 @@ describe("ask_user transcript rendering", () => {
           textQuestion("reason", "Reason", "Anything else?"),
           textQuestion("risk", "Risk tolerance", "How risky?"),
         ],
-        outcome: "submitted",
         responses: [
           {
             questionId: "formatter",
@@ -115,14 +113,13 @@ describe("ask_user transcript rendering", () => {
     expect(output).not.toContain("Low risk only");
   });
 
-  it("renders needs_discussion as incomplete", () => {
+  it("renders a form with an unanswered question as incomplete", () => {
     const output = renderResultLines(
       {
         questions: [
           choiceQuestion("formatter", "Formatter", "Which formatter?"),
           textQuestion("reason", "Reason", "Anything else?"),
         ],
-        outcome: "needs_discussion",
         comment: "Need more context",
         responses: [
           {
@@ -155,7 +152,6 @@ describe("ask_user transcript rendering", () => {
           choiceQuestion("formatter", "Formatter", "Which formatter?"),
           textQuestion("reason", "Reason", "Anything else?"),
         ],
-        outcome: "submitted",
         comment: "Done with caution",
         responses: [
           {
@@ -231,14 +227,13 @@ describe("ask_user transcript rendering", () => {
     expect(component.render(80).join("\n")).toContain("Waiting for user response...");
   });
 
-  it("renders needs_discussion expanded with unanswered state", () => {
+  it("renders the unanswered state in the expanded view", () => {
     const output = renderResultLines(
       {
         questions: [
           choiceQuestion("formatter", "Formatter", "Which formatter?"),
           textQuestion("reason", "Reason", "Anything else?"),
         ],
-        outcome: "needs_discussion",
         comment: "Need more info",
         responses: [
           {
@@ -268,7 +263,6 @@ describe("ask_user transcript rendering", () => {
     const output = renderResultLines(
       {
         questions: [choiceQuestion("formatter", "Formatter", "Which formatter?")],
-        outcome: "needs_discussion",
         responses: [
           {
             questionId: "formatter",
@@ -293,6 +287,18 @@ describe("ask_user transcript rendering", () => {
     expect(output).toContain("Not answered");
     expect(output).toContain("Prettier");
     expect(output).toContain("Maybe better for the team");
+  });
+
+  it("renders a stored result that still carries the removed outcome field", () => {
+    const stored = {
+      questions: [textQuestion("reason", "Reason", "Anything else?")],
+      outcome: "needs_discussion",
+      responses: [{ questionId: "reason", answer: { kind: "text" as const, answered: false } }],
+    };
+
+    const output = renderResultLines(stored, false).join("\n");
+
+    expect(output).toContain("Submitted · 0/1 answered");
   });
 });
 

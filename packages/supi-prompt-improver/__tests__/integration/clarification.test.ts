@@ -115,7 +115,6 @@ describe("prompt clarification", () => {
       clarification: {
         questionnaire: { questions: Array<{ options?: Array<{ details?: string }> }> };
         outcome: {
-          outcome: string;
           comment?: string;
           responses: Array<{
             questionId: string;
@@ -133,7 +132,6 @@ describe("prompt clarification", () => {
     expect(finalPayload.clarification.questionnaire.questions[0]?.options?.[0]?.details).toBe(
       "Useful in a dim room.",
     );
-    expect(finalPayload.clarification.outcome.outcome).toBe("needs_discussion");
     expect(finalPayload.clarification.outcome.comment).toBe("I have no fixed preference.");
     expect(finalPayload.clarification.outcome.responses[0]).toMatchObject({
       questionId: "theme",
@@ -171,11 +169,10 @@ describe("prompt clarification", () => {
     });
     const clarificationResult = event("clarification.result") as {
       questionnaire?: unknown;
-      answers?: { outcome?: string; comment?: string; responses?: Array<Record<string, unknown>> };
+      answers?: { comment?: string; responses?: Array<Record<string, unknown>> };
     };
     expect(clarificationResult?.questionnaire).toMatchObject({ title: "Choose a color" });
     expect(clarificationResult?.answers).toMatchObject({
-      outcome: "needs_discussion",
       comment: "I have no fixed preference.",
       responses: [
         { questionId: "theme", answer: { answered: true } },

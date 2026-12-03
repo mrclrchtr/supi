@@ -17,7 +17,7 @@ The Plan Critic holds the evidence and the uncertainty first-hand, so it asks wh
 
 - The Plan Critic is the first child session in SuPi that opens UI in the containing session. Reviewer Sessions and Delegation Tasks never ask.
 - Agent Runs bind their extensions in print mode, so the tool ignores its own context and opens the form with the UI of the command handler, captured in a closure. This works because Agent Runs share the process; it needs no file or IPC channel.
-- Answered questions return the user's decisions; unanswered questions return as undecided (`answered: false` under `needs_discussion`), and the run continues. The fixed frame makes reported decisions binding for the Plan Author and returns undecided questions to the user.
+- Answered questions return the user's decisions; unanswered questions return as undecided (`answered: false`), and the run continues. The fixed frame makes reported decisions binding for the Plan Author and returns undecided questions to the user.
 - Dismissing the form ends the whole Plan Critique as canceled, and nothing is sent. Because stopping the run is asynchronous, the child can still start one empty, aborted turn.
 - The tool is `model-only`, so codemode scripts cannot open forms.
 - `supi-agent` bundles `supi-ask-user` as an API-only dependency and does not forward its extension; installing `supi-agent` adds no `ask_user` tool to the parent session.

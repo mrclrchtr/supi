@@ -56,7 +56,6 @@ describe("reusable form API", () => {
 
     expect(getOverlay()).toBeUndefined();
     expect(result).toEqual({
-      outcome: "submitted",
       responses: [
         {
           questionId: "formatter",
@@ -80,7 +79,7 @@ describe("reusable form API", () => {
 
     expect(getOverlay()).toBe(true);
     expect(getBlocked()).toEqual({ kind: "question", message: "Waiting for your answer" });
-    expect(result).toMatchObject({ outcome: "submitted" });
+    expect(result).toMatchObject({ responses: expect.any(Array) });
   });
 
   it("announces the open form as waiting for the user on the caller's event bus", async () => {

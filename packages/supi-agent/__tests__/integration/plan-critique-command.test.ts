@@ -638,12 +638,11 @@ describe("/supi-plan-critique", () => {
   it.each([
     {
       name: "answers",
-      outcome: { outcome: "submitted", responses: [answered] },
+      outcome: { responses: [answered] },
     },
     {
       name: "partial answers as undecided",
       outcome: {
-        outcome: "needs_discussion",
         responses: [answered, { questionId: "note", answer: { kind: "text", answered: false } }],
       },
     },

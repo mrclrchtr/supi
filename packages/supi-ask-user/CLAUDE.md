@@ -8,7 +8,7 @@
 - Keep the public contract aligned across `src/schema.ts`, `README.md`, and `src/tool/ask_user/guidance.ts`.
 - The controller in `src/session/controller.ts` is the source of truth for selections, text values, form/question/option comments, unanswered state, navigation, and derived outcome.
 - UI renderers are adapters — they should not invent extra answer semantics.
-- All questions are expected for full submission. Unanswered questions produce `needs_discussion` outcome.
+- The result states facts only: each response carries `answered`, and the model-visible summary shows `(unanswered)`. Do not derive user intent (such as "needs discussion") from a missing answer; users state intent in comments.
 - Internal cancel/abort interaction results are NOT persisted as user responses — they are control-flow signals that abort the turn.
 
 ## Removed features (hard cut)
@@ -16,7 +16,8 @@
 - `allowPartialSubmit`, `required`, `initial`, `allowOther` — no longer supported. All questions are expected.
 - Action rows (`Other…`, `Discuss instead…`, `Submit partial answers`, `Skip question`) — removed.
 - `answersById`, `missingQuestionIds` — replaced by ordered `responses` array.
-- `status: "partial" | "discuss" | "cancelled" | "aborted"` — replaced by `outcome: "submitted" | "needs_discussion"` plus `AskUserInteractionResult` for cancel/abort.
+- `status: "partial" | "discuss" | "cancelled" | "aborted"` — replaced by per-response `answered` plus `AskUserInteractionResult` for cancel/abort.
+- `outcome: "submitted" | "needs_discussion"` and `AskUserOutcomeKind` — removed. Stored results that still carry `outcome` must keep rendering.
 
 ## API boundary
 

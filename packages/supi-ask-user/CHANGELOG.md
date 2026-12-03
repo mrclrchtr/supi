@@ -1,5 +1,11 @@
 # Changelog
 
+## [19.0.0]
+
+- An unanswered question no longer turns the result into "needs discussion". The agent now gets one line per question in form order, with `(unanswered)` for a question without an answer, and no interpretation. Say what you want to discuss in a form, question, or option comment ([#738](https://github.com/mrclrchtr/supi/issues/738)).
+- The result in the chat shows `Submitted · 1/2 answered` instead of `Needs discussion · 1/2 answered`.
+- **Breaking:** the `outcome` field (`"submitted" | "needs_discussion"`) is removed from `AskUserOutcome` and from the tool result `details`, and `AskUserOutcomeKind` is no longer exported from `./api`. Migration: read `responses[].answer.answered` instead; a form result is recognized by its `responses` array.
+
 ## [18.0.0]
 
 - The `ask_user` description no longer says that codemode scripts cannot call the tool. Pi's `codemode` already lists only the tools a script can call, and a measurement found no benefit in a hint ([#728](https://github.com/mrclrchtr/supi/issues/728)).

@@ -31,7 +31,7 @@ export function normalizeQuestionnaire(params: AskUserParams): NormalizedQuestio
   for (const key of DEPRECATED_TOP_LEVEL_KEYS) {
     if (key in params) {
       throw new AskUserValidationError(
-        `The "${key}" field is no longer supported. All questions are always required for a full submission. Use "needs_discussion" outcome for unanswered questions.`,
+        `The "${key}" field is no longer supported. Every question is asked; an unanswered one returns answered: false.`,
       );
     }
   }

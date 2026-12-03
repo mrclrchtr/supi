@@ -16,6 +16,8 @@ import type {
   NormalizedQuestionnaire,
 } from "../../types.ts";
 
+const UNANSWERED = "(unanswered)";
+
 export type AskUserToolResult = AgentToolResult<AskUserToolDetails>;
 
 export function buildResult(
@@ -26,7 +28,6 @@ export function buildResult(
     ...(questionnaire.title ? { title: questionnaire.title } : {}),
     ...(questionnaire.intro ? { intro: questionnaire.intro } : {}),
     questions: questionnaire.questions,
-    outcome: outcome.outcome,
     comment: outcome.comment,
     responses: outcome.responses,
   };
@@ -66,36 +67,11 @@ function truncateModelVisibleSummary(summary: string): string {
 }
 
 function summarizeOutcome(questions: NormalizedQuestion[], outcome: AskUserOutcome): string {
+  const commentLines = outcome.comment ? [`Form comment: ${outcome.comment}`] : [];
   const responseLines = outcome.responses.flatMap((response) =>
     formatResponseSummaryLines(questions, response),
   );
-
-  const headerLines =
-    outcome.outcome === "submitted"
-      ? []
-      : [
-          "User needs discussion before a complete decision.",
-          ...formatUnansweredSummary(questions, outcome.responses),
-        ];
-
-  const commentLines = outcome.comment ? [`Form comment: ${outcome.comment}`] : [];
-  const lines = [...headerLines, ...commentLines, ...responseLines];
-
-  if (lines.length > 0) return lines.join("\n");
-  return outcome.outcome === "submitted"
-    ? "User submitted the form."
-    : "User needs discussion before a complete decision.";
-}
-
-function formatUnansweredSummary(
-  questions: NormalizedQuestion[],
-  responses: AskUserResponse[],
-): string[] {
-  const unanswered = responses
-    .filter((response) => !response.answer.answered)
-    .map((response) => questionHeader(questions, response.questionId));
-
-  return unanswered.length > 0 ? [`Unanswered: ${unanswered.join(", ")}`] : [];
+  return [...commentLines, ...responseLines].join("\n");
 }
 
 function formatResponseSummaryLines(
@@ -103,8 +79,7 @@ function formatResponseSummaryLines(
   response: AskUserResponse,
 ): string[] {
   const header = questionHeader(questions, response.questionId);
-  const answerLine = formatAnswerSummaryLine(header, response);
-  const lines = answerLine ? [answerLine] : [];
+  const lines = [`${header}: ${formatAnswerSummary(response)}`];
 
   if (response.questionComment) {
     lines.push(`${header} question comment: ${response.questionComment}`);
@@ -117,23 +92,18 @@ function formatResponseSummaryLines(
   return lines;
 }
 
-function formatAnswerSummaryLine(header: string, response: AskUserResponse): string | undefined {
-  if (!response.answer.answered) return undefined;
-
+/** States an unanswered question as such; the tool does not interpret why it is unanswered. */
+function formatAnswerSummary(response: AskUserResponse): string {
   if (response.answer.kind === "choice") {
     const selected = response.answer.options
       .filter((option) => option.selected)
       .map((option) =>
         option.comment ? `${option.label} (comment: ${option.comment})` : option.label,
       );
-    return selected.length > 0 ? `${header}: ${selected.join("; ")}` : undefined;
+    return selected.length > 0 ? selected.join("; ") : UNANSWERED;
   }
 
-  if (response.answer.kind === "text" && response.answer.value) {
-    return `${header}: ${response.answer.value}`;
-  }
-
-  return undefined;
+  return response.answer.answered && response.answer.value ? response.answer.value : UNANSWERED;
 }
 
 function formatUnselectedOptionCommentLines(
