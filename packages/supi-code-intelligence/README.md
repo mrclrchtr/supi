@@ -34,7 +34,7 @@ Under Bun, including compiled applications such as Pi-Bolt, structural analysis 
 - **Tree-sitter tools** for syntax, declarations, structural search, and calls as written in source code. These calls are not a semantic call graph.
 - **Workspace orientation** from included files and explicit project declarations. It works without package metadata. Directory orientation can also show configured instruction files and Mermaid diagrams of declared relationships.
 - **Visible evidence limits** that distinguish no matches from incomplete or unavailable analysis. Search modes do not silently switch to each other or to text search.
-- **An optional first-turn overview** with observed names, paths, file-extension counts, and project declarations. It is enabled by default. It shows no declared descriptions; `code_orientation` shows them with their source fields as untrusted evidence, not instructions.
+- **An optional first-turn overview** with observed names, paths, file and directory entry counts, and project declarations. It is enabled by default. It shows no declared descriptions; `code_orientation` shows them with their source fields as untrusted evidence, not instructions.
 
 The overview is a hidden Pi message, not a live architecture graph. It is not repeated when the active session branch already contains it. It works in source-only projects. Omitted collected facts remain in a temporary captured-result file.
 
