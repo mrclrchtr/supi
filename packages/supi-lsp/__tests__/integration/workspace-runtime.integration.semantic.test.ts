@@ -268,13 +268,15 @@ describe("public WorkspaceLspRuntime semantic input barrier", () => {
   });
 
   it("propagates a deadline after a semantic request starts", async () => {
-    workspace = setupWorkspace(300);
+    // The deadline must outlast dispatch on a loaded runner, so the request
+    // reaches the server first, and expire long before the delayed response.
+    workspace = setupWorkspace(5_000);
     const { consumer, logPath, owner } = workspace;
     await owner.runtime.trackFile(consumer);
     const pending = owner.runtime.hover(
       consumer,
       { line: 0, character: 0 },
-      { deadline: Date.now() + 25 },
+      { deadline: Date.now() + 1_000 },
     );
     const pendingOutcome = pending.then(
       () => undefined,
