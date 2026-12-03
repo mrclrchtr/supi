@@ -9,8 +9,14 @@
  * `--allow-escape-sequences`. This script reads one job log at a time through the
  * API, retries transient GitHub errors, strips timestamps and ANSI codes, and
  * prints the Vitest failure section or the lines around each error marker.
+ * Each failed job also shows its runner-load average when the job sampled one,
+ * and the local commits since the run that changed each failing test file, so a
+ * failure that a later commit already fixed is recognizable.
  */
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MAX_EXCERPT_LINES = 150;
 const ERROR_MARKER = /##\[error\]|AssertionError|^\s*FAIL\s|^\s*×|Error: |^npm error code /;
@@ -67,6 +73,54 @@ function excerpt(lines) {
   return result;
 }
 
+const TEST_FILE = /[\w./@-]+\.(?:test|acceptance|spec)\.[cm]?[jt]sx?/;
+
+/** Test files named in Vitest `FAIL` lines, as printed (repository- or package-relative). */
+export function failedTestFiles(lines) {
+  const files = new Set();
+  for (const line of lines) {
+    if (!/^\s*FAIL\s/.test(line)) continue;
+    const file = line.match(TEST_FILE)?.[0];
+    if (file) files.add(file);
+  }
+  return [...files];
+}
+
+/** The summary line of `scripts/language-baseline/runner-load.mjs summarize`, if the job printed one. */
+export function runnerLoadSummary(lines) {
+  return lines.find((line) => /^Average [\d.]+ of \d+ cores busy/.test(line));
+}
+
+function git(args) {
+  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+/** Resolve a printed test path, which a package-rooted Vitest config prints package-relative. */
+function repositoryPath(file) {
+  if (existsSync(resolve(file))) return file;
+  const matches = git(["ls-files"])
+    .split("\n")
+    .filter((path) => path.endsWith(`/${file}`));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function printChangesSince(headSha, files) {
+  if (files.length === 0) return;
+  try {
+    git(["cat-file", "-e", `${headSha}^{commit}`]);
+  } catch {
+    console.log(`Changes since run commit ${headSha.slice(0, 8)}: unknown; fetch it first.`);
+    return;
+  }
+  console.log(`Local commits since run commit ${headSha.slice(0, 8)} that change a failing file:`);
+  for (const file of files) {
+    const path = repositoryPath(file);
+    const commits = path ? git(["log", "--oneline", `${headSha}..HEAD`, "--", path]) : "";
+    const detail = path ? commits.split("\n").join("; ") || "none" : "path not found";
+    console.log(`  ${path ?? file}: ${detail}`);
+  }
+}
+
 function main() {
   const [runId, ...rest] = process.argv.slice(2);
   if (!runId || !/^\d+$/.test(runId)) {
@@ -82,6 +136,10 @@ function main() {
   console.log(
     `Run ${runId} attempt ${attempt}: ${run.status} ${run.conclusion ?? ""} (${run.html_url})`,
   );
+  if (attemptFlag < 0 && run.run_attempt > 1) {
+    const earlier = run.run_attempt === 2 ? "1" : `1-${run.run_attempt - 1}`;
+    console.log(`Earlier attempts: ${earlier}; select one with --attempt N.`);
+  }
 
   const { jobs } = ghJson(
     `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`,
@@ -91,10 +149,10 @@ function main() {
     console.log("No failed jobs.");
     return;
   }
-  for (const job of failed) printJob(repo, job);
+  for (const job of failed) printJob(repo, job, run.head_sha);
 }
 
-function printJob(repo, job) {
+function printJob(repo, job, headSha) {
   const steps = (job.steps ?? [])
     .filter((step) => step.conclusion === "failure")
     .map((s) => s.name);
@@ -107,15 +165,19 @@ function printJob(repo, job) {
     console.log(`Log unavailable: ${error.message}`);
     return;
   }
-  const lines = excerpt(clean(log));
+  const cleaned = clean(log);
+  const lines = excerpt(cleaned);
   if (lines.length === 0) {
     console.log("No error markers found; inspect the failed steps above.");
-    return;
+  } else {
+    console.log(lines.slice(0, MAX_EXCERPT_LINES).join("\n"));
+    if (lines.length > MAX_EXCERPT_LINES) {
+      console.log(`… ${lines.length - MAX_EXCERPT_LINES} more lines omitted`);
+    }
   }
-  console.log(lines.slice(0, MAX_EXCERPT_LINES).join("\n"));
-  if (lines.length > MAX_EXCERPT_LINES) {
-    console.log(`… ${lines.length - MAX_EXCERPT_LINES} more lines omitted`);
-  }
+  const load = runnerLoadSummary(cleaned);
+  if (load) console.log(`Runner load: ${load}`);
+  printChangesSince(headSha, failedTestFiles(lines));
 }
 
-main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
