@@ -127,6 +127,7 @@ node scripts/publish.mjs packages/supi-lsp --publish # pack + verify + publish
 - To release, follow `.pi/skills/release/SKILL.md` ([release preparation](docs/conventions/release-preparation.md)). Versions change only through `pnpm release:prepare`.
 - CI creates one `vX.Y.Z` tag and GitHub release per Release Commit (`chore: release X.Y.Z` on main), not per-package tags. Never move or delete tags.
 - Root and every non-private package share the version. Private `supi-test-utils` and `supi-skill-patches` are outside lockstep.
+- Commit type decides root changelog inclusion: commit user-visible changes, including shipped skills and docs, as `feat`/`fix`/`perf` ([release preparation](docs/conventions/release-preparation.md) § Decisions, "Draft source").
 
 ## Agent skills
 
