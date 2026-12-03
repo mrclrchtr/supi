@@ -184,3 +184,23 @@ Few texts, same night, Sonnet 5.5 through `claude-code`. `file-classify-reviews-
 - The package is cheaper than `baseline` here (−0.86 ± 0.14 ¢, one call fewer): with it every run prints the comments with `jq`, without it none does; 7 of 8 runs cut the lines with `cut -c` and need a third call for the comments that were cut off.
 - Between 43 and 300 comments the hint starts to fire; where the comments alone fill most of a tool result (41 kB of 50 kB), Jev costs 13 to 17 seconds and changes no answer.
 - The issue texts are from this repository and talk about tools, prompts, and Jev itself. No run showed a sign of following them; the fixture rule that keeps such texts out does not hold for this task.
+
+The reference without the hint's help, 2026-12-03, Pi 1.8.0, Sonnet 5.5 through `claude-code`, thinking `medium` ([#724](https://github.com/mrclrchtr/supi/issues/724)). The `<jev_classification>` section costs about 350 tokens in every request; the variants keep the shipped hint and change only that section (`jev-hint-variants.mjs`). `package-jev-no-reference-v1` removes it, so Pi's pointer to `docs/codemode.md` and the error of a wrong `models.classify` call remain. `package-jev-short-reference-v1` keeps the call with the model id, the `stopReason` comment, and "Review low-confidence answers yourself." (about 100 tokens). `package-jev-short-reference-v2` adds "At most four calls run at once; Promise.allSettled over all items is fine." Three batches with `package` as control, 4 runs per variant and task, in the last batch 8 on the review comments (68 runs, 7.58 $):
+
+| Task | Variant | Runs | Runs that call Jev | F1 | Result chars | Cost | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Real issues | `package` | 8 | 8 | 0.81 and 0.82 | 43,721 | 11.12 ¢ | 25 |
+| Real issues | `package-jev-no-reference-v1` | 4 | 4 | 0.80 | 112,843 | 24.75 ¢ | 49 |
+| Real issues | `package-jev-short-reference-v1` | 4 | 4 | 0.79 | 50,852 | 12.38 ¢ | 54 |
+| Real issues | `package-jev-short-reference-v2` | 4 | 4 | 0.80 | 48,592 | 11.66 ¢ | 25 |
+| Review comments | `package` | 16 | 16 | 0.39 to 0.40 | 32,224 | 10.58 ¢ | 47 |
+| Review comments | `package-jev-no-reference-v1` | 4 | 0 | 0.41 | 65,932 | 13.35 ¢ | 30 |
+| Review comments | `package-jev-short-reference-v1` | 4 | 3 | 0.39 | 39,986 | 10.75 ¢ | 39 |
+| Review comments | `package-jev-short-reference-v2` | 12 | 11 | 0.40 and 0.41 | 54,855 | 13.83 ¢ | 47 |
+
+- Without the reference the runs on the real issues read the codemode docs first: 7 to 9 turns instead of 3, +13.1 ¢ per run. On the review comments no run calls Jev. The hint alone does not decide whether Jev is used; the reference in the prompt does too.
+- Without the sentence on concurrent calls every script classifies in a `for` loop, one text after the other: 54 against 24 seconds in the same batch, 4 of 4 runs. With the sentence back every script uses `Promise.allSettled` again.
+- The short reference with that sentence costs more on the review comments: +5.03 ¢ over 4 pairs and +2.66 ± 1.37 ¢ over 8 pairs in a second batch. The runs put more text into the context after the classification (+23,069 ± 9564 result chars over the 8 pairs). Which removed sentence holds that back is not determined; removed are "only the excerpt and context that decide the item", the answer shapes of `bool` and `score`, the note on question IDs, and "Return the failure count … keep confidences".
+- F1 on the real issues is 0.02 lower with both short references (−0.02 ± 0.02 and −0.02 ± 0.01 over 4 pairs each), which 4 runs do not resolve. On 43 comments no run of any variant calls Jev (4 runs each, first batch).
+- Decision: the package keeps the full reference. Every sentence removed so far carried a measured behavior, and the 200 to 350 tokens saved sit in the cached prefix, where a request pays a tenth of the input price for them; one classifying run with a shorter reference costs 3 ¢ or 30 seconds more. A skill or a codemode namespace was not measured: both load the text only after a decision the reference itself takes part in, as the runs without it show.
+- A first batch of 36 runs is not counted (3.60 $): it ran without `--extension builtin:codemode`, which `-ne` requires, so no run had `codemode`.

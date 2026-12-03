@@ -118,4 +118,42 @@ export const JEV_HINT_VARIANTS = {
         "Run JavaScript that calls other tools. Asking which of many texts are of a kind is a classification: run it with Jev (`models.classify`) on each full text in the codemode script that fetches them. It is fast and costs almost nothing.",
     },
   },
+  // The reference in the `<jev_classification>` section, with the shipped hint unchanged (#724):
+  // none, so that only Pi's pointer to docs/codemode.md and the error of a wrong call remain
+  // (no-reference), and cut to what neither of them tells (short-reference).
+  "package-jev-no-reference-v1": {
+    extensions: [PACKAGE],
+    removeSections: ["jev_classification"],
+  },
+  "package-jev-short-reference-v1": {
+    extensions: [PACKAGE],
+    sections: {
+      jev_classification: `Text classification with Jev in a codemode script; the codemode docs are not needed for it:
+\`\`\`js
+const r = await models.classify(
+  { provider: "openrouter", id: "~typesafe/jev-latest" },
+  { state: { text }, questions: { kind: { type: "choice", instructions: "Full question", criteria: { bug: "…", other: "None fits" } } } },
+);
+// r.stopReason === "stop" ? r.answers.kind is { choice, confidence } : the item failed; errors resolve, never throw
+\`\`\`
+Review low-confidence answers yourself.`,
+    },
+  },
+  // The short reference with the sentence on concurrent calls back: without it the scripts
+  // classify one text after the other.
+  "package-jev-short-reference-v2": {
+    extensions: [PACKAGE],
+    sections: {
+      jev_classification: `Text classification with Jev in a codemode script; the codemode docs are not needed for it:
+\`\`\`js
+const r = await models.classify(
+  { provider: "openrouter", id: "~typesafe/jev-latest" },
+  { state: { text }, questions: { kind: { type: "choice", instructions: "Full question", criteria: { bug: "…", other: "None fits" } } } },
+);
+// r.stopReason === "stop" ? r.answers.kind is { choice, confidence } : the item failed; errors resolve, never throw
+\`\`\`
+- At most four calls run at once; Promise.allSettled over all items is fine.
+- Review low-confidence answers yourself.`,
+    },
+  },
 };
