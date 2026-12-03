@@ -32,7 +32,7 @@ Rewrite the body of the first `CHANGELOG.md` section. Keep its `## [X.Y.Z](compa
 - Collapse routine dependency updates into one bullet; name Pi upgrades explicitly.
 - Read a commit with `git show --stat <sha>` whenever its subject leaves the user impact unclear.
 
-Done when every commit in the draft is covered by a bullet or deliberately dropped as internal.
+Done when every commit in `git log --oneline vPREVIOUS..HEAD` is covered by a bullet or deliberately dropped as internal. The draft omits `refactor` and `docs` commits, and one of them can reverse or extend a drafted change.
 
 ## 3. Curate package changelogs
 
@@ -68,5 +68,5 @@ Ask for approval. Apply requested edits and show the result again. Pushing publi
 
 1. Find the run: `gh run list --workflow ci.yml --commit $(git rev-parse HEAD) --limit 1`.
 2. `gh run watch <id> --exit-status`. It also exits non-zero on GitHub API errors such as HTTP 502; confirm the outcome with `gh api repos/mrclrchtr/supi/actions/runs/<id> --jq '.status + " " + .conclusion'`.
-3. Success: report the release URL (`gh release view vX.Y.Z --json url`).
+3. Success: confirm that every public package's `dist-tags.latest` on `https://registry.npmjs.org/@mrclrchtr/<pkg>` is X.Y.Z; the last published packages can take several minutes to appear. Then report the release URL (`gh release view vX.Y.Z --json url`).
 4. Failure: print the failure excerpts with `node scripts/ci-failed-log.mjs <id>` (`--attempt N` for an earlier attempt), classify it as code or transient, and propose the matching recovery from the recovery table in `docs/conventions/release-preparation.md`. A code fix is a new ordinary commit followed by this skill again; the same version is re-prepared.
