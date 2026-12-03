@@ -17,26 +17,51 @@ import { basename, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { createGunzip } from "node:zlib";
 import { clangArchiveMembers, selectClangArtifact } from "./clang-artifacts.mjs";
+import { javaRuntimeBuildMarker } from "./prerequisite-evidence.mjs";
 
-if (process.env.CI !== "true" || !process.env.RUNNER_TEMP) {
-  throw new Error("Run language-server provisioning only in an isolated CI job.");
+// Without options, provision every pinned server for the CI job. To reproduce a baseline failure
+// locally, install into a directory of your choice and source the environment file it writes:
+//   node scripts/language-baseline/provision.mjs --local <dir> [--only jdtls,gopls]
+const SERVER_NAMES = ["clangd", "jdtls", "basedpyright", "gopls", "rust-analyzer"];
+const { values: options } = parseArgs({
+  options: { local: { type: "string" }, only: { type: "string" } },
+});
+const localDir = options.local === undefined ? undefined : resolve(options.local);
+const selectedServers = options.only?.split(",").map((name) => name.trim()) ?? SERVER_NAMES;
+for (const name of selectedServers) {
+  if (!SERVER_NAMES.includes(name)) {
+    throw new Error(`Unknown server "${name}"; expected one of ${SERVER_NAMES.join(", ")}.`);
+  }
 }
-if (!process.env.GITHUB_ENV || !process.env.GITHUB_PATH) {
+if (options.only !== undefined && !localDir) {
+  throw new Error("--only selects servers for a --local install.");
+}
+if (!localDir && (process.env.CI !== "true" || !process.env.RUNNER_TEMP)) {
+  throw new Error("Run language-server provisioning in an isolated CI job, or pass --local <dir>.");
+}
+if (!localDir && (!process.env.GITHUB_ENV || !process.env.GITHUB_PATH)) {
   throw new Error("GitHub Actions environment files are required for provisioning.");
 }
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const pins = JSON.parse(readFileSync(new URL("./pins.json", import.meta.url), "utf8"));
 const clangArtifact = selectClangArtifact(pins, process.platform, process.arch);
-const home = join(process.env.RUNNER_TEMP, "supi-language-baseline");
+const home = localDir
+  ? join(localDir, "servers")
+  : join(process.env.RUNNER_TEMP, "supi-language-baseline");
 const bin = join(home, "bin");
 const pythonHome = join(home, "basedpyright");
 const rustupHome = join(home, "rustup");
 const cargoHome = join(home, "cargo");
 // Optional directory restored by actions/cache; ci-env.mjs derives its key from the cached pins.
-const cacheRoot = process.env.SUPI_LANGUAGE_BASELINE_CACHE;
+// A local install keeps its cache next to the servers, so a rerun skips cached downloads.
+const cacheRoot = localDir ? join(localDir, "cache") : process.env.SUPI_LANGUAGE_BASELINE_CACHE;
+// Environment and PATH entries for the test run: GitHub Actions files in CI, env.sh locally.
+const exportedEnvironment = {};
+const exportedPaths = [];
 
 rmSync(home, { recursive: true, force: true });
 mkdirSync(bin, { recursive: true });
@@ -71,7 +96,9 @@ async function download(url, destination, expectedHash) {
   }
 }
 
-function setGitHubEnvironment(values) {
+function setEnvironment(values) {
+  Object.assign(exportedEnvironment, values);
+  if (localDir) return;
   appendFileSync(
     process.env.GITHUB_ENV,
     `${Object.entries(values)
@@ -80,8 +107,45 @@ function setGitHubEnvironment(values) {
   );
 }
 
-function addGitHubPath(value) {
-  appendFileSync(process.env.GITHUB_PATH, `${value}\n`);
+function addPath(value) {
+  exportedPaths.push(value);
+  if (!localDir) appendFileSync(process.env.GITHUB_PATH, `${value}\n`);
+}
+
+function shellQuote(value) {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** Write the local environment file and name the toolchains the selected servers need. */
+function writeLocalEnvironment() {
+  const lines = [
+    ...Object.entries(exportedEnvironment).map(
+      ([key, value]) => `export ${key}=${shellQuote(value)}`,
+    ),
+    ...exportedPaths.map((value) => `export PATH=${shellQuote(value)}:"$PATH"`),
+  ];
+  const file = join(localDir, "env.sh");
+  writeFileSync(file, `${lines.join("\n")}\n`);
+  const java = pins.toolchains.java;
+  const required = [
+    selectedServers.includes("jdtls") && `Java ${java.version} (${java.distribution}) on JAVA_HOME`,
+    selectedServers.includes("gopls") && `Go ${pins.toolchains.go}`,
+  ].filter(Boolean);
+  console.log(`\nSource ${file} before running the real-server tests.`);
+  if (required.length > 0) console.log(`The tests also need: ${required.join("; ")}.`);
+  if (selectedServers.includes("jdtls")) warnOnJavaMismatch(java.version);
+}
+
+/** JDTLS fails to start on an older Java with an unrelated-looking OSGi bundle error. */
+function warnOnJavaMismatch(version) {
+  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin/java") : "java";
+  const result = spawnSync(java, ["-version"], { encoding: "utf8" });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  if (!output.includes(javaRuntimeBuildMarker(version))) {
+    console.warn(
+      `Warning: ${java} is not Java ${version}; JDTLS may fail with "Could not resolve module".`,
+    );
+  }
 }
 
 function rustHost() {
@@ -130,7 +194,7 @@ async function installClangToolchain(pin) {
   if (!llvmBin) {
     throw new Error(`Pinned LLVM artifact has no clangd, clang, and clang++ bundle: ${pin.file}`);
   }
-  addGitHubPath(llvmBin);
+  addPath(llvmBin);
   return join(llvmBin, "clangd");
 }
 
@@ -272,15 +336,16 @@ async function installRustAnalyzer() {
   await download(artifact.url, archive, artifact.sha256);
   await pipeline(createReadStream(archive), createGunzip(), createWriteStream(analyzer));
   chmodSync(analyzer, 0o755);
-  addGitHubPath(join(cargoHome, "bin"));
+  addPath(join(cargoHome, "bin"));
   return analyzer;
 }
 
-const clangd = await installClangToolchain(clangArtifact);
-const jdtls = await installJdtls();
-const basedpyright = await installBasedpyright();
-const gopls = await installGopls();
-const rustAnalyzer = await installRustAnalyzer();
+const selected = (name) => selectedServers.includes(name);
+const clangd = selected("clangd") ? await installClangToolchain(clangArtifact) : undefined;
+const jdtls = selected("jdtls") ? await installJdtls() : undefined;
+const basedpyright = selected("basedpyright") ? await installBasedpyright() : undefined;
+const gopls = selected("gopls") ? await installGopls() : undefined;
+const rustAnalyzer = selected("rust-analyzer") ? await installRustAnalyzer() : undefined;
 const typescriptLanguageServer = join(root, "node_modules", ".bin", "typescript-language-server");
 for (const executable of [
   typescriptLanguageServer,
@@ -290,25 +355,32 @@ for (const executable of [
   gopls,
   rustAnalyzer,
 ]) {
-  if (!existsSync(executable))
+  if (executable !== undefined && !existsSync(executable))
     throw new Error(`Required reference server is missing: ${executable}`);
 }
 
-const environment = {
-  CODE_BASELINE_TYPESCRIPT_SERVER: typescriptLanguageServer,
-  CODE_BASELINE_PYTHON_SERVER: basedpyright,
-  CODE_BASELINE_JDTLS_SERVER: jdtls,
-  CODE_BASELINE_GOPLS_SERVER: gopls,
-  CODE_BASELINE_RUST_ANALYZER_SERVER: rustAnalyzer,
-  CODE_BASELINE_RUSTC: join(cargoHome, "bin", "rustc"),
-  CODE_BASELINE_RUSTUP: join(cargoHome, "bin", "rustup"),
-  CODE_BASELINE_CLANGD_SERVER: clangd,
-  CARGO_HOME: cargoHome,
-  RUSTUP_HOME: rustupHome,
-  SUPI_LANGUAGE_BASELINE_HOME: home,
-};
-setGitHubEnvironment(environment);
-addGitHubPath(bin);
+const environment = Object.fromEntries(
+  Object.entries({
+    CODE_BASELINE_TYPESCRIPT_SERVER: typescriptLanguageServer,
+    CODE_BASELINE_PYTHON_SERVER: basedpyright,
+    CODE_BASELINE_JDTLS_SERVER: jdtls,
+    CODE_BASELINE_GOPLS_SERVER: gopls,
+    CODE_BASELINE_RUST_ANALYZER_SERVER: rustAnalyzer,
+    CODE_BASELINE_RUSTC: rustAnalyzer && join(cargoHome, "bin", "rustc"),
+    CODE_BASELINE_RUSTUP: rustAnalyzer && join(cargoHome, "bin", "rustup"),
+    CODE_BASELINE_CLANGD_SERVER: clangd,
+    CARGO_HOME: rustAnalyzer && cargoHome,
+    RUSTUP_HOME: rustAnalyzer && rustupHome,
+    SUPI_LANGUAGE_BASELINE_HOME: home,
+  }).filter(([, value]) => value !== undefined),
+);
+setEnvironment(environment);
+addPath(bin);
+if (localDir) {
+  // A partial local install cannot pass the full prerequisite check; report what it needs instead.
+  writeLocalEnvironment();
+  process.exit(0);
+}
 
 const verified = spawnSync(
   process.execPath,
