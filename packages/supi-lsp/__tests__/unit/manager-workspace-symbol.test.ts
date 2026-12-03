@@ -46,7 +46,6 @@ function getClients(manager: LspManager): Map<string, unknown> {
 const warmProbes = () =>
   getDebugEvents({ source: "lsp", category: "workspace-symbol.warm-probe" }).events;
 
-// biome-ignore lint/security/noSecrets: test name only; no secret material.
 describe("findWorkspaceSymbolWarmTargets", () => {
   it("prefers nested marker roots before broader package markers", () => {
     const root = makeTempRoot();
@@ -117,7 +116,6 @@ describe("findWorkspaceSymbolWarmTargets", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: test name only; no secret material.
 describe("workspaceSymbolCollectionResult", () => {
   const exclusion = {
     results: [],

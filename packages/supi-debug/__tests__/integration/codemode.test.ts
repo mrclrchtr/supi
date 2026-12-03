@@ -102,7 +102,6 @@ it("delivers real debug query fields through Pi's default codemode, preserving d
       '"denied":true,"history":42,"provenance":"persisted","rawUnavailable":true',
     );
     expect(text).toContain('"emptyCount":0,"complete":true');
-    // biome-ignore lint/security/noSecrets: JSON field/count assertion, not a credential.
     expect(text).toContain('"malformedLineCount":1');
     expect(text).toContain('"scanComplete":false');
     const schema = session.getToolDefinition("debug")?.outputSchema;

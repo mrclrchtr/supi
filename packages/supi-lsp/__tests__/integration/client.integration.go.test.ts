@@ -49,7 +49,6 @@ beforeAll(() => {
   badFile = path.join(tmpDir, "main.go");
   fs.writeFileSync(
     badFile,
-    // biome-ignore lint/security/noSecrets: fixture source code, not a secret
     'package main\n\nfunc main() {\n\tvar x int = "not a number"\n\tprintln(x)\n}\n',
   );
 });

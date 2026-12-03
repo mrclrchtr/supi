@@ -20,7 +20,6 @@ function makeFetchThatRejectsOnAbort() {
   });
 }
 
-// biome-ignore lint/security/noSecrets: test describe name
 describe("isValidHttpUrl", () => {
   it("accepts http URLs", () => {
     expect(isValidHttpUrl("http://example.com")).toBe(true);
@@ -141,7 +140,6 @@ describe("fetchWithNegotiation", () => {
   });
 
   it("returns valid HTML when Markdown siblings return 404", async () => {
-    // biome-ignore lint/security/noSecrets: static HTML fixture, not a credential
     const html = "<html><body>Guide</body></html>";
     vi.stubGlobal(
       "fetch",
@@ -329,7 +327,6 @@ describe("fetchWithNegotiation with other non-text content", () => {
 describe("fetchWithNegotiation with a declared charset", () => {
   it("decodes an ISO-8859-1 page with the charset from its content type", async () => {
     const body = Buffer.from(
-      // biome-ignore lint/security/noSecrets: static test fixture, not a credential
       "<html><body><h1>\u00a7 307 Gesch\u00e4ftsbedingungen</h1></body></html>",
       "latin1",
     );
@@ -344,7 +341,6 @@ describe("fetchWithNegotiation with a declared charset", () => {
 
     const result = await fetchWithNegotiation("https://example.com/law");
 
-    // biome-ignore lint/security/noSecrets: static test fixture, not a credential
     expect(result.text).toContain("\u00a7 307 Gesch\u00e4ftsbedingungen");
     expect(result.text).not.toContain("\ufffd");
   });
@@ -353,7 +349,6 @@ describe("fetchWithNegotiation with a declared charset", () => {
 describe("fetchWithNegotiation with XML data", () => {
   it.each([
     ["image/svg+xml", '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'],
-    // biome-ignore lint/security/noSecrets: static XML fixture, not a credential
     ["application/rss+xml; charset=utf-8", "<rss><channel><title>Feed</title></channel></rss>"],
   ])("returns %s as plain text instead of converting it as HTML", async (contentType, body) => {
     vi.stubGlobal(

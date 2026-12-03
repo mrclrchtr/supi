@@ -8,7 +8,6 @@ afterEach(cleanupWorkspaces);
 describe("observeWorkspace result contract", () => {
   it("returns useful generic facts for a source-only directory", async () => {
     const root = makeWorkspace();
-    // biome-ignore lint/security/noSecrets: source fixture, not a secret
     write(root, "src/main.py", "print('hello')\n");
     write(root, "README.md", "Project notes\n");
 

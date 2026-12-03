@@ -24,7 +24,6 @@ function makeClient(
   } as unknown as LspClient;
 }
 
-// biome-ignore lint/security/noSecrets: function name, not a secret
 describe("buildProjectServerInfo", () => {
   const cwd = "/project";
 

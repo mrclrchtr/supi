@@ -1044,7 +1044,6 @@ describe("code_find tool", () => {
             "const selected = values",
             "  .filter((value) => canonicalDeclarationKind(value))",
             "  .sort();",
-            // biome-ignore lint/security/noSecrets: source fixture exercises a nested string argument
             'const joined = [canonicalDeclarationKind("x")].join(",");',
             "void selected;",
             "void joined;",

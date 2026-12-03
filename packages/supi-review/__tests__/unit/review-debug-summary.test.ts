@@ -42,7 +42,6 @@ const input = {
   },
 };
 
-// biome-ignore lint/security/noSecrets: Function name under test.
 describe("recordReviewTaskDebugSummary", () => {
   afterEach(() => resetDebugRegistry());
 

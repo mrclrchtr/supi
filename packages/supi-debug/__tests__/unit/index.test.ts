@@ -365,7 +365,6 @@ describe("supi-debug settings", () => {
     });
     expect(options.fields[4]).toMatchObject({
       kind: "boolean",
-      // biome-ignore lint/security/noSecrets: Setting name, not a credential.
       key: "agentRunRetrospectivesEnabled",
     });
     expect(options.fields[5]).toMatchObject({ kind: "boolean", key: "tuiRenderTool" });

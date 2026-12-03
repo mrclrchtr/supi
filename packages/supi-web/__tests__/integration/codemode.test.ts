@@ -200,7 +200,6 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
     // Namespace-scoped search finds only the web tools.
     const scoped = await runScript(
       [
-        // biome-ignore lint/security/noSecrets: codemode script source, not a secret
         'const found = await searchTools("documentation", { namespace: "web" });',
         "const names = found.map((tool) => tool.name);",
         'const onlyWeb = names.length > 0 && names.every((name) => name.startsWith("web_"));',

@@ -115,7 +115,6 @@ describe("generateResponseTimeHistogramHtml", () => {
   });
 });
 
-// biome-ignore lint: false positive secret detection on test describe name
 describe("generateTimeOfDayChartHtml", () => {
   it("groups hours into four periods", () => {
     const hours = [8, 9, 14, 15, 20, 21, 2, 3];

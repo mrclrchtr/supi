@@ -35,7 +35,6 @@ afterAll(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test describe names
 describe("isInProjectTree", () => {
   it("returns true for in-project source files", () => {
     expect(isInProjectTree(path.join(tmpDir, "src", "app.ts"), policy)).toBe(true);
@@ -58,7 +57,6 @@ describe("isInProjectTree", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test describe names
 describe("shouldIgnoreLspPath", () => {
   beforeAll(() => {
     clearTsconfigCache();

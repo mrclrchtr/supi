@@ -355,7 +355,6 @@ describe("session capability controls", () => {
     selector?.handleInput?.(" ");
 
     expect(footerContributions.getByPlacement("model-start")[0]?.render()).toBe("◈1");
-    // biome-ignore lint/security/noSecrets: marked theme tokens, not a secret.
     expect(session.ctx.ui.setStatus).toHaveBeenLastCalledWith(STATUS_KEY, "[accent]◈1[/accent]");
 
     await command("", session.ctx);

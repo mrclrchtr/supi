@@ -17,7 +17,6 @@ describe("wrapExtensionContext", () => {
     });
 
     expect(result).toBe(
-      // biome-ignore lint/security/noSecrets: XML tag fixture, not a secret
       '<extension-context source="supi-claude-md" file="packages/foo/CLAUDE.md" turn="5">\nfile content\n</extension-context>',
     );
   });
@@ -33,14 +32,12 @@ describe("wrapExtensionContext", () => {
 
     expect(result).toContain('count="42"');
     // Verify the number was coerced to a string attribute
-    // biome-ignore lint/security/noSecrets: XML tag fixture, not a secret
     expect(result).toBe('<extension-context source="ext" count="42">\nbody\n</extension-context>');
   });
 
   it("handles empty attrs object", () => {
     const result = wrapExtensionContext("ext", "body", {});
 
-    // biome-ignore lint/security/noSecrets: XML tag fixture, not a secret
     expect(result).toBe('<extension-context source="ext">\nbody\n</extension-context>');
   });
 

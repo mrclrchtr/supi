@@ -58,7 +58,6 @@ describe("TreeSitterSession.calleesAt display names", () => {
         expect.arrayContaining([
           expect.objectContaining({
             name: `candidates.map((c) => ${nameTemplate})["join"]`,
-            // biome-ignore lint/security/noSecrets: This is a source-syntax label, not a secret.
             displayName: 'candidates.map(…)["join"]',
             range: expect.objectContaining({ startLine: 4 }),
           }),

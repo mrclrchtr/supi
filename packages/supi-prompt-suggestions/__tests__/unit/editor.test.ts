@@ -79,7 +79,6 @@ describe("GhostTextEditor rendering", () => {
     const result = editor.render(80);
     const line = result.find((l) => l.includes(CURSOR_MARKER));
     expect(line).toBeDefined();
-    // biome-ignore lint/security/noSecrets: ANSI escape in test expectation
     expect(line).toContain("\x1b[2msuggest\x1b[0m");
   });
 

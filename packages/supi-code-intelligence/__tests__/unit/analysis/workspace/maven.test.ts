@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: POM XML fixtures, not secrets
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: Maven property syntax is the fixture under test
 import { afterEach, describe, expect, it } from "vitest";
 import { observeWorkspace } from "../../../../src/analysis/workspace/index.ts";

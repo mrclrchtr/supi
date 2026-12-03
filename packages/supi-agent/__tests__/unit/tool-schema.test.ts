@@ -64,7 +64,6 @@ function makeCatalogue(
   };
 }
 
-// biome-ignore lint/security/noSecrets: false positive on test descriptions.
 describe("buildAgentRunSchema", () => {
   it("generates a single-literal enum for one profile", () => {
     const catalogue = makeCatalogue([makeProfile("explore")]);

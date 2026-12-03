@@ -47,7 +47,6 @@ function createServerPair(identity?: { server?: string; cwd?: string }): {
   return { client, serverIn, serverOut, server };
 }
 
-// biome-ignore lint/security/noSecrets: test class name, not a secret
 describe("JsonRpcClient", () => {
   let client: JsonRpcClient;
   let server: MessageConnection;

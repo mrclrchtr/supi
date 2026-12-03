@@ -131,7 +131,6 @@ describe("workspace Orientation output", () => {
     const text = await orient();
     expect(text).toContain("`two  spaces.txt`");
     expect(text).toContain("`a&b.txt`");
-    // biome-ignore lint/security/noSecrets: Expected JSON escape text, not a secret.
     expect(text).toContain('`"odd\\u007cname"` (JSON string)');
   });
 

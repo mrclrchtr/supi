@@ -4,7 +4,6 @@ import { makeCtx } from "@mrclrchtr/supi-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPrompt, callSuggestionModel } from "../../src/generation/client.ts";
 
-// biome-ignore lint/security/noSecrets: This is a provider error type, not a credential.
 const GO_USAGE_LIMIT_ERROR = "GoUsageLimitError";
 
 const MODEL: Model<Api> = {

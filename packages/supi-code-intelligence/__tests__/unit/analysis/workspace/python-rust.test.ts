@@ -21,11 +21,9 @@ describe("observeWorkspace Python declarations", () => {
         "[project]",
         'name = "atlas-api"',
         'description = "Atlas data service."',
-        // biome-ignore lint/security/noSecrets: dependency fixture, not a secret
         'dependencies = ["requests>=2", "Shared_Lib[extra]>=1"]',
         "",
         "[project.optional-dependencies]",
-        // biome-ignore lint/security/noSecrets: dependency fixture, not a secret
         'test = ["pytest>=8"]',
         "",
       ].join("\n"),
@@ -52,7 +50,6 @@ describe("observeWorkspace Python declarations", () => {
     });
     expect(api?.dependencies).toEqual([
       { field: "project.dependencies", name: "requests", value: "requests>=2" },
-      // biome-ignore lint/security/noSecrets: dependency fixture, not a secret
       { field: "project.dependencies", name: "Shared_Lib", value: "Shared_Lib[extra]>=1" },
       { field: "project.optional-dependencies.test", name: "pytest", value: "pytest>=8" },
     ]);
@@ -62,7 +59,6 @@ describe("observeWorkspace Python declarations", () => {
         to: "services/protocol/pyproject.toml",
         manifestPath: "services/api/pyproject.toml",
         field: "project.dependencies",
-        // biome-ignore lint/security/noSecrets: dependency fixture, not a secret
         value: "Shared_Lib[extra]>=1",
       },
     ]);

@@ -144,7 +144,6 @@ describe("webExtension", () => {
       expect(data.markdown).toContain(
         absLinks ? "[reference](https://example.com/docs/reference)" : "[reference](./reference)",
       );
-      // biome-ignore lint/security/noSecrets: expected Markdown image, not a credential
       const absoluteImage = "![diagram](https://example.com/images/diagram.png)";
       expect(data.markdown).toContain(
         absLinks ? absoluteImage : "![diagram](../images/diagram.png)",
@@ -288,7 +287,6 @@ describe("webExtension", () => {
       name: "an HTML shell without content",
       response: () =>
         new Response(
-          // biome-ignore lint/security/noSecrets: static test fixture, not a credential
           `<html><head><title>App</title></head><body><h1>Docs</h1><div id="root"></div>${"<script>render()</script>".repeat(20)}</body></html>`,
           { headers: { "content-type": "text/html" } },
         ),

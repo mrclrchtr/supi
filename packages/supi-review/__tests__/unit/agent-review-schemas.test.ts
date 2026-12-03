@@ -20,7 +20,6 @@ describe("agent review schemas", () => {
     expect(publishedSchema).toContain('"committed"');
     expect(publishedSchema).toContain("Freeze the current filesystem");
     expect(publishedSchema).toContain("Freeze committed state");
-    // biome-ignore lint/security/noSecrets: Removed schema field name assertion.
     expect(publishedSchema).not.toContain('"includeUncommittedChanges"');
     expect(publishedSchema).not.toContain('"direct"');
     expect(publishedSchema).not.toContain('"kind"');

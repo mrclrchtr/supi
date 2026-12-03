@@ -15,7 +15,6 @@ function deferred<T>(): {
   return { promise, resolve, reject };
 }
 
-// biome-ignore lint/security/noSecrets: The test suite name is not a secret.
 describe("DiagnosticRequestScheduler", () => {
   it("does not start a request for an already-cancelled caller", async () => {
     const scheduler = new DiagnosticRequestScheduler();

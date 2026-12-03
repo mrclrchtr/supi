@@ -48,7 +48,6 @@ describe("calleesAt — structural callee detection", () => {
       [
         "export function myFunction() {",
         "  doSomething();",
-        // biome-ignore lint/security/noSecrets: test fixture code
         "  doSomethingElse(42);",
         "  return 0;",
         "}",
@@ -193,7 +192,6 @@ describe("calleesAt — structural callee detection", () => {
   });
 
   it("returns Rust macro callees without arguments", async () => {
-    // biome-ignore lint/security/noSecrets: test fixture code
     writeSource("macro.rs", ["fn run() {", '  module::println!("message");', "}"].join("\n"));
 
     const result = await workspace.session.calleesAt("macro.rs", 1, 5);

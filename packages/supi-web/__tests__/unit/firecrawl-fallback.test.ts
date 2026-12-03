@@ -310,7 +310,6 @@ describe("agent-selected Firecrawl retrieval", () => {
     "http://[::1]/article",
     "http://[::ffff:127.0.0.1]/article",
     "http://[fc00::1]/article",
-    // biome-ignore lint/security/noSecrets: deliberately credential-bearing URL fixture
     "https://user:password@example.com/article",
   ])("does not send a non-public or credential-bearing target to Firecrawl: %s", async (url) => {
     const requests = stubRequests(() => Response.json(providerPage()));

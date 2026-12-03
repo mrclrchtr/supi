@@ -178,7 +178,6 @@ describe("isWithin", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on function name
 describe("isWithinOrEqual", () => {
   it("returns true for strict child", () => {
     expect(isWithinOrEqual("/a", "/a/b")).toBe(true);

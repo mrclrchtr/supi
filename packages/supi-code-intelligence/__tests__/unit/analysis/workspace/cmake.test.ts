@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: CMake fixture text, not secrets
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: literal CMake variable references
 import { afterEach, describe, expect, it } from "vitest";
 import { observeWorkspace } from "../../../../src/analysis/workspace/index.ts";

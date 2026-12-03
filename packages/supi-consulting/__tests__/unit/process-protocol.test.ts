@@ -167,7 +167,6 @@ describe("Antigravity event protocol", () => {
       conversationId: "conversation-3",
       observedToolCounts: { read_url_content: 1 },
       successfulToolNames: ["read_url_content"],
-      // biome-ignore lint/security/noSecrets: This is a deterministic SHA-256 fixture value.
       observedSourceHashes: ["34b88c90fea2c9a32ff460316a0675a2cee8433252caa3add856cebedd0e7a08"],
       usage: { inputTokens: 4, outputTokens: 6 },
     });

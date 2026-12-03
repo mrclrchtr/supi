@@ -44,7 +44,6 @@ function docSymbols(
   return completedCodeQuery(overrides);
 }
 
-// biome-ignore lint/security/noSecrets: false positive on test description string
 describe("resolveAnchoredSymbolTarget — exact identifier hit", () => {
   it("resolves a coordinate on the identifier to a named name-anchor target", async () => {
     const dir = setup();
@@ -90,7 +89,6 @@ describe("resolveAnchoredSymbolTarget — exact identifier hit", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test description string
 describe("resolveAnchoredSymbolTarget — declaration header snap", () => {
   it("snaps a coordinate on the `export` keyword to the name anchor when unambiguous", async () => {
     const dir = setup();
@@ -127,7 +125,6 @@ describe("resolveAnchoredSymbolTarget — declaration header snap", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test description string
 describe("resolveAnchoredSymbolTarget — unresolved coordinates", () => {
   it("returns an error recommending code_inspect for a coordinate on a non-declaration line", async () => {
     const dir = setup();
@@ -171,7 +168,6 @@ describe("resolveAnchoredSymbolTarget — unresolved coordinates", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test description string
 describe("resolveAnchoredSymbolTarget — ambiguous coordinates", () => {
   it("returns disambiguation candidates with anchorKind when multiple symbols match", async () => {
     const dir = setup();
@@ -257,7 +253,6 @@ describe("resolveAnchoredSymbolTarget — ambiguous coordinates", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test description string
 describe("resolveAnchoredSymbolTarget — structural fallback", () => {
   it("resolves a coordinate on an identifier via tree-sitter nodeAt when LSP is unavailable", async () => {
     const dir = setup();

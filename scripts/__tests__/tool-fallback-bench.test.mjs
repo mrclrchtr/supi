@@ -51,7 +51,6 @@ describe("classifyBashCommand", () => {
     const edit = classify("sed -i '' -e 's/a/b/' src/lib/pagination.js; npm test 2>&1 | tail -5");
     expect(edit).toMatchObject({ viewed: [], inPlace: true });
     expect(classify("perl -pi -e 's/a/b/' src/handlers/*.js").inPlace).toBe(true);
-    // biome-ignore lint/security/noSecrets: shell command under test, not a secret
     expect(classify("python3 - <<'PY'\nopen('README.md').read()\nPY").script).toBe(true);
     expect(classify("node --check src/lib/pagination.js").script).toBe(false);
     // A word of an inline awk program is not a valid glob.

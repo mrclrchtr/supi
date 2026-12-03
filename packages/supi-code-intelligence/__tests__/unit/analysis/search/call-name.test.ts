@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { callableExpressionForMatching } from "../../../../src/analysis/search/call-name.ts";
 
-// biome-ignore lint/security/noSecrets: false positive on the helper name
 describe("callableExpressionForMatching", () => {
   it("preserves direct and nested-invocation callable names", () => {
     expect(callableExpressionForMatching("target")).toBe("target");

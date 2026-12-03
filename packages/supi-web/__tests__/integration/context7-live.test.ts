@@ -57,7 +57,6 @@ it.skipIf(process.env.SUPI_WEB_LIVE_TESTS !== "1")(
       }
     }
 
-    // biome-ignore lint/security/noSecrets: public no-match query from the live provider regression
     const unmatched = "qzxv90173afc8d6e29b5";
     const emptyResult = await search.execute(
       "live-empty",

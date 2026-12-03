@@ -155,6 +155,10 @@
           "style": {
             "noExcessiveLinesPerFile": "off",
             "noNonNullAssertion": "off"
+          },
+          // Entropy checks flag test fixtures; gitleaks in pre-commit still scans tests.
+          "security": {
+            "noSecrets": "off"
           }
         }
       }

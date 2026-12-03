@@ -9,7 +9,6 @@ import type {
 } from "../../src/types.ts";
 import { WorkspaceRuntime } from "../../src/workspace/runtime.ts";
 
-// biome-ignore lint/security/noSecrets: test suite name detected as high-entropy
 describe("WorkspaceRuntime", () => {
   let runtime: WorkspaceRuntime;
 

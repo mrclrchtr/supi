@@ -74,7 +74,6 @@ describe("compact workspace project evidence", () => {
       ["`example.com/go`", "`go`", "—"],
       ["`native`", "`native`", "—"],
       ["`api`", "`service`", "—"],
-      // biome-ignore lint/security/noSecrets: Expected attributed fixture description, not a secret.
       ["`@test/app`", "`units/app`", "Application package (`units/app/package.json#description`)"],
       ["`@test/core`", "`units/core`", "—"],
     ]);

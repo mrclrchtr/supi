@@ -11,7 +11,6 @@ import { createLspSemanticProvider } from "../../src/provider/lsp-semantic-provi
 import type { WorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
 import { createWorkspaceLspRuntimeFake } from "../helpers/workspace-runtime-fake.ts";
 
-// biome-ignore lint/security/noSecrets: false positive on "LspSemanticProvider" describe name
 describe("LspSemanticProvider", () => {
   function defaultMockFields(): Record<string, unknown> {
     return {

@@ -9,7 +9,6 @@
  */
 
 /** Pinned SuPi commit used as the frozen corpus. */
-// biome-ignore lint/security/noSecrets: git commit SHA
 export const CORPUS_COMMIT = "fd3add9fb2ee64beb94816b5a893a7a949ae54ea";
 
 /**
@@ -158,7 +157,6 @@ const WORKFLOW_CONTROL_SITES = [
 ];
 const workflowControl = { symbol: { query: "toWorkflowControl" } };
 
-// biome-ignore lint/security/noSecrets: regex pattern
 const SESSION_DECLARATIONS = "^(export )?(async )?(function|class|interface|type|const|enum) ";
 /** The class and five module functions; re-export statements forward other modules' names. */
 const SESSION_TOP_LEVEL = [145, 521, 529, 550, 560, 574].map(
@@ -371,7 +369,6 @@ export const scenarios: readonly BenchScenario[] = [
     category: "find-call",
     viewSource: true,
     question: "Where is selectDirectoryNavigation called?",
-    // biome-ignore lint/security/noSecrets: regex pattern
     native: [grep("selectDirectoryNavigation\\(", `${CI}/src`)],
     code: [
       {
@@ -461,7 +458,6 @@ export const scenarios: readonly BenchScenario[] = [
     category: "graph-implements",
     viewSource: true,
     question: "Which objects implement SettingsModule?",
-    // biome-ignore lint/security/noSecrets: regex pattern
     native: [grep(":\\s*SettingsModule\\b")],
     code: [
       {
@@ -549,7 +545,6 @@ export const scenarios: readonly BenchScenario[] = [
     id: "find-definition",
     category: "find-definition",
     question: "Where is runGraphWorkflow defined?",
-    // biome-ignore lint/security/noSecrets: regex pattern
     native: [grep("(function|class|interface|type|const|let) runGraphWorkflow\\b", `${CI}/src`)],
     code: [
       {
@@ -568,7 +563,6 @@ export const scenarios: readonly BenchScenario[] = [
     category: "find-definition",
     // Name fragments are common in observed queries; grep also matches imports and uses.
     question: "Which *WorkflowDeps declarations exist in src/session?",
-    // biome-ignore lint/security/noSecrets: regex pattern
     native: [grep("\\w*WorkflowDeps\\b", `${CI}/src/session`)],
     code: [
       {
@@ -599,7 +593,6 @@ export const scenarios: readonly BenchScenario[] = [
     // absence has a cost too.
     question: "Where is emitDebug defined? (it does not exist)",
     native: [
-      // biome-ignore lint/security/noSecrets: regex pattern
       grep("(function|class|interface|type|const|let) emitDebug\\b", "packages/supi-core/src"),
     ],
     code: [

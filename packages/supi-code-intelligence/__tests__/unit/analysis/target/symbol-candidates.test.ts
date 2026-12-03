@@ -180,7 +180,6 @@ describe("symbol candidates", () => {
       kind: "resolved",
       target: { name: "Widget", file: "/project/src/widget.ts" },
       notes: [
-        // biome-ignore lint/security/noSecrets: note text, not a secret.
         "Selected the only declaration of that name; 1 import or export-list binding of that name (`index.ts`) and 1 partial-name match (`WidgetProps`) were not selected.",
       ],
     });

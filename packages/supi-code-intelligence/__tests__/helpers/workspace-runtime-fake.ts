@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: the strings are method names in error messages.
 import type { WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
 
 function unstubbed(name: string): () => never {

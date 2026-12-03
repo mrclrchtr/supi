@@ -318,7 +318,6 @@ describe("native cache extraction", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: false positive on test describe name
 describe("findPreviousComparableTurn", () => {
   it("returns undefined when no previous turn has hitRate", () => {
     const turns: TurnRecord[] = [

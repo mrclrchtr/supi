@@ -393,7 +393,6 @@ describe("Denied requested file targets", () => {
   );
 
   it("quotes control characters as data in caller feedback while preserving the structured target", async () => {
-    // biome-ignore lint/security/noSecrets: Synthetic filename tests control characters and quote escaping.
     const requestedPath = '/tmp/report\n\u001b[31m\u009b\u2028".png';
     const failure = await replay([
       start("escaped", "read_file", { Path: requestedPath }),
@@ -404,7 +403,6 @@ describe("Denied requested file targets", () => {
         deniedResources: [{ operation: "file-read", requestedPath }],
       },
     });
-    // biome-ignore lint/security/noSecrets: Expected JSON escaping of the synthetic control-character filename.
     expect(String(failure)).toContain('report\\n\\u001b[31m\\u009b\\u2028\\".png');
     expect(String(failure)).not.toContain(requestedPath);
     expect(String(failure)).not.toContain("\u001b");

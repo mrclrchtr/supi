@@ -8,7 +8,6 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "supi-bash-timeout-config-test-"));
 }
 
-// biome-ignore lint/security/noSecrets: false positive — test description
 describe("loadBashTimeoutConfig", () => {
   let tmpDir: string;
 

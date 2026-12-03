@@ -169,7 +169,6 @@ describe("retrospective collector CLI", () => {
   });
 
   it("preserves Unicode line separators inside assessment text", async () => {
-    // biome-ignore lint/security/noSecrets: Unicode separator fixture, not a credential.
     const text = "First\u2028second\u2029third";
     await session("unicode.jsonl", workspace, [retrospective("unicode", text)]);
     const { evidence } = await collect();

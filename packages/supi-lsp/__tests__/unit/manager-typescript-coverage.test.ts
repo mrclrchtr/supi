@@ -51,7 +51,6 @@ function unloaded(
   );
 }
 
-// biome-ignore lint/security/noSecrets: describe name, not a secret
 describe("findUnloadedTypeScriptProjects", () => {
   it("reports an including test project without open files, but not an extended base config", () => {
     const { root, source } = monorepo();
@@ -78,7 +77,6 @@ describe("findUnloadedTypeScriptProjects", () => {
   });
 });
 
-// biome-ignore lint/security/noSecrets: describe name, not a secret
 describe("findSkippedImplementationProjects", () => {
   it("reports every other non-base project, not the file's own or an extended base", () => {
     const { root, source } = monorepo();

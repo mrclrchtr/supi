@@ -262,7 +262,6 @@ describe("Reviewer Submission Recovery", () => {
     });
     if (!("submissionRecovery" in result) || !result.submissionRecovery) return;
     expect(result.submissionRecovery.declineReason?.length).toBeLessThanOrEqual(2_000);
-    // biome-ignore lint/security/noSecrets: verifies the public redaction marker.
     expect(result.submissionRecovery.declineReason).toContain("token=[REDACTED]");
     expect(result.submissionRecovery.declineReason).not.toContain("secret-value");
   });

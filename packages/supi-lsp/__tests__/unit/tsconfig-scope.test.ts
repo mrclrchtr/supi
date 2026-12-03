@@ -15,7 +15,6 @@ import {
 // Use the repo root as cwd — this matches how LspManager passes this.cwd
 const CWD = path.resolve(__dirname, "../../../../");
 
-// biome-ignore lint/security/noSecrets: describe name, not a secret
 describe("isFileExcludedByTsconfig", () => {
   afterEach(() => {
     clearTsconfigCache();
@@ -140,7 +139,6 @@ describe("isFileExcludedByTsconfig", () => {
     // Uppercase prefix guarantees a real case mismatch between the regex
     // pattern (built from the config dir) and the lowercased target path,
     // on any platform.
-    // biome-ignore lint/security/noSecrets: temp dir prefix, not a secret
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "SupiLspPostParse-"));
     const originalCaseSensitivity = ts.sys.useCaseSensitiveFileNames;
     ts.sys.useCaseSensitiveFileNames = false;

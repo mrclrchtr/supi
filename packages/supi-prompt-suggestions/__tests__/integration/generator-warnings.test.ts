@@ -9,7 +9,6 @@ import { createSuggestionWarning, formatSuggestionWarning } from "../../src/gene
 import { type GenerationStatus, SuggestionGenerator } from "../../src/generation/generator.ts";
 import { SessionLifecycle } from "../../src/session.ts";
 
-// biome-ignore lint/security/noSecrets: This is a provider error type, not a credential.
 const GO_USAGE_LIMIT_ERROR = "GoUsageLimitError";
 
 const MODEL: Model<Api> = {

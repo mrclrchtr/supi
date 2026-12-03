@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { htmlToMarkdown, wrapAsCodeBlock } from "../../src/convert.ts";
 
-// biome-ignore lint/security/noSecrets: false positive on test describe name
 describe("wrapAsCodeBlock", () => {
   it("puts each member of minified JSON on its own line without changing any value", () => {
     const value = {
@@ -12,7 +11,6 @@ describe("wrapAsCodeBlock", () => {
       versions: Array.from({ length: 60 }, (_, index) => ({ version: `1.0.${index}`, tags: [] })),
       empty: {},
     };
-    // biome-ignore lint/security/noSecrets: static test fixture, not a credential
     const minified = JSON.stringify(value).replace('"id":1', '"id":12345678901234567890');
     expect(minified.length).toBeGreaterThan(500);
 
@@ -24,7 +22,6 @@ describe("wrapAsCodeBlock", () => {
     const body = fenced.replace(/^```json\n/, "").replace(/```\n$/, "");
 
     expect(Math.max(...body.split("\n").map((line) => line.length))).toBeLessThan(100);
-    // biome-ignore lint/security/noSecrets: static test fixture, not a credential
     expect(body).toContain('"id": 12345678901234567890');
     expect(body).toContain('"empty": {}');
     expect(body).toContain('"tags": []');
@@ -101,7 +98,6 @@ describe("htmlToMarkdown", () => {
     const result = await htmlToMarkdown(html, "https://example.com/page", { absLinks: true });
     expect(result).toContain("https://example.com/path");
     expect(result).toContain("https://other.com/page");
-    // biome-ignore lint/security/noSecrets: expected Markdown image, not a credential
     expect(result).toContain("![diagram](https://example.com/diagram.png)");
   });
 
