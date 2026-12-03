@@ -21,47 +21,46 @@ const outlineRow = Type.Object(
   { additionalProperties: false },
 );
 
-/** Native data for exactly the selected audit view/page, never an implicit full replay. */
-export const reviewAuditOutputSchema = Type.Union([
-  Type.Object(
-    {
-      mode: Type.Literal("list"),
-      audits: Type.Array(
+/**
+ * Native data for exactly the selected audit view/page, never an implicit full replay; page
+ * completion says nothing about Criteria Coverage.
+ *
+ * One object instead of one union variant per `mode`: codemode's "resolves to" line, sent with
+ * every request, lists the fields of every variant, which repeated the paging fields four times.
+ * Variant fields are optional and document the `mode` they belong to.
+ */
+export const reviewAuditOutputSchema = Type.Object(
+  {
+    mode: Type.Enum(["list", "outline", "message", "raw"], { type: "string" }),
+    ...pageProperties,
+    audits: Type.Optional(
+      Type.Array(
         Type.Object(
           { artifactId: Type.String(), expiresAt: Type.String() },
           { additionalProperties: false },
         ),
+        { description: "Present when mode is list." },
       ),
-      totalAudits: Type.Integer({ minimum: 0 }),
-      ...pageProperties,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      mode: Type.Literal("outline"),
-      artifactId: Type.String(),
-      rows: Type.Array(outlineRow),
-      messageIndexes: Type.Array(Type.Integer({ minimum: 0 })),
-      totalMessages: Type.Integer({ minimum: 0 }),
-      ...pageProperties,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      mode: Type.Literal("message"),
-      artifactId: Type.String(),
-      messageIndex: Type.Integer({ minimum: 0 }),
-      ...pageProperties,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { mode: Type.Literal("raw"), artifactId: Type.String(), ...pageProperties },
-    { additionalProperties: false },
-  ),
-]);
+    ),
+    totalAudits: Type.Optional(
+      Type.Integer({ minimum: 0, description: "Present when mode is list." }),
+    ),
+    artifactId: Type.Optional(
+      Type.String({ description: "Present when mode is outline, message, or raw." }),
+    ),
+    rows: Type.Optional(Type.Array(outlineRow, { description: "Present when mode is outline." })),
+    messageIndexes: Type.Optional(
+      Type.Array(Type.Integer({ minimum: 0 }), { description: "Present when mode is outline." }),
+    ),
+    totalMessages: Type.Optional(
+      Type.Integer({ minimum: 0, description: "Present when mode is outline." }),
+    ),
+    messageIndex: Type.Optional(
+      Type.Integer({ minimum: 0, description: "Present when mode is message." }),
+    ),
+  },
+  { additionalProperties: false },
+);
 
-/** Mode-discriminated script contract; page completion says nothing about Criteria Coverage. */
+/** Script contract; `mode` names the view the optional fields belong to. */
 export type ReviewAuditOutput = Static<typeof reviewAuditOutputSchema>;
