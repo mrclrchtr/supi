@@ -21,6 +21,7 @@ When adding, changing, or reviewing tests, check:
 - Is the expectation independent of the implementation, or is the relationship itself the required contract?
 - Does existing coverage or static validation already catch the same fault at this boundary?
 - For real language servers, does the test assert an eventual state after restarts, recovery, or server-initiated work with a bounded `waitFor`? Single-shot assertions fit only states the product guarantees immediately.
+- Does a request deadline race a step the test does not hold? A test that waits for the server to receive the request before the deadline expires needs dispatch margin on a loaded runner: at least 1 s, against a much longer server delay. A deadline that expires while the server holds the request can stay short.
 
 Use judgment rather than blanket bans on mocks, literals, static checks, or unit tests. Demonstrating a test failing for the target fault can resolve uncertainty; new mutation-testing infrastructure is not required.
 
