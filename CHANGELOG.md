@@ -1,5 +1,54 @@
 # Changelog
 
+## [18.0.0](https://github.com/mrclrchtr/supi/compare/v17.0.0...v18.0.0) (2026-12-03)
+
+This release cuts what SuPi adds to every request, makes `context_report` attribute tokens to what the last request actually sent, lets the Plan Critic continue on a revised plan, and adds a Review Indicator to the footer.
+
+### ⚠ BREAKING CHANGES
+
+* **code-intelligence:** The structured `code_health` result has a smaller `refresh` shape: it is always `{ kind, reason?, attempt }`, where `kind` is `attempted`, `not-requested`, or `not-attempted`, and `attempt` holds this call's attempt or the last retained one. **Migration:** Read `refresh.attempt` instead of `refresh` for a refresh that ran (`refresh.kind === "completed"` becomes `refresh.attempt?.kind === "completed"`), and `refresh.attempt` instead of `refresh.lastAttempt` ([#721](https://github.com/mrclrchtr/supi/issues/721)).
+* **context:** `context_report` full mode attributes what the last request sent and counts each category once. **Migration:** In scripts that read the full result, replace `systemPromptBreakdown`, `toolDefinitions`, and `scaled` with `promptSections`, `toolDeclarations`, and `calibrationFactor` plus `categories.unattributed`, and rename `categories.other` to `categories.otherMessages`. Run `/supi-context` again to replace reports saved by earlier versions ([#723](https://github.com/mrclrchtr/supi/issues/723)).
+* **debug:** The `cache_forensics` tool is off by default, saving about 500 tokens per request. **Migration:** To keep it, enable **Cache Forensics Tool** under **Cache Forensics** in `/supi-settings`, or set `"cache": { "agentToolEnabled": true }` in the SuPi config. `/supi-cache-forensics` is unchanged.
+
+### Code Intelligence & LSP
+
+* The first-turn Workspace Overview is a short topology map, about 370 instead of 1,100 estimated tokens in the SuPi repository. It no longer lists root files, file extensions, or declared project descriptions, lists workspace members named after their directory once, and counts nested declarations such as test fixtures in one line. `code_orientation` without a focus still shows the details ([#722](https://github.com/mrclrchtr/supi/issues/722), [#729](https://github.com/mrclrchtr/supi/issues/729)).
+* The codemode declarations of `code_orientation` and `code_health`, which `searchTools()` and `describeTool()` return in full, shrink from about 13,800 to 3,900 and from 4,800 to 1,800 estimated tokens; returned values and text output are unchanged apart from the `code_health` `refresh` shape above ([#721](https://github.com/mrclrchtr/supi/issues/721), [#731](https://github.com/mrclrchtr/supi/issues/731)).
+* The accepted `symbolKind` values appear once in the system prompt instead of in three tool schemas, saving about 200 tokens per request; an invalid value gets an error that lists them.
+* `code_health` with `refresh: true` and diagnostic recovery after a language server crash no longer report a file as unconfirmed when the server requests a diagnostic refresh during the pass; the pass pulls the file again within its time limit. With SuPi Debug enabled, `diagnostics.refresh-repeat` and `diagnostics.timing` events (`pull: "superseded"`) show these repeats ([#650](https://github.com/mrclrchtr/supi/issues/650)).
+
+### Context
+
+* `context_report` full mode lists each prompt section with its per-tool, per-skill, and per-file parts, and each tool declaration as sent, including codemode's additions. Estimates are calibrated against the measured input of the latest request instead of scaled after double-counting the system prompt.
+* Each SuPi prompt section, rule, tool-list entry, and tool names its owner package, and each tool declaration reports which SuPi setting activated it and from which scope ([#733](https://github.com/mrclrchtr/supi/issues/733), [#735](https://github.com/mrclrchtr/supi/issues/735)).
+* `/supi-context` aligns, labels, and explains its tables, shows owners instead of install sources, and marks sources as `local:..` or `auto-discovered`.
+
+### Agents & Review
+
+* `/supi-plan-critique` continues the earlier Plan Critic on a revised plan, so it keeps its earlier check and your answers; `/supi-plan-critique fresh` starts a new one. The Plan Critic's system prompt is much shorter, and it no longer receives the questions of an `ask_user` form you canceled to start the critique ([#659](https://github.com/mrclrchtr/supi/issues/659)).
+* `agent_run` names its built-in profiles' roles: `explore` for local repository lookups, `general` for implementation, shell investigation, and external research. `general` runs get research rules: cite sources, use `gh` for GitHub, mark unverified claims, and end with open gaps.
+* A Review Indicator in the footer shows running Reviews with their finished tasks, Background Reviews ready for `agent_result`, or the verdict counts of the latest Review, and survives reload, resume, and `/tree`. Turn it off with **Review → Footer indicator**.
+* A `review_run` change task with an empty diff names the compared range and explains how to review work from another Git worktree.
+* The `agent_run`, `agent_result`, `agent_cancel`, `agent_list`, and `review_run` descriptions are shorter and use plain words instead of SuPi glossary terms; `agent_run` alone is about 100 tokens shorter ([#728](https://github.com/mrclrchtr/supi/issues/728)).
+
+### Settings
+
+* Closing `/supi-settings` after changing a setting that applies only after `/reload` asks once whether to reload Pi; the screen shows `Reload pending` until then. This covers Agent Profiles, LSP **Disabled Servers** and **Automatic Exclusions**, and skill loading.
+* Turning `context_report` or `web_search` on or off in `/supi-settings` takes effect in the running session without `/reload`.
+* The `supi-setup` skill proposes excluding test fixtures that declare their own projects.
+
+### Prompt guidelines
+
+* Several tool guidelines no longer repeat their descriptions or schemas (`ask_user`, `consulting_run`, `code_inspect`), the `bash` timeout rule is shorter, and `web_search` names when to search the web while `web_docs_search` takes docs of one specific library or tool.
+
+### Skills
+
+* The `claude-md-improver` and `claude-md-revision` skills match the topology-only Workspace Overview: they flag name/path tables as overlap but keep a short package-purpose list ([#732](https://github.com/mrclrchtr/supi/issues/732)).
+
+### Dependencies
+
+* Updated routine dependencies.
+
 ## [17.0.0](https://github.com/mrclrchtr/supi/compare/v16.1.0...v17.0.0) (2026-12-02)
 
 This release lets the Consulting agent work in your workspace on the new `gemini-4-hydrogen` models, ships `/supi-plan-critique`, and adds a Landing Status to the footer.

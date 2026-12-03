@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-review",
-  "version": "17.0.0",
+  "version": "18.0.0",
   "description": "Parallel inspection-only code reviews of exact Git targets for the Pi coding agent",
   "license": "MIT",
   "repository": {
