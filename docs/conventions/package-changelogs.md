@@ -49,7 +49,7 @@ Check one package's source changelog with `node scripts/pack-staged.mjs packages
 
 | Boundary | Required behavior |
 | --- | --- |
-| Source/development checks | Require readable, real package-local changelogs with at least one nonempty versioned entry, unique version headings, and descending version order. Allow forthcoming version headings ahead of the source manifest. |
+| Source/development checks | Require readable, real package-local changelogs with at least one nonempty versioned entry, unique version headings, and descending version order. Reject two bullets in one entry that start with the same 12 words: `merge=union` keeps both wordings of a bullet edited on a rebased branch. Allow forthcoming version headings ahead of the source manifest. |
 | Tarball verification | Inspect the shipped artifact, not just its manifest allowlist. Require the eligible package's own `CHANGELOG.md` and validate its content. Development packing may contain forthcoming entries. |
 | Actual release and publication | In addition to structural checks, reject any changelog entry newer than the package version being released. Enforce this before tag creation and npm publication, including the direct `publish.mjs --publish` path. |
 | Unchanged packages | Accept a most-recent changelog entry older than the package version. Do not require a section for every shared release. |

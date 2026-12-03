@@ -47,11 +47,34 @@ function validateEntries(entries, path) {
       throw new Error(`${path}: empty entry for ${entry.version}`);
     }
     if (seen.has(entry.version)) throw new Error(`${path}: duplicate version ${entry.version}`);
+    rejectRepeatedBullets(entry, path);
     if (previous && compareVersions(previous, entry.parts) <= 0) {
       throw new Error(`${path}: versions must be in descending order`);
     }
     seen.add(entry.version);
     previous = entry.parts;
+  }
+}
+
+const BULLET_KEY_WORDS = 12;
+
+/**
+ * Reject two top-level bullets in one entry that start with the same words. `merge=union` on
+ * package changelogs keeps both sides of a rebased edit, so an edited bullet can return beside
+ * its earlier wording without a conflict.
+ */
+function rejectRepeatedBullets(entry, path) {
+  const starts = new Set();
+  for (const line of entry.lines) {
+    const bullet = /^[-*] (.+)$/.exec(line);
+    if (!bullet) continue;
+    const words = bullet[1].toLowerCase().split(/\s+/).slice(0, BULLET_KEY_WORDS).join(" ");
+    if (starts.has(words)) {
+      throw new Error(
+        `${path}: entry ${entry.version} repeats a bullet starting with "${words}"; keep one wording`,
+      );
+    }
+    starts.add(words);
   }
 }
 

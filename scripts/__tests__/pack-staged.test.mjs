@@ -169,6 +169,11 @@ describe("packStaged clean manifest", () => {
       "duplicate version",
     ],
     [
+      "a bullet that a union merge kept in two wordings",
+      "## [1.0.0]\n\n- `report` full mode names the package that defines each prompt section and tool, also on parts.\n- `report` full mode names the package that defines each prompt section and tool.\n",
+      "repeats a bullet",
+    ],
+    [
       "reversed versions",
       "## [1.0.0]\n\n- A fix.\n\n## [2.0.0]\n\n- Another fix.\n",
       "descending order",
