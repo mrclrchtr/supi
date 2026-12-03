@@ -1,0 +1,16 @@
+language js
+
+// createPiMock() from @mrclrchtr/supi-test-utils is typed as ExtensionAPI. A cast of a pi
+// double hides members that drift from Pi's API until a test fails at runtime.
+or {
+  `$value as $type` where {
+    // Full-text matches; a capturing group would bind a variable instead.
+    $value <: r"(?:pi|\w+Pi)",
+    $type <: r"(?:never|unknown)",
+    register_diagnostic(span=$value, message="Pass createPiMock() from @mrclrchtr/supi-test-utils without a cast; it is typed as ExtensionAPI.")
+  },
+  `$value as unknown as ExtensionAPI` where {
+    $value <: not r"(?:pi|\w+Pi)",
+    register_diagnostic(span=$value, message="Build this pi double with createPiMock() from @mrclrchtr/supi-test-utils instead of casting a partial object to ExtensionAPI.")
+  }
+}

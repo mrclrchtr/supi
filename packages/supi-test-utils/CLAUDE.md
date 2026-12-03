@@ -4,7 +4,7 @@ Shared test utilities for SuPi extension tests. Not a pi extension — imported 
 
 ## API Surface
 
-`createPiMock(options?)` captures extension registrations and is typed as `ExtensionAPI`: pass it to extension code without `as never`, and give replaced members (`pi.getAllTools = vi.fn(...)`) complete Pi fixtures. `makeCtx(overrides?)` supplies a default handler context. Use accessor helpers for typed access and explicit missing-registration failures:
+`createPiMock(options?)` captures extension registrations and is typed as `ExtensionAPI` (`biome-plugins/noPiMockCast.grit` rejects casts of pi doubles); give replaced members (`pi.getAllTools = vi.fn(...)`) complete Pi fixtures. `makeCtx(overrides?)` supplies a default handler context. Use accessor helpers for typed access and explicit missing-registration failures:
 
 - `getTools(pi)` / `getTool(pi, name)` — typed tool access; `getTool` throws if not found
 - `createMarkedTheme()` — test theme rendering `fg("success", "0")` as `[success]0[/success]`; use it when render tests must assert tone

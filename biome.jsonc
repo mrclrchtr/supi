@@ -26,6 +26,10 @@
     {
       "path": "./biome-plugins/noAgentPromptBypass.grit",
       "includes": ["packages/*/__tests__/**"]
+    },
+    {
+      "path": "./biome-plugins/noPiMockCast.grit",
+      "includes": ["packages/*/__tests__/**", "packages/supi-test-utils/src/**"]
     }
   ],
   "files": {
