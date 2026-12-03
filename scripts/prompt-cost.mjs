@@ -14,13 +14,20 @@
  * `defaultTools: ["+codemode"]`. Tools that need the interactive TUI are absent.
  * Token counts are estimates (characters / 4), for ranking, not for billing.
  *
- * With `--max-declaration-chars <n>` the script is a guard: it ignores user
- * settings and extensions (empty temporary agent directory), so local and CI
- * runs agree, and exits non-zero naming every workspace tool whose
- * declaration exceeds n characters. Tools that are inactive after
- * `session_start`, such as opt-in tools, are not measured.
+ * With `--json`, each tool also carries `codemodeText`, the appended call
+ * signature itself, to compare its wording before and after a schema change.
+ *
+ * With `--max-declaration-chars <n>` or `--max-codemode-chars <n>` the script
+ * is a guard: it ignores user settings and extensions (empty temporary agent
+ * directory), so local and CI runs agree, and exits non-zero naming every
+ * workspace tool whose declaration or call signature exceeds n characters.
+ * The call signature is sent with every request; it grows past a few hundred
+ * characters when Pi cannot reduce the output schema to field names. Tools
+ * that are inactive after `session_start`, such as opt-in tools the project
+ * settings leave off, are not measured.
  *
  * Usage: node scripts/prompt-cost.mjs [--json] [--max-declaration-chars <n>]
+ *        [--max-codemode-chars <n>]
  */
 /* biome-ignore-all lint/suspicious/noConsole: CLI report output */
 import { mkdtempSync, rmSync } from "node:fs";
@@ -87,7 +94,8 @@ function measureTool(declared, definition, source, declaration) {
     guidelines: (definition?.promptGuidelines ?? []).join("\n").length,
   };
   const total = COLUMNS.reduce((sum, column) => sum + chars[column], 0);
-  return { name: declared.name, source, chars, total, declaration };
+  const codemodeText = declared.description.slice(base).trim();
+  return { name: declared.name, source, chars, total, declaration, codemodeText };
 }
 
 /** Whether a tool is registered by a package in this workspace. */
@@ -96,11 +104,44 @@ function isWorkspaceTool(sourceInfo, cwd) {
   return Boolean(path && !path.startsWith("<") && relative(cwd, path).startsWith("packages/"));
 }
 
-/** Workspace tools whose declaration exceeds the budget, largest first. */
-function overBudget(rows, sources, cwd, budget) {
-  return rows
-    .filter((row) => isWorkspaceTool(sources.get(row.name), cwd) && row.declaration > budget)
-    .sort((a, b) => b.declaration - a.declaration);
+/** The guarded sizes: the flag that sets each budget and how to read the size from a row. */
+const BUDGETS = [
+  { flag: "max-declaration-chars", label: "declaration", size: (row) => row.declaration ?? 0 },
+  {
+    flag: "max-codemode-chars",
+    label: "codemode call signature",
+    size: (row) => row.chars.codemode,
+  },
+];
+
+/** Read a positive integer budget flag; exits with usage error 2 on anything else. */
+function readBudget(values, flag) {
+  const raw = values[flag];
+  if (raw === undefined) return undefined;
+  const budget = Number(raw);
+  if (Number.isInteger(budget) && budget > 0) return budget;
+  console.error(`--${flag} needs a positive integer, got ${raw}`);
+  process.exit(2);
+}
+
+/**
+ * Check workspace tools against one budget: print the tools over it, largest first, or the
+ * largest tool when all fit. Returns whether any tool is over.
+ */
+function checkBudget(workspaceRows, { flag, label, size }, budget, quiet) {
+  const sorted = [...workspaceRows].sort((a, b) => size(b) - size(a));
+  const over = sorted.filter((row) => size(row) > budget);
+  for (const row of over) {
+    console.error(
+      `${row.name} (${row.source}): ${label} ${size(row)} chars exceeds --${flag} ${budget}`,
+    );
+  }
+  if (over.length === 0 && !quiet && sorted.length > 0) {
+    console.log(
+      `Workspace tools are within --${flag} ${budget} (largest: ${sorted[0].name} ${size(sorted[0])}).`,
+    );
+  }
+  return over.length > 0;
 }
 
 function printTable(rows, systemPromptChars) {
@@ -135,18 +176,16 @@ const { values } = parseArgs({
   options: {
     json: { type: "boolean", default: false },
     "max-declaration-chars": { type: "string" },
+    "max-codemode-chars": { type: "string" },
   },
 });
-const budgetArg = values["max-declaration-chars"];
-const budget = budgetArg === undefined ? undefined : Number(budgetArg);
-if (budget !== undefined && !(Number.isInteger(budget) && budget > 0)) {
-  console.error(`--max-declaration-chars needs a positive integer, got ${budgetArg}`);
-  process.exit(2);
-}
+const budgets = BUDGETS.map((spec) => ({ spec, budget: readBudget(values, spec.flag) })).filter(
+  ({ budget }) => budget !== undefined,
+);
+const isGuard = budgets.length > 0;
 const cwd = process.cwd();
 // The guard must not depend on this machine's user settings or extensions.
-const isolatedAgentDir =
-  budget === undefined ? undefined : mkdtempSync(join(tmpdir(), "prompt-cost-"));
+const isolatedAgentDir = isGuard ? mkdtempSync(join(tmpdir(), "prompt-cost-")) : undefined;
 const agentDir = isolatedAgentDir ?? getAgentDir();
 const resourceLoader = new DefaultResourceLoader({
   cwd,
@@ -181,23 +220,13 @@ try {
     .sort((a, b) => b.total - a.total);
   const systemPromptChars = session.systemPrompt.length;
   if (values.json) console.log(JSON.stringify({ systemPromptChars, tools: rows }, null, 2));
-  else if (budget === undefined) printTable(rows, systemPromptChars);
-  if (budget !== undefined) {
-    const over = overBudget(rows, sources, cwd, budget);
-    const largest = rows
-      .filter((row) => isWorkspaceTool(sources.get(row.name), cwd))
-      .reduce((max, row) => (row.declaration > (max?.declaration ?? -1) ? row : max), undefined);
-    if (over.length === 0 && !values.json) {
-      console.log(
-        `Workspace tool declarations are within ${budget} chars (largest: ${largest?.name} ${largest?.declaration}).`,
-      );
-    }
-    for (const row of over) {
-      console.error(
-        `${row.name} (${row.source}): declaration ${row.declaration} chars exceeds --max-declaration-chars ${budget}`,
-      );
-    }
-    if (over.length > 0) {
+  else if (!isGuard) printTable(rows, systemPromptChars);
+  if (isGuard) {
+    const workspaceRows = rows.filter((row) => isWorkspaceTool(sources.get(row.name), cwd));
+    const failed = budgets.filter(({ spec, budget }) =>
+      checkBudget(workspaceRows, spec, budget, values.json),
+    );
+    if (failed.length > 0) {
       console.error(
         "Shrink the output schema: see docs/pi/tool-guidance.md § Execution and Results.",
       );

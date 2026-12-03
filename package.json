@@ -48,7 +48,7 @@
     "test:all:ai": "vitest run --reporter=agent",
     "bench:code-intelligence": "jiti packages/supi-code-intelligence/__tests__/bench/run.ts",
     "test:language-baseline:acceptance": "node scripts/language-baseline/verify-prerequisites.mjs && vitest run --config packages/supi-code-intelligence/vitest.acceptance.config.ts --reporter=agent",
-    "declarations:check": "node scripts/prompt-cost.mjs --max-declaration-chars 20000",
+    "declarations:check": "node scripts/prompt-cost.mjs --max-declaration-chars 20000 --max-codemode-chars 700",
     "skills:check": "pnpm --filter @mrclrchtr/supi-skill-patches check",
     "skills:patches:compose": "pnpm --filter @mrclrchtr/supi-skill-patches patches:compose",
     "skills:patches:split": "pnpm --filter @mrclrchtr/supi-skill-patches patches:split",
