@@ -64,6 +64,7 @@ export function validateReleaseIdentity(releaseSha, releaseVersion) {
  * validated published GitHub release tag selected by a manual retry.
  * Read packages only from the current checkout. Never publish a subset of public packages.
  * The workflow also checks required inputs before checkout, when this script is not available.
+ * Locally, `--before-push` also runs `validateReleaseParent()`.
  *
  * @returns {Map<string, object>} Validated public manifests, keyed by package path.
  */
@@ -91,10 +92,35 @@ export function validateReleaseCheckout() {
   return packages;
 }
 
+function git(...args) {
+  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+/**
+ * Before pushing a Release Commit, fetch origin/main and require it to be the commit's parent.
+ * Otherwise the push is rejected (main advanced, for example through a Renovate automerge) or
+ * would release local commits that CI never verified.
+ */
+export function validateReleaseParent() {
+  git("fetch", "--quiet", "origin", "main");
+  const upstream = git("rev-parse", "refs/remotes/origin/main");
+  if (git("rev-parse", "HEAD^") === upstream) return;
+  const missing = Number(git("rev-list", "--count", "HEAD..refs/remotes/origin/main"));
+  if (missing > 0) {
+    throw new Error(
+      `origin/main advanced by ${missing} commit(s) since preparation. Run git rebase origin/main, wait for CI on ${upstream.slice(0, 8)}, cover the new commits in CHANGELOG.md, amend, and rerun this check.`,
+    );
+  }
+  throw new Error(
+    "The Release Commit sits on local commits that origin/main lacks. Push them first and wait for CI, then re-prepare the release.",
+  );
+}
+
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain) {
   try {
     const packages = validateReleaseCheckout();
+    if (process.argv.includes("--before-push")) validateReleaseParent();
     console.log(
       `Validated release ${process.env.RELEASE_VERSION}: ${packages.size} public packages.`,
     );

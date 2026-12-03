@@ -59,9 +59,9 @@ Ask for approval. Apply requested edits and show the result again. Pushing publi
 ## 5. Commit, validate, push
 
 1. `git add -A && git commit -m "chore: release X.Y.Z"` with hooks enabled. A re-prepare can leave nothing to commit; then add `--allow-empty`, because CI releases only from a new Release Commit at the tip of main.
-2. Run the CI release gate locally:
-   `RELEASE_SHA=$(git rev-parse HEAD) RELEASE_VERSION=X.Y.Z node scripts/release-validation.mjs`.
-   On failure, fix it with `git commit --amend --no-edit` and rerun.
+2. Run the CI release gate locally; `--before-push` also fetches `origin/main` and requires it to be the Release Commit's parent:
+   `RELEASE_SHA=$(git rev-parse HEAD) RELEASE_VERSION=X.Y.Z node scripts/release-validation.mjs --before-push`.
+   On failure, fix it with `git commit --amend --no-edit` and rerun. When `origin/main` advanced, follow its message; the recovery table has the same row.
 3. `git push origin main`. If main only accepts PRs, open one and rebase-merge it. The repository does not squash-merge; a tip subject other than exactly `chore: release X.Y.Z`, such as one with a `(#N)` suffix, fails CI planning.
 
 ## 6. Watch CI

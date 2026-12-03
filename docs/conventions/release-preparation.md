@@ -59,13 +59,15 @@ flowchart TD
 3. New version: inserts the git-cliff draft as the first `CHANGELOG.md` section; fails without changing files when no release-relevant commits exist.
 4. Re-prepare: keeps the existing first section and prints only commits after the previous `chore: release X.Y.Z` commit.
 5. Sets `version` in all lockstep manifests.
-6. Prints per-package drafts from `git cliff --include-path packages/<pkg>/**` for public Extension Packages, always covering every commit since the latest tag. It never writes package changelogs; the [package changelog convention](package-changelogs.md) forbids synthesized notes.
+6. Prints per-package drafts from `git cliff --include-path packages/<pkg>/**`, always covering every commit since the latest tag. Commits that only edit the package's own `CHANGELOG.md` are excluded. Public Extension Packages get a draft each; a library package without a changelog gets a draft that names the Extension Packages bundling it, whose notes describe its visible effects. It never writes package changelogs; the [package changelog convention](package-changelogs.md) forbids synthesized notes.
+7. Lists Extension Package changelogs whose first heading has no tag and differs from the prepared version; the editor renames them to it.
 
 ## Recovery
 
 | Failure | Action |
 | --- | --- |
 | Verification fails because of code | Fix on `main`, run `pnpm release:prepare` (re-prepares `X.Y.Z`), add notes for new commits, commit `chore: release X.Y.Z` again (`--allow-empty` when nothing changed), push. The newest Release Commit becomes the candidate; CI rejects earlier ones for the same version. |
+| `release-validation.mjs --before-push` reports that `origin/main` advanced (push rejected) | `git rebase origin/main`, wait for CI on the new `origin/main` tip, cover its commits in the root and package notes, `git commit --amend --no-edit`, and rerun the check. |
 | Transient failure (runner, network) | Re-run failed jobs, or `gh workflow run ci.yml --ref main -f release_sha=<sha>`. |
 | Tag exists, release or publish missing | `release_sha` retry finishes the release; `publish_tag` retries npm only. |
 | Publish fails with `E404 Not Found - PUT` for a new package | See [New packages](#new-packages). |
