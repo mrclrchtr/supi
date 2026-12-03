@@ -3,6 +3,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import {
   clampReportWidth,
+  formatColumns,
   formatDimLine,
   formatKeyValueLine,
   formatOverflowHint,
@@ -138,5 +139,78 @@ describe("report helpers", () => {
     expect(lines.length).toBeGreaterThan(2);
     expect(lines.every((line) => line.startsWith("     "))).toBe(true);
     expect(lines.every((line) => line.slice(5).length <= 1)).toBe(true);
+  });
+
+  describe("formatColumns", () => {
+    it("sizes columns from their widest cell so later columns stay aligned", () => {
+      const lines = formatColumns({
+        columns: [{}, {}, { align: "right" }],
+        header: ["tool", "from", "tokens"],
+        rows: [
+          ["agent_run", "supi-agent", "1.5k"],
+          ["code_refactor_plan", "supi-code-intelligence", "879"],
+        ],
+        theme: plainTheme,
+        width: 80,
+      });
+
+      expect(lines).toEqual([
+        "  tool               from                   tokens",
+        "  agent_run          supi-agent               1.5k",
+        "  code_refactor_plan supi-code-intelligence    879",
+      ]);
+    });
+
+    it("counts cell indentation in the column width", () => {
+      const lines = formatColumns({
+        columns: [{}, { align: "right" }],
+        rows: [
+          ["rules", "1.5k"],
+          [{ text: "code_resolve", indent: 2 }, "180"],
+        ],
+        theme: plainTheme,
+        width: 80,
+        indent: 0,
+      });
+
+      expect(lines).toEqual(["rules          1.5k", "  code_resolve  180"]);
+    });
+
+    it("caps a column at maxWidth and keeps the tail when truncating at the start", () => {
+      const [line] = formatColumns({
+        columns: [{ maxWidth: 12, truncate: "start" }, {}],
+        rows: [["/a/long/path/CLAUDE.md", "pi"]],
+        theme: plainTheme,
+        width: 80,
+        indent: 0,
+      });
+
+      expect(line).toBe("…h/CLAUDE.md pi");
+    });
+
+    it("shrinks the flexible column so rows fit the report width", () => {
+      const lines = formatColumns({
+        columns: [{ flex: true, minWidth: 4 }, { align: "right" }],
+        rows: [["a-very-long-section-name", "99.9%"]],
+        theme: plainTheme,
+        width: 20,
+      });
+
+      expect(lines.every((l) => visibleWidth(l) <= 20)).toBe(true);
+      expect(lines[0]).toMatch(/99\.9%$/);
+    });
+
+    it("applies column and cell colors to padded cells, header dimmed", () => {
+      const lines = formatColumns({
+        columns: [{ color: "dim" }, {}],
+        header: ["a", "b"],
+        rows: [[{ text: "x", color: "accent" }, "y"]],
+        theme: mockTheme,
+        width: 80,
+        indent: 0,
+      });
+
+      expect(lines).toEqual(["[dim]a b[/dim]", "[accent]x[/accent] y"]);
+    });
   });
 });
