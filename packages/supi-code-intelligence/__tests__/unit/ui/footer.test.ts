@@ -119,8 +119,7 @@ describe("LSP footer lifecycle adapter", () => {
     const pi = createPiMock();
     const { state } = stateWith([server({ openFiles: ["/project/a.ts"] })]);
     registerLspFooterContribution(pi, state);
-    const ctx = makeCtx({ mode: "tui" });
-    ctx.ui.theme = createMarkedTheme() as never;
+    const ctx = makeCtx({ mode: "tui" }, { theme: "marked" });
 
     await pi.emit("session_start", {}, ctx);
     expect(ctx.ui.setStatus).toHaveBeenLastCalledWith(
@@ -137,8 +136,7 @@ describe("LSP footer lifecycle adapter", () => {
     const servers = [server({ openFiles: ["/project/a.ts"] })];
     const { state } = stateWith(servers);
     registerLspFooterContribution(pi, state);
-    const ctx = makeCtx({ mode: "rpc" });
-    ctx.ui.theme = createMarkedTheme() as never;
+    const ctx = makeCtx({ mode: "rpc" }, { theme: "marked" });
 
     await pi.emit("session_start", {}, ctx);
     state.stateChanges.dispatchEvent(new Event("server-status-changed"));

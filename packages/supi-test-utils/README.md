@@ -15,7 +15,7 @@ This is a **workspace-internal** package (`"private": true`). It is meant for te
 ## What it exports
 
 - `createPiMock()` — mock `ExtensionAPI` with captured handlers, commands, tools, renderers, shortcuts, messages, entries, event-bus handlers, and exec calls
-- `makeCtx()` — minimal mock handler context with easy overrides
+- `makeCtx()` — minimal mock handler context with easy overrides and an optional marked theme
 - `getHandler()` / `getHandlerOrThrow()` — fetch registered `pi.on(...)` handlers from the mock
 - `getTools()` / `getTool()` — inspect registered tools with typed helpers
 - `createMarkedTheme()` — test theme that marks colors and styles in rendered text, so TUI render tests can assert tone
@@ -56,7 +56,7 @@ It also provides helper methods such as:
 - `getShortcutHandlers(key)`
 - `getExecCalls()`
 
-## `makeCtx(overrides?)`
+## `makeCtx(overrides?, options?)`
 
 Use this when testing handlers directly.
 
@@ -66,6 +66,8 @@ import { makeCtx } from "@mrclrchtr/supi-test-utils";
 const ctx = makeCtx({ cwd: "/other" });
 await handler("args", ctx);
 ```
+
+Pass `{ theme: "marked" }` to style `ctx.ui.theme` with `createMarkedTheme()`, so a test can assert colors such as a themed `setStatus` text (`[accent]on[/accent]`). The default theme returns text unchanged.
 
 The default mock context includes:
 

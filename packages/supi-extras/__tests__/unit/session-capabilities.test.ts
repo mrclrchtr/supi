@@ -6,12 +6,7 @@ import {
   SESSION_CAPABILITIES_ENTRY,
   sessionCapabilityState,
 } from "@mrclrchtr/supi-core/session";
-import {
-  createMarkedTheme,
-  createPiMock,
-  getHandlerOrThrow,
-  makeCtx,
-} from "@mrclrchtr/supi-test-utils";
+import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import sessionCapabilities from "../../src/session-capabilities.ts";
 
@@ -30,7 +25,15 @@ function tool(name: string, source: string, path: string): Tool {
   };
 }
 
-function setupSession(options: { id?: string; tools?: Tool[]; active?: string[] } = {}) {
+function setupSession(
+  options: {
+    id?: string;
+    tools?: Tool[];
+    active?: string[];
+    mode?: "tui" | "rpc";
+    theme?: "plain" | "marked";
+  } = {},
+) {
   const id = options.id ?? "capability-test";
   const entries: Array<Record<string, unknown>> = [];
   let active = options.active ?? ["read", "bash", "tool-active"];
@@ -53,17 +56,20 @@ function setupSession(options: { id?: string; tools?: Tool[]; active?: string[] 
   });
   sessionCapabilities(pi);
 
-  const ctx = makeCtx({
-    mode: "tui",
-    isIdle: () => true,
-    waitForIdle: async () => {},
-    sessionManager: {
-      getSessionId: () => id,
-      getSessionFile: () => undefined,
-      getEntries: () => entries,
-      getHeader: () => null,
+  const ctx = makeCtx(
+    {
+      mode: options.mode ?? "tui",
+      isIdle: () => true,
+      waitForIdle: async () => {},
+      sessionManager: {
+        getSessionId: () => id,
+        getSessionFile: () => undefined,
+        getEntries: () => entries,
+        getHeader: () => null,
+      },
     },
-  });
+    { theme: options.theme },
+  );
   let selector: Selector | undefined;
   const done = vi.fn();
   ctx.ui.custom = vi.fn(async (factory) => {
@@ -339,8 +345,7 @@ describe("session capability controls", () => {
   });
 
   it("shows a themed footer count and clears it after reset", async () => {
-    const session = setupSession({ id: "capability-footer-test" });
-    session.ctx.ui.theme = createMarkedTheme() as never;
+    const session = setupSession({ id: "capability-footer-test", theme: "marked" });
     const start = getHandlerOrThrow(session.pi, "session_start");
     await start({ type: "session_start", reason: "startup" }, session.ctx);
     const command = session.pi.getCommandHandler("supi-capabilities") as (
@@ -368,9 +373,7 @@ describe("session capability controls", () => {
   });
 
   it("sends RPC clients the restored footer count as one plain status", async () => {
-    const session = setupSession({ id: "capability-rpc-test" });
-    session.ctx.mode = "rpc";
-    session.ctx.ui.theme = createMarkedTheme() as never;
+    const session = setupSession({ id: "capability-rpc-test", mode: "rpc", theme: "marked" });
     session.entries.push({
       type: "custom",
       customType: SESSION_CAPABILITIES_ENTRY,

@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { vi } from "vitest";
+import { createMarkedTheme } from "./marked-theme.ts";
 
 /**
  * A configurable mock of the pi ExtensionAPI for extension unit tests.
@@ -211,6 +212,15 @@ interface PiMockRecorder {
   getExecCalls: () => Array<{ command: string; args: string[] }>;
 }
 
+/** Options for {@link makeCtx}. */
+export interface MakeCtxOptions {
+  /**
+   * `plain` (default) returns styled text unchanged; `marked` styles with
+   * {@link createMarkedTheme}, so a test can assert the color, for example `[accent]on[/accent]`.
+   */
+  theme?: "plain" | "marked";
+}
+
 /**
  * A minimal mock of the pi handler context object.
  * Tests can spread overrides to inject custom behavior.
@@ -219,9 +229,21 @@ interface PiMockRecorder {
  * ```ts
  * const ctx = makeCtx({ cwd: "/test" });
  * const ctx = makeCtx({ getContextUsage: () => ({ tokens: 1000, contextWindow: 100000, percent: 1 }) });
+ * const ctx = makeCtx({ mode: "tui" }, { theme: "marked" });
  * ```
  */
-export function makeCtx(overrides: Record<string, unknown> = {}): MockHandlerContext {
+export function makeCtx(
+  overrides: Record<string, unknown> = {},
+  options: MakeCtxOptions = {},
+): MockHandlerContext {
+  const styles =
+    options.theme === "marked"
+      ? createMarkedTheme()
+      : {
+          fg: (_color: string, text: string) => text,
+          bg: (_color: string, text: string) => text,
+          bold: (text: string) => text,
+        };
   return {
     cwd: "/project",
     mode: "tui",
@@ -242,9 +264,7 @@ export function makeCtx(overrides: Record<string, unknown> = {}): MockHandlerCon
         error: "red",
         warning: "yellow",
         success: "green",
-        fg: (_color: string, text: string) => text,
-        bg: (_color: string, text: string) => text,
-        bold: (text: string) => text,
+        ...styles,
       },
     },
     sessionManager: {

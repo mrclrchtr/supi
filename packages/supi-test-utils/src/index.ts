@@ -5,7 +5,7 @@
 //   import { createPiMock } from "@mrclrchtr/supi-test-utils";
 //   import { createPiMock } from "@mrclrchtr/supi-test-utils/api";
 
-export type { MarkedTheme, ToolDef } from "./api.ts";
+export type { MakeCtxOptions, MarkedTheme, ToolDef } from "./api.ts";
 export {
   createMarkedTheme,
   createPiMock,
