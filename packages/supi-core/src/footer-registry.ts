@@ -5,7 +5,7 @@
 // built-in metrics. Extensions can use Pi's status API with the same key as a
 // fallback when the custom footer is not installed.
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { AnimatedStatus, type AnimatedStatusTarget } from "./animated-status.ts";
 import { createRegistry } from "./registry-utils.ts";
 
@@ -98,7 +98,10 @@ export const footerContributions = {
 };
 
 /** The UI and run mode a {@link FooterStatus} publishes its status fallback to. */
-export type FooterStatusTarget = AnimatedStatusTarget;
+export interface FooterStatusTarget extends AnimatedStatusTarget {
+  /** `theme` colors the status fallback in the TUI; without it the fallback stays plain. */
+  ui: AnimatedStatusTarget["ui"] & Partial<Pick<ExtensionContext["ui"], "theme">>;
+}
 
 /** Options for {@link createFooterStatus}. */
 export interface FooterStatusOptions {
@@ -111,14 +114,20 @@ export interface FooterStatusOptions {
   priority?: number;
   /**
    * Return the entry text; empty hides it. `frame` is the current spinner frame and is set
-   * only while the entry animates in the TUI. `ctx` is absent for the Pi status fallback.
+   * only while the entry animates in the TUI.
+   *
+   * For the Pi status fallback, `ctx` colors with the session theme in the TUI and is absent
+   * in other modes, so clients such as RPC receive plain text without ANSI escapes.
    */
   render: (frame: string | undefined, ctx?: FooterRenderContext) => string;
 }
 
 /** A footer entry with a Pi status fallback and an optional TUI-only spinner. */
 export interface FooterStatus {
-  /** Register the footer contribution, publish the status to this UI and mode, and refresh. */
+  /**
+   * Register the footer contribution and publish the status to this UI and mode from now on.
+   * Sends nothing itself: call {@link refresh} or {@link setAnimating} afterwards, in either order.
+   */
   bind(target: FooterStatusTarget): void;
   /** Re-render; the status and the invalidate event are sent only when the text changed. */
   refresh(): void;
@@ -141,14 +150,22 @@ export interface FooterStatus {
  *   pi, key: "my-ext", placement: "model-start",
  *   render: (frame) => (busy ? (frame ?? "…") : ""),
  * });
- * pi.on("session_start", (_event, ctx) => status.bind(ctx));
+ * pi.on("session_start", (_event, ctx) => {
+ *   status.bind(ctx);
+ *   status.refresh();
+ * });
  * pi.on("session_shutdown", () => status.dispose());
  * ```
  */
 export function createFooterStatus(options: FooterStatusOptions): FooterStatus {
   const { pi, key, placement, priority, render } = options;
   const invalidate = () => pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
-  const status = new AnimatedStatus({ key, render, onChange: invalidate });
+  let fallbackContext: FooterRenderContext | undefined;
+  const status = new AnimatedStatus({
+    key,
+    render: (frame) => render(frame, fallbackContext),
+    onChange: invalidate,
+  });
   const contribution: FooterContribution = {
     key,
     placement,
@@ -158,6 +175,7 @@ export function createFooterStatus(options: FooterStatusOptions): FooterStatus {
   return {
     bind(target) {
       footerContributions.register(contribution);
+      fallbackContext = themedFallbackContext(target);
       status.bind(target);
     },
     refresh: () => status.refresh(),
@@ -168,4 +186,11 @@ export function createFooterStatus(options: FooterStatusOptions): FooterStatus {
       status.clear();
     },
   };
+}
+
+/** Theme the status fallback only in the TUI; other clients receive plain text. */
+function themedFallbackContext(target: FooterStatusTarget): FooterRenderContext | undefined {
+  const theme = target.ui.theme;
+  if (target.mode !== "tui" || !theme) return undefined;
+  return { style: (color, text) => theme.fg(color, text), glyphMode: "unicode" };
 }

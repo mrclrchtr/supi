@@ -11,13 +11,12 @@
  * show it too; the SuPi footer skips that same-key status.
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-  FOOTER_INVALIDATE_EVENT,
+  createFooterStatus,
   type FooterColor,
   type FooterGlyphMode,
   type FooterRenderContext,
-  footerContributions,
 } from "@mrclrchtr/supi-core/footer-registry";
 import type { LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import {
@@ -122,61 +121,40 @@ function countRouteStates(
 
 const FOOTER_KEY = "lsp-status";
 
-/** Register the LSP footer contribution and its Pi status fallback. */
+/**
+ * Register the LSP footer entry and its same-key Pi status fallback.
+ *
+ * The status is sent in every mode with a UI, once per distinct text: colored in the TUI and
+ * plain for other clients such as RPC.
+ */
 export function registerLspFooterContribution(
   pi: ExtensionAPI,
   lspState: LspAdapterState,
 ): {
   dispose: () => void;
 } {
-  let statusUi: ExtensionContext["ui"] | undefined;
-
-  footerContributions.register({
+  const status = createFooterStatus({
+    pi,
     key: FOOTER_KEY,
     placement: "path-end",
     priority: 100,
-    render: (ctx) => buildLspStatusText(lspState, ctx) ?? "",
+    render: (_frame, ctx) => buildLspStatusText(lspState, ctx) ?? "",
   });
-
-  const publishStatus = () => {
-    if (!statusUi) return;
-    const theme = statusUi.theme;
-    const text = buildLspStatusText(lspState, {
-      style: (color, value) => theme.fg(color, value),
-      glyphMode: "unicode",
-    });
-    try {
-      statusUi.setStatus(FOOTER_KEY, text);
-    } catch {
-      // Pi may be shutting down while the status changes.
-    }
-  };
 
   pi.on("session_start", (_event, ctx) => {
-    statusUi = ctx.mode === "tui" ? ctx.ui : undefined;
-    publishStatus();
+    status.bind(ctx);
+    status.refresh();
   });
-  pi.on("session_shutdown", () => {
-    statusUi?.setStatus(FOOTER_KEY, undefined);
-    statusUi = undefined;
-  });
+  pi.on("session_shutdown", () => status.dispose());
 
   // Re-render when the runtime publishes a new snapshot.
-  const handler = () => {
-    publishStatus();
-    pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
-  };
+  const handler = () => status.refresh();
   lspState.stateChanges.addEventListener(LSP_STATE_CHANGE_EVENT, handler);
 
   return {
     dispose() {
       lspState.stateChanges.removeEventListener(LSP_STATE_CHANGE_EVENT, handler);
-      unregisterLspFooterContribution();
+      status.dispose();
     },
   };
-}
-
-/** Remove the LSP footer contribution. */
-export function unregisterLspFooterContribution(): void {
-  footerContributions.unregister(FOOTER_KEY);
 }

@@ -59,12 +59,17 @@ export class AnimatedStatus {
     return this.#frames[this.#frameIndex % this.#frames.length];
   }
 
-  /** Publish to this UI and mode from now on, then refresh. Moving to another UI clears the old one. */
+  /**
+   * Publish to this UI and mode from now on. Moving to another UI clears the old one.
+   *
+   * Binding does not send the status itself; the next {@link refresh} or
+   * {@link setAnimating} does. So `bind` and `setAnimating` can be called in either order
+   * and send the same statuses.
+   */
   bind(target: AnimatedStatusTarget): void {
     if (this.#target?.ui !== target.ui && this.#sent !== undefined) this.#send(undefined);
     this.#target = target;
     this.#syncTimer();
-    this.refresh();
   }
 
   /** Render and send the status if its text changed. Does nothing while unbound. */

@@ -6,9 +6,16 @@ import {
   SESSION_CAPABILITIES_ENTRY,
   sessionCapabilityState,
 } from "@mrclrchtr/supi-core/session";
-import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-utils";
+import {
+  createMarkedTheme,
+  createPiMock,
+  getHandlerOrThrow,
+  makeCtx,
+} from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import sessionCapabilities from "../../src/session-capabilities.ts";
+
+const STATUS_KEY = "supi-capabilities";
 
 type Tool = ToolInfo;
 type Selector = { render(width: number): string[]; handleInput?(data: string): void };
@@ -79,6 +86,7 @@ afterEach(() => {
     "capability-fork-test",
     "capability-reset-test",
     "capability-prune-test",
+    "capability-rpc-test",
   ]) {
     sessionCapabilityState.clear(id);
   }
@@ -332,7 +340,7 @@ describe("session capability controls", () => {
 
   it("shows a themed footer count and clears it after reset", async () => {
     const session = setupSession({ id: "capability-footer-test" });
-    session.ctx.ui.theme.fg = vi.fn((color, text) => `<${color}>${text}</${color}>`);
+    session.ctx.ui.theme = createMarkedTheme() as never;
     const start = getHandlerOrThrow(session.pi, "session_start");
     await start({ type: "session_start", reason: "startup" }, session.ctx);
     const command = session.pi.getCommandHandler("supi-capabilities") as (
@@ -346,11 +354,9 @@ describe("session capability controls", () => {
     selector?.handleInput?.("\u001b[B");
     selector?.handleInput?.(" ");
 
-    expect(footerContributions.getByPlacement("model-start")[0]?.render()).toContain("◈1");
-    expect(session.ctx.ui.theme.fg).toHaveBeenCalledWith("accent", "◈1");
-    const statusCall = vi.mocked(session.ctx.ui.setStatus).mock.lastCall;
-    expect(statusCall?.[0]).toBe("supi-capabilities");
-    expect(statusCall?.[1]).toContain("◈1");
+    expect(footerContributions.getByPlacement("model-start")[0]?.render()).toBe("◈1");
+    // biome-ignore lint/security/noSecrets: marked theme tokens, not a secret.
+    expect(session.ctx.ui.setStatus).toHaveBeenLastCalledWith(STATUS_KEY, "[accent]◈1[/accent]");
 
     await command("", session.ctx);
     const resetSelector = session.getSelector();
@@ -358,7 +364,32 @@ describe("session capability controls", () => {
     resetSelector?.handleInput?.("\r");
     resetSelector?.handleInput?.("\r");
 
-    expect(footerContributions.getByPlacement("model-start")).toEqual([]);
+    expect(footerContributions.getByPlacement("model-start")[0]?.render()).toBe("");
+    expect(session.ctx.ui.setStatus).toHaveBeenLastCalledWith("supi-capabilities", undefined);
+  });
+
+  it("sends RPC clients the restored footer count as one plain status", async () => {
+    const session = setupSession({ id: "capability-rpc-test" });
+    session.ctx.mode = "rpc";
+    session.ctx.ui.theme = createMarkedTheme() as never;
+    session.entries.push({
+      type: "custom",
+      customType: SESSION_CAPABILITIES_ENTRY,
+      data: {
+        version: 1,
+        eligibleToolNames: ["tool-active"],
+        initiallyInactiveToolNames: ["tool-inactive"],
+        toolDenylist: ["tool-active"],
+        hiddenSkillNames: [],
+      },
+    });
+    const start = getHandlerOrThrow(session.pi, "session_start");
+    await start({ type: "session_start", reason: "resume" }, session.ctx);
+    await getHandlerOrThrow(session.pi, "before_agent_start")({}, session.ctx);
+
+    expect(vi.mocked(session.ctx.ui.setStatus).mock.calls).toEqual([["supi-capabilities", "◈1"]]);
+
+    await getHandlerOrThrow(session.pi, "session_shutdown")({ reason: "quit" }, session.ctx);
     expect(session.ctx.ui.setStatus).toHaveBeenLastCalledWith("supi-capabilities", undefined);
   });
 });

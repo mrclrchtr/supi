@@ -24,6 +24,11 @@
       ]
     },
     {
+      "path": "./biome-plugins/noManualFooterStatus.grit",
+      // footer-registry.ts implements createFooterStatus().
+      "includes": ["packages/*/src/**/*.ts", "!packages/supi-core/src/footer-registry.ts"]
+    },
+    {
       "path": "./biome-plugins/noAgentPromptBypass.grit",
       "includes": ["packages/*/__tests__/**"]
     },

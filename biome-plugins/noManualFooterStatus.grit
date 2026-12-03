@@ -1,0 +1,12 @@
+language js
+
+// Footer entries go through createFooterStatus() from @mrclrchtr/supi-core/footer-registry. It owns
+// the footer invalidation, the same-key Pi status fallback, change-only publishing, and the
+// TUI-only spinner, so no entry reimplements them by emitting the invalidate event itself.
+`$pi.events.emit($event, $payload)` as $call where {
+  $event <: or {
+    `FOOTER_INVALIDATE_EVENT`,
+    `"supi:footer:invalidate"`
+  },
+  register_diagnostic(span=$call, message="Publish footer entries with createFooterStatus() from @mrclrchtr/supi-core/footer-registry instead of emitting FOOTER_INVALIDATE_EVENT directly.")
+}

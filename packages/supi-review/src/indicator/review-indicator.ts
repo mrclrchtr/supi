@@ -70,8 +70,8 @@ class ReviewIndicatorController implements ReviewIndicator {
   /** Bind a new session: read the setting and rebuild stored results from the branch. */
   open(ctx: ExtensionContext): void {
     this.#enabled = loadReviewConfig(ctx.cwd).footerIndicator;
-    this.rebuild(ctx);
     this.#footer.bind(ctx);
+    this.rebuild(ctx);
   }
 
   /** Rebuild stored results from the active branch, for example after tree navigation. */
@@ -122,8 +122,6 @@ class ReviewIndicatorController implements ReviewIndicator {
   /** Show a running Review; `progress` is read on every render. Returns its end callback. */
   #addRun(ctx: ExtensionContext, progress: () => ReviewRunProgress): () => void {
     this.#runs.add(progress);
-    // Mark it animating before binding, so binding sends the first frame in one status call.
-    this.#footer.setAnimating(this.#enabled);
     this.#footer.bind(ctx);
     this.refresh();
     return () => {

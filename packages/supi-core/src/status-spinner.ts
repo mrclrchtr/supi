@@ -49,9 +49,8 @@ export class StatusSpinner {
   /** Start the spinner with the given message. Overwrites the message of an active spinner. */
   start(message: string): void {
     this.#message = message;
-    // Mark it animating before binding, so binding sends the first frame in one status call.
-    this.#status.setAnimating(true);
     this.#status.bind(this.#ctx);
+    this.#status.setAnimating(true);
   }
 
   /**

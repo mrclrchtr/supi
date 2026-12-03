@@ -2,6 +2,7 @@
 
 ## [18.0.0]
 
+- RPC clients receive the `/supi-capabilities` status (`supi-capabilities`, for example `◈2 review`) as a plain `setStatus` record, sent only when its text changes. Before, only the TUI showed it ([#734](https://github.com/mrclrchtr/supi/issues/734)).
 - The `bash` timeout rule in the system prompt is shorter: ``bash` calls without `timeout` stop after 600 seconds; set `timeout` for longer runs.`
 
 ## [17.0.0]

@@ -4,7 +4,6 @@ import {
   type ExtensionContext,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { FOOTER_INVALIDATE_EVENT, footerContributions } from "@mrclrchtr/supi-core/footer-registry";
 import {
   applySessionCapabilityProfile,
   clearPendingSessionCapabilityForks,
@@ -12,7 +11,6 @@ import {
   decodeSessionCapabilities,
   findSessionCapabilities,
   getSessionCapabilitySkillProvider,
-  isSessionCapabilityProfileModified,
   readPendingSessionCapabilityFork,
   SESSION_CAPABILITIES_ENTRY,
   type SessionCapabilitySkill,
@@ -20,6 +18,7 @@ import {
   sessionCapabilityState,
   setPendingSessionCapabilityFork,
 } from "@mrclrchtr/supi-core/session";
+import { createCapabilityFooter, updateCapabilityFooter } from "./session-capabilities-footer.ts";
 import { openCapabilitySelector } from "./session-capabilities-selector.ts";
 import {
   addActiveToolsToBaseline,
@@ -38,8 +37,6 @@ import type { CapabilityToolItem } from "./session-capabilities-ui.ts";
 import { createCapabilityProfileStore } from "./session-capability-profile-store.ts";
 
 const COMMAND_NAME = "supi-capabilities";
-const FOOTER_KEY = "supi-capabilities";
-const FOOTER_ICON = "◈";
 
 type SkillProviderContext = ExtensionCommandContext;
 
@@ -51,32 +48,7 @@ function saveState(pi: ExtensionAPI, ctx: ExtensionContext, state: SessionCapabi
   const normalized = decodeSessionCapabilities(state) ?? createEmptySessionCapabilityState();
   sessionCapabilityState.set(ctx.sessionManager.getSessionId(), normalized);
   pi.appendEntry(SESSION_CAPABILITIES_ENTRY, normalized);
-  updateFooter(pi, ctx, normalized);
-}
-
-function updateFooter(
-  pi: ExtensionAPI,
-  ctx: ExtensionContext,
-  state: SessionCapabilityState,
-): void {
-  if (ctx.mode !== "tui") return;
-  const count =
-    state.toolDenylist.length +
-    (state.toolEnabledNames?.length ?? 0) +
-    state.hiddenSkillNames.length;
-  const profile = state.profileSnapshot;
-  if (count === 0 && !profile) {
-    footerContributions.unregister(FOOTER_KEY);
-    ctx.ui.setStatus(FOOTER_KEY, undefined);
-  } else {
-    const label = profile
-      ? ` ${profile.id}${isSessionCapabilityProfileModified(state) ? " Modified" : ""}`
-      : "";
-    const render = (): string => ctx.ui.theme.fg("accent", `${FOOTER_ICON}${count}${label}`);
-    footerContributions.register({ key: FOOTER_KEY, placement: "model-start", render });
-    ctx.ui.setStatus(FOOTER_KEY, render());
-  }
-  pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
+  updateCapabilityFooter(pi, normalized);
 }
 
 function readSessionFileState(sessionFile: string | undefined): SessionCapabilityState | undefined {
@@ -267,6 +239,7 @@ export default function sessionCapabilities(
   pi: ExtensionAPI,
   options: { homeDir?: string } = {},
 ): void {
+  const footer = createCapabilityFooter(pi);
   let toolBaseline: ToolBaseline | undefined;
   let knownToolNames = new Set<string>();
   let restorableToolNames = new Set<string>();
@@ -362,7 +335,8 @@ export default function sessionCapabilities(
     if (!currentEntryState || copiedForkState || event.reason === "new" || toolStateChanged) {
       pi.appendEntry(SESSION_CAPABILITIES_ENTRY, state);
     }
-    updateFooter(pi, ctx, state);
+    footer.bind(ctx);
+    updateCapabilityFooter(pi, state);
     if (event.reason !== "fork") clearPendingSessionCapabilityForks();
   });
 
@@ -390,9 +364,7 @@ export default function sessionCapabilities(
 
   pi.on("session_shutdown", (event, ctx) => {
     const sessionId = ctx.sessionManager.getSessionId();
-    footerContributions.unregister(FOOTER_KEY);
-    if (ctx.mode === "tui") ctx.ui.setStatus(FOOTER_KEY, undefined);
-    pi.events.emit(FOOTER_INVALIDATE_EVENT, {});
+    footer.dispose();
     sessionCapabilityState.clear(sessionId);
     if (event.reason !== "fork") clearPendingSessionCapabilityForks();
   });

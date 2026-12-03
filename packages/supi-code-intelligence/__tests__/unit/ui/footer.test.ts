@@ -115,32 +115,60 @@ describe("LSP footer lifecycle adapter", () => {
     expect(buildLspStatusText(state)).toBeUndefined();
   });
 
-  it("publishes the same text as a Pi status for other footers", async () => {
+  it("publishes a themed Pi status for other footers in the TUI and clears it on shutdown", async () => {
     const pi = createPiMock();
     const { state } = stateWith([server({ openFiles: ["/project/a.ts"] })]);
     registerLspFooterContribution(pi, state);
     const ctx = makeCtx({ mode: "tui" });
+    ctx.ui.theme = createMarkedTheme() as never;
 
     await pi.emit("session_start", {}, ctx);
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("lsp-status", "λ 1✓ ◫1");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith(
+      "lsp-status",
+      "[dim]λ[/dim] [success]1✓[/success] [dim]◫1[/dim]",
+    );
 
     await pi.emit("session_shutdown", {}, ctx);
     expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("lsp-status", undefined);
   });
 
-  it("stops invalidation events when its listener is disposed", () => {
+  it("sends RPC clients one plain status per distinct text", async () => {
     const pi = createPiMock();
-    const state = createLspAdapterState();
-    const contribution = registerLspFooterContribution(pi, state);
+    const servers = [server({ openFiles: ["/project/a.ts"] })];
+    const { state } = stateWith(servers);
+    registerLspFooterContribution(pi, state);
+    const ctx = makeCtx({ mode: "rpc" });
+    ctx.ui.theme = createMarkedTheme() as never;
 
+    await pi.emit("session_start", {}, ctx);
+    state.stateChanges.dispatchEvent(new Event("server-status-changed"));
+    servers[0] = server({ openFiles: ["/project/a.ts", "/project/b.ts"] });
+    state.stateChanges.dispatchEvent(new Event("server-status-changed"));
+    state.stateChanges.dispatchEvent(new Event("server-status-changed"));
+
+    expect(vi.mocked(ctx.ui.setStatus).mock.calls).toEqual([
+      ["lsp-status", "λ 1✓ ◫1"],
+      ["lsp-status", "λ 1✓ ◫2"],
+    ]);
+  });
+
+  it("stops invalidation events when its listener is disposed", async () => {
+    const pi = createPiMock();
+    const servers: ProjectServerInfo[] = [];
+    const { state } = stateWith(servers);
+    const contribution = registerLspFooterContribution(pi, state);
+    await pi.emit("session_start", {}, makeCtx({ mode: "tui" }));
+
+    servers.push(server({ openFiles: ["/project/a.ts"] }));
     state.stateChanges.dispatchEvent(new Event("server-status-changed"));
     expect(pi.events.emit).toHaveBeenCalledWith(FOOTER_INVALIDATE_EVENT, {});
 
     contribution.dispose();
     vi.mocked(pi.events.emit).mockClear();
+    servers.push(server({ name: "bash" }));
     state.stateChanges.dispatchEvent(new Event("server-status-changed"));
 
     expect(pi.events.emit).not.toHaveBeenCalled();
-    expect(footerContributions.getByPlacement("stats-end")).toEqual([]);
+    expect(footerContributions.getByPlacement("path-end")).toEqual([]);
   });
 });

@@ -21,6 +21,7 @@ function setup(mode: ExtensionContext["mode"]) {
     render: (frame) => (frame ? `${frame} ${text}` : text),
   });
   status.bind({ ui: { setStatus }, mode });
+  status.refresh();
   const contribution = () => footerContributions.getAll().find((item) => item.key === KEY);
   return {
     status,
@@ -99,6 +100,7 @@ describe("createFooterStatus", () => {
 
     status.bind({ ui: { setStatus }, mode: "tui" });
     expect(contribution()).toBeDefined();
+    status.refresh();
     expect(setStatus).toHaveBeenLastCalledWith(KEY, "idle");
   });
 
@@ -106,11 +108,51 @@ describe("createFooterStatus", () => {
     const { status, setStatus } = setup("rpc");
     const next = vi.fn();
     status.bind({ ui: { setStatus: next }, mode: "rpc" });
+    status.refresh();
 
     expect(setStatus.mock.calls).toEqual([
       [KEY, "idle"],
       [KEY, undefined],
     ]);
     expect(next.mock.calls).toEqual([[KEY, "idle"]]);
+  });
+
+  it.each([
+    ["bind first", ["bind", "animate"]],
+    ["animate first", ["animate", "bind"]],
+  ] as const)("sends only the first frame in the TUI when it starts with %s", (_name, order) => {
+    const setStatus = vi.fn();
+    const status = createFooterStatus({
+      pi: { events: { emit: vi.fn() } } as never,
+      key: KEY,
+      placement: "model-start",
+      render: (frame) => (frame ? `${frame} busy` : "busy"),
+    });
+    for (const step of order) {
+      if (step === "bind") status.bind({ ui: { setStatus }, mode: "tui" });
+      else status.setAnimating(true);
+    }
+    status.refresh();
+
+    expect(setStatus.mock.calls).toEqual([[KEY, `${BRAILLE_SPINNER_FRAMES[0]} busy`]]);
+    status.dispose();
+  });
+
+  it.each([
+    ["tui", "[accent]on[/accent]"],
+    ["rpc", "on"],
+  ] as const)("in %s mode renders the status fallback as %s", (mode, expected) => {
+    const setStatus = vi.fn();
+    const theme = { fg: (color: string, text: string) => `[${color}]${text}[/${color}]` };
+    const status = createFooterStatus({
+      pi: { events: { emit: vi.fn() } } as never,
+      key: KEY,
+      placement: "model-start",
+      render: (_frame, ctx) => (ctx ? ctx.style("accent", "on") : "on"),
+    });
+    status.bind({ ui: { setStatus, theme: theme as never }, mode });
+    status.refresh();
+
+    expect(setStatus.mock.calls).toEqual([[KEY, expected]]);
   });
 });
