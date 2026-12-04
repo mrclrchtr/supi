@@ -6,7 +6,6 @@ export const PROMPT_IMPROVER_LIMITS = {
   conversationCodePoints: 12_000,
   conversationMessages: 12,
   summaryCodePoints: 4_000,
-  maxQuestions: 3,
 } as const;
 
 export interface GuidanceRecord {
