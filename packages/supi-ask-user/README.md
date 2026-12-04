@@ -25,7 +25,7 @@ When the [Pi coding agent](https://github.com/earendil-works/pi) needs a decisio
 pi install npm:@mrclrchtr/supi-ask-user
 ```
 
-Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only. To try it for one run without an install, use `pi -e npm:@mrclrchtr/supi-ask-user`.
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
 
 ## Usage
 
