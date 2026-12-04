@@ -4,46 +4,48 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-ask-user — Ask-User Tool for Pi
+# @mrclrchtr/supi-ask-user — Decision Forms for Pi
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-ask-user)](https://www.npmjs.com/package/@mrclrchtr/supi-ask-user)
 
-Adds `ask_user`, a structured decision-form tool for the [Pi coding agent](https://github.com/earendil-works/pi). The agent can stop at one decision, show a keyboard form, and continue with structured answers.
+When the [Pi coding agent](https://github.com/earendil-works/pi) needs a decision from you, it asks in a keyboard form instead of guessing. You choose options, type answers, add comments, and review everything before the agent continues.
 
-## What it adds
-
-- **One focused decision** — one blocking form contains 1-10 related questions.
-- **Choice and text questions** — choose one option, choose multiple options, or enter free-form text.
-- **Recommendations** — the agent can select or prefill a suggested answer. You can change it.
-- **Option context** — focused options can show descriptions, trade-offs, consequences, or code samples.
-- **Comments at each level** — add a form comment, a question comment, or a comment on a selected or unselected option.
-- **Review before submission** — inspect each answer, edit a question, and see unanswered items.
-- **Structured results** — each question returns its answer or `answered: false`. The form does not interpret an unanswered question; say what you want to discuss in a comment.
-
-## Example requests
-
-You can tell Pi when you want a structured handoff:
-
-- “Before scaffolding the project, ask me about the package manager, test runner, and linting.”
-- “If you find product decisions during implementation, collect the related questions into one form.”
-- “Show the trade-offs beside each migration option before I choose.”
-- “Ask me which findings to fix, and let me comment on individual choices.”
-
-The agent is also guided to use `ask_user` only after inspecting what it can inspect itself—not for status updates, broad surveys, or facts it can determine from the repository.
-
-## How it works
-
-1. The agent calls `ask_user` with one focused decision and related questions.
-2. Pi opens a keyboard-driven form and pauses the agent.
-3. You answer, comment, or deliberately mark a question unanswered.
-4. The review screen lets you edit the form before submitting.
-5. The agent receives ordered, structured responses and continues from your decision.
-
-Completed forms have the `decision` label in Pi's session tree. The result remains in chat history. Use the `app.tools.expand` keybinding (`Ctrl+O` by default) to expand it for read-only review.
-
-## See it in action
+| | |
+|---|---|
+| For | The agent: the `ask_user` tool. You: a form in the terminal where you answer. |
+| Context cost | ~600 tokens in every request ([details](#context-cost)) |
+| Needs | Pi's interactive terminal UI. No binary, service, or API key. |
+| Status | Recommended release stack |
 
 ![Agent asking one form with a single choice, a multi-select, a text answer, and a review step](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-ask-user.gif)
+
+## Install
+
+```bash
+pi install npm:@mrclrchtr/supi-ask-user
+```
+
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only. To try it for one run without an install, use `pi -e npm:@mrclrchtr/supi-ask-user`.
+
+## Usage
+
+The agent opens a form when a decision blocks its work and it cannot find the answer itself. It is told not to use the form for status updates, broad surveys, or facts it can find in the repository. You can also ask for a form:
+
+- "Before you set up the project, ask me about the package manager, test runner, and linter."
+- "If you find product decisions during the implementation, collect them in one form."
+- "Show the trade-offs of each migration option before I choose."
+- "Ask me which findings to fix, and let me comment on each one."
+
+One form holds one decision with one or more related questions:
+
+- **Choice questions** — select one option, or several options in a multi-select question. When you move to an option, its details, such as trade-offs or code samples, show beside the list on wide terminals and below it on narrow terminals.
+- **Text questions** — type a free-form answer.
+- **Recommendations** — the agent can preselect or prefill a suggested answer. You can change it. A single-choice question without a recommendation starts with the first option selected; a multi-select question starts with no selection.
+- **Comments** — add a comment to the form, to a question, or to an option, selected or not. A comment on an option stays when you clear the selection.
+- **Unanswered questions** — you can mark a question unanswered and still submit. The agent sees `(unanswered)` and does not guess why; add a comment to tell it.
+- **Review** — after the last question, a review screen shows all answers, comments, and unanswered questions. Select a row to edit it, then submit.
+
+The agent waits while the form is open and continues with your answers. Only one form can be open at a time.
 
 <table>
   <tr>
@@ -74,134 +76,71 @@ Completed forms have the `decision` label in Pi's session tree. The result remai
   </tr>
 </table>
 
-## Install
+### Keyboard controls
 
-This package is in the recommended SuPi release stack. SuPi is pre-release.
-
-Install it globally:
-
-```bash
-pi install npm:@mrclrchtr/supi-ask-user
-```
-
-Install it for one project:
-
-```bash
-pi install npm:@mrclrchtr/supi-ask-user -l
-```
-
-Try it for one run without a persistent install:
-
-```bash
-pi -e npm:@mrclrchtr/supi-ask-user
-```
-
-## Keyboard controls
-
-The form shows context-specific key hints at the bottom.
+The form shows the keys for the current screen at the bottom.
 
 | Key | Action |
 |---|---|
-| `↑` `↓` | Move through choices or review rows; at the first or last row, scroll surrounding content |
-| `Alt+Page Up` / `Alt+Page Down` | Scroll the outer form while editing text or comments |
-| `Space` | Select a single choice or toggle a multi-select option |
-| `Enter` | Accept an answer, save text or comments, edit a review row, or submit the form |
-| `←` `→` | Move between choice questions; `←` returns from review |
-| `Tab` / `Shift+Tab` | Move forward or backward between questions |
-| `c` / `Alt+C` | Comment on the current question (`Alt+C` for text questions) |
-| `n` | Comment on the focused choice option |
-| `u` / `Alt+U` | Mark the question unanswered (`Alt+U` for text questions) |
-| `Ctrl+V` | In text answers and comments, paste from the clipboard like Pi's prompt: copied files as paths, a screenshot as a temporary image path, otherwise text (`app.clipboard.pasteImage` keybinding) |
-| `Esc` | Cancel the form; in a comment editor, discard unsaved comment text |
+| `↑` `↓` | Move through options or review rows; at the first or last row, scroll the content around it |
+| `Space` | Select a single choice, or select or clear a multi-select option |
+| `Enter` | Accept the answer and go to the next question, save text or a comment, edit a review row, or submit the form |
+| `←` `→` | Go to the previous or next choice question; `←` goes back from the review |
+| `Tab` / `Shift+Tab` | Go to the next or previous question |
+| `c` / `Alt+C` | Comment on the question (`Alt+C` in text questions) |
+| `n` | Comment on the focused option |
+| `u` / `Alt+U` | Mark the question unanswered (`Alt+U` in text questions) |
+| `Page Up` / `Page Down` | Scroll a form that is taller than its space; use `Alt+Page Up` / `Alt+Page Down` while you edit text or a comment |
+| `Ctrl+V` | In text answers and comments, paste like in Pi's prompt: copied files as paths, a screenshot as the path of a temporary image, otherwise text. The key follows your `app.clipboard.pasteImage` keybinding. |
+| `Esc` | Cancel the form; in a comment editor, discard the unsaved comment and go back |
 
-On wide terminals, option details appear beside the choices. On narrow terminals, they appear below the choices. Ask User uses up to 85% of the terminal height, capped at 36 rows. If a form is taller than its inline height limit, Ask User keeps the focused row visible and shows a scroll position indicator.
+The form uses up to 85% of the terminal height, at most 36 rows, and keeps the focused row visible. Text answers and comments use your custom editor from another extension, such as a Vim-mode editor, when it is compatible, and Pi's default editor when it is not.
 
-## Requirements, defaults, and limits
+### After the form
 
-- `ask_user` requires Pi's interactive TUI and custom component support. The tool is only registered in TUI sessions and is not offered to the model in RPC, JSON, or print mode.
-- The package needs no additional binary, service, or API key.
-- Only one form can be active. The tool uses sequential execution, so sibling tool calls do not run beside a live form.
-- Cancelling a form cancels the current agent turn. It does not record a user response.
-- A form can be submitted with unanswered questions. The agent sees them as `(unanswered)`; add a comment to tell it why.
-- A form contains 1-10 questions. A choice question contains 2-12 options with unique values.
-- If a single-choice question has no recommendation, the first option is selected. A multi-select question has no selection by default.
-- Titles can contain 120 characters. Headers can contain 60 characters. Intros and prompts can contain 4,000 characters. Text placeholders can contain 200 characters.
-- Ask User reuses a compatible Pi custom editor for text and comments. It uses the default editor if the custom editor is not compatible.
-- The model-visible result is limited to Pi's default 2,000 lines or 50 KB. The structured result remains available in the session transcript.
+- **Submit:** the agent gets your answers and comments as text and continues.
+- **Cancel (`Esc`):** the current agent turn stops. No answer is recorded.
+- Completed forms have the label `decision` in `/tree`, so you can find them later. In the chat, the result stays visible; expand it with `Ctrl+O` (`app.tools.expand`) to read all answers. This does not open the form again.
 
-## Model guidance configuration
+## Settings
 
-You can change the model-facing tool description, prompt snippet, and guidelines. This configuration changes the instructions that Pi sends to the model. It does not change form behavior.
+The package has no page in `/supi-settings`.
 
-Use `~/.pi/agent/supi/config.json` for global configuration or `.pi/supi/config.json` for project configuration:
+**Model guidance.** You can change the description and usage rules that the model gets for `ask_user`, for example to add a rule of your team. Use the config section `ask-user` and the tool name `ask_user`; see [Change the guidance for a tool](../../README.md#change-the-guidance-for-a-tool).
 
-```json
-{
-  "ask-user": {
-    "tools": {
-      "ask_user": {
-        "promptSurface": {
-          "appendPromptGuidelines": [
-            "Use ask_user for release decisions that need maintainer approval."
-          ]
-        }
-      }
-    }
-  }
-}
-```
+## Context cost
 
-The extension applies package defaults, then global values, then trusted project values. It ignores project prompt overrides unless Pi trusts the project and finds a trust-requiring project resource, such as `.pi/settings.json`.
+The `ask_user` tool declaration is part of every request in an interactive session. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
-`promptSurface` accepts `description`, `promptSnippet`, `promptGuidelines`, `prependPromptGuidelines`, and `appendPromptGuidelines`. Use `$reset` with an array of `description`, `promptSnippet`, or `promptGuidelines` to restore those fields to package defaults. Run `/reload` after you edit the file.
+| When | Cost |
+|---|---|
+| Every request | ~600 tokens for `ask_user` |
+| When used | One form adds the questions that the agent writes and your answers and comments as text, normally a few hundred tokens |
 
-## Public API
+To reduce the cost, hide `ask_user` for one session with `/supi-capabilities` from `supi-extras`, or uninstall the package. Changed model guidance can make the cost larger or smaller.
 
-The package also provides a headless TypeScript API. Install the package and its schema dependency with your package manager:
+## Requirements, limits, and privacy
 
-```bash
-pnpm add @mrclrchtr/supi-ask-user typebox
-```
+- `ask_user` is available only in Pi's interactive terminal UI. In RPC, JSON, and print mode, Pi does not offer the tool to the model, and the package adds no context cost there.
+- The agent cannot run other tool calls at the same time as an open form.
+- Pi stores the questions, your answers, and your comments in the session file. The model gets a text summary of your answers and comments. Very long answers are truncated in that summary; the complete answers stay in the session.
+- The package sends no network requests and starts no processes. A pasted screenshot is saved as a temporary image file, as in Pi's prompt.
 
-Import the explicit API subpath:
+## For extension authors
+
+Other extensions can open the same form without the `ask_user` tool, for example to ask clarification questions in a command. `supi-agent` and `supi-prompt-improver` use it this way. Import from `@mrclrchtr/supi-ask-user/api`:
+
+- `normalizeQuestionnaire()` validates the questions (`AskUserParamsSchema`) and throws `AskUserValidationError`.
+- `openAskUserForm()` opens the form, shares the one-form lock with the tool, and returns the answers or a cancel or abort result. It does not write to the session or stop the agent turn; the caller does that. Pass `pi` to mark the session as waiting for the user, for example for Herdr.
+- `AskUserController` holds the form state without UI.
 
 ```ts
-import {
-  AskUserController,
-  normalizeQuestionnaire,
-  openAskUserForm,
-  type AskUserOutcome,
-} from "@mrclrchtr/supi-ask-user/api";
+import { normalizeQuestionnaire, openAskUserForm } from "@mrclrchtr/supi-ask-user/api";
 
 const questionnaire = normalizeQuestionnaire({
-  questions: [
-    {
-      type: "text",
-      id: "notes",
-      header: "Notes",
-      prompt: "What must the agent know?",
-    },
-  ],
+  questions: [{ type: "text", id: "notes", header: "Notes", prompt: "What must the agent know?" }],
 });
-
-const controller = new AskUserController(questionnaire);
-const outcome: AskUserOutcome = controller.outcome();
-
-// Open the full form from an extension context.
-const result = await openAskUserForm(questionnaire, {
-  ui: ctx.ui,
-  signal: ctx.signal,
-});
+const result = await openAskUserForm(questionnaire, { ui: ctx.ui, signal: ctx.signal, pi });
 ```
 
-`openAskUserForm()` uses the shared form UI in Pi's editor area and one lock for all callers. Pass `overlay: true` to use a focused overlay instead. It returns structured answers or a cancel/abort result. It does not write to the session transcript or call `ctx.abort()`; the caller owns those actions. A caller can pass its own `AbortSignal`. Pass `pi` to announce the open form as waiting for the user (`WAITING_UI_START_EVENT` in `@mrclrchtr/supi-core/session`), so integrations such as Herdr mark the session as blocked.
-
-The API exports `AskUserParamsSchema`, `normalizeQuestionnaire`, `AskUserValidationError`, `AskUserController`, and `openAskUserForm()`. It also exports types for the form UI, normalized questions, responses, outcomes, tool details, and cancel or abort interaction results. The package root is not an import surface. Use `/api` for the library or `/extension` for the Pi extension entrypoint.
-
-The package ships TypeScript source. A standalone consumer must use a runtime or build tool that can load TypeScript.
-
-## Privacy and security
-
-Pi stores the tool result in the session. The active model receives a text summary of answers and comments. This package does not send a separate network request or start an external process.
-
-Like all Pi extensions, this package runs with your user permissions. Review the package source before installation.
+List the package in `dependencies` and `bundledDependencies` of your Pi package, and declare `typebox` and the Pi packages as peer dependencies with a `"*"` range ([Declare dependencies](https://github.com/earendil-works/pi/blob/main/docs/packages.md#declare-dependencies)). The package ships TypeScript source. See [`src/api.ts`](src/api.ts) and [`src/form-api.ts`](src/form-api.ts) for the full contract.

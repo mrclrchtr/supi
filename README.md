@@ -91,13 +91,13 @@ Every extension package installs alone with `pi install npm:@mrclrchtr/<package>
 
 ### Release stack
 
-The installer's Recommended selection. Together these packages add about 5,500 tokens to every request, two thirds of that for Code Intelligence.
+The installer's Recommended selection. Together these packages add about 5,450 tokens to every request, two thirds of that for Code Intelligence.
 
 | Package | What it is for | For | Every request |
 |---|---|---|---|
 | [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | The agent navigates code by symbol, finds references, checks diagnostics, and makes semantic refactors, backed by language servers and Tree-sitter | Agent | ~3,750 tokens, plus a workspace overview of at most 2,000 tokens in the first turn |
 | [`supi-web`](packages/supi-web/README.md) | The agent reads public web pages as Markdown, searches the web, and fetches library documentation from Context7 | Agent | ~1,000 tokens |
-| [`supi-ask-user`](packages/supi-ask-user/README.md) | The agent asks you a focused question in a keyboard form instead of guessing | Agent | ~650 tokens |
+| [`supi-ask-user`](packages/supi-ask-user/README.md) | The agent asks you a focused question in a keyboard form instead of guessing | Agent | ~600 tokens |
 | [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Prompt rules that correct recurring model mistakes with Pi's built-in tools, such as the wrong `sed -i` form, and a limit for very long lines in `bash` results | Agent | ~80 tokens; ~350 more when the Jev classifier is available to `codemode` |
 | [`supi-extras`](packages/supi-extras/README.md) | Shortcuts, prompt stash, a menu to copy code blocks, activity indicators, compact `codemode` rows, session-only tool and skill visibility, and a default `bash` timeout | You | ~20 tokens for the timeout rule |
 | [`supi-context`](packages/supi-context/README.md) | Shows what fills your context window: `/supi-context` attributes tokens to tools, prompt sections, and files | You | None; the opt-in `context_report` tool adds ~200 tokens |
@@ -156,7 +156,7 @@ These packages power the stack and are not standalone Pi extensions:
 
 The **Every request** column counts what a package adds to each request the agent sends: tool declarations and prompt rules. Packages marked *None* only change the terminal UI or run on your command.
 
-- **The Recommended release stack** adds about 5,500 tokens to every request. For Claude models this is about 9,000 tokens, less than 5% of a 200,000-token context window.
+- **The Recommended release stack** adds about 5,450 tokens to every request. For Claude models this is about 8,700 tokens, less than 5% of a 200,000-token context window.
 - **Prompt caching lowers the price, not the size.** Tool declarations and prompt rules are at the stable start of each request. Providers with prompt caching bill them at the full input price for the first request of a session and after a cache miss, and at the lower cache-read price for the other requests. They use the same part of the context window in every request.
 - **Tool results** add to the context only when the agent calls a tool. Each package README states how much one call can add.
 - **Model requests outside your conversation**, such as Reviewer sessions or prompt suggestions, do not fill your context window, but the provider bills them.
