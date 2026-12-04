@@ -13,6 +13,7 @@ Adds a bundle of small quality-of-life features to the [Pi coding agent](https:/
 - **Compact codemode rows** — see the nested tool calls of a `codemode` script at a glance instead of a wall of code.
 - **Session capabilities** — choose extension tools and model-visible skills per session, with reusable profiles.
 - **Prompt stash** — save, restore, and copy prompt drafts across restarts.
+- **Block Menu** — copy a fenced code block from the chat with two clicks in fullscreen mode.
 - **Footer and activity** — Git status, cache-hit rate, context usage, and a tab-title spinner.
 - **Safe defaults** — headless git editors and a default `bash` timeout.
 
@@ -183,9 +184,13 @@ Turn compact rows off under `/supi-settings` → **Codemode View**; the change a
 
 ### Block Menu
 
+![Block Menu with copy and esc on a code block](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-block-menu.png)
+
 In fullscreen mode (Pi's default `tuiMode`), a closed fenced code block shows `⋯` at the right end of its opening fence line while the pointer is over the block. Click `⋯` and the fence line shows `copy` and `esc`. `copy` puts the block's content on the clipboard (without fences, with the model's original tabs) and briefly shows `✓ copied`. `esc`, the Escape key, or a click elsewhere closes the menu. Under tmux, zellij, and screen the terminal reports no pointer motion, so `⋯` stays visible on every block. Regular mode leaves the mouse to the terminal and shows no Block Menu. Only top-level blocks get the menu, not blocks inside lists or quotes, and a block that is still streaming gets it only after its closing fence arrives.
 
-Pi has no extension hook for rendered code blocks, so the Block Menu patches Pi's Markdown component. If a Pi update changes the parts it relies on, the Block Menu turns itself off and SuPi shows one warning per Pi process.
+Pi has no extension hook for rendered code blocks, so the Block Menu patches Pi's Markdown component. If a Pi update changes the parts it relies on, the Block Menu turns itself off. While the setting is on, SuPi then shows one warning per Pi process.
+
+Turn the Block Menu off under `/supi-settings` → **Block Menu**. The change applies immediately.
 
 | Setting | Default | Description |
 |---|---|---|
@@ -204,6 +209,6 @@ That prevents git subprocesses from hanging while waiting for an interactive edi
 
 Pi's `bash` tool has no default timeout. When the model calls `bash` without `timeout`, the package fills in a default (600 seconds) so a hung command cannot stall an unattended session. The limit is long enough for typical test and check runs; set an explicit `timeout` or lower the default for faster failure. Explicit `timeout` values are kept; other tools are untouched.
 
-Configure it in `/supi-settings` → **Bash Timeout** → **Default Timeout** (seconds), stored in the `bash-timeout` section of `~/.pi/agent/supi/config.json` or `.pi/supi/config.json`. This replaces the former `@mrclrchtr/supi-bash-timeout` package; existing settings keep working. Agent Runs of SuPi Agent and SuPi Review apply the same default, also without this package. Because Pi describes `timeout` as having no default, the rules of `bash` in the system prompt name the configured value: ``bash` calls without `timeout` stop after 600 seconds; set `timeout` for longer runs.`
+Configure it in `/supi-settings` → **Bash Timeout** → **Default Timeout** (seconds), stored in the `bash-timeout` section of `~/.pi/agent/supi/config.json` or `.pi/supi/config.json`. This replaces the former `@mrclrchtr/supi-bash-timeout` package; existing settings keep working. If that package is still installed, SuPi shows a warning with the `pi remove` command for it. Agent Runs of SuPi Agent and SuPi Review apply the same default, also without this package. Because Pi describes `timeout` as having no default, the rules of `bash` in the system prompt name the configured value: ``bash` calls without `timeout` stop after 600 seconds; set `timeout` for longer runs.`
 
 With SuPi Debug enabled, each timeout records a `bash-timeout` event (source `supi-bash-timeout`): timeout seconds, whether it was the default or set by the model, elapsed time, milliseconds since the command's last output (`null` for none), and whether it came from the session or an Agent Run. When the model starts the same command again, a `bash-timeout-retry` event records the new timeout, a sign that the previous one fired too early. Events show the command truncated; the full command is raw data.
