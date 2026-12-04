@@ -41,6 +41,34 @@ Tree-sitter support is bundled. Full LSP features require the matching language-
 - **Skills on your terms** — use [`supi-skills`](packages/supi-skills/README.md) to choose, globally or per project, whether Pi can select each skill automatically, whether only you can start it, or whether it is disabled. Type `$` to search and start installed skills without remembering their full command names.
 - **Session polish** — use [`supi-extras`](packages/supi-extras/README.md) to choose session-only tool visibility and, with `supi-skills`, skill visibility. It also adds compact `codemode` rows that summarize nested tool calls, prompt stashing, a Block Menu to copy code blocks, activity indicators, shortcuts, and a default `bash` timeout.
 
+## Context cost
+
+Some packages add tools and rules to every request the agent sends. Others only change the terminal UI or call a model outside your conversation. This table shows what each package adds with default settings:
+
+| Package | Added to every request | Model calls outside your conversation |
+|---|---|---|
+| [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | ~3,750 tokens for 8 `code_*` tools, plus a workspace overview of at most 2,000 tokens in the first turn | — |
+| [`supi-review`](packages/supi-review/README.md) | ~1,050 tokens, plus ~200 for the result tools shared with `supi-agent` | Reviewer sessions, each with its own context |
+| [`supi-agent`](packages/supi-agent/README.md) | ~1,000 tokens, plus ~200 for the result tools shared with `supi-review` | Agent Runs, each with its own context |
+| [`supi-web`](packages/supi-web/README.md) | ~1,000 tokens for 4 `web_*` tools; `web_search` only while `bx` is on `PATH` | — |
+| [`supi-ask-user`](packages/supi-ask-user/README.md) | ~650 tokens | — |
+| [`supi-consulting`](packages/supi-consulting/README.md) | ~550 tokens, only while the Antigravity CLI is available | The external agent |
+| [`supi-debug`](packages/supi-debug/README.md) | ~300 tokens; opt-in tools add ~450 (`tui_render`) and ~350 (`cache_forensics`) | — |
+| [`supi-pi-patches`](packages/supi-pi-patches/README.md) | ~80 tokens; ~350 more when the Jev classifier is available to `codemode` | — |
+| [`supi-extras`](packages/supi-extras/README.md) | ~20 tokens for the default `bash` timeout rule | — |
+| [`supi-context`](packages/supi-context/README.md) | None; the opt-in `context_report` tool adds ~200 | — |
+| [`supi-settings`](packages/supi-settings/README.md), [`supi-skills`](packages/supi-skills/README.md) | None | — |
+| [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) | None | One request after each completed agent run in the TUI, only after you select a suggestion model |
+| [`supi-prompt-improver`](packages/supi-prompt-improver/README.md) | None | One or two requests per `/supi-improve`, only after you select an improver model |
+| [`supi-insights`](packages/supi-insights/README.md) | None | Requests per analyzed session when you run `/supi-insights` |
+
+The internal libraries add nothing by themselves; their cost is part of the package that bundles them.
+
+- **Tool results** add to the context only when the agent calls a tool. Each package README states its result limits.
+- **Model calls outside your conversation** do not fill your context window, but the provider bills them.
+- **Estimates** count characters ÷ 4 and are rounded. Tokenizers of current models count more, for Claude about 1.6 times as many. Run `/supi-context` to see the measured cost of each tool and prompt section for your session and model.
+- **Reduce the cost:** turn off setting-gated tools in `/supi-settings`, hide tools or skills for one session with `/supi-capabilities` from `supi-extras`, or keep skills out of the prompt with `supi-skills`.
+
 ## Install
 
 After any installation, run `/reload` or restart Pi.
