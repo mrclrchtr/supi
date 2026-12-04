@@ -129,7 +129,7 @@ Select beta packages individually or use All in the installer. Consulting is opt
 
 | Package | What it is for | For | Every request |
 |---|---|---|---|
-| [`supi-review`](packages/supi-review/README.md) | The agent starts independent, inspection-only code reviews of an exact Git target; `/supi-review` starts one yourself | Agent | ~1,250 tokens (~200 shared with `supi-agent`); Reviewer sessions use their own context |
+| [`supi-review`](packages/supi-review/README.md) | The agent starts independent, inspection-only code reviews of an exact Git target; `/supi-review` starts one yourself | You and the agent | ~1,250 tokens (~200 shared with `supi-agent`); opt-in ~350 for reviewer replay; Reviewer sessions use their own context |
 | [`supi-agent`](packages/supi-agent/README.md) | The agent delegates work to child agents with their own context, in the background or in parallel worktrees; `/supi-plan-critique` lets an independent agent check a plan | You and the agent | ~1,200 tokens (~200 shared with `supi-review`); Agent Runs use their own context |
 | [`supi-consulting`](packages/supi-consulting/README.md) | The agent asks an external agent for a second opinion or research; currently supports Antigravity | Agent | ~550 tokens, only while the Antigravity CLI is available |
 | [`supi-insights`](packages/supi-insights/README.md) | `/supi-insights` analyzes your past Pi sessions and writes a shareable HTML report | You | None; model requests for each analyzed session when you run the command |
