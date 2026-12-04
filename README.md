@@ -6,54 +6,34 @@
 [![License](https://img.shields.io/github/license/mrclrchtr/supi)](LICENSE)
 [![Tweet](https://img.shields.io/twitter/url/http/shields.io.svg?style=social)](https://twitter.com/intent/tweet?text=SuPi%20is%20an%20open-source%20extension%20stack%20for%20the%20Pi%20coding%20agent%3A%20LSP%20%2B%20Tree-sitter%20code%20intelligence%2C%20semantic%20refactoring%2C%20code%20review%2C%20web%20docs%2C%20and%20more&url=https%3A%2F%2Fgithub.com%2Fmrclrchtr%2Fsupi&hashtags=pi,codingagent)
 
-SuPi (short for **Super Pi**) is an open-source TypeScript extension stack for the [Pi coding agent](https://github.com/earendil-works/pi). It adds LSP and Tree-sitter code intelligence, semantic refactoring, parallel code review, web and Context7 documentation access, structured ask-user forms, scoped skill controls, quick skill input, and context/session observability.
+SuPi (short for **Super Pi**) is an open-source extension stack for the [Pi coding agent](https://github.com/earendil-works/pi). The agent gets tools that Pi does not have by default: it navigates code by symbol with language servers and Tree-sitter, reads web pages and current library documentation, and asks you in a form instead of guessing. You get one settings screen, control over which skills and tools the model sees, and a report of what fills your context window.
 
-Install the recommended stack or pick only the packages you need. You keep prompting Pi normally; SuPi gives the agent additional tools and context it can use directly.
+You keep prompting Pi normally. Every package installs alone, and the [package catalog](#package-catalog) states what each one is for and how many tokens it adds to every request.
+
+![Agent finding references with code_graph and previewing a rename with code_refactor_plan](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-code-intelligence.gif)
 
 **If SuPi helps you, [give the repository a star on GitHub](https://github.com/mrclrchtr/supi/stargazers). Stars help other Pi users find the project.**
 
-> Packages marked beta are the fastest-moving parts of the stack and may change between major releases.
-
-## The key difference: LSP + AST for the agent
-
-Most coding agents can read files and search text. [`@mrclrchtr/supi-code-intelligence`](packages/supi-code-intelligence/README.md) gives Pi direct, model-callable access to two complementary sources of code intelligence:
-
-- **Language servers (LSP)** provide types, definitions, references, implementations, diagnostics, workspace symbols, and semantic refactoring.
-- **Tree-sitter ASTs** provide syntax, outlines, source structure, structural search, and outgoing calls.
-
-The agent receives focused `code_*` tools for workspace orientation, precise symbol inspection, relationship analysis, code-aware search, live health, and safe refactor previews. Results disclose their evidence and say when semantic or structural analysis is unavailable instead of silently guessing. Workspace navigation can also include [consent-gated Gradle 9 build structure](packages/supi-code-intelligence/README.md#consent-gated-gradle-observations), separately authorized behind Pi project trust.
-
-Tree-sitter support is bundled. Full LSP features require the matching language-server binary on `PATH`; see the [Code Intelligence setup and screenshots](packages/supi-code-intelligence/README.md#language-support).
-
-[![Code Intelligence showing LSP references and AST calls][code-intelligence]][code-intelligence]
-
-[See all Code Intelligence screenshots →](packages/supi-code-intelligence/README.md#see-it-in-action)
-
-## What else your agent gets
-
-- **Web access built for agents** — [`supi-web`](packages/supi-web/README.md) reads public pages as Markdown (source Markdown first, readable content from HTML, PDF text), searches the web with the Brave Search CLI, and fetches current library docs from Context7. Long pages go to temporary files instead of flooding the context window.
-- **Focused library docs** — search Context7 for the right project and version, then retrieve documentation narrowed to the current task.
-- **Structured decisions** — ask you focused choice or text questions through a keyboard-driven form with [`supi-ask-user`](packages/supi-ask-user/README.md).
-- **Review workflows** — run independent, inspection-only reviews of exact Git targets with [`supi-review`](packages/supi-review/README.md).
-- **Delegated Agent Runs** — let the agent hand tasks to child agents with their own context, in the background or in parallel worktrees, and check a plan with `/supi-plan-critique` through [`supi-agent`](packages/supi-agent/README.md).
-- **Operational awareness** — inspect context pressure, cache history and forensics, and SuPi debug events with `supi-context` and `supi-debug`. Pi owns live cache statistics and cache-miss notices.
-- **Repository guidance** — maintain `CLAUDE.md` and `AGENTS.md` files with the `claude-md-improver` and `claude-md-revision` skills: `npx skills add mrclrchtr/supi -a pi --skill claude-md-improver claude-md-revision`.
-- **Skills on your terms** — use [`supi-skills`](packages/supi-skills/README.md) to choose, globally or per project, whether Pi can select each skill automatically, whether only you can start it, or whether it is disabled. Type `$` to search and start installed skills without remembering their full command names.
-- **Session polish** — use [`supi-extras`](packages/supi-extras/README.md) to choose session-only tool visibility and, with `supi-skills`, skill visibility. It also adds compact `codemode` rows that summarize nested tool calls, prompt stashing, a Block Menu to copy code blocks, activity indicators, shortcuts, and a default `bash` timeout.
-
 ## Install
 
-After any installation, run `/reload` or restart Pi.
+1. Install [Pi](https://pi.dev) and Node.js 22.19 or later. Make sure `pi` is on `PATH`.
+2. Open Pi in your project and use `/trust` to save project approval.
+3. Run the [SuPi installer](packages/supi-installer/README.md) in a terminal:
 
-### Select packages and scopes
+   ```sh
+   npx @mrclrchtr/supi-installer@latest
+   ```
 
-Install Pi and make sure `pi` is on `PATH`. Open Pi in the target project and use `/trust` to save project approval. Then run the [SuPi installer](packages/supi-installer/README.md):
+4. Press `r` to select the Recommended release stack, Enter to review the changes, and `y` to confirm.
+5. Run `/reload` in Pi, or restart it.
 
-```sh
-npx @mrclrchtr/supi-installer@latest
-```
+Then [set up what the stack needs](#after-you-install).
 
-Each package row has **Project** and **Global** checkboxes. They represent direct declarations in those scopes, not whether a capability is active. Choose packages, press Enter to review additions and removals, then press `y` to confirm.
+> Pi extensions run with your user permissions. Review packages before installing them.
+
+### Installer options
+
+Each package row has a **Project** and a **Global** checkbox. They represent direct declarations in those scopes, not whether a capability is active. Clearing Project does not disable a global declaration.
 
 - `r`: replace the focused column with the Recommended release stack.
 - `a`: select All current packages in that column, including beta packages, DevTools, Consulting, and Prompt Improver.
@@ -65,9 +45,7 @@ To target another project directory:
 npx @mrclrchtr/supi-installer@latest --project /path/to/project
 ```
 
-The installer requires saved project trust even for global-only work. It never grants trust or installs Pi. Clearing Project does not disable a global declaration. Removal keeps user data. If a scope move fails, source removal can still run; review the failure warning before confirmation.
-
-> Pi extensions run with your user permissions. Review packages before installing them.
+The installer requires saved project trust even for global-only work. It never grants trust or installs Pi. The [installer README](packages/supi-installer/README.md#removal-and-failures) describes removal and failed changes.
 
 ### One package
 
@@ -77,9 +55,73 @@ Every extension package is independently installable:
 pi install npm:@mrclrchtr/supi-code-intelligence
 ```
 
-```bash
-pi install npm:@mrclrchtr/supi-web
-```
+Add `-l` to install the package for the current project only.
+
+### After you install
+
+The Recommended release stack works without setup, but some features need something from you. Without it, they stay off or do less:
+
+| Set up | You get | Without it |
+|---|---|---|
+| Language servers for your languages on `PATH`, such as `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, or `gopls` ([all routes](packages/supi-code-intelligence/README.md#language-support)). SuPi does not download or install servers. | Definitions, references, implementations, diagnostics, and refactors in Code Intelligence | Only the Tree-sitter features work: outlines, structural search, and syntax inspection |
+| `CONTEXT7_API_KEY` in the shell that starts Pi ([free key](https://context7.com/dashboard), [setup](packages/supi-web/README.md#set-api-keys)) | Current library documentation from Context7 | The two docs tools fail; page fetch still works |
+| The `bx` CLI on `PATH` ([setup](packages/supi-web/README.md#set-up-web-search)) | Web search | The agent has no `web_search` tool |
+| A suggestion model in `/supi-settings` → **Prompt suggestions** ([setup](packages/supi-prompt-suggestions/README.md#settings)) | Your next prompt as ghost text after each agent run | No suggestions |
+
+To check the result:
+
+- Run `/skill:supi-setup`. The agent audits your SuPi installation and configuration, including missing or failed language servers for the languages of the project, and changes nothing until you confirm.
+- Run `/supi-ci-status` to see the state of each language server. The footer shows it too.
+- Run `/supi-context` to see what each tool and prompt section costs in your session.
+
+## What you get
+
+This section shows the main uses. The [package catalog](#package-catalog) lists every package.
+
+### The agent navigates code by symbol, not by text
+
+Most coding agents can read files and search text. [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) gives the agent two complementary sources of code facts:
+
+- **Language servers (LSP)** provide types, definitions, references, implementations, diagnostics, workspace symbols, and semantic refactoring.
+- **Tree-sitter ASTs** provide syntax, outlines, structural search, and outgoing calls. The parsers are bundled and need no server.
+
+The agent can find every reference of a symbol before it changes a signature, rename a symbol in all files with a previewed refactor instead of text edits, and check diagnostics after an edit. Results state their evidence and say when semantic or structural analysis is unavailable instead of silently guessing.
+
+[See all Code Intelligence screenshots →](packages/supi-code-intelligence/README.md#see-it-in-action)
+
+### The agent asks you instead of guessing
+
+When a decision blocks the work, the agent asks one focused form with [`supi-ask-user`](packages/supi-ask-user/README.md). You choose options, type answers, add comments, and review everything before the agent continues.
+
+![Agent asking one form with a single choice, a multi-select, a text answer, and a review step](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-ask-user.gif)
+
+### The agent reads the web and current library docs
+
+With [`supi-web`](packages/supi-web/README.md), the agent reads public pages as Markdown, searches the web, and fetches current library documentation from Context7, so you do not paste sources into the chat. Long pages go to temporary files instead of flooding the context window.
+
+### You control what the model sees and what it costs
+
+- **One settings screen.** [`supi-settings`](packages/supi-settings/README.md) changes the settings of all SuPi packages in `/supi-settings`, for one project or for all projects.
+- **Skills on your terms.** With [`supi-skills`](packages/supi-skills/README.md) you choose for each skill whether Pi can select it, only you can start it, or it is off. Type `$` to search and start a skill.
+- **Tools per session.** `/supi-capabilities` from [`supi-extras`](packages/supi-extras/README.md) hides tools and skills from the model for one session.
+- **Context report.** `/supi-context` from [`supi-context`](packages/supi-context/README.md) attributes the tokens in your context window to tools, prompt sections, and files.
+
+![Searching and switching scope in /supi-settings](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-settings.gif)
+
+### Less friction in daily work
+
+- [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) suggests your next prompt as ghost text, so you can accept it with one key.
+- [`supi-extras`](packages/supi-extras/README.md) shows `codemode` scripts as short call lists, stashes prompt drafts, copies code blocks, shows Git and session state in the footer, and stops hung `bash` commands with a default timeout.
+- [`supi-pi-patches`](packages/supi-pi-patches/README.md) makes the agent waste fewer calls and tokens with Pi's built-in `bash` and `codemode` tools.
+
+### Beta: reviews, delegated work, and second opinions
+
+These packages are not part of the Recommended release stack. Select them in the installer or install them alone:
+
+- [`supi-review`](packages/supi-review/README.md): the agent starts independent, inspection-only reviews of an exact Git target, and you start one with `/supi-review`.
+- [`supi-agent`](packages/supi-agent/README.md): the agent delegates work to child agents with their own context, in the background or in parallel worktrees. `/supi-plan-critique` lets an independent agent check a plan.
+- [`supi-consulting`](packages/supi-consulting/README.md): the agent asks Google Antigravity, an independent agent on another model, for a second opinion or web research.
+- [`supi-insights`](packages/supi-insights/README.md): `/supi-insights` analyzes your past sessions and writes an HTML report with what works, where you lose time, and what to try next.
 
 ## Package catalog
 
@@ -125,7 +167,7 @@ Not part of the Recommended release stack. Select these packages individually, u
 
 ### Beta additions
 
-Select beta packages individually or use All in the installer. Consulting is opt-in and is not part of Recommended:
+Beta packages are the fastest-moving parts of the stack and may change between major releases. Select them individually or use All in the installer. Consulting is opt-in and is not part of Recommended:
 
 | Package | What it is for | For | Every request |
 |---|---|---|---|
@@ -181,22 +223,13 @@ Press Tab to switch between project and global scope. Settings show whether each
 - **Model invocation disabled** — only you can start the skill explicitly.
 - **Disabled** — Pi does not load the skill or its command.
 
-At the prompt, type `$` and part of a skill name. Select a result to insert `$skill-name`; SuPi runs it as `/skill:skill-name` when you submit. For example, if `code-review` is installed:
+Project choices inherit your global choices. At the prompt, type `$` and part of a skill name to start a skill without its full `/skill:` command:
 
 ```text
 $code-review Review the current changes.
 ```
 
-Project choices inherit your global choices. Run `/reload` after you change whether a skill loads, or after you add or remove skills. Install `supi-extras` to hide model-visible skills for one session. This does not change explicit skill commands or `$skill-name` shortcuts.
-
-The Recommended preset includes both `supi-skills` and `supi-settings`. For a standalone installation with skill controls, install both packages:
-
-```bash
-pi install npm:@mrclrchtr/supi-settings
-pi install npm:@mrclrchtr/supi-skills
-```
-
-Install `@mrclrchtr/supi-extras` to manage session-only skill visibility with `/supi-capabilities`.
+To hide skills from the model for one session only, use `/supi-capabilities` from `supi-extras`. The [`supi-skills` README](packages/supi-skills/README.md) has the details.
 
 ### Change the guidance for a tool
 
@@ -242,12 +275,12 @@ To remove selected SuPi packages, open the installer and clear their scope check
 npx @mrclrchtr/supi-installer@latest
 ```
 
-Unknown sources remain unchanged. Recognized Git/local or legacy root installs need manual removal through Pi. The old shell installer commands have been retired.
+Removal keeps your SuPi configuration and other user data. Unknown sources remain unchanged. Recognized Git/local or legacy root installs need manual removal through Pi; see [Removal and failures](packages/supi-installer/README.md#removal-and-failures).
 
 Remove one package:
 
 ```bash
-pi uninstall npm:@mrclrchtr/supi-web
+pi remove npm:@mrclrchtr/supi-web
 ```
 
 Run `/reload` or restart Pi after removing extensions.
@@ -264,10 +297,6 @@ Share the result, or any friction you find in SuPi tools, prompts, skills, or in
 
 To work on SuPi itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-If SuPi is useful to you, consider giving it a [star](https://github.com/mrclrchtr/supi/stargazers) as well.
-
 ## License
 
 [MIT](LICENSE)
-
-[code-intelligence]: https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-code-intelligence/assets/relationship-graph.png
