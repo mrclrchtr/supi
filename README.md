@@ -102,7 +102,7 @@ The installer's Recommended selection. Together these packages add about 5,450 t
 | [`supi-extras`](packages/supi-extras/README.md) | You choose which tools and skills the model sees in a session, read `codemode` scripts as short call lists, stash prompts, copy code blocks, and see Git and session state in the footer; a default `bash` timeout stops hung commands | You | ~20 tokens for the timeout rule |
 | [`supi-context`](packages/supi-context/README.md) | Shows what fills your context window: `/supi-context` attributes tokens to tools, prompt sections, and files | You | None; the opt-in `context_report` tool adds ~200 tokens |
 | [`supi-settings`](packages/supi-settings/README.md) | One screen, `/supi-settings`, for the project and global settings of all SuPi packages | You | None |
-| [`supi-skills`](packages/supi-skills/README.md) | Choose for each skill whether Pi can select it, only you can start it, or it is off; type `$` to start a skill | You | None; skills you turn off leave the prompt |
+| [`supi-skills`](packages/supi-skills/README.md) | Choose for each skill whether Pi can select it, only you can start it, or it is off; type `$` to start a skill | You | None; skills you hide from the model leave the prompt |
 | [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) | Suggests your next prompt as ghost text in the editor | You | None; one model request for each suggestion, only after you select a suggestion model |
 
 ### Adapted skills
