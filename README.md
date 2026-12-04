@@ -41,34 +41,6 @@ Tree-sitter support is bundled. Full LSP features require the matching language-
 - **Skills on your terms** — use [`supi-skills`](packages/supi-skills/README.md) to choose, globally or per project, whether Pi can select each skill automatically, whether only you can start it, or whether it is disabled. Type `$` to search and start installed skills without remembering their full command names.
 - **Session polish** — use [`supi-extras`](packages/supi-extras/README.md) to choose session-only tool visibility and, with `supi-skills`, skill visibility. It also adds compact `codemode` rows that summarize nested tool calls, prompt stashing, a Block Menu to copy code blocks, activity indicators, shortcuts, and a default `bash` timeout.
 
-## Context cost
-
-Some packages add tools and rules to every request the agent sends. Others only change the terminal UI or call a model outside your conversation. This table shows what each package adds with default settings:
-
-| Package | Added to every request | Model calls outside your conversation |
-|---|---|---|
-| [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | ~3,750 tokens for 8 `code_*` tools, plus a workspace overview of at most 2,000 tokens in the first turn | — |
-| [`supi-review`](packages/supi-review/README.md) | ~1,050 tokens, plus ~200 for the result tools shared with `supi-agent` | Reviewer sessions, each with its own context |
-| [`supi-agent`](packages/supi-agent/README.md) | ~1,000 tokens, plus ~200 for the result tools shared with `supi-review` | Agent Runs, each with its own context |
-| [`supi-web`](packages/supi-web/README.md) | ~1,000 tokens for 4 `web_*` tools; `web_search` only while `bx` is on `PATH` | — |
-| [`supi-ask-user`](packages/supi-ask-user/README.md) | ~650 tokens | — |
-| [`supi-consulting`](packages/supi-consulting/README.md) | ~550 tokens, only while the Antigravity CLI is available | The external agent |
-| [`supi-debug`](packages/supi-debug/README.md) | ~300 tokens; opt-in tools add ~450 (`tui_render`) and ~350 (`cache_forensics`) | — |
-| [`supi-pi-patches`](packages/supi-pi-patches/README.md) | ~80 tokens; ~350 more when the Jev classifier is available to `codemode` | — |
-| [`supi-extras`](packages/supi-extras/README.md) | ~20 tokens for the default `bash` timeout rule | — |
-| [`supi-context`](packages/supi-context/README.md) | None; the opt-in `context_report` tool adds ~200 | — |
-| [`supi-settings`](packages/supi-settings/README.md), [`supi-skills`](packages/supi-skills/README.md) | None | — |
-| [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) | None | One request after each completed agent run in the TUI, only after you select a suggestion model |
-| [`supi-prompt-improver`](packages/supi-prompt-improver/README.md) | None | One or two requests per `/supi-improve`, only after you select an improver model |
-| [`supi-insights`](packages/supi-insights/README.md) | None | Requests per analyzed session when you run `/supi-insights` |
-
-The internal libraries add nothing by themselves; their cost is part of the package that bundles them.
-
-- **Tool results** add to the context only when the agent calls a tool. Each package README states its result limits.
-- **Model calls outside your conversation** do not fill your context window, but the provider bills them.
-- **Estimates** count characters ÷ 4 and are rounded. Tokenizers of current models count more, for Claude about 1.6 times as many. Run `/supi-context` to see the measured cost of each tool and prompt section for your session and model.
-- **Reduce the cost:** turn off setting-gated tools in `/supi-settings`, hide tools or skills for one session with `/supi-capabilities` from `supi-extras`, or keep skills out of the prompt with `supi-skills`.
-
 ## Install
 
 After any installation, run `/reload` or restart Pi.
@@ -111,19 +83,27 @@ pi install npm:@mrclrchtr/supi-web
 
 ## Package catalog
 
+Every extension package installs alone with `pi install npm:@mrclrchtr/<package>`, so you can take one package and leave the rest. The tables answer three questions for each package:
+
+- **What it is for.**
+- **For:** who uses it. *Agent* packages give the model tools or prompt rules. *You* packages add commands and terminal UI.
+- **Every request:** the estimated tokens that the package adds to each request with default settings. [Context cost](#context-cost) explains the estimate.
+
 ### Release stack
 
-| Package | What it adds | Install |
-|---|---|---|
-| [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | Direct LSP- and AST-backed code understanding, navigation, search, health, and refactoring tools | `pi install npm:@mrclrchtr/supi-code-intelligence` |
-| [`supi-web`](packages/supi-web/README.md) | Public-page-to-Markdown fetching, public web source search, context-safe large output, and focused Context7 documentation | `pi install npm:@mrclrchtr/supi-web` |
-| [`supi-ask-user`](packages/supi-ask-user/README.md) | Structured choice and text forms for focused agent-user decisions | `pi install npm:@mrclrchtr/supi-ask-user` |
-| [`supi-context`](packages/supi-context/README.md) | Context-pressure snapshots and detailed TUI usage reports | `pi install npm:@mrclrchtr/supi-context` |
-| [`supi-settings`](packages/supi-settings/README.md) | One project/global settings UI for SuPi packages | `pi install npm:@mrclrchtr/supi-settings` |
-| [`supi-skills`](packages/supi-skills/README.md) | Scoped skill controls and `$skill-name` input shortcuts | `pi install npm:@mrclrchtr/supi-skills` |
-| [`supi-extras`](packages/supi-extras/README.md) | Compact codemode rows, session capability controls, prompt stash, code block copy, shortcuts, activity indicators, and default bash timeouts | `pi install npm:@mrclrchtr/supi-extras` |
-| [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) | Advisory ghost-text suggestions from a model you choose | `pi install npm:@mrclrchtr/supi-prompt-suggestions` |
-| [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Prompt rules that correct recurring model mistakes with Pi's built-in tools, such as the wrong `sed -i` form, and a limit for very long lines in `bash` results | `pi install npm:@mrclrchtr/supi-pi-patches` |
+The installer's Recommended selection. Together these packages add about 5,500 tokens to every request, two thirds of that for Code Intelligence.
+
+| Package | What it is for | For | Every request |
+|---|---|---|---|
+| [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | The agent navigates code by symbol, finds references, checks diagnostics, and makes semantic refactors, backed by language servers and Tree-sitter | Agent | ~3,750 tokens, plus a workspace overview of at most 2,000 tokens in the first turn |
+| [`supi-web`](packages/supi-web/README.md) | The agent reads public web pages as Markdown, searches the web, and fetches library documentation from Context7 | Agent | ~1,000 tokens |
+| [`supi-ask-user`](packages/supi-ask-user/README.md) | The agent asks you a focused question in a keyboard form instead of guessing | Agent | ~650 tokens |
+| [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Prompt rules that correct recurring model mistakes with Pi's built-in tools, such as the wrong `sed -i` form, and a limit for very long lines in `bash` results | Agent | ~80 tokens; ~350 more when the Jev classifier is available to `codemode` |
+| [`supi-extras`](packages/supi-extras/README.md) | Shortcuts, prompt stash, a menu to copy code blocks, activity indicators, compact `codemode` rows, session-only tool and skill visibility, and a default `bash` timeout | You | ~20 tokens for the timeout rule |
+| [`supi-context`](packages/supi-context/README.md) | Shows what fills your context window: `/supi-context` attributes tokens to tools, prompt sections, and files | You | None; the opt-in `context_report` tool adds ~200 tokens |
+| [`supi-settings`](packages/supi-settings/README.md) | One screen, `/supi-settings`, for the project and global settings of all SuPi packages | You | None |
+| [`supi-skills`](packages/supi-skills/README.md) | Choose for each skill whether Pi can select it, only you can start it, or it is off; type `$` to start a skill | You | None; skills you turn off leave the prompt |
+| [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md) | Suggests your next prompt as ghost text in the editor | You | None; one model request for each suggestion, only after you select a suggestion model |
 
 ### Adapted skills
 
@@ -139,24 +119,28 @@ The `claude-md-improver` and `claude-md-revision` skills (formerly `@mrclrchtr/s
 
 Not part of the Recommended release stack. Select these packages individually, use All in the installer, or install them separately:
 
-| Package | What it adds | Install |
-|---|---|---|
-| [`supi-debug`](packages/supi-debug/README.md) | Debug-event capture, troubleshooting tools, prompt-cache history and forensics, and post-task tooling feedback via `/supi-tooling-retro` | `pi install npm:@mrclrchtr/supi-debug` |
+| Package | What it is for | For | Every request |
+|---|---|---|---|
+| [`supi-debug`](packages/supi-debug/README.md) | Find out why SuPi or a session misbehaved: debug events, prompt-cache history and forensics, and tooling feedback after a task with `/supi-tooling-retro` | You and the agent | ~300 tokens; the opt-in tools add ~450 (`tui_render`) and ~350 (`cache_forensics`) |
 
 ### Beta additions
 
 Select beta packages individually or use All in the installer. Consulting is opt-in and is not part of Recommended:
 
-| Package | What it adds | Install |
-|---|---|---|
-| [`supi-review`](packages/supi-review/README.md) | Caller-defined, inspection-only reviews in managed child sessions | `pi install npm:@mrclrchtr/supi-review` |
-| [`supi-agent`](packages/supi-agent/README.md) | Explicit Agent Profile catalogue and child resource policy | `pi install npm:@mrclrchtr/supi-agent` |
-| [`supi-consulting`](packages/supi-consulting/README.md) | **Agent** — bounded consultations with explicit agent and workspace selection and observed evidence; currently supports Antigravity | `pi install npm:@mrclrchtr/supi-consulting` |
-| [`supi-insights`](packages/supi-insights/README.md) | Historical session analytics and shareable HTML reports | `pi install npm:@mrclrchtr/supi-insights` |
+| Package | What it is for | For | Every request |
+|---|---|---|---|
+| [`supi-review`](packages/supi-review/README.md) | The agent starts independent, inspection-only code reviews of an exact Git target; `/supi-review` starts one yourself | Agent | ~1,250 tokens (~200 shared with `supi-agent`); Reviewer sessions use their own context |
+| [`supi-agent`](packages/supi-agent/README.md) | The agent delegates work to child agents with their own context, through the `explore` and `general` profiles | Agent | ~1,200 tokens (~200 shared with `supi-review`); Agent Runs use their own context |
+| [`supi-consulting`](packages/supi-consulting/README.md) | The agent asks an external agent for a second opinion or research; currently supports Antigravity | Agent | ~550 tokens, only while the Antigravity CLI is available |
+| [`supi-insights`](packages/supi-insights/README.md) | `/supi-insights` analyzes your past Pi sessions and writes a shareable HTML report | You | None; model requests for each analyzed session when you run the command |
 
 ### Additional packages
 
-- [`supi-prompt-improver`](packages/supi-prompt-improver/README.md) — command-based prompt improvement with user-approved drafts. Select it in the installer or run `pi install npm:@mrclrchtr/supi-prompt-improver`.
+Not part of the Recommended release stack:
+
+| Package | What it is for | For | Every request |
+|---|---|---|---|
+| [`supi-prompt-improver`](packages/supi-prompt-improver/README.md) | `/supi-improve` rewrites your prompt draft with a model you choose; you approve the result | You | None; one or two model requests for each `/supi-improve` |
 
 ### Internal libraries
 
@@ -167,6 +151,17 @@ These packages power the stack and are not standalone Pi extensions:
 - [`supi-code-runtime`](packages/supi-code-runtime/README.md) — shared code-intelligence contracts and workspace capability state.
 - [`supi-agent-runtime`](packages/supi-agent-runtime/README.md) — neutral in-memory Agent Run lifecycle, usage accounting, and bounded diagnostics for extension-owned adapters.
 - [`supi-core`](packages/supi-core/README.md) — common configuration, settings, reporting, and session infrastructure.
+
+## Context cost
+
+The **Every request** column counts what a package adds to each request the agent sends: tool declarations and prompt rules. Packages marked *None* only change the terminal UI or run on your command.
+
+- **The Recommended release stack** adds about 5,500 tokens to every request. For Claude models this is about 9,000 tokens, less than 5% of a 200,000-token context window.
+- **Prompt caching lowers the price, not the size.** Tool declarations and prompt rules are at the stable start of each request. Providers with prompt caching bill them at the full input price for the first request of a session and after a cache miss, and at the lower cache-read price for the other requests. They use the same part of the context window in every request.
+- **Tool results** add to the context only when the agent calls a tool. Each package README states how much one call can add.
+- **Model requests outside your conversation**, such as Reviewer sessions or prompt suggestions, do not fill your context window, but the provider bills them.
+- **Estimates** count characters ÷ 4 and are rounded. Tokenizers of current models count more, for Claude about 1.6 times as many. Run `/supi-context` to see the measured cost of each tool and prompt section for your session and model.
+- **Reduce the cost:** install only the packages you need, turn off setting-gated tools in `/supi-settings`, hide tools or skills for one session with `/supi-capabilities` from `supi-extras`, or keep skills out of the prompt with `supi-skills`.
 
 ## Configure
 
