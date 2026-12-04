@@ -30,7 +30,7 @@ export const catalog = [
   item("pi-patches", "Prompt rules for Pi's built-in tools", ["Agent"], true),
   item("prompt-improver", "User-approved prompt improvement", ["Human"]),
   item("prompt-suggestions", "Optional model-powered ghost text", ["Human"], true),
-  item("review", "Inspection-only reviews of Git targets", ["Beta", "Agent"]),
+  item("review", "Inspection-only reviews of Git targets", ["Beta", "Agent", "Human"]),
   item("settings", "Shared project and global settings UI", ["Human"], true),
   item("skills", "Scoped skill controls and shortcuts", ["Human"], true),
   item("web", "Public web pages, search, and library docs", ["Agent"], true),
