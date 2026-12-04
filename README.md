@@ -31,7 +31,7 @@ Tree-sitter support is bundled. Full LSP features require the matching language-
 
 ## What else your agent gets
 
-- **Web access built for agents** — [`supi-web`](packages/supi-web/README.md) prefers source Markdown, extracts readable content from public HTML, fences plain-text files, and moves long pages to temporary files instead of flooding the context window.
+- **Web access built for agents** — [`supi-web`](packages/supi-web/README.md) reads public pages as Markdown (source Markdown first, readable content from HTML, PDF text), searches the web with the Brave Search CLI, and fetches current library docs from Context7. Long pages go to temporary files instead of flooding the context window.
 - **Focused library docs** — search Context7 for the right project and version, then retrieve documentation narrowed to the current task.
 - **Structured decisions** — ask you focused choice or text questions through a keyboard-driven form with [`supi-ask-user`](packages/supi-ask-user/README.md).
 - **Review workflows** — run independent, inspection-only reviews of exact Git targets with [`supi-review`](packages/supi-review/README.md).

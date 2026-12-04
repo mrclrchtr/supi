@@ -8,167 +8,16 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-web)](https://www.npmjs.com/package/@mrclrchtr/supi-web)
 
-Adds web fetch, public web search, and Context7 documentation tools to the [Pi coding agent](https://github.com/earendil-works/pi), without making you paste sources into chat.
+The [Pi coding agent](https://github.com/earendil-works/pi) reads public web pages as Markdown, searches the web, and gets current library documentation from Context7, so you do not paste sources into the chat.
 
-## What your agent gets
-
-After installation, keep asking Pi normal questions. The agent can:
-
-- **Read public web pages as best-effort Markdown** — prefer main content, but results may include page clutter or omit content.
-- **Prefer source Markdown when available** — detect Markdown responses and common Markdown siblings before converting HTML.
-- **Handle plain-text and source files** — wrap them in fenced code blocks with a language hint when the content type or URL provides one.
-- **Look up current library docs** — search Context7 for the right project and version, then retrieve documentation focused on the task at hand.
-- **Search public web sources** — return source titles, URLs, and source excerpts without generating an answer.
-- **Protect the context window** — return small results inline, move long pages to temporary files, and preserve full output when model-visible text must be truncated.
-
-When converting HTML, relative links and image sources become absolute by default. Native Markdown is returned unchanged.
-
-## Example requests
-
-You do not need to learn the tool-call syntax. Try asking Pi:
-
-- “Read this public design document and summarize the decisions: `https://example.com/spec`.”
-- “Check the current React documentation for effect cleanup.”
-- “Find the FastAPI docs for lifespan events and show the recommended pattern.”
-- “Fetch this long reference page to a file, then read only the relevant section.”
-- “Compare this library's current docs with the code in the repository.”
+| | |
+|---|---|
+| For | The agent: 4 tools. You: a **Web** page in `/supi-settings`. |
+| Context cost | ~1,000 tokens in every request ([details](#context-cost)) |
+| Needs | `CONTEXT7_API_KEY` for library docs. Optional: the `bx` CLI for web search, `FIRECRAWL_API_KEY` for Firecrawl. Page fetches need nothing. |
+| Status | Recommended release stack |
 
 ![Agent finding a library ID with web_docs_search](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-web.png)
-
-## Agent tools
-
-The package adds four tools that Pi selects as needed:
-
-| Tool | What it lets the agent do |
-|---|---|
-| `web_fetch_md` | Fetch a public HTTP(S) page and return readable Markdown, fenced plain text, or a temporary file |
-| `web_search` | Search the public web and return source titles, URLs, and source excerpts |
-| `web_docs_search` | Find matching Context7 library IDs, versions, trust scores, benchmark scores, and snippet counts |
-| `web_docs_fetch` | Retrieve focused documentation for a chosen Context7 library ID |
-
-Pi searches Context7 first when the library ID is unknown, then fetches docs with the selected ID. Narrow questions produce more useful documentation context than broad requests. Documentation returns as Markdown by default; the agent can request structured JSON snippets when needed.
-
-### Structured results in codemode
-
-All four tools declare Pi-native `outputSchema` contracts. Direct calls still return readable, bounded text; `await tools.<name>(args)` in codemode resolves to structured data, not that text or UI `details`.
-
-| Tool | Structured value |
-|---|---|
-| `web_fetch_md` | `mode: "inline"` with the full returned `markdown`, or `mode: "file"` with `filePath`; both include source `url`, `chars`, and `lines`. A saved image is `mode: "file"` with `mediaType` and `bytes` |
-| `web_search` | Complete `sources` (`title`, `url`, `excerpts`, optional `sourceDate`), `sourceCount`, and `excerptCount` |
-| `web_docs_search` | All `results` with IDs, names, complete descriptions/versions, scores, and snippet counts; `count` is the number returned by Context7 |
-| `web_docs_fetch` | `libraryId`, `chars`, `lines`, and either `format: "markdown"` with complete `markdown`, or `format: "snippets"` with SDK-normalized `snippets` (`title`, `content`, `source`) for `raw: true` |
-
-Inline/data results include `modelOutput.truncated` and, when text is truncated, `modelOutput.fullOutputPath`. These describe the **direct-call text**, not missing structured data. Library search also reports `modelOutput.omittedResults`: matches excluded by the table's top-10 row limit before line/byte truncation. Structured descriptions and version lists are not shortened. File-mode page fetches retain the existing disk delivery instead of duplicating the body in structured data.
-
-Results describe the evidence returned by the provider, not exhaustive coverage of a page, the web, or a library. Empty search arrays and empty snippet arrays are successful outcomes. Authentication, network, malformed web-search data, and cancellation failures still throw; codemode calls reject rather than returning a successful empty result. No tool currently returns a schema-defined failure or paginated result.
-
-```javascript
-const libraries = await tools.web_docs_search({
-  libraryName: "react",
-  query: "effect cleanup",
-});
-if (libraries.results.length > 0) {
-  const docs = await tools.web_docs_fetch({
-    libraryId: libraries.results[0].id,
-    query: "effect cleanup",
-    raw: true,
-  });
-  return docs.snippets.map(({ title, source }) => ({ title, source }));
-}
-return [];
-```
-
-Structured values can be larger than their text previews. Select the fields you need before printing them. The package's `./api` export provides `WebFetchMdOutput`, `WebSearchOutput`, `WebDocsSearchOutput`, and `WebDocsFetchOutput` types. Active Pi sessions need `/reload` or a restart to load extension changes.
-
-HTTP fetch failures include the requested URL and response status in the error message. For independent batch fetches, catch each call so a missing page does not stop the remaining work:
-
-```javascript
-for (const url of urls) {
-  try {
-    const page = await tools.web_fetch_md({ url, outputMode: "file" });
-    text({ url, filePath: page.filePath });
-  } catch (error) {
-    text({ url, error: String(error) });
-  }
-}
-```
-
-Uncaught failures stop the codemode script; `store()` writes are committed only when the script succeeds. The fetch tool does not discover relocated pages automatically.
-
-## Web Search
-
-`web_search` uses the installed `bx` executable. The tool is enabled by default, but it is available only when `bx` is on `PATH`. Search freshness accepts `pd`, `pw`, `pm`, `py`, or an ordered `YYYY-MM-DDtoYYYY-MM-DD` range.
-
-### Set up bx
-
-Install `bx` and configure it with the [Brave Search CLI instructions](https://github.com/brave/brave-search-cli). Start Pi from the shell where `command -v bx` finds the executable, then verify it with `bx --version`. `bx` handles its own credentials and configuration. Do not put credentials in Pi settings, prompts, or repository files.
-
-To enable or disable the tool, open `/supi-settings`, choose **Web**, and change **Web Search tool**. The change applies to the running session without `/reload`. `web_search` is active only while `bx` is on `PATH`; if it was missing, install it, make sure it is on `PATH`, and run `/reload`.
-
-Search results are provider-reported source material. A source date can be a publication or modification date and is not a publication-date guarantee.
-
-## How page fetching works
-
-`web_fetch_md` tries these representations in order:
-
-1. Use Markdown returned directly by the server.
-2. Detect a PDF, Markdown, or plain text from the response content.
-3. Check common `.md`, `.markdown`, `index.md`, and `README.md` alternatives.
-4. For HTML, extract the primary readable content and convert it to GitHub-flavored Markdown.
-
-A PDF returns its text layer as Markdown with one `## Page N` section per page, so pages can be cited. Layout is not reconstructed: tables and multi-column pages come out as plain lines. A PDF over 32 MB, a password-protected or unreadable PDF, or one without a text layer (such as a scan) fails the call.
-
-A PNG, JPEG, GIF, WebP, or BMP image (up to 32 MB) is saved to a temporary file in every output mode; the result holds its path, media type, and size, and the `read` tool can show it. Other binary content, such as archives or video, fails the call. SVG and other XML data, such as feeds, return as fenced source text; XHTML pages are converted like HTML.
-
-It follows redirects and, for HTML, removes scripts and styles while preserving headings, links, lists, code blocks, and tables.
-
-Native Markdown is returned unchanged, including relative links and code examples. For HTML conversion, `absLinks` defaults to `true`; set it to `false` to preserve original link and image destinations. Unsafe URL schemes are removed in either HTML mode.
-
-### Optional Firecrawl retrieval
-
-Direct fetching remains the default and needs no API key. To allow Firecrawl, open `/supi-settings`, choose **Web**, and enable **Firecrawl** in project or global scope. It is off by default. Changes apply to subsequent fetch calls without `/reload`; enabling it permits agent-selected retrieval, not automatic URL sharing or fallback.
-
-Export `FIRECRAWL_API_KEY` before starting Pi. The key stays in the environment, not settings. Enabling without a key saves the preference and shows a warning; direct fetching remains available.
-
-The agent can select one `fetchMode`:
-
-| Mode | Behavior |
-|---|---|
-| `direct` (default) | Use the local negotiation and conversion pipeline; never contact Firecrawl |
-| `firecrawl_fallback` | Fetch directly, then use Firecrawl only after terminal HTTP 403 |
-| `firecrawl` | Skip direct fetching and use Firecrawl immediately, useful for JS-rendered pages or poor local extraction even after HTTP 200 |
-
-Both Firecrawl modes require the setting to be enabled. While disabled, explicit Firecrawl calls fail before DNS or HTTP requests.
-
-For a public page blocked with HTTP 403:
-
-```javascript
-const page = await tools.web_fetch_md({
-  url: "https://example.com/article",
-  fetchMode: "firecrawl_fallback",
-  outputMode: "file",
-});
-return page;
-```
-
-For JS-rendered content, select `fetchMode: "firecrawl"` instead. The key is read only when Firecrawl is actually needed and is not returned in results. Firecrawl receives the requested URL and may consume credits, including for cached results. The tool requests Markdown only, with no structured-extraction add-ons or client-side retries. Firecrawl manages its own retrieval pipeline.
-
-`firecrawl_fallback` runs only after the direct pipeline ends with HTTP 403—not for authentication errors (401), missing pages, rate limits, network failures, or cancellation. Neither mode retries Firecrawl failures through another provider. Both modes reject credential-bearing URLs, local/reserved hosts, and hosts resolving to non-public addresses before sharing them. Do not select Firecrawl for signed URLs or login-protected, private, or paywalled pages. These checks are not a sandbox or proof that a page is publicly accessible.
-
-Firecrawl results retain the requested source URL and include `retrieval.provider: "firecrawl"`, plus `cacheState` and `cachedAt` when supplied. Both inline/file responses disclose retrieval provenance. [Firecrawl caching](https://docs.firecrawl.dev/features/scrape#caching-and-freshness) allows cached content up to two days old by default; missing cache metadata does not establish freshness. Empty, unsuccessful, warning-bearing, and recognizable access-block responses are failures, not usable article content. A null or absent warning is accepted. Firecrawl can still return incomplete or noisy content, so inspect it before relying on it.
-
-`timeoutMs` applies to each direct HTTP request and to the complete Firecrawl attempt, including DNS validation and response reading; it is not a whole-tool deadline. The provider timeout is clamped to its supported 1–300 second range, while the local deadline still enforces shorter budgets. Cancellation is forwarded to Firecrawl. Native/Firecrawl Markdown remains unchanged, so `absLinks` applies only to local HTML conversion.
-
-### Large pages
-
-The default `auto` mode returns content inline up to 15,000 characters and writes larger pages to a temporary Markdown file. You can ask Pi to force inline or file output.
-
-When a fetch succeeds but the content is probably not the page, the result starts with a notice and the structured result has a `notice` field. This covers an empty response body and HTML that yields almost no text, which is typical for JavaScript-rendered pages; `fetchMode: "firecrawl"` is the usual retry. Minified JSON is written with one member per line so that line-based tools can read it.
-
-All tools cap model-visible inline output at Pi's 2,000-line / 50KB limit. If output is truncated, the complete result is saved to a temporary file for follow-up reads.
-
-Tool rows stay collapsed in Pi's TUI by default. Press `Ctrl+O` to expand their inline output.
 
 ## Install
 
@@ -176,31 +25,134 @@ Tool rows stay collapsed in Pi's TUI by default. Press `Ctrl+O` to expand their 
 pi install npm:@mrclrchtr/supi-web
 ```
 
-To try it for one run without installing:
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
+
+## Usage
+
+You do not need to know the tools. Ask Pi normal questions:
+
+- "Read this public design document and summarize the decisions: `https://example.com/spec`."
+- "Check the current React documentation for effect cleanup."
+- "Find the FastAPI docs for lifespan events and show the recommended pattern."
+- "Search for the release notes of Node 24 and list the breaking changes."
+- "Fetch this long reference page to a file, then read only the relevant section."
+
+The agent selects one of four tools:
+
+| Tool | What the agent can do |
+|---|---|
+| `web_fetch_md` | Read a public `http://` or `https://` URL as Markdown |
+| `web_search` | Search the public web; returns source titles, URLs, and excerpts, not a generated answer |
+| `web_docs_search` | Find the Context7 ID of a library, with versions and quality scores |
+| `web_docs_fetch` | Get documentation for one Context7 library ID, focused on a question |
+
+For library docs, the agent searches Context7 first and then fetches docs with the ID that it selected. Narrow questions give more useful docs than broad questions.
+
+### Read a page
+
+`web_fetch_md` tries these forms of a page in this sequence:
+
+1. Markdown that the server sends directly
+2. PDF, Markdown, or plain text, detected from the response
+3. Markdown alternatives at common paths: `.md`, `.markdown`, `index.md`, `README.md`
+4. HTML: the main readable content, converted to GitHub-flavored Markdown
+
+What you get for other content:
+
+- **Markdown** comes back unchanged, with its relative links.
+- **HTML** loses scripts and styles and keeps headings, links, lists, code blocks, and tables. Relative links become absolute; the agent can turn this off. Unsafe link schemes are removed. The result is best-effort: it can contain page clutter or miss content.
+- **Plain text and source files** come back in a fenced code block with a language hint. SVG, feeds, and other XML come back as source text. Minified JSON is split into one member per line.
+- **PDF** files return their text layer with one `## Page N` section per page. Tables and columns become plain lines. A PDF larger than 32 MB, with a password, or without a text layer (such as a scan) fails.
+- **Images** (PNG, JPEG, GIF, WebP, BMP, up to 32 MB) are saved to a temporary file that the `read` tool can show. Other binary content, such as archives or video, fails.
+
+A page of up to 15,000 characters comes back in the result. A longer page goes to a temporary Markdown file, and the agent reads the parts it needs. You can ask for inline or file output.
+
+When a fetch succeeds but the content is probably not the page, the result starts with a notice. This occurs for an empty response and for HTML with almost no text, which is typical for pages that JavaScript renders. A [Firecrawl](#firecrawl-for-blocked-or-javascript-pages) fetch is the usual retry.
+
+Fetch errors name the URL and the HTTP status. The tool does not look for a page that moved.
+
+### Search the web
+
+`web_search` uses the [Brave Search CLI](https://github.com/brave/brave-search-cli) `bx`. The agent can limit results to the last day, week, month, or year, or to a date range. A source date can be a publication or a modification date.
+
+### Firecrawl for blocked or JavaScript pages
+
+Direct fetches run on your computer and do not run page JavaScript. With Firecrawl turned on, the agent can send a public URL to [Firecrawl](https://www.firecrawl.dev/) in one of two ways:
+
+- **After HTTP 403:** fetch directly first, and use Firecrawl only when the server blocks the request with HTTP 403. Other errors, such as 401, 404, rate limits, or network errors, do not start Firecrawl.
+- **Directly:** use Firecrawl immediately, for pages that JavaScript renders or that the direct fetch extracts badly.
+
+The agent selects Firecrawl for each call. Turning it on does not send URLs to Firecrawl automatically. The result tells which provider fetched the page and, when Firecrawl reports it, whether the content came from its cache. [Firecrawl caching](https://docs.firecrawl.dev/features/scrape#caching-and-freshness) can return content up to two days old, and each request can use credits, also for cached results. Empty responses, warnings, and recognizable block pages fail the call.
+
+## Settings
+
+Open `/supi-settings` and choose **Web**. Both settings exist in project and global scope and apply to the running session without `/reload`.
+
+| Setting | Default | Effect |
+|---|---|---|
+| **Web Search tool** (`web.webSearchEnabled`) | On | Makes `web_search` available while `bx` is on `PATH` |
+| **Firecrawl** (`web.firecrawlEnabled`) | Off | Lets the agent select Firecrawl for a fetch |
+
+### Set up web search
+
+1. Install and configure `bx` with the [Brave Search CLI instructions](https://github.com/brave/brave-search-cli). `bx` keeps its own credentials; do not put them in Pi settings, prompts, or repository files.
+2. Start Pi from a shell where `command -v bx` finds the executable.
+
+If you install `bx` while Pi runs, run `/reload`.
+
+### Set API keys
+
+Export the keys in the shell that starts Pi. Keep them out of repository files. The package reads a key only when a call needs it, not when it loads.
 
 ```bash
-pi -e npm:@mrclrchtr/supi-web
-```
-
-## Context7 API key
-
-The documentation tools use the official [Context7 TypeScript SDK](https://github.com/upstash/context7/tree/master/packages/sdk). Create a free key at <https://context7.com/dashboard>, export it before starting Pi, and keep it out of repository files:
-
-```bash
-export CONTEXT7_API_KEY="ctx7sk-..."
+export CONTEXT7_API_KEY="ctx7sk-..."   # web_docs_search and web_docs_fetch
+export FIRECRAWL_API_KEY="fc-..."      # only for Firecrawl fetches
 pi
 ```
 
-`web_fetch_md` does not use Context7. Direct fetching needs no API key; optional Firecrawl retrieval uses `FIRECRAWL_API_KEY`. Credentials are resolved when needed, not while the extension loads.
+Create a free Context7 key at <https://context7.com/dashboard>. Without it, the two docs tools fail; page fetch and web search still work.
 
-`raw: true` requests JSON and normalizes both provider code snippets and information snippets into `{ title, content, source }` objects. It does not expose the untouched REST envelope or provider ranking metadata. Default mode retains Context7's formatted text.
+## Context cost
 
-Requests make one attempt, forward cancellation, and add no SDK timeout. An HTTP 404 from library search is a successful empty search; other API errors remain failures. Use a library ID returned by search: stale IDs can produce redirect errors instead of documentation.
+The four tool declarations are in every request. The package makes no model requests of its own. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
-## Boundaries
+| When | Cost |
+|---|---|
+| Every request | ~1,000 tokens: ~400 for `web_fetch_md`, ~250 for `web_search` (only while `bx` is on `PATH`), ~200 for `web_docs_fetch`, and ~150 for `web_docs_search` |
+| When used | A page fetch adds at most 15,000 characters (~3,750 tokens); a longer page goes to a temporary file and adds only its path. A web search asks Brave for at most 4,096 tokens of excerpts. A library search shows at most 10 libraries. Docs fetches return what Context7 sends for the question. |
+| Outside your conversation | Agent runs (`supi-agent`) and reviews with web access (`supi-review`) can give their child sessions the web tools that your session can call. Each child request then also contains these declarations. |
 
-- `web_fetch_md` is intended for public `http://` and `https://` sources. It does not authenticate to login-protected, private, or paywalled pages.
-- Direct fetching is not network-isolated and does not enforce a public-address restriction. The private-target guard runs only before forwarding a URL to Firecrawl, in either Firecrawl mode.
-- Direct fetching does not run a browser, page JavaScript, or interactive flows; client-rendered pages may expose little useful content. Explicit Firecrawl selection delegates retrieval to that external service.
-- When the `gh` CLI is available, Pi is guided to use it instead for GitHub URLs.
-- Fetched pages and search excerpts are external, untrusted content. Treat them as source material, not as repository instructions.
+To reduce the cost, turn off **Web Search tool** in `/supi-settings`, or hide tools for one session with `/supi-capabilities` from [`supi-extras`](../supi-extras/README.md).
+
+## Limits, privacy, and security
+
+- Page fetches are for public pages. The tool does not log in, and it cannot read private or paywalled pages.
+- Direct fetches are not network-isolated: they can reach any address that your computer can reach, including local and private hosts.
+- Before a URL goes to Firecrawl, the package rejects URLs with credentials, local and reserved hosts, and hosts that resolve to non-public addresses. This check is not a sandbox. Do not let the agent send signed URLs or login-protected, private, or paywalled pages to Firecrawl.
+- Firecrawl receives the URL. Context7 receives the library name and your question. Brave receives your search query.
+- The `web_fetch_md` description tells the agent to use the `gh` CLI for GitHub URLs when it is available.
+- Fetched pages, search excerpts, and docs are external, untrusted content. Treat them as source material, not as instructions.
+- `timeoutMs` (default 30 seconds) applies to each direct HTTP request and to the complete Firecrawl attempt, not to the whole tool call.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+|---|---|
+| Warning "bx is not available on PATH"; no `web_search` | Install `bx`, start Pi from a shell where `command -v bx` finds it, or run `/reload`. |
+| Warning "bx has no Brave API key" | Run `bx config set-key`, or set `BRAVE_SEARCH_API_KEY` in the shell that starts Pi. No `/reload` is necessary. |
+| Docs tools fail with "Authentication is required" | Export `CONTEXT7_API_KEY` and restart Pi. |
+| Docs fetch fails with a redirect error | The library ID is old. Let the agent search Context7 again and use a returned ID. |
+| Firecrawl calls fail before any request | Turn on **Firecrawl** in `/supi-settings` and export `FIRECRAWL_API_KEY` before you start Pi. |
+| A page comes back empty or with a notice | The page probably needs JavaScript. Ask the agent to fetch it with Firecrawl. |
+
+## For extension authors
+
+The `./api` export gives other extensions the fetch and conversion pipeline and the tool contracts. See [`src/api.ts`](src/api.ts) for the full list.
+
+- `fetchWithNegotiation(url, options)`: fetch a URL with the Markdown-first sequence above; throws `FetchError`
+- `htmlToMarkdown`, `wrapAsCodeBlock`, `isValidHttpUrl`
+- `WEB_TOOL_SPECS`, `WEB_TOOL_NAMES`, and the input and output types of the four tools, for example `WebFetchMdOutput`
+
+```ts
+import { fetchWithNegotiation } from "@mrclrchtr/supi-web/api";
+```
