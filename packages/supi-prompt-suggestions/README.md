@@ -4,11 +4,18 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-prompt-suggestions
+# @mrclrchtr/supi-prompt-suggestions — Next-Prompt Suggestions for Pi
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-prompt-suggestions)](https://www.npmjs.com/package/@mrclrchtr/supi-prompt-suggestions)
 
-Advisory ghost-text prompt suggestions for the [Pi coding agent](https://github.com/earendil-works/pi).
+Suggests your next prompt as dim ghost text in the [Pi](https://github.com/earendil-works/pi) editor after each agent run, so you can answer the agent's question or give the obvious next instruction with one key.
+
+| | |
+|---|---|
+| For | You: ghost text in the editor and a **Prompt suggestions** page in `/supi-settings`. The agent sees nothing. |
+| Context cost | None. Each suggestion is one small request to a model that you select, outside your conversation ([details](#context-cost)). |
+| Needs | A suggestion model from Pi's scoped models (`/scoped-models`). Optional: [`supi-settings`](../supi-settings/README.md) to select it from `/supi-settings`. Off until you select a model. |
+| Status | Recommended release stack |
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-prompt-suggestions/assets/demo.mp4">
@@ -18,76 +25,92 @@ Advisory ghost-text prompt suggestions for the [Pi coding agent](https://github.
 
 ## Install
 
-Requires Pi 0.86.0 or later.
-
 ```bash
 pi install npm:@mrclrchtr/supi-prompt-suggestions
 ```
 
-## What it does
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
 
-After each assistant response, the extension can suggest a concise next prompt as dim ghost text in the editor.
+## Usage
 
-Suggestions only appear when:
-
-- you selected a suggestion model in `/supi-settings`
-- the editor is empty
-- the model finds a useful follow-up
-
-## Using suggestions
+Select a suggestion model (see [Settings](#settings)). After the agent finishes a run, a spinner shows while the model writes a suggestion. The suggestion then shows as ghost text in the empty editor.
 
 ![Suggested next prompt shown as ghost text in the empty editor](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-prompt-suggestions.png)
 
+Suggestions are short replies in your voice and in the language of the agent's last message, for example "Option 2.", "Run it yourself.", or "Commit.". When no reply fits, no suggestion shows.
+
 | Key | Action |
 |-----|--------|
-| `→` / Right Arrow / `Tab` | Accept the suggestion into the editor without submitting it |
-| `Esc` | Dismiss the visible suggestion |
-| Any text input | Hide the suggestion and continue typing |
-| Delete all editor text | Restore the hidden suggestion |
+| `→` (Right Arrow) or `Tab` | Insert the suggestion into the editor. It is not sent, so you can edit it first. |
+| `Esc` | Dismiss the suggestion |
+| Any other input | Hide the suggestion and type normally |
+| Delete all editor text | Show the hidden or inserted suggestion again |
 
-Accepted suggestions are inserted into the editor so you can edit them before sending. A hidden or accepted suggestion remains available until you dismiss it or start new agent work: delete all editor text to bring it back.
+A suggestion stays available until you dismiss it, start new agent work, or move to another point with `/tree`.
 
-## Configuration
+A suggestion is made only when:
+
+- the run ended with a normal final answer, not with an error or a cancel
+- the editor is empty when the run ends and when the suggestion is ready
+- Pi runs in the interactive terminal UI; print, JSON, and RPC mode get no suggestions
+
+## Settings
 
 Open `/supi-settings` → **Prompt suggestions**.
 
-- **Suggestion model** — choose `disabled` or one of Pi's scoped enabled models
+| Setting | Config key | Default | Effect |
+|---|---|---|---|
+| **Suggestion model** | `promptSuggestions.model` | `disabled` | The model that writes suggestions, as `provider/model-id`, or `disabled` |
 
-The default is `disabled`. Pick a cheap, fast model if you want lightweight suggestions after assistant turns.
+The picker lists the models in Pi's `enabledModels` setting, which `/scoped-models` saves. When that list is empty, you can only select `disabled`. Pick a cheap, fast model.
 
-Settings follow SuPi's normal scoped config behavior: set a global default, then override it per project when needed.
+Without `supi-settings`, set the key in your SuPi config: `~/.pi/agent/supi/config.json` for all projects, or `.pi/supi/config.json` for one project. A project value overrides the global value, so `disabled` in a project turns suggestions off there.
 
-Suggestion requests use Pi's registry simple-completion path. Pi owns authentication, provider
-routing, and context-aware output limits; the extension does not resolve or copy credentials.
+```json
+{
+  "promptSuggestions": {
+    "model": "<provider>/<model-id>"
+  }
+}
+```
 
-## Privacy
+The next suggestion uses the changed value; no `/reload` is necessary.
 
-When suggestions are enabled, the suggestion model receives only the last assistant message, trimmed to the final 8,000 characters.
+## Context cost
 
-The extension does **not** send:
+This package adds nothing to the requests of your conversation. When you select a suggestion model, each suggestion is a separate model request that your provider bills. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
-- the full conversation transcript
-- tool outputs
-- file contents
-- project metadata
-- session metadata in the prompt
+| When | Cost |
+|---|---|
+| Every request | None |
+| Outside your conversation | One request to the suggestion model after each agent run that ends with a final answer: ~250 tokens of instructions and at most the last 8,000 characters (~2,000 tokens) of the agent's message. The answer is a few words. |
 
-The request can include a separate opaque provider-routing identity. It is not part of the prompt and
-is derived from the Pi session, provider, model, and prompt-suggestion stream.
+To remove the cost, set **Suggestion model** to `disabled`.
+
+## Privacy and limits
+
+- The suggestion model gets only fixed instructions and the last 8,000 characters of the agent's last message. It does not get the rest of the conversation, tool results, file contents, or project or session metadata.
+- Pi sends the request with the authentication and provider settings of the selected model; the package does not read or copy credentials.
+- The request carries an opaque provider-routing ID, derived from the Pi session, the provider, and the model. It is not part of the prompt.
+- The package replaces Pi's editor with its own editor. Another extension that also replaces the editor can conflict with it: depending on the load order, one of the two editors is lost. Your `↑` prompt history stays available after `/reload`.
 
 ## Troubleshooting
 
-If no suggestion appears:
+If no suggestion shows:
 
-- confirm **Suggestion model** is not `disabled`
-- confirm the selected model is still enabled in Pi for the current scope
-- if a warning reports authentication failed, check the selected model's authentication in Pi
-- make sure the editor is empty after the assistant finishes
-- wait for the suggestion spinner to finish; generation times out after about 20 seconds
+- Check that **Suggestion model** is not `disabled`, and that the model is still in Pi's scoped models for this project.
+- Keep the editor empty while the agent finishes and while the spinner shows.
+- Wait for the spinner to stop. A request stops after 20 seconds.
+- The model can decide that no reply fits. Try a cheaper or faster model when this happens often.
 
-Request failures show one warning for the active model and session. The warning contains only the
-provider/model identifier, a safe failure category, and an optional HTTP status. Categories include
-authentication failed, billing failed, quota exceeded, rate limit exceeded, timeout, and provider
-request failed. Repeated failures stay quiet until a request succeeds, settings change, or a new
-session starts. Warning state is held in memory, so `/reload` also starts a new warning cycle. The
-separate routing identity remains stable for the same Pi session.
+When a request fails, one warning shows the model and the cause: selected model is unavailable, authentication failed, billing failed, quota exceeded, rate limit exceeded, request timed out, or provider request failed, with the HTTP status when known. The warning contains no provider response text. More failures of the same model in the same session stay quiet until a request succeeds, you change the setting, a new session starts, or you run `/reload`.
+
+For authentication failures, check the login or API key of the selected model in Pi.
+
+## For extension authors
+
+The `./api` export contains only the config type `PromptSuggestionsConfig`, the shape of the `promptSuggestions` config section. See [`src/api.ts`](src/api.ts).
+
+```ts
+import type { PromptSuggestionsConfig } from "@mrclrchtr/supi-prompt-suggestions/api";
+```
