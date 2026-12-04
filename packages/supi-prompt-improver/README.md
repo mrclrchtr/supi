@@ -4,9 +4,20 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-prompt-improver
+# @mrclrchtr/supi-prompt-improver — Improve Your Prompt Draft Before You Send It in Pi
 
-Command-based prompt improvement for the [Pi coding agent](https://github.com/earendil-works/pi).
+[![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-prompt-improver)](https://www.npmjs.com/package/@mrclrchtr/supi-prompt-improver)
+
+Run `/supi-improve` in [Pi](https://github.com/earendil-works/pi) to let a model of your choice rewrite your draft into a clearer request for the agent. It can ask you clarification questions first. You review the proposal, and nothing is sent to the agent until you submit it yourself.
+
+| | |
+|---|---|
+| For | You: the `/supi-improve` command and the **Prompt improver** page in `/supi-settings`. The agent gets no tools. |
+| Context cost | None in every request; one or two requests to your improver model for each `/supi-improve` ([details](#context-cost)) |
+| Needs | A model that you select in `/supi-settings` (off by default) from your scoped models (`/scoped-models`). [`supi-settings`](../supi-settings/README.md) for the model picker. The interactive terminal UI. |
+| Status | Not part of the Recommended release stack |
+
+![/supi-improve asking clarifying questions and proposing a sharper request](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-prompt-improver.gif)
 
 ## Install
 
@@ -15,63 +26,81 @@ pi install npm:@mrclrchtr/supi-prompt-improver
 pi install npm:@mrclrchtr/supi-settings
 ```
 
-The model picker is provided by `@mrclrchtr/supi-settings`. Install it separately. Prompt improver does not bundle that extension because another installed copy may already register `/supi-settings`. After both installs, run `/reload` in Pi to use the model picker. The package bundles the shared Ask User form that it needs for clarification, but not the `ask_user` tool. To give the agent that tool, install `@mrclrchtr/supi-ask-user` separately.
+Then run `/reload` in Pi, or restart it. Add `-l` to install the packages for the current project only.
 
-## Configuration
+`supi-settings` gives you the model picker. This package does not bundle it, because another installed copy can already register `/supi-settings`. The package bundles the Ask User form that it uses for clarification questions, but not the `ask_user` tool. To give the agent that tool, install [`supi-ask-user`](../supi-ask-user/README.md).
 
-Open `/supi-settings` → **Prompt improver** → **Improver model**. The default is `disabled`. Select a model to enable improvement. The command does not use the main model as a fallback.
+## Usage
 
-## Use
-
-![/supi-improve asking clarifying questions and proposing a sharper request](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-prompt-improver.gif)
-
-1. Run `/supi-improve [draft]` while Pi is idle in TUI mode.
-2. Enter or edit the draft in the local form. Command arguments prefill this form.
-3. Confirm the draft. The command copies it to the main editor before improvement starts.
-4. Answer clarification questions if needed. The command can ask questions in one Ask User form, within the shared form limits.
+1. Run `/supi-improve [draft]` while Pi is idle.
+2. Enter or edit the draft in the form. Text after the command fills the form.
+3. Confirm the draft. The command copies it to the main editor before the improvement starts.
+4. Answer the clarification questions if the model asks some. There is at most one form.
 5. Review the proposal. Accept it to replace the editor text, or dismiss it to keep the confirmed draft.
-6. Make any further changes in the main editor, then submit the request yourself.
+6. Make further changes in the main editor, then submit the request yourself.
 
-Pi clears the main editor before the command runs. The command cannot restore text that Pi cleared when you entered the command.
+Pi clears the main editor when you enter the command. The command cannot restore that text, so give the draft as command text or type it in the form.
 
-Acceptance does not submit the request. Dismissal, cancellation, an error, or an unchanged result keeps the confirmed draft unless another action has changed the editor or session. The feature does not add an undo action or store an undo record.
+Acceptance does not submit the request. Dismissal, cancellation, an error, or an unchanged result keeps the confirmed draft in the editor. There is no undo action. When the agent starts, or you switch, fork, or compact the session, the command stops.
 
-Each invocation uses one temporary conversation kept in memory. A clear draft needs one model request. If clarification is needed, the submitted form continues that conversation with one final request. The feature does not open a Pi child session or carry this conversation into the next invocation.
+Each run is independent: it does not open a Pi child session and does not carry its conversation into the next run.
+
+## Settings
+
+Open `/supi-settings` → **Prompt improver**.
+
+| Setting | Config key | Default | Effect |
+|---|---|---|---|
+| **Improver model** | `promptImprover.model` | `disabled` | The model that `/supi-improve` uses. The picker lists only your scoped models; save them with `/scoped-models` or Pi's `enabledModels` setting. With `disabled`, the command sends no request. It never falls back to the main model. |
+
+Without `supi-settings`, set the key as `provider/model-id` in your SuPi config (`~/.pi/agent/supi/config.json`, or `.pi/supi/config.json` for a project):
+
+```json
+{
+  "promptImprover": {
+    "model": "anthropic/claude-sonnet-4-5"
+  }
+}
+```
+
+## Context cost
+
+This package adds nothing to the requests of your conversation; it sends its own requests to the improver model. The [root README](../../README.md#context-cost) explains how the estimates are made.
+
+| When | Cost |
+|---|---|
+| Every request | None |
+| When used | Nothing enters your conversation. The accepted proposal goes to the editor, and you decide whether to send it. |
+| Outside your conversation | Each `/supi-improve` sends one request to the improver model, and a second one after clarification questions. A request contains your draft, ~700 tokens of instructions, and at most ~7,000 tokens of background; the model can answer with up to 4,096 tokens. |
+
+To stop the cost, set **Improver model** to `disabled`.
 
 ## Privacy
 
-The selected provider receives the confirmed draft and the context categories shown in the proposal screen. Context can include already-loaded project guidance, recent projected user and assistant text, and one available session summary. It does not include tool results, tool arguments, skills, or the full system prompt. The command does not scan files, call tools, use the web, or make a summary request.
+The improver model's provider receives the confirmed draft and the background categories that the proposal screen shows. The background can include project guidance that Pi already loaded, recent user and assistant text, and one session summary. It does not include tool results, tool arguments, skills, or the full system prompt. The command does not read files, call tools, or use the web.
 
-The draft controls the request's intent. Context is background only. Assistant messages are treated as claims, not verified facts.
+The draft sets the intent of the request. The background only helps the model understand it, and assistant messages count as claims, not as verified facts.
 
-By default, the feature does not retain drafts, answers, proposals, or response content in diagnostics. Pi can keep the submitted command text in its normal history. Provider retention rules still apply.
+By default, the package keeps no drafts, answers, or proposals. Pi can keep the command text in its normal history. The retention rules of your provider apply.
 
-## Optional diagnostics
+### Optional diagnostics
 
-Prompt-improver diagnostics are off by default. To enable them, install `@mrclrchtr/supi-debug` and turn on **Debug > Enabled** in `/supi-settings`. The shared debug registry keeps events in memory. The `supi-debug` extension also persists sanitized events as custom entries in the current Pi session. Prompt improver does not depend on or call that extension directly.
+Diagnostics are off by default. To turn them on, install [`supi-debug`](../supi-debug/README.md) and turn on **Debug → Enabled** in `/supi-settings`. Events stay in memory, and `supi-debug` also writes them to the current Pi session file.
 
-When enabled, diagnostics can contain the confirmed draft, selected context, prepared request, provider response snapshot, clarification questions and answers, proposal, and error details. These can include private content. Events use sanitized `data`, never `rawData`, and obey the shared `agentAccess` setting. Secret redaction is best-effort; it may not remove every secret. Review the content before you enable capture or share a session file. Setting **Agent Access** to `off` blocks access through the debug tool but does not stop capture. Turn **Enabled** off to stop new capture. This does not remove events already written to a session file.
+Diagnostics can contain private content: the confirmed draft, the selected background, the prepared request, the provider response, the questions and answers, the proposal, and error details. Secret redaction is best-effort. Review the content before you share a session file. Setting **Agent Access** to `off` blocks the agent's `debug` tool but does not stop capture. Turn **Enabled** off to stop new capture; events that are already in a session file stay there. The [diagnostics contract](SPEC.md#opt-in-diagnostics) lists the size limits.
 
-Capture has size limits, but these limits do not make captured content private. See the [diagnostics contract](SPEC.md#opt-in-diagnostics) for exact limits and provider-field rules.
-
-Use `/supi-debug source=prompt-improver` to inspect current events. The report displays matched content in the session. For an earlier session, add `sessionFile=<path>` with the Pi session JSONL path. Historical events are sanitized. Keep the session file and any report private.
-
-## Text support
-
-Input is text-only. Expanded text pastes are supported. Literal paths stay as text; the feature does not read those files. The feature rejects known unresolved Pi paste markers. It cannot detect every attachment from every custom editor and does not support attachment refinement.
+Run `/supi-debug source=prompt-improver` to show the events. For an earlier session, add `sessionFile=<path>`. The report shows the content in your session, so keep the session file private.
 
 ## Limits
 
-- Draft: 32,000 Unicode code points.
-- Loaded project guidance: 12,000 code points.
-- Recent projected conversation: 12,000 code points and up to 12 messages.
-- One session summary: 4,000 code points.
-- Clarification: one form within the shared Ask User question limits.
+- `/supi-improve` works only in the interactive terminal UI, while the agent is idle and no messages are queued.
+- Input is text only. Expanded text pastes work. The command does not read files whose paths are in the draft, and it rejects unresolved Pi paste markers. It cannot detect every attachment from custom editors.
+- Draft: at most 32,000 characters.
+- Background: at most 12,000 characters of project guidance, 12,000 characters from the last 12 messages, and 4,000 characters of one session summary.
+- Before each request, the command checks that everything fits the model's context window. It drops background when necessary. If the draft and answers still do not fit, it stops and keeps the confirmed draft. It does not shorten the draft or answers, ask a second round of questions, or retry a request that failed.
 
-The feature checks the complete conversation before each request, including clarification answers and comments. It drops optional context when needed. If required content still does not fit, it stops and keeps the confirmed draft. It does not trim the draft or answers, ask a second clarification round, or retry a rejected request.
+## Troubleshooting
 
-## Developer references
-
-- [Behavior contract](SPEC.md): ownership, context, model requests, diagnostics, and acceptance criteria.
-- [Domain terms](GLOSSARY.md): draft, proposal, clarification, and improvement session.
-- [Package guidance](CLAUDE.md): implementation safeguards and package checks.
+- **"Select an improver model in /supi-settings before you start."** Set **Improver model** in `/supi-settings` → **Prompt improver**.
+- **"The configured improver model is not available in the current model scope."** or an empty picker. Add the model to your scoped models with `/scoped-models`, and check that Pi has credentials for its provider.
+- **"Prompt improvement needs an idle TUI session with no pending work."** Start Pi in the interactive terminal UI, and wait until the agent finishes and the queue is empty.
