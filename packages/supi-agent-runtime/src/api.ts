@@ -113,4 +113,5 @@ export type {
 } from "./ui/agents-overlay-data.ts";
 export type { CancellableLoaderOptions } from "./ui/run-loader.ts";
 export { withCancellableLoader } from "./ui/run-loader.ts";
+export type { LoaderTranscriptSource } from "./ui/run-loader-transcript.ts";
 export { combineAgentRunUsage } from "./usage.ts";

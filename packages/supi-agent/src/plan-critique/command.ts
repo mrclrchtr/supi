@@ -115,6 +115,9 @@ async function runPlanCritique(
     return;
   }
 
+  const registry = getAgentRunRegistry(pi);
+  const runKey = randomUUID();
+  const batchId = randomUUID();
   pi.events.emit("supi:working:start", { source: WORKING_SOURCE });
   try {
     const outcome = await withCancellableLoader(
@@ -126,9 +129,6 @@ async function runPlanCritique(
           return { kind: "canceled", diagnostics: createEarlyCancellationDiagnostics() };
         }
         const inputs = continued ? { ...authorized, context: continued.context } : authorized;
-        const registry = getAgentRunRegistry(pi);
-        const runKey = randomUUID();
-        const batchId = randomUUID();
         const handle = startRegisteredAgentRun<string>({
           inputs,
           prompt: continued
@@ -177,6 +177,7 @@ async function runPlanCritique(
       },
       {
         openAgents: () => openAgentsViewer(pi, ctx),
+        transcript: { registry, runKey },
         failureMessage: "Plan Critique failed unexpectedly.",
       },
     );

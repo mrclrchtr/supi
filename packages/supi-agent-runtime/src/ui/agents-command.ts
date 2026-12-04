@@ -6,10 +6,11 @@ import {
   runtimeState,
   type SharedRuntimeState,
 } from "../session/runtime-state.ts";
-import type {
-  AgentsOverlayData,
-  AgentsOverlayRun,
-  AgentsProfilePages,
+import {
+  type AgentsOverlayData,
+  type AgentsOverlayRun,
+  type AgentsProfilePages,
+  toAgentsOverlayRun,
 } from "./agents-overlay-data.ts";
 
 /** Return the Agent Run registry for the containing Pi runtime. */
@@ -117,10 +118,7 @@ function buildOverlayData(
   snapshot: AgentRunRegistrySnapshot,
   profilePages: AgentsOverlayData["profilePages"],
 ): AgentsOverlayData {
-  const runs: AgentsOverlayRun[] = snapshot.runs.map((run) => ({
-    ...run,
-    key: `run:${run.runKey}`,
-  }));
+  const runs: AgentsOverlayRun[] = snapshot.runs.map(toAgentsOverlayRun);
   return {
     runs,
     ...(profilePages ? { profilePages } : {}),

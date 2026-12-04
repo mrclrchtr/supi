@@ -58,6 +58,11 @@ export interface AgentsOverlayRun extends AgentRunRegistryRun {
   readonly result?: AgentRunRegistryRun["result"];
 }
 
+/** Build the viewer row for one registry run; the key is the viewer's selection identity. */
+export function toAgentsOverlayRun(run: AgentRunRegistryRun): AgentsOverlayRun {
+  return { ...run, key: `run:${run.runKey}` };
+}
+
 /** Data shown by the session-scoped /agents overlay. */
 export interface AgentsOverlayData {
   readonly runs: readonly AgentsOverlayRun[];

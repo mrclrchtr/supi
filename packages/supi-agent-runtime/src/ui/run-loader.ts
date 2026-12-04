@@ -4,6 +4,7 @@ import {
   type Theme,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Key, matchesKey, Spacer, Text } from "@earendil-works/pi-tui";
+import { LoaderTranscript, type LoaderTranscriptSource } from "./run-loader-transcript.ts";
 
 /** Options for `withCancellableLoader()`. */
 export interface CancellableLoaderOptions {
@@ -14,34 +15,50 @@ export interface CancellableLoaderOptions {
   readonly finishOnAbort?: boolean;
   /** Open the shared run viewer on Ctrl+O without stopping the operation. */
   readonly openAgents?: () => Promise<void>;
+  /**
+   * Show the live, auto-following transcript of the Agent Run registered under `runKey` below
+   * the loader, at most two thirds of the terminal height.
+   */
+  readonly transcript?: LoaderTranscriptSource;
   /** Notification shown when the operation rejects without an `Error` message. */
   readonly failureMessage?: string;
 }
 
-/** Loader that forwards Escape to Pi's BorderedLoader and opens `/agents` on Ctrl+O. */
+/**
+ * Loader that forwards Escape to Pi's BorderedLoader, optionally shows a live Agent Run
+ * transcript, and opens `/agents` on Ctrl+O.
+ */
 class AgentRunLoader extends Container {
   readonly #loader: BorderedLoader;
-  readonly #openAgents: () => Promise<void>;
+  readonly #transcript: LoaderTranscript | undefined;
+  readonly #openAgents: (() => Promise<void>) | undefined;
   readonly #onOpenError: (error: unknown) => void;
   #openingAgents = false;
 
   constructor(
     loader: BorderedLoader,
     theme: Theme,
-    openAgents: () => Promise<void>,
-    onOpenError: (error: unknown) => void,
+    options: {
+      readonly transcript?: LoaderTranscript;
+      readonly openAgents?: () => Promise<void>;
+      readonly onOpenError: (error: unknown) => void;
+    },
   ) {
     super();
     this.#loader = loader;
-    this.#openAgents = openAgents;
-    this.#onOpenError = onOpenError;
+    this.#transcript = options.transcript;
+    this.#openAgents = options.openAgents;
+    this.#onOpenError = options.onOpenError;
     this.addChild(loader);
-    this.addChild(new Spacer(1));
-    this.addChild(new Text(theme.fg("dim", "Ctrl+O opens /agents"), 1, 0));
+    if (this.#transcript) this.addChild(this.#transcript);
+    if (this.#openAgents) {
+      this.addChild(new Spacer(1));
+      this.addChild(new Text(theme.fg("dim", "Ctrl+O opens /agents"), 1, 0));
+    }
   }
 
   handleInput(data: string): void {
-    if (matchesKey(data, Key.ctrl("o"))) {
+    if (this.#openAgents && matchesKey(data, Key.ctrl("o"))) {
       if (this.#openingAgents) return;
       this.#openingAgents = true;
       void this.#openAgents()
@@ -55,6 +72,7 @@ class AgentRunLoader extends Container {
   }
 
   dispose(): void {
+    this.#transcript?.dispose();
     this.#loader.dispose();
   }
 }
@@ -73,14 +91,20 @@ export function withCancellableLoader<T>(
 ): Promise<T | undefined> {
   return ctx.ui.custom<T | undefined>((tui, theme, _keybindings, done) => {
     const loader = new BorderedLoader(tui, theme, message);
-    const component = options.openAgents
-      ? new AgentRunLoader(loader, theme, options.openAgents, (error) =>
-          ctx.ui.notify(
-            error instanceof Error ? error.message : "Could not open /agents.",
-            "error",
-          ),
-        )
-      : loader;
+    const component =
+      options.openAgents || options.transcript
+        ? new AgentRunLoader(loader, theme, {
+            ...(options.transcript
+              ? { transcript: new LoaderTranscript(options.transcript, theme, tui) }
+              : {}),
+            ...(options.openAgents ? { openAgents: options.openAgents } : {}),
+            onOpenError: (error) =>
+              ctx.ui.notify(
+                error instanceof Error ? error.message : "Could not open /agents.",
+                "error",
+              ),
+          })
+        : loader;
     let settled = false;
     const finish = (value: T | undefined) => {
       if (settled) return;
