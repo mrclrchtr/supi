@@ -2,7 +2,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { analyzeRun, classifyBashCommand } from "../tool-fallback-bench/analyze.mjs";
+import {
+  analyzeRun,
+  classifyBashCommand,
+  countListedCommands,
+} from "../tool-fallback-bench/analyze.mjs";
 import { commitBase, createFixture, git } from "../tool-fallback-bench/fixture.mjs";
 import { compareWithExpected, expectedChanges } from "../tool-fallback-bench/outcome.mjs";
 import { compareWithControl, scoreRows } from "../tool-fallback-bench/report.mjs";
@@ -57,6 +61,18 @@ describe("classifyBashCommand", () => {
     expect(classify("awk '{for(i=1;i<=NF;i++) n[$i]++} END{print n[1]}' README.md").viewed).toEqual(
       [],
     );
+  });
+});
+
+describe("countListedCommands", () => {
+  it("counts independent commands and skips separators, cd, loops, quotes, and heredocs", () => {
+    expect(
+      countListedCommands('echo "== v"; jq .version package.json\nls locales | wc -l && wc -l x'),
+    ).toBe(3);
+    expect(countListedCommands("cd lib && rg -n foo . | head")).toBe(1);
+    expect(countListedCommands('for f in a b; do wc -l "$f"; done')).toBe(1);
+    expect(countListedCommands("awk '{a; b; c}' f || true")).toBe(1);
+    expect(countListedCommands("python3 - <<'PY'\nx = 1; y = 2\nPY")).toBe(1);
   });
 });
 

@@ -33,6 +33,10 @@ const PACKAGE_JEV_RULE =
 
 // Since 2026-11-30 the package appends its Jev hint to codemode's line in the tools section
 // instead of adding PACKAGE_JEV_RULE, so every variant that loads it carries that hint.
+/** A `;` or newline that starts another command, not `do`/`then`/`done` of a loop or condition. */
+// biome-ignore lint/security/noSecrets: regular expression, not a secret
+const INDEPENDENT_COMMANDS = "[;\\n]\\s*(?!(do|then|else|elif|fi|done|esac)\\b)\\S";
+
 export const PACKAGE_VARIANTS = {
   // supi-pi-patches as it ships: facts about the tools, no file tool rules.
   package: { extensions: [PACKAGE] },
@@ -305,6 +309,69 @@ export const PACKAGE_VARIANTS = {
       codemode:
         "Run JavaScript that calls other tools. If you plan to use codemode for a task, start with it and make no direct calls first: a script cannot see the results of direct calls, and they fill your context. So does what a script returns: filter in the script and return only what answers the question. To judge many texts by meaning there, classify each full text with Jev (`models.classify`): it costs almost nothing, is extremely fast, and reads every text in full.",
     },
+  },
+  // Independent commands in one bash call (`gh …; ls; wc`), measured on `facts-independent`.
+  // A rewrite of Pi's codemode rule that names them, and a bash rule that keeps Pi's rule.
+  "package-codemode-rule-independent-v1": {
+    extensions: [PACKAGE],
+    replaceToolGuidelines: {
+      codemode: [
+        "Prefer codemode over ad-hoc scripts or long pipelines in bash to chain dependent tool calls, filter large output, or combine results. Make independent calls to directly available tools as separate tool calls in the same turn, and give independent shell commands their own bash calls.",
+      ],
+    },
+  },
+  "package-bash-rule-independent-v1": {
+    extensions: [PACKAGE],
+    toolGuidelines: {
+      bash: [
+        "Run independent commands as separate bash calls in the same turn, so each output and exit code stays attributable; chain with `&&` or a pipe only when one command needs the other.",
+      ],
+    },
+  },
+  // Prohibitions instead of a recommendation: three bash rules, and a codemode rule in place of
+  // Pi's, which asks to batch independent calls.
+  "package-bash-rules-independent-v2": {
+    extensions: [PACKAGE],
+    toolGuidelines: {
+      bash: [
+        "One bash call = one intent. Chain with `&&` or a pipe only when a later command needs an earlier one's result or success.",
+        "Never join independent commands with `;`, not even reads, counts, searches or listings. Separate calls in the same turn; each keeps its own output and exit code.",
+        "A command that changes state or writes/edits files is its own call, never chained with reads.",
+      ],
+    },
+    replaceToolGuidelines: {
+      codemode: [
+        "For logic beyond a short pipe (loops, parsing, filtering, combining results), prefer a codemode script over ad-hoc scripts or long shell chains.",
+      ],
+    },
+  },
+  // Levers closer to the call than a rule: bash's line in the tools section, a blocked call, and
+  // a note on the result. The pattern is a rough probe for `;` between commands; it also matches
+  // a `;` inside quotes.
+  "package-bash-snippet-independent-v1": {
+    extensions: [PACKAGE],
+    toolSnippets: {
+      bash: "Execute one shell command or pipeline per call (ls, grep, find, etc.). Run independent commands as separate bash calls in the same turn, not joined with `;`",
+    },
+  },
+  "package-bash-block-independent-v1": {
+    extensions: [PACKAGE],
+    bashBlocks: [
+      {
+        pattern: INDEPENDENT_COMMANDS,
+        reason:
+          "Not run: this call joins independent commands with `;`. Run each as its own bash call in the same turn; chain with `&&` or a pipe only when one command needs the other.",
+      },
+    ],
+  },
+  "package-bash-note-independent-v1": {
+    extensions: [PACKAGE],
+    bashResultNotes: [
+      {
+        pattern: INDEPENDENT_COMMANDS,
+        note: "This call joined independent commands with `;`. From now on, run each as its own bash call in the same turn.",
+      },
+    ],
   },
   // The package without the Jev rule and reference.
   "package-no-jev": {

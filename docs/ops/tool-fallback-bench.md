@@ -51,7 +51,7 @@ What moved Sonnet 5.5 so far, as a start for step 4 ([Jev hint](tool-fallback-be
 | --- | --- | --- |
 | Tool choice and cost on the real repository | [real-repository.md](tool-fallback-bench/real-repository.md) | You compare rules for `read`/`edit` against `bash` |
 | Long lines in `bash` results, the line limit | [output-size.md](tool-fallback-bench/output-size.md) | You change the limit or a task that floods the context |
-| The three bash hints, one by one, Sonnet and Haiku | [bash-hints.md](tool-fallback-bench/bash-hints.md) | You change `bash-hints.ts` |
+| The three bash hints, one by one, Sonnet and Haiku; independent commands in one call | [bash-hints.md](tool-fallback-bench/bash-hints.md) | You change `bash-hints.ts` or consider a rule about combined commands |
 | When scripts pay off, rules about `codemode` | [codemode.md](tool-fallback-bench/codemode.md) | You consider a rule about `codemode` |
 | The Jev hint: wordings, places, tasks, providers | [jev.md](tool-fallback-bench/jev.md) | You change `jev-guidance.ts` or test a classifier |
 | Rules, places, and reminders on the generated fixture; provider control | [generated-fixture.md](tool-fallback-bench/generated-fixture.md) | You need the history of the file tool rules |

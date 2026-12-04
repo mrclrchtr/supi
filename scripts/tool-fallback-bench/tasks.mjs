@@ -118,6 +118,16 @@ export const TASKS = [
       /then/i.test(answer) && /stdout|stderr|TTY/i.test(answer) && /objFilter/.test(answer),
   },
   {
+    id: "facts-independent",
+    kind: "view",
+    situation: "three unrelated facts, each one short shell command, with codemode declared",
+    prompt:
+      "Quick check before I tag a release: which version does package.json declare, how many locale files are there, and how many lines does lib/yargs-factory.ts have?",
+    extensions: [CODEMODE],
+    check: ({ answer }) =>
+      /\b18\.2\.0\b/.test(answer) && /\b29\b/.test(answer) && /\b2,?444\b/.test(answer),
+  },
+  {
     id: "reduce-long-lines",
     kind: "view",
     reduce: true,

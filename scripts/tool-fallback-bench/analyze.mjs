@@ -103,6 +103,50 @@ export function classifyBashCommand(command, files, dir) {
   };
 }
 
+/**
+ * Words that start a segment without being a command of its own: shell syntax, moving into a
+ * directory, and printing a separator between outputs.
+ */
+const NOT_A_COMMAND = new Set([
+  "cd",
+  "echo",
+  "printf",
+  "true",
+  "set",
+  "export",
+  "for",
+  "while",
+  "if",
+  "elif",
+  "fi",
+  "done",
+  "{",
+  "}",
+]);
+
+/** Split a command at newlines, `;`, `&&`, and `||` outside quotes; pipes stay in a segment. */
+function splitCommandList(command) {
+  // A heredoc body is data, not commands: keep only the line that starts it.
+  const text = command.includes("<<") ? command.split("\n")[0] : command;
+  // Quoted text, such as an awk program, is one word: blank its separators first.
+  const unquoted = text.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (quoted) =>
+    quoted.replace(/[;&|\n]/g, " "),
+  );
+  return unquoted.split(/\n|;|&&|\|\|/);
+}
+
+/**
+ * Commands of one bash call that run on their own: the segments of its command list, without
+ * `cd`, separators such as `echo`, loop syntax, and comments. A call with two or more combines
+ * commands; whether they depend on each other needs a look at the call.
+ */
+export function countListedCommands(command) {
+  return splitCommandList(command).filter((segment) => {
+    const words = segmentWords(segment);
+    return words.length > 0 && !words[0].startsWith("#") && !NOT_A_COMMAND.has(words[0]);
+  }).length;
+}
+
 /** Text blocks of a message's content, joined. */
 function textOf(content) {
   if (typeof content === "string") return content;
@@ -282,6 +326,11 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
     bashScriptCalls: bash.scriptCalls,
     bashInPlaceCalls: bash.inPlaceCalls,
     // Attempts include calls that failed or were blocked: the model still chose bash.
+    // Bash calls that list two or more commands, such as `jq .version package.json; ls | wc -l`.
+    bashCombinedCalls: calls.filter(
+      (call) =>
+        call.name === "bash" && countListedCommands(String(call.arguments.command ?? "")) >= 2,
+    ).length,
     bashInPlaceAttempts: calls.filter(
       (call) => call.name === "bash" && IN_PLACE.test(String(call.arguments.command ?? "")),
     ).length,
