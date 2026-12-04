@@ -4,42 +4,85 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-tree-sitter
+# @mrclrchtr/supi-tree-sitter — Structural code analysis library for SuPi
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Tree-sitter structural code analysis library for the [Pi coding agent](https://github.com/earendil-works/pi).
+Parses source files with Tree-sitter and returns outlines, imports, exports, call sites, callees, syntax nodes, and custom query captures for 16 grammars, without a language server. The parser runs in an isolated Node process, so large files do not block the caller.
 
-> **Looking for Tree-sitter tools in Pi?** Install [`@mrclrchtr/supi-code-intelligence`](https://www.npmjs.com/package/@mrclrchtr/supi-code-intelligence). It bundles this library and gives the agent Tree-sitter and LSP tools:
+This is a library for TypeScript code, not a Pi extension. It registers no tools, commands, or settings. [`@mrclrchtr/supi-code-intelligence`](../supi-code-intelligence/README.md) bundles it and gives the agent its AST tools.
+
+> **Looking for Tree-sitter tools in Pi?** Install Code Intelligence. Do not install this package directly in Pi:
 >
 > ```bash
 > pi install npm:@mrclrchtr/supi-code-intelligence
 > ```
 
-This is a **library-only** package — it has no Pi extension surface.
+**Context cost.** None. The library adds no text that the model sees. The tools that use it, such as `code_find` in AST mode, belong to Code Intelligence and are counted there.
 
 ## Install
+
+For direct library use:
 
 ```bash
 npm install @mrclrchtr/supi-tree-sitter
 ```
 
-Structural analysis always runs in a Node.js child process. Under Bun, including compiled applications such as Pi-Bolt, install Node.js and make the `node` executable available on `PATH`. SuPi validates that executable before it starts the process host. If Node.js is unavailable, structural analysis reports an installation error. There is no Bun Worker or main-thread parser fallback.
+**Requires Node.js.** Structural analysis always runs in a Node.js child process. Under Bun, including compiled applications such as Pi-Bolt, install Node.js and put the `node` executable on `PATH`. If Node.js is not available, structural analysis reports an installation error. There is no Bun Worker or main-thread parser fallback.
 
-## What you get
+## Public API
 
-This package provides the parser-backed structural substrate consumed by `@mrclrchtr/supi-code-intelligence`:
+There is no package-root export. Use one of these subpaths:
 
-- an owned parsing session API for direct library consumers
-- a `StructuralProvider` adapter published through `./provider/tree-sitter-provider`
-- one long-lived Structural Worker in a dedicated Node process; the Worker keeps Pi responsive during parser-backed work
-- `CodeRequestControl` cancellation, absolute deadlines, shared atomic interruption, and hard-stop termination
-- structural outline/import/export/node/callee/call-site operations through the asynchronous service surface
-- operation-specific extension discovery through `getStructuralSearchSupportedExtensions()`
+| Subpath | Exports |
+|---|---|
+| `@mrclrchtr/supi-tree-sitter/api` | `createTreeSitterSession()`, `TreeSitterRuntimeController`, `detectGrammar()`, `getSupportedExtensions()`, `getStructuralSearchSupportedExtensions()`, and the result types (`TreeSitterSession`, `TreeSitterService`, `TreeSitterResult`, `OutlineItem`, `ImportRecord`, `ExportRecord`, `NodeAtResult`, `CalleesAtResult`, `CallSiteMatch`, `QueryCapture`, `SourceRange`, `GrammarId`, `SupportedExtension`, `StructuralSearchOperation`) |
+| `@mrclrchtr/supi-tree-sitter/provider/tree-sitter-provider` | `createTreeSitterProvider(service)`: adapts a `TreeSitterService` to the `StructuralProvider` contract of [`@mrclrchtr/supi-code-runtime`](../supi-code-runtime/README.md) |
 
-It does **not** register pi tools or commands on its own.
+The JSDoc in [`src/api.ts`](src/api.ts) and [`src/types.ts`](src/types.ts) is the reference.
 
-Coordinates in the library APIs use **1-based** line and character columns. Character positions use UTF-16 code units. Relative paths resolve from the session cwd, and a leading `@` on file paths is stripped.
+### Owned session
+
+`createTreeSitterSession(cwd, options?)` starts one Structural Worker that you own. Always await `dispose()`; it terminates the Worker process.
+
+```ts
+import { createTreeSitterSession } from "@mrclrchtr/supi-tree-sitter/api";
+
+const session = createTreeSitterSession("/project");
+try {
+  const outline = await session.outline("src/index.ts");
+  if (outline.kind === "success" || outline.kind === "partial") {
+    for (const item of outline.data) console.log(item.kind, item.name);
+  }
+  const callees = await session.calleesAt("src/index.ts", 42, 10, "direct");
+} finally {
+  await session.dispose();
+}
+```
+
+The session methods are `canParse`, `outline`, `imports`, `exports`, `nodeAt`, `calleesAt`, `callSites`, and `query` (a custom Tree-sitter query for any supported grammar).
+
+### Shared workspace runtime
+
+`new TreeSitterRuntimeController(cwd, workspaceRuntime, fileAssociations?)` owns one Worker for a working directory. `start()` checks that the Worker can parse, then registers the structural provider in the shared `WorkspaceRuntime`; it returns `{ kind: "ready" }` or `{ kind: "unavailable", reason }`. `shutdown()` removes the provider and awaits the Worker exit. Code Intelligence uses this controller. A newer `start()` or `shutdown()` supersedes a pending start.
+
+### Contracts
+
+- **Results.** Every operation returns a `TreeSitterResult<T>` with one of these kinds: `success`, `partial`, `unsupported-language`, `file-access-error`, `validation-error`, or `runtime-error`. A `partial` result comes from a recovered parse: it contains usable `data`, a `reason`, and the available syntax-error ranges. Keep that state; do not treat it as complete data or as no data. `canParse()` tells only that a file can be read and parsed, not that its syntax or extraction is complete.
+- **Coordinates.** Lines and characters are 1-based. Characters count UTF-16 code units, the same as LSP positions. Relative paths resolve from the session `cwd`, and a leading `@` on a file path is removed.
+- **Cancellation and deadlines.** Each operation accepts an optional `CodeRequestControl` from `@mrclrchtr/supi-code-runtime/api` (for `calleesAt`, pass `{ depth, control }`). If the Worker does not stop within 250 ms after cancellation or the deadline, the library terminates the Worker process. Queued requests then run in order on a new Worker with empty caches.
+- **C-family file associations.** By default, `.h` files use the C grammar. A direct caller can pass ordered rules; the first match wins, and patterns are case-sensitive globs relative to the project:
+
+  ```ts
+  const session = createTreeSitterSession("/project", {
+    fileAssociations: [
+      { pattern: "vendor/**/*.h", language: "c" },
+      { pattern: "**/*.h", language: "cpp" },
+    ],
+  });
+  ```
+
+  The rules are fixed for the life of the session. This library does not read SuPi configuration; the caller decides which project rules to trust. Code Intelligence reads trusted project rules and gives the same rules to Tree-sitter and LSP.
 
 ## Language support matrix
 
@@ -97,83 +140,17 @@ A recovered parse returns `partial` with usable data, a reason, and available sy
 
 Sources: [extension and grammar map](src/language.ts), [operation support](src/operation-support.ts), [call-site queries](src/tool/call-sites.ts), [callee queries](src/tool/callees.ts), and [Code Intelligence kind filters](../supi-code-intelligence/src/analysis/search/pattern-analysis.ts). Regression tests cover [grammar mappings](__tests__/language.test.ts), [operation eligibility](__tests__/operation-support.test.ts), and [call-site queries](__tests__/call-site-languages.test.ts).
 
-## Architecture
+## Runtime limits
 
-`@mrclrchtr/supi-tree-sitter` is the **structural substrate** in SuPi's
-code-understanding stack. It depends on `@mrclrchtr/supi-core` and
-`@mrclrchtr/supi-code-runtime` for shared contracts, and provides structural
-analysis via a lifecycle controller that publishes its capabilities into
-the shared workspace runtime.
+- **One Worker per session or controller.** The Worker runs in a dedicated Node child process with the V8 flag `--liftoff-only`, which prevents unsafe memory use when V8 compiles large grammars. The flag applies only to the Worker process; a crash in that process cannot stop the caller.
+- **Caches.** The Worker reuses parsed trees for unchanged files (same path, grammar, and SHA-256 content hash) and compiled queries. It keeps at most 128 files with 32 MiB of source text, and 128 queries with 512 KiB of query text, and evicts the least recently used entry first.
 
-```text
-supi-code-runtime  ← shared contracts + workspace runtime
-    ↑
-supi-tree-sitter  ← one owned Structural Worker + runtime capabilities
-```
+## For maintainers
 
-## Package surfaces
-
-There is no package-root export. Use one of these explicit subpaths:
-
-- `@mrclrchtr/supi-tree-sitter/api` — reusable parsing session factory, lifecycle controller, language helpers, and shared result types
-- `@mrclrchtr/supi-tree-sitter/provider/tree-sitter-provider` — shared StructuralProvider adapter
-
-This is a **library-only** package. Public tool registration and pi event handlers belong to `@mrclrchtr/supi-code-intelligence`.
-
-Owned session example:
-
-```ts
-import { createTreeSitterSession } from "@mrclrchtr/supi-tree-sitter/api";
-
-const session = createTreeSitterSession("/project");
-
-const parseable = await session.canParse("src/index.ts");
-const outline = await session.outline("src/index.ts");
-const callees = await session.calleesAt("src/index.ts", 42, 10);
-
-await session.dispose();
-```
-
-For C-family paths, direct library callers can pass ordered rules:
-
-```ts
-const session = createTreeSitterSession("/project", {
-  fileAssociations: [
-    { pattern: "vendor/**/*.h", language: "c" },
-    { pattern: "**/*.h", language: "cpp" },
-  ],
-});
-```
-
-The first match wins; patterns are case-sensitive project-relative globs. Without rules, the extension map stays unchanged. Direct callers own configuration trust. The Code Intelligence workspace host reads trusted project rules and supplies the same snapshot to Tree-sitter and LSP. This library does not read SuPi configuration on its own.
-
-## Structural performance baseline
-
-Run the stable outline fixture on the same machine and dependency versions:
+Run the structural benchmark on the same machine and dependency versions to compare cold and repeated outline and call-site results. It records measurements but sets no pass or fail threshold:
 
 ```bash
 pnpm --filter @mrclrchtr/supi-tree-sitter bench:structural
 ```
 
-The benchmark reports cold and repeated outline results. It also reports cold and repeated call-site query results. Repeated operations reuse unchanged parsed trees and compiled queries. Debug capture is active, so the baseline includes the internal timing observation cost. The benchmark records measurements but does not set a pass or fail threshold.
-
-The Structural Worker reads files asynchronously. It identifies fresh parsed files by canonical path, grammar, and SHA-256 content hash. Cached trees use true least-recently-used eviction with limits of 128 files and 32 MiB of retained UTF-8 source bytes. Compiled queries use the same policy with limits of 128 queries and 512 KiB of retained UTF-8 query text. Source and query byte counts are memory-related proxies because `web-tree-sitter` does not report WASM resource sizes. Cached canonical trees stay private in the Worker.
-
-The Structural Worker runs in a dedicated Node child process. The process uses `--liftoff-only` so V8 avoids the optimizing WebAssembly compiler that uses unsafe amounts of memory for large grammars. This applies to every grammar in the Worker. Pi's main process does not receive this flag, and a V8 failure in the Worker process cannot crash Pi. A Node parent uses its current executable and advanced IPC. A Bun parent selects Node explicitly and uses JSON IPC with bounded base64 result chunks; the private Worker-thread protocol stays unchanged.
-
-All structural service operations accept optional `CodeRequestControl`. The parent converts cancellation to one shared atomic flag and forwards absolute deadlines. When present, it forwards only the opaque Debug Operation ID through the Worker protocol so parse and query timing events keep direct request ownership. Direct library calls have no ID. The process host creates a shared atomic flag for its Worker thread because Node IPC cannot share the parent flag. Worker read phases observe a local abort signal. Parser and query progress callbacks observe the flag and deadline. If cooperative interruption does not settle in the fixed 250 ms grace period, the parent terminates the Worker process. Valid queued work keeps FIFO order on one fresh Worker with cold caches. There is no main-thread parser fallback.
-
-## Source
-
-- `src/api.ts` — public library entrypoint
-- `src/worker/process-host.mjs` — process bridge and Worker-local cancellation flags
-- `src/worker/bootstrap.mjs` — package-owned Worker bootstrap and direct `jiti` loader
-- `src/worker/runtime.ts` — Worker-only parser and query runtime
-- `src/worker/parsed-file-store.ts` — Worker-only parsed-file and compiled-query reuse
-- `src/session/structural-worker-client.ts` — bounded FIFO mailbox, protocol, cancellation, and restart ownership
-- `src/session/structural-worker-process.ts` — isolated Node process and IPC bridge
-- `src/session/runtime-controller.ts` — generation-fenced shared Worker lifecycle
-- `src/session/session.ts` — asynchronous Worker-proxy service and owned session API
-- `src/operation-support.ts` — authoritative operation-specific extension support
-- `src/provider/tree-sitter-provider.ts` — `StructuralProvider` adapter consumed by `@mrclrchtr/supi-code-intelligence`
-- `src/tool/outline.ts`, `src/tool/outline-*.ts`, `src/tool/imports.ts`, `src/tool/exports.ts`, `src/tool/node-at.ts`, `src/tool/callees.ts`, `src/tool/call-sites.ts` — Worker-internal structural analyses
+Grammar WASM vendoring, regeneration, and package gotchas are in [`CLAUDE.md`](CLAUDE.md). The decision to isolate structural work in one Worker is in [ADR 0001](docs/adr/0001-isolate-structural-work-in-one-owned-worker.md). User-visible changes are listed in the [Code Intelligence changelog](../supi-code-intelligence/CHANGELOG.md); this package has no changelog of its own.

@@ -147,7 +147,7 @@ Not part of the Recommended release stack:
 These packages power the stack and are not standalone Pi extensions:
 
 - [`supi-lsp`](packages/supi-lsp/README.md) — starts the language servers and supplies Code Intelligence with hover, definitions, references, diagnostics, and rename and code-action plans; bundled by Code Intelligence, not installed directly.
-- [`supi-tree-sitter`](packages/supi-tree-sitter/README.md) — structural AST analysis bundled by Code Intelligence.
+- [`supi-tree-sitter`](packages/supi-tree-sitter/README.md) — Tree-sitter outlines, imports, exports, and call sites for 16 grammars in an isolated Node process; bundled by Code Intelligence, not installed directly.
 - [`supi-code-runtime`](packages/supi-code-runtime/README.md) — shared code-intelligence contracts and workspace capability state.
 - [`supi-agent-runtime`](packages/supi-agent-runtime/README.md) — neutral in-memory Agent Run lifecycle, usage accounting, and bounded diagnostics for extension-owned adapters.
 - [`supi-core`](packages/supi-core/README.md) — shared config, `/supi-settings` pages, model requests, Debug events, and session and terminal helpers; bundled by every SuPi extension.
