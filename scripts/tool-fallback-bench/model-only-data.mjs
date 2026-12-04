@@ -42,9 +42,9 @@ export const MODEL_ONLY_RULE =
   "`agent_run`, `agent_result`, `agent_cancel`, `agent_list`, `review_run` and `ask_user` are not callable from codemode scripts; call them directly.";
 
 /**
- * Pi's error when a script calls a tool it cannot reach, as of Pi 1.7.0:
- * "TypeError: tools.ask_user does not exist. ALL_TOOLS lists every tool; …". Older Pi versions
- * threw "tools.ask_user is not a function"; both count. Group 1 is the tool name.
+ * Pi's error when a script calls a tool it cannot reach:
+ * "TypeError: tools.ask_user does not exist. ALL_TOOLS lists every tool; …". The older form
+ * "tools.ask_user is not a function" also counts. Group 1 is the tool name.
  */
 export const MISSING_TOOL_ERROR = /\btools\.(\w+) (?:does not exist|is not a function)/g;
 

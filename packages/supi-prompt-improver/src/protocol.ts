@@ -5,7 +5,7 @@ import { type PromptImproverContext, reducePromptImproverContext } from "./conte
 import { ImprovementSchema } from "./response.ts";
 
 const OUTPUT_TOKEN_ALLOWANCE = 4096;
-/** Pi's simple request path keeps this reserve in addition to the output allowance (Pi 0.87.1). */
+/** Pi's simple request path keeps this reserve in addition to the output allowance. */
 const PI_CONTEXT_SAFETY_TOKENS = 4096;
 
 const SYSTEM_PROMPT = [

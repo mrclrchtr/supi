@@ -68,9 +68,9 @@ The helper does not change provider cache retention defaults or guarantee a cach
 
 Each direct request builds a fresh context, so it can never continue the previous call in its stream. Both helpers therefore default `disableContinuation` to `true`: providers neither use nor retain continuation state for the request, such as Anthropic message threads or a warm `claude-code` process per session ID. The session ID stays, so cache and routing affinity are unchanged; providers without continuation state ignore the option. Pass `disableContinuation: false` only for a feature that sends real follow-up turns ([issue #692](https://github.com/mrclrchtr/supi/issues/692)).
 
-## OpenCode compatibility on Pi 0.85.1
+## OpenCode compatibility
 
-Pi's SDK supplies OpenCode session headers for AgentSession requests. Direct registry completions need their own transform on this version.
+Pi's SDK supplies OpenCode session headers for AgentSession requests. Direct registry completions need their own transform.
 
 The shared helper adds defaults for `opencode`, `opencode-go`, or the exact model URL hostname `opencode.ai`:
 
