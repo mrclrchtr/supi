@@ -34,18 +34,24 @@ export function formatInventory(inventory) {
 /** @param {import('./types.ts').Inventory} inventory @param {import('./types.ts').Scope} scope */
 function formatScope(inventory, scope) {
   const lines = ["", `${scope.toUpperCase()} (${inventory.context.settingsPaths[scope]})`];
+  const blocked = inventory.blocked[scope];
   if (inventory.entries[scope].length === 0) lines.push("  No package declarations.");
-  for (const entry of inventory.entries[scope])
-    lines.push(
-      `  ${sourceOf(entry)}${typeof entry === "string" ? "" : ` (filtered/object entry: ${JSON.stringify(entry)})`}`,
-    );
-  for (const source of inventory.blocked[scope]) {
-    lines.push(
-      `  BLOCKED: ${source}`,
-      `  Remove this source with Pi before changing this scope: pi remove <source>${scope === "project" ? " --local" : ""}`,
-    );
+  // List each declaration once, annotated with how the installer treats it.
+  for (const entry of inventory.entries[scope]) {
+    const source = sourceOf(entry);
+    const status = blocked.includes(source)
+      ? " [BLOCKED]"
+      : inventory.unmanaged[scope].includes(source)
+        ? " [unmanaged; retained]"
+        : "";
+    const filter =
+      typeof entry === "string" ? "" : ` (filtered/object entry: ${JSON.stringify(entry)})`;
+    lines.push(`  ${source}${filter}${status}`);
   }
-  for (const source of inventory.unmanaged[scope]) lines.push(`  Unmanaged; retained: ${source}`);
+  if (blocked.length)
+    lines.push(
+      `  Remove ${blocked.length === 1 ? "the BLOCKED source" : "each BLOCKED source"} with Pi before changing this scope: pi remove <source>${scope === "project" ? " --local" : ""}`,
+    );
   return lines;
 }
 

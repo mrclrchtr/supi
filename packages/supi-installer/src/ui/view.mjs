@@ -272,7 +272,7 @@ function reviewLines(view, width, height) {
     ],
     ...content.slice(view.offset, view.offset + count),
     [],
-    [["y: Apply  e: Edit  Up/Down: scroll  Esc: cancel", SGR.dim]],
+    [["y: Apply  e: Edit  Up/Down/PgUp/PgDn/Home/End: scroll  Esc: cancel", SGR.dim]],
   ];
 }
 

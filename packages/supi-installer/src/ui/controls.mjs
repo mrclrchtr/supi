@@ -13,7 +13,7 @@ export function handleKey(view, key, input) {
   if (input.pasting) return "ignore";
   if (key.name === "escape" || (key.ctrl && key.name === "c")) return "cancel";
   if (input.width < 60 || input.height < 12) return "ignore";
-  if (view.review) return editReview(view, key.name) ? "apply" : "draw";
+  if (view.review) return editReview(view, key.name, input.height) ? "apply" : "draw";
   editMatrix(view, key.name);
   return "draw";
 }
@@ -69,8 +69,9 @@ export function editMatrix(view, name) {
   }
 }
 
-/** @param {import('./view.mjs').View} view @param {string | undefined} name */
-export function editReview(view, name) {
+/** Rendering clamps the offset to the content. @param {import('./view.mjs').View} view @param {string | undefined} name @param {number} [height] */
+export function editReview(view, name, height = 24) {
+  const page = Math.max(1, height - 6);
   switch (name) {
     case "y":
       return true;
@@ -82,6 +83,18 @@ export function editReview(view, name) {
       break;
     case "down":
       view.offset++;
+      break;
+    case "pageup":
+      view.offset -= page;
+      break;
+    case "pagedown":
+      view.offset += page;
+      break;
+    case "home":
+      view.offset = 0;
+      break;
+    case "end":
+      view.offset = Number.MAX_SAFE_INTEGER;
       break;
     default:
       break;

@@ -73,7 +73,7 @@ async function attemptOperation(before, result, options) {
     canonical(after.entries[operation.scope]) !== canonical(expectedEntries(before, operation))
   ) {
     result.status = "failed";
-    result.output += "\nPI reported success, but the expected declaration change was not found.";
+    result.output += "\nPi reported success, but the expected declaration change was not found.";
   }
   return after;
 }

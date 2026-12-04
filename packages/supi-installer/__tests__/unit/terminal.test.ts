@@ -66,6 +66,25 @@ describe("terminal matrix", () => {
     expect(plan?.every((operation) => operation.scope === "project")).toBe(true);
   });
 
+  it("pages through a long review and clamps at its ends", async () => {
+    const ui = setup();
+    const result = runTerminal(ui.matrix, ui);
+    ui.key("a", "a");
+    ui.key("return");
+    const range = () => [...ui.text().matchAll(/lines (\d+)-(\d+)\/(\d+)/g)].at(-1)?.slice(1);
+    ui.key("end");
+    const [, last, total] = range() ?? [];
+    expect(last).toBe(total);
+    ui.key("pagedown");
+    expect(range()?.[1]).toBe(total);
+    ui.key("home");
+    expect(range()?.[0]).toBe("1");
+    ui.key("pageup");
+    expect(range()?.[0]).toBe("1");
+    ui.key("escape");
+    expect(await result).toBeNull();
+  });
+
   it("does not treat bracketed paste as edits or confirmation", async () => {
     const ui = setup();
     const result = runTerminal(ui.matrix, ui);

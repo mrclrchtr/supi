@@ -59,6 +59,7 @@ The installer does not find a Git root, install Pi, or grant project trust. With
 | Enter | Review exact scoped changes |
 | `y` in review | Confirm and apply |
 | `e` in review | Return to editing |
+| PgUp / PgDn / Home / End in review | Scroll the review by page or to its start or end |
 | Escape / Ctrl-C | Cancel |
 
 Use a terminal with at least 60 columns and 12 rows. Rows and the review scroll. Bracketed paste cannot edit or confirm a draft.
