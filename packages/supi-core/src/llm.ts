@@ -143,7 +143,7 @@ export async function completeModelRequest<TApi extends Api>(
 /**
  * Complete a provider-neutral request through Pi's registry simple path.
  *
- * Requires Pi 0.86.0 or later. Pi's provider handles simple options, including
+ * Pi's provider handles simple options, including
  * model-derived output limits and context estimates. Request identity, header
  * policy, one-shot continuation default, and error behavior match
  * {@link completeModelRequest}.

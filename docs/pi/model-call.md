@@ -89,13 +89,13 @@ When a borrowed provider delegates to the current parent provider, it must prese
 
 ## Evidence and decisions
 
-Request handling was verified against Pi and pi-ai 0.85.1. Registry simple completion was added in Pi 0.86.0 and verified with 0.86.1:
+Request handling and registry simple completion were verified against these sources:
 
 - Pi `docs/extensions.md`: model registry and provider auth.
 - Pi `examples/extensions/summarize.ts`: public registry completion.
 - Pi `dist/core/model-runtime.js`: auth and endpoint preparation.
 - Pi `dist/core/sdk.js` and `provider-attribution.js`: session ID and OpenCode headers.
 - pi-ai `README.md`: auth ownership, request header ordering, and compat migration.
-- pi-ai `dist/types.d.ts` (`StreamOptions.disableContinuation`), `README.md` (Anthropic message threads), and [pi#11545](https://github.com/earendil-works/pi/pull/11545): one-shot requests opt out of continuation state; verified with Pi 1.5.1.
+- pi-ai `dist/types.d.ts` (`StreamOptions.disableContinuation`), `README.md` (Anthropic message threads), and [pi#11545](https://github.com/earendil-works/pi/pull/11545): one-shot requests opt out of continuation state.
 
 Related: [request decision](../adr/0023-pi-owned-model-requests.md), [issue #402](https://github.com/mrclrchtr/supi/issues/402), and [context architecture](context-architecture.md).
