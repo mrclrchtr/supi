@@ -19,7 +19,7 @@ const obsoleteReplacements = {
 
 /** The only installable package catalog. Preset membership is explicit. */
 export const catalog = [
-  item("agent", "Profile-based foreground Agent Runs", ["Beta", "Agent"]),
+  item("agent", "Background and parallel Agent Runs, plan critique", ["Beta", "Agent", "Human"]),
   item("ask-user", "Structured choice and text forms", ["Agent"], true),
   item("code-intelligence", "Code navigation, diagnostics, and refactoring", ["Agent"], true),
   item("consulting", "Bounded external agent consultations", ["Beta", "Opt-in", "Agent"]),

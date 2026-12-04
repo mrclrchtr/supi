@@ -35,7 +35,7 @@ Tree-sitter support is bundled. Full LSP features require the matching language-
 - **Focused library docs** — search Context7 for the right project and version, then retrieve documentation narrowed to the current task.
 - **Structured decisions** — ask you focused choice or text questions through a keyboard-driven form with [`supi-ask-user`](packages/supi-ask-user/README.md).
 - **Review workflows** — run independent, inspection-only reviews of exact Git targets with [`supi-review`](packages/supi-review/README.md).
-- **Agent Profile policy** — discover explicit `explore` and `general` profiles with bounded resource envelopes through [`supi-agent`](packages/supi-agent/README.md).
+- **Delegated Agent Runs** — let the agent hand tasks to child agents with their own context, in the background or in parallel worktrees, and check a plan with `/supi-plan-critique` through [`supi-agent`](packages/supi-agent/README.md).
 - **Operational awareness** — inspect context pressure, cache history and forensics, and SuPi debug events with `supi-context` and `supi-debug`. Pi owns live cache statistics and cache-miss notices.
 - **Repository guidance** — maintain `CLAUDE.md` and `AGENTS.md` files with the `claude-md-improver` and `claude-md-revision` skills: `npx skills add mrclrchtr/supi -a pi --skill claude-md-improver claude-md-revision`.
 - **Skills on your terms** — use [`supi-skills`](packages/supi-skills/README.md) to choose, globally or per project, whether Pi can select each skill automatically, whether only you can start it, or whether it is disabled. Type `$` to search and start installed skills without remembering their full command names.
@@ -130,7 +130,7 @@ Select beta packages individually or use All in the installer. Consulting is opt
 | Package | What it is for | For | Every request |
 |---|---|---|---|
 | [`supi-review`](packages/supi-review/README.md) | The agent starts independent, inspection-only code reviews of an exact Git target; `/supi-review` starts one yourself | Agent | ~1,250 tokens (~200 shared with `supi-agent`); Reviewer sessions use their own context |
-| [`supi-agent`](packages/supi-agent/README.md) | The agent delegates work to child agents with their own context, through the `explore` and `general` profiles | Agent | ~1,200 tokens (~200 shared with `supi-review`); Agent Runs use their own context |
+| [`supi-agent`](packages/supi-agent/README.md) | The agent delegates work to child agents with their own context, in the background or in parallel worktrees; `/supi-plan-critique` lets an independent agent check a plan | You and the agent | ~1,200 tokens (~200 shared with `supi-review`); Agent Runs use their own context |
 | [`supi-consulting`](packages/supi-consulting/README.md) | The agent asks an external agent for a second opinion or research; currently supports Antigravity | Agent | ~550 tokens, only while the Antigravity CLI is available |
 | [`supi-insights`](packages/supi-insights/README.md) | `/supi-insights` analyzes your past Pi sessions and writes a shareable HTML report | You | None; model requests for each analyzed session when you run the command |
 
