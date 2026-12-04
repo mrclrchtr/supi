@@ -202,11 +202,11 @@ If the row is missing, add it to the group that matches its catalog status. When
 
 1. Read only the first screen of the README: title, summary, and At a glance. A reader who stops there must know what the package is for, who uses it, what it costs, and what it needs. Rewrite it if they would not.
 2. Re-read every changed document against the evidence map, and check each paragraph and list item for audience relevance: would a user miss it? Move or remove what they would not.
-3. Check that At a glance, the Context cost section, and the root catalog row state the same numbers.
+3. Check that At a glance, the Context cost section, and the root catalog row state the same numbers. `pnpm vitest run scripts/__tests__/readme-context-cost.test.mjs` checks the block shapes, the rounding, and that the package README states each number of its root row; it cannot tell whether a number matches the measurement.
 4. Check headings, code fences, relative links, image links, and named source paths.
 5. Run `git diff --check`, then inspect the complete diff and `git status`: only documentation about the selected package changed, and pre-existing changes remain intact.
 
-Documentation-only changes need no code test suite.
+Documentation-only changes need no other code test suite.
 
 ## Report
 
