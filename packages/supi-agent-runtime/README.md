@@ -1,10 +1,40 @@
-# @mrclrchtr/supi-agent-runtime
+# @mrclrchtr/supi-agent-runtime — Agent Run lifecycle for SuPi extensions
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Neutral lifecycle management for one context-isolated, permission-shared in-process Pi Agent Run.
+A TypeScript library that starts, observes, and stops Agent Runs: context-isolated Pi child sessions in the same process. It also gives the packages that own these runs a shared `/agents` viewer, background Run Batches with the `agent_result` and `agent_cancel` tools, and Git worktree helpers.
 
-The package is library-only. Use `@mrclrchtr/supi-agent-runtime/api` to start a run with caller-owned resources, provider authority, completion, readiness, and evidence policy:
+| | |
+|---|---|
+| For | Maintainers of SuPi packages that start Agent Runs (`supi-agent`, `supi-review`), through TypeScript entry points. It is not a Pi extension: the tools and commands below appear only when an owner package registers them. |
+| Context cost | None by itself; ~200 tokens for `agent_result` and `agent_cancel` when an owner package registers them ([details](#context-cost)) |
+| Needs | Pi: `@earendil-works/pi-coding-agent`, `pi-ai`, `pi-tui`, and `typebox` as optional peer dependencies. `git` for `./workspace`. |
+| Status | Internal library. `supi-agent` and `supi-review` bundle it; Pi users do not install it. |
+
+Agent Runs share the permissions and the external sandbox of the containing process. Context isolation is not filesystem or security isolation.
+
+## Install
+
+Pi users get this library inside `supi-agent` and `supi-review`; do not install it with `pi install`. A SuPi package that starts Agent Runs lists it in both `dependencies` and `bundledDependencies`:
+
+```bash
+pnpm add @mrclrchtr/supi-agent-runtime
+```
+
+The package has no Pi extension entry and no package root export.
+
+## Entry points
+
+| Subpath | Use it to | Main exports |
+|---|---|---|
+| `./api` | Start and observe Agent Runs, build isolated child resources, register the shared `/agents` and `/supi-agent-cleanup` commands, and own background Run Batches | `startAgentRun()`, `startRegisteredAgentRun()`, `createIsolatedAgentResources()`, `createAgentRunProviderAuthority()`, `captureAgentRunAuxiliaryModels()`, `cloneAgentRunContext()`, `createDebugAgentRunRetrospective()`, `registerAgentsCommand()`, `registerAgentCleanupCommand()`, `registerRunBatchOwner()`, `readResultCollection()`, `combineAgentRunUsage()`, `withCancellableLoader()` |
+| `./workspace` | Create, lease, list, and remove Git worktrees for Agent Runs | `resolveWorktreeRoot()`, `createDisposableWorkspace()`, `createLinkedWorktree()`, `acquireWorktreeLease()`, `listAgentWorkspaces()`, `removeAgentWorkspace()`, `runDependencyBootstrap()` |
+
+The JSDoc in [`src/api.ts`](src/api.ts), [`src/workspace.ts`](src/workspace.ts), and the modules they re-export is the reference. The [ADRs](docs/adr/) record why the runtime owns session mechanics and callers own resource, completion, and evidence policy.
+
+## Example
+
+Start one run with caller-owned resources, provider authority, readiness, and completion:
 
 ```ts
 import {
@@ -32,9 +62,9 @@ const run = startAgentRun({
 const outcome = await run.result;
 ```
 
-Agent Runs share the containing process's permissions and external sandbox; context isolation is not filesystem or security isolation.
+## Contracts
 
-## Isolated resources
+### Isolated resources
 
 `createIsolatedAgentResources()` builds `resourceLoader` and `settingsManager` for a context-isolated child. Delegation and Review both use it:
 
@@ -51,11 +81,11 @@ const { resourceLoader, settingsManager, agentDir } = createIsolatedAgentResourc
 ```
 
 - The child loads no ambient extensions, skills, prompt templates, themes, context files, `SYSTEM.md`, or `APPEND_SYSTEM.md`.
-- Every child gets the Pi patches of `@mrclrchtr/supi-pi-patches` and a `<tool_rules>` section with its active tools' `promptGuidelines`. Pi builds that section only for its native prompt.
+- Every child gets the Pi patches of `@mrclrchtr/supi-pi-patches`, the default `bash` timeout guard of `@mrclrchtr/supi-core/bash-timeout`, and a `<tool_rules>` section with its active tools' `promptGuidelines`. Pi builds that section only for its native prompt.
 - Compaction and retries are on. Compaction is a safety net for a full context window; each compaction of a registered run records a Debug event.
 - Callers own the prompt, the instruction files, and capability-bearing extensions such as headless Code Intelligence.
 
-## Auxiliary model authority
+### Auxiliary model authority
 
 Only callers that explicitly enable Pi codemode for an invocation should grant its classifier and image-model access. Capture the containing session's available catalogue once per top-level invocation, then pass the same frozen snapshot to each child run in that invocation:
 
@@ -86,7 +116,7 @@ const run = startAgentRun({
 
 Omit `authorizedAuxiliaryModels` for children that did not opt in; their auxiliary catalogue stays empty. The snapshot contains the model catalogue available when captured, not resolved credentials, and does not expand if the parent catalogue changes mid-run. Pi codemode omits model headers when exposing that catalogue to scripts. Capture a new snapshot for a later invocation. Auxiliary requests resolve through the containing Pi registry at request time, so model-specific headers and endpoints remain scoped to the requested model. An empty or unavailable catalogue does not disable codemode's tool scripting.
 
-## Restored conversation context
+### Restored conversation context
 
 Callers can set `captureContext: true` on a run to receive finalized native Pi entries and their active leaf in `outcome.context`. Pass that plain data as `inputs.context` on a later run. Each run creates and disposes its own session; the runtime does not keep an idle worker or persist the context itself.
 
@@ -97,13 +127,13 @@ Callers can set `captureContext: true` on a run to receive finalized native Pi e
 - Context can contain source text, tool data, and other sensitive content. Known assistant transport diagnostics are omitted; arbitrary conversation content is not redacted.
 - Callers own storage, retention, branch selection, and result delivery. `supi-agent` stores checkpoints in parent task results. Reviewer Runs retain their existing policy.
 
-## Finite continuation
+### Finite continuation
 
 A package can add a bounded same-session continuation for a required structured result. The caller supplies declarative steps through `continuation.resolveNext()`. Each step specifies a prompt, an exact active-tool set, a thinking level, and an optional pre-authorized model. The runtime performs all prompts, model switches, tool changes, usage snapshots, cancellation checks, and final disposal.
 
 Pi must report `"started"` for the initial prompt before continuation can start. SuPi fails the Agent Run with `prompt-rejected` if Pi reports `"handled"` or `"queued"`, if the prompt rejects before `"started"`, or if it resolves without a disposition. This code means that the Agent Run did not start. It does not mean that Pi rejected input that it handled or queued. SuPi does not call the completion resolver or start continuation after one of these failures. A continuation step is settled only when Pi reports `"started"`. SuPi does not call the completion resolver for another disposition, a rejection, or a missing disposition. Continuation can handle `missing-completion` and an accepted `unexpected-runner-failure`. `AgentRunSessionView` and `AgentRunHandle` do not expose session controls. The runtime disposes the session once after the final outcome.
 
-## Optional post-result retrospectives
+### Optional post-result retrospectives
 
 Enable **Debug → Enabled** and **Debug → Agent Run Retrospectives** in `/supi-settings` to collect assessments from Delegation and Reviewer Runs. The shared setting is `debug.agentRunRetrospectivesEnabled`, off by default. Collection also requires the loaded Debug extension's persistence sink and the caller's run registry; Planner Drafts are excluded.
 
@@ -115,11 +145,11 @@ Enable **Debug → Enabled** and **Debug → Agent Run Retrospectives** in `/sup
 
 Runtime consumers opt in explicitly through `createDebugAgentRunRetrospective()` or a caller-owned `retrospective` policy. A retained Handle remains stoppable until disposal; `retrospecting` is active but cannot be steered. See the [retrospective contract](../../docs/conventions/agent-run-retrospectives.md).
 
-## Compaction Debug events
+### Compaction Debug events
 
 When **Debug → Enabled** is on, every finished compaction of a registered Agent Run (Delegation or Reviewer) records one Debug event with category `agent-run-compaction`. Its `data` holds the run correlation (`runKey`, `batchId`, `taskId`, `kind`, `label`, `modelId`), the compaction `reason`, `aborted`, `willRetry`, the context size before and the estimate after (`contextBefore`, `contextAfterEstimate`), and a sanitized error text. It never contains the summary or conversation content. Failed or aborted compactions use level `warning`.
 
-## Shared `/agents` viewer
+### Shared `/agents` viewer
 
 Agent and Review call `registerAgentsCommand(pi)` from the public API. The helper finds one shared registry for the containing Pi runtime through `pi.events`. Bundled runtime copies use the same registry and register one `/agents` command for that runtime. The runtime package does not register itself as a Pi extension.
 
@@ -131,7 +161,7 @@ If the Ask User tool opens a form while `/agents` is open, the viewer closes so 
 
 `startRegisteredAgentRun()` returns one handle. `stop()` waits for bounded Agent Run disposal, not transcript writes. `result` resolves after final transcript writes finish. A storage failure marks the transcript incomplete and does not change the Agent Run outcome. Without a registry, the runtime does not create a transcript. A closed registry stops the run.
 
-## Agent Workspaces
+### Agent Workspaces
 
 `@mrclrchtr/supi-agent-runtime/workspace` provides neutral Git worktree mechanics for owner packages. Owners decide what to freeze, which worktree to lease, and when to release it ([ADR 0001](docs/adr/0001-own-session-mechanics-not-resource-policy.md)):
 
@@ -144,11 +174,11 @@ If the Ask User tool opens a form while `/agents` is open, the viewer closes so 
 
 A lease is behavioral and not a sandbox ([ADR 0007](docs/adr/0007-treat-agent-isolation-as-context-only.md)): it does not stop a run's `bash` from writing outside its worktree. Worktrees of one repository also share Git refs, the stash, Git config and hooks, ports, temporary directories, global config, and the package store. Leases work with any linked Git worktree, including Worktrunk worktrees and colocated jj workspaces; GitButler lanes and non-colocated jj workspaces are not linked worktrees.
 
-## Shared `/supi-agent-cleanup` command
+### Shared `/supi-agent-cleanup` command
 
 Agent and Review call `registerAgentCleanupCommand(pi)`. The first caller registers `/supi-agent-cleanup` once per Pi runtime, as `registerAgentsCommand()` does for `/agents`. The command lists SuPi-marked worktrees (`supi-agent:` and legacy `supi-review:` markers) with their owner status. After confirmation, it removes disposable workspaces and their temporary parents whose owner process has exited, and only unlocks caller-provided worktrees. Worktrees whose owner is active or cannot be checked are reported and left alone.
 
-## Background Run Batches
+### Background Run Batches
 
 An owner package that lets its caller continue while runs are active hands each admitted Run Batch to the runtime ([ADR 0014](docs/adr/0014-own-background-run-batches-and-result-collection.md)). Call `registerRunBatchOwner(pi, options)` on every `session_start`; it returns the owner's access to the batches of the containing session. Bundled runtime copies share one set of batches, like the run registry.
 
@@ -160,7 +190,7 @@ The owner supplies admission, a `RunBatchHandle` for its started runs, the launc
 - Usage receipts and spill-file cleanup (`retainOutput()`);
 - close on session shutdown, which stops owned runs and suppresses late delivery.
 
-### Result Collection tools
+#### Result Collection tools
 
 The first owner that supplies `collection` registers `agent_result` and `agent_cancel` once per Pi runtime, as `registerAgentsCommand()` does for `/agents`. Both tools serve every owner. For each call the runtime:
 
@@ -174,3 +204,15 @@ The first owner that supplies `collection` registers `agent_result` and `agent_c
 An owner states whether it needs both tools in the current session with `setCollectionToolsActive(active, setting?)`, for example from its own tool setting; `setting` names that SuPi config key, which `context_report` reports as the cause. They stay active while any collection owner needs them; an owner that never states a demand counts as needing them. Review turns its demand off with its **Agent tools** setting; Agent never does.
 
 Usage counts as reported only after Pi stores the `agent_result` result that carries it. The collection result's `details` must carry `batchId` and `tasks[].taskId`; `readResultCollection()` reads them back. The runtime reserves the `details` keys `runBatchOwner` and `usageReceipt` and the result's `usage`.
+
+## Context cost
+
+The library adds no model-visible text by itself. Its cost comes through the owner packages that register its tools and start its runs. The [root README](../../README.md#context-cost) explains how the estimates are made.
+
+| When | Cost |
+|---|---|
+| Every request | ~200 tokens for `agent_result` and `agent_cancel`, after an owner package registers them. `supi-agent` and `supi-review` share them, so they count once. |
+| When used | A Completion Notice or an `agent_result` result adds the report text that the owner package builds. |
+| Outside your conversation | Each Agent Run is a child session with its own model requests. A retrospective adds one tool-free request per run, only when **Debug → Enabled** and **Debug → Agent Run Retrospectives** are on. |
+
+To reduce the cost, turn off the owner's tool setting, such as **Agent tools** in Review; the tools stay while another owner needs them.
