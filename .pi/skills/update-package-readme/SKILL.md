@@ -12,7 +12,7 @@ metadata:
 /skill:update-package-readme packages/supi-debug
 ```
 
-The goal is a README that lets a reader decide quickly whether to install the package, what it adds to their agent's context, and how to use it. Users told us that SuPi has many moving parts and that they cannot estimate the token cost of a package; the README is where that question gets a concrete answer.
+The goal is a README whose first screen tells a reader what the package is for, who uses it, what it costs, and what it needs, so they can decide whether to install it. Everything after that helps them use it. Users told us that SuPi has many moving parts, that the benefit of a package is hard to see, and that they cannot estimate its token cost; the README is where those questions get a concrete answer.
 
 ## Subject and edit boundary
 
@@ -21,7 +21,7 @@ Take exactly one package directory from the arguments: an optional leading `@`, 
 You may edit:
 
 - the selected package's `README.md`
-- current user-facing Markdown that makes a direct claim about the package: a sentence, list item, table row, install example, or link that names it and describes its purpose, status, installation, cost, or behavior. This always includes the package's rows in the root `README.md` (Context cost table, package catalog, feature list).
+- current user-facing Markdown that makes a direct claim about the package: a sentence, list item, table row, install example, or link that names it and describes its purpose, status, installation, cost, or behavior. This always includes the package's row in the root `README.md` package catalog and its entry in the feature list.
 
 Find direct claims by searching repository Markdown for the directory name, the npm name, and the README link. ADRs, changelogs, ops reports, and other dated records are historical: report a stale claim there, do not edit it.
 
@@ -91,7 +91,7 @@ jq -r '.tools[] | [.name, .source, .total] | @tsv' /tmp/prompt-cost.json
 
 When the `context_report` tool is available in your session, call it with `mode: "full"` as a cross-check. It attributes tools, rules, and prompt sections to their owner package and shows each tool's activation cause. Its tokens are calibrated to the current model; divide by `calibrationFactor` to compare with characters ÷ 4.
 
-Report cost as tokens = characters ÷ 4, rounded to the nearest 50 (`~1,050 tokens`), or to the nearest 10 below 100 (`~20 tokens`). The same rounding everywhere lets readers compare packages, and it matches the method stated under the root README's Context cost table. When availability depends on the environment (a CLI on `PATH`, credentials), state the condition instead of a second number per environment. Do not add dates or version stamps.
+Report cost as tokens = characters ÷ 4, rounded to the nearest 50 (`~1,050 tokens`), or to the nearest 10 below 100 (`~20 tokens`). The same rounding everywhere lets readers compare packages, and it matches the method stated in the root README's Context cost section. When availability depends on the environment (a CLI on `PATH`, credentials), state the condition instead of a second number per environment. Do not add dates or version stamps.
 
 ### 4. Write the README
 
@@ -99,15 +99,38 @@ Write for the package's audience: end users for extensions, API consumers for pu
 
 Use the sections that fit, in this order:
 
-1. Title and a one-sentence summary of the practical outcome
-2. Install: `pi install npm:@mrclrchtr/<package>` and `/reload` for an installable Pi package; the package-manager command for a public library; a clear "bundled by X, not installed directly" note for internal libraries
-3. What it adds, usage, and examples
-4. Context cost (extensions only; see below)
-5. Configuration and settings, with defaults
-6. Requirements, limits, privacy, and security
-7. Public API and examples (libraries)
+1. Title and summary
+2. At a glance (extensions)
+3. Install: `pi install npm:@mrclrchtr/<package>` and `/reload` for an installable Pi package; the package-manager command for a public library; a clear "bundled by X, not installed directly" note for internal libraries
+4. Usage: what you or the agent can do, with example requests, commands, and screenshots
+5. Settings, with defaults
+6. Context cost (extensions)
+7. Requirements, limits, privacy, and security
+8. Troubleshooting
+9. Public API and examples (libraries)
 
-The **Context cost** section uses the same shape in every package, so readers can compare packages at a glance:
+**Title and summary.** The title names the package and its purpose (`# @mrclrchtr/supi-web — Web Fetch, Search, and Context7 for Pi`), not the npm name alone. The summary is one or two sentences about the outcome for the user: what they or their agent can do with the package that they could not do before. Name the mechanism only when the user knows it by that name.
+
+- Weak: "Advisory ghost-text prompt suggestions for the Pi coding agent."
+- Better: "Suggests your next prompt as ghost text in the editor after each agent run, so you can accept it with one key."
+
+**At a glance.** Directly below the summary, before Install, so the decision facts are on the first screen:
+
+```markdown
+| | |
+|---|---|
+| For | The agent: 4 tools. You: a **Web** page in `/supi-settings`. |
+| Context cost | ~1,000 tokens in every request ([details](#context-cost)) |
+| Needs | Optional: `bx` for web search, a Context7 API key for higher limits |
+| Status | Recommended release stack |
+```
+
+- **For** says who uses the package and through what: the agent (tools, prompt rules), you (commands, shortcuts, terminal UI), or both. It matches the Agent/Human labels in the catalog.
+- **Context cost** is the every-request number from step 3, or "None", plus the short form of an outside-model cost when there is one.
+- **Needs** lists binaries, services, credentials, or other SuPi packages, and marks optional ones. Use "Nothing" when the package works alone.
+- **Status** comes from the catalog: Recommended release stack, Beta, DevTool, or opt-in.
+
+**Context cost.** The detail behind the At a glance line. It uses the same shape in every package, so readers can compare packages:
 
 ```markdown
 ## Context cost
@@ -117,14 +140,20 @@ The **Context cost** section uses the same shape in every package, so readers ca
 | When | Cost |
 |---|---|
 | Every request | ~N tokens for `tool_a` and `tool_b` (or: None) |
-| Opt-in | ~N tokens for `tool_c`; turn it on with **Setting label** (`section.key`) |
-| When used | Result limits per call, command reports, first-turn messages |
-| Outside your conversation | Model calls that the provider bills but that do not fill your context |
+| Opt-in | ~N tokens for `tool_c`, after you turn on **Setting label** |
+| When used | The most that one tool call or command adds to the conversation |
+| Outside your conversation | Model requests that the provider bills but that do not fill your context |
 
 To reduce the cost, <settings, `/supi-capabilities`, or other controls>.
 ```
 
-Keep the row labels and their order. Leave out a row that would say "None", except **Every request**. Keep each cell to one or two sentences; details belong in the sections they summarize. A package that adds nothing at all replaces the table with one sentence that says so, plus the reduce line if it can lower other packages' cost.
+Keep the row labels and their order. Leave out a row that would say "None", except **Every request**. Each cell is one sentence a user can act on:
+
+- Name settings by their label in `/supi-settings`; config keys belong in the Settings section.
+- **When used** states the upper bound in plain words ("one page fetch adds at most 15,000 characters; longer pages go to a temporary file"). The full list of limits belongs in the limits section.
+- **Outside your conversation** lists only model requests: when they run and how large they are. Leave out implementation facts, such as which tools a child session declares.
+
+A package that adds nothing at all replaces the table with one sentence that says so, plus the reduce line if it can lower other packages' cost.
 
 Style:
 
@@ -136,14 +165,21 @@ Style:
 
 ### 5. Update direct claims
 
-Update the package's row in the root README Context cost table from step 3: every-request estimate, opt-in additions, and outside-model calls, in the same words and numbers as the package README. If the row is missing, add it in order of every-request cost. Then fix each other current claim that conflicts with the evidence map. Change only the claim about the selected package; keep unrelated prose unchanged.
+Update the package's row in the root README package catalog. Each row answers the same questions as the package's At a glance block, with the same facts and numbers:
+
+- **What it is for:** the outcome for the user, in one sentence, like the package summary
+- **For:** Agent, You, or both
+- **Every request:** the every-request estimate, then opt-in additions or outside-model requests in short form
+
+If the row is missing, add it to the group that matches its catalog status. When an every-request number of a Recommended package changes, also update the release-stack total in the catalog intro and in the Context cost section. Then fix each other current claim that conflicts with the evidence map. Change only the claim about the selected package; keep unrelated prose unchanged.
 
 ### 6. Validate
 
-1. Re-read every changed document against the evidence map, and check each paragraph and list item for audience relevance.
-2. Check that the README's Context cost section and the root table row state the same numbers.
-3. Check headings, code fences, relative links, image links, and named source paths.
-4. Run `git diff --check`, then inspect the complete diff and `git status`: only documentation about the selected package changed, and pre-existing changes remain intact.
+1. Read only the first screen of the README: title, summary, and At a glance. A reader who stops there must know what the package is for, who uses it, what it costs, and what it needs. Rewrite it if they would not.
+2. Re-read every changed document against the evidence map, and check each paragraph and list item for audience relevance: would a user miss it? Move or remove what they would not.
+3. Check that At a glance, the Context cost section, and the root catalog row state the same numbers.
+4. Check headings, code fences, relative links, image links, and named source paths.
+5. Run `git diff --check`, then inspect the complete diff and `git status`: only documentation about the selected package changed, and pre-existing changes remain intact.
 
 Documentation-only changes need no code test suite.
 
