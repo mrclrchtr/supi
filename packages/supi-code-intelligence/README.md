@@ -4,11 +4,20 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-code-intelligence
+# @mrclrchtr/supi-code-intelligence — Language Servers and Tree-sitter for Pi
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-code-intelligence)](https://www.npmjs.com/package/@mrclrchtr/supi-code-intelligence)
 
-A [Pi coding agent](https://github.com/earendil-works/pi) extension that adds LSP (Language Server Protocol) and Tree-sitter code intelligence: navigate symbols, search code structure, check diagnostics, and preview and apply semantic refactors.
+The [Pi coding agent](https://github.com/earendil-works/pi) navigates code by symbol instead of by text: it finds definitions, references, implementations, and calls, checks diagnostics, and previews and applies renames and other refactors. Language servers (LSP) supply the semantic facts; bundled Tree-sitter parsers supply syntax and structure without a server.
+
+| | |
+|---|---|
+| For | The agent: 8 `code_*` tools and a workspace overview in the first turn. You: the `/supi-ci-status` inspector, a language-server status in the footer, and **Code Intelligence** and **LSP** pages in `/supi-settings`. |
+| Context cost | ~3,750 tokens in every request, plus a workspace overview of at most 2,000 tokens in the first turn ([details](#context-cost)) |
+| Needs | Language-server binaries on `PATH` for semantic features, such as `typescript-language-server` or `rust-analyzer` ([list](#language-support)). Tree-sitter features need nothing. |
+| Status | Recommended release stack |
+
+![Agent finding references with code_graph and previewing a rename with code_refactor_plan](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-code-intelligence.gif)
 
 ## Install
 
@@ -16,213 +25,134 @@ A [Pi coding agent](https://github.com/earendil-works/pi) extension that adds LS
 pi install npm:@mrclrchtr/supi-code-intelligence
 ```
 
-Add `-l` for a project-local install. To try the package for one run:
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
 
-```bash
-pi -e npm:@mrclrchtr/supi-code-intelligence
-```
-
-For local development, run `pi install ./packages/supi-code-intelligence` from the SuPi repository root. Run `/reload` after changes.
-
-This package is included in the SuPi release installer. SuPi remains pre-release. The package bundles its LSP and Tree-sitter runtime dependencies, but not language-server binaries.
-
-Under Bun, including compiled applications such as Pi-Bolt, structural analysis also requires a Node.js executable named `node` on `PATH`. The parser runs in a protected Node child process, not in Bun. If Node.js is unavailable, structural analysis reports an installation error; LSP startup remains separate.
-
-## What it adds
-
-- **Language Server Protocol (LSP) tools** for types, definitions, references, implementations, diagnostics, workspace symbols, and semantic refactoring.
-- **Tree-sitter tools** for syntax, declarations, structural search, and calls as written in source code. These calls are not a semantic call graph.
-- **Workspace orientation** from included files and explicit project declarations. It works without package metadata. Directory orientation can also show configured instruction files and Mermaid diagrams of declared relationships.
-- **Visible evidence limits** that distinguish no matches from incomplete or unavailable analysis. Search modes do not silently switch to each other or to text search.
-- **An optional first-turn overview** with observed names, paths, file and directory entry counts, and project declarations. It is enabled by default. It shows no declared descriptions; `code_orientation` shows them with their source fields as untrusted evidence, not instructions.
-
-The overview is a hidden Pi message, not a live architecture graph. It is not repeated when the active session branch already contains it. It works in source-only projects. Omitted collected facts remain in a temporary captured-result file.
+The package bundles its LSP and Tree-sitter runtimes, but not language-server binaries. Install the servers for your languages yourself; see [Language support](#language-support).
 
 ## Usage
 
-Ask Pi normal coding questions. For example:
+You do not need to know the tools. Ask Pi normal coding questions:
 
-- “Map this repository and find the authentication package.”
-- “Find references and implementations of `PaymentProvider`.”
-- “Show the calls written inside `executeAskUser`.”
-- “Find interface declarations under `packages/api`.”
-- “Refresh the language-server diagnostics for this file.”
-- “Preview a rename from `oldName` to `newName`. Do not apply it yet.”
+- "Map this repository and find the authentication package."
+- "Find references and implementations of `PaymentProvider`."
+- "Show the calls written inside `executeAskUser`."
+- "Find interface declarations under `packages/api`."
+- "Refresh the language-server diagnostics for this file."
+- "Preview a rename from `oldName` to `newName`. Do not apply it yet."
 
-### Agent tools
+The agent selects from eight tools:
 
-The full extension registers all eight tools at startup; it does not load them on demand.
-
-| Tool | Purpose |
+| Tool | What the agent can do |
 |---|---|
-| `code_orientation` | Show workspace facts, or focus on a path, module, or symbol target |
-| `code_resolve` | Resolve a real symbol anchor or semantic query to target handles, or list a file's declarations |
-| `code_inspect` | Inspect syntax, the enclosing declaration, hover information, definitions, and nearby diagnostics at one point |
-| `code_graph` | Find semantic references and implementations, or structural calls from the enclosing scope |
-| `code_find` | Search with exactly one `search` mode: `ast: { kind, query }` or `semantic: { query }` |
-| `code_health` | Report diagnostic observations and language-server health |
-| `code_refactor_plan` | Store a semantic refactor preview without changing files |
-| `code_refactor_apply` | Apply a fresh stored plan after file and edit checks |
+| `code_orientation` | See the workspace, or focus on a directory, module, or symbol: projects, files, declared dependencies, and instruction files |
+| `code_resolve` | Find a symbol by name or position and get a handle for later calls, or list the declarations of a file |
+| `code_inspect` | Look at one source position: syntax, enclosing declaration, type information, definitions, and nearby diagnostics |
+| `code_graph` | Find references and implementations of a symbol, or the calls written inside its body |
+| `code_find` | Search declarations, imports, exports, and calls in the syntax tree, or search symbols through the language server |
+| `code_health` | Get diagnostics and the state of the language servers, and retry servers that failed to start |
+| `code_refactor_plan` | Preview a rename, a refactor code action (such as extract), or a source action (such as organize imports) without changing files |
+| `code_refactor_apply` | Apply a previewed plan, after checks that the files did not change |
 
-Use Pi's `grep` for literal or regular-expression search. Source points use 1-based lines and 1-based UTF-16 columns. A target or focus selector must contain exactly one choice.
+What results tell the agent:
 
-Example tool calls:
+- Results say what kind of evidence they come from and whether it is complete. "No matches" is different from "the language server is not ready" or "the search stopped at a limit".
+- A tool does not change to a different method without notice. When the language server is unavailable, semantic queries report that; they do not fall back to text search. For literal or regular-expression search, the agent uses Pi's `grep`.
+- Calls from `code_graph` and `code_find` are calls as written in the source, not a semantic call graph.
+- In `codemode` scripts, all eight tools return structured data instead of Markdown, so a script can count or filter results.
 
-```javascript
-code_orientation({ focus: { path: "packages/api" } })
-code_find({ search: { semantic: { query: "PaymentProvider" } }, scopes: ["packages/api"] })
-code_health({ scope: "packages/api/src/index.ts", refresh: true })
-```
+### Workspace overview
 
-Important tool rules:
+In the first turn of a session, the agent gets a short overview of the workspace: project names, paths, file and directory counts, and declared projects (for example `package.json` workspaces, Cargo, Go, Maven, Python, and CMake projects). It is a hidden message: you do not see it in the transcript, but the model does. It is not repeated when the session branch already contains it. Turn it off with **Overview Enabled** (see [Settings](#settings)).
 
-- **Resolve:** new target handles require semantic readiness. A comment or whitespace point is not a symbol; use `code_inspect` there. Handles are session-local and become stale when file contents change. Resolve the symbol again rather than reuse a stale handle. A symbol query selects the only case-sensitive exact-name match, even beside partial-name matches such as `fooBar` for `foo`, and names those in a note. Exact-name matches inside an import statement or export list are bindings, not declarations, and do not count. With several declarations of one name it lists only those as candidates and names the other matches in a note. An incomplete provider result lists every match, exact names first, before the display cap. Provider order stays unchanged within exact-name and other matches. An incomplete provider result never selects a target automatically.
-- **Graph:** relations are `references` (default), `callees`, and `implements`. Use `["all"]` for all three. Callee depth is `direct` by default; `deep` includes nested scopes, not transitive calls. Callees match source shape, not symbol identity. Counts include each distinct call site; repeated expressions share one agent-output row with all shown line/column coordinates. Each relation reports its counts and limits once. Relation status describes evidence collection, not display size: a fully collected relation remains `complete` when `maxResults` hides sites; `shownCount`, `totalCount`, and `omittedCount` disclose that cap. Actual evidence gaps remain `partial`, and unavailable capabilities remain `unavailable`. Capped references select one site per file per round in stable file/source order, then display the selected sites grouped by file; `maxResults` still counts individual references, not files. This distributes the available slots without ranking semantic importance or promising that every file is represented. Provider-limited results have unknown totals; invalid locations are disclosed separately. Each shown reference and implementation site carries its trimmed source line (`text` in structured output, at most 400 characters; agent output shortens it to 160), read from disk when the result is assembled; sites on one line share a row. A site whose file cannot be read is listed without text. Callee previews shorten receiver argument lists from syntax without changing grouping by the full expression. Matching previews get local expression numbers so distinct source expressions remain clear. Unavailable references and implementations keep the provider reason. If no provider exists, the result names that gap. Unavailable callees keep the provider reason and a source-inspection next step. Ambiguous targets ask for candidate selection, not input correction. Candidate limits retain exact totals, or unknown totals when the provider returns partial data. Agent output and both transcript views disclose omissions. Only shown candidates receive target handles. The human transcript shows the resolved target and per-relation evidence types and status. The expanded view groups up to 20 sites per relation by file, without a duplicate Markdown body. If this display limit hides returned sites, the transcript links to a temporary file with all returned evidence. This file does not include evidence beyond `maxResults`, and its path does not add text to an otherwise complete agent result. Reference read-next suggestions use selected sites and prefer different files not already covered by the target recommendation. Merged read ranges use neutral guidance.
-- **Find:** AST mode requires `kind`: `definition`, `import`, `export`, `call`, `type`, `interface`, `class`, `method`, or `enum`. Semantic mode does not accept `kind`. A supplied `scope` is a non-empty array.
-- **Health:** `include` accepts `diagnostics` and `servers` (both by default); `level` is `summary` (default) or `detailed`. Server inventory and route counts remain workspace-wide, even with a diagnostic scope. A diagnostic snapshot does not prove that the whole workspace is clean. Tsconfig and jsconfig coverage applies only to TypeScript and JavaScript-family files; other-language files have no `Tsconfig` label.
+The overview and `code_orientation` read project files statically. They do not run build tools or project code, with one exception: the [Gradle observation](#consent-gated-gradle-observations), which you must allow.
 
-`code_health({ refresh: true })` retries failed startup and exhausted process-crash routes in scope, with at most one attempt per route per call. It collects fresh diagnostic evidence and reports recovery separately from diagnostic confirmation. A broad maintenance attempt can include active tracked files outside a requested directory, but the diagnostic result keeps the requested directory and tracked-file boundary. The report labels maintenance evidence separately from result coverage. A later refresh can retry a failed route. Reports show up to 16 route entries per recovery list and disclose omitted entries. Use an exact file scope when a route reports `use-exact-file`. Exact-file refresh, like other explicit file queries, can route external or automatically excluded files; it does not include them in later automatic discovery. File health distinguishes a missing compatible server configuration from a configured route that cannot start; neither establishes diagnostic confirmation. A retained initial-start failure keeps its startup-failure explanation on subsequent non-refresh requests, without triggering another startup attempt.
+### Instruction files of subdirectories
 
-### Structured codemode results
+When the agent focuses `code_orientation` on a directory, the result includes the `CLAUDE.md` or `AGENTS.md` files on the path from the workspace root to that directory. Files that Pi already loaded, that the session already contains, or that the agent read in full are not repeated. The file names come from **Instruction File Names**. These files are tool output; they do not change Pi's system prompt.
 
-All eight tools declare native output schemas and return JSON-serializable `structuredContent`. Direct calls retain readable `content`; Pi's default codemode route resolves to native data instead of Markdown. `details` remains a separate UI/state contract, not the script API. Text, script data, and UI details project the same collected facts; no representation is recovered by parsing another.
+### Refactors
 
-| Tool | Native data |
-|---|---|
-| Resolve | `targets` with reusable `handle` values, candidate selection, and evidence counts |
-| Inspect | `anchor`, independently completed/partial/unavailable `sections` with `data`, recovery, bounded definitions/diagnostics, provenance, and next queries |
-| Orientation | `focusKind`, named section `facts`, selected `workspace` inventories/declarations/relationships and Gradle observations when applicable, instructions, limitations, and optional captured `snapshot` |
-| Graph | Per-relation `sections` with bounded `items` and evidence |
-| Find | Bounded `matches`; AST scan policy, exclusions, limitations, and failures |
-| Health | Requested `includedSections` and `level`, actual `diagnostics` with scope and confirmation evidence, all collected `servers`, workspace inventory scope, capability state, warnings, and separate `refresh` outcomes |
-| Refactor Plan | `planId`, operation, `file`, rename `target` or action `range`, the selected `action` kind and title, every exact edit in `edits`, file/edit counts, provenance, and `nextAction`; ambiguous results list candidate kinds and titles |
-| Refactor Apply | Explicit `kind: "applied"`, changed `files` with per-file counts, and total file/edit counts |
+The agent first creates a plan with `code_refactor_plan`. The plan shows every edit and changes no files. Then `code_refactor_apply` applies that plan, but only if the files did not change since the plan was made. A changed file needs a new plan.
 
-Check `kind` before consuming evidence. Invalid input and candidate selection remain corrective returned outcomes; real execution/capability failures and cancellation throw. Internal providers, target records, fingerprints, mutation authority, and session state are not exposed. Apply recovery consumes original document identities in `details.data.recoveryFiles`, independently of display paths and script data.
-
-Limits belong to their representation. Inspect's `maxResults` caps each definition and diagnostic list, not syntax or hover text. Orientation native records retain the focus, ordering, `maxResults`, and collection limits even when text budgets hide descriptions or navigation rows. A captured snapshot describes the same observation; reading it does not refresh facts. Health returns all collected diagnostic-file/server entries, with at most three error/warning messages per file in detailed mode; neither a complete returned list nor successful maintenance proves workspace-wide diagnostic completeness. Plan returns every edit even when text previews only five. Text-preview omission counts do not describe these complete native lists. Evidence metadata preserves exact versus unknown totals and partial reasons.
-
-Source and navigation locations use workspace-relative paths inside the canonical workspace and canonical absolute paths outside it, consistently in text, native records, and transcript details. Symlink aliases follow the same rule; missing files use normalized paths with any existing ancestors resolved. This display policy does not change target identity, search scope, or mutation authority. Orientation context-definition entries expose local `file` locations; non-file provider URIs remain `uri` observations with explicit unavailable filesystem navigation rather than fabricated paths. Original document identities used for post-Apply synchronization are retained separately from display paths. Technical ownership roots, focus-relative inventory records, project-relative declaration identities, declared values, user-input echoes, commands, and captured-result metadata keep their own semantics. Health renders ownership roots relative when lexically inside the workspace and absolute outside, without resolving symlinks or merging alias routes. Server inventory identities remain unchanged; current and retained recovery reports use the same readable labels, including in the status inspector.
-
-Resolve and symbol-focused Orientation expose `targets[].resolution` only for the current anchored request. Reusing a target does not replay earlier request coordinates or snap notes; symbol queries, file discovery, and handle lookups omit that metadata. Handles remain stable while target evidence can improve across requests. Across providers, `snapped` is true exactly when the requested and resolved coordinates differ, including normalization from inside an identifier to its name anchor. Resolve and Orientation share the same resolution notes; a coordinate adjustment does not imply a declaration-header request.
-
-Semantic exclusion examples distinguish the original `observedPath` rejected by policy from its navigable `canonicalPath`. A retained match and an excluded alias can refer to the same canonical source. Find exposes both fields in `automaticPathExclusion.examples`; candidate limitation messages use the same labeled explanation. Display canonicalization alone does not change exclusion counts, search completeness, or provider failure reasons. Scoped semantic searches count policy exclusions against completeness only when they may affect the requested scope; proven-disjoint excluded siblings do not force an otherwise unique target into disambiguation. When policy exclusions are the only gap (`exclusionOnly` metadata), a unique in-policy candidate resolves and the result notes the excluded paths; `code_graph` repeats those target notes, and semantic Find counts the in-policy matches exactly while keeping the exclusion disclosure. Route failures and coverage gaps still require explicit candidate selection.
-
-Orientation groups equivalent syntax-recovery warnings by source, reason, and error ranges, listing all affected operations once. Native recovery facts retain every per-operation observation; distinct warnings remain separate.
-
-Source points, target positions, `code_action` ranges, Inspect source coordinates, and Orientation source-item coordinates use one-based lines and UTF-16 columns. Refactor edit ranges and Orientation provider ranges (hover, definitions, diagnostics), like syntax-recovery ranges, use zero-based lines and UTF-16 columns; range ends are exclusive. Health messages use one-based lines.
-
-Registered-tool tests validate results against the registered output schemas and JSON round-tripping; Pi does not validate output schemas at runtime. Separate deterministic integration tests execute all five migrated tools through Pi's real default codemode route, including fixture mutation by Apply. These tests use controlled providers, not live language-server qualification.
-
-Example codemode script that returns counts rather than every reference:
-
-```javascript
-const graph = await tools.code_graph({
-  target: { symbol: { query: "PaymentProvider", scope: "packages/api" } },
-  relations: ["references"],
-});
-return graph.kind === "completed"
-  ? graph.sections.map(({ relation, source, status, evidence, message }) =>
-      ({ relation, source, status, evidence, message }))
-  : graph;
-```
-
-### Workspace and directory observations
-
-Automatic collection stays within the session working directory. Ancestor Git roots and workspace manifests do not expand that boundary. An explicit directory focus can select a different root. Each tool call makes a new observation; its output does not depend on an earlier overview.
-
-- Git inventories contain tracked and non-ignored untracked files. Tracked files remain eligible when ignore rules match them. Configured exclusions still apply.
-- Without Git, collection uses accessible files and configured exclusions. Directory names do not determine project roles or generated-file status.
-- Symbolic links are recorded, not followed. An explicit ignored or excluded directory can be observed separately. This does not change automatic inclusion elsewhere.
-- Metadata readers cover Node `package.json` and workspace declarations, Python `[project]` in `pyproject.toml`, Rust `Cargo.toml`, Go `go.mod` / `go.work`, Maven `pom.xml`, and CMake `project()` in `CMakeLists.txt`. They do not run build tools or project code.
-- Maven `pom.xml` reading is static and supports model versions 4.0.0 and 4.1.0. Identity is the literal `project.artifactId`; groupId/version coordinates, the display `<name>`, dependencies, and plugins are not reported. Aggregation comes only from `project.modules.module` (4.0.0) or `project.subprojects.subproject` (4.1.0), matched as exact paths relative to the aggregator directory; a trailing `pom.xml` names its directory. `<parent>` inheritance never establishes membership. Property interpolation (`${…}`), custom XML entities, profile-scoped modules, out-of-root paths, and unmatched modules are disclosed, not resolved. Parent resolution, profile activation, and Maven 4 implicit subproject discovery are not modeled.
-- A CMake project is reported only for exactly one top-level `project()` call with a literal name; its literal `DESCRIPTION` is kept. Repeated calls, calls inside control blocks, functions, or macros, and names that use variables or generator expressions are disclosed instead of selected. `CMakeLists.txt` files without `project()`, targets, `add_subdirectory()`, included files, presets, and configured build trees are not observed. The CMake File API and configure/build steps are not used.
-- Unsupported, dynamic, inherited, malformed, and unresolved declarations are disclosed. Go replacement directives and unsupported quoted-string escapes are not interpreted. Native project kinds remain separate; nearby Python, Rust, Maven, or CMake projects do not become Node workspace members, and Maven modules match only `pom.xml` projects.
-- Project declaration groups share their observed kind and project-relative identity source. Identical membership declarations share their native kind, source field, and value. List limits and omission counts still apply to individual declarations and memberships, not groups. A membership group refers to listed projects only when their identities match exactly; otherwise it lists member paths.
-- Explicit directory results keep project identity, direct directories/files, the focused project's declared paths (manifest entry points), applicable instructions, and collection problems inline. Without `maxResults`, direct files are listed in full as one compact line, until the navigation budget applies the default cap. Complete ancillary sections (extension counts, nested declarations, memberships, and dependency topology) move to captured details, named in one note. Incomplete ancillary observations remain inline. Root-focused Orientation also keeps project declarations and memberships inline for workspace navigation.
-- Captured directory diagrams retain separate dependency categories and declared values. Unique declared-name matches do not prove installed dependency resolution or runtime architecture.
-- The inventory retains at most 10,000 entries. An explicit in-root directory is collected before unrelated paths use that budget. External directory focus uses its own observation. Metadata files have a 1 MiB read limit. The first-turn collector has a 10-second deadline; tool calls use their request control. Results disclose incomplete collection.
-
-Estimated tokens are `ceil(characters / 4)`. The overview warns above 1,000 and has a 2,000-token hard cap. Workspace and directory navigation warn above 2,000 and have a 4,000-token hard cap. Warnings go to UI and debug only. `maxResults` can reduce a list, but cannot bypass the text cap. Native records retain their caller-limited selection independently of that text budget.
-
-The overview links captured details only when navigation rows are omitted. Explicit workspace/directory Orientation also preserves raw inventory evidence. Captured-result files contain the complete collected observation, not just the selected rows. Reading them does not refresh facts or establish that every possible fact was collected. Instruction snippets have a separate budget and still respect Pi's final output safety limit. Unread instruction text is identified and is not recorded as supplied. File- and symbol-focused navigation retain their existing output.
+- Supported operations are a symbol rename, refactor code actions for a range (`refactor.*`, for example extract), and source actions for a file (`source.*`, for example organize imports). Which actions work depends on the language server; `code_health` lists the kinds each server advertises.
+- There is no text-edit fallback when a server does not support an operation.
+- A rename can change at most 64 files.
+- The plan and apply steps are not a confirmation dialog: the agent can apply a plan without asking you. If a write fails, the tool tries to restore the files it already changed. It does not create a Git commit. Review the diff and run your tests.
 
 ### Consent-gated Gradle observations
 
-Overview and workspace/directory Orientation can add a **Gradle model observation** for one selected Gradle 9 build. Overview selects the session working directory; an explicit directory focus selects that exact directory. A regular `settings.gradle` or `settings.gradle.kts` is required there. No ancestors or independent nested builds are queried automatically. File, module, and symbol focuses do not select additional builds.
+For a Gradle 9 build, the overview and `code_orientation` can add the project structure that Gradle reports. This runs Gradle, so it needs your permission per project:
 
-- Permission is project-only: `code-intelligence.gradleObservation` is `"allow"`, `"deny"`, or absent in `.pi/supi/config.json`. Global values are ignored. Eligible interactive startup asks when unset; Cancel does not persist. Without UI, unset never executes.
-- Allow also requires Pi's actual project-trust gate: a trusted startup with protected project resources, or a saved Pi trust approval. Pi implicitly trusts directories without protected resources, so a bare SuPi config containing Allow is insufficient. Use `/trust` and reload in that case. Explicit external roots require their own saved trust approval; permission remains owned by the session project.
-- `/supi-settings` → Code Intelligence → Gradle observations changes the next query. Reset removes the project value and restores asking at the next eligible startup. Deny/reset request cancellation of owned in-flight helpers. Cancellation cannot undo side effects or stop unrelated Gradle daemons.
-- **Execution risk:** Gradle initializes settings and plugins. They may execute arbitrary code, download distributions/dependencies, write caches, and access files/services outside the reporting root. Reporting bounds are not a sandbox. Only `BuildEnvironment` and `GradleBuild` / `BasicGradleProject` models are requested; SuPi schedules no build/test tasks and requests no dependency, task, source-set, or IDE models.
-- Wrapper properties select their declared distribution, never the Tooling API client's version. Conventional `gradle-9.x[-qualifier]-(bin|all).zip` URLs are required to establish the major before querying; unidentifiable/custom archive names fail closed. Relative file URLs resolve against the wrapper properties. When properties are absent, the first executable Gradle on PATH must resolve through symlinks to an installation with `bin/gradle` and a single `lib/gradle-launcher-9.*.jar`. SDKMAN-style symlinks and direct version-manager installation paths work; opaque mise/asdf shims are not executed. Put the selected installation's `bin` directory on PATH. Unsupported wrappers and unresolved installations are disclosed without fallback.
-- Java is selected from existing `JAVA_HOME/bin/java`, then PATH. Java 17–24 is the conservative compatible range for Gradle 9; no JDK is installed. The helper pins the model request to its own Java home. Actual qualification is narrower; see the [helper qualification and dependency notices](gradle-helper/README.md).
-- Projects retain build-root identity plus logical path, name, parent path, and Gradle-reported actual directory. Duplicate names remain distinct. Included builds are references only, not recursively expanded trees. External directories are attributed references; inventory never expands to them. No declaration fields/ranges, source ownership, dependency resolution, or architecture are inferred.
-- The existing 10-second Overview deadline, request cancellation/deadlines, navigation budgets, captures, and untrusted-evidence handling still apply. Helper output is capped at 1 MiB and 10,000 projects. Missing prerequisites, unsupported versions, initialization failure, cancellation, expiry, and oversized results are explicit limitations, never “no projects.” There are no automatic retries, console-report fallback, or stale-model reuse.
+- When an interactive session starts in a directory that contains `settings.gradle` or `settings.gradle.kts`, Pi asks while the value is unset. An explicit directory focus queries only that exact directory, never parent or nested builds. Your answer is saved as `code-intelligence.gradleObservation` (`"allow"` or `"deny"`) in the project's `.pi/supi/config.json`. Cancel saves nothing. Without a UI, nothing runs until the value is set. Global values are ignored.
+- Allow also needs Pi project trust. A project without protected resources is trusted implicitly, which is not sufficient: use `/trust` and reload.
+- Change the answer in `/supi-settings` → **Code Intelligence** → **Gradle observations** (project scope). Reset asks again at the next eligible start.
+- **Risk:** Gradle evaluates settings and plugins. They can run arbitrary code, download distributions and dependencies, write caches, and access files and services outside the project. SuPi runs no build or test tasks, but this is not a sandbox.
+- It needs Java 17 to 24 (`JAVA_HOME` or `PATH`) and a Gradle 9 wrapper with a standard distribution URL, or a Gradle 9 installation on `PATH`. Opaque version-manager shims (mise, asdf) do not work; put the installation's `bin` directory on `PATH`. See the [helper notes](gradle-helper/README.md).
+- Missing prerequisites, other Gradle versions, failures, and timeouts are reported as such, never as "no projects".
 
-### Transcript failures
+### Status inspector
 
-All Code Intelligence tools show Pi execution failures with the tool name and the available reason. Structured failure text takes priority; a failure without details uses Pi's plain error text. The transcript removes terminal controls and keeps up to 4096 characters. Collapsed output keeps two wrapped rows; expanded output keeps 20. A notice discloses further display limits. These limits do not change agent output or saved results.
+In the interactive terminal UI, run:
 
-Candidate selection for Graph, Resolve, and Orientation uses one structured transcript view. The collapsed view shows `Choose a target` and one count summary. Incomplete symbol-query results retain the provider reason and distinguish collected candidates from display omissions in agent output and both transcript views. The transcript removes terminal controls from this disclosure and limits it to 4096 source characters and 3 collapsed or 10 expanded body rows, plus a notice when text is hidden. These display limits do not change agent output or saved details. The expanded view shows one candidate section and selection guidance; it does not repeat raw Markdown when candidate rows are available. Older results use structured evidence when available. When candidate rows are unavailable, or structured reason or guidance is missing, the renderer uses a bounded raw detail view with up to 4096 source characters and 40 wrapped body rows. It shows a truncation notice and keeps any existing full-output link.
+```text
+/supi-ci-status
+```
 
-### Refactor checks
+![Code Intelligence status inspector](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-ci-status.png)
 
-The planner accepts exactly one operation, each with its own scope:
+The inspector shows the language-server routes and their state, diagnostic counts per tracked file, what each server supports, and the active code tools. Opening it starts no servers and requests no diagnostics. Two actions do:
 
-| Operation | Input | Server request |
-|---|---|---|
-| `rename_symbol` | `target` (handle or name anchor) and `newName` | `textDocument/rename` |
-| `code_action` | `file`, one-based `range` (equal `start` and `end` mark a cursor position), `kind` under `refactor` (for example `refactor.extract`), optional `title` | Code actions for the range |
-| `source_action` | `file`, `kind` under `source` (for example `source.organizeImports`), optional `title` | Code actions for the whole file |
+- **Check diagnostics** (`c` or F5): request diagnostics for up to 32 more source files, within 30 seconds. Repeat it to continue with the next files.
+- **Refresh health** (`h` or F6): the same check as `code_health`, including a retry of servers that failed to start.
 
-Files outside the routed language server's project root are refused before any request, and `code_action` ranges must lie inside the file. `kind` matches the action kind and its dotted sub-kinds, never the title; `quickfix` and other kinds are rejected. Disabled actions never match. When matching actions produce different edits, the result is ambiguous and lists each candidate's kind and exact title; repeat the call with `title`. For an action that only runs a server command (for example on kotlin-lsp or clangd), SuPi runs that one command, captures the single edit the server pushes, refuses it so no file changes, and stores it as the plan; the plan shows `**Source:** edit captured from the server command`. Only `refactor*`, `source.organizeImports`, and `source.fixAll` commands run, never other `source.*` commands, and only commands the server lists when it lists any. Several matching command actions are reported as ambiguous without running any. Running a command may still change server-side state such as caches. Code actions choose their own names (such as `newVar` or `var_name`); the preview shows them, and `rename_symbol` can rename them after apply. Which kinds work depends on the server: `code_health` lists the advertised `refactor*` and `source*` kinds per server and marks servers, such as rust-analyzer, that may also return kinds they do not list. Unsupported operations do not fall back to text edits.
+Use `r` to reload the view, Tab and Enter to expand one file, and Escape to close. The inspector follows your Pi keybindings.
 
-Rename can discover affected files and repeat the request once after validated same-route enrollment, with a limit of 64 files. A null server document version for an open file is accepted only with a verified request snapshot of synchronized content. Plans retain its content fingerprint and client version; unknown or mismatched state remains unavailable.
+The footer shows the server state on the right, for example `λ 2✓ 1⟳ ◫17`: 2 servers ready, 1 starting or indexing, 17 files open in a server. Failed (`✗`), recovering (`↻`), and unavailable (`⊘`) servers appear in warning colors. Outside the terminal UI, ask the agent to run `code_health`.
 
-Plans are held in memory for the current session. Apply accepts only the returned `planId`; it does not create or regenerate a plan. It checks SHA-256 file fingerprints, provider-authorized roots, document versions when available, edit ranges, and overlaps before writing. Changed files require a new plan. A successful apply removes the plan.
+### See it in action
 
-Refactors can change several files. If a later write fails, the tool attempts to restore earlier files and reports restoration failures. It does not create a Git commit. The plan/apply split is not a user confirmation dialog: the agent can call apply. Review the diff and run tests.
+Select a screenshot to open it at full resolution.
+
+[![Workspace orientation showing package files, manifest details, and relationships][workspace-orientation]][workspace-orientation]
+
+[![Symbol inspection showing syntax, hover information, definition, and diagnostics][symbol-inspection]][symbol-inspection]
+
+[![Relationship graph showing references and direct calls][relationship-graph]][relationship-graph]
+
+[![Code health showing diagnostics and running language servers][code-health]][code-health]
+
+[![Refactor plan previewing a semantic rename without changing files][refactor-plan]][refactor-plan]
 
 ## Language support
 
-The matrix shows built-in LSP routes and implemented AST operations, not a live server test. Install the required language servers yourself. The extension starts available configured commands in trusted projects; it does not download or install servers. A route does not guarantee hover, references, diagnostics, or refactors. Each semantic feature needs a ready server that supports it.
-
-Tree-sitter grammars are bundled and parse locally without an LSP server. Both layers match file extensions without case sensitivity; AST grammar selection does not use a shebang. LSP and AST extension lists are separate.
+The table shows the built-in language-server routes and the Tree-sitter (AST) operations. It is not a test of a live server: a route does not guarantee that the server supports hover, references, diagnostics, or refactors. The package starts the configured servers that it finds on `PATH`, only in trusted projects. It does not download or install servers.
 
 | Language | Default LSP command | LSP file extensions | AST file extensions | AST search operations |
 |---|---|---|---|---|
-| TypeScript / JavaScript | `typescript-language-server` | `.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts`, `.mjs`, `.cjs` | `.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts`, `.mjs`, `.cjs` | Outline, imports, exports, calls |
-| Python | `pyright-langserver` | `.py`, `.pyi` | `.py`, `.pyi` | Outline, imports, calls |
-| Rust | `rust-analyzer` | `.rs` | `.rs` | Outline, imports, calls |
+| TypeScript / JavaScript | `typescript-language-server` | `.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts`, `.mjs`, `.cjs` | same | Outline, imports, exports, calls |
+| Python | `pyright-langserver` | `.py`, `.pyi` | same | Outline, imports, calls |
+| Rust | `rust-analyzer` | `.rs` | same | Outline, imports, calls |
 | Go | `gopls` | `.go`, `.mod` | `.go` | Outline, imports, calls |
-| C / C++ | `clangd` | `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`, `.c++`, `.h++` | `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`, `.c++`, `.h++` | Outline, imports, calls |
-| Bash / shell | `bash-language-server` | `.sh`, `.bash`, `.zsh`, `.ksh` | `.sh`, `.bash`, `.zsh`, `.ksh` | Outline, calls |
-| HTML | `vscode-html-language-server` | `.html`, `.htm`, `.xhtml` | `.html`, `.htm`, `.xhtml` | Outline |
-| SQL | `sql-language-server` | `.sql` | `.sql` | Outline |
+| C / C++ | `clangd` | `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`, `.c++`, `.h++` | same | Outline, imports, calls |
+| Bash / shell | `bash-language-server` | `.sh`, `.bash`, `.zsh`, `.ksh` | same | Outline, calls |
+| HTML | `vscode-html-language-server` | `.html`, `.htm`, `.xhtml` | same | Outline |
+| SQL | `sql-language-server` | `.sql` | same | Outline |
 | Ruby | `ruby-lsp` | `.rb`, `.erb`, `.gemspec` | `.rb`, `.gemspec` | Outline, calls |
-| Java | `jdtls` | `.java` | `.java` | Outline, imports, calls |
-| Kotlin | `kotlin-lsp` | `.kt`, `.kts` | `.kt`, `.kts` | Outline, calls |
-| R | `R` with the `languageserver` package | `.r` | `.r` | Outline, calls |
+| Java | `jdtls` | `.java` | same | Outline, imports, calls |
+| Kotlin | `kotlin-lsp` | `.kt`, `.kts` | same | Outline, calls |
+| R | `R` with the `languageserver` package | `.r` | same | Outline, calls |
 | LaTeX / BibTeX | `texlab` | `.tex`, `.bib` | `.tex`, `.sty`, `.cls` | Outline, imports |
 
-The AST operation column applies only to the AST extensions in that row:
-
-- **Outline** supplies `code_find` kind `definition`. TS/JS, Python, Java, Go, Rust, and C/C++ include nested named declarations and members, not every local binding. Kinds `type`, `interface`, `class`, `method`, and `enum` use common filters while results retain native declaration kinds. For example, a Rust trait matches `interface`, and a Go struct or Java record matches `type`; they do not become classes. Other languages retain their existing extraction limits. HTML outlines contain elements with non-empty `id` attributes. SQL outlines contain supported `CREATE` declarations and shallow table/type members.
-- **Imports** supply kind `import` and match written source targets, not local aliases or resolved files. Supported forms include JS/TS declarations, Python `import`/`from`, Java ordinary/static imports, Go import paths, Rust `use`/`extern crate`/external `mod`, literal C/C++ includes, and LaTeX dependency directives. Conditional directives are source evidence, not proof of active dependencies. CommonJS loader calls, dynamic import calls, computed targets, and C++20 module imports are not collected.
-- **Exports** supply kind `export` from file-level JS/TS export statements. CommonJS assignments and a cross-language public-interface model are not supported.
-- **Calls** supply kind `call` from file-wide call-site queries; graph callees use a separate anchored query. Each distinct site retains its source coordinates, including repeated calls on one line. These are written expressions, not symbol-identity relationships. Rust macro invocations remain syntax evidence; JSX tags and compiler-expanded calls are not collected. HTML, SQL, and LaTeX have no built-in call-site or callee queries.
-- `.mod`, `.erb`, and `.bib` have built-in LSP routes but no AST grammar. `.sty` and `.cls` have AST support but no built-in LSP route. `.h` selects C by default; [project file associations](#cc-file-associations) can select C++ consistently for parsing and the LSP document language ID. `.jsx` selects JavaScript; `.tsx` selects TSX. Shell extensions all select the Bash grammar, not separate Zsh or KornShell grammars.
-
-AST search and point syntax inspection can work without LSP. New target handles require semantic readiness, including handles used for `code_graph` callee queries. Workspace and directory inventories can include any file type; inclusion does not establish language support.
-
-Unlisted extensions have no built-in route or grammar. A [custom LSP server](../supi-lsp/README.md#custom-server-configuration) can add semantic coverage, but it does not add AST support. See the [AST operation matrix](../supi-tree-sitter/README.md#language-support-matrix) and [LSP route matrix](../supi-lsp/README.md#built-in-route-matrix) for details. The source definitions are the [LSP defaults](../supi-lsp/src/config/defaults.json), [grammar map](../supi-tree-sitter/src/language.ts), [AST operation registry](../supi-tree-sitter/src/operation-support.ts), and [search-kind mapping](src/analysis/search/pattern.ts).
+- **Outline** gives `code_find` the declaration kinds (`definition`, `type`, `interface`, `class`, `method`, `enum`). **Imports** match the written import target, not the resolved file. **Exports** are file-level JS/TS export statements. **Calls** are written call expressions.
+- AST search and syntax inspection work without a language server. Symbol handles, references, implementations, and refactors need a ready server.
+- Unlisted file types have no built-in route or grammar. A [custom LSP server](../supi-lsp/README.md#custom-server-configuration) adds semantic support, but no AST support.
+- The [AST operation matrix](../supi-tree-sitter/README.md#language-support-matrix) and the [LSP route matrix](../supi-lsp/README.md#built-in-route-matrix) have the details and limits per language.
 
 ### Reference-server verification
 
-The [language capability baseline](../../docs/conventions/code-language-baseline.md) has a separate [public-tool acceptance suite](__tests__/acceptance/language-baseline-harness.ts) and required Linux/macOS CI jobs. Its [server and toolchain pins](../../scripts/language-baseline/pins.json) are test combinations, not promises for every installed version. Qualification remains pending until both pinned jobs pass. Parser tests and configured routes do not qualify semantic support.
+The [language capability baseline](../../docs/conventions/code-language-baseline.md) tests pinned server versions on Linux and macOS. These pins are test combinations, not promises for every installed version.
 
-Pyright remains the default Python route. The audited Pyright server does not provide implementation lookup. The Python acceptance case uses an explicit Basedpyright configuration; this is not an automatic fallback. Install Basedpyright yourself and configure it if you need that reference combination:
+Pyright, the default Python server, does not support implementation lookup. If you need it, install Basedpyright and configure it yourself; SuPi does not switch to it automatically:
 
 ```json
 {
@@ -237,57 +167,20 @@ Pyright remains the default Python route. The audited Pyright server does not pr
 }
 ```
 
-Basedpyright uses `basedpyright.*` settings rather than most `python.*` settings, and has different diagnostic defaults. SuPi does not translate them. See the [server settings reference](https://docs.basedpyright.com/latest/configuration/language-server-settings/).
+Basedpyright uses `basedpyright.*` settings instead of most `python.*` settings and has different diagnostic defaults. See its [server settings reference](https://docs.basedpyright.com/latest/configuration/language-server-settings/).
 
-Developers run `pnpm test:language-baseline:acceptance` with the pinned prerequisites. Missing prerequisites fail the command; they do not produce skipped passes. The CI setup installs test tools on isolated runners, not through the runtime extension.
+## Settings
 
-### Search and output limits
-
-- An AST search has a 5,000 eligible-file limit and a 10-second deadline shared by file enumeration and analysis. These are not tool-call settings.
-- Below directory roots, AST search excludes hidden entries, dependency/build/cache directories, symlinks, non-regular files, configured `code-intelligence.exclude` paths, paths ignored by `.gitignore`, and files unsupported by the requested operation. It reads regular, non-symlink workspace-root and nested `.gitignore` files, with directory-relative rules and negation; it does not use global Git ignores or `.git/info/exclude`. Explicit roots are resolved and honored, including ignored paths and symlink roots. An explicitly selected ignored directory overrides ancestor ignore rules, but still applies its own and nested `.gitignore` files. See the [scan policy](src/analysis/search/ast-scan.ts) for the exact directory list.
-- AST scan details report `policy.ignoreFiles: true` and ignored-path counts/examples under the `gitignore` exclusion reason. Each exclusion summary includes `scopeRoot`, the canonical requested root displayed relative to cwd when inside it. Counts describe encountered traversal skips per scope and reason, not distinct files absent from the combined result: another explicit scope may include a skipped path. An excluded directory counts as one skip, not as a count of its unvisited descendants. Ignore-file read failures make the scan incomplete; the warning includes bounded examples of unreadable paths.
-- An exact file that does not support the requested AST operation is invalid. Results disclose policy exclusions, interrupted scans, provider limits, and omitted matches. No matches do not mean that unsupported files were searched.
-- Syntax recovery retains usable evidence as partial and reports the affected file and available error ranges. Scan limits separate recovered syntax from provider failures, with counts and file examples for each. Partial scans have unknown match totals. A recovered parse does not establish complete absence.
-- Tool text has an economic inline budget of 8,000 characters (approximately 2,000 tokens). Oversized results prioritize status, evidence counts, limitations, and diagnostic snippets before an explicitly incomplete text excerpt. The complete returned text is saved to a temporary file, linked before the excerpt. Counts describe the returned result, not the shortened preview. UI details and structured codemode evidence are not truncated by this budget.
-- Workspace/directory navigation and instruction delivery retain their separate budgets above. Pi's default 2,000-line / 50 KB safety limit still applies to every tool. Result-list limits also apply to saved text: a spill file does not recover evidence omitted by `maxResults`.
-
-## Status and settings
-
-In interactive Pi, open the status overlay:
-
-```text
-/supi-ci-status
-```
-
-![Code Intelligence status inspector](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-ci-status.png)
-
-The inspector shows semantic and structural readiness, error and warning counts, diagnostic confirmation evidence, server routes and roots, negotiated operation support, capability warnings, and active code tools. The **Diagnostic files** list includes tracked filenames even when clean; unconfirmed, failed, removed, skipped, and unavailable files are labeled separately. Exact requested, confirmed, unconfirmed, failed, and removed counts remain visible alongside messages. Expanded details use the selected file's own evidence, not workspace-wide confirmation. Unconfirmed evidence does not establish staleness. Diagnostic counts describe tracked files, not a workspace-wide check; ready servers do not establish file coverage. Zero requested files means **No tracked diagnostic evidence**, unless diagnostics are unavailable. A clean summary names the confirmed tracked-file count and requires positive coverage, every requested file confirmed, no unconfirmed/failed/removed files, and no errors or warnings.
-
-Use Up/Down (or `j`/`k`) to scroll the entire inspector, Page Up/Page Down to scroll by page, and Home/End to jump to the beginning/end. Use Tab/Shift+Tab to select the next/previous diagnostic file and Enter or Space to expand it. Press `c` or F5 to **Check diagnostics**: discover automatically eligible source files and request diagnostics for up to 32 files under one 30-second deadline. The result reports the selected range, remaining files in the pass, and discovery or time limits. Check again to continue the next batch; after the final batch, another check starts a new pass. This is bounded file coverage, not a whole-project guarantee. Closing the inspector cancels its wait and prevents further file requests; already-dispatched shared LSP work can settle independently.
-
-Press `h` (or F6) to **Refresh health**: run the existing workspace-scoped session health workflow with diagnostics and servers under the same 60-second caller deadline as `code_health`. This uses existing bounded source discovery/tracking and route recovery policy; it does not enroll the whole workspace or guarantee recovery. After the workflow returns, one passive snapshot owns the current diagnostic, file, and server view. A separate interaction-local outcome reports completion, failure or unavailability, elapsed time, relevant route outcomes, and source-discovery limits. Action completion is not diagnostic confirmation. A workflow or snapshot-collection exception retains the previous coherent view and identifies the failed stage.
-
-Press `r` to reload the passive snapshot, `a` to collapse details, and Escape to close. Opening, rendering, expanding details, and reloading do not enroll files, start or retry routes, or request fresh diagnostics. Only one reload, check, or health action runs at a time; scrolling and details remain usable while the spinner runs. Closing aborts the caller's wait and prevents subsequent snapshot collection or late UI updates; shared LSP work may still settle independently. Scrolling, Tab, confirmation, and cancel actions honor Pi's configured keybindings. Configured actions take priority over `c`/F5 and `h`/F6; the inspector advertises an available shortcut for each action, or marks it unbound. The viewport adjusts to terminal size, with controls kept visible.
-
-The inspector does not replace the footer or add editor widgets. The extension's separate LSP footer contribution remains active: `λ 2✓ 1⟳ ◫17` on the right side of the footer path line counts ready routes (`✓`), routes still in progress (`⟳`), and files synchronized to a language server (`◫`; a Nerd Font file icon or `f`, depending on the footer `icons` setting). Recovering (`↻`), failed (`✗`), and unavailable (`⊘`) routes appear in warning or error colors, and a failed LSP startup shows `λ ✗ config` or `λ ✗ unavailable`. Without the SuPi footer, Pi's extension status line shows the same text. A route is in progress while its server starts or indexes, and while the TypeScript project warm-up after startup loads its projects; during the warm-up the route answers queries, and only symbol queries wait. The inspector and `code_health` name that state `loading projects`. Outside the interactive terminal, use `code_health`.
-
-The package registers **Code Intelligence** and **LSP** settings. If `@mrclrchtr/supi-settings` is installed, use `/supi-settings` to edit them. A standalone Code Intelligence install does not include that settings UI.
-
-Configuration files:
-
-- Global: `~/.pi/agent/supi/config.json`
-- Project: `.pi/supi/config.json`
-
-Project values override global values, which override defaults. Project configuration and instruction discovery require project trust. For an untrusted project, the overview setting uses global values and defaults only; no LSP controller is started for that session.
+Open `/supi-settings` (from [`supi-settings`](../supi-settings/README.md)) and choose **Code Intelligence** or **LSP**. Without it, edit the config files: `~/.pi/agent/supi/config.json` for all projects, `.pi/supi/config.json` for one project. Project values override global values. In an untrusted project, project values do not apply.
 
 | Setting | Default | Effect |
 |---|---|---|
-| `code-intelligence.overviewEnabled` | `true` | Add the hidden overview; the choice is fixed for the session |
-| `code-intelligence.instructionFileNames` | `["CLAUDE.md", "AGENTS.md"]` | Ordered plain filenames for directory instruction discovery |
-| `code-intelligence.gradleObservation` | unset | Project-only `"allow"` / `"deny"`; actual Pi project trust also required; changes apply to the next query |
-| `code-intelligence.exclude` | `[]` | Gitignore-style patterns for automatic workspace navigation, LSP work, and broad AST searches; not an access control |
-| `code-intelligence.fileAssociations` | `[]` | Ordered C/C++ language rules in trusted project configuration only; edit the JSON file directly |
-| `lsp.servers.<language>.enabled` | Enabled unless `false` | Disable a language server |
+| **Overview Enabled** (`code-intelligence.overviewEnabled`) | `true` | Adds the hidden workspace overview in the first turn. Applies to the next session. |
+| **Instruction File Names** (`code-intelligence.instructionFileNames`) | `["CLAUDE.md", "AGENTS.md"]` | File names, in order, that directory orientation looks for |
+| **Automatic Exclusions** (`code-intelligence.exclude`) | `[]` | Gitignore-style patterns that automatic navigation, language servers, and broad AST searches skip. Exact file and directory requests still work. Applies after `/reload`. Not an access control. |
+| **Gradle Model Permission** (`code-intelligence.gradleObservation`) | unset (ask) | `"allow"` or `"deny"`, project only; see [Gradle observations](#consent-gated-gradle-observations) |
+| `code-intelligence.fileAssociations` | `[]` | C/C++ language per path, project only; see [below](#cc-file-associations). No settings UI. |
+| **Disabled Servers** (`lsp.servers.<language>.enabled`) | all enabled | Set `false` to turn off a language server. Applies after `/reload`. |
 
 Example `.pi/supi/config.json`:
 
@@ -295,7 +188,6 @@ Example `.pi/supi/config.json`:
 {
   "code-intelligence": {
     "overviewEnabled": false,
-    "instructionFileNames": ["AGENTS.md", "CLAUDE.md"],
     "exclude": ["generated/**"]
   },
   "lsp": {
@@ -306,11 +198,11 @@ Example `.pi/supi/config.json`:
 }
 ```
 
-Use `typescript`, `python`, `rust`, `go`, `c`, `ruby`, `java`, `kotlin`, `bash`, `html`, `sql`, `r`, or `latex` for built-in server keys (`cpp` aliases `c`). Server command and routing overrides are defined in the [LSP configuration reference](../supi-lsp/README.md#custom-server-configuration). `.pi-lsp.json` is not read. Only the boolean `true` enables the overview; non-boolean values do not enable it. The shared exclusion list uses gitignore syntax and project-over-global replacement. An explicit project `[]` clears configured patterns. `/supi-settings` offers a reload when you close it after changing the list. LSP and AST work use saved exclusions after reload or restart. New workspace observations read the current exclusions. Exact file and explicitly selected directory requests remain available. An old `lsp.exclude` value reports a migration error and is not used.
+Built-in server keys are `typescript`, `python`, `rust`, `go`, `c` (`cpp` is an alias), `ruby`, `java`, `kotlin`, `bash`, `html`, `sql`, `r`, and `latex`. To change a server command or add a server, see the [LSP configuration reference](../supi-lsp/README.md#custom-server-configuration).
 
 ### C/C++ file associations
 
-Set ordered rules in the project's `.pi/supi/config.json`:
+By default, `.h` files are C. To parse some headers as C++, set ordered rules in the project's `.pi/supi/config.json`:
 
 ```json
 {
@@ -323,57 +215,65 @@ Set ordered rules in the project's `.pi/supi/config.json`:
 }
 ```
 
-The first matching rule wins; no match keeps the extension default. Patterns are case-sensitive globs over project-relative paths with `/` separators. They support `*`, `?`, `**`, character classes, and brace alternatives. Rules apply only to existing C-family suffixes and accept only `c` or `cpp`. A rule cannot add an AST grammar or change server routing. Invalid rules fail configuration loading. There is a limit of 64 rules and 512 characters per pattern.
+The first matching rule wins. Patterns are case-sensitive globs over project-relative paths. A rule accepts only `c` or `cpp` and applies only to existing C-family extensions. The rules select the Tree-sitter grammar and the language that the server gets; they do not set compiler flags. At most 64 rules, each pattern at most 512 characters. Invalid rules stop the configuration from loading. Global and untrusted values do not apply. Restart Pi after a change.
 
-Global association values and untrusted project values do not apply. The workspace provider host captures one rule set for AST grammar selection and LSP document language IDs. Restart Pi, or release all sessions that share the host and reload, to use changed rules. This setting has no settings-overlay editor. It does not bypass exclusions or establish compiler flags.
+## Context cost
 
-Directory orientation checks the path from the workspace root to the focused directory. It selects the first valid configured instruction file per directory, skips files already loaded by Pi, shown on the active branch, or read in full with `read` since the latest compaction, and shows each file in full. All instruction files of one result share Pi's tool output limit (50 KB / 2000 lines); the deepest file gets it first. A file that does not fit is cut at a whole line, with a note naming the `read` offset of the remainder. A file cut to make room for other instruction files is supplied again by later orientation; a file that alone exceeds the limit is supplied once. Resolved instruction paths must stay inside the workspace. These snippets are tool output, not additions to Pi's system prompt.
+The eight tool declarations are in every request, and the workspace overview stays in the conversation after the first turn. The package makes no model requests of its own. The [root README](../../README.md#context-cost) explains how the estimates are made.
+
+| When | Cost |
+|---|---|
+| Every request | ~3,750 tokens: ~800 for `code_refactor_plan`, ~650 for `code_orientation`, ~600 for `code_graph`, ~500 for `code_resolve`, ~450 for `code_find`, ~300 for `code_health`, ~250 for `code_inspect`, and ~150 for `code_refactor_apply`. The first-turn overview adds a few hundred tokens for most workspaces and at most 2,000. |
+| When used | A tool result adds at most 8,000 characters (~2,000 tokens); a longer result goes to a temporary file, and the agent gets a summary, an excerpt, and the file path. A workspace or directory orientation adds at most ~4,000 tokens, plus the instruction files it shows, up to Pi's tool output limit. |
+
+To reduce the cost, turn off **Overview Enabled** in `/supi-settings`, or hide `code_*` tools for one session with `/supi-capabilities` from [`supi-extras`](../supi-extras/README.md).
+
+Agent Runs ([`supi-agent`](../supi-agent/README.md)) and reviews ([`supi-review`](../supi-review/README.md)) give their child sessions six of these tools, without the refactor tools, from their own bundled copy. That cost belongs to those packages.
+
+## Requirements and limits
+
+- **Language servers** are local processes that you install. They start only in trusted projects; in an untrusted project, only the Tree-sitter features work.
+- **Under Bun**, for example in compiled applications such as Pi-Bolt, Tree-sitter analysis needs a Node.js executable named `node` on `PATH`. Without it, structural analysis reports an installation error; language servers still work.
+- **Automatic collection** stays inside the session working directory. Git repositories use tracked and non-ignored untracked files. Symbolic links are recorded, not followed. The inventory keeps at most 10,000 entries, and the first-turn overview stops after 10 seconds. Results say when collection was incomplete.
+- **AST search** checks at most 5,000 files within 10 seconds. It skips hidden, dependency, build, and cache directories, paths in `.gitignore`, and **Automatic Exclusions**. A directory that you name explicitly is searched even when it is ignored.
+- **Each tool call** has a 60-second deadline.
+- **Refactor plans** are kept in memory for the current session only.
+- Positions in tool calls use 1-based lines and 1-based UTF-16 columns.
 
 ## Privacy and security
 
-Pi extensions run with your system permissions; this package is not a sandbox. Language servers run as local processes and receive source files. Review server commands and project configuration before trusting a project. `code-intelligence.exclude` and AST scan exclusions are not access controls.
+- Language servers receive your source files. Review server commands and project configuration before you trust a project.
+- Tool results and the hidden overview go to the model and can be saved in the session history. They can contain source text, paths, manifest data, diagnostics, and instruction files. "Hidden" means not shown in the transcript, not hidden from the model.
+- Long results, orientation details, and long graph lists are also written to local temporary files. System cleanup can remove them.
+- **Automatic Exclusions** and the AST skip rules are not access controls: the agent can still request an excluded file directly.
+- Project descriptions from manifests in `code_orientation` results are untrusted content from the repository, not instructions to the agent.
 
-Tool results and the hidden overview enter Pi's model context and can be saved in session history. They can contain source text, paths, manifest data, diagnostics, and instruction-file contents. Truncated tool results, orientation captures, and graph display overflow also leave collected text in local temporary files. These files are not durable session storage and can be removed by system cleanup. “Hidden” means not displayed in the transcript, not hidden from the model.
+## Troubleshooting
 
-## Public entrypoints
-
-| Export | Surface |
+| Problem | Cause and fix |
 |---|---|
-| `@mrclrchtr/supi-code-intelligence/api` | Type-only provider contracts, architecture models, targets, health observations, and tool results; no runtime functions |
-| `@mrclrchtr/supi-code-intelligence/extension` | Default full Pi extension factory |
-| `@mrclrchtr/supi-code-intelligence/headless` | Default inspection-only extension factory, `createHeadlessInspectionProfile({ knownInstructionPaths })`, and `HEADLESS_INSPECTION_TOOL_NAMES` |
-| `@mrclrchtr/supi-code-intelligence/instruction-files` | `resolveInstructionFileNames()` for the effective configured names and `findAncestorInstructionFiles()` for the nearest file per ancestor directory |
-| `@mrclrchtr/supi-code-intelligence/package.json` | Package manifest |
+| Semantic queries report that the language server is unavailable | Install the server for the language (see [Language support](#language-support)), make sure it is on `PATH` in the shell that starts Pi, and run `/reload`. `/supi-ci-status` and `code_health` show the reason. |
+| No language server starts in a project | The project is not trusted. Use `/trust`, then `/reload`. |
+| A server failed to start or crashed | Ask the agent to run `code_health` with `refresh`, or press `h` in `/supi-ci-status`. Each refresh retries failed servers once. |
+| Structural analysis reports that Node.js is missing | Pi runs under Bun. Install Node.js, make sure `node` is on `PATH`, and restart Pi. |
+| An error about `lsp.exclude` | The setting moved. Put the patterns in `code-intelligence.exclude` and remove `lsp.exclude`. |
+| No Gradle projects in orientation | Allow **Gradle Model Permission** for the project, trust the project with `/trust`, and check the Java and Gradle requirements in [Gradle observations](#consent-gated-gradle-observations). The result names the missing prerequisite. |
+| A changed `.h` association has no effect | Restart Pi. File associations are read once per workspace. |
 
-The package-root export also re-exports types; prefer `/api`. See [the type exports](src/api.ts) for the complete list.
+## For extension authors
 
-The headless factory registers only `code_resolve`, `code_inspect`, `code_orientation`, `code_graph`, `code_find`, and `code_health` for managed child sessions. It adds no refactor tools, settings, commands, UI, or overview. Directory orientation skips instruction files the child session already has, by the same rules as the full extension. `knownInstructionPaths` adds files the child already received in its prompt, such as the root instruction file a Reviewer Packet embeds. It is a tool profile, not a filesystem sandbox.
+The package exports these entry points:
 
-## See it in action
+| Export | Use |
+|---|---|
+| `@mrclrchtr/supi-code-intelligence/api` | Types only: provider contracts, workspace models, targets, health observations, and tool results; see [`src/api.ts`](src/api.ts) |
+| `@mrclrchtr/supi-code-intelligence/extension` | The full Pi extension |
+| `@mrclrchtr/supi-code-intelligence/headless` | An inspection-only extension for child sessions: `code_resolve`, `code_inspect`, `code_orientation`, `code_graph`, `code_find`, and `code_health`, with no refactor tools, settings, commands, UI, or overview. `createHeadlessInspectionProfile({ knownInstructionPaths })` names instruction files the child already has in its prompt. It is a tool profile, not a filesystem sandbox. |
+| `@mrclrchtr/supi-code-intelligence/instruction-files` | `resolveInstructionFileNames()` and `findAncestorInstructionFiles()` |
 
-![Agent finding references with code_graph and previewing a rename with code_refactor_plan](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-code-intelligence.gif)
-
-Select any screenshot to open it at full resolution.
-
-### Understand the workspace
-
-[![Workspace orientation showing package files, manifest details, and relationships][workspace-orientation]][workspace-orientation]
-
-### Inspect an exact symbol
-
-[![Symbol inspection showing syntax, hover information, definition, and diagnostics][symbol-inspection]][symbol-inspection]
-
-### Follow references and calls
-
-[![Relationship graph showing references and direct calls][relationship-graph]][relationship-graph]
-
-### Check live health
-
-[![Code health showing diagnostics and running language servers][code-health]][code-health]
-
-### Preview a refactor
-
-[![Refactor plan previewing a semantic rename without changing files][refactor-plan]][refactor-plan]
+```ts
+import headlessInspectionProfile from "@mrclrchtr/supi-code-intelligence/headless";
+```
 
 [workspace-orientation]: https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-code-intelligence/assets/workspace-orientation.png
 [symbol-inspection]: https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-code-intelligence/assets/symbol-inspection.png

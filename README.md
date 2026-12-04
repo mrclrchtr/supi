@@ -95,7 +95,7 @@ The installer's Recommended selection. Together these packages add about 5,450 t
 
 | Package | What it is for | For | Every request |
 |---|---|---|---|
-| [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | The agent navigates code by symbol, finds references, checks diagnostics, and makes semantic refactors, backed by language servers and Tree-sitter | Agent | ~3,750 tokens, plus a workspace overview of at most 2,000 tokens in the first turn |
+| [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | The agent navigates code by symbol, finds references and implementations, checks diagnostics, and previews and applies semantic refactors, backed by language servers and Tree-sitter | Agent | ~3,750 tokens, plus a workspace overview of at most 2,000 tokens in the first turn |
 | [`supi-web`](packages/supi-web/README.md) | The agent reads public web pages as Markdown, searches the web, and fetches library documentation from Context7 | Agent | ~1,000 tokens |
 | [`supi-ask-user`](packages/supi-ask-user/README.md) | The agent asks you a focused question in a keyboard form instead of guessing | Agent | ~600 tokens |
 | [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Prompt rules that correct recurring model mistakes with Pi's built-in tools, such as the wrong `sed -i` form, and a limit for very long lines in `bash` results | Agent | ~80 tokens; ~350 more when the Jev classifier is available to `codemode` |
