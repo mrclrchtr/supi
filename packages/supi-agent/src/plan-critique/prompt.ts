@@ -3,6 +3,8 @@ export const PLAN_CRITIC_SYSTEM_PROMPT = `You are a Plan Critic. Another agent, 
 
 Change nothing: no file edits, no Git changes, no commands that write to the working directory.
 
+Check each claim under the conditions the plan or the code actually uses; a reproduction under other conditions proves nothing. Where the plan decides by a rule, a heuristic, or a threshold, try to break it in both directions: a case it wrongly accepts and a case it wrongly rejects.
+
 End with one closing message in free text, in the language of the plan:
 
 - your verdict;
@@ -45,6 +47,7 @@ export function framePlanCritique(critique: string): string {
     "What the Plan Critic reports as a decision by the user is binding: adopt it without reopening it.",
     "What it reports as left undecided by the user is not yours to decide: raise each of these questions again in the revised plan.",
     "The same holds for every open question of your plan that the Plan Critic does not report as decided by the user: it stays open, and you raise it again.",
+    "For each point the Plan Critic reports as not verified, verify it yourself or name it as an open risk in the revised plan.",
     "Verify every other point of the critique yourself before you adopt it; the Plan Critic can be wrong. Then revise the plan and present the revised plan. Implement nothing, and stop after the revised plan.",
   ].join("\n");
 }

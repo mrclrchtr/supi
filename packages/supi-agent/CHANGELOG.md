@@ -3,6 +3,8 @@
 ## [19.0.1]
 
 - The Plan Critic again receives the questions of an `ask_user` form that you canceled to start the Plan Critique, as the plan's open questions. Plans often name their open questions only in that form.
+- The Plan Critic checks each claim under the conditions the plan or the code actually uses, and tries to break each rule, heuristic, or threshold of the plan in both directions.
+- The framed critique asks the agent to verify each point the Plan Critic could not verify, or to name it as an open risk in the revised plan.
 
 ## [19.0.0]
 
