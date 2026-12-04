@@ -164,7 +164,7 @@ Infrastructure Packages are not new-install choices.
 1. Read the current inventory and initialize the matrix.
 2. Let the user edit the draft.
 3. Show every addition and removal, with its scope and exact source. Show scope restrictions and the project path.
-4. State that clearing a project declaration can expose a global declaration and that removal does not purge user data.
+4. When the plan removes declarations, state that removal does not purge user data; when it removes a project declaration, state that this can expose a global declaration. Omit warnings that do not apply to the plan.
 5. Require explicit confirmation before package commands run.
 6. Re-read relevant state. Refuse an observed stale plan and require a new review if settings or trust eligibility changed.
 7. Attempt additions before removals, with portable child-process invocation and the selected project directory as cwd.
@@ -184,7 +184,7 @@ Infrastructure Packages are not new-install choices.
 
 - Continue independent cell operations after a command failure.
 - Treat both scope cells as independent, including scope moves.
-- A failed destination addition does not prevent the source removal. This can leave neither declaration; state this risk in the review.
+- A failed destination addition does not prevent the source removal. This can leave neither declaration; state this risk in the review whenever the plan moves a package between scopes, and keep it visible while the review scrolls.
 - Do not infer replacement dependencies between different package rows.
 - Do not attempt automatic rollback or claim an atomic transaction.
 - Report each successful, failed, and unattempted operation, plus final declarations in both scopes.

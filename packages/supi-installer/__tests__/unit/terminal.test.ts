@@ -1,15 +1,18 @@
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { createContext, readInventory } from "../../src/inventory.mjs";
 import { createMatrix } from "../../src/matrix.mjs";
 import { runTerminal } from "../../src/ui/terminal.mjs";
-import { fixture } from "../helpers/fixture.js";
+import { fixture, writeJson } from "../helpers/fixture.js";
 
 const roots: string[] = [];
-function setup() {
+function setup(projectPackages?: string[]) {
   const files = fixture();
   roots.push(files.root);
+  if (projectPackages)
+    writeJson(join(files.project, ".pi/settings.json"), { packages: projectPackages });
   const matrix = createMatrix(readInventory(createContext(files)));
   const input = new PassThrough() as unknown as NodeJS.ReadStream;
   input.isRaw = false;
@@ -83,6 +86,24 @@ describe("terminal matrix", () => {
     expect(range()?.[0]).toBe("1");
     ui.key("escape");
     expect(await result).toBeNull();
+  });
+
+  it("starts in Global when only Project is blocked", async () => {
+    const ui = setup(["npm:@mrclrchtr/supi"]);
+    const result = runTerminal(ui.matrix, ui);
+    ui.key("space", " ");
+    ui.key("left");
+    expect(ui.text()).toContain("remove this SuPi source with Pi");
+    ui.key("return");
+    ui.key("y", "y");
+    expect(await result).toEqual([
+      {
+        action: "install",
+        scope: "global",
+        name: "supi-agent",
+        source: "npm:@mrclrchtr/supi-agent",
+      },
+    ]);
   });
 
   it("does not treat bracketed paste as edits or confirmation", async () => {

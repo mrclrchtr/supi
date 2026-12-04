@@ -10,7 +10,11 @@ export function runTerminal(matrix, { input, output, signal }) {
     const view = {
       matrix,
       index: 0,
-      scope: "project",
+      // Start in an editable column when only Project is blocked.
+      scope:
+        matrix.inventory.blocked.project.length && !matrix.inventory.blocked.global.length
+          ? "global"
+          : "project",
       review: false,
       offset: 0,
       // hasColors() honors NO_COLOR, FORCE_COLOR, and TERM.

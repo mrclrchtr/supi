@@ -61,7 +61,20 @@ function formatScope(inventory, scope) {
 /** @param {string} text @param {Tone} [tone] @returns {ReviewLine} */
 const reviewLine = (text, tone) => ({ text: cleanLine(text), ...(tone ? { tone } : {}) });
 
-/** Show planned changes first, then the accepted independent-failure policy and current declarations. Tones are presentation hints. @param {import('./matrix.mjs').Matrix} matrix @param {import('./types.ts').Operation[]} operations @returns {ReviewLine[]} */
+/** Which failure and removal risks apply to a plan. @param {import('./types.ts').Operation[]} operations */
+export function planRisks(operations) {
+  const installs = operations.filter((operation) => operation.action === "install");
+  const removals = operations.filter((operation) => operation.action === "remove");
+  return {
+    removals: removals.length > 0,
+    projectRemovals: removals.some((operation) => operation.scope === "project"),
+    mixed: installs.length > 0 && removals.length > 0,
+    // A scope move installs a package in one scope and removes it from the other.
+    moves: installs.some((install) => removals.some((removal) => removal.name === install.name)),
+  };
+}
+
+/** Show planned changes first, then the independent-failure risks that apply, and current declarations. Tones are presentation hints. @param {import('./matrix.mjs').Matrix} matrix @param {import('./types.ts').Operation[]} operations @returns {ReviewLine[]} */
 export function formatReview(matrix, operations) {
   const replacements = withHeading(
     "Replacements for removed obsolete declarations:",
@@ -79,18 +92,34 @@ export function formatReview(matrix, operations) {
       ? [reviewLine("No changes. No package commands will run.", "muted")]
       : []),
     ...replacements.map((text, index) => reviewLine(text, index === 1 ? "heading" : undefined)),
-    reviewLine(""),
-    ...[
-      "Clearing Project can expose a global declaration.",
-      "Removal retains user data. Bundled behavior can remain available.",
-      "Commands are independent. A failed destination install does NOT prevent source removal.",
-      "A failed scope move can leave neither declaration. There is no automatic rollback.",
-    ].map((text) => reviewLine(text, "warning")),
+    ...withBlankLine(riskLines(operations).map((text) => reviewLine(text, "warning"))),
     reviewLine(""),
     ...formatInventory(matrix.inventory).map((text, index) =>
       reviewLine(text, index === 0 ? "heading" : undefined),
     ),
   ];
+}
+
+/** @param {import('./types.ts').Operation[]} operations */
+function riskLines(operations) {
+  const risks = planRisks(operations);
+  return [
+    ...(risks.projectRemovals ? ["Clearing Project can expose a global declaration."] : []),
+    ...(risks.removals
+      ? ["Removal retains user data. Bundled behavior can remain available."]
+      : []),
+    ...(risks.mixed
+      ? ["Commands are independent. A failed install does NOT prevent a planned removal."]
+      : []),
+    ...(risks.moves
+      ? ["A failed scope move can leave neither declaration. There is no automatic rollback."]
+      : []),
+  ];
+}
+
+/** @param {ReviewLine[]} lines */
+function withBlankLine(lines) {
+  return lines.length === 0 ? [] : [reviewLine(""), ...lines];
 }
 
 /** Prefix nonempty sections with a blank line and heading. @param {string} heading @param {string[]} lines */

@@ -1,5 +1,5 @@
 import stringWidth from "string-width";
-import { cleanLine, formatReview } from "../format.mjs";
+import { cleanLine, formatReview, planRisks } from "../format.mjs";
 import { canEdit, getPlan } from "../matrix.mjs";
 import { sourceOf } from "../sources.mjs";
 
@@ -191,7 +191,11 @@ function detailLines(view) {
       ];
   /** @type {Line} */
   const status = blocked[scope].length
-    ? [[`BLOCKED ${scope}: ${blocked[scope][0]}`, `${SGR.bold};${SGR.red}`]]
+    ? [
+        [`BLOCKED ${scope}: `, `${SGR.bold};${SGR.red}`],
+        [blocked[scope][0]],
+        [" · remove this SuPi source with Pi to edit this column", SGR.dim],
+      ]
     : source
       ? [
           ["Source: ", SGR.dim],
@@ -250,16 +254,17 @@ function reviewLines(view, width, height) {
   const content = formatReview(view.matrix, operations).flatMap(({ text, tone }) =>
     wrapLine(text, width - 1).map((part) => [[part, tone && TONES[tone]]]),
   );
-  const count = height - 5;
+  // Keep the scope-move risk visible while the body scrolls.
+  const pinned = planRisks(operations).moves
+    ? [[["A failed move can leave neither declaration. No rollback.", SGR.yellow]]]
+    : [];
+  const count = height - 4 - pinned.length;
   view.offset = Math.max(0, Math.min(view.offset, Math.max(0, content.length - count)));
   return [
+    [["Review", SGR.bold]],
+    ...pinned,
     [
-      ["Review", SGR.bold],
-      [" · failed installs do not block removals", SGR.dim],
-    ],
-    [["A failed move can leave neither declaration. No rollback.", SGR.yellow]],
-    [
-      [`${operations.length} changes`, SGR.bold],
+      [`${operations.length} change${operations.length === 1 ? "" : "s"}`, SGR.bold],
       [" ("],
       [`${installs} install`, SGR.green],
       [", "],
