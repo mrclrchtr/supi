@@ -5,13 +5,23 @@
  *
  * Requires Inkscape and ImageMagick.
  *
+ * Packages without an entry in SOCIAL_BADGES get no preview and are skipped.
+ *
  * Usage:
- *   node scripts/generate-social-previews.mjs
+ *   node scripts/generate-social-previews.mjs                  # all packages and the root preview
+ *   node scripts/generate-social-previews.mjs supi-consulting  # only the named package directories
  */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +38,7 @@ const SOCIAL_BADGES = {
   "ask-user": ["ask_user", "choice forms", "text forms"],
   "code-intelligence": ["code_resolve", "code_graph", "code_refactor_plan"],
   "code-runtime": ["./api", "CodeQueryResult", "workspace registry"],
+  consulting: ["consulting_run", "Antigravity", "second opinions"],
   context: ["/supi-context", "context_report"],
   core: ["./api", "./settings", "./report"],
   debug: ["/supi-debug", "debug", "cache_forensics"],
@@ -61,6 +72,7 @@ const SOCIAL_TAGLINES = {
     "Shared workspace & capability contracts",
     "behind the code-intelligence stack.",
   ],
+  consulting: ["Asks an external agent on another model for", "a second opinion or web research."],
   context: ["Live context-window pressure for the agent,", "token-use reports for you."],
   core: ["Config, settings registry, and report", "helpers shared by every SuPi package."],
   debug: ["Captures SuPi debug events and renders them", "inline, filterable by source and level."],
@@ -222,6 +234,7 @@ function rasterizeSvg(svg, output) {
   const temporarySvg = `${output}.tmp.svg`;
   const temporaryPng = `${output}.tmp.png`;
   try {
+    mkdirSync(dirname(output), { recursive: true });
     writeFileSync(temporarySvg, svg);
     execFileSync("inkscape", [
       temporarySvg,
@@ -240,10 +253,15 @@ function rasterizeSvg(svg, output) {
 function main() {
   assert.equal(badgeWidth("LSP + AST"), 154);
 
+  const selectedDirs = process.argv.slice(2);
   const packageDirs = readdirSync(PACKAGES_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && entry.name.startsWith("supi-"))
     .map((entry) => entry.name)
+    .filter((name) => selectedDirs.length === 0 || selectedDirs.includes(name))
     .sort();
+  for (const selected of selectedDirs) {
+    assert.ok(packageDirs.includes(selected), `Unknown package directory: ${selected}`);
+  }
 
   for (const packageDir of packageDirs) {
     const packageRoot = resolve(PACKAGES_DIR, packageDir);
@@ -254,7 +272,11 @@ function main() {
     const shortName = packageJson.name.replace(/^@mrclrchtr\/supi-/, "");
     const output = resolve(packageRoot, "assets", "social-preview.png");
     const badges = SOCIAL_BADGES[shortName];
-    assert.ok(badges, `Missing social badges: ${packageJson.name}`);
+    if (!badges) {
+      assert.ok(selectedDirs.length === 0, `Missing social badges: ${packageJson.name}`);
+      console.log(`  ${packageDir}: skipped, no social badges`);
+      continue;
+    }
     const tagline = SOCIAL_TAGLINES[shortName];
     assert.ok(tagline, `Missing social tagline: ${packageJson.name}`);
     for (const line of tagline) {
@@ -276,6 +298,7 @@ function main() {
     console.log(`  ${packageDir}/assets/social-preview.png`);
   }
 
+  if (selectedDirs.length > 0) return;
   rasterizeSvg(renderRootSvg(), resolve(ROOT, "assets", "social-preview.png"));
   console.log("  assets/social-preview.png");
 }
