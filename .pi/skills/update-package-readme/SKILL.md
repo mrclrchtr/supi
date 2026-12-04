@@ -85,13 +85,13 @@ jq -r '.tools[] | [.name, .source, .total] | @tsv' /tmp/prompt-cost.json
 `total` is the per-request characters of one tool. Know its limits:
 
 - It still reads this repo's project config, so opt-in tools appear; classify them with the spec and the settings defaults.
-- Tools that need the interactive TUI (for example `ask_user`) and tools that wait for an external CLI can be absent. Measure those with `context_report` or from their spec.
+- Tools that need the interactive TUI (for example `ask_user`) and tools that wait for an external CLI can be absent. For those, count the characters of the same fields from source: the JSON parameter schema, the description, `promptSnippet`, and `promptGuidelines`. `context_report` is a cross-check, not the source of the number, because its calibration changes with the model.
 - `source` names the package that loaded the tool. A tool from a bundled package can appear under the bundler; `declareToolOwner(...)` next to `registerTool` names the real owner. Tools shared by several packages (for example `agent_result` and `agent_cancel`) count once; say which packages share them.
 - It does not run `before_agent_start`, so extension prompt text is missing from it.
 
 When the `context_report` tool is available in your session, call it with `mode: "full"` as a cross-check. It attributes tools, rules, and prompt sections to their owner package and shows each tool's activation cause. Its tokens are calibrated to the current model; divide by `calibrationFactor` to compare with characters ÷ 4.
 
-Report cost as tokens = characters ÷ 4, rounded to the nearest 50 (`~1,050 tokens`), or to the nearest 10 below 100 (`~20 tokens`). The same rounding everywhere lets readers compare packages, and it matches the method stated in the root README's Context cost section. When availability depends on the environment (a CLI on `PATH`, credentials), state the condition instead of a second number per environment. Do not add dates or version stamps.
+Report cost as tokens = characters ÷ 4, rounded to the nearest 50 (`~1,050 tokens`), or to the nearest 10 below 100 (`~20 tokens`). The same rounding everywhere lets readers compare packages, and it matches the method stated in the root README's Context cost section. Keep a published number when your measurement differs from it by less than 10%; a number that moves between runs for rounding reasons tells the reader nothing. When availability depends on the environment (a CLI on `PATH`, credentials), state the condition instead of a second number per environment. Do not add dates or version stamps.
 
 ### 4. Write the README
 
@@ -102,7 +102,7 @@ Use the sections that fit, in this order:
 1. Title and summary
 2. At a glance (extensions)
 3. A demo GIF or screenshot, when the package has one that shows its purpose (see below)
-4. Install: `pi install npm:@mrclrchtr/<package>`, `/reload`, and `-l` for a project-only install, for an installable Pi package; the package-manager command for a public library; a clear "bundled by X, not installed directly" note for internal libraries
+4. Install: `pi install npm:@mrclrchtr/<package>`, `/reload`, and `-l` for a project-only install, for an installable Pi package (no other install variants, such as `pi -e`); the package-manager command for a public library; a clear "bundled by X, not installed directly" note for internal libraries
 5. Usage: what you or the agent can do, with example requests, commands, and screenshots
 6. Settings, with defaults
 7. Context cost (extensions)
@@ -136,7 +136,7 @@ A library README replaces 5 to 10 with its public API: entry points, contracts, 
 **Leave out.** These items take space on the way to what the user needs:
 
 - Limits that bind the model, not the user: schema bounds such as "titles can contain 120 characters" or "a form contains 1-10 questions". Keep a limit only when the user meets it.
-- Internals that the user cannot act on, such as the execution mode of a tool or which editor component a form reuses.
+- Internals that the user cannot act on, such as the execution mode of a tool, which editor component a form reuses, or the exact size of a UI element.
 - A "How it works" section that repeats the summary and the feature list. Keep it only when the steps tell the user something new.
 - Sentences that apply to every Pi extension, such as "this package runs with your user permissions; review the source before installation". The root README says it once.
 - "Source" and "Source layout" sections and other file lists for contributors.
@@ -194,7 +194,7 @@ Update the package's row in the root README package catalog. Each row answers th
 - **For:** Agent, You, or both
 - **Every request:** the every-request estimate, then opt-in additions or outside-model requests in short form
 
-If the row is missing, add it to the group that matches its catalog status. When an every-request number of a Recommended package changes, also update the release-stack total in the catalog intro and in the Context cost section. Then fix each other current claim that conflicts with the evidence map. Change only the claim about the selected package; keep unrelated prose unchanged.
+If the row is missing, add it to the group that matches its catalog status. When an every-request number of a Recommended package changes, recompute the release-stack total in the catalog intro and in the Context cost section. The totals are orientation values: round the stack total to the nearest 500 and the Claude value (total × 1.6) to the nearest 1,000, and edit them only when the rounded value changes. Then fix each other current claim that conflicts with the evidence map. Change only the claim about the selected package; keep unrelated prose unchanged.
 
 ### 6. Validate
 
