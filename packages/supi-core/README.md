@@ -4,105 +4,99 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-core
+# @mrclrchtr/supi-core — Shared building blocks for SuPi extensions
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Shared infrastructure for SuPi extensions.
+A TypeScript library that gives Pi extensions the same config files, `/supi-settings` pages, model-request policy, Debug events, and session and terminal helpers that the SuPi extensions use.
 
-This is a **pure library** — it does not register any pi commands or tools. The `/supi-settings` command is now available through `@mrclrchtr/supi-settings`.
+| | |
+|---|---|
+| For | Extension authors and SuPi maintainers, through TypeScript entry points. It registers no tools, commands, or settings by itself. |
+| Context cost | None by itself ([details](#context-cost)) |
+| Needs | Pi: `@earendil-works/pi-coding-agent`, `pi-ai`, `pi-tui`, and `typebox` as optional peer dependencies |
+| Status | Library. Every SuPi extension package bundles it; Pi users do not install it. |
 
 ## Install
+
+Pi users get this library inside each SuPi extension package; do not install it with `pi install`. To use it in your own extension:
 
 ```bash
 pnpm add @mrclrchtr/supi-core
 ```
 
-## Package surfaces
+The Pi packages and `typebox` are optional peer dependencies. A Pi extension already has them.
 
-- `@mrclrchtr/supi-core/api` — reusable helpers for other packages and extensions
-- `@mrclrchtr/supi-core/git` — sanitized environment and expected-exit helpers for Git child processes
-- `@mrclrchtr/supi-core/llm` — Pi-owned direct model requests and JSON helpers
-- `@mrclrchtr/supi-core/report` — shared text/report rendering helpers for TUI and plain-text summaries
-- `@mrclrchtr/supi-core/tui` — shared terminal UI helpers for list titles, rows, menus, and descriptions
+## Entry points
 
-## What you get from the API
+Import from a domain subpath, so your extension loads only what it uses. `@mrclrchtr/supi-core/api` re-exports all domains except `git`; use it when you need symbols from three or more domains. The package root (`@mrclrchtr/supi-core`) is not exported.
 
-### Config helpers
+| Subpath | Use it to | Main exports |
+|---|---|---|
+| `./config` | Read and write SuPi config sections | `loadSupiConfig()`, `loadSupiConfigForScope()`, `loadSupiConfigSectionForScope()`, `writeSupiConfig()`, `replaceSupiConfigSection()`, `removeSupiConfigKey()`, `getSupiConfigPath()` |
+| `./settings` | Add a page to `/supi-settings` | `registerSettings()`, `defineConfigSettings()`, `SettingsModule` and field types |
+| `./prompt-surface` | Let users change the description and usage rules of a tool | `resolveToolPromptSurface()`, `notifyToolPromptSurfaceDiagnostics()` |
+| `./context` | Mark injected text and name the owner of tools and prompt sections | `wrapExtensionContext()`, `declareToolOwner()`, `declarePromptSection()`, `registerContextProvider()` |
+| `./llm` | Send model requests outside the conversation through Pi | `completeModelRequest()`, `completeSimpleModelRequest()`, `callWithJsonResponse()`, `withRetry()` |
+| `./model-selection` | List the models a user can pick, with Pi's `enabledModels` | `getSelectableModels()`, `toCanonicalModelId()` |
+| `./session` | Work with session state, tool activation, side runs, and session capabilities | `getActiveBranchEntries()`, `createSessionNameTracker()`, `createSessionStateRegistry()`, `setToolsActive()`, `runSideRun()`, `runWaitingUi()`, session capability and child Web tool helpers |
+| `./debug` | Record Debug events for `supi-debug` | `recordDebugEvent()`, `startDebugTimer()`, `subscribeDebugEvents()`, `getDebugEvents()`, `redactDebugData()` |
+| `./project` | Find project roots and walk a project | `findProjectRoot()`, `walkProject()`, known-root helpers |
+| `./path` | Convert between files, URIs, and tool paths | `fileToUri()`, `uriToFile()`, `resolveToolPath()`, `stripToolPathPrefix()` |
+| `./git` | Run Git child processes safely | `sanitizedGitEnv()`, `expectedGitExitOutput()` |
+| `./spill` | Write full tool output to a temporary file | `writeSpillFile()` |
+| `./bash-timeout` | Give `bash` calls without `timeout` a default timeout | `registerBashTimeoutGuard()`, `loadBashTimeoutConfig()`, `BASH_TIMEOUT_DEFAULTS` |
+| `./retired-packages` | Warn when a retired SuPi package is still installed | `warnRetiredPackages()`, `findRetiredPackageDeclarations()` |
+| `./footer-registry` | Show text in the SuPi footer, with a status-line fallback | `footerContributions`, `createFooterStatus()`, `FOOTER_INVALIDATE_EVENT` |
+| `./terminal` | Set terminal titles and signal waiting or done | `formatTitle()`, `signalWaiting()`, `signalDone()`, `signalBell()`, `detectTerminalHost()` |
+| `./status-spinner` | Show an animated status while work runs | `StatusSpinner` |
+| `./spinner-frames` | Use the shared spinner frames | `BRAILLE_SPINNER_FRAMES`, `SPINNER_INTERVAL_MS` |
+| `./tui` | Render terminal lists and action menus in the SuPi style | `formatTuiTitleLine()`, `renderSelectableRow()`, `renderDescriptionViewport()`, `renderTuiHintLine()`, `createSelectListMenu()` |
+| `./report` | Render themed text reports | `formatReportTitle()`, `formatSectionHeader()`, `formatKeyValueLine()`, `formatColumns()`, `wrapReportText()`, `clampReportWidth()` |
+| `./evidence-badge` | Show how much of the evidence a result contains | `formatEvidenceBadge()` |
 
-- `loadSupiConfig()` — merged config with resolution order `defaults <- global <- project`
-- `loadSupiConfigForScope()` — load one scope at a time for settings UIs
-- `writeSupiConfig()` — persist values
-- `replaceSupiConfigSection()` — replace one nested section while preserving other sections
-- `removeSupiConfigKey()` — remove a key or override
+The JSDoc in each entry file under [`src/`](src/) is the reference for parameters and return values.
 
-Config file locations:
+## Contracts
+
+### Config
+
+SuPi config is JSON with one section per package:
 
 - global: `~/.pi/agent/supi/config.json`
 - project: `.pi/supi/config.json`
 
-### Settings helpers
+`loadSupiConfig(section, cwd, defaults)` merges `defaults <- global <- project`. The merge is shallow per section: a project value for a nested object replaces the global object. `loadSupiConfigForScope()` merges the defaults with one scope, for settings screens. `removeSupiConfigKey()` deletes a key, so the value is inherited again.
 
-- `registerSettings(pi, module)` — register one canonical asynchronous settings module
-- `defineConfigSettings(options)` — adapt a fixed SuPi config section to that module interface
-- settings registry helpers and types for the `@mrclrchtr/supi-settings` configuration surface
+### Settings
 
-### Context helpers
-
-- `wrapExtensionContext()` — wrap injected text in SuPi's `<extension-context>` tag
+`registerSettings(pi, module)` adds a page to `/supi-settings` from [`@mrclrchtr/supi-settings`](../supi-settings/README.md). Call it in the extension factory. A module has asynchronous `read()` and `apply()` methods and owns its persistence; the settings screen owns the display. `defineConfigSettings()` builds such a module for a fixed config section from field descriptors (`boolean`, `enum`, `number`, `string`, `stringList`, `modelPicker`, `custom`). It shows where each value comes from (project, global, or default) and deletes the scoped key when the user resets a value.
 
 ### Model requests
 
-- `completeModelRequest(ctx, model, context, options)` — send API-specific options through Pi's model registry.
-- `completeSimpleModelRequest(ctx, model, context, options)` — send provider-neutral options through `streamSimple().result()` on Pi 0.86.0 or later. Pi supplies model-derived output limits and context guards.
-- `callWithJsonResponse()` — retry a registry request, extract JSON, and validate it with TypeBox.
+`completeModelRequest()` and `completeSimpleModelRequest()` send one request through Pi's model registry. Pi resolves auth, the environment, and the endpoint; you cannot pass `apiKey`, `env`, or `sessionId`.
 
-Both completion helpers require a stable `affinityScope`. Pi owns auth and endpoint resolution. Requests are one-shot: `disableContinuation` defaults to `true`, so providers keep no continuation state for them; pass `false` only for real follow-up turns. The helpers keep cache retention defaults, exclude prompt content from the affinity ID, and add OpenCode headers only when the provider or exact model endpoint matches OpenCode. Use the simple helper when Pi should manage output limits; the API-specific helper forwards the caller's limit unchanged.
+- Both helpers require a stable `affinityScope`, such as the feature name. Do not put prompt, turn, or retry data in it. The request identity is a hash of the session, the scope, and the model.
+- Requests are one-shot: `disableContinuation` defaults to `true`, so providers keep no continuation state. Pass `false` only for a real follow-up turn.
+- For OpenCode models, the helpers add the OpenCode session and client headers when the caller does not set them.
+- `completeSimpleModelRequest()` uses provider-neutral options, and Pi sets the output limit from the model. It requires Pi 0.86.0 or later. `completeModelRequest()` uses API-specific options and sends no output limit when you do not set `maxTokens`.
+- The helpers do not retry or validate. `callWithJsonResponse()` retries a request, extracts the JSON, and validates it with a TypeBox schema.
 
-### Shared registries
+### Debug events
 
-- context-provider registry for `/supi-context`
-- debug-event registry and monotonic phase timers for producers that want shared debug capture
-- optional Debug Operation IDs for exact, directly owned public Tool-call correlation; ambient events stay uncorrelated
-- settings registry used by `/supi-settings`
-
-### Project and session helpers
-
-- project-root detection and directory walking helpers such as `findProjectRoot()` and `walkProject()`
-- active-branch session helper: `getActiveBranchEntries()`
-- terminal helpers such as `formatTitle()`, `signalWaiting()`, and `signalDone()`
-
-### TUI helpers
-
-- `formatTuiTitleLine()` — use the shared title style in terminal lists
-- `renderSelectableRow()` — render a selected row with an aligned value
-- `renderDescriptionViewport()` — show a fixed-height description preview
-- `renderTuiHintLine()` — render short key hints in one line
-- `createSelectListMenu()` — build an action menu with shared key hints
-
-### Report helpers
-
-- `clampReportWidth()` — enforce a minimum readable report width
-- `formatReportTitle()` / `formatSectionHeader()` — shared themed headers
-- `formatDimLine()` / `formatKeyValueLine()` — common summary rows
-- `formatOverflowHint()` — consistent preview-overflow hints
-- `wrapReportText()` — ANSI-aware wrapped report blocks with optional indentation
+Producers record events with `recordDebugEvent()`; [`supi-debug`](../supi-debug/README.md) decides about retention and display. When Debug is off, recording does nothing and `startDebugTimer()` is a no-op. Pass a factory to `finish()` so that event data is built only when Debug is on.
 
 ## Example
 
 ```ts
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-  defineConfigSettings,
-  loadSupiConfig,
-  registerSettings,
-  wrapExtensionContext,
-} from "@mrclrchtr/supi-core/api";
+import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import { wrapExtensionContext } from "@mrclrchtr/supi-core/context";
+import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
+
+const defaults = { enabled: true };
 
 export default function myExtension(pi: ExtensionAPI) {
-  const defaults = { enabled: true };
-  const config = loadSupiConfig("my-extension", process.cwd(), defaults);
-
   registerSettings(
     pi,
     defineConfigSettings({
@@ -110,29 +104,19 @@ export default function myExtension(pi: ExtensionAPI) {
       label: "My Extension",
       section: "my-extension",
       defaults,
-      fields: [
-        {
-          kind: "boolean" as const,
-          key: "enabled",
-          label: "Enabled",
-        },
-      ],
+      fields: [{ kind: "boolean", key: "enabled", label: "Enabled" }],
     }),
   );
 
-  const message = wrapExtensionContext("my-extension", "hello", {
-    enabled: config.enabled,
+  pi.on("before_agent_start", (_event, ctx) => {
+    const config = loadSupiConfig("my-extension", ctx.cwd, defaults);
+    if (!config.enabled) return;
+    const text = wrapExtensionContext("my-extension", "Project notes …");
+    // Send `text` to the model, for example as a custom message.
   });
-  void message;
 }
 ```
 
-## Source
+## Context cost
 
-- `src/api.ts` — exported library surface
-- `src/config.ts` — shared config loading and writing
-- `src/debug-registry.ts` — Debug domain surface, event state, retention, redaction, listeners, and queries
-- `src/debug-timing.ts` — monotonic total and phase timers for Debug Event Producers
-- `src/settings/` — settings registry, schema, scope resolution, and persistence
-- `src/report.ts` — shared text/report rendering helpers
-- `src/tui.ts` — shared terminal UI list and action-menu helpers
+The library adds no model-visible text by itself. It adds text only through the extension that calls it, and that cost shows in the extension's README. One example: `registerBashTimeoutGuard()` adds one usage rule of about 20 tokens to `bash`; `supi-extras` and Agent Runs register it.

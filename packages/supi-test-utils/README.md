@@ -157,14 +157,13 @@ Pi's codemode extension is always loaded and active. `cwd` and `agentDir` defaul
 
 ## Mocking guidance
 
-When mocking `@mrclrchtr/supi-core`, prefer `importOriginal` so new runtime exports do not break older tests:
+When mocking `@mrclrchtr/supi-core`, mock the subpath that the code under test imports (the package root is not exported), and prefer `importOriginal` so new runtime exports do not break older tests:
 
 ```ts
-vi.mock("@mrclrchtr/supi-core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@mrclrchtr/supi-core")>();
+vi.mock("@mrclrchtr/supi-core/settings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@mrclrchtr/supi-core/settings")>();
   return {
     ...actual,
-    loadSupiConfig: vi.fn(),
     defineConfigSettings: vi.fn((options) => options),
     registerSettings: vi.fn(),
   };
