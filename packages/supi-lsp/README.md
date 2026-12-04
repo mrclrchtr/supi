@@ -4,25 +4,152 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-lsp
+# @mrclrchtr/supi-lsp — Language Server Runtime for SuPi Code Intelligence
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Language Server Protocol runtime library for the [Pi coding agent](https://github.com/earendil-works/pi).
+Starts the language servers for a workspace and turns their answers into hover, definitions, references, symbols, diagnostics, rename plans, and code-action plans that [SuPi Code Intelligence](../supi-code-intelligence/README.md) gives to the agent.
 
-> **Looking for LSP tools in Pi?** Install [`@mrclrchtr/supi-code-intelligence`](https://www.npmjs.com/package/@mrclrchtr/supi-code-intelligence). It bundles this runtime and gives the agent LSP and Tree-sitter tools:
->
-> ```bash
-> pi install npm:@mrclrchtr/supi-code-intelligence
-> ```
+This is an internal library of the code-intelligence stack. It is for two readers:
 
-This package is library-only. It registers no model-callable tools; `@mrclrchtr/supi-code-intelligence` owns the public `code_*` family.
+- **Code Intelligence users** who configure language servers: see [Language-server support](#language-server-support) for the built-in routes, server settings, and path exclusions.
+- **Maintainers and API consumers** who call the runtime from code: see [Public API](#public-api).
+
+It has no Pi extension entry point. It registers no tools, commands, or prompt text, so it adds no context cost of its own; the [Code Intelligence README](../supi-code-intelligence/README.md) lists the cost of the `code_*` tools that use it. The language servers are not included: install the servers for your languages yourself.
 
 ## Install
+
+Do not install this package in Pi. [`@mrclrchtr/supi-code-intelligence`](https://www.npmjs.com/package/@mrclrchtr/supi-code-intelligence) bundles it and gives the agent its LSP and Tree-sitter tools:
+
+```bash
+pi install npm:@mrclrchtr/supi-code-intelligence
+```
+
+To use the runtime API from your own code, install the library:
 
 ```bash
 npm install @mrclrchtr/supi-lsp
 ```
+
+## Public API
+
+### Entry points
+
+- `@mrclrchtr/supi-lsp/api` ([`src/api.ts`](src/api.ts)) — `LspRuntimeController`, the `WorkspaceLspRuntime` interface and its registry (`getWorkspaceLspRuntime`, `waitForWorkspaceLspRuntime`), configuration loading and types, coordinate helpers, and automatic path-policy helpers
+- `@mrclrchtr/supi-lsp/provider/lsp-semantic-provider` ([`src/provider/lsp-semantic-provider.ts`](src/provider/lsp-semantic-provider.ts)) — `createLspSemanticProvider()`, which adapts a `WorkspaceLspRuntime` to the `SemanticProvider` contract of `@mrclrchtr/supi-code-runtime`
+
+### Example
+
+```ts
+import { getWorkspaceLspRuntime, toLspPosition } from "@mrclrchtr/supi-lsp/api";
+
+const state = getWorkspaceLspRuntime("/project");
+if (state.kind === "ready") {
+  const definitions = await state.runtime.definition(
+    "src/index.ts",
+    toLspPosition(6, 11),
+  );
+  if (definitions.kind === "completed") {
+    // `data: null` is a successful no-definition observation.
+    console.log(definitions.data);
+  }
+}
+```
+
+Runtime methods use raw 0-based LSP positions. `toLspPosition()` converts user-facing 1-based coordinates. Read-only semantic and diagnostic methods return `CodeQueryResult<T>` so completed empty protocol responses remain distinct from partial or unavailable requests. A ready runtime owner may contain only lazy routes: workspace semantic readiness requires at least one active ready client, while file readiness requires the routed client for that file to start successfully. Empty client sets and failed routes are unavailable, not vacuously ready.
+
+Semantic and explicit diagnostic operations accept optional shared `CodeRequestControl` metadata. The semantic adapter preserves the exact value through `WorkspaceLspRuntime`. Semantic requests pass caller cancellation to the LSP transport. Explicit diagnostic requests use the owned transport lifetime described in [Diagnostic evidence policy](#diagnostic-evidence-policy): caller cancellation or a caller deadline ends only that caller's wait, and supersession does not cancel an active protocol request. The route stays occupied until actual settlement or connection disposal; an owner timeout attempts protocol cancellation but does not prove that the backend stopped. The opaque Debug Operation ID reaches sanitized request and diagnostic timing events. Ambient readiness, lifecycle, capability, and push-diagnostic events have no Debug Operation ID.
+
+### What it provides
+
+- `LspRuntimeController` for workspace lifecycle, status, and transition subscriptions
+- `WorkspaceLspRuntime` for routing, readiness, semantic operations, tracked files, diagnostics, and recovery
+- explicit ready, pending, inactive, disabled, and unavailable registry states
+- a `SemanticProvider` adapter for `supi-code-runtime`
+- precise rename and code-action edit conversion
+- code-action kind-prefix filters, exact-title selection, and standard lazy edit resolution
+- negotiated operation support in project-server status
+
+Code- and source-action planners request exactly the caller's kind with `only` and
+match the returned `CodeAction.kind` or its dotted descendants, never the title.
+Entries outside `only` are dropped before validation. Disabled actions never match;
+an optional exact title narrows the matches. Edit-only actions are validated before
+planning. One eligible command-only action (`refactor*`, `source.organizeImports*`,
+`source.fixAll*`; a command the server lists when it lists any) runs once: SuPi
+advertises `workspace.applyEdit`, refuses every pushed edit with `applied: false`,
+and plans the single edit captured while the command runs or shortly after it
+answers, even when the server then reports the command as failed because the
+edit was refused (clangd does). A timed-out or cancelled command keeps refusing late edits until it
+settles. Touched open documents are re-sent as full text under a new version.
+Running a command may still change server-side state. Resource operations,
+snippets, annotations, malformed actions, and stale responses stay unavailable. Distinct matching plans return an
+ambiguous result with each candidate's kind and title instead of selecting the first
+action. Rename uses `prepareRename` when the server advertises it and otherwise uses
+direct standard rename. Code actions choose generated names; plans preview them as
+the server returns them.
+
+Rename responses that need additional document state can trigger one bounded discovery/enrollment retry. SuPi validates edit shape and canonical mutation paths, enrolls at most 64 affected files on the same route, and requests fresh edits. The first response is not a plan. Numeric versions must still match. A null version for an open document requires verified synchronized-content evidence; the plan retains the request fingerprint and client version. Missing snapshots, changed inputs, a larger follow-up edit set, and unsafe edits remain unavailable. Planning and apply revalidate these preconditions; no version is discarded to make an edit fit.
+
+Explicit maintenance retires routes whose project roots are confirmed missing or no longer directories. Retirement shuts down the route, clears its failure/recovery state, and prevents pending work from restoring it. Permission errors do not establish removal. Other routes and the workspace runtime owner remain active. Passive inventory reads do not perform this cleanup.
+
+Clients, `LspManager`, and the default runtime implementation remain internal.
+
+### Runtime split
+
+`LspRuntimeController` owns:
+
+- language-server detection and startup
+- shutdown
+- server configuration and missing-server inventory
+- publishing workspace runtime state and aggregate lifecycle transitions
+- projecting concrete client readiness into semantic capability state
+
+`WorkspaceLspRuntime` owns:
+
+- hover, definition, references, implementations, symbols, rename, and code actions
+- file/workspace readiness waits
+- tracked-file lifecycle and workspace change notifications
+- diagnostics, summaries, refresh, and recovery
+- project-server inventory and file support checks
+
+This separation keeps lifecycle and status distinct from workspace operations. Each controller transition has a monotonic generation and an aggregate server snapshot. Semantic capability is ready while at least one concrete client is ready. A crash or late progress event moves capability back to pending only after the final ready client is lost. The ready runtime owner stays available for lazy routing.
+
+#### LSP debug telemetry identity
+
+Retained and persisted LSP debug events may identify local workspaces, servers, files, and requests for protocol diagnosis. All LSP producers share one identity vocabulary:
+
+- `cwd` — absolute workspace root (event level)
+- `server` — configured server name, e.g. `typescript`
+- `file` — workspace-relative path
+- `method` — exact LSP method, e.g. `textDocument/hover`
+- `root` — server root, absolute where present
+
+`runtime.transition` events carry `cwd` and a bounded `servers` array (name, status, ready, and an optional process-crash status reason; at most 16 entries) alongside the aggregate counts. `readiness.*` events carry `cwd`, `server`, and `root`; their messages and data never embed raw progress-token values. `request.timing` events carry the exact `method`, `server`, and `cwd`, plus the JSON-RPC error code: the server-reported code for failed requests, and the defined constant `-32095` (`LSP_REQUEST_TIMEOUT_ERROR_CODE`) for local timeouts; cancellations carry no code. Batch operations do not record one `request.timing` event per completed request: a `refresh-open` diagnostic pass and an all-roots workspace-symbol warm-up pass report their completed requests as `requests` on their own event, keyed by method with `count`, `totalMs`, and `maxMs`. Their failed, timed-out, and cancelled requests still record individual `request.timing` events. `diagnostics.timing` events carry `cwd`, `server`, and a workspace-relative `file` for `sync-file` operations; `refresh-open` stays aggregate. Their `collection` value identifies the source, such as `pull`, `typescript`, `mixed`, or `push`. Their `pull` value is `superseded` when the server answered but a newer evidence revision or document synchronization made the answer stale, and `failed` only for protocol or validation failures. A `diagnostics.refresh-repeat` event, with the caller's `operationId`, records each further pass of an explicit refresh that only a server-requested refresh overtook: `reason`, `pass`, `maxPasses`, `remainingMs`, and the previous pass's `unconfirmed` count. `diagnostics.publication` keeps bounded publication counts for observation; a count or late publication does not promote confirmation. `runtime.recovery` events carry `cwd`, bounded server and route-root identity, an outcome, and elapsed time for process-crash recovery. Diagnostic recovery events keep their existing bounded attempted/restarted server names. `capability.transition` events fire only on semantic ready↔pending transitions and carry `cwd` and the ready state — never for initialize, registration, or unregistration traffic. Code-intelligence events (`code-operation.*`, `workflow.timing`, `ast-scan.timing`) carry `cwd` only.
+
+`document.open-failed` is a `warning` recorded when a routed client could not open a file, with `server`, a workspace-relative `file`, and the bounded `reason` (for example a full input admission queue); the caller only receives an unavailable result. `workspace-symbol.warm-pass` is an `info` summary of one all-roots warm-up pass: `server`, `roots`, `loadedRoots`, `inferredProbes`, `failedProbes`, `limited`, `elapsedMs`, and `requests`. Per-file `workspace-symbol.warm-probe` events stay at `debug` level and are not persisted; an all-roots pass records them only for probes that did not load a root (`open-failed`, `probe-unavailable`, `inferred`, `excluded`). `excluded` is a native TypeScript probe of a file its nearest project config excludes; the summary counts it under `inferredProbes`. The pass publishes one `tracked-files` `runtime.transition` for all files it opened, not one per file.
+
+`ProjectServerInfo.statusReason` is present only for process-crash recovery states: `process-crashed`, `process-crash-recovery-pending`, or `process-crash-recovery-exhausted`. An LSP route is one configured server and workspace root. A route stays in `error` status for all three states.
+
+Semantic evidence operations recover each required, previously running crashed route and wait for the shared replacement. Scoped workspace-symbol operations select routes by operation support and root intersection; unscoped operations select every known supporting route. Required routes start in parallel. File diagnostics can also recover their route. An explicit health refresh can retry failed startup and crashed routes in its scope, including routes without retained files, and can discover configured servers that are now available in Pi's environment. Server inventory, workspace readiness, and passive diagnostic snapshots do not start recovery. A healthy route is reused, and an explicit refresh can restore its automatic process-crash attempt budget after observing readiness. Ordinary semantic and diagnostic requests keep the automatic recovery limit. Recovery never claims diagnostic evidence from process readiness alone.
+
+Identity strings — `cwd`, `server`, `file`, `method`, and `root` — are bounded to 512 UTF-16 code units (marker included; truncation appends `…`) and server lists to 16 entries. No raw protocol dumps, request/response params, diagnostic text, progress tokens, or unbounded file lists are recorded; `openFiles` stays a count. Identity fields are intentionally **not** secret-redacted — the debug registry still redacts secret keys and values, but server names, workspace-relative files, and method names pass through unredacted so local protocol failures stay diagnosable. The supi-debug package documents this disclosure for retained and persisted events.
+
+### Architecture
+
+```text
+supi-code-runtime       canonical contracts + capability broker
+        ↑
+supi-lsp                semantic lifecycle + Workspace LSP runtime
+        ↑
+supi-code-intelligence  Workspace session + public code_* tools
+```
+
+The private `DefaultWorkspaceLspRuntime` is the single operational seam. It normalizes
+paths and coordinates readiness, semantic requests, tracked files, diagnostics, recovery,
+and owner-controlled shutdown around the package-internal manager. Clients and the manager
+remain hidden from consumers.
+
+See [`docs/adr/0016-workspace-lsp-runtime-interface.md`](../../docs/adr/0016-workspace-lsp-runtime-interface.md).
 
 ## Language-server support
 
@@ -321,103 +448,7 @@ File types do not include a leading dot. If `rootMarkers` is omitted, the server
 
 Disable one language with `lsp.servers.<language>.enabled: false`. Use `/supi-ci-status` from `@mrclrchtr/supi-code-intelligence` to see detected, running, and missing servers.
 
-## What it provides
-
-- `LspRuntimeController` for workspace lifecycle, status, and transition subscriptions
-- `WorkspaceLspRuntime` for routing, readiness, semantic operations, tracked files, diagnostics, and recovery
-- explicit ready, pending, inactive, disabled, and unavailable registry states
-- a `SemanticProvider` adapter for `supi-code-runtime`
-- precise rename and code-action edit conversion
-- code-action kind-prefix filters, exact-title selection, and standard lazy edit resolution
-- negotiated operation support in project-server status
-
-Code- and source-action planners request exactly the caller's kind with `only` and
-match the returned `CodeAction.kind` or its dotted descendants, never the title.
-Entries outside `only` are dropped before validation. Disabled actions never match;
-an optional exact title narrows the matches. Edit-only actions are validated before
-planning. One eligible command-only action (`refactor*`, `source.organizeImports*`,
-`source.fixAll*`; a command the server lists when it lists any) runs once: SuPi
-advertises `workspace.applyEdit`, refuses every pushed edit with `applied: false`,
-and plans the single edit captured while the command runs or shortly after it
-answers, even when the server then reports the command as failed because the
-edit was refused (clangd does). A timed-out or cancelled command keeps refusing late edits until it
-settles. Touched open documents are re-sent as full text under a new version.
-Running a command may still change server-side state. Resource operations,
-snippets, annotations, malformed actions, and stale responses stay unavailable. Distinct matching plans return an
-ambiguous result with each candidate's kind and title instead of selecting the first
-action. Rename uses `prepareRename` when the server advertises it and otherwise uses
-direct standard rename. Code actions choose generated names; plans preview them as
-the server returns them.
-
-Rename responses that need additional document state can trigger one bounded discovery/enrollment retry. SuPi validates edit shape and canonical mutation paths, enrolls at most 64 affected files on the same route, and requests fresh edits. The first response is not a plan. Numeric versions must still match. A null version for an open document requires verified synchronized-content evidence; the plan retains the request fingerprint and client version. Missing snapshots, changed inputs, a larger follow-up edit set, and unsafe edits remain unavailable. Planning and apply revalidate these preconditions; no version is discarded to make an edit fit.
-
-Explicit maintenance retires routes whose project roots are confirmed missing or no longer directories. Retirement shuts down the route, clears its failure/recovery state, and prevents pending work from restoring it. Permission errors do not establish removal. Other routes and the workspace runtime owner remain active. Passive inventory reads do not perform this cleanup.
-
-Clients, `LspManager`, and the default runtime implementation remain internal.
-
-## Runtime split
-
-`LspRuntimeController` owns:
-
-- language-server detection and startup
-- shutdown
-- server configuration and missing-server inventory
-- publishing workspace runtime state and aggregate lifecycle transitions
-- projecting concrete client readiness into semantic capability state
-
-`WorkspaceLspRuntime` owns:
-
-- hover, definition, references, implementations, symbols, rename, and code actions
-- file/workspace readiness waits
-- tracked-file lifecycle and workspace change notifications
-- diagnostics, summaries, refresh, and recovery
-- project-server inventory and file support checks
-
-This separation keeps lifecycle and status distinct from workspace operations. Each controller transition has a monotonic generation and an aggregate server snapshot. Semantic capability is ready while at least one concrete client is ready. A crash or late progress event moves capability back to pending only after the final ready client is lost. The ready runtime owner stays available for lazy routing.
-
-### LSP debug telemetry identity
-
-Retained and persisted LSP debug events may identify local workspaces, servers, files, and requests for protocol diagnosis. All LSP producers share one identity vocabulary:
-
-- `cwd` — absolute workspace root (event level)
-- `server` — configured server name, e.g. `typescript`
-- `file` — workspace-relative path
-- `method` — exact LSP method, e.g. `textDocument/hover`
-- `root` — server root, absolute where present
-
-`runtime.transition` events carry `cwd` and a bounded `servers` array (name, status, ready, and an optional process-crash status reason; at most 16 entries) alongside the aggregate counts. `readiness.*` events carry `cwd`, `server`, and `root`; their messages and data never embed raw progress-token values. `request.timing` events carry the exact `method`, `server`, and `cwd`, plus the JSON-RPC error code: the server-reported code for failed requests, and the defined constant `-32095` (`LSP_REQUEST_TIMEOUT_ERROR_CODE`) for local timeouts; cancellations carry no code. Batch operations do not record one `request.timing` event per completed request: a `refresh-open` diagnostic pass and an all-roots workspace-symbol warm-up pass report their completed requests as `requests` on their own event, keyed by method with `count`, `totalMs`, and `maxMs`. Their failed, timed-out, and cancelled requests still record individual `request.timing` events. `diagnostics.timing` events carry `cwd`, `server`, and a workspace-relative `file` for `sync-file` operations; `refresh-open` stays aggregate. Their `collection` value identifies the source, such as `pull`, `typescript`, `mixed`, or `push`. Their `pull` value is `superseded` when the server answered but a newer evidence revision or document synchronization made the answer stale, and `failed` only for protocol or validation failures. A `diagnostics.refresh-repeat` event, with the caller's `operationId`, records each further pass of an explicit refresh that only a server-requested refresh overtook: `reason`, `pass`, `maxPasses`, `remainingMs`, and the previous pass's `unconfirmed` count. `diagnostics.publication` keeps bounded publication counts for observation; a count or late publication does not promote confirmation. `runtime.recovery` events carry `cwd`, bounded server and route-root identity, an outcome, and elapsed time for process-crash recovery. Diagnostic recovery events keep their existing bounded attempted/restarted server names. `capability.transition` events fire only on semantic ready↔pending transitions and carry `cwd` and the ready state — never for initialize, registration, or unregistration traffic. Code-intelligence events (`code-operation.*`, `workflow.timing`, `ast-scan.timing`) carry `cwd` only.
-
-`document.open-failed` is a `warning` recorded when a routed client could not open a file, with `server`, a workspace-relative `file`, and the bounded `reason` (for example a full input admission queue); the caller only receives an unavailable result. `workspace-symbol.warm-pass` is an `info` summary of one all-roots warm-up pass: `server`, `roots`, `loadedRoots`, `inferredProbes`, `failedProbes`, `limited`, `elapsedMs`, and `requests`. Per-file `workspace-symbol.warm-probe` events stay at `debug` level and are not persisted; an all-roots pass records them only for probes that did not load a root (`open-failed`, `probe-unavailable`, `inferred`, `excluded`). `excluded` is a native TypeScript probe of a file its nearest project config excludes; the summary counts it under `inferredProbes`. The pass publishes one `tracked-files` `runtime.transition` for all files it opened, not one per file.
-
-`ProjectServerInfo.statusReason` is present only for process-crash recovery states: `process-crashed`, `process-crash-recovery-pending`, or `process-crash-recovery-exhausted`. An LSP route is one configured server and workspace root. A route stays in `error` status for all three states.
-
-Semantic evidence operations recover each required, previously running crashed route and wait for the shared replacement. Scoped workspace-symbol operations select routes by operation support and root intersection; unscoped operations select every known supporting route. Required routes start in parallel. File diagnostics can also recover their route. An explicit health refresh can retry failed startup and crashed routes in its scope, including routes without retained files, and can discover configured servers that are now available in Pi's environment. Server inventory, workspace readiness, and passive diagnostic snapshots do not start recovery. A healthy route is reused, and an explicit refresh can restore its automatic process-crash attempt budget after observing readiness. Ordinary semantic and diagnostic requests keep the automatic recovery limit. Recovery never claims diagnostic evidence from process readiness alone.
-
-Identity strings — `cwd`, `server`, `file`, `method`, and `root` — are bounded to 512 UTF-16 code units (marker included; truncation appends `…`) and server lists to 16 entries. No raw protocol dumps, request/response params, diagnostic text, progress tokens, or unbounded file lists are recorded; `openFiles` stays a count. Identity fields are intentionally **not** secret-redacted — the debug registry still redacts secret keys and values, but server names, workspace-relative files, and method names pass through unredacted so local protocol failures stay diagnosable. The supi-debug package documents this disclosure for retained and persisted events.
-
-## Example
-
-```ts
-import { getWorkspaceLspRuntime, toLspPosition } from "@mrclrchtr/supi-lsp/api";
-
-const state = getWorkspaceLspRuntime("/project");
-if (state.kind === "ready") {
-  const definitions = await state.runtime.definition(
-    "src/index.ts",
-    toLspPosition(6, 11),
-  );
-  if (definitions.kind === "completed") {
-    // `data: null` is a successful no-definition observation.
-    console.log(definitions.data);
-  }
-}
-```
-
-Runtime methods use raw 0-based LSP positions. `toLspPosition()` converts user-facing 1-based coordinates. Read-only semantic and diagnostic methods return `CodeQueryResult<T>` so completed empty protocol responses remain distinct from partial or unavailable requests. A ready runtime owner may contain only lazy routes: workspace semantic readiness requires at least one active ready client, while file readiness requires the routed client for that file to start successfully. Empty client sets and failed routes are unavailable, not vacuously ready.
-
-Semantic and explicit diagnostic operations accept optional shared `CodeRequestControl` metadata. The semantic adapter preserves the exact value through `WorkspaceLspRuntime`. Semantic requests pass caller cancellation to the LSP transport. Explicit diagnostic requests use the owned transport lifetime described above: caller cancellation or a caller deadline ends only that caller's wait, and supersession does not cancel an active protocol request. The route stays occupied until actual settlement or connection disposal; an owner timeout attempts protocol cancellation but does not prove that the backend stopped. The opaque Debug Operation ID reaches sanitized request and diagnostic timing events. Ambient readiness, lifecycle, capability, and push-diagnostic events have no Debug Operation ID.
-
-## Startup performance
+### Startup performance
 
 Detected servers start concurrently. In a polyglot workspace, disable unneeded languages in `.pi/supi/config.json` or `~/.pi/agent/supi/config.json`:
 
@@ -433,36 +464,3 @@ Detected servers start concurrently. In a polyglot workspace, disable unneeded l
 ```
 
 If every server definition is disabled, the controller publishes an explicit `disabled` runtime state instead of an empty `ready` runtime. When a ready owner has no active client yet, it stays published for lazy routing while semantic capability remains pending.
-
-## Architecture
-
-```text
-supi-code-runtime       canonical contracts + capability broker
-        ↑
-supi-lsp                semantic lifecycle + Workspace LSP runtime
-        ↑
-supi-code-intelligence  Workspace session + public code_* tools
-```
-
-The private `DefaultWorkspaceLspRuntime` is the single operational seam. It normalizes
-paths and coordinates readiness, semantic requests, tracked files, diagnostics, recovery,
-and owner-controlled shutdown around the package-internal manager. Clients and the manager
-remain hidden from consumers.
-
-See [`docs/adr/0016-workspace-lsp-runtime-interface.md`](../../docs/adr/0016-workspace-lsp-runtime-interface.md).
-
-## Package exports
-
-- `@mrclrchtr/supi-lsp/api` — runtime/controller/config types, registry operations, and automatic path-policy helpers
-- `@mrclrchtr/supi-lsp/provider/lsp-semantic-provider` — semantic provider adapter
-
-## Source
-
-- `src/client/` — protocol client, transport, diagnostic request adapters, refresh, and requests
-- `src/config/` — server configuration and protocol types
-- `src/diagnostics/` — stale diagnostics and workspace sentinels
-- `src/manager/` — package-internal server pool and routing, diagnostic, and recovery mechanics
-- `src/provider/` — semantic, mapping, and refactor adapters
-- `src/session/runtime-controller.ts` — lifecycle/status
-- `src/session/workspace-lsp-runtime.ts` — `WorkspaceLspRuntime` contracts
-- `src/session/runtime-registry.ts` — runtime implementation and registry

@@ -146,7 +146,7 @@ Not part of the Recommended release stack:
 
 These packages power the stack and are not standalone Pi extensions:
 
-- [`supi-lsp`](packages/supi-lsp/README.md) — Language Server Protocol runtime bundled by Code Intelligence.
+- [`supi-lsp`](packages/supi-lsp/README.md) — starts the language servers and supplies Code Intelligence with hover, definitions, references, diagnostics, and rename and code-action plans; bundled by Code Intelligence, not installed directly.
 - [`supi-tree-sitter`](packages/supi-tree-sitter/README.md) — structural AST analysis bundled by Code Intelligence.
 - [`supi-code-runtime`](packages/supi-code-runtime/README.md) — shared code-intelligence contracts and workspace capability state.
 - [`supi-agent-runtime`](packages/supi-agent-runtime/README.md) — neutral in-memory Agent Run lifecycle, usage accounting, and bounded diagnostics for extension-owned adapters.
