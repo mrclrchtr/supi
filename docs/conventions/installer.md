@@ -214,25 +214,6 @@ Infrastructure Packages are not new-install choices.
 - Add terminal interaction tests and manual terminal checks for the two-column matrix.
 - Run `pnpm verify:ai` and the applicable package/publish checks when implementation changes code or packaging.
 
-## Verification record
-
-| Check | Result |
-| --- | --- |
-| Installer tests | 36 passed |
-| Workspace lint, typecheck, skills, and WASM checks | Passed during `pnpm verify:ai` |
-| Full test suite with `pnpm test:ai --maxWorkers=2` | 513 files passed; 4,366 tests passed; 2 skipped |
-| Default `pnpm verify:ai` test execution | Two runs hit existing 2-second timeouts in `scripts/__tests__/pi-upgrade.test.mjs`; the affected test file passed alone |
-| `pnpm pack:verify` | All 23 publishable packages passed |
-| Clean-cache local-tarball `npm exec` | Executable help passed without a workspace loader |
-| Real pseudo-terminal check | Selection, review, confirmation, fake Pi execution, and terminal restoration passed |
-| Follow-up Standards review | No remaining findings |
-| Follow-up Spec review | No remaining findings |
-
-- Keep the unrelated upgrade tests unchanged. The complete suite passed with two workers.
-- Cross-platform CI covers macOS, Linux, and Windows; Linux also checks Pi's minimum Node runtime. Those remote jobs were not run in the local session.
-- Review regressions cover command-tree cancellation through npm-style shims, preflight cancellation, and Git fragment refs.
-- The process-level SIGTERM test runs only on Unix. Windows command-boundary cancellation tests still run; Windows `child.kill("SIGTERM")` does not deliver a console Ctrl-C event.
-
 ## Sources
 
 - [Pi packages](https://github.com/earendil-works/pi/blob/main/docs/packages.md): scope, package identity, filters, and declarations.
