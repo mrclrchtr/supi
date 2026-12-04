@@ -4,11 +4,20 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-insights
+# @mrclrchtr/supi-insights — Usage Reports from Your Past Pi Sessions
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-insights)](https://www.npmjs.com/package/@mrclrchtr/supi-insights)
 
-Adds a `/supi-insights` command to the [Pi coding agent](https://github.com/earendil-works/pi) that analyzes your historical Pi sessions and writes a shareable HTML report.
+See how you work with the [Pi coding agent](https://github.com/earendil-works/pi). `/supi-insights` reads your past sessions in all projects and writes an HTML report: what you work on, what goes well, where you and the agent lose time, and what to try next.
+
+| | |
+|---|---|
+| For | You: the `/supi-insights` command and an **Insights** page in `/supi-settings` |
+| Context cost | None in every request. A run sends model requests outside your conversation: one for each new session (at most 50 by default) and 8 for the report ([details](#context-cost)) |
+| Needs | A model that Pi can use. The report sends parts of your session transcripts to that model's provider. |
+| Status | Beta, not part of the Recommended release stack |
+
+![Insights summary in Pi](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-insights-cli.png)
 
 ## Install
 
@@ -16,106 +25,71 @@ Adds a `/supi-insights` command to the [Pi coding agent](https://github.com/eare
 pi install npm:@mrclrchtr/supi-insights
 ```
 
-This is a **beta** package. Install individually.
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
 
-For local development:
+## Usage
 
-```bash
-pi install ./packages/supi-insights
+Run the command in Pi:
+
+```text
+/supi-insights
 ```
 
-![Insights CLI](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-insights-cli.png)
+The command reads all sessions of your Pi installation, from all projects, and shows its progress in the status line. A first run can take several minutes and many model requests; later runs reuse the cached results. When it is done, Pi shows a summary with session, message, hour, and commit counts. Expand the summary to see **What's working**, **Quick wins**, and the link to the full report.
 
 ![Insights HTML report](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-insights-1.png)
 
+The HTML report can contain these sections:
+
+- At a glance: what works, what slows you down, quick wins, and workflows to prepare for
+- Project areas and your interaction style
+- What works well and where friction occurs
+- Suggestions and future opportunities
+- Charts for tools, languages, goals, outcomes, satisfaction, response times, time of day, and sessions that ran at the same time
+
 ![Insights HTML report detail](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-insights-2.png)
 
-## What you get
+### Which sessions are in the report
 
-After install, pi gets one command:
-
-- `/supi-insights` — scan session history, generate metrics and narrative insights, and save an HTML report
-
-The command pipeline is:
-
-1. list historical sessions with `SessionManager.listAll()`
-2. parse session files and extract metadata such as message counts, tools, languages, git activity, lines changed, response times, and tool errors
-3. run LLM-based facet extraction on a bounded set of sessions
-4. aggregate the results across sessions
-5. generate an HTML report and post a short in-chat summary with the saved file path
-
-All direct model requests use `@mrclrchtr/supi-core/llm`. Requests use separate stable scopes for facet extraction, chunk summaries, report sections, and the overview. Pi resolves request auth and endpoints.
-
-## What the report covers
-
-The generated report can include:
-
-- at-a-glance summary
-- project areas
-- interaction style
-- what works well
-- friction analysis
-- suggestions
-- future opportunities
-- charts and aggregate stats for tools, languages, outcomes, satisfaction, response times, time of day, and multi-session overlap
-
-## Output and caching
-
-Reports are written under pi's agent directory (typically `~/.pi/agent/`):
-
-- reports: `~/.pi/agent/supi/insights/report-*.html`
-- metadata cache: `~/.pi/agent/supi/insights/meta/*.json`
-- facet cache: `~/.pi/agent/supi/insights/facets/*.json`
-
-The cache key includes:
-
-- session id
-- session file path hash
-- modified timestamp hash
-
-That keeps branched or resumed session files from colliding.
-
-## Important limits
-
-Built-in defaults:
-
-- `maxSessions`: `200`
-- `maxFacets`: `50`
-
-Filtering in the current implementation:
-
-- sessions with fewer than 2 user messages are skipped from the final analysis set
-- sessions shorter than 1 minute are skipped from the final analysis set
-- sessions whose only facet category is `warmup_minimal` are dropped after facet extraction
+- The command analyzes the most recent sessions, 200 by default (**Max sessions to analyze**).
+- Sessions with fewer than 2 user messages or shorter than 1 minute are not in the report.
+- Only the active branch of each session file counts. When several files have the same session id, the one with the most user messages counts.
+- Each run extracts facets (goal, outcome, satisfaction, friction, and a short summary) for at most 50 new sessions by default (**Max facet extractions**). Sessions that already have cached facets do not count against this limit, so repeated runs cover more sessions.
+- Sessions that the model classifies as warm-up only are removed after extraction.
 
 ## Settings
 
-This package registers an **Insights** section in `/supi-settings`.
+The **Insights** page in `/supi-settings` (config section `insights`) has these settings. The command reads them each time it runs.
 
-Available settings:
+| Setting | Key | Default | Effect |
+|---|---|---|---|
+| Enable insights | `enabled` | on | Off makes `/supi-insights` show a warning instead of a report |
+| Max sessions to analyze | `maxSessions` | `200` | Most recent sessions in the report (50, 100, 200, or 500) |
+| Max facet extractions | `maxFacets` | `50` | New sessions that one run sends to the model (20, 50, or 100) |
 
-- `enabled` — turn the command on or off
-- `maxSessions` — maximum sessions to fully analyze
-- `maxFacets` — maximum LLM facet extractions
+## Context cost
 
-Defaults:
+The package adds no tools or prompt text. Its cost is model requests when you run `/supi-insights`. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
-```json
-{
-  "insights": {
-    "enabled": true,
-    "maxSessions": 200,
-    "maxFacets": 50
-  }
-}
-```
+| When | Cost |
+|---|---|
+| Every request | None |
+| When used | One run adds a one-line stats summary to the conversation, ~30 tokens |
+| Outside your conversation | Each run uses your current model, or the first available model. It sends one request for each new session, at most **Max facet extractions**, with a shortened transcript: user messages up to 500 characters, assistant text up to 300 characters, and tool names. A transcript longer than 30,000 characters is first summarized in parts of 25,000 characters, one request per part. Then 8 requests write the report from the totals and at most 50 session summaries. A failed request is tried up to 2 more times. |
 
-## Source
+To reduce the cost, lower **Max facet extractions**. Cached sessions are not sent again.
 
-- `src/insights.ts` — command, settings, and end-to-end report generation
-- `src/scanner.ts` — session discovery
-- `src/parser.ts` — session parsing and metadata extraction
-- `src/aggregator.ts` — aggregated statistics and multi-session overlap detection
-- `src/generator.ts` — narrative insight generation
-- `src/html.ts` — HTML report output
-- `src/cache.ts` — metadata and facet caching
+## Requirements, limits, and privacy
+
+- **Data sent to the provider:** the shortened transcripts contain your prompts, the agent's answers, tool names, and project paths of all projects. Do not run the command when your sessions contain data that must not go to your model provider.
+- **Files written:** the reports, `report-<time>.html`, go to `~/.pi/agent/supi/insights/` (Pi's agent directory). The cached session data goes to its `meta/` and `facets/` subdirectories. The files are readable only by your user. Delete the directory to remove the reports and the cache.
+- **Sharing:** the report contains project names, session summaries, and friction details. Read it before you share it.
+- **Network when you open the report:** the HTML file loads the Inter font from Google Fonts.
+- A session file that changed since the last run is analyzed again; the cache key includes the file path and the modification time.
+- The command never changes session files.
+
+## Troubleshooting
+
+- **"Insights are disabled"**: turn on **Insights → Enable insights** in `/supi-settings`.
+- **"No sessions found to analyze"**: Pi found no session files of your installation.
+- **The summary shows "facet extractions failed" or "insight sections unavailable"**: some model requests failed or returned invalid JSON. The report has less detail for those sessions or leaves those sections out. Run the command again; it extracts only the missing facets.
