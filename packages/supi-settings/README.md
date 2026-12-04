@@ -81,7 +81,7 @@ The settings screen is terminal UI only; the model never sees it. The skill cost
 | When | Cost |
 |---|---|
 | Every request | None |
-| When used | `/skill:supi-setup` adds ~2,500 tokens of instructions, plus the commands and tool results of the audit and its report. |
+| When used | `/skill:supi-setup` adds ~2,550 tokens of instructions, plus the commands and tool results of the audit and its report. |
 
 The screen helps you lower the cost of other packages: turn off their setting-gated tools there.
 
