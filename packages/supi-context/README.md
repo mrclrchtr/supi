@@ -4,11 +4,20 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-context — Context Window and Token Usage Monitor for Pi
+# @mrclrchtr/supi-context — Context Window and Token Usage Report for Pi
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-context)](https://www.npmjs.com/package/@mrclrchtr/supi-context)
 
-Adds context window and token usage monitoring to the [Pi coding agent](https://github.com/earendil-works/pi).
+Shows what fills the context window of your [Pi](https://github.com/earendil-works/pi) session: `/supi-context` attributes tokens to tools, prompt sections, skills, and files, and shows how much room is left before compaction.
+
+| | |
+|---|---|
+| For | You: the `/supi-context` command. The agent: the opt-in `context_report` tool. |
+| Context cost | None by default; ~200 tokens in every request when you turn on the agent tool ([details](#context-cost)) |
+| Needs | Nothing. Optional: [`supi-settings`](../supi-settings/README.md) to turn on the agent tool from `/supi-settings`. |
+| Status | Recommended release stack |
+
+![Context Usage Report](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-context.png)
 
 ## Install
 
@@ -16,101 +25,55 @@ Adds context window and token usage monitoring to the [Pi coding agent](https://
 pi install npm:@mrclrchtr/supi-context
 ```
 
-For local development:
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
 
-```bash
-pi install ./packages/supi-context
-```
+## Usage
 
-![Context Usage Report](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-context.png)
+### See where your context goes
 
-## Two concepts, two surfaces
+In the interactive terminal UI, run:
 
-- A **Context Pressure Snapshot** is a small point-in-time capacity reading for deciding whether a session has room for another operation.
-- A **Context Usage Report** is a diagnostic account of where the session's context is spent.
+- `/supi-context` — show the report with short previews of long lists
+- `/supi-context full` — show the same report with complete lists
 
-### Human: Context Usage Report
+The report shows:
 
-In interactive TUI mode, pi gets these commands:
+- the model, its context window, the used tokens, and the usage and pressure percentages
+- **Headroom**: the tokens that are left before auto-compaction starts, or before the context window is full when auto-compaction is off
+- the **Compaction reserve** and whether this branch was compacted
+- a usage bar and a breakdown by category: system prompt, tool declarations, user and assistant messages, tool calls, tool results, other messages, and an unattributed remainder
+- each system-prompt section with its parts: rules and tool snippets per tool, skills per skill, and project context per file
+- each tool declaration with its tokens and the package that owns it
+- instruction files (`AGENTS.md`, `CLAUDE.md`), other context files, and injected files
+- sections that other SuPi packages add, such as **Debug** from [`supi-debug`](../supi-debug/README.md)
 
-- `/supi-context` — render a report with previews of section parts and tool declarations
-- `/supi-context full` — render the same report with complete lists
+The **from** column tells you where an item comes from: the package that owns it, `pi` for Pi itself, `auto-discovered` for a skills or extensions directory, `local:<path>` for a package installed from a path, or `npm:`/`git:` for an installed package. The report has a legend.
 
-The command appends a durable `supi-context` custom entry and uses a dedicated entry renderer. The report remains in the transcript but never enters LLM context.
+Use the report to find the tools, skills, and files that cost the most. Then turn off what you do not need (see [Context cost](#context-cost)).
 
-### Agent: Context Pressure Snapshot
+The report stays in your session transcript, but it is not sent to the model.
 
-`context_report` is agent-callable when enabled in configuration. It defaults to a one-line, constant-shape JSON **Context Pressure Snapshot**:
+### Let the agent check its context
 
-```ts
-interface ContextPressureSnapshot {
-  modelName: string;
-  contextWindow: number | null;
-  usedTokens: number;
-  usagePercent: number | null;
-  compactionEnabled: boolean;
-  reserveTokens: number;
-  headroomTokens: number | null;
-  pressurePercent: number | null;
-  compacted: boolean;
-  approximationNote: string | null;
-}
-```
+When you turn on **Agent Tool** (see [Settings](#settings)), the agent can call `context_report`:
 
-Use `context_report({ mode: "full" })` only when diagnostic attribution is needed. Full mode returns `{ ...snapshot, attribution }`. The attribution describes what the last request sent, replayed from the system messages Pi records in the session:
+- Without arguments, it returns a small capacity reading: used tokens, usage and pressure percentages, headroom, the compaction reserve, and whether the session was compacted. The agent can use it to decide whether a large operation still fits.
+- With `mode: "full"`, it also returns the token breakdown of the report above, and for each active tool the setting and scope that turned it on.
 
-- `categories`: token estimates for the system prompt, tool declarations, user and assistant messages, tool calls, tool results, and other messages, plus `unattributed`: the measured total minus all estimates. A positive remainder is provider overhead and remaining estimation error; a negative one means the estimates exceed the measurement. Without a measurement it is `0`.
-- `calibrationFactor`: Pi estimates tokens as characters / 4, which current tokenizers undercount by up to 70 %. The factor is the measured input of the latest valid request divided by the estimate of what that request sent; every estimate is multiplied by it. It is `null` (estimates unchanged) while Pi reports no measured total, for example before the first request or right after a compaction.
-- `estimatedTokens`: the sum of the calibrated categories.
-- `promptSections`: each system-prompt section (`preamble`, `tools`, `rules`, `project_context`, `skills`, extension sections such as `shell`) with its tokens, its `source`, its `owner`, and `parts`. Parts attribute the rules and the tools list per tool, skills per skill, and project context per file; `(base)` holds Pi's fixed text and framing.
-- `toolDeclarations`: `{ name, tokens, source, owner, activation }` for each declaration as sent, including descriptions that codemode rewrites. Declarations that codemode hides from requests are left out.
-- `injectedFiles`: file, turn, token, and line records of injected context files.
+Example requests:
 
-`source` is `pi` for Pi's own text and built-in tools, `extension` for sections and rules that an extension added, and otherwise Pi's `sourceInfo.source` of the resource that registered the tool or skill:
+- "Check how much context is left before you read these logs."
+- "Which tools and skills use the most of the prompt? Which setting turned on each tool?"
 
-- `auto`: auto-discovered from a skills or extensions directory, such as `.agents/skills/`.
-- a path such as `..`: a local package listed by path in `settings.json` `packages`, such as a development install of this workspace.
-- `npm:<package>` or `git:<repo>`: an installed package, for example `npm:@mrclrchtr/supi-review`.
+## Settings
 
-`/supi-context` shows these as `auto-discovered`, `local:<path>`, and unchanged, under a `from` column with a legend; the JSON keeps Pi's raw values. `owner` names the package that defines a section or tool, such as `supi-pi-patches` for `shell` or `supi-agent-runtime` for `agent_result`, even when another package bundles it; the per-tool parts of `rules` and `tools` carry the owner of their tool. `owner` is `null` for Pi's own text, for skill, file, `(base)`, and `(custom rules)` parts, and for packages that do not declare their sections and tools. `/supi-context` shows the owner in place of the source when one is declared.
+Open `/supi-settings` → **Context**.
 
-`activation` says why a declared tool is active and how to turn it off:
+| Setting | Config key | Default | Effect |
+|---|---|---|---|
+| **Agent Tool** | `context.agentToolEnabled` | `false` | Gives the agent the `context_report` tool. The change applies to the running session without `/reload`. |
 
-- `{ kind: "default", causes: [] }`: no SuPi setting gates the tool; Pi's registration default or tool selection (`defaultTools`, `--tools`) applies.
-- `{ kind: "gated", causes }`: SuPi activated it. Each cause names the `owner` package, the `setting` as `section.key` in the SuPi config (for example `review.agentToolEnabled`), and the `scope` that supplied its value: `project`, `global`, or `default`. A cause with `setting: null` is an owner that always needs the tool, such as Agent for `agent_result`.
-- `{ kind: "external", causes }`: SuPi last turned the tool off, because a gating setting was off or a runtime condition such as a missing CLI failed, and something else, such as Pi's `/tools` or a restored session, turned it on again. `causes` names the settings that gate it.
-
-Before the first request, the prompt appears as one `(not yet sent)` section and the tool declarations are estimated from the active tools.
-
-If the complete compact result exceeds Pi's default output limits, the tool instead returns `{ ...snapshot, attributionFile: { path, bytes } }`, with no inline attribution. The temporary file contains the exact complete focused result, and `bytes` is its UTF-8 byte length. The path is ephemeral; no retention is guaranteed.
-
-The registered output schema covers all three shapes. Codemode receives native data through `structuredContent`; direct calls receive compact JSON for that same object. Scripts need not parse tool content or use rendering `details`:
-
-```js
-const snapshot = await tools.context_report({});
-text({ headroomTokens: snapshot.headroomTokens, pressurePercent: snapshot.pressurePercent });
-const report = await tools.context_report({ mode: "full" });
-if ("attribution" in report) text(report.attribution.toolDeclarations);
-else if ("attributionFile" in report) text(report.attributionFile);
-```
-
-The tool TUI never shows raw agent JSON: concise results render as a dense snapshot that expands into its metrics; full results expand into the diagnostic report.
-
-## What the report shows
-
-The Context Usage Report includes:
-
-- model name, context-window size, used tokens, usage percentage, pressure percentage, and **Headroom**
-- the effective **Compaction reserve** and factual presence of compaction on the active branch
-- approximation or pending-usage notes when exact usage is not available
-- a visual usage bar and attribution-category breakdown for system prompt, tool declarations, messages, tool calls, tool results, other messages, and the unattributed remainder
-- system-prompt sections with their sources and parts, instruction/context files, tool declarations with sources, injected files, and registered provider sections
-
-## Configuration
-
-The human `/supi-context` command needs no configuration.
-
-To enable the agent-callable `context_report` tool, set `agentToolEnabled` to `true` in your supi config:
+Without `supi-settings`, set the key in your SuPi config:
 
 ```json
 {
@@ -120,26 +83,32 @@ To enable the agent-callable `context_report` tool, set `agentToolEnabled` to `t
 }
 ```
 
-Or toggle it via `/supi-settings` → **Context** → **Agent Tool**.
+The `/supi-context` command needs no configuration.
 
-The tool is disabled by default. Toggling it takes effect in the running session without `/reload`.
+## Context cost
 
-## Notes
+By default, this package adds nothing to the requests that the model gets. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
-- The extension caches the latest `systemPromptOptions` from `before_agent_start` to attribute rules to tools and to leave out hidden declarations. Before the first prompt after a start or reload, `/supi-context` uses Pi's base prompt options instead; `context_report` always runs within a turn.
-- Exact usage comes from Pi's current context-usage data when available. Otherwise the extension estimates usage and preserves an approximation note.
-- The Active Context Limit is the auto-compaction threshold while auto-compaction is enabled, otherwise the raw model context window. Headroom and pressure use that limit.
-- **Compaction reserve** reduces the auto-compaction threshold; it is not a summary output budget. Pi summary requests use the model's output limit, reduced when needed so input and output fit the context window (see installed Pi `docs/compaction.md` § When It Triggers).
+| When | Cost |
+|---|---|
+| Every request | None |
+| Opt-in | ~200 tokens for `context_report`, after you turn on **Agent Tool** |
+| When used | `/supi-context` adds nothing to the conversation. A `context_report` call adds ~60 tokens; a full report adds a few thousand tokens, more with many tools, skills, and files. A full report that is larger than Pi's tool output limit goes to a temporary file, and the call adds only the capacity reading and the file path. |
 
-## Source
+The report helps you lower the cost of other packages: turn off setting-gated tools in `/supi-settings`, hide tools or skills for one session with `/supi-capabilities` from [`supi-extras`](../supi-extras/README.md), or keep skills out of the prompt with [`supi-skills`](../supi-skills/README.md).
 
-- `src/context.ts` — surface registration and cached prompt-option handling
-- `src/capacity.ts` — shared capacity analysis and snapshot shape
-- `src/analysis.ts` — category estimates and report data assembly
-- `src/prompt-attribution.ts` — system-prompt and tool-declaration attribution replayed from the transcript
-- `src/entry-renderer.ts` — TUI-only custom-entry renderer for the human command
-- `src/format*.ts` and `src/report-component.ts` — Context Usage Report rendering
-- `src/snapshot-component.ts` — compact, width-safe snapshot rendering
-- `src/tool/context_report/{spec,result-schema,guidance,result,render}.ts` — agent-tool schema, guidance, native/direct result assembly, and human rendering
+## Limits
 
-Tests live under `__tests__/unit/`.
+- `/supi-context` is available only in the interactive terminal UI, not in print or RPC mode. `context_report` works in all modes.
+- Token counts are estimates. Pi counts characters ÷ 4; the report multiplies each estimate by a calibration factor, which it calculates from the measured input of the latest request. Before the first response and directly after a compaction, Pi has no measurement: the report then shows uncalibrated estimates and a note.
+- The **unattributed** remainder is the measured total minus all estimates: provider overhead and the remaining estimation error. It is negative when the estimates are larger than the measurement.
+- Pressure and headroom use the auto-compaction threshold while auto-compaction is on, and the full context window when it is off.
+- The **Compaction reserve** lowers the auto-compaction threshold. It is not the output budget of the summary.
+- Before the first prompt after a start or `/reload`, the system prompt appears as one `(not yet sent)` section, and the tool declarations are estimated from the active tools.
+- The temporary file of a large full report can be removed at any time.
+
+## Troubleshooting
+
+- **`/supi-context` is an unknown command.** Pi runs in print or RPC mode. Start Pi in the interactive terminal UI.
+- **The agent has no `context_report` tool.** Turn on **Agent Tool** in `/supi-settings` → **Context**, and check that the tool is not hidden with `/supi-capabilities` or Pi's `/tools`.
+- **The numbers show an approximation note.** Pi has no measured usage yet. Send a prompt, then run `/supi-context` again.
