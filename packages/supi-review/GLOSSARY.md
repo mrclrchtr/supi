@@ -1,6 +1,6 @@
 # supi-review
 
-Runs caller-defined review tasks over a selected repository state or change through managed, inspection-only Reviewer Sessions. It supports optional interactive task planning without letting callers replace the common execution and result protocol.
+Runs caller-defined review tasks over a selected repository state or change through managed, inspection-only Reviewer Sessions. Callers define the tasks but cannot replace the common execution and result protocol.
 
 See also: root `GLOSSARY.md` for project-wide terms.
 
@@ -87,11 +87,11 @@ The required per-task policy that selects the evidence view. `change` requires o
 _Avoid_: Finding Scope, target kind
 
 **Review Thinking Level**:
-A user-selected Pi model reasoning level for one Review child role. Reviewer Sessions and Planner Drafts have separate Review Thinking Levels. When no value is selected, the role keeps its package default. It changes the model's reasoning budget only; it does not change Review Tasks, the Reviewer Protocol, finding eligibility, or inspection permissions.
+A user-selected Pi model reasoning level for Reviewer Sessions. When no value is selected, Reviewer Sessions keep the package default. It changes the model's reasoning budget only; it does not change Review Tasks, the Reviewer Protocol, finding eligibility, or inspection permissions.
 _Avoid_: review strategy, inspection depth, review effort
 
 **Requested Review Thinking Level**:
-The Review Thinking Level selected for a child role before the selected model's capability limits are applied. It expresses the user's intended reasoning budget.
+The Review Thinking Level selected before the selected model's capability limits are applied. It expresses the user's intended reasoning budget.
 _Avoid_: effective level, review strategy, reasoning transcript
 
 **Effective Review Thinking Level**:
@@ -104,7 +104,7 @@ _Avoid_: Reviewer Session, review rerun, fixing
 
 **Review**:
 One execution request that supplies a Review Target and a complete set of Review Tasks.
-_Avoid_: separate execution mode, Planner Draft, review batch
+_Avoid_: separate execution mode, review batch
 
 **Background Review**:
 A Review whose caller continues once the Review Workspace is frozen and prepared, while its Review Tasks run as one Background Run Batch. Its single Completion Notice arrives when every task is terminal, and the Post-Review Policy applies only to the complete collected result.
@@ -121,14 +121,6 @@ _Avoid_: review badge, reviewed flag, freshness indicator, aggregate verdict
 **Reviewer Packet**:
 The canonical, protocol-versioned input compiled for one Review Task from its resolved target, review input, and reviewer model. Each result carries the SHA-256 of the exact packet bytes.
 _Avoid_: caller prompt, methodology template, mutable brief
-
-**Review Provenance**:
-The record of whether Review Tasks were caller-authored or planner-assisted. It does not identify a different execution mode or imply a run-level verdict.
-_Avoid_: review profile, execution mode, aggregate decision
-
-**Planner Draft**:
-An optional advisory proposal of shared context and Review Tasks generated for the interactive review flow from bounded session conversation and target metadata. The user can edit it before the Review starts; it is not evidence that the implementation was inspected or verified.
-_Avoid_: Review Plan, generated prompt, reviewer output
 
 **Review Target**:
 A selected repository after state from at most one `workingTree` or `committed` source object. The Review Engine resolves endpoints to exact commits. A `workingTree` source can include staged, unstaged, and non-ignored untracked changes.
@@ -159,7 +151,7 @@ A direct user instruction to ask, verify, verify and fix, fix, or only report th
 _Avoid_: Review Task, Review Mode, Agent plan
 
 **Post-Review Policy**:
-The configured default for how the containing Agent responds to findings when no Post-Review Disposition exists. It applies consistently to interactive and agent-initiated reviews and defaults to asking the user. A fixing policy first rejects findings that are refuted, stale, duplicated, incompatible, or not applicable to the live checkout.
+The configured default for how the containing Agent responds to findings when no Post-Review Disposition exists. It defaults to asking the user. A fixing policy first rejects findings that are refuted, stale, duplicated, incompatible, or not applicable to the live checkout.
 _Avoid_: Reviewer Protocol, Review Task, Task Verdict, authority to apply every reported finding
 
 **Review Output Artifact**:
@@ -175,7 +167,7 @@ A compact per-task Debug Event containing trustworthy lifecycle, usage, outcome,
 _Avoid_: Local Reviewer Replay, reviewer conduct audit, LSP readiness report
 
 **Child Run Outcome**:
-The typed result of running one isolated child session (planner or reviewer): a `success` carrying the structured `value` and aggregate usage, or a `canceled`, `timeout`, or `failed` outcome carrying bounded Child Failure diagnostics. It is substrate-level — it carries no model id, Reviewer Capability Warning, or audit reference; adapters attach those when mapping it to a run result. `session-creation-failed` is a diagnostics-free `failed`.
+The typed result of running one isolated Reviewer Session: a `success` carrying the structured `value` and aggregate usage, or a `canceled`, `timeout`, or `failed` outcome carrying bounded Child Failure diagnostics. It is substrate-level — it carries no model id, Reviewer Capability Warning, or audit reference; adapters attach those when mapping it to a run result. `session-creation-failed` is a diagnostics-free `failed`.
 _Avoid_: reviewer output, run result, result-builder callbacks
 
 **Local Reviewer Replay**:

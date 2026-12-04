@@ -11,34 +11,23 @@ export const REVIEW_THINKING_LEVELS = [
   "max",
 ] as const satisfies readonly ModelThinkingLevel[];
 
-/** A validated Pi thinking level used by a Review child role. */
+/** A validated Pi thinking level used by Reviewer Sessions. */
 export type ReviewThinkingLevel = (typeof REVIEW_THINKING_LEVELS)[number];
 
 /** Default reasoning budget for Reviewer Sessions. */
 export const REVIEWER_DEFAULT_THINKING_LEVEL: ReviewThinkingLevel = "max";
-/** Default reasoning budget for Planner Drafts. */
-export const PLANNER_DEFAULT_THINKING_LEVEL: ReviewThinkingLevel = "low";
-
-/** Review child role that can have a configured thinking level. */
-export type ReviewThinkingRole = "Reviewer" | "Planner";
-
 /**
- * Validate one configured role value at the point where that role is needed.
- * Missing values use the role's package default; invalid values fail closed.
+ * Validate the configured Reviewer value at the point where it is needed.
+ * A missing value uses the package default; invalid values fail closed.
  */
-export function resolveReviewThinkingLevel(
-  value: unknown,
-  role: ReviewThinkingRole,
-): ReviewThinkingLevel {
-  if (value === undefined) {
-    return role === "Reviewer" ? REVIEWER_DEFAULT_THINKING_LEVEL : PLANNER_DEFAULT_THINKING_LEVEL;
-  }
+export function resolveReviewThinkingLevel(value: unknown): ReviewThinkingLevel {
+  if (value === undefined) return REVIEWER_DEFAULT_THINKING_LEVEL;
   const normalized = typeof value === "string" ? value.trim() : undefined;
   if (normalized && REVIEW_THINKING_LEVELS.includes(normalized as ReviewThinkingLevel)) {
     return normalized as ReviewThinkingLevel;
   }
   throw new Error(
-    `Invalid ${role} thinking level ${describeValue(value)}. Supported values: ${REVIEW_THINKING_LEVELS.join(", ")}.`,
+    `Invalid Reviewer thinking level ${describeValue(value)}. Supported values: ${REVIEW_THINKING_LEVELS.join(", ")}.`,
   );
 }
 

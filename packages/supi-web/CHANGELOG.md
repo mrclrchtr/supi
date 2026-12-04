@@ -1,6 +1,6 @@
 # Changelog
 
-## [19.1.0]
+## [20.0.0]
 
 - `web_search` keeps its result under 12 KB, down from often 15 to 20 KB. It shows whole sources in provider order while they fit, writes the complete result to a file, and ends with a line such as `[Showing 3 of 8 sources, 5 omitted to stay under 12 KB. Full output: …]` ([#744](https://github.com/mrclrchtr/supi/issues/744)).
 - `web_search` accepts `maxResults` (1 to 20) to return fewer sources, and `domains` (up to 10 host names) to return only sources from those domains and their subdomains, such as official docs, standards bodies, or statutes.

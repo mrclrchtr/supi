@@ -47,7 +47,7 @@ const SOCIAL_BADGES = {
   lsp: ["./api", "server lifecycle", "diagnostics"],
   "prompt-improver": ["/supi-improve", "approved drafts", "/supi-settings"],
   "prompt-suggestions": ["ghost text", "/supi-settings"],
-  review: ["/supi-review", "review_run", "review_audit"],
+  review: ["review_run", "review_output", "review_audit"],
   settings: ["/supi-settings", "project/global"],
   skills: ["model-invocation-disabled", "$skill-name shortcut"],
   // biome-ignore lint/security/noSecrets: public test-util API names, not secrets

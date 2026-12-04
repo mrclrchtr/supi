@@ -15,20 +15,8 @@ import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  afterSnapshotResolution: undefined as (() => void) | undefined,
   runReviewer: vi.fn(),
 }));
-vi.mock("../../src/git.ts", async (original) => {
-  const actual = await original<typeof import("../../src/git.ts")>();
-  return {
-    ...actual,
-    resolveReviewSnapshot: async (...args: Parameters<typeof actual.resolveReviewSnapshot>) => {
-      const snapshot = await actual.resolveReviewSnapshot(...args);
-      mocks.afterSnapshotResolution?.();
-      return snapshot;
-    },
-  };
-});
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
 import type { AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
@@ -102,7 +90,6 @@ describe("runReview exact Review Target workflow", () => {
   beforeEach(() => {
     cwd = mkdtempSync(join(tmpdir(), "supi-review-workflow-"));
     initializeRepository(cwd);
-    mocks.afterSnapshotResolution = undefined;
     mocks.runReviewer.mockReset();
     successfulReviewer();
   });
@@ -721,32 +708,6 @@ describe("runReview exact Review Target workflow", () => {
         ]),
       );
     }
-  });
-
-  it("rejects a filesystem change made between final and captured target resolution", async () => {
-    const base = git(cwd, "rev-parse", "HEAD");
-    writeFileSync(join(cwd, "tracked.txt"), "captured\n");
-    const captured = await resolveReviewSnapshot(cwd, { workingTree: { from: base } });
-    mocks.afterSnapshotResolution = () => {
-      mocks.afterSnapshotResolution = undefined;
-      writeFileSync(join(cwd, "tracked.txt"), "newer\n");
-    };
-
-    const outcome = await runReview({
-      cwd,
-      target: { workingTree: {} },
-      review: { tasks: [stateTask] },
-      reviewerModel: model,
-      expectedSnapshot: captured,
-      expectedSnapshotTarget: { workingTree: { from: base } },
-    });
-
-    expect(outcome).toEqual({
-      kind: "invalid",
-      reason: "The review target changed while tasks were edited. Start a new review.",
-    });
-    expect(readFileSync(join(cwd, "tracked.txt"), "utf8")).toBe("newer\n");
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
   });
 
   it("maps recovery provenance without changing the original task model or verdict rules", async () => {

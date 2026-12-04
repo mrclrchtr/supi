@@ -43,7 +43,7 @@ export function reviewVerdictCounts(details: unknown): ReviewVerdictCounts | und
   return any ? counts : undefined;
 }
 
-/** Review details shape shared by review_run, agent_result, and `/supi-review` results. */
+/** Review details shape shared by review_run and agent_result results. */
 function isReviewBatchDetails(
   details: unknown,
 ): details is { kind: "review-batch"; results: ReviewTaskResult[] } {
@@ -98,11 +98,6 @@ export function summarizeReviewBranch(branch: readonly SessionEntry[]): ReviewBr
 }
 
 function readEntry(entry: SessionEntry): StoredReviewResult | undefined {
-  if (entry.type === "custom_message") {
-    return entry.customType === "supi-review"
-      ? { counts: reviewVerdictCounts(entry.details) }
-      : undefined;
-  }
   if (entry.type !== "message" || entry.message.role !== "toolResult") return undefined;
   return readReviewToolResult(entry.message.toolName, entry.message.details);
 }

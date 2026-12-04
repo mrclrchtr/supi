@@ -18,7 +18,7 @@ export interface IsolatedChildResourceOptions {
 }
 
 /**
- * Build Reviewer or Planner resources through the shared isolated Agent Run builder, with the
+ * Build Reviewer resources through the shared isolated Agent Run builder, with the
  * package-owned protocol as the complete system prompt and no context files. Reviewers receive
  * repository instruction files in the Reviewer Packet instead.
  */

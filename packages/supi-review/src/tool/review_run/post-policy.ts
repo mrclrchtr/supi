@@ -1,4 +1,3 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { wrapExtensionContext } from "@mrclrchtr/supi-core/context";
 import type { PostReviewPolicy } from "../../config.ts";
 import type { ReviewBatchDetails, ReviewOutputReference } from "../../types.ts";
@@ -83,25 +82,4 @@ export function withPostReviewInstruction(
 ): string {
   const instruction = buildPostReviewInstruction(policy, details, output);
   return instruction ? `${text}\n\n${instruction}` : text;
-}
-
-/** Queue the post-review Agent turn used by the interactive command surface. */
-export function queuePostReviewTurn(
-  pi: ExtensionAPI,
-  policy: PostReviewPolicy,
-  details: ReviewBatchDetails,
-  output: ReviewOutputReference,
-): void {
-  if (policy === "report") return;
-  const content = buildPostReviewInstruction(policy, details, output);
-  if (!content) return;
-  pi.sendMessage(
-    {
-      customType: "supi-review-followup",
-      content,
-      display: false,
-      details: { policy, output },
-    },
-    { deliverAs: "followUp", triggerTurn: true },
-  );
 }

@@ -136,10 +136,7 @@ function buildReviewRequest(
 ): RunReviewInput {
   const { localAuditStore, registry, signal } = options;
   const events = options.events ?? { on: () => () => {}, emit: () => {} };
-  const reviewerThinkingLevel = resolveReviewThinkingLevel(
-    config.reviewerThinkingLevel,
-    "Reviewer",
-  );
+  const reviewerThinkingLevel = resolveReviewThinkingLevel(config.reviewerThinkingLevel);
   const reviewerModel = resolveReviewerModel(ctx, config.agentModel);
   const auditStore = config.auditEnabled ? localAuditStore : undefined;
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);

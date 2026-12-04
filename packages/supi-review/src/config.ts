@@ -8,7 +8,6 @@ import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { CURRENT_SESSION_REVIEW_MODEL } from "./model.ts";
 import {
-  PLANNER_DEFAULT_THINKING_LEVEL,
   REVIEW_THINKING_LEVELS,
   REVIEWER_DEFAULT_THINKING_LEVEL,
   type ReviewThinkingLevel,
@@ -31,12 +30,8 @@ export interface ReviewConfig extends Record<string, unknown> {
   reviewerWebEnabled: boolean;
   /** Canonical reviewer model id, or `current` for the active session model. */
   agentModel: string;
-  /** Canonical Planner model id, or `current` for the active session model. */
-  plannerModel: string;
   /** Configured Reviewer thinking level; validated when Reviewer Sessions start. */
   reviewerThinkingLevel: string;
-  /** Configured Planner thinking level; validated when Planner Drafts start. */
-  plannerThinkingLevel: string;
   /** Explicit canonical Submission Recovery model id, or `disabled`. */
   recoveryModel: string;
   /** Record every reviewer's local replay and enable replay retrieval. */
@@ -51,15 +46,13 @@ export interface ReviewConfig extends Record<string, unknown> {
 
 /** Shared SuPi configuration section owned by this package. */
 export const REVIEW_CONFIG_SECTION = "review";
-/** Availability-safe defaults; users can configure a separate lightweight Planner model. */
+/** Availability-safe defaults. */
 export const REVIEW_DEFAULTS: ReviewConfig = {
   agentToolEnabled: true,
   reviewerCodemodeEnabled: false,
   reviewerWebEnabled: false,
   agentModel: CURRENT_SESSION_REVIEW_MODEL,
-  plannerModel: CURRENT_SESSION_REVIEW_MODEL,
   reviewerThinkingLevel: REVIEWER_DEFAULT_THINKING_LEVEL,
-  plannerThinkingLevel: PLANNER_DEFAULT_THINKING_LEVEL,
   recoveryModel: "disabled",
   auditEnabled: false,
   bootstrapCommand: "",
@@ -117,14 +110,9 @@ export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions):
     ),
     reviewerWebEnabled: readBoolean(raw.reviewerWebEnabled, REVIEW_DEFAULTS.reviewerWebEnabled),
     agentModel: readModel(raw.agentModel, REVIEW_DEFAULTS.agentModel),
-    plannerModel: readModel(raw.plannerModel, REVIEW_DEFAULTS.plannerModel),
     reviewerThinkingLevel: readThinkingLevel(
       raw.reviewerThinkingLevel,
       REVIEW_DEFAULTS.reviewerThinkingLevel as ReviewThinkingLevel,
-    ),
-    plannerThinkingLevel: readThinkingLevel(
-      raw.plannerThinkingLevel,
-      REVIEW_DEFAULTS.plannerThinkingLevel as ReviewThinkingLevel,
     ),
     recoveryModel: readModel(raw.recoveryModel, REVIEW_DEFAULTS.recoveryModel),
     auditEnabled: readBoolean(raw.auditEnabled, REVIEW_DEFAULTS.auditEnabled),
@@ -216,7 +204,7 @@ export function syncReviewAgentTools(
 }
 
 /**
- * Contribute reviewer and Planner model pickers to `/supi-settings`. `afterSync` receives the
+ * Contribute the Review page to `/supi-settings`. `afterSync` receives the
  * config and session cwd each time a persisted change re-applies Review tool availability.
  */
 export function registerReviewSettings(
@@ -270,21 +258,6 @@ export function registerReviewSettings(
           key: "reviewerThinkingLevel",
           label: "Reviewer thinking level",
           description: "Pi reasoning level for Reviewer Sessions.",
-          values: [...REVIEW_THINKING_LEVELS],
-        },
-        {
-          kind: "modelPicker",
-          key: "plannerModel",
-          label: "Planner model",
-          description: "Powers the optional Planner Draft in /supi-review.",
-          includeDisabled: false,
-          staticOptions: [currentOption],
-        },
-        {
-          kind: "enum",
-          key: "plannerThinkingLevel",
-          label: "Planner thinking level",
-          description: "Pi reasoning level for Planner Drafts.",
           values: [...REVIEW_THINKING_LEVELS],
         },
         {

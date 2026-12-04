@@ -141,30 +141,3 @@ export const reviewSubmissionSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-
-/** Provider-visible Planner Draft task. */
-const plannerDraftTaskSchema = Type.Object(
-  {
-    id: reviewTaskSchema.properties.id,
-    instructions: reviewTaskSchema.properties.instructions,
-    mode: reviewTaskSchema.properties.mode,
-  },
-  { additionalProperties: false },
-);
-
-/** Provider-visible Planner Draft input. */
-export const plannerDraftSchema = Type.Object(
-  {
-    sharedContext: reviewInputSchema.properties.sharedContext,
-    tasks: Type.Array(plannerDraftTaskSchema, {
-      minItems: 1,
-      maxItems: 4,
-      description:
-        "One to four independent Planner Draft tasks, in caller order. Tasks run concurrently after the caller edits them.",
-    }),
-  },
-  {
-    additionalProperties: false,
-    description: "Optional shared context and one to four Planner Draft tasks.",
-  },
-);

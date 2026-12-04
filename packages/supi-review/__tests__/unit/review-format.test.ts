@@ -4,7 +4,6 @@ import type { ReviewBatchDetails } from "../../src/types.ts";
 
 const details: ReviewBatchDetails = {
   kind: "review-batch",
-  provenance: "caller-supplied",
   snapshot: {
     requestedTarget: {},
     target: {

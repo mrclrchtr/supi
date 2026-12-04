@@ -44,7 +44,6 @@ function reviewContext() {
 
 const details: ReviewBatchDetails = {
   kind: "review-batch",
-  provenance: "caller-supplied",
   snapshot: {
     requestedTarget: {},
     target: {

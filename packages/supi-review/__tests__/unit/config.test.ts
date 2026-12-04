@@ -35,7 +35,7 @@ function makeTempDir(): string {
 describe("review config", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("provides independent reviewer and Planner model settings", () => {
+  it("provides default review settings", () => {
     const homeDir = makeTempDir();
     try {
       expect(
@@ -45,9 +45,7 @@ describe("review config", () => {
         reviewerCodemodeEnabled: false,
         reviewerWebEnabled: false,
         agentModel: CURRENT_SESSION_REVIEW_MODEL,
-        plannerModel: CURRENT_SESSION_REVIEW_MODEL,
         reviewerThinkingLevel: "max",
-        plannerThinkingLevel: "low",
         recoveryModel: "disabled",
         auditEnabled: false,
         bootstrapCommand: "",
@@ -59,7 +57,7 @@ describe("review config", () => {
     }
   });
 
-  it("loads and trims independent project model overrides", () => {
+  it("loads and trims project model overrides and ignores removed Planner keys", () => {
     const homeDir = makeTempDir();
     const cwd = path.join(homeDir, "repo");
     fs.mkdirSync(cwd, { recursive: true });
@@ -86,10 +84,8 @@ describe("review config", () => {
         reviewerCodemodeEnabled: true,
         reviewerWebEnabled: true,
         agentModel: "openai/reviewer",
-        plannerModel: "openai/planner",
         recoveryModel: "openai/recovery",
         reviewerThinkingLevel: "high",
-        plannerThinkingLevel: "medium",
         auditEnabled: false,
         bootstrapCommand: "pnpm install --frozen-lockfile",
         postReviewPolicy: "verify-and-fix",
@@ -100,23 +96,23 @@ describe("review config", () => {
     }
   });
 
-  it("retains invalid thinking values until the affected role starts", () => {
+  it("retains an invalid thinking value until Reviewer Sessions start", () => {
     const homeDir = makeTempDir();
     const cwd = path.join(homeDir, "repo");
     fs.mkdirSync(cwd, { recursive: true });
     try {
       writeSupiConfig(
         { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { plannerThinkingLevel: "unknown" },
+        { reviewerThinkingLevel: "unknown" },
         { homeDir },
       );
 
       const config = loadReviewConfig(cwd, { projectTrusted: true, homeDir });
-      expect(config.plannerThinkingLevel).toBe("unknown");
-      expect(() => resolveReviewThinkingLevel(config.plannerThinkingLevel, "Planner")).toThrow(
-        "Invalid Planner thinking level",
+      expect(config.reviewerThinkingLevel).toBe("unknown");
+      expect(() => resolveReviewThinkingLevel(config.reviewerThinkingLevel)).toThrow(
+        "Invalid Reviewer thinking level",
       );
-      expect(resolveReviewThinkingLevel(config.reviewerThinkingLevel, "Reviewer")).toBe("max");
+      expect(resolveReviewThinkingLevel(undefined)).toBe("max");
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });
     }
@@ -205,7 +201,7 @@ describe("review config", () => {
     });
   });
 
-  it("registers separate scoped model pickers", () => {
+  it("registers the Review settings fields", () => {
     registerReviewSettings({} as never);
 
     expect(settingsMocks.define).toHaveBeenCalledWith(
@@ -220,16 +216,6 @@ describe("review config", () => {
           expect.objectContaining({
             kind: "enum",
             key: "reviewerThinkingLevel",
-            values: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
-          }),
-          expect.objectContaining({
-            kind: "modelPicker",
-            key: "plannerModel",
-            description: "Powers the optional Planner Draft in /supi-review.",
-          }),
-          expect.objectContaining({
-            kind: "enum",
-            key: "plannerThinkingLevel",
             values: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
           }),
           expect.objectContaining({

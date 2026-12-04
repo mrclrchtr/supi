@@ -10,7 +10,7 @@ export const reviewAuditParameters = Type.Object(
         minLength: 1,
         maxLength: 128,
         description:
-          "Local replay id returned by an audited review_run task or /supi-review; omit to list replays.",
+          "Local replay id returned by an audited review_run task; omit to list replays.",
       }),
     ),
     view: Type.Optional(

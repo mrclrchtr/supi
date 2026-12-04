@@ -47,7 +47,7 @@ Constraints:
 - Stop or failure during the retrospective affects only that phase, not the already published task result. The terminal outcome preserves the successful task completion and frozen task context, with final session-wide Usage.
 - This phase is distinct from finite continuation for missing completion. In particular, a Reviewer retrospective must not need another `submit_review` call.
 - The runtime owns prompting, settlement, cancellation, usage measurement, and disposal. Callers retain opt-in, prompt, completion, and evidence policy; do not expose mutable session controls.
-- `createDebugAgentRunRetrospective()` supplies the shared Debug policy explicitly. It checks eligibility at admission and again at task completion. No policy is supplied to Planner Drafts.
+- `createDebugAgentRunRetrospective()` supplies the shared Debug policy explicitly. It checks eligibility at admission and again at task completion.
 - Task observers finish before assessment; registry transcript capture remains attached until final disposal. Retrospectives remain visible as active, non-steerable `retrospecting` runs, but do not consume delegation task-admission capacity.
 
 ## Assessment prompt

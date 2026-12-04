@@ -216,7 +216,7 @@ Audit the effects, not the name:
 | `review_output` | ✓ | – | ✓ | – | Reads an in-memory artifact. |
 | `review_audit` | ✓ | – | ✓ | – | Reads replays. A read prunes only expired SuPi-owned replay files. |
 | `review_run` | – | ✓ | – | ✓ | Starts model-backed Reviewer Sessions, optionally with Web tools, and may store replays; in TUI and RPC they run in the background by default. Reviewers get `bash`; inspection-only is a protocol, not access control. |
-| `submit_review`, `decline_review_recovery`, `submit_planner_draft` | – | – | – | – | Child-only. Each records one in-memory result and ends its child session; a second call conflicts or overwrites. |
+| `submit_review`, `decline_review_recovery` | – | – | – | – | Child-only. Each records one in-memory result and ends its child session; a second call conflicts or overwrites. |
 | `agent_run` | – | ✓ | – | ✓ | Starts child sessions. Depending on the profile, they get shell, edit, and Web tools. |
 | `agent_list` | ✓ | – | ✓ | – | Lists saved conversations. |
 | `git` | ✓ | – | ✓ | – | Child-only. Runs allowlisted read subcommands without a shell, pager, optional locks, or configured diff programs. |

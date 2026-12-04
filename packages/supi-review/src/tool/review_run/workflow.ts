@@ -1,4 +1,3 @@
-// biome-ignore lint/style/noExcessiveLinesPerFile: Review Target and Workspace lifecycle remain in one workflow module.
 import type {
   AgentRunAuxiliaryModelSnapshot,
   AgentRunProviderAuthority,
@@ -7,8 +6,6 @@ import type {
 import {
   captureAgentRunAuxiliaryModels,
   combineAgentRunUsage,
-  createEarlyCancellationDiagnostics,
-  createUnobservedAgentRunDiagnostics,
   raceAgentRunStartup,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { runDependencyBootstrap } from "@mrclrchtr/supi-agent-runtime/workspace";
@@ -23,11 +20,8 @@ import {
   type ReviewInstructionFiles,
   selectReviewInstructionFiles,
 } from "../../target/instruction-files.ts";
-import { snapshotsMatch } from "../../target/snapshot-match.ts";
 import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
-  PlannerRunResult,
-  PlanningRecord,
   ReviewBatchDetails,
   ReviewInput,
   ReviewModelSelection,
@@ -46,29 +40,9 @@ import {
   type ReviewExecutionBatch,
   type ReviewExecutionUpdate,
 } from "./execution.ts";
-import { PLANNER_PROMPT_VERSION, runPlanner } from "./planner.ts";
-import { buildPlannerPrompt } from "./planner-input.ts";
 
 /** Tool update callback signature shared across workflow adapters. */
 type OnUpdate = ReviewExecutionUpdate;
-
-/** Input for a transient interactive Planner Draft. */
-export interface DraftReviewTasksInput {
-  cwd: string;
-  providerAuthority?: AgentRunProviderAuthority;
-  target: ReviewTargetSpec;
-  /** Optional advisory path focus included in the Planner input. */
-  scope?: ReviewScope;
-  plannerContext: string;
-  plannerModel?: ReviewModelSelection;
-  plannerThinkingLevel?: ReviewThinkingLevel;
-  /** Reflect the Reviewer capability option to the submit-only Planner; does not enable it there. */
-  reviewerCodemodeEnabled?: boolean;
-  /** Reflect Reviewer Web Access to the submit-only Planner; does not enable it there. */
-  reviewerWebEnabled?: boolean;
-  signal?: AbortSignal;
-  onUpdate?: OnUpdate;
-}
 
 /** Complete caller-defined Review request. */
 export interface RunReviewInput {
@@ -89,14 +63,6 @@ export interface RunReviewInput {
   recoveryModel?: ReviewModelSelection;
   /** Requested recovery model id when configuration did not resolve. */
   recoveryModelId?: string;
-  /** Snapshot captured when the interactive target was selected. A mismatch stops before workspace creation. */
-  expectedSnapshot?: ReviewSnapshot;
-  /** Target that produced `expectedSnapshot` when edited modes finalize a different public target. */
-  expectedSnapshotTarget?: ReviewTargetSpec;
-  /** Planner metadata retained only for the interactive Review result. */
-  planning?: PlanningRecord;
-  /** The interactive flow marks a valid draft as planner-assisted. */
-  provenance?: ReviewBatchDetails["provenance"];
   /** Shell command run once before reviewer fan-out. */
   bootstrapCommand?: string;
   projectTrusted?: boolean;
@@ -113,119 +79,6 @@ function snapshotErrorReason(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Could not resolve the Review Target.";
 }
-/** Capture one selected interactive target before task editing begins. */
-export async function captureReviewTarget(
-  cwd: string,
-  spec: ReviewTargetSpec,
-  signal?: AbortSignal,
-) {
-  try {
-    return { kind: "captured" as const, snapshot: await resolveReviewSnapshot(cwd, spec, signal) };
-  } catch (error) {
-    return { kind: "no-target" as const, reason: snapshotErrorReason(error) };
-  }
-}
-type PlannerFailure = Exclude<PlannerRunResult, { kind: "success" }>;
-
-/** Normalize a Planner Draft without changing its required task modes. */
-function normalizePlannerDraft(snapshot: ReviewSnapshot, value: ReviewInput): ReviewInput {
-  const draft = normalizeReviewInput(value);
-  if (hasChangeTask(draft.tasks) && snapshot.changes.length === 0) {
-    throw new Error("Invalid Planner Draft.");
-  }
-  return draft;
-}
-
-/** Resolve the target and create one transient Planner Draft for `/supi-review`. */
-export async function draftReviewTasks(input: DraftReviewTasksInput) {
-  const scope = normalizeReviewScope(input.scope);
-  input.onUpdate?.({
-    content: [{ type: "text", text: "Resolving target…" }],
-    details: {},
-  });
-  let snapshot: ReviewSnapshot;
-  try {
-    snapshot = await resolveReviewSnapshot(input.cwd, input.target, input.signal);
-  } catch (error) {
-    input.signal?.throwIfAborted();
-    return { kind: "no-target" as const, reason: snapshotErrorReason(error) };
-  }
-
-  const promptVersion = PLANNER_PROMPT_VERSION;
-  if (!input.plannerModel) {
-    return {
-      kind: "planner-failed" as const,
-      result: { kind: "failed", failureCode: "session-creation-failed" } satisfies PlannerFailure,
-      promptVersion,
-    };
-  }
-  const modelId = input.plannerModel.canonicalId;
-
-  input.onUpdate?.({
-    content: [{ type: "text", text: "Running planner…" }],
-    details: {},
-  });
-  let result: PlannerRunResult;
-  try {
-    result = await runPlanner({
-      cwd: snapshot.repositoryRoot,
-      model: input.plannerModel.model,
-      requestedThinkingLevel: input.plannerThinkingLevel,
-      ...(input.providerAuthority ? { providerAuthority: input.providerAuthority } : {}),
-      reviewerCodemodeEnabled: input.reviewerCodemodeEnabled,
-      ...(input.reviewerWebEnabled ? { reviewerWebEnabled: true } : {}),
-      prompt: buildPlannerPrompt(snapshot, scope, input.plannerContext),
-      signal: input.signal,
-    });
-  } catch {
-    const failure: PlannerFailure = input.signal?.aborted
-      ? { kind: "canceled", diagnostics: createEarlyCancellationDiagnostics() }
-      : {
-          kind: "failed",
-          failureCode: "unexpected-runner-failure",
-          diagnostics: createUnobservedAgentRunDiagnostics(),
-        };
-    return {
-      kind: "planner-failed" as const,
-      result: failure,
-      modelId,
-      promptVersion,
-    };
-  }
-
-  if (result.kind !== "success") {
-    return {
-      kind: "planner-failed" as const,
-      result,
-      modelId,
-      promptVersion,
-    };
-  }
-
-  try {
-    const draft = normalizePlannerDraft(snapshot, result.value);
-    const planning: PlanningRecord = {
-      promptVersion,
-      modelId,
-      draft,
-      ...(result.usage ? { usage: result.usage } : {}),
-    };
-    return { kind: "planned" as const, snapshot, planning };
-  } catch {
-    return {
-      kind: "planner-failed" as const,
-      result: {
-        kind: "failed",
-        failureCode: "unexpected-runner-failure",
-        diagnostics: createUnobservedAgentRunDiagnostics(),
-        ...(result.usage ? { usage: result.usage } : {}),
-      } satisfies PlannerFailure,
-      modelId,
-      promptVersion,
-    };
-  }
-}
-
 function workspaceFailureReason(error: unknown): string {
   if (error instanceof Error && error.message.startsWith("Review Workspace ")) {
     return error.message;
@@ -338,35 +191,13 @@ type ResolvedReviewInput =
   | { kind: "no-target"; reason: string }
   | { kind: "invalid"; reason: string };
 
-function reviewTargetsMatch(left: ReviewTargetSpec, right: ReviewTargetSpec): boolean {
-  const leftTarget = reviewTargetEndpoints(left);
-  const rightTarget = reviewTargetEndpoints(right);
-  return (
-    leftTarget.kind === rightTarget.kind &&
-    leftTarget.from === rightTarget.from &&
-    leftTarget.to === rightTarget.to
-  );
-}
-
-/** Resolve Review input and revalidate any target captured before task editing. */
+/** Normalize Review input and resolve its Review Target. */
 async function resolveReviewInput(input: RunReviewInput): Promise<ResolvedReviewInput> {
   try {
     const review = normalizeReviewInput(input.review);
     const scope = normalizeReviewScope(input.scope);
-    // Resolve the execution target first. Materialization later verifies this exact snapshot.
+    // Materialization later verifies this exact snapshot.
     const snapshot = await resolveReviewSnapshot(input.cwd, input.target, input.signal);
-    if (input.expectedSnapshot) {
-      const snapshotTarget = input.expectedSnapshotTarget ?? input.target;
-      const revalidatedSnapshot = reviewTargetsMatch(input.target, snapshotTarget)
-        ? snapshot
-        : await resolveReviewSnapshot(input.cwd, snapshotTarget, input.signal);
-      if (!snapshotsMatch(input.expectedSnapshot, revalidatedSnapshot)) {
-        return {
-          kind: "invalid",
-          reason: "The review target changed while tasks were edited. Start a new review.",
-        };
-      }
-    }
     return { kind: "ready", snapshot, review, scope };
   } catch (error) {
     input.signal?.throwIfAborted();
@@ -396,7 +227,6 @@ export interface PreparedReview {
   readonly scope: ReviewScope;
   /** Frozen workspace and its Review Workspace Receipt. */
   readonly workspace: ReviewWorkspace;
-  readonly provenance: ReviewBatchDetails["provenance"];
   readonly dependencyBootstrapConfigured: boolean;
   /** Repository instruction files embedded in every Reviewer Packet of this Review. */
   readonly instructionFiles: ReviewInstructionFiles;
@@ -438,7 +268,6 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
   if (ruleError) return { kind: "invalid" as const, reason: ruleError };
   const snapshot = reviewModeSnapshot(resolvedSnapshot, review);
 
-  const provenance = input.provenance ?? "caller-supplied";
   input.onUpdate?.({
     content: [{ type: "text", text: "Freezing Review Workspace…" }],
     details: {
@@ -499,7 +328,6 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
       review,
       scope,
       workspace,
-      provenance,
       dependencyBootstrapConfigured,
       instructionFiles: selection.instructionFiles,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
@@ -561,15 +389,13 @@ export function reviewBatchDetails(
   results: ReviewTaskResult[],
   cleanupWarning?: ReviewBatchDetails["cleanupWarning"],
 ): ReviewBatchDetails {
-  const { request, snapshot, review, scope, workspace } = prepared;
+  const { snapshot, review, scope, workspace } = prepared;
   return {
     kind: "review-batch",
-    provenance: prepared.provenance,
     snapshot: summarizeReviewSnapshot(snapshot),
     review,
     ...(scope.paths?.length ? { scope } : {}),
     workspaceReceipt: workspace.receipt,
-    ...(request.planning ? { planning: request.planning } : {}),
     ...(cleanupWarning ? { cleanupWarning } : {}),
     results,
   };

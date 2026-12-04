@@ -1,5 +1,4 @@
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { Box } from "@earendil-works/pi-tui";
 import {
   registerAgentCleanupCommand,
   registerAgentsCommand,
@@ -17,10 +16,8 @@ import { ReviewArtifactStore } from "./session/review-artifact-store.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
 import { registerReviewOutputTool } from "./tool/review_output/register.ts";
 import { registerReviewRunTool } from "./tool/review_run/register.ts";
-import { renderRunResult } from "./tool/review_run/render.ts";
-import { runReviewCommand } from "./tui/review-command.ts";
 
-/** Register the interactive and agent-owned Review surfaces. */
+/** Register the agent-owned Review surfaces. */
 export default function reviewExtension(pi: ExtensionAPI): void {
   const artifactStore = new ReviewArtifactStore();
   const auditStore = new LocalReviewAuditStore({
@@ -58,24 +55,4 @@ export default function reviewExtension(pi: ExtensionAPI): void {
     syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd), ctx.cwd),
   );
   registerAgentCleanupCommand(pi);
-
-  pi.registerMessageRenderer("supi-review", (message, options, theme) => {
-    const result = renderRunResult(
-      {
-        content: [{ type: "text" as const, text: message.content as string }],
-        details: message.details,
-      },
-      { ...options, isPartial: false },
-      theme,
-    );
-    const box = new Box(options.outputPad, 0, undefined);
-    box.addChild(result);
-    return box;
-  });
-
-  pi.registerCommand("supi-review", {
-    description: "Run one or more caller-defined Inspection-only review tasks",
-    handler: async (_args, ctx) =>
-      runReviewCommand(ctx, { pi, artifactStore, auditStore, registry, indicator }),
-  });
 }

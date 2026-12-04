@@ -138,7 +138,6 @@ export function formatReviewBatch(
   const lines = [
     options.running ? "# Review Still Running" : "# Review Finished",
     "",
-    `Provenance: ${details.provenance}`,
     `Target: ${details.snapshot.title}`,
     `Focus: ${formatScopeFocus(details.scope)}`,
     formatWorkspaceReceipt(details.workspaceReceipt),
@@ -146,14 +145,6 @@ export function formatReviewBatch(
   if (options.reviewedStateNote) lines.push(options.reviewedStateNote);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) lines.push(`Target warning: ${divergence}`);
-  if (details.planning) {
-    lines.push(
-      `Planner: ${details.planning.modelId} (protocol ${details.planning.promptVersion})`,
-      ...(details.planning.usage
-        ? [`Planner usage: ${formatReviewUsage(details.planning.usage)}`]
-        : []),
-    );
-  }
   if (details.cleanupWarning) {
     lines.push(
       "",

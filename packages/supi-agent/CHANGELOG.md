@@ -1,6 +1,6 @@
 # Changelog
 
-## [19.1.0]
+## [20.0.0]
 
 - While a Plan Critique runs, the loader shows the Plan Critic's live transcript below the spinner and follows new output, in up to two thirds of the terminal height. Ctrl+O still opens `/agents` to scroll or steer.
 - The Plan Critic sees the conversation that led to the plan: your messages, the agent's text, and the agent's `ask_user` forms with your answers, but no thinking or tool output. It no longer has to search for the issue you named or guess what a short answer such as "B" refers to. A continued Plan Critic receives the messages since its last check, so decisions you made in between reach it. With a different model set for the Plan Critic, the conversation goes to that model's provider.

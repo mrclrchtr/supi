@@ -16,7 +16,6 @@ import type {
   ReviewScope,
   ReviewTaskResult,
 } from "../../types.ts";
-import { formatReviewUsage } from "../usage-format.ts";
 import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
@@ -257,13 +256,7 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
 
 function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   const container = new Container();
-  const provenanceLabel =
-    details.provenance === "planner-assisted"
-      ? theme.fg("muted", "(planner-assisted)")
-      : theme.fg("dim", "(caller-supplied)");
-  container.addChild(
-    new Text(`${theme.fg("accent", theme.bold("Review Finished"))}  ${provenanceLabel}`, 1, 0),
-  );
+  container.addChild(new Text(theme.fg("accent", theme.bold("Review Finished")), 1, 0));
   container.addChild(new Spacer(1));
   container.addChild(
     new Text(`${theme.fg("dim", "target:")} ${theme.fg("muted", details.snapshot.title)}`, 1, 0),
@@ -288,25 +281,6 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
       new Text(theme.fg("warning", `cleanup: ${details.cleanupWarning.message}`), 1, 0),
     );
     container.addChild(new Text(theme.fg("dim", details.cleanupWarning.workspacePath), 1, 0));
-  }
-  if (details.planning) {
-    container.addChild(new Spacer(1));
-    container.addChild(
-      new Text(
-        `${theme.fg("dim", "planner:")} ${theme.fg("muted", details.planning.modelId)} · ${theme.fg("dim", `protocol ${details.planning.promptVersion}`)}`,
-        1,
-        0,
-      ),
-    );
-    if (details.planning.usage) {
-      container.addChild(
-        new Text(
-          theme.fg("dim", `planner usage: ${formatReviewUsage(details.planning.usage)}`),
-          1,
-          0,
-        ),
-      );
-    }
   }
   for (const result of details.results) {
     container.addChild(new Spacer(1));

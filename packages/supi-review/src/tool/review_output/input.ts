@@ -9,7 +9,7 @@ export const reviewOutputParameters = Type.Object(
       minLength: 1,
       maxLength: 128,
       description:
-        "Opaque current-process id returned by review_run or /supi-review, not a file path.",
+        "Opaque current-process id returned by review_run or agent_result, not a file path.",
     }),
     offset: pageOffsetSchema,
     limit: pageLimitSchema,

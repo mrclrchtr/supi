@@ -31,7 +31,7 @@ describe("supi-review extension", () => {
       expect({ exposure: "direct", ...getTool(pi, name) }).toMatchObject({ exposure: "direct" });
     }
     expect(mocks.syncReviewAgentTools).not.toHaveBeenCalled();
-    expect(pi.commands.has("supi-review")).toBe(true);
+    expect(pi.commands.has("supi-review")).toBe(false);
     expect(pi.commands.has("supi-agent-cleanup")).toBe(true);
     expect(pi.commands.has("supi-review-cleanup")).toBe(false);
 

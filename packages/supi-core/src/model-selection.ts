@@ -2,7 +2,7 @@
  * Shared model-selection helpers for SuPi extensions.
  *
  * Provides scoped-model listing using Pi's `enabledModels` configuration,
- * matching the same semantics as the `@mrclrchtr/supi-review` model picker.
+ * shared by SuPi model settings.
  *
  * @module
  */

@@ -56,7 +56,7 @@ restore() {
 trap restore EXIT
 jq '. + {quietStartup: true}' "$settings_backup" > .pi/settings.json
 
-# Route every child session (reviewers, planner, agent runs, suggestions,
+# Route every child session (reviewers, agent runs, suggestions,
 # improver) to the screenshot model so recordings stay cheap and repeatable.
 CHILD_MODEL="${SCREENSHOT_MODEL%%:*}"
 # Prompt suggestions stay off except in their own tape, so other recordings
@@ -64,8 +64,7 @@ CHILD_MODEL="${SCREENSHOT_MODEL%%:*}"
 write_config() {
   local suggestion_model=$1
   jq --arg m "$CHILD_MODEL" --arg s "$suggestion_model" '
-    .review += {agentModel: $m, plannerModel: $m, reviewerThinkingLevel: "off",
-                plannerThinkingLevel: "off", recoveryModel: "disabled",
+    .review += {agentModel: $m, reviewerThinkingLevel: "off", recoveryModel: "disabled",
                 postReviewPolicy: "report", auditEnabled: false}
     | .promptSuggestions = {model: $s}
     | .promptImprover = {model: $m}

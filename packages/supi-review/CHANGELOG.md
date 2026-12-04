@@ -1,7 +1,8 @@
 # Changelog
 
-## [19.1.0]
+## [20.0.0]
 
+- **Breaking:** the `/supi-review` command is removed, together with its Planner, which suggested review tasks from the conversation. Reviews start only through the agent: ask it for a review in normal words, or install the `code-review` skill (`npx skills add mrclrchtr/supi -a pi --skill code-review`) for a standards and spec review of a branch. The settings **Planner model** (`plannerModel`) and **Planner thinking level** (`plannerThinkingLevel`) are gone; saved values are ignored, and you can delete them from the `review` section of `~/.pi/agent/supi/config.json` and `.pi/supi/config.json`. Review reports no longer have a `Provenance` line. Results of `/supi-review` in older sessions render as raw messages and no longer count for the footer indicator.
 - Review settings from a project's `.pi/supi/config.json` that run commands, send repository content to other services, add provider cost, or change what the agent does after a review (`bootstrapCommand`, `reviewerCodemodeEnabled`, `reviewerWebEnabled`, the models, thinking levels, and `postReviewPolicy`) apply only in a trusted project. Before, a cloned repository could set them, for example a `bootstrapCommand` that ran with your permissions. A project counts as trusted when Pi trusts it and either Pi asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. Otherwise your global values apply, Pi shows a warning once per session, and `review_run` results name the ignored keys. `agentToolEnabled`, `auditEnabled`, and `footerIndicator` still apply from any project. To keep project values for your own repository, run `/trust` in it ([#748](https://github.com/mrclrchtr/supi/issues/748)).
 
 ## [19.0.0]

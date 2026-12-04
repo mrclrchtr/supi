@@ -41,7 +41,7 @@ export interface IsolatedRunConfig<T> {
     reason?: string;
   };
   continuation?: AgentRunContinuation;
-  /** Caller-owned opt-in; Planner Drafts deliberately omit this policy. */
+  /** Caller-owned opt-in Agent Run Retrospective policy. */
   retrospective?: AgentRunRetrospective;
   // biome-ignore lint/suspicious/noExplicitAny: Model<any> is Pi's canonical type
   authorizedContinuationModels?: readonly Model<any>[];

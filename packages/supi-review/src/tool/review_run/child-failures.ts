@@ -3,22 +3,7 @@ import {
   formatAgentRunDiagnostics,
   getAgentRunDiagnosticErrorRows,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import type { ChildFailureCode, ChildFailureDiagnostics, ChildStage } from "../../types.ts";
-
-/** Generate static parent-facing copy for a review-owned failure code. */
-export function formatChildFailureCopy(stage: ChildStage, code: ChildFailureCode): string {
-  const label = stage === "planner" ? "Planner" : "Reviewer";
-  switch (code) {
-    case "session-creation-failed":
-      return `${label} session could not be created.`;
-    case "prompt-rejected":
-      return `${label} prompt was rejected before it ran.`;
-    case "missing-structured-output":
-      return `${label} ended without the required structured output.`;
-    case "unexpected-runner-failure":
-      return `${label} ended unexpectedly.`;
-  }
-}
+import type { ChildFailureDiagnostics } from "../../types.ts";
 
 /** Runtime diagnostic row retained under review's existing helper name. */
 export type ChildDiagnosticErrorRow = AgentRunDiagnosticErrorRow;

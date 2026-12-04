@@ -37,8 +37,6 @@ export interface ReviewIndicator {
   trackBackground(handle: ReviewBatchHandle, ctx: ExtensionContext): void;
   /** Re-render, for example after a task of a tracked Review finished. */
   refresh(): void;
-  /** Record Review details that reached the session outside a tool result (`/supi-review`). */
-  record(details: unknown): void;
   /** Apply the `review.footerIndicator` setting. */
   setEnabled(enabled: boolean): void;
 }
@@ -132,13 +130,6 @@ class ReviewIndicatorController implements ReviewIndicator {
   refresh(): void {
     this.#recomputeReady();
     this.#footer.setAnimating(this.#enabled && this.#runs.size > 0);
-  }
-
-  record(details: unknown): void {
-    const counts = reviewVerdictCounts(details);
-    if (!counts) return;
-    this.#latest = counts;
-    this.refresh();
   }
 
   setEnabled(enabled: boolean): void {

@@ -5,14 +5,13 @@ Caller-defined code review tasks run in managed, Inspection-only Reviewer Sessio
 ## Product contract
 
 - A Review executes one exact Review Target plus complete caller-owned Review Tasks. Each task must select Review Mode: `change` or `state`.
-- Every Reviewer Packet carries the selected Repository Instruction Files before the task lines ([ADR 0019](docs/adr/0019-embed-repository-instruction-files-in-reviewer-packets.md)): the root file in full, deeper files as an index (path, SHA-256, lines, change status, coverage). `src/target/instruction-files.ts` selects them once per Review from the frozen workspace, using the caller's effective `instructionFileNames` and never the target's own config. A root file above `REVIEW_LIMITS.instructionFileBytes` fails before fan-out. State tasks drop indexed files selected only for changed paths (`instructionFilesForMode`). Headless Orientation is seeded only with the embedded root file, so it still delivers indexed files. Planner Drafts and Submission Recovery get none.
+- Every Reviewer Packet carries the selected Repository Instruction Files before the task lines ([ADR 0019](docs/adr/0019-embed-repository-instruction-files-in-reviewer-packets.md)): the root file in full, deeper files as an index (path, SHA-256, lines, change status, coverage). `src/target/instruction-files.ts` selects them once per Review from the frozen workspace, using the caller's effective `instructionFileNames` and never the target's own config. A root file above `REVIEW_LIMITS.instructionFileBytes` fails before fan-out. State tasks drop indexed files selected only for changed paths (`instructionFilesForMode`). Headless Orientation is seeded only with the embedded root file, so it still delivers indexed files. Submission Recovery gets none.
 - Sources named in task `instructions` stay authoritative; reviewers may retrieve them read-only when the quoted rules are insufficient, and unavailable required detail yields structured incomplete Criteria Coverage. There is no `criteriaSources` field.
-- `/supi-review` may create one transient Planner Draft from bounded session context. It re-resolves the captured Review Snapshot before execution and stops when the selected target changed.
 - The Review Engine owns target resolution, canonical packets and hashes, Review Workspace lifecycle, structured submissions, usage accounting, and per-task Task Verdicts.
 - One to four independent tasks share a single frozen Review Workspace and run concurrently. Results remain separate; never aggregate or rerank their verdicts.
-- `review_run` defaults to a Background Review in TUI/RPC and a Foreground Review in print/JSON, where explicit background is rejected before any work ([ADR 0018](docs/adr/0018-run-reviews-in-the-background-by-default.md)). Background Reviews are runtime Run Batches (`src/background/`) with one Completion Notice per Review, collected through `agent_result`. `/supi-review` stays foreground.
-- `review.postReviewPolicy` controls the containing Agent's prompt-level response to findings on both review surfaces; direct user disposition wins while `/supi-review` with `report` remains terminal.
-- `review.reviewerCodemodeEnabled` defaults to `false`. When enabled, Reviewer investigation on both surfaces gets Pi codemode plus one invocation-scoped classifier/image catalogue shared across Reviewer children. This may transmit repository evidence to providers and incur costs; it does not inherit parent settings or grant additional tools, MCP servers, or ambient extensions. Planner Drafts and Submission Recovery never get codemode.
+- `review_run` defaults to a Background Review in TUI/RPC and a Foreground Review in print/JSON, where explicit background is rejected before any work ([ADR 0018](docs/adr/0018-run-reviews-in-the-background-by-default.md)). Background Reviews are runtime Run Batches (`src/background/`) with one Completion Notice per Review, collected through `agent_result`.
+- `review.postReviewPolicy` controls the containing Agent's prompt-level response to findings; direct user disposition wins.
+- `review.reviewerCodemodeEnabled` defaults to `false`. When enabled, Reviewer investigation gets Pi codemode plus one invocation-scoped classifier/image catalogue shared across Reviewer children. This may transmit repository evidence to providers and incur costs; it does not inherit parent settings or grant additional tools, MCP servers, or ambient extensions. Submission Recovery never gets codemode.
 
 ## Targets and Review Workspaces
 
@@ -52,7 +51,6 @@ Use the agreed seams:
 
 1. `runReview` with real temporary Git repositories and a fake Reviewer Session boundary
 2. Review Workspace materialization/cleanup against real Git
-3. Inline Planner Draft provenance, failure, and Review Snapshot drift behavior
-4. Headless Code Intelligence registration and Workspace provider-host leases
-5. Review Workspace markers recognized by the runtime Agent Workspace inventory and cleanup
-6. Reviewer codemode resource opt-in, shared auxiliary snapshot, no indirect submission exposure, and Planner/recovery exclusion
+3. Headless Code Intelligence registration and Workspace provider-host leases
+4. Review Workspace markers recognized by the runtime Agent Workspace inventory and cleanup
+5. Reviewer codemode resource opt-in, shared auxiliary snapshot, no indirect submission exposure, and recovery exclusion

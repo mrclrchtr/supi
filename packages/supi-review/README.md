@@ -12,12 +12,10 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 
 | | |
 |---|---|
-| For | The agent: 4 tools. You: the `/supi-review` command, a footer indicator, and a **Review** page in `/supi-settings`. |
+| For | The agent: 4 tools. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
 | Context cost | ~1,250 tokens in every request, ~200 of them shared with `supi-agent`. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
-
-![/supi-review picking a commit, drafting tasks with the Planner, and showing verdicts](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-review.gif)
 
 ## Install
 
@@ -37,6 +35,8 @@ Ask for a review in normal words, and name the criteria:
 - "Review this branch against issue #287: one task for the spec, one for the standards."
 - "Audit `packages/api` for unchecked error paths."
 
+For a standards and spec review of a branch, install the `code-review` skill (`npx skills add mrclrchtr/supi -a pi --skill code-review`) and ask for a review since a commit or branch.
+
 The agent calls `review_run` with a Git target and one to four review tasks. Each task gets its own reviewer session. All tasks of one review inspect the same frozen copy, so later edits in your checkout do not change what they see.
 
 **Targets.** A review inspects one of these:
@@ -53,23 +53,11 @@ For branch work, the start point must be the merge base (`git merge-base main HE
 
 The agent can also give a list of paths to focus on. The paths focus every reviewer; they do not limit what a reviewer may inspect or report.
 
-### Review with `/supi-review`
-
-Run `/supi-review` in the interactive TUI to start a review yourself:
-
-1. Select the target: **Current work**, **Current work against a base branch**, **Committed work against a base branch**, or **One commit**.
-2. Select the reviewer model.
-3. Review the whole repository, or enter paths to focus on, one per line.
-4. Write the tasks yourself, or select **AI suggests tasks** to let the Planner suggest them from your recent conversation. Edit the tasks and select a mode for each.
-5. Confirm. The command waits for the result and shows it in the conversation.
-
-If the selected target changes before the reviewers start, the command stops.
-
 ### Background reviews
 
 In the interactive TUI and in RPC mode, an agent-started review runs in the background by default. The agent gets a handle and continues; one notice arrives when all tasks are done, and the agent then gets the report with `agent_result`. You stop a review with `agent_cancel`, or stop a single reviewer in `/agents`. A background review stops when you reload, resume, switch the session, or leave the session branch where it started; it does not survive a restart.
 
-In print and JSON mode, reviews run in the foreground. `/supi-review` always runs in the foreground.
+In print and JSON mode, reviews run in the foreground.
 
 ### Results
 
@@ -101,11 +89,9 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 
 | Label | Key | Default | Effect |
 |---|---|---|---|
-| Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `review_output` and the commands stay. |
-| Reviewer model | `agentModel` | current session model | Model for all reviewers of an agent-started review. `/supi-review` asks for the model each time. |
+| Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `review_output`, `/agents`, and `/supi-agent-cleanup` stay. |
+| Reviewer model | `agentModel` | current session model | Model for all reviewers of a review |
 | Reviewer thinking level | `reviewerThinkingLevel` | `max` | Reasoning level of reviewers, limited to what the model supports |
-| Planner model | `plannerModel` | current session model | Model for the Planner in `/supi-review` |
-| Planner thinking level | `plannerThinkingLevel` | `low` | Reasoning level of the Planner |
 | Recovery model | `recoveryModel` | disabled | Optional second model that gets one more turn when a reviewer ends without a result. The reviewer model always gets the first retry. |
 | Reviewer codemode | `reviewerCodemodeEnabled` | off | Lets reviewers use Pi codemode scripts and the classifier and image models of the session |
 | Reviewer web access | `reviewerWebEnabled` | off | Gives reviewers the web tools that your session has from [`supi-web`](../supi-web/README.md). Web content can explain criteria, but every finding must rest on code. |
@@ -114,7 +100,7 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 | Local reviewer replay | `auditEnabled` | off | Saves every reviewer conversation for seven days and gives the agent `review_audit` to read them (needs **Agent tools**) |
 | Footer indicator | `footerIndicator` | on | Shows the review entry in the footer |
 
-Changes apply at once. The thinking levels accept `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; an invalid value stops the review with an error.
+Changes apply at once. **Reviewer thinking level** accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; an invalid value stops the review with an error.
 
 ## Context cost
 
@@ -125,9 +111,9 @@ The tool declarations are in every request. Each review also runs reviewer sessi
 | Every request | ~1,250 tokens for `review_run`, `review_output`, `agent_result`, and `agent_cancel`. `review_run` is ~850 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result or report page adds at most 12,000 characters (~3,000 tokens); the agent reads more pages with `review_output`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
-| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. The optional Planner makes one request with up to 8,000 characters of your recent conversation. A reviewer that ends without a result can get one or two more turns. |
+| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A reviewer that ends without a result can get one or two more turns. |
 
-To reduce the cost, turn off **Agent tools** in `/supi-settings` and use `/supi-review` yourself, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
+To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
 
 ## Requirements and limits
 

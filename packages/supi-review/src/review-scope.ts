@@ -58,18 +58,6 @@ export function normalizeReviewScope(scope: ReviewScope | undefined): ReviewScop
   return { paths: normalized };
 }
 
-/** Format the normalized advisory scope for the Planner Draft input. */
-export function formatReviewScopeForPlanner(scope: ReviewScope): string[] {
-  const paths = scope.paths;
-  if (!paths?.length) return ["Review Scope: repository-wide review."];
-  return [
-    "## Review Scope",
-    "Advisory path focus:",
-    ...paths.map((path) => `- ${JSON.stringify(path)}`),
-    "This scope is not Review Criteria or an access boundary. It does not restrict repository inspection.",
-  ];
-}
-
 async function hasFrozenAfterPath(
   workspaceCwd: string,
   path: string,

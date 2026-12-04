@@ -3,7 +3,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { ReviewSubmission } from "../../types.ts";
 import { normalizeDeclineReason } from "./recovery.ts";
-import { plannerDraftSchema, reviewSubmissionSchema } from "./schemas.ts";
+import { reviewSubmissionSchema } from "./schemas.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 
 const declineReviewRecoverySchema = Type.Object(
@@ -48,14 +48,6 @@ export const REVIEW_CHILD_TOOL_SPECS = {
     exposure: "model-only",
     annotations: CHILD_TOOL_ANNOTATIONS,
     parameters: declineReviewRecoverySchema,
-  },
-  submitPlannerDraft: {
-    name: "submit_planner_draft",
-    label: "Submit Planner Draft",
-    description:
-      "Submit the one advisory Planner Draft. A successful call ends the Planner Session.",
-    annotations: CHILD_TOOL_ANNOTATIONS,
-    parameters: plannerDraftSchema,
   },
 } as const;
 

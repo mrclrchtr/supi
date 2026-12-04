@@ -14,7 +14,7 @@ Status: implemented. The sections below record the approved contract and impleme
 | Settings inheritance | Do not inherit parent codemode settings |
 | Auxiliary models | All parent classifier/image models available at invocation startup |
 | Model catalogue lifetime | One snapshot per top-level invocation, shared by its children |
-| Review phases | Reviewer investigation only; exclude Planner Drafts and submission recovery |
+| Review phases | Reviewer investigation only; exclude submission recovery |
 | Cost controls | Existing Pi/runtime controls and reported Usage; no new spending cap |
 
 Opt-in authorizes auxiliary provider requests, transmission of supplied model inputs (which may include repository evidence), and their costs. It does not grant additional tool permissions. Parent model availability does not guarantee provider entitlement or successful execution.
@@ -46,8 +46,8 @@ Example partial profile manifest:
 
 - Add `review.reviewerCodemodeEnabled`, default `false`.
 - Expose it through the existing Review configuration/settings surfaces.
-- Apply it to Reviewer investigation only, for both tool-driven and interactive Review.
-- Keep Planner Drafts submit-only and submission recovery restricted to its existing terminal tools.
+- Apply it to Reviewer investigation only.
+- Keep submission recovery restricted to its existing terminal tools.
 
 ## Ownership and implementation seams
 
@@ -120,7 +120,7 @@ An empty available catalogue does not prevent tool scripting. Do not substitute 
 - [x] Unauthorized model IDs are rejected; chat authorization and effective request routing are unchanged.
 - [x] Sibling children share one model snapshot; subsequent invocations refresh it.
 - [x] Empty auxiliary-model catalogues and provider-call failures are handled without widening authority.
-- [x] Planner Drafts and submission recovery cannot execute codemode.
+- [x] Submission recovery cannot execute codemode.
 - [x] Cancellation works for active scripts, nested calls, and queued worker acquisition without starting new work after the Cancellation Fence.
 - [x] Successful storage survives Agent continuation; failed/interrupted scripts do not commit new storage or replay actions.
 - [x] Auxiliary Usage is accounted for once through foreground, background collection, and Review paths when reported.

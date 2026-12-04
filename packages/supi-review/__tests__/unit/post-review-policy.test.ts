@@ -1,9 +1,5 @@
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
-import { describe, expect, it, vi } from "vitest";
-import {
-  buildPostReviewInstruction,
-  queuePostReviewTurn,
-} from "../../src/tool/review_run/post-policy.ts";
+import { describe, expect, it } from "vitest";
+import { buildPostReviewInstruction } from "../../src/tool/review_run/post-policy.ts";
 import type { ReviewBatchDetails, ReviewOutputReference } from "../../src/types.ts";
 
 const output: ReviewOutputReference = {
@@ -61,7 +57,6 @@ function makeDetails(options: { findings?: boolean; partial?: boolean } = {}): R
   }
   return {
     kind: "review-batch",
-    provenance: "caller-supplied",
     snapshot: {
       requestedTarget: {},
       target: {
@@ -190,24 +185,5 @@ describe("post-review policy", () => {
         "Whenever this flow results in fixes, the applicability gate comes first",
       );
     }
-  });
-
-  it("queues an invisible follow-up turn for interactive policies but not report", () => {
-    const sendMessage = vi.fn();
-    const pi = createPiMock();
-    pi.sendMessage = sendMessage;
-
-    queuePostReviewTurn(pi, "ask", makeDetails(), output);
-    expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        customType: "supi-review-followup",
-        display: false,
-      }),
-      { deliverAs: "followUp", triggerTurn: true },
-    );
-
-    sendMessage.mockClear();
-    queuePostReviewTurn(pi, "report", makeDetails(), output);
-    expect(sendMessage).not.toHaveBeenCalled();
   });
 });
