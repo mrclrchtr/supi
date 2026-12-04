@@ -2,7 +2,7 @@
 
 ## Pi request authority
 
-Use `ctx.modelRegistry.complete(model, context, options)` for API-specific options outside the agent loop. On Pi 0.86.0 or later, use `ctx.modelRegistry.streamSimple(model, context, options).result()` for provider-neutral options and Pi's simple output-limit handling. Both paths resolve the current provider, authentication, OAuth refresh, headers, environment, and credential-specific endpoint.
+Use `ctx.modelRegistry.complete(model, context, options)` for API-specific options outside the agent loop. Use `ctx.modelRegistry.streamSimple(model, context, options).result()` for provider-neutral options and Pi's simple output-limit handling. Both paths resolve the current provider, authentication, OAuth refresh, headers, environment, and credential-specific endpoint.
 
 The installed Pi example `examples/extensions/summarize.ts` uses this public registry method. `ExtensionAPI` (`pi`) does not expose `callModel()`.
 
@@ -43,7 +43,7 @@ const response = await completeSimpleModelRequest(ctx, model, context, {
 });
 ```
 
-The simple helper requires Pi 0.86.0 or later. It delegates output limits to Pi without importing Pi AI subpaths. API-specific callers retain their current interface:
+The simple helper delegates output limits to Pi without importing Pi AI subpaths. API-specific callers retain their current interface:
 
 ```typescript
 import { completeModelRequest } from "@mrclrchtr/supi-core/llm";

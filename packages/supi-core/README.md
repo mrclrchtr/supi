@@ -79,7 +79,7 @@ SuPi config is JSON with one section per package:
 - Both helpers require a stable `affinityScope`, such as the feature name. Do not put prompt, turn, or retry data in it. The request identity is a hash of the session, the scope, and the model.
 - Requests are one-shot: `disableContinuation` defaults to `true`, so providers keep no continuation state. Pass `false` only for a real follow-up turn.
 - For OpenCode models, the helpers add the OpenCode session and client headers when the caller does not set them.
-- `completeSimpleModelRequest()` uses provider-neutral options, and Pi sets the output limit from the model. It requires Pi 0.86.0 or later. `completeModelRequest()` uses API-specific options and sends no output limit when you do not set `maxTokens`.
+- `completeSimpleModelRequest()` uses provider-neutral options, and Pi sets the output limit from the model. `completeModelRequest()` uses API-specific options and sends no output limit when you do not set `maxTokens`.
 - The helpers do not retry or validate. `callWithJsonResponse()` retries a request, extracts the JSON, and validates it with a TypeBox schema.
 
 ### Debug events
