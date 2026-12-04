@@ -4,61 +4,69 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-test-utils
+# @mrclrchtr/supi-test-utils — Test helpers for SuPi extension packages
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Shared test helpers for SuPi extension packages.
+Lets SuPi tests load an extension against a mock Pi API, call its handlers and tools, assert themed render output, and run tools through a real offline Pi session, without local mock factories in each package.
 
-This is a **workspace-internal** package (`"private": true`). It is meant for tests inside this repo, not for `pi install`.
+| | |
+|---|---|
+| For | SuPi maintainers who write tests in this repository, through TypeScript entry points. |
+| Context cost | None. Only tests load it. |
+| Needs | Vitest. Pi (`@earendil-works/pi-coding-agent`, `pi-ai`) as optional peer dependencies for the session helpers; Git for `./git` |
+| Status | Private workspace package (`"private": true`). Not published to npm and not installed by Pi users. |
 
-## What it exports
+## Install
 
-- `createPiMock()` — mock `ExtensionAPI` with captured handlers, commands, tools, renderers, shortcuts, messages, entries, event-bus handlers, and exec calls
-- `makeCtx()` — minimal mock handler context with easy overrides and an optional marked theme
-- `getHandler()` / `getHandlerOrThrow()` — fetch registered `pi.on(...)` handlers from the mock
-- `getTools()` / `getTool()` — inspect registered tools with typed helpers
-- `createMarkedTheme()` — test theme that marks colors and styles in rendered text, so TUI render tests can assert tone
-- `ToolDef` — simple tool type used by the tool helpers
-- `@mrclrchtr/supi-test-utils/background` — background harness for extensions that start Agent Runs in child SDK sessions (see below)
-- `@mrclrchtr/supi-test-utils/session` — `createOfflineSession()`, a real Pi session with a scripted faux provider for tool integration tests (see below)
+Add it as a workspace dev dependency of the package whose tests use it, then run `pnpm install`:
+
+```json
+"devDependencies": {
+  "@mrclrchtr/supi-test-utils": "workspace:*"
+}
+```
+
+Use it with the [testing convention](../../docs/conventions/testing.md).
+
+## Entry points
+
+| Subpath | Use it to | Main exports |
+|---|---|---|
+| `.` and `./api` | Test extension wiring, handlers, tools, and render tone | `createPiMock()`, `makeCtx()`, `getHandler()`, `getHandlerOrThrow()`, `getTools()`, `getTool()`, `createMarkedTheme()`, `ToolDef`, `MakeCtxOptions`, `MarkedTheme` |
+| `./background` | Test an extension that starts Agent Runs in child SDK sessions | `backgroundHarness()`, `controlledSession()`, `controlledUsage`, `testModelContext()` |
+| `./session` | Run tools through Pi's full prompt path with a scripted provider | `createOfflineSession()` |
+| `./git` | Create Git repositories for tests that start Git processes | `git()`, `useRepositoryTemplate()`, `repositoryTemplate()`, `lockReasons()`, `deadPid()` |
+
+`./background`, `./session`, and `./git` are separate subpaths, so tests that do not need the Pi SDK or Git do not load them. They depend on no other SuPi package.
 
 ## `createPiMock()`
 
-Use this when testing extension wiring.
+Use this when you test extension wiring. The mock is typed as `ExtensionAPI`, so you pass it without a cast.
 
 ```ts
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 
-const pi = createPiMock();
-myExtension(pi); // PiMock is typed as ExtensionAPI; no cast needed
+const pi = createPiMock({ sessionName: "my-session" });
+myExtension(pi);
 
 expect(pi.handlers.has("session_start")).toBe(true);
 expect(pi.tools.length).toBe(1);
+await pi.emit("session_start", {}, makeCtx());
 ```
 
-Useful captured state on the returned mock includes:
+Captured state: `handlers`, `commands`, `tools`, `renderers`, `entryRenderers`, `toolRenderers`, `entries`, `messages`, `shortcuts`, and `execCalls`. Helpers: `emit(event, ...args)`, `getHandlers(event)`, `getCommandHandler(name)`, `getShortcutHandlers(key)`, and `getExecCalls()`. `pi.events` is a working event bus.
 
-- `handlers`
-- `commands`
-- `tools`
-- `renderers`
-- `entries`
-- `messages`
-- `shortcuts`
-- `execCalls`
+Contracts:
 
-It also provides helper methods such as:
-
-- `emit(event, ...)`
-- `getHandlers(event)`
-- `getCommandHandler(name)`
-- `getShortcutHandlers(key)`
-- `getExecCalls()`
+- `handlers` maps each event to an **array** of handlers. Use `getHandlerOrThrow()` instead of `handlers.get(event)?.[0]`.
+- `commands` stores the full spec (`{ handler, description }`). `getCommandHandler(name)` returns only the handler.
+- `tools` is `unknown[]`. Use `getTools()` or `getTool()` for typed access.
+- `exec()` records the call and returns `{ code: 0, stdout: "", stderr: "" }`.
 
 ## `makeCtx(overrides?, options?)`
 
-Use this when testing handlers directly.
+Use this when you call handlers directly.
 
 ```ts
 import { makeCtx } from "@mrclrchtr/supi-test-utils";
@@ -67,22 +75,19 @@ const ctx = makeCtx({ cwd: "/other" });
 await handler("args", ctx);
 ```
 
+The default context has `cwd: "/project"`, `mode: "tui"`, a `model`, a mocked `ui`, `sessionManager.getBranch()`, `getContextUsage()`, `getSystemPrompt()`, and `isProjectTrusted()` (returns `true`).
+
+`overrides` replace top-level keys, so passing `ui` replaces the whole `ui` object. To change one member, mutate it after creation: `ctx.ui.getEditorText = vi.fn(() => "text")`.
+
 Pass `{ theme: "marked" }` to style `ctx.ui.theme` with `createMarkedTheme()`, so a test can assert colors such as a themed `setStatus` text (`[accent]on[/accent]`). The default theme returns text unchanged.
-
-The default mock context includes:
-
-- `cwd`
-- `model`
-- a mocked `ui` object
-- a mocked `sessionManager.getBranch()`
-- `getContextUsage()`
-- `getSystemPrompt()`
 
 ## Handler and tool helpers
 
-Use these helpers to avoid direct non-null assertions in tests:
+These helpers fail with a clear error when a registration is missing, so tests need no non-null assertions:
 
 ```ts
+import { getHandlerOrThrow, getTool } from "@mrclrchtr/supi-test-utils";
+
 const handler = getHandlerOrThrow(pi, "message_end");
 await handler(event, ctx);
 
@@ -90,9 +95,11 @@ const tool = getTool(pi, "web_docs_search");
 await tool.execute("tc-1", { libraryName: "react" }, undefined, undefined, ctx);
 ```
 
+`getHandlerOrThrow()` returns the first handler for the event. `getHandler()` returns `undefined` instead of throwing. `getTools()` returns all registered tools as `ToolDef[]`.
+
 ## `createMarkedTheme()`
 
-Use this when a render test must check tone, not just text. A plain test theme (`fg: (_color, text) => text`) discards the color, so it cannot catch a zero count rendered in success color.
+Use this when a render test must check tone, not only text. A plain test theme (`fg: (_color, text) => text`) discards the color, so it cannot catch a zero count rendered in success color.
 
 ```ts
 import { createMarkedTheme } from "@mrclrchtr/supi-test-utils";
@@ -105,11 +112,11 @@ expect(output).toContain("[muted]none checked");
 expect(output).not.toContain("[success]");
 ```
 
-Keep the plain theme for tests that only assert text. Adopt the marked theme where tone carries meaning, such as diagnostics, status, or errors. Tokens add width, so render at a generous width.
+Keep the plain theme for tests that only assert text. Use the marked theme where tone carries meaning, such as diagnostics, status, or errors. Markers add width, so render at a generous width.
 
 ## Background harness
 
-`@mrclrchtr/supi-test-utils/background` tests an extension that starts child SDK sessions at the seam the parent observes: registered tool handlers, controlled child sessions, parent turn boundaries, and a real parent `SessionManager` that stores tool results. It is a separate subpath so tests that do not need the Pi SDK do not load it.
+`@mrclrchtr/supi-test-utils/background` tests an extension that starts child SDK sessions at the seam the parent observes: registered tool handlers, controlled child sessions, parent turn boundaries, and a real parent `SessionManager` that stores tool results.
 
 The harness has no owner policy. The test passes the extension under test and calls its tools by name:
 
@@ -135,7 +142,7 @@ await harness.close();
 - Options: `childPrompt` maps a `child(key)` lookup to prompt text, `prepare` writes files into the temporary agent directory before the extension loads, and `persistentParent` stores the parent session on disk.
 - Every controlled child bills `controlledUsage`. `testModelContext()` returns the neutral parent context with one authenticated test model; tests that call tools without the harness can use it too.
 
-The harness does not depend on any SuPi package. Read shared state such as the Agent Run Registry in the owner's test helper from `harness.pi`.
+Keep owner fixtures, such as profiles, task shapes, and Agent Run Registry access, in the owner's test helpers; read shared state from `harness.pi`.
 
 ## Offline session
 
@@ -153,7 +160,30 @@ try {
 }
 ```
 
-Pi's codemode extension is always loaded and active. `cwd` and `agentDir` default to a temporary directory that `dispose()` removes; `settings` override the defaults. The faux provider reports token usage, so code that reads usage sees measured values.
+Pi's codemode extension is always loaded and active. `cwd` defaults to a temporary directory that `dispose()` removes, and `agentDir` defaults to `cwd`. `settings` are merged over the defaults (codemode on, no compaction, no retry). The faux provider reports token usage, so code that reads usage sees values.
+
+## Git fixtures
+
+`@mrclrchtr/supi-test-utils/git` creates repositories for tests that start Git processes. Building a repository takes about ten Git processes; copying one takes a few milliseconds, so build a template once per test file and copy it for each test:
+
+```ts
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { git, repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
+
+const copyRepository = repositoryTemplate(); // module level: one commit, tracked.txt = "base\n"
+
+it("reads the branch", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "repo-"));
+  copyRepository(cwd);
+  expect(git(cwd, "rev-parse", "--abbrev-ref", "HEAD")).not.toBe("");
+});
+```
+
+- `useRepositoryTemplate(build)` builds a custom template on first use; `build` returns facts, such as commit hashes, that each copy returns. Every copy has the same commit hashes. The template is removed after the file's tests.
+- `git(cwd, ...args)` runs Git and returns trimmed standard output.
+- `lockReasons(cwd)` returns worktree lock reasons by canonical path; `deadPid()` returns the PID of a process that has exited, for stale lock owners.
 
 ## Mocking guidance
 
@@ -169,37 +199,3 @@ vi.mock("@mrclrchtr/supi-core/settings", async (importOriginal) => {
   };
 });
 ```
-
-## Package layout
-
-This package follows the **stay flat utility package** convention from `docs/conventions/package-layout.md`:
-
-```text
-src/
-  api.ts           # Public API surface
-  index.ts         # Package-root re-export surface
-  pi-mock.ts       # createPiMock(), makeCtx()
-  marked-theme.ts  # createMarkedTheme()
-  handler-utils.ts # getHandler(), getHandlerOrThrow()
-  tool-utils.ts    # getTools(), getTool(), ToolDef
-  background-harness.ts # backgroundHarness() (subpath ./background)
-  background-session.ts # controlledSession()
-  offline-session.ts # createOfflineSession() (subpath ./session)
-__tests__/
-  helpers/         # Shared test utilities
-  fixtures/        # Test data
-  unit/            # Focused fast tests
-  integration/     # Integration tests
-```
-
-## Source
-
-- `src/api.ts` — public API surface, re-exports all public functions
-- `src/index.ts` — package-root re-export surface, re-exports from `api.ts`
-- `src/pi-mock.ts` — `createPiMock()` and `makeCtx()`
-- `src/marked-theme.ts` — `createMarkedTheme()`
-- `src/handler-utils.ts` — handler lookup helpers
-- `src/tool-utils.ts` — tool lookup helpers
-- `src/background-harness.ts` — background harness, exported as `./background`
-- `src/background-session.ts` — controlled Pi SDK child session
-- `src/offline-session.ts` — offline Pi session, exported as `./session`
