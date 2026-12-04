@@ -97,7 +97,7 @@ To give reviewers more facts, name the source in the task, for example an issue,
 
 ## Settings
 
-Open `/supi-settings` and select **Review**. The settings are in the `review` section of `~/.pi/agent/supi/config.json` (all projects) or `.pi/supi/config.json` (one project).
+Open `/supi-settings` and select **Review**. The settings are in the `review` section of `~/.pi/agent/supi/config.json` (all projects) or `.pi/supi/config.json` (one project). Most project values apply only in a trusted project; see [Privacy and security](#privacy-and-security).
 
 | Label | Key | Default | Effect |
 |---|---|---|---|
@@ -141,7 +141,7 @@ To reduce the cost, turn off **Agent tools** in `/supi-settings` and use `/supi-
 
 - Reviewers send repository content to the reviewer model's provider, like the main agent does.
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.
-- **Bootstrap command**, **Reviewer codemode**, and **Reviewer web access** also apply from a project's `.pi/supi/config.json`. Check these values before you review a repository that you do not trust.
+- In a project that you have not trusted, its `.pi/supi/config.json` cannot set the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, or **After review**; your global values apply instead, and Pi warns you once per session. Only **Agent tools**, **Local reviewer replay**, and **Footer indicator** apply from any project. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
 - With **Reviewer codemode**, auxiliary model calls can send repository content to other providers and cost money. With **Reviewer web access**, search queries and URLs go to external services.
 - **Local reviewer replay** saves reviewer messages, tool calls, and tool output under `~/.pi/agent/supi-review/audits/`, readable only by your user. Each replay is deleted after seven days.
 

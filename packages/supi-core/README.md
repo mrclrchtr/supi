@@ -33,7 +33,7 @@ Import from a domain subpath, so your extension loads only what it uses. `@mrclr
 
 | Subpath | Use it to | Main exports |
 |---|---|---|
-| `./config` | Read and write SuPi config sections | `loadSupiConfig()`, `loadSupiConfigForScope()`, `loadSupiConfigSectionForScope()`, `writeSupiConfig()`, `replaceSupiConfigSection()`, `removeSupiConfigKey()`, `getSupiConfigPath()` |
+| `./config` | Read and write SuPi config sections | `loadSupiConfig()`, `loadSupiConfigForScope()`, `loadSupiConfigSectionForScope()`, `writeSupiConfig()`, `replaceSupiConfigSection()`, `removeSupiConfigKey()`, `getSupiConfigPath()`, `isSupiProjectConfigTrusted()` |
 | `./settings` | Add a page to `/supi-settings` | `registerSettings()`, `defineConfigSettings()`, `SettingsModule` and field types |
 | `./prompt-surface` | Let users change the description and usage rules of a tool | `resolveToolPromptSurface()`, `notifyToolPromptSurfaceDiagnostics()` |
 | `./context` | Mark injected text and name the owner of tools and prompt sections | `wrapExtensionContext()`, `declareToolOwner()`, `declarePromptSection()`, `registerContextProvider()` |
@@ -67,6 +67,8 @@ SuPi config is JSON with one section per package:
 - project: `.pi/supi/config.json`
 
 `loadSupiConfig(section, cwd, defaults)` merges `defaults <- global <- project`. The merge is shallow per section: a project value for a nested object replaces the global object. `loadSupiConfigForScope()` merges the defaults with one scope, for settings screens. `removeSupiConfigKey()` deletes a key, so the value is inherited again.
+
+For values that run commands, share data, or add cost, pass `projectTrusted: isSupiProjectConfigTrusted(ctx)` to `loadSupiConfig()`. In an untrusted project, only the keys in `trustExemptProjectKeys` apply from the project. A project counts as trusted when Pi trusts it and either has Pi resources such as `.pi/settings.json` or has a saved `/trust` decision.
 
 ### Settings
 

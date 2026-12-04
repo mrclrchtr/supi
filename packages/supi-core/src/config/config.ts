@@ -70,6 +70,21 @@ export interface SupiConfigOptions {
   homeDir?: string;
 }
 
+/** Options for loading the effective config of one section. */
+export interface LoadSupiConfigOptions extends SupiConfigOptions {
+  /**
+   * Whether project values apply. Defaults to true. Pass the result of
+   * `isSupiProjectConfigTrusted()` for sections whose values run commands, share data,
+   * or add cost.
+   */
+  projectTrusted?: boolean;
+  /**
+   * Project keys that apply even when `projectTrusted` is false. List only keys whose
+   * project value has no security, privacy, or cost impact.
+   */
+  trustExemptProjectKeys?: readonly string[];
+}
+
 /** Options for loading automatic code-intelligence exclusions. */
 export interface AutomaticExclusionOptions extends SupiConfigOptions {
   /** Whether the project config is trusted and can apply. Defaults to true. */
@@ -183,21 +198,36 @@ function validateExclusionSource(source: ExclusionSource | null): readonly strin
 /**
  * Load and merge config for a given extension section.
  *
- * Resolution order: defaults ← global ← project
+ * Resolution order: defaults ← global ← project. In an untrusted project
+ * (`projectTrusted: false`), only `trustExemptProjectKeys` apply from the project.
  */
 export function loadSupiConfig<T>(
   section: string,
   cwd: string,
   defaults: T,
-  options?: SupiConfigOptions,
+  options?: LoadSupiConfigOptions,
 ): T {
   const globalConfig = readJsonFile(getGlobalConfigPath(options?.homeDir));
   const projectConfig = readJsonFile(getProjectConfigPath(cwd));
 
   const globalSection = extractSection(globalConfig, section);
   const projectSection = extractSection(projectConfig, section);
+  const applicableProjectSection =
+    options?.projectTrusted === false
+      ? pickKeys(projectSection, options.trustExemptProjectKeys ?? [])
+      : projectSection;
 
-  return shallowMerge(defaults, globalSection, projectSection);
+  return shallowMerge(defaults, globalSection, applicableProjectSection);
+}
+
+function pickKeys(
+  values: Record<string, unknown> | null,
+  keys: readonly string[],
+): Record<string, unknown> | null {
+  if (!values) return null;
+  return Object.fromEntries(
+    keys.filter((key) => Object.hasOwn(values, key)).map((key) => [key, values[key]]),
+  );
 }
 
 /**

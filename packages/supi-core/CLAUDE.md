@@ -16,6 +16,7 @@
 - Resolution order is `defaults <- global <- project`.
 - `loadSupiConfigForScope()` merges defaults with one selected scope; use `loadSupiConfigSectionForScope()` for raw stored values and `loadSupiConfig()` for effective merged runtime config.
 - Config merges are shallow per section; do not assume nested objects deep-merge.
+- Gate project values that run commands, share data, or add cost with `loadSupiConfig(..., { projectTrusted: isSupiProjectConfigTrusted(ctx), trustExemptProjectKeys })`. `ctx.isProjectTrusted()` alone is true for a project that has only `.pi/supi/config.json`, because Pi asks for trust only when Pi resources such as `.pi/settings.json` exist.
 - Pass `homeDir` in tests rather than mocking `os.homedir()` or mutating `process.env.HOME`; `defineConfigSettings()` forwards it through scoped loads and writes.
 
 ## Shared behavior gotchas

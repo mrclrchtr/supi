@@ -22,7 +22,7 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
   getAgentDir: () => "/agent",
 }));
 vi.mock("../../src/config.ts", () => ({
-  loadReviewConfig: mocks.loadReviewConfig,
+  resolveReviewConfig: () => ({ config: mocks.loadReviewConfig(), ignoredProjectKeys: [] }),
   registerReviewSettings: mocks.registerReviewSettings,
   syncReviewAgentTools: mocks.syncReviewAgentTools,
 }));

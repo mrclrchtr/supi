@@ -56,6 +56,8 @@ export interface BackgroundHarnessOptions {
   childPrompt?: (key: string) => string;
   /** Runs after the temporary Pi agent directory is configured and before the extension loads. */
   prepare?: (paths: { directory: string; agentDir: string }) => Promise<void> | void;
+  /** Result of the parent context's `isProjectTrusted()`; defaults to `false`. */
+  projectTrusted?: boolean;
 }
 
 /** How a single tool invocation is persisted and whether it ends the parent turn. */
@@ -92,7 +94,7 @@ export async function backgroundHarness(options: BackgroundHarnessOptions) {
   const { children, holdNextStartup } = controlSdk(sdk);
   const pi = createPiMock();
   const parentContext = (cwd: string, manager: SessionManager) =>
-    createParentContext(testModelContext(), cwd, manager);
+    createParentContext(testModelContext(options.projectTrusted), cwd, manager);
   let ctx = parentContext(directory, parentManager);
   let aborted = false;
   let turnsStarted = 0;
@@ -229,8 +231,8 @@ function controlSdk(sdk: ControlledSdk) {
   };
 }
 
-/** A neutral parent context with one test model that has configured auth. */
-export function testModelContext(): ExtensionContext {
+/** A neutral parent context with one test model that has configured auth; untrusted by default. */
+export function testModelContext(projectTrusted = false): ExtensionContext {
   const model = {
     provider: "test",
     id: "model",
@@ -251,7 +253,7 @@ export function testModelContext(): ExtensionContext {
     },
     thinkingLevel: "medium",
     scopedModels: [],
-    isProjectTrusted: () => false,
+    isProjectTrusted: () => projectTrusted,
     signal: undefined,
   }) as unknown as ExtensionContext;
 }

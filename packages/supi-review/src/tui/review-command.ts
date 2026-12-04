@@ -7,7 +7,7 @@ import {
   withCancellableLoader,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import type { LocalReviewAuditStore } from "../audit/local-review-audit-store.ts";
-import { loadReviewConfig } from "../config.ts";
+import { resolveReviewConfig } from "../config.ts";
 import { collectPlannerContext } from "../history/collect.ts";
 import type { ReviewIndicator } from "../indicator/review-indicator.ts";
 import {
@@ -178,7 +178,7 @@ async function draftInteractiveReview(
   scope: ReviewScope,
   plannerThinkingLevel?: ReviewThinkingLevel,
 ): Promise<InteractivePlannerDraft | undefined> {
-  const config = loadReviewConfig(ctx.cwd);
+  const { config } = resolveReviewConfig(ctx);
   const plannerModel = resolveAgentReviewModel(ctx, config.plannerModel);
   const session = buildSessionContext(
     ctx.sessionManager.getEntries(),
@@ -241,7 +241,7 @@ async function executeInteractiveReview(
     indicator?: ReviewIndicator;
   },
 ) {
-  const config = loadReviewConfig(ctx.cwd);
+  const { config } = resolveReviewConfig(ctx);
   const auditStore = config.auditEnabled ? input.auditStore : undefined;
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
   const reviewerWebTools = captureReviewerWebTools(
@@ -335,7 +335,7 @@ export async function runReviewCommand(
   ]);
   if (!planningChoice) return;
 
-  const config = loadReviewConfig(ctx.cwd);
+  const { config } = resolveReviewConfig(ctx);
   let reviewerThinkingLevel: ReviewThinkingLevel;
   let plannerThinkingLevel: ReviewThinkingLevel | undefined;
   try {
@@ -422,7 +422,7 @@ export async function runReviewCommand(
   indicator?.record(outcome.details);
   queuePostReviewTurn(
     pi,
-    loadReviewConfig(ctx.cwd).postReviewPolicy,
+    resolveReviewConfig(ctx).config.postReviewPolicy,
     outcome.details,
     output.reference,
   );

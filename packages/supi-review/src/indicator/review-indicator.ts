@@ -2,7 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { createFooterStatus, type FooterStatus } from "@mrclrchtr/supi-core/footer-registry";
 import type { ReviewBatchHandle } from "../background/handle.ts";
 import type { ReviewBatchOwner } from "../background/owner.ts";
-import { loadReviewConfig } from "../config.ts";
+import { loadTrustExemptReviewConfig } from "../config.ts";
 import type { ReviewExecutionProgressDetails } from "../tool/review_run/execution.ts";
 import {
   formatReviewIndicator,
@@ -69,7 +69,7 @@ class ReviewIndicatorController implements ReviewIndicator {
 
   /** Bind a new session: read the setting and rebuild stored results from the branch. */
   open(ctx: ExtensionContext): void {
-    this.#enabled = loadReviewConfig(ctx.cwd).footerIndicator;
+    this.#enabled = loadTrustExemptReviewConfig(ctx.cwd).footerIndicator;
     this.#footer.bind(ctx);
     this.rebuild(ctx);
   }

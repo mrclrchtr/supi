@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   type AgentRunRegistry,
   createAgentRunProviderAuthority,
@@ -6,7 +6,12 @@ import {
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
 import { type ReviewBatchHandle, startReviewBatch } from "../../background/handle.ts";
 import type { ReviewBatchOwner } from "../../background/owner.ts";
-import { loadReviewConfig, type PostReviewPolicy } from "../../config.ts";
+import {
+  formatIgnoredReviewSettingsNote,
+  type PostReviewPolicy,
+  type ReviewConfig,
+  resolveReviewConfig,
+} from "../../config.ts";
 import type { ReviewIndicator } from "../../indicator/review-indicator.ts";
 import {
   CURRENT_SESSION_REVIEW_MODEL,
@@ -126,7 +131,7 @@ function defaultReviewRunMode(ctx: ToolContext): ReviewRunMode {
 function buildReviewRequest(
   ctx: ToolContext,
   input: ReturnType<typeof parseRunReviewToolInput>,
-  config: ReturnType<typeof loadReviewConfig>,
+  config: ReviewConfig,
   options: RunReviewExecuteOptions & { signal?: AbortSignal },
 ): RunReviewInput {
   const { localAuditStore, registry, signal } = options;
@@ -162,6 +167,16 @@ function buildReviewRequest(
   };
 }
 
+/** Tell the containing Agent which project review settings did not apply. */
+function withIgnoredSettingsNote<T>(
+  result: AgentToolResult<T>,
+  ignoredProjectKeys: readonly string[],
+): AgentToolResult<T> {
+  if (ignoredProjectKeys.length === 0) return result;
+  const note = formatIgnoredReviewSettingsNote(ignoredProjectKeys);
+  return { ...result, content: [...result.content, { type: "text", text: note }] };
+}
+
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
 export function makeRunReviewExecute(
   artifactStore: ReviewArtifactStore,
@@ -170,10 +185,10 @@ export function makeRunReviewExecute(
   // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
   return async (callId, params, signal, onUpdate, ctx) => {
     const input = parseRunReviewToolInput(params);
-    const config = loadReviewConfig(ctx.cwd);
+    const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
     const request = buildReviewRequest(ctx, input, config, { ...options, signal });
     if ((input.mode ?? defaultReviewRunMode(ctx)) === "background") {
-      return startBackgroundReview({
+      const started = await startBackgroundReview({
         callId,
         owner: options.batchOwner?.(),
         request,
@@ -181,6 +196,7 @@ export function makeRunReviewExecute(
         ctx,
         ...(options.indicator ? { indicator: options.indicator } : {}),
       });
+      return withIgnoredSettingsNote(started, ignoredProjectKeys);
     }
     const run = ctx.hasUI
       ? options.indicator?.startForeground(ctx, input.review.tasks.length)
@@ -196,7 +212,10 @@ export function makeRunReviewExecute(
     try {
       const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
       if (outcome.kind !== "completed") throw new Error(outcome.reason);
-      return buildRunResult(artifactStore, outcome, config.postReviewPolicy);
+      return withIgnoredSettingsNote(
+        buildRunResult(artifactStore, outcome, config.postReviewPolicy),
+        ignoredProjectKeys,
+      );
     } finally {
       run?.end();
     }

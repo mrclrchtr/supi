@@ -8,9 +8,9 @@ import { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import { registerReviewBatchOwner } from "./background/owner.ts";
 import {
   REVIEW_CONFIG_SECTION,
-  type ReviewConfig,
   registerReviewSettings,
   syncReviewAgentTools,
+  type TrustExemptReviewConfig,
 } from "./config.ts";
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
 import { ReviewArtifactStore } from "./session/review-artifact-store.ts";
@@ -31,7 +31,7 @@ export default function reviewExtension(pi: ExtensionAPI): void {
   const batchOwner = registerReviewBatchOwner(pi, artifactStore);
   // agent_result and agent_cancel follow the Agent tools setting; another owner, such as Agent,
   // keeps them active when it needs them.
-  const syncCollectionTools = (config: ReviewConfig, cwd: string) => {
+  const syncCollectionTools = (config: TrustExemptReviewConfig, cwd: string) => {
     const owner = batchOwner();
     // Batches created by an older bundled runtime copy may lack this control.
     if (typeof owner?.setCollectionToolsActive === "function")

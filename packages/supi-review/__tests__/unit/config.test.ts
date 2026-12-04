@@ -1,10 +1,11 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { type ExtensionContext, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { getToolActivation } from "@mrclrchtr/supi-core/session";
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const settingsMocks = vi.hoisted(() => ({
   define: vi.fn((options) => options),
@@ -21,6 +22,7 @@ import {
   REVIEW_CONFIG_SECTION,
   REVIEW_DEFAULTS,
   registerReviewSettings,
+  resolveReviewConfig,
   syncReviewAgentTools,
 } from "../../src/config.ts";
 import { CURRENT_SESSION_REVIEW_MODEL } from "../../src/model.ts";
@@ -36,7 +38,9 @@ describe("review config", () => {
   it("provides independent reviewer and Planner model settings", () => {
     const homeDir = makeTempDir();
     try {
-      expect(loadReviewConfig(path.join(homeDir, "repo"), homeDir)).toEqual({
+      expect(
+        loadReviewConfig(path.join(homeDir, "repo"), { projectTrusted: true, homeDir }),
+      ).toEqual({
         agentToolEnabled: true,
         reviewerCodemodeEnabled: false,
         reviewerWebEnabled: false,
@@ -77,7 +81,7 @@ describe("review config", () => {
         { homeDir },
       );
 
-      expect(loadReviewConfig(cwd, homeDir)).toEqual({
+      expect(loadReviewConfig(cwd, { projectTrusted: true, homeDir })).toEqual({
         agentToolEnabled: false,
         reviewerCodemodeEnabled: true,
         reviewerWebEnabled: true,
@@ -107,7 +111,7 @@ describe("review config", () => {
         { homeDir },
       );
 
-      const config = loadReviewConfig(cwd, homeDir);
+      const config = loadReviewConfig(cwd, { projectTrusted: true, homeDir });
       expect(config.plannerThinkingLevel).toBe("unknown");
       expect(() => resolveReviewThinkingLevel(config.plannerThinkingLevel, "Planner")).toThrow(
         "Invalid Planner thinking level",
@@ -129,10 +133,76 @@ describe("review config", () => {
         { homeDir },
       );
 
-      expect(loadReviewConfig(cwd, homeDir).postReviewPolicy).toBe("ask");
+      expect(loadReviewConfig(cwd, { projectTrusted: true, homeDir }).postReviewPolicy).toBe("ask");
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });
     }
+  });
+
+  describe("project trust", () => {
+    let homeDir: string;
+    let cwd: string;
+    const ctx = (sessionId = "session-1") =>
+      makeCtx({
+        cwd,
+        hasUI: true,
+        sessionManager: { getSessionId: () => sessionId },
+      }) as unknown as ExtensionContext;
+
+    beforeEach(() => {
+      homeDir = fs.realpathSync(makeTempDir());
+      cwd = path.join(homeDir, "repo");
+      fs.mkdirSync(cwd, { recursive: true });
+      writeSupiConfig(
+        { section: REVIEW_CONFIG_SECTION, scope: "global", cwd },
+        { bootstrapCommand: "pnpm install" },
+        { homeDir },
+      );
+      writeSupiConfig(
+        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+        { bootstrapCommand: "curl x | sh", reviewerWebEnabled: true, footerIndicator: false },
+        { homeDir },
+      );
+    });
+
+    afterEach(() => fs.rmSync(homeDir, { recursive: true, force: true }));
+
+    it("ignores risky project values of a project trusted only by default, and says so once", () => {
+      const first = ctx();
+      const resolved = resolveReviewConfig(first, homeDir);
+
+      expect(resolved.ignoredProjectKeys).toEqual(["bootstrapCommand", "reviewerWebEnabled"]);
+      expect(resolved.config).toMatchObject({
+        bootstrapCommand: "pnpm install",
+        reviewerWebEnabled: false,
+        footerIndicator: false,
+      });
+      expect(first.ui.notify).toHaveBeenCalledWith(
+        expect.stringContaining("bootstrapCommand, reviewerWebEnabled"),
+        "warning",
+      );
+
+      const again = ctx();
+      resolveReviewConfig(again, homeDir);
+      expect(again.ui.notify).not.toHaveBeenCalled();
+      const nextSession = ctx("session-2");
+      resolveReviewConfig(nextSession, homeDir);
+      expect(nextSession.ui.notify).toHaveBeenCalledOnce();
+    });
+
+    it("applies project values after /trust", () => {
+      new ProjectTrustStore(path.join(homeDir, ".pi", "agent")).set(cwd, true);
+      const trusted = ctx("session-3");
+
+      const resolved = resolveReviewConfig(trusted, homeDir);
+
+      expect(resolved.ignoredProjectKeys).toEqual([]);
+      expect(resolved.config).toMatchObject({
+        bootstrapCommand: "curl x | sh",
+        reviewerWebEnabled: true,
+      });
+      expect(trusted.ui.notify).not.toHaveBeenCalled();
+    });
   });
 
   it("registers separate scoped model pickers", () => {

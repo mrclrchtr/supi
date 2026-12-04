@@ -28,6 +28,8 @@ function prepareRepository(
   git(cwd, "commit", "-m", "base");
   writeFileSync(join(cwd, "tracked.txt"), "frozen\n");
   mkdirSync(join(cwd, ".pi", "supi"), { recursive: true });
+  // A Pi project resource, so the trusted parent context also applies the review config below.
+  writeFileSync(join(cwd, ".pi", "settings.json"), "{}\n");
   writeFileSync(
     join(cwd, ".pi", "supi", "config.json"),
     JSON.stringify({
@@ -80,6 +82,7 @@ export function reviewHarness(
       for (const extension of extras.extensions ?? []) extension(pi);
     },
     childPrompt: (id) => `Review ${id} carefully.`,
+    projectTrusted: true,
     prepare: ({ directory }) => prepareRepository(directory, review, extras.config),
   });
 }

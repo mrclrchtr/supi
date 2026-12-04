@@ -1,6 +1,7 @@
 // supi-core config domain — config loading.
 export type {
   AutomaticExclusionOptions,
+  LoadSupiConfigOptions,
   SupiConfigLocation,
   SupiConfigOptions,
   SupiConfigValueScope,
@@ -17,3 +18,4 @@ export {
   resolveSupiConfigValueScope,
   writeSupiConfig,
 } from "./config/config.ts";
+export { isSupiProjectConfigTrusted } from "./config/project-trust.ts";

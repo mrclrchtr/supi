@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/config.ts", () => ({
-  loadReviewConfig: () => ({ footerIndicator: true }),
+  loadTrustExemptReviewConfig: () => ({ footerIndicator: true }),
   REVIEW_CONFIG_SECTION: "review",
   registerReviewSettings: mocks.registerReviewSettings,
   syncReviewAgentTools: mocks.syncReviewAgentTools,

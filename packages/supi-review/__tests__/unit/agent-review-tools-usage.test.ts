@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   resolveAgentReviewModel: vi.fn(),
   resolveRecoveryReviewModel: vi.fn(),
   loadReviewConfig: vi.fn(),
+  ignoredProjectKeys: [] as string[],
   spinnerStart: vi.fn(),
 }));
 vi.mock("@mrclrchtr/supi-core/status-spinner", () => ({
@@ -16,7 +17,14 @@ vi.mock("@mrclrchtr/supi-core/status-spinner", () => ({
     stop() {}
   },
 }));
-vi.mock("../../src/config.ts", () => ({ loadReviewConfig: mocks.loadReviewConfig }));
+vi.mock("../../src/config.ts", async (importOriginal) => ({
+  formatIgnoredReviewSettingsNote: (await importOriginal<typeof import("../../src/config.ts")>())
+    .formatIgnoredReviewSettingsNote,
+  resolveReviewConfig: () => ({
+    config: mocks.loadReviewConfig(),
+    ignoredProjectKeys: mocks.ignoredProjectKeys,
+  }),
+}));
 vi.mock("../../src/model.ts", () => ({
   CURRENT_SESSION_REVIEW_MODEL: "current",
   resolveAgentReviewModel: mocks.resolveAgentReviewModel,
@@ -87,6 +95,7 @@ const details: ReviewBatchDetails = {
 describe("agent review tool usage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.ignoredProjectKeys = [];
     mocks.loadReviewConfig.mockReturnValue({
       agentModel: "provider/model",
       reviewerCodemodeEnabled: false,
@@ -142,6 +151,24 @@ describe("agent review tool usage", () => {
 
     expect(mocks.runReview).toHaveBeenCalledWith(
       expect.objectContaining({ reviewerCodemodeEnabled: true }),
+    );
+  });
+
+  it("tells the Agent which project settings an untrusted project could not set", async () => {
+    mocks.ignoredProjectKeys = ["bootstrapCommand", "reviewerWebEnabled"];
+    const pi = createPiMock();
+    registerReviewRunTool(pi, new ReviewArtifactStore());
+
+    const output = (await getTool(pi, "review_run").execute(
+      "call",
+      { mode: "foreground", tasks: [{ id: "spec", instructions: "Review.", mode: "change" }] },
+      undefined,
+      undefined,
+      reviewContext(),
+    )) as { content: Array<{ text: string }> };
+
+    expect(output.content.at(-1)?.text).toMatch(
+      /not trusted: bootstrapCommand, reviewerWebEnabled\./,
     );
   });
 

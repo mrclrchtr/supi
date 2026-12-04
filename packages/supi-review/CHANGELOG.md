@@ -1,5 +1,9 @@
 # Changelog
 
+## [19.1.0]
+
+- Review settings from a project's `.pi/supi/config.json` that run commands, send repository content to other services, add provider cost, or change what the agent does after a review (`bootstrapCommand`, `reviewerCodemodeEnabled`, `reviewerWebEnabled`, the models, thinking levels, and `postReviewPolicy`) apply only in a trusted project. Before, a cloned repository could set them, for example a `bootstrapCommand` that ran with your permissions. A project counts as trusted when Pi trusts it and either Pi asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. Otherwise your global values apply, Pi shows a warning once per session, and `review_run` results name the ignored keys. `agentToolEnabled`, `auditEnabled`, and `footerIndicator` still apply from any project. To keep project values for your own repository, run `/trust` in it ([#748](https://github.com/mrclrchtr/supi/issues/748)).
+
 ## [19.0.0]
 
 - With codemode on, the `resolves to` line that Pi appends to the `review_audit` description in every request shrinks from 416 to 197 characters (about 105 to 50 estimated tokens). The output schema is one object instead of four variants that each repeated the paging fields: `audits`, `totalAudits`, `artifactId`, `rows`, `messageIndexes`, `totalMessages`, and `messageIndex` are optional and documented with the `mode` they belong to. The returned values are unchanged; only the type that `describeTool()` shows is looser ([#727](https://github.com/mrclrchtr/supi/issues/727)).
