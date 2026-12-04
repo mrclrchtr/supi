@@ -29,6 +29,8 @@ const BASE_TOOLS: readonly AgentCapabilityId[] = [
  * `agent_run` cannot select it. It only reuses `createAgentSessionInputs()` and the model policy.
  *
  * The settings select codemode and an explicit model or thinking level; everything else is fixed.
+ * It loads no instruction files: `AGENTS.md` and `CLAUDE.md` address the Plan Author and would
+ * steer the Plan Critic from outside its fixed prompt.
  */
 export function planCriticPolicy(settings: PlanCritiqueSettings): AgentProfile {
   return Object.freeze({
@@ -45,7 +47,7 @@ export function planCriticPolicy(settings: PlanCritiqueSettings): AgentProfile {
         ...CHILD_WEB_TOOL_NAMES,
       ]),
       systemPrompt: "custom",
-      instructionScopes: Object.freeze(["global", "project"]),
+      instructionScopes: Object.freeze([]),
       // Explicit values go through the same model policy as Agent Profiles (ADR 0005).
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.thinking ? { thinking: settings.thinking } : {}),

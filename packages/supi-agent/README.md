@@ -74,15 +74,15 @@ flowchart TD
     C --> D["Plan Critic asks you through the ask_user form"]
     D --> C
     C --> E["Closing message, sent inside a fixed frame as your message"]
-    E --> F["The agent revises the plan and implements nothing"]
+    E --> F["The agent presents the plan, revised where needed, and implements nothing"]
     D -- "Form dismissed" --> X["Run ends, nothing is sent"]
     C -- "Failure or Escape" --> X
 ```
 
 1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form, cancel the form to start the Plan Critique; its questions go along as the plan's open questions. The conversation before the answer goes along as background: your messages, the agent's text, and its `ask_user` forms with your answers, but no thinking, other tool calls, or tool output. After a compaction, Pi's summary replaces the older part.
-2. The first Plan Critic starts with a fresh context in the session's working directory and checks the plan independently. Its short, fixed instructions leave the method to the model; they keep it from changing anything, ask it to test claims under the plan's real conditions and to try to break the plan's rules and thresholds in both directions, and fix what its closing message reports, including what it did not verify.
+2. The first Plan Critic starts with a fresh context in the session's working directory and checks the plan independently. Its short, fixed instructions leave what to check and how to the model; they keep it from changing anything and fix what its closing message reports: the evidence for each finding, your decisions, the questions you left undecided, and what it did not verify.
 3. It can ask you through the same `ask_user` form at any time during its check. A question you leave unanswered stays undecided.
-4. Its closing message reaches the agent as your next message, inside a fixed frame: your decisions are binding, undecided questions must be raised again, points the Plan Critic could not verify are verified or named as open risks, every other point must be verified before it is adopted, and nothing is implemented. The agent revises the plan and stops, so you can approve it, change it, or run another Plan Critique.
+4. Its closing message reaches the agent as your next message, inside a fixed frame: your decisions are binding, every other open question must be raised again, each point must be verified before it is adopted, and nothing is implemented. The agent presents the complete plan, revised where needed, and stops, so you can approve it, change it, or run another Plan Critique.
 5. The next `/supi-plan-critique` continues the latest Plan Critic on the active branch: it keeps its earlier check and your answers and receives the revised plan with only the messages since its last check. Run `/supi-plan-critique fresh` to start a new Plan Critic instead, for example when the plan is about something else.
 
 While the Plan Critic works, a loader replaces the editor. Press Escape to cancel, or Ctrl+O to open the run in [`/agents`](#agents). On a failure, a cancellation, a dismissed form, or an empty closing message, nothing is sent and the session stays unchanged. If the agent became busy in the meantime, the framed critique is put into the editor instead.
@@ -91,7 +91,7 @@ Each sent critique saves the Plan Critic's conversation, including tool results,
 
 The command runs only in the interactive TUI, only while the agent is idle, and only when the last agent answer is complete and has text. It does not judge whether that answer is a plan.
 
-The Plan Critic gets `read`, `grep`, `find`, `ls`, `bash`, the headless Code Intelligence tools, `ask_user`, codemode when enabled, and the Web tools the containing session provides (see [Web tools](#web-tools)). It loads global and project instruction files, no ambient extensions or MCP servers, and only the skills you name. It is not an Agent Profile: it does not appear in the profile catalogue, and `agent_run` cannot start it. With Debug logging and **Debug → Agent Run Retrospectives** enabled, it records a retrospective like other Agent Runs. With Debug logging enabled, each of its turns also records the complete system prompt, including the sections SuPi adds to Agent Runs, as an `agent-run-prompt` Debug event; the `debug` tool shows the prompt only with raw access in the live session.
+The Plan Critic gets `read`, `grep`, `find`, `ls`, `bash`, the headless Code Intelligence tools, `ask_user`, codemode when enabled, and the Web tools the containing session provides (see [Web tools](#web-tools)). It loads no `AGENTS.md` or `CLAUDE.md` instruction files, no ambient extensions or MCP servers, and only the skills you name; like any file, it can read an instruction file in the repository when the plan depends on it. It is not an Agent Profile: it does not appear in the profile catalogue, and `agent_run` cannot start it. With Debug logging and **Debug → Agent Run Retrospectives** enabled, it records a retrospective like other Agent Runs. With Debug logging enabled, each of its turns also records the complete system prompt, including the sections SuPi adds to Agent Runs, as an `agent-run-prompt` Debug event; the `debug` tool shows the prompt only with raw access in the live session.
 
 > [!WARNING]
 > The Plan Critic works in your real working directory and has an unrestricted `bash` tool. Only its instructions keep it from changing files; this is not an access control.

@@ -421,10 +421,8 @@ describe("/supi-plan-critique", () => {
     expect(loader?.getSystemPrompt()).toContain("You are a Plan Critic.");
     expect(loader?.getSystemPrompt()).toContain("Change nothing:");
     expect(loader?.getSystemPrompt()).toContain("what you did not verify");
-    expect(loader?.getAgentsFiles().agentsFiles.map((file) => file.content)).toEqual([
-      "global rules",
-      "project rules",
-    ]);
+    // The fixture has global and project AGENTS.md files; the Plan Critic loads neither.
+    expect(loader?.getAgentsFiles().agentsFiles).toEqual([]);
     expect(loader?.getSkills().skills).toEqual([]);
   });
 
@@ -639,8 +637,8 @@ describe("/supi-plan-critique", () => {
     expect(tool?.exposure).toBe("model-only");
     await inputs?.resourceLoader?.reload();
     const prompt = inputs?.resourceLoader?.getSystemPrompt() ?? "";
-    expect(prompt).toContain("can answer through `ask_user`");
-    expect(prompt).toContain("each question the user left undecided");
+    expect(prompt).toContain("sees only your `ask_user` forms");
+    expect(prompt).toContain("each unanswered question as undecided");
   });
 
   it.each([
@@ -839,12 +837,8 @@ describe("/supi-plan-critique", () => {
     expect(result.sendUserMessage).toHaveBeenCalledOnce();
     const message = result.sendUserMessage.mock.calls[0]?.[0] as string;
     expect(message).toContain("<plan_critique>\nFinding: `a.ts` does not exist.\n</plan_critique>");
-    expect(message).toContain("decision by the user is binding");
-    expect(message).toContain("raise each of these questions again");
-    expect(message).toContain("does not report as decided by the user: it stays open");
-    expect(message).toContain("Verify every other point of the critique yourself");
-    expect(message).toContain("revise the plan");
-    expect(message).toContain("Implement nothing");
+    expect(message).toContain("decided by the user is binding");
+    expect(message).toContain("implement nothing");
     expect(result.working).toEqual(["start", "end"]);
   });
 

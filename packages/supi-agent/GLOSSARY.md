@@ -129,5 +129,5 @@ The Plan Critic's child context saved as a custom entry directly before a delive
 _Avoid_: Delegation Checkpoint, critic memory, critique history
 
 **Plan Author**:
-The agent of the containing session whose last answer a Plan Critique checks. It receives the framed closing message as a user message, verifies the points itself, revises the plan, and implements nothing.
+The agent of the containing session whose last answer a Plan Critique checks. It receives the framed closing message as a user message, verifies the points itself, presents the plan revised where needed, and implements nothing.
 _Avoid_: Parent agent, planner, author profile
