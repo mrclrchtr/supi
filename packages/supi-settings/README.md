@@ -4,105 +4,107 @@
   </a>
 </div>
 
-# @mrclrchtr/supi-settings
+# @mrclrchtr/supi-settings — One Settings Screen for SuPi in Pi
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-settings)](https://www.npmjs.com/package/@mrclrchtr/supi-settings)
 
-SuPi Settings is a Pi extension and a small public UI library. It adds one interactive screen for the project and global settings that loaded SuPi extensions contribute.
+Change the settings of all your SuPi packages in one searchable screen, `/supi-settings`, for the current project or for all projects, instead of editing JSON files. The `supi-setup` skill audits your SuPi installation and configuration and proposes fixes.
 
-This package is part of the SuPi release stack.
+| | |
+|---|---|
+| For | You: the `/supi-settings` command and the `supi-setup` audit skill, which you start yourself. |
+| Context cost | None in every request ([details](#context-cost)) |
+| Needs | Other SuPi packages: they contribute the settings that the screen shows. The interactive terminal UI. |
+| Status | Recommended release stack |
+
+![Searching and switching scope in /supi-settings](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-settings.gif)
 
 ## Install
-
-Install the Pi extension:
 
 ```bash
 pi install npm:@mrclrchtr/supi-settings
 ```
 
-If Pi is open, run `/reload` after installation.
+Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
 
-For local development:
+## Usage
 
-```bash
-pi install ./packages/supi-settings
-```
+### Change a setting
 
-## What it adds
-
-The extension registers one slash command and one skill:
-
-- **`/supi-settings`** — open a searchable settings screen
-- **`/skill:supi-setup`** — audit SuPi package declarations, language servers, TypeScript code-action formatting, Code Intelligence exclusions, stale config sections, and the Review bootstrap command; report findings with evidence and apply only confirmed fixes. User-invoked only; it adds no model context.
-
-The package does not register a tool, a shortcut, or its own setting. The screen contains settings from other loaded SuPi extensions. If no extension contributes settings, Pi shows `No settings registered by SuPi extensions`.
-
-The screen is available in Pi interactive TUI mode. Print, JSON, and RPC modes do not provide this custom screen.
-
-## Use the settings screen
-
-![Searching and switching scope in /supi-settings](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-settings.gif)
-
-The screen starts in project scope.
+Run `/supi-settings`. The screen shows one page for each loaded SuPi package that has settings, for example **Web**, **Debug**, or **Skills**. It starts in project scope. The package has no settings of its own.
 
 | Input | Action |
 |---|---|
-| Type text | Filter by section, setting, key, or displayed value |
+| Type text | Filter by page, setting, key, or displayed value |
 | Up or Down | Move through the settings |
 | Enter | Open the actions for the selected setting |
 | Space | Cycle a boolean, enum, or fixed numeric choice |
 | Tab | Switch between project and global scope |
 | Escape | Close the current menu or the settings screen |
 
-Each value can have a `(project)`, `(global)`, or `(default)` source badge.
+Free-text, list, model, and custom settings open an editor or a picker from Enter. A list takes comma-separated values.
 
-In project scope, a project value overrides a global value or the package default. **Inherit from global** and **Use default** delete the project value. In global scope, **Reset to default** deletes the global value.
+### Project and global values
 
-Most changes apply to the running session. A few settings are read only at startup, such as LSP **Disabled Servers** or skill loading. After you change one, the screen shows `Reload pending`, and closing it asks once whether to reload Pi. Setting the value back before closing withdraws the offer. If you decline, run `/reload` later to apply the change.
+Each value shows where it comes from: `(project)`, `(global)`, or `(default)`. A project value overrides the global value, and a global value overrides the package default.
 
-Free-text, list, model, and custom settings open a matching editor or picker when the contributing module provides one.
+- In project scope, **Inherit from global** or **Use default** deletes the project value.
+- In global scope, **Reset to default** deletes the global value.
 
-## Storage and boundaries
+The header shows the config file of the current scope.
 
-Each contributing settings module owns its reads, writes, validation, refresh behavior, and notices. The screen waits for a write to finish and then reads a new snapshot. A failure in one module does not hide settings from modules that loaded successfully.
+### Settings that need a reload
 
-Modules that use the standard `@mrclrchtr/supi-core` config adapter store values in:
+Most changes apply to the running session. A few settings are read only at startup, for example **Disabled Servers** of LSP or whether a skill loads. After you change one, the header shows `Reload pending: offered on close`, and when you close the screen, it asks once whether to reload Pi. If you set the value back before you close the screen, it does not ask. If you decline, run `/reload` later.
 
-- global: `~/.pi/agent/supi/config.json`
-- project: `<cwd>/.pi/supi/config.json`
+### Audit your SuPi setup
 
-A custom module can use a different store. SuPi Settings does not call a model or a remote service itself, but a contributed module controls its own operations. Pi extensions run with the permissions of the Pi process.
-
-## Public API
-
-Add the package as a dependency when another extension needs the reusable UI helpers:
-
-```bash
-pnpm add @mrclrchtr/supi-settings
+```text
+/skill:supi-setup
 ```
 
-Import only from the explicit API subpath:
+The agent checks your installation and configuration for the current project and reports one verdict per check, with evidence:
 
-```ts
-import {
-  createInputSubmenu,
-  createModelPickerSubmenu,
-  openSettingsOverlay,
-} from "@mrclrchtr/supi-settings/api";
-```
+- obsolete, duplicate, or missing SuPi package declarations
+- missing or failed language servers for the languages of the project
+- TypeScript code-action formatting that does not match the project's indentation
+- large generated directories that Code Intelligence should exclude
+- stale, retired, or orphaned config sections
+- the Review bootstrap command and the Plan Critique skills, when those packages are installed
 
-The API exports:
+It changes nothing until you confirm each proposed change. Pi does not select this skill by itself; start it with `/skill:supi-setup`.
 
-- `openSettingsOverlay(pi, ctx)` — collect the current settings modules and open the screen.
-- `createInputSubmenu(currentValue, label, done)` — create a free-text submenu with confirm and cancel handling.
-- `createModelPickerSubmenu(currentValue, done, ctx?, options?)` — create a picker from static choices and models that match Pi's configured `enabledModels` patterns. The picker includes `disabled` by default.
+## Context cost
 
-The `@mrclrchtr/supi-settings/extension` subpath exports the Pi extension factory that registers `/supi-settings`.
+The settings screen is terminal UI only; the model never sees it. The skill costs tokens only when you start it. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
-Settings modules use `registerSettings()` and the `SettingsModule` types from `@mrclrchtr/supi-core/settings`. Their `read()` and `apply()` methods are asynchronous. The screen collects the modules when the command opens.
+| When | Cost |
+|---|---|
+| Every request | None |
+| When used | `/skill:supi-setup` adds ~2,500 tokens of instructions, plus the commands and tool results of the audit and its report. |
 
-## Source layout
+The screen helps you lower the cost of other packages: turn off their setting-gated tools there.
 
-- `src/extension.ts` — Pi extension entrypoint
-- `src/api.ts` — public UI exports
-- `src/ui/` — settings screen, scoped list, action menu, and submenus
+## Requirements, limits, and privacy
+
+- The screen works only in Pi's interactive terminal UI, not in print, JSON, or RPC mode.
+- If no loaded package contributes settings, `/supi-settings` shows `No settings registered by SuPi extensions`.
+- Most packages store values in `~/.pi/agent/supi/config.json` (global) and `<project>/.pi/supi/config.json` (project). A package can use its own store; for example, Skills changes Pi's resource settings. Each package validates and applies its own values.
+- If one package fails to read or save its settings, the screen shows the error, and the settings of the other packages stay available.
+- The screen itself sends no model or network requests.
+- The `supi-setup` skill needs shell access for the agent to run `pi list` and read config files. The language-server check needs `code_health` from [`supi-code-intelligence`](../supi-code-intelligence/README.md); without it, the skill reports that check as not checked.
+
+## Troubleshooting
+
+- **A package's page is missing.** Check that the package is installed and loaded, then run `/reload`. Some packages, such as Code Intelligence, do not bundle this screen; install `supi-settings` next to them.
+- **A change does not take effect.** Accept the reload offer when you close the screen, or run `/reload`.
+
+## For extension authors
+
+Packages contribute pages through `registerSettings()` and the `SettingsModule` types from `@mrclrchtr/supi-core/settings`. This package exports UI helpers for those modules from `@mrclrchtr/supi-settings/api`:
+
+- `openSettingsOverlay(pi, ctx)` opens the settings screen.
+- `createInputSubmenu(currentValue, label, done)` creates a free-text editor.
+- `createModelPickerSubmenu(currentValue, done, ctx?, options?)` creates a model picker from static choices and the models that match Pi's `enabledModels`; it includes `disabled` by default.
+
+See [`src/api.ts`](src/api.ts) and [`src/ui/settings-submenus.ts`](src/ui/settings-submenus.ts) for the reference.
