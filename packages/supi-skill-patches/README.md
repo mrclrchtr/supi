@@ -2,7 +2,7 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Keeps the root [`skills/`](../../skills) catalog current: it patches selected [mattpocock/skills](https://github.com/mattpocock/skills) skills so they work with SuPi, mirrors them next to the SuPi-owned skills, and checks the generated files for drift.
+Keeps the root [`skills/`](../../skills) catalog current: it patches selected [mattpocock/skills](https://github.com/mattpocock/skills) skills so they work with SuPi, mirrors them next to the SuPi-maintained skills, and checks the generated files for drift.
 
 | | |
 |---|---|
@@ -27,7 +27,7 @@ This checkout links selected catalog skills into `.pi/skills/`, so local agents 
 
 One patch fragment exists for each changed upstream file under `patches/mattpocock-skills/files/`. pnpm consumes the generated `patches/mattpocock-skills/combined.patch`. The `grilling` patch uses `ask_user` from `@mrclrchtr/supi-ask-user` for each question round.
 
-SuPi-owned skills live directly in `skills/<name>/` (currently `commit`, `claude-md-improver`, `claude-md-revision`, and `pi-tui-design`), with their own license. Sync publishes developer skills (`developerSkillNames` in `src/skill-mirror.ts`, currently `pi-tui-design`) in the `supi-dev-skills` marketplace group; all other SuPi-owned skills go to `supi-skills`, which the installer lists for end users. The two `claude-md-*` skills share identical `references/` files; `__tests__/unit/claude-md-references.test.ts` keeps them in sync. They are maintained in place, not patched into the upstream dependency, and sync preserves them. Upstream cross-skill references are retained; referenced unpatched skills are not bundled in this catalog.
+SuPi-maintained skills live directly in `skills/<name>/` (currently `commit`, `claude-md-improver`, `claude-md-revision`, and `pi-tui-design`), with their own license. Sync publishes developer skills (`developerSkillNames` in `src/skill-mirror.ts`, currently `pi-tui-design`) in the `supi-dev-skills` marketplace group; all other SuPi-maintained skills go to `supi-skills`, which the installer lists for end users. The two `claude-md-*` skills share identical `references/` files; `__tests__/unit/claude-md-references.test.ts` keeps them in sync. They are maintained in place, not patched into the upstream dependency, and sync preserves them. Upstream cross-skill references are retained; referenced unpatched skills are not bundled in this catalog.
 
 ```bash
 pnpm skills:patches:compose # rebuild the pnpm patch from fragments
@@ -54,4 +54,4 @@ Patch conflicts stop the workflow before generation. Fix the affected fragments 
 
 ## Credit
 
-The generated upstream skills are adapted from [mattpocock/skills](https://github.com/mattpocock/skills), licensed under MIT, and retain that license. SuPi-owned catalog skills include their own license.
+The generated upstream skills are adapted from [mattpocock/skills](https://github.com/mattpocock/skills), licensed under MIT, and retain that license. SuPi-maintained catalog skills include their own license. `pi-tui-design` is based on work by Joel Hooks and keeps his MIT license (`skills/pi-tui-design/LICENSE.joelhooks`).
