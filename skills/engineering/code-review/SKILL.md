@@ -22,6 +22,8 @@ Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so th
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
+Then check for commits the fixed point already holds under other hashes: `git cherry -v <fixed-point> HEAD`. Lines starting with `-` mark commits whose patch is already on the fixed point, for example commits rebased and landed from another checkout. If any appear, stop before step 2 and tell the user: rebase onto the fixed point first, which drops them, or confirm reviewing them anyway.
+
 ### 2. Identify the spec source
 
 Look for the originating spec, in this order:
