@@ -83,7 +83,7 @@ This package adds nothing to the requests of your conversation. When you select 
 | When | Cost |
 |---|---|
 | Every request | None |
-| Outside your conversation | One request to the suggestion model after each agent run that ends with a final answer: ~250 tokens of instructions and at most the last 8,000 characters (~2,000 tokens) of the agent's message. The answer is a few words. |
+| Outside your conversation | One request of at most ~2,250 tokens to the suggestion model after each agent run that ends with a final answer: ~250 tokens of instructions and at most the last 8,000 characters (~2,000 tokens) of the agent's message. The answer is a few words. |
 
 To remove the cost, set **Suggestion model** to `disabled`.
 
