@@ -75,17 +75,19 @@ Account for every channel through which the package costs tokens. `docs/pi/conte
 | Reductions | Features that remove tools, skills, or prompt text | Source |
 | None | UI-only commands, renderers, footers, settings | Source shows no model-visible output |
 
-Measure tool declarations with the report script. It loads the extensions of this worktree like a session; a large budget flag isolates it from your user-level settings and extensions:
+Measure tool declarations with the report script. It loads the extensions of this worktree like a session; a large budget flag isolates it from your user-level settings and extensions. `--tui` registers TUI-only tools such as `ask_user`, and `--settle-ms` waits for tools that register after a startup check, such as `consulting_run`:
 
 ```bash
-node scripts/prompt-cost.mjs --json --max-declaration-chars 1000000 > /tmp/prompt-cost.json
+node scripts/prompt-cost.mjs --json --tui --settle-ms 10000 --max-declaration-chars 1000000 > /tmp/prompt-cost.json
 jq -r '.tools[] | [.name, .source, .total] | @tsv' /tmp/prompt-cost.json
 ```
+
+Measure a skill with `node scripts/prompt-cost.mjs --skill <skill-dir>`: `catalog` is its every-request entry in the skill list, `invocation` is what `/skill:name` adds to the conversation.
 
 `total` is the per-request characters of one tool. Know its limits:
 
 - It still reads this repo's project config, so opt-in tools appear; classify them with the spec and the settings defaults.
-- Tools that need the interactive TUI (for example `ask_user`) and tools that wait for an external CLI can be absent. For those, count the characters of the same fields from source: the JSON parameter schema, the description, `promptSnippet`, and `promptGuidelines`. `context_report` is a cross-check, not the source of the number, because its calibration changes with the model.
+- A tool whose requirement this machine lacks (a CLI on `PATH`, credentials) stays absent. Count the characters of the same fields from source for it: the JSON parameter schema, the description, `promptSnippet`, and `promptGuidelines`. `context_report` is a cross-check, not the source of the number, because its calibration changes with the model.
 - `source` names the package that loaded the tool. A tool from a bundled package can appear under the bundler; `declareToolOwner(...)` next to `registerTool` names the real owner. Tools shared by several packages (for example `agent_result` and `agent_cancel`) count once; say which packages share them.
 - It does not run `before_agent_start`, so extension prompt text is missing from it.
 

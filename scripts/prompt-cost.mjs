@@ -11,7 +11,12 @@
  * user settings) in an in-memory SDK session, so the numbers reflect this
  * machine's configuration. SDK sessions do not load Pi's built-in codemode
  * extension, so the report adds it and activates `codemode` as with
- * `defaultTools: ["+codemode"]`. Tools that need the interactive TUI are absent.
+ * `defaultTools: ["+codemode"]`. Tools that register only in the interactive TUI
+ * (such as `ask_user`) are absent unless `--tui` binds the session in TUI mode.
+ * Tools that register after asynchronous startup work (such as `consulting_run`
+ * after its CLI availability check) are absent unless `--settle-ms <n>` waits
+ * that long after `session_start`; they still appear only when their
+ * requirement is met on this machine.
  * Token counts are estimates (characters / 4), for ranking, not for billing.
  *
  * With `--json`, each tool also carries `codemodeText`, the appended call
@@ -26,21 +31,34 @@
  * that are inactive after `session_start`, such as opt-in tools the project
  * settings leave off, are not measured.
  *
- * Usage: node scripts/prompt-cost.mjs [--json] [--max-declaration-chars <n>]
- *        [--max-codemode-chars <n>]
+ * With `--skill <dir-or-SKILL.md>` (repeatable) the script loads no session and
+ * reports what each skill costs as Pi sends it: `catalog`, the entry in the
+ * system prompt's skill list in every request (0 with
+ * `disable-model-invocation`), and `invocation`, the block that `/skill:name`
+ * adds to the conversation (body without frontmatter, in Pi's `<skill>`
+ * wrapper). Both contain the absolute skill path, so they vary by machine.
+ *
+ * Usage: node scripts/prompt-cost.mjs [--json] [--tui] [--settle-ms <n>]
+ *        [--max-declaration-chars <n>] [--max-codemode-chars <n>]
+ *        node scripts/prompt-cost.mjs [--json] --skill <path> [--skill <path> ...]
  */
 /* biome-ignore-all lint/suspicious/noConsole: CLI report output */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
   createAgentSession,
   createCodemodeExtension,
   DefaultResourceLoader,
+  formatSkillsForPrompt,
   getAgentDir,
+  initTheme,
+  loadSkills,
   SessionManager,
   SettingsManager,
+  stripFrontmatter,
 } from "@earendil-works/pi-coding-agent";
 import { quietMaxListenersWarnings } from "./quiet-max-listeners.mjs";
 
@@ -172,13 +190,77 @@ function printTable(rows, systemPromptChars) {
   );
 }
 
+/**
+ * Characters one skill adds: its catalog entry in every request and its `/skill:name` block.
+ * The block mirrors Pi's skill command expansion in `dist/core/agent-session.js`.
+ */
+function measureSkill(skill) {
+  const listed = skill.disableModelInvocation ? [] : [skill];
+  // A duplicate entry adds exactly one entry; the section header cancels out.
+  const catalog =
+    formatSkillsForPrompt([...listed, ...listed]).length - formatSkillsForPrompt(listed).length;
+  const body = stripFrontmatter(readFileSync(skill.filePath, "utf-8")).trim();
+  const invocation =
+    `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`
+      .length;
+  return { name: skill.name, catalog, invocation };
+}
+
+/** Report skill costs for the given paths without starting a session. */
+function reportSkills(paths, json) {
+  const agentDir = mkdtempSync(join(tmpdir(), "prompt-cost-skills-"));
+  try {
+    const { skills, diagnostics } = loadSkills({
+      cwd: process.cwd(),
+      agentDir,
+      skillPaths: paths,
+      includeDefaults: false,
+    });
+    for (const diagnostic of diagnostics) console.error(diagnostic.message ?? diagnostic);
+    if (skills.length === 0) {
+      console.error("No skill found in the given paths.");
+      return 1;
+    }
+    const rows = skills.map(measureSkill);
+    if (json) console.log(JSON.stringify({ skills: rows }, null, 2));
+    else {
+      for (const row of rows) {
+        console.log(
+          `${row.name}: catalog ${row.catalog} chars (~${tokens(row.catalog)} tokens) in every request; ` +
+            `invocation ${row.invocation} chars (~${tokens(row.invocation)} tokens) per /skill:${row.name}`,
+        );
+      }
+    }
+    return 0;
+  } finally {
+    rmSync(agentDir, { recursive: true, force: true });
+  }
+}
+
+/** Read a non-negative integer flag; exits with usage error 2 on anything else. */
+function readMilliseconds(values, flag) {
+  const raw = values[flag];
+  if (raw === undefined) return 0;
+  const value = Number(raw);
+  if (Number.isInteger(value) && value >= 0) return value;
+  console.error(`--${flag} needs a non-negative integer, got ${raw}`);
+  process.exit(2);
+}
+
 const { values } = parseArgs({
   options: {
     json: { type: "boolean", default: false },
+    tui: { type: "boolean", default: false },
+    "settle-ms": { type: "string" },
+    skill: { type: "string", multiple: true },
     "max-declaration-chars": { type: "string" },
     "max-codemode-chars": { type: "string" },
   },
 });
+if (values.skill) process.exit(reportSkills(values.skill, values.json));
+const settleMs = readMilliseconds(values, "settle-ms");
+// TUI-mode extensions render footers and widgets, which need Pi's theme.
+if (values.tui) initTheme(undefined, false);
 const budgets = BUDGETS.map((spec) => ({ spec, budget: readBudget(values, spec.flag) })).filter(
   ({ budget }) => budget !== undefined,
 );
@@ -205,7 +287,8 @@ const { session } = await createAgentSession({
 let exitCode = 0;
 try {
   // Emits session_start, where several extensions register or activate their tools.
-  await session.bindExtensions({});
+  await session.bindExtensions(values.tui ? { mode: "tui" } : {});
+  if (settleMs > 0) await sleep(settleMs);
   const sources = new Map(session.getAllTools().map((tool) => [tool.name, tool.sourceInfo]));
   const declarations = await measureDeclarations(session.agent.state.tools);
   const rows = session.agent.state.tools
