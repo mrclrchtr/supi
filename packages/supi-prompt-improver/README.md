@@ -14,7 +14,7 @@ Run `/supi-improve` in [Pi](https://github.com/earendil-works/pi) to let a model
 |---|---|
 | For | You: the `/supi-improve` command and the **Prompt improver** page in `/supi-settings`. The agent gets no tools. |
 | Context cost | None in every request; one or two requests to your improver model for each `/supi-improve` ([details](#context-cost)) |
-| Needs | A model that you select in `/supi-settings` (off by default) from your scoped models (`/scoped-models`). [`supi-settings`](../supi-settings/README.md) for the model picker. The interactive terminal UI. |
+| Needs | A model that you select in `/supi-settings` (off by default) from your scoped models (`/scoped-models`). Optional: [`supi-settings`](../supi-settings/README.md) for the model picker. The interactive terminal UI. |
 | Status | Not part of the Recommended release stack |
 
 ![/supi-improve asking clarifying questions and proposing a sharper request](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-prompt-improver.gif)
@@ -65,12 +65,11 @@ Without `supi-settings`, set the key as `provider/model-id` in your SuPi config 
 
 ## Context cost
 
-This package adds nothing to the requests of your conversation; it sends its own requests to the improver model. The [root README](../../README.md#context-cost) explains how the estimates are made.
+This package adds nothing to the requests of your conversation; it sends its own requests to the improver model. Nothing enters your conversation: the accepted proposal goes to the editor, and you decide whether to send it. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
 | When | Cost |
 |---|---|
 | Every request | None |
-| When used | Nothing enters your conversation. The accepted proposal goes to the editor, and you decide whether to send it. |
 | Outside your conversation | Each `/supi-improve` sends one request to the improver model, and a second one after clarification questions. A request contains your draft, ~700 tokens of instructions, and at most ~7,000 tokens of background; the model can answer with up to 4,096 tokens. |
 
 To stop the cost, set **Improver model** to `disabled`.
