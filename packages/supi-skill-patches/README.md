@@ -1,18 +1,25 @@
-# supi-skill-patches
+# supi-skill-patches — Maintenance workspace for the SuPi skills catalog
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
 
-Private maintenance workspace for the SuPi-compatible skills in the root [`skills/`](../../skills) catalog.
+Keeps the root [`skills/`](../../skills) catalog current: it patches selected [mattpocock/skills](https://github.com/mattpocock/skills) skills so they work with SuPi, mirrors them next to the SuPi-owned skills, and checks the generated files for drift.
 
-Users install the committed skills through [skills.sh](https://skills.sh):
+| | |
+|---|---|
+| For | SuPi maintainers, through `pnpm skills:*` scripts. Users do not install this package. |
+| Context cost | None by itself. Each skill that a user installs adds its name and description to the prompt. |
+| Needs | The workspace dependencies (`pnpm install`) |
+| Status | Private workspace package. Not a Pi extension, not published to npm, and outside the shared release version. |
+
+Users install the committed catalog skills through [skills.sh](https://skills.sh), not through this package:
 
 ```bash
 npx skills add mrclrchtr/supi -a pi --skill code-review commit
 ```
 
-This checkout links selected catalog skills into `.pi/skills/`, so local agents use the generated files directly. `pnpm skills:sync` also generates `.claude-plugin/marketplace.json`, which groups the public catalog into Matt Pocock and SuPi skills in the skills.sh installer. It does not need a skills.sh install.
+Skills installed through skills.sh are static Pi resources, so `@mrclrchtr/supi-skills` can enable them, hide them from model invocation, or disable them fully.
 
-This package is not a Pi extension and is not published to npm. Skills installed through skills.sh are static Pi resources, so `@mrclrchtr/supi-skills` can enable them, hide them from model invocation, or disable them fully.
+This checkout links selected catalog skills into `.pi/skills/`, so local agents use the generated files directly without a skills.sh install. `pnpm skills:sync` also generates `.claude-plugin/marketplace.json`, which groups the public catalog for the skills.sh installer into Matt Pocock skills (`mattpocock-skills`), SuPi skills (`supi-skills`), and SuPi developer skills (`supi-dev-skills`).
 
 ## Maintenance
 
