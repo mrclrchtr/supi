@@ -1,10 +1,17 @@
-# @mrclrchtr/supi-installer
+# @mrclrchtr/supi-installer — Choose SuPi Packages for Pi
 
-Select direct SuPi package declarations in Project and Global scopes. This is a standalone Node CLI, not a Pi extension.
+Run one `npx` command to choose which SuPi packages Pi installs for a project and for all your projects. You select them in a terminal checklist, review the exact changes, and confirm; the installer then runs `pi install` and `pi remove` for you.
+
+| | |
+|---|---|
+| For | You: a terminal command. It is not a Pi extension, so the agent does not see it. |
+| Context cost | None. The installer runs outside Pi and sends no model requests. The packages you install have their own cost; see the [package catalog](../../README.md#package-catalog). |
+| Needs | Node.js 22.19 or later, `pi` on `PATH`, and a saved Pi `/trust` approval for the project |
+| Status | The main way to install, change, and remove SuPi packages |
 
 ## Start
 
-1. Install [Pi](https://pi.dev) and its required Node runtime. Make sure `pi` is on `PATH`.
+1. Install [Pi](https://pi.dev) and Node.js 22.19 or later. Make sure `pi` is on `PATH`.
 2. Open Pi in the target project directory. Use `/trust` to save approval for that directory or an ancestor.
 3. Run the installer in a terminal:
 
@@ -92,12 +99,6 @@ This prints current declarations and scope restrictions without a terminal or pa
 
 Use `--help` or `--version` without a trust requirement. Unattended package changes are not supported.
 
-## Development
+## Design
 
-```sh
-node packages/supi-installer/bin/supi-installer.mjs --help
-pnpm vitest run packages/supi-installer/ --reporter=agent
-node node_modules/@typescript/native/bin/tsc -b packages/supi-installer/tsconfig.json packages/supi-installer/__tests__/tsconfig.json
-```
-
-The CLI uses checked JavaScript and has no build step. Tests use temporary settings, trust stores, and a fake Pi executable. See the [installer contract](../../docs/conventions/installer.md) for the full design and verification requirements.
+The [installer contract](../../docs/conventions/installer.md) describes the full design and its verification requirements.
