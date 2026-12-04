@@ -12,6 +12,8 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
 
 // Every test spawns real Git processes.
 vi.setConfig({ testTimeout: 20_000 });
+/** Waits that span Git work; `vi.waitFor` otherwise gives up after 1 s, too short under load. */
+const gitWait = { timeout: 10_000 };
 
 let harness: Awaited<ReturnType<typeof backgroundHarness>> | undefined;
 afterEach(async () => {
@@ -66,7 +68,7 @@ describe("Agent Workspaces created per writer", () => {
       tasks: [creator("one"), creator("two", { branch: "feature/two" })],
     });
     expect(started.details).toMatchObject({ mode: "background" });
-    await vi.waitFor(() => expect(streaming()).toHaveLength(2));
+    await vi.waitFor(() => expect(streaming()).toHaveLength(2), gitWait);
 
     const created = siblings(h.ctx.cwd);
     expect(created).toHaveLength(2);
@@ -86,7 +88,7 @@ describe("Agent Workspaces created per writer", () => {
     const text = JSON.stringify(result.content);
     expect(text).toContain(`Working directory: ${two}`);
     expect(text).toContain(`Branch: feature/two (created from ${head}`);
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0), gitWait);
     expect(created.every((path) => existsSync(path))).toBe(true);
   });
 
@@ -100,7 +102,7 @@ describe("Agent Workspaces created per writer", () => {
       tasks: [creator("pinned", { base, branch: "pinned" })],
       mode: "foreground",
     });
-    await vi.waitFor(() => expect(streaming()).toHaveLength(1));
+    await vi.waitFor(() => expect(streaming()).toHaveLength(1), gitWait);
     h.child("pinned").finish("Done.");
     const text = JSON.stringify((await result).content);
 
@@ -114,17 +116,18 @@ describe("Agent Workspaces created per writer", () => {
       tasks: [creator("impl", { branch: "impl" })],
       mode: "foreground",
     });
-    await vi.waitFor(() => expect(streaming()).toHaveLength(1));
+    await vi.waitFor(() => expect(streaming()).toHaveLength(1), gitWait);
     h.child("impl").finish("Done.");
     const conversationId = ((await first).details.tasks as Array<{ conversationId: string }>)[0]
       ?.conversationId as string;
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0), gitWait);
 
     await h.invoke("agent_run", {
       tasks: [{ id: "again", continue: { conversationId }, instructions: "Continue." }],
     });
-    await vi.waitFor(() =>
-      expect(lockReasons(h.ctx.cwd).get(`${main()}.impl`)).toMatch(/^supi-agent:delegation:/),
+    await vi.waitFor(
+      () => expect(lockReasons(h.ctx.cwd).get(`${main()}.impl`)).toMatch(/^supi-agent:delegation:/),
+      gitWait,
     );
   });
 
@@ -136,7 +139,7 @@ describe("Agent Workspaces created per writer", () => {
       JSON.stringify({ agent: { bootstrapCommand: "touch bootstrapped" } }),
     );
     await h.invoke("agent_run", { tasks: [creator("boot", { branch: "boot" })] });
-    await vi.waitFor(() => expect(streaming()).toHaveLength(1));
+    await vi.waitFor(() => expect(streaming()).toHaveLength(1), gitWait);
     expect(existsSync(join(`${main()}.boot`, "bootstrapped"))).toBe(true);
   });
 });

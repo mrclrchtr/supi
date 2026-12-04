@@ -11,6 +11,11 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
   ...sdk,
 }));
 
+// Every test spawns real Git processes.
+vi.setConfig({ testTimeout: 20_000 });
+/** Waits that span Git work; `vi.waitFor` otherwise gives up after 1 s, too short under load. */
+const gitWait = { timeout: 10_000 };
+
 let harness: Awaited<ReturnType<typeof backgroundHarness>> | undefined;
 let outside: string | undefined;
 afterEach(async () => {
@@ -50,7 +55,7 @@ describe("agent_run task cwd", () => {
         { id: "wt", new: { profile: "explore", cwd: worktree }, instructions: "Inspect it." },
       ],
     });
-    await vi.waitFor(() => expect(harness?.children[0]?.session.isStreaming).toBe(true));
+    await vi.waitFor(() => expect(harness?.children[0]?.session.isStreaming).toBe(true), gitWait);
     expect(childCwd(0)).toBe(worktree);
     expect(harness.children[0]?.session.prompt.mock.calls[0]?.[0]).toContain(
       `Your tools run in ${worktree}. This overrides any other working directory`,
@@ -64,7 +69,7 @@ describe("agent_run task cwd", () => {
       mode: "foreground",
       tasks: [{ id: "wt-2", continue: { conversationId }, instructions: "Check more." }],
     });
-    await vi.waitFor(() => expect(harness?.children[1]?.session.isStreaming).toBe(true));
+    await vi.waitFor(() => expect(harness?.children[1]?.session.isStreaming).toBe(true), gitWait);
     expect(childCwd(1)).toBe(worktree);
     harness.children[1]?.finish("Done again.");
     await followUp;
