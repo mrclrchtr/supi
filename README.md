@@ -198,6 +198,36 @@ pi install npm:@mrclrchtr/supi-skills
 
 Install `@mrclrchtr/supi-extras` to manage session-only skill visibility with `/supi-capabilities`.
 
+### Change the guidance for a tool
+
+Each tool gives the model a description and rules for when to use it. For the tools that support it, you can change this text in a SuPi config file, for example to add a rule of your team. This changes only what the model reads about the tool, not how the tool behaves. It also changes the tool's [context cost](#context-cost).
+
+Supported tools: `ask_user` (config section `ask-user`).
+
+Use `~/.pi/agent/supi/config.json` for all projects or `.pi/supi/config.json` for one project. The section is the name from the list above, then `tools`, the tool name, and `promptSurface`:
+
+```json
+{
+  "ask-user": {
+    "tools": {
+      "ask_user": {
+        "promptSurface": {
+          "appendPromptGuidelines": [
+            "Use ask_user for release decisions that need maintainer approval."
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+- `description`, `promptSnippet`, and `promptGuidelines` replace the package default.
+- `prependPromptGuidelines` and `appendPromptGuidelines` add rules before or after the current ones.
+- `$reset` takes an array of `description`, `promptSnippet`, or `promptGuidelines` and restores those fields to the package default.
+
+SuPi applies the package default, then the global file, then the project file. It uses the project file only when Pi trusts the project and the project has a trust-requiring resource, such as `.pi/settings.json`; otherwise it shows a warning. Run `/reload` after you edit a file.
+
 ## Update and remove
 
 Update installed Pi packages:
