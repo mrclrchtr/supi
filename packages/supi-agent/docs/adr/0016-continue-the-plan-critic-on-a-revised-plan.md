@@ -18,8 +18,8 @@ A delivered critique saves its checkpoint as a custom entry (`pi.appendEntry`) d
 
 ## Consequences
 
-- Every Plan Critique sends only the plan text. The questions of an `ask_user` form that the user canceled to start the Plan Critique are no longer passed on; the Plan Critic finds the plan's open questions in the plan itself.
-- The prompt for a continued Plan Critic is only the revised plan. The fixed system prompt has no extra rules for a revision; the Plan Critic knows its earlier check and the user's answers from its own conversation.
+- Every Plan Critique sends the plan text and the questions of an `ask_user` form that the user canceled to start the Plan Critique. Dropping those questions, as first decided here, assumed that the plan names its open questions in its text; in a real Plan Critique the text only announced "four decisions", and the Plan Critic had to guess them.
+- The prompt for a continued Plan Critic is only the revised plan, with the questions of a canceled form. The fixed system prompt has no extra rules for a revision; the Plan Critic knows its earlier check and the user's answers from its own conversation.
 - Only a sent critique saves a checkpoint. A failure, a cancellation, a dismissed form, or a critique put into the editor saves none, so the next Plan Critique continues the checkpoint before it.
 - An unusable checkpoint (unsupported version, broken chain, invalid entries) starts a new Plan Critic with a notice instead of blocking the command.
 - Each run uses the current Plan Critique settings; saved messages are context, not authority.

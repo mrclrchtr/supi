@@ -120,8 +120,8 @@ async function runPlanCritique(
         const handle = startRegisteredAgentRun<string>({
           inputs,
           prompt: continued
-            ? buildRevisedPlanPrompt(answer.text)
-            : buildPlanCriticPrompt(answer.text),
+            ? buildRevisedPlanPrompt(answer.text, answer.openQuestions)
+            : buildPlanCriticPrompt(answer.text, answer.openQuestions),
           captureContext: true,
           signal: AbortSignal.any([signal, dismissal.signal]),
           readinessCheck: makeReadinessCheck(resolved.inputs.tools),

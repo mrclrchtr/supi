@@ -690,7 +690,7 @@ describe("/supi-plan-critique", () => {
     expect(result.working).toEqual(["start", "end"]);
   });
 
-  it("passes only the plan text when the user canceled the Plan Author's form", async () => {
+  it("passes the questions of the Plan Author's canceled form as open questions", async () => {
     const plan = "## Plan\n\nI need two decisions.";
     await invoke({
       branch: [
@@ -716,7 +716,12 @@ describe("/supi-plan-critique", () => {
     });
 
     expect(run.calls).toHaveLength(1);
-    expect(run.calls[0]?.prompt).toBe(`Check the following plan.\n\n<plan>\n${plan}\n</plan>`);
+    const prompt = run.calls[0]?.prompt ?? "";
+    expect(prompt).toContain(`<plan>\n${plan}\n</plan>`);
+    const openQuestions = prompt.slice(prompt.indexOf("<open_questions>"));
+    expect(openQuestions).toContain("Keep the migration in this change?");
+    expect(openQuestions).toContain("- Split (recommended)");
+    expect(openQuestions).toContain("Anything else?");
   });
 
   it("refuses an aborted, empty answer that no canceled form explains", async () => {

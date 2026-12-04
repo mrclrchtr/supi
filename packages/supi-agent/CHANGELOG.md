@@ -1,5 +1,9 @@
 # Changelog
 
+## [19.0.1]
+
+- The Plan Critic again receives the questions of an `ask_user` form that you canceled to start the Plan Critique, as the plan's open questions. Plans often name their open questions only in that form.
+
 ## [19.0.0]
 
 - The Plan Critic's `ask_user` results no longer carry `outcome: "needs_discussion"`. Unanswered questions still arrive with `answered: false`, and the result text lists them as `(unanswered)` without interpreting them ([#738](https://github.com/mrclrchtr/supi/issues/738)).

@@ -79,7 +79,7 @@ flowchart TD
     C -- "Failure or Escape" --> X
 ```
 
-1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form, cancel the form to start the Plan Critique; only the answer's text goes along.
+1. The command takes the text of the last agent answer on the active branch verbatim. When that answer asked you questions through an `ask_user` form, cancel the form to start the Plan Critique; its questions go along as the plan's open questions.
 2. The first Plan Critic starts with a fresh context in the session's working directory and checks the plan independently. Its short, fixed instructions leave the method to the model; they only keep it from changing anything and fix what its closing message reports, including what it did not verify.
 3. It can ask you through the same `ask_user` form at any time during its check. A question you leave unanswered stays undecided.
 4. Its closing message reaches the agent as your next message, inside a fixed frame: your decisions are binding, undecided questions must be raised again, every other point must be verified before it is adopted, and nothing is implemented. The agent revises the plan and stops, so you can approve it, change it, or run another Plan Critique.
