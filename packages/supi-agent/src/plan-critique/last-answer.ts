@@ -1,23 +1,28 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { type NormalizedQuestion, normalizeQuestionnaire } from "@mrclrchtr/supi-ask-user/api";
 
-const ASK_USER_TOOL = "ask_user";
+/** Name of the Ask User tool, in the Plan Author's session and the Plan Critic's. */
+export const ASK_USER_TOOL = "ask_user";
 
 /**
  * The Plan Author's last answer: its text verbatim, plus the questions of the `ask_user` form the
- * user canceled to start the Plan Critique.
+ * user canceled to start the Plan Critique. `entryIndex` is the answer's position in the entries
+ * it was read from.
  */
 export type LastAnswer =
-  | { kind: "text"; text: string; openQuestions?: string }
+  | { kind: "text"; text: string; openQuestions?: string; entryIndex: number }
   | { kind: "refused"; message: string };
 
-type BranchEntry = ReturnType<ExtensionCommandContext["sessionManager"]["getBranch"]>[number];
+/** One session entry of the active branch. */
+export type BranchEntry = ReturnType<
+  ExtensionCommandContext["sessionManager"]["getBranch"]
+>[number];
 type MessageEntry = Extract<BranchEntry, { type: "message" }>;
 type AgentMessage = MessageEntry["message"];
 type AssistantMessage = Extract<AgentMessage, { role: "assistant" }>;
 
 /**
- * Read the Plan Author's last answer on the active branch.
+ * Read the Plan Author's last answer from the entries of the active branch.
  *
  * Text blocks are joined without separators, as Pi's `getLastAssistantText()` does. An empty,
  * aborted message after a canceled `ask_user` form is skipped: canceling the
@@ -25,10 +30,9 @@ type AssistantMessage = Extract<AgentMessage, { role: "assistant" }>;
  * form's questions are rendered separately: Plan Authors often name their open questions only
  * there, and the text merely announces them.
  */
-export function readLastAnswer(branch: readonly BranchEntry[]): LastAnswer {
-  const messages = branch
-    .filter((entry): entry is MessageEntry => entry.type === "message")
-    .map((entry) => entry.message);
+export function readLastAnswer(entries: readonly BranchEntry[]): LastAnswer {
+  const messageEntries = entries.filter((entry): entry is MessageEntry => entry.type === "message");
+  const messages = messageEntries.map((entry) => entry.message);
   const index = findAnswerIndex(messages);
   if (index === undefined) {
     return { kind: "refused", message: "There is no agent answer to critique yet." };
@@ -48,7 +52,8 @@ export function readLastAnswer(branch: readonly BranchEntry[]): LastAnswer {
     return { kind: "refused", message: "The last agent answer has no text to critique." };
   }
   const openQuestions = formatAskUserCalls(message);
-  return { kind: "text", text, ...(openQuestions ? { openQuestions } : {}) };
+  const entryIndex = entries.indexOf(messageEntries[index] as MessageEntry);
+  return { kind: "text", text, entryIndex, ...(openQuestions ? { openQuestions } : {}) };
 }
 
 function findAnswerIndex(messages: readonly AgentMessage[]): number | undefined {
@@ -87,12 +92,13 @@ function findLastIndex(
 function formatAskUserCalls(message: AssistantMessage): string | undefined {
   const forms = message.content
     .filter((part) => part.type === "toolCall" && part.name === ASK_USER_TOOL)
-    .map((part) => (part.type === "toolCall" ? formatForm(part.arguments) : ""))
+    .map((part) => (part.type === "toolCall" ? formatAskUserForm(part.arguments) : ""))
     .filter((form) => form.length > 0);
   return forms.length > 0 ? forms.join("\n\n") : undefined;
 }
 
-function formatForm(args: unknown): string {
+/** Render the arguments of one `ask_user` call as readable text. */
+export function formatAskUserForm(args: unknown): string {
   let questionnaire: ReturnType<typeof normalizeQuestionnaire>;
   try {
     questionnaire = normalizeQuestionnaire(args as Parameters<typeof normalizeQuestionnaire>[0]);

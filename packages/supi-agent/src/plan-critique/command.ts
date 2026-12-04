@@ -25,6 +25,7 @@ import {
   PLAN_CRITIC_CHECKPOINT_TYPE,
   readSavedPlanCritic,
 } from "./checkpoint.ts";
+import { readConversation } from "./conversation.ts";
 import { readLastAnswer } from "./last-answer.ts";
 import { PLAN_CRITIC_PROFILE_ID, planCriticPolicy } from "./profile.ts";
 import { buildPlanCriticPrompt, buildRevisedPlanPrompt, framePlanCritique } from "./prompt.ts";
@@ -82,13 +83,24 @@ async function runPlanCritique(
     ctx.ui.notify("Wait until the agent has finished before starting a Plan Critique.", "warning");
     return;
   }
-  const branch = ctx.sessionManager.getBranch();
-  const answer = readLastAnswer(branch);
+  // Compaction-aware, like the Plan Author's own context; checkpoints are read from the raw branch.
+  const entries = ctx.sessionManager.buildContextEntries();
+  const answer = readLastAnswer(entries);
   if (answer.kind === "refused") {
     ctx.ui.notify(answer.message, "warning");
     return;
   }
-  const continued = selectPlanCritic(ctx, branch, argument === FRESH_ARGUMENT);
+  const continued = selectPlanCritic(
+    ctx,
+    ctx.sessionManager.getBranch(),
+    argument === FRESH_ARGUMENT,
+  );
+  const conversation = readConversation(entries, answer.entryIndex, continued);
+  const criticInput = {
+    plan: answer.text,
+    ...(answer.openQuestions ? { openQuestions: answer.openQuestions } : {}),
+    ...(conversation ? { conversation } : {}),
+  };
 
   // Dismissing a form of the Plan Critic stops the whole Plan Critique.
   const dismissal = new AbortController();
@@ -120,8 +132,8 @@ async function runPlanCritique(
         const handle = startRegisteredAgentRun<string>({
           inputs,
           prompt: continued
-            ? buildRevisedPlanPrompt(answer.text, answer.openQuestions)
-            : buildPlanCriticPrompt(answer.text, answer.openQuestions),
+            ? buildRevisedPlanPrompt(criticInput)
+            : buildPlanCriticPrompt(criticInput),
           captureContext: true,
           signal: AbortSignal.any([signal, dismissal.signal]),
           readinessCheck: makeReadinessCheck(resolved.inputs.tools),

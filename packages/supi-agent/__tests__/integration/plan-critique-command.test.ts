@@ -219,6 +219,8 @@ interface Setup {
   /** Arguments of the command; none by default. */
   args?: string;
   branch?: unknown[];
+  /** Compaction-aware context entries; the branch by default. */
+  contextEntries?: unknown[];
   mode?: "tui" | "rpc" | "json" | "print";
   idle?: () => boolean;
   model?: unknown;
@@ -282,6 +284,9 @@ async function invoke(setup: Setup = {}) {
     ...(setup.scopedModels ? { scopedModels: setup.scopedModels } : {}),
     sessionManager: {
       getBranch: () => setup.branch ?? [assistant([{ type: "text", text: "The plan." }])],
+      // Without compaction, the context entries are the branch.
+      buildContextEntries: () =>
+        setup.contextEntries ?? setup.branch ?? [assistant([{ type: "text", text: "The plan." }])],
     },
     modelRegistry: {
       ...(base.modelRegistry as object),
@@ -382,7 +387,10 @@ describe("/supi-plan-critique", () => {
     expect(run.calls).toHaveLength(1);
     const options = run.calls[0];
     expect(options?.prompt).toContain(`<plan>\n${plan}Open question?\n</plan>`);
-    expect(options?.prompt).not.toContain("An older answer.");
+    // Earlier messages reach it only as the conversation before the plan.
+    expect(options?.prompt?.indexOf("An older answer.")).toBeLessThan(
+      options?.prompt?.indexOf("<plan>") ?? 0,
+    );
     expect(options?.inputs.cwd).toBe(cwd);
     expect(options?.inputs.tools).toEqual([
       "read",
@@ -724,6 +732,78 @@ describe("/supi-plan-critique", () => {
     expect(openQuestions).toContain("Anything else?");
   });
 
+  it("gives a new Plan Critic the conversation before the plan without tool output", async () => {
+    await invoke({
+      branch: [
+        user("Fix issue #5."),
+        assistant(
+          [
+            { type: "thinking", thinking: "Hidden reasoning." } as never,
+            { type: "text", text: "Variant A or B?" },
+            { type: "toolCall", id: "ask-1", name: "ask_user", arguments: questions },
+          ],
+          "toolUse",
+        ),
+        {
+          type: "message",
+          message: {
+            role: "toolResult",
+            toolCallId: "ask-1",
+            toolName: "ask_user",
+            content: [{ type: "text", text: "Scope: Split" }],
+          },
+        },
+        assistant([{ type: "toolCall", id: "b-1", name: "bash", arguments: {} }], "toolUse"),
+        {
+          type: "message",
+          message: {
+            role: "toolResult",
+            toolCallId: "b-1",
+            toolName: "bash",
+            content: [{ type: "text", text: "Raw bash output." }],
+          },
+        },
+        user("<plan_critique>An earlier critique.</plan_critique>"),
+        user("B"),
+        assistant([{ type: "text", text: "The plan." }]),
+      ],
+    });
+
+    const prompt = run.calls[0]?.prompt ?? "";
+    const conversation = prompt.slice(0, prompt.indexOf("Check the following plan."));
+    expect(conversation).toContain("The conversation that led to the plan follows.");
+    for (const expected of [
+      "<user>\nFix issue #5.\n</user>",
+      "<plan_author>\nVariant A or B?\n</plan_author>",
+      "Keep the migration in this change?",
+      "<user_form_answers>\nScope: Split\n</user_form_answers>",
+      "An earlier critique.",
+      "<user>\nB\n</user>",
+    ]) {
+      expect(conversation).toContain(expected);
+    }
+    expect(prompt).not.toContain("Hidden reasoning.");
+    expect(prompt).not.toContain("Raw bash output.");
+    expect(prompt.match(/The plan\./g)).toHaveLength(1);
+  });
+
+  it("gives the Plan Critic Pi's summary instead of compacted messages", async () => {
+    const plan = assistant([{ type: "text", text: "The plan." }]);
+    await invoke({
+      branch: [user("Compacted request."), user("Kept request."), plan],
+      contextEntries: [
+        { type: "compaction", summary: "The user wants issue #5 fixed." },
+        user("Kept request."),
+        plan,
+      ],
+    });
+
+    const prompt = run.calls[0]?.prompt ?? "";
+    expect(prompt).toContain("The user wants issue #5 fixed.");
+    expect(prompt).toContain("<user>\nKept request.\n</user>");
+    expect(prompt).not.toContain("Compacted request.");
+  });
+
   it("refuses an aborted, empty answer that no canceled form explains", async () => {
     const result = await invoke({
       branch: [
@@ -914,14 +994,21 @@ describe("/supi-plan-critique continuing the earlier Plan Critic", () => {
         checkpointEntry(first),
         user("<plan_critique>First critique.</plan_critique>"),
         assistant([{ type: "text", text: "Plan v2." }]),
-        // Messages between Plan Critiques never reach the Plan Critic.
         user("Also drop the cache."),
         assistant([{ type: "text", text: "Plan v3." }]),
       ],
     });
 
     const options = run.calls[1];
-    expect(options?.prompt).toBe("Check the revised plan.\n\n<plan>\nPlan v3.\n</plan>");
+    const prompt = options?.prompt ?? "";
+    // Only the messages since its last check reach it, without its own critique.
+    const conversation = prompt.slice(0, prompt.indexOf("Check the revised plan."));
+    expect(conversation).toContain("The conversation since your last check follows.");
+    expect(conversation).toContain("<plan_author>\nPlan v2.\n</plan_author>");
+    expect(conversation).toContain("<user>\nAlso drop the cache.\n</user>");
+    expect(conversation).not.toContain("Plan v1.");
+    expect(conversation).not.toContain("First critique.");
+    expect(prompt).toMatch(/Check the revised plan\.\n\n<plan>\nPlan v3\.\n<\/plan>$/);
     expect(options?.inputs.context?.entries.map((entry) => entry.id)).toEqual(
       (first.entries as Array<{ id: string }>).map((entry) => entry.id),
     );

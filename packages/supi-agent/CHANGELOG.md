@@ -1,7 +1,8 @@
 # Changelog
 
-## [19.0.1]
+## [19.1.0]
 
+- The Plan Critic sees the conversation that led to the plan: your messages, the agent's text, and the agent's `ask_user` forms with your answers, but no thinking or tool output. It no longer has to search for the issue you named or guess what a short answer such as "B" refers to. A continued Plan Critic receives the messages since its last check, so decisions you made in between reach it. With a different model set for the Plan Critic, the conversation goes to that model's provider.
 - The Plan Critic again receives the questions of an `ask_user` form that you canceled to start the Plan Critique, as the plan's open questions. Plans often name their open questions only in that form.
 - The Plan Critic checks each claim under the conditions the plan or the code actually uses, and tries to break each rule, heuristic, or threshold of the plan in both directions.
 - The framed critique asks the agent to verify each point the Plan Critic could not verify, or to name it as an open risk in the revised plan.
