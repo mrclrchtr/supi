@@ -1,3 +1,9 @@
+<div align="center">
+  <a href="https://github.com/mrclrchtr/supi/tree/main/packages/supi-consulting">
+    <img src="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-consulting/assets/social-preview.png" alt="SuPi Consulting" width="100%">
+  </a>
+</div>
+
 # @mrclrchtr/supi-consulting — Second Opinions from an External Agent for Pi
 
 The [Pi coding agent](https://github.com/earendil-works/pi) asks Google Antigravity, an independent agent on a different model, for a second opinion or web research. For each Consultation, the agent decides whether Antigravity sees your workspace, and the result shows which sources Antigravity really read.
