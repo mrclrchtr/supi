@@ -4,31 +4,14 @@ SuPi Web extension — fetch web pages as clean Markdown via `web_fetch_md`,
 search public sources via `web_search`, and query library documentation via
 Context7 using `web_docs_search` + `web_docs_fetch`.
 
-## Content negotiation pipeline (web_fetch_md)
+## Pipelines
 
-1. **HEAD** — check `content-type` for Markdown; if so, full GET and return raw
-2. **Sniff** — range GET first 8KB; detect PDF / image / binary / Markdown / plain text / HTML by content + headers. A PDF (content type or `%PDF-` signature) is fetched in full and its text layer extracted with `unpdf` under `## Page N` headings
-3. **Siblings** — try `.md` / `.markdown` / `index.md` / `README.md` variants
-4. **Full GET HTML** — JSDOM parse, strip script/style/noscript, Readability extract, Turndown convert
+Read the flow in code: `src/tool/<tool>/execute.ts`, page negotiation in `src/fetch.ts`, Context7 calls in `src/context7-client.ts`. Web Search decisions and measurements: `docs/ops/web-search-design.md`. What the code does not explain:
 
-## Web Search pipeline (web_search)
-
-1. Validate `query`, optional freshness, `maxResults`, and `domains` (bare host names only; bx turns them into Goggles rules).
-2. Run one direct `bx context --max-tokens 4096` process with the query after `--`, plus `--max-urls` for `maxResults` and one `--include-site` per domain. The budget halves the service default; see `docs/ops/web-search-design.md` § Result size.
-3. Parse required `grounding.generic` source data and keep at most `maxResults` sources.
-4. `limitSearchOutput()` keeps whole sources within the 12 KB inline budget (not the shared 50 KB limiter), writes the complete Markdown to a file on any omission or cut, and appends the shown/total/omitted notice. `structuredContent` keeps every source.
-
-The tool always registers with `defaultActive: false`; `syncWebSearchTool()` activates it through `setToolsActive` only while Web Search is enabled and `bx` is on `PATH`. It runs on `session_start` and when the setting is applied, so the setting changes active tools live without `/reload`; installing `bx` during a session needs `/reload` or a setting change. Missing `bx` produces a human warning and does not stop the extension. A missing Brave API key (`hasBxApiKey()`: env var or `bx config show-key`, no network) also warns but keeps the tool active; the same check turns a `bx context` exit 2 into a missing-key error.
-
-## Context7 pipeline (web_docs_search + web_docs_fetch)
-
-1. **web_docs_search** — uses `@upstash/context7-sdk` library search
-   - Returns compact Markdown table: ID, Name, Trust Score, Benchmark Score, Snippets, shortened Versions, Description
-2. **agent picks a library ID** from the results
-3. **web_docs_fetch** — uses SDK `getContext` with explicit `type: "txt"` or `"json"`
-   - Default mode returns pre-formatted text from Context7's API response
-   - `raw: true` uses SDK normalization of both `codeSnippets` and `infoSnippets` into `{ title, content, source }[]`; this is not the untouched REST envelope
-4. Resolve `CONTEXT7_API_KEY` lazily per call; missing credentials fail the call, not extension loading. Disable SDK retries and timeout to retain single-attempt, signal-driven requests.
+- `web_fetch_md` prefers Markdown: it checks the HEAD `content-type`, then a range-GET sniff, then `.md` / `index.md` / `README.md` siblings, and converts HTML only last. PDFs are fetched in full.
+- `web_search` registers with `defaultActive: false`; `syncWebSearchTool()` activates it through `setToolsActive` only while Web Search is enabled and `bx` is on `PATH`. It runs on `session_start` and when the setting is applied; installing `bx` during a session needs `/reload` or a setting change. Missing `bx` and a missing Brave API key (`hasBxApiKey()`: env var or `bx config show-key`, no network) only warn; the same key check turns a `bx context` exit 2 into a missing-key error.
+- `web_search` bounds its text with its own whole-source budget, `limitSearchOutput()`, not the shared `limitModelVisibleOutput()`. bx turns `domains` into Goggles rules, so input validation accepts only bare host names.
+- `web_docs_fetch` with `raw: true` returns the SDK's normalized `{ title, content, source }[]` snippets, not the REST envelope. `CONTEXT7_API_KEY` is resolved per call, so missing credentials fail the call, not extension loading. SDK retries and timeout are off to keep single-attempt, signal-driven requests.
 
 ## Output and failure contracts
 

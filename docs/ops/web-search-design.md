@@ -23,11 +23,13 @@ Domain terms: [supi-web glossary](../../packages/supi-web/GLOSSARY.md).
 
 ## Freshness support
 
+Verified against bx 1.5.0 when the tool was built; the flag row was rechecked against bx 1.8.0.
+
 | Question | Verified finding | Source |
 | --- | --- | --- |
 | Does the context endpoint support freshness? | Yes. It accepts `pd`, `pw`, `pm`, `py`, or `YYYY-MM-DDtoYYYY-MM-DD`. | [Brave service documentation](https://api-dashboard.search.brave.com/documentation/services/llm-context#freshness), [endpoint reference](https://api-dashboard.search.brave.com/api-reference/ai/llm_context/get#parameter-freshness) |
 | What does freshness mean? | Brave uses the most relevant date reported by the content, such as its publication or last modification date. This is not a strict publication-date guarantee. | Same references |
-| Does `bx 1.5.0 context` have a named freshness flag? | No. `ContextArgs` does not define one. | [versioned source](https://github.com/brave/brave-search-cli/blob/v1.5.0/src/main.rs#L651-L741), local `bx context --help` |
+| Does `bx context` have a named freshness flag? | Not before bx 1.8.0, which adds `--freshness`. SuPi keeps `--extra freshness=` so bx 1.5.0 to 1.7.x still work. | [1.5.0 source](https://github.com/brave/brave-search-cli/blob/v1.5.0/src/main.rs#L651-L741), [1.8.0 source](https://github.com/brave/brave-search-cli/blob/v1.8.0/src/main.rs#L759-L869) |
 | Can bx send the documented parameter? | Yes. Its documented `--extra KEY=VALUE` interface adds parameters to the POST body. `cmd_context` merges these values before it calls `/res/v1/llm/context`. | [CLI documentation](https://github.com/brave/brave-search-cli/blob/v1.5.0/README.md#extra-parameters-and-custom-endpoints), [context request code](https://github.com/brave/brave-search-cli/blob/v1.5.0/src/main.rs#L1729-L1790) |
 
 Supported command shape for a freshness-filtered search:

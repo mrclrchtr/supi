@@ -31,7 +31,7 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 ## Package layout convention
 
 - For new packages or structural work, follow `docs/conventions/package-layout.md` for role-specific boundaries, layout, and source/test configs.
-- For tool packages, follow `docs/conventions/tool-architecture.md` for per-tool guidance, specs, execution, results, and rendering boundaries.
+- Before adding a tool or changing its parameters, result shape, or renderer, read `docs/conventions/tool-architecture.md` (per-tool layout, specs, execution, results, rendering).
 
 ## Commands
 
