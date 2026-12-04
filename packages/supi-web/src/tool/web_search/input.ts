@@ -4,6 +4,18 @@ import { Type } from "typebox";
 /** Short freshness filters accepted by the Brave context service. */
 export const WEB_SEARCH_FRESHNESS_CODES = ["pd", "pw", "pm", "py"] as const;
 
+/** Highest accepted `maxResults`; the provider returns at most 20 URLs by default. */
+export const WEB_SEARCH_MAX_RESULTS = 20;
+
+/** Highest number of entries in `domains`. */
+export const WEB_SEARCH_MAX_DOMAINS = 10;
+
+/** One DNS label: letters, digits, and inner hyphens, at most 63 characters. */
+const DOMAIN_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+
+/** A bare host name with at least two labels, such as `eur-lex.europa.eu`. */
+const DOMAIN_PATTERN = new RegExp(`^(?=.{1,253}$)${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})+$`);
+
 /** Parameter schema for web_search. */
 export const webSearchParameters = Type.Object(
   {
@@ -18,6 +30,21 @@ export const webSearchParameters = Type.Object(
           "Freshness filter: pd (24 hours), pw (7 days), pm (31 days), py (365 days), or an ordered YYYY-MM-DDtoYYYY-MM-DD range. Brave uses the page publication or modification date.",
       }),
     ),
+    maxResults: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        maximum: WEB_SEARCH_MAX_RESULTS,
+        description: "Maximum number of sources to return.",
+      }),
+    ),
+    domains: Type.Optional(
+      Type.Array(Type.String({ minLength: 1, description: "Host name without scheme or path" }), {
+        minItems: 1,
+        maxItems: WEB_SEARCH_MAX_DOMAINS,
+        description:
+          "Return only sources from these domains and their subdomains, e.g. official docs, standards bodies, or statutes.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -29,6 +56,9 @@ export type WebSearchInput = Static<typeof webSearchParameters>;
 export interface ValidWebSearchInput {
   query: string;
   freshness?: string;
+  maxResults?: number;
+  /** Lowercase, deduplicated host names. */
+  domains?: string[];
 }
 
 /** Validate tool input used by direct callers as well as Pi. */
@@ -47,7 +77,50 @@ export function validateWebSearchInput(params: unknown): ValidWebSearchInput {
     }
   }
 
-  return { query, ...(freshness === undefined ? {} : { freshness }) };
+  const maxResults = validateMaxResults(params.maxResults);
+  const domains = validateDomains(params.domains);
+
+  return {
+    query,
+    ...(freshness === undefined ? {} : { freshness }),
+    ...(maxResults === undefined ? {} : { maxResults }),
+    ...(domains === undefined ? {} : { domains }),
+  };
+}
+
+function validateMaxResults(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > WEB_SEARCH_MAX_RESULTS
+  ) {
+    throw new Error(`'maxResults' must be an integer from 1 to ${WEB_SEARCH_MAX_RESULTS}`);
+  }
+  return value;
+}
+
+/**
+ * Accept only bare host names. bx turns each entry into a Goggles rule, so schemes, paths,
+ * ports, wildcards, and rule syntax are rejected rather than passed through.
+ */
+function validateDomains(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0 || value.length > WEB_SEARCH_MAX_DOMAINS) {
+    throw new Error(`'domains' must list 1 to ${WEB_SEARCH_MAX_DOMAINS} host names`);
+  }
+
+  const domains = value.map((entry) => {
+    const domain = typeof entry === "string" ? entry.trim().toLowerCase() : "";
+    if (!DOMAIN_PATTERN.test(domain)) {
+      throw new Error(
+        "'domains' entries must be host names such as example.org, without scheme, path, or port",
+      );
+    }
+    return domain;
+  });
+  return [...new Set(domains)];
 }
 
 /** Return whether a freshness value is documented and valid. */

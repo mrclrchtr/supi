@@ -1,8 +1,9 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import extension from "../../src/extension.ts";
+import { WEB_SEARCH_INLINE_MAX_BYTES } from "../../src/tool/web_search/result.ts";
 import type { WebSearchOutput } from "../../src/tool/web_search/result-schema.ts";
 import webExtension from "../../src/web.ts";
 import {
@@ -327,6 +328,85 @@ describe("web_search process integration", () => {
       "web_docs_fetch",
     ]);
     expect(pi.getActiveTools()).not.toContain("web_search");
+  });
+
+  it("passes maxResults and domains to bx and returns at most maxResults sources", async () => {
+    const generic = Array.from({ length: 8 }, (_, index) => ({
+      title: `Source ${index}`,
+      url: `https://example.test/${index}`,
+      snippets: [`excerpt ${index}`],
+    }));
+    useFakeBx(fake, JSON.stringify({ grounding: { generic } }));
+    writeWebSearchSetting(fake.cwd, true);
+
+    const pi = createPiMock();
+    webExtension(pi);
+    await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
+    const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
+    const result = (await tool.execute(
+      "call-max",
+      { query: "limited", maxResults: 5, domains: ["Example.test"] },
+      undefined,
+      undefined,
+      makeCtx({ cwd: fake.cwd }),
+    )) as { content: Array<{ text: string }>; details: { sourceCount: number } };
+
+    expect(readFakeBxArgs(fake)).toEqual([
+      "context",
+      "--max-tokens",
+      "4096",
+      "--max-urls",
+      "5",
+      "--include-site",
+      "example.test",
+      "--",
+      "limited",
+    ]);
+    expect(result.details.sourceCount).toBe(5);
+    expect(result.content[0]?.text).toContain("Source 4");
+    expect(result.content[0]?.text).not.toContain("Source 5");
+    expect(expectStructuredContent<WebSearchOutput>(tool, result).sources).toHaveLength(5);
+  });
+
+  it("keeps whole sources under the inline budget and saves the full result", async () => {
+    const generic = Array.from({ length: 10 }, (_, index) => ({
+      title: `Source ${index}`,
+      url: `https://example.test/${index}`,
+      snippets: [`${"x".repeat(3000)} end ${index}`],
+    }));
+    useFakeBx(fake, JSON.stringify({ grounding: { generic } }));
+    writeWebSearchSetting(fake.cwd, true);
+
+    const pi = createPiMock();
+    webExtension(pi);
+    await pi.emit("session_start", { reason: "startup" }, makeCtx({ cwd: fake.cwd }));
+    const tool = getTool(pi, "web_search") as unknown as WebSearchTool;
+    const result = (await tool.execute(
+      "call-budget",
+      { query: "large sources" },
+      undefined,
+      undefined,
+      makeCtx({ cwd: fake.cwd }),
+    )) as {
+      content: Array<{ text: string }>;
+      details: { sourceCount: number; omittedSourceCount: number; fullOutputPath?: string };
+    };
+
+    const text = result.content[0]?.text ?? "";
+    const fullOutputPath = result.details.fullOutputPath as string;
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(WEB_SEARCH_INLINE_MAX_BYTES);
+    expect(text).toContain("end 2");
+    expect(text).not.toContain("Source 3");
+    expect(text).toContain(
+      `[Showing 3 of 10 sources, 7 omitted to stay under 12 KB. Full output: ${fullOutputPath}]`,
+    );
+    expect(result.details).toEqual(
+      expect.objectContaining({ sourceCount: 10, omittedSourceCount: 7 }),
+    );
+    expect(readFileSync(fullOutputPath, "utf8")).toContain("end 9");
+    const data = expectStructuredContent<WebSearchOutput>(tool, result);
+    expect(data.sources).toHaveLength(10);
+    expect(data.modelOutput).toEqual({ truncated: true, fullOutputPath });
   });
 
   it("does not slice a large provider source list", async () => {

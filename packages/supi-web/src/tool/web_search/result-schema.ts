@@ -18,5 +18,5 @@ export const webSearchOutputSchema = Type.Object({
   modelOutput: modelOutputSchema,
 });
 
-/** Source evidence remains complete even when model-facing Markdown is truncated. */
+/** Source evidence remains complete even when model-facing Markdown omits or cuts sources. */
 export type WebSearchOutput = Static<typeof webSearchOutputSchema>;

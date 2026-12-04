@@ -38,8 +38,41 @@ describe("web_search input", () => {
     );
   });
 
-  it("exposes only query and optional freshness in the provider schema", () => {
+  it("accepts maxResults and normalizes domains", () => {
+    expect(
+      validateWebSearchInput({
+        query: "query",
+        maxResults: 5,
+        domains: [" EUR-Lex.europa.eu ", "eur-lex.europa.eu", "edpb.europa.eu"],
+      }),
+    ).toEqual({ query: "query", maxResults: 5, domains: ["eur-lex.europa.eu", "edpb.europa.eu"] });
+  });
+
+  it.each([0, 21, 2.5, "5"])("rejects maxResults %j", (maxResults) => {
+    expect(() => validateWebSearchInput({ query: "query", maxResults })).toThrow("maxResults");
+  });
+
+  it.each([
+    [[]],
+    [["https://example.org"]],
+    [["example.org/docs"]],
+    [["example.org:443"]],
+    [["*.example.org"]],
+    [["-example.org"]],
+    [["localhost"]],
+    [["$discard,site=example.org"]],
+    [["example.org\n$discard"]],
+    [Array.from({ length: 11 }, (_, index) => `site${index}.example.org`)],
+  ])("rejects domains %j", (domains) => {
+    expect(() => validateWebSearchInput({ query: "query", domains })).toThrow("domains");
+  });
+
+  it("exposes query and optional size and source filters in the provider schema", () => {
     expect(Value.Check(webSearchParameters, { query: "query", freshness: "pw" })).toBe(true);
+    expect(
+      Value.Check(webSearchParameters, { query: "q", maxResults: 5, domains: ["example.org"] }),
+    ).toBe(true);
+    expect(Value.Check(webSearchParameters, { query: "query", maxResults: 21 })).toBe(false);
     expect(Value.Check(webSearchParameters, { query: "query", timeout: 10 })).toBe(false);
     expect(Value.Check(webSearchParameters, { freshness: "pw" })).toBe(false);
     expect(Value.Check(webSearchParameters, { query: "" })).toBe(false);
@@ -55,19 +88,41 @@ describe("web_search input", () => {
   });
 
   it("places the query after the argument terminator", () => {
-    expect(buildBxContextArgs("-query", undefined)).toEqual([
+    expect(buildBxContextArgs({ query: "-query" })).toEqual([
       "context",
       "--max-tokens",
       "4096",
       "--",
       "-query",
     ]);
-    expect(buildBxContextArgs("query", "2024-01-01to2024-01-31")).toEqual([
+    expect(buildBxContextArgs({ query: "query", freshness: "2024-01-01to2024-01-31" })).toEqual([
       "context",
       "--max-tokens",
       "4096",
       "--extra",
       "freshness=2024-01-01to2024-01-31",
+      "--",
+      "query",
+    ]);
+  });
+
+  it("maps maxResults to the URL limit and each domain to an include-site filter", () => {
+    expect(
+      buildBxContextArgs({
+        query: "query",
+        maxResults: 5,
+        domains: ["eur-lex.europa.eu", "edpb.europa.eu"],
+      }),
+    ).toEqual([
+      "context",
+      "--max-tokens",
+      "4096",
+      "--max-urls",
+      "5",
+      "--include-site",
+      "eur-lex.europa.eu",
+      "--include-site",
+      "edpb.europa.eu",
       "--",
       "query",
     ]);

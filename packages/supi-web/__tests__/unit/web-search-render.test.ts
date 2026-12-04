@@ -121,4 +121,30 @@ describe("web_search transcript renderer", () => {
     expect(expanded).toContain("A source excerpt");
     expect(expanded).toContain("Full output: /tmp/web-search-result.md");
   });
+
+  it("shows how many sources only the full output contains", () => {
+    const output = render(
+      renderWebSearchResult(
+        result({ sourceCount: 11, excerptCount: 20, omittedSourceCount: 5 }),
+        { expanded: false, isPartial: false },
+        theme,
+      ),
+    );
+
+    expect(output).toContain("11 sources");
+    expect(output).toContain("5 in full output");
+    expect(output).not.toContain("truncated");
+  });
+
+  it("shows the result limit and domains in the call line", () => {
+    const output = render(
+      renderWebSearchCall(
+        { query: "processor contract", maxResults: 5, domains: ["eur-lex.europa.eu"] },
+        theme,
+      ),
+    );
+
+    expect(output).toContain("max 5");
+    expect(output).toContain("eur-lex.europa.eu");
+  });
 });

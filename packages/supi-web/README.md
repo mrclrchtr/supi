@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) reads public web pag
 | | |
 |---|---|
 | For | The agent: 4 tools. You: a **Web** page in `/supi-settings`. |
-| Context cost | ~1,000 tokens in every request ([details](#context-cost)) |
+| Context cost | ~1,100 tokens in every request ([details](#context-cost)) |
 | Needs | `CONTEXT7_API_KEY` for library docs. Optional: the `bx` CLI for web search, `FIRECRAWL_API_KEY` for Firecrawl. Page fetches need nothing. |
 | Status | Recommended release stack |
 
@@ -75,6 +75,8 @@ Fetch errors name the URL and the HTTP status. The tool does not look for a page
 
 `web_search` uses the [Brave Search CLI](https://github.com/brave/brave-search-cli) `bx`. The agent can limit results to the last day, week, month, or year, or to a date range. A source date can be a publication or a modification date.
 
+The agent can also ask for fewer sources (`maxResults`) or only sources from some domains (`domains`), for example official docs or statutes. A result stays under 12 KB: it shows whole sources until the next one would exceed that size, says how many it omitted, and names a file with the complete result.
+
 ### Firecrawl for blocked or JavaScript pages
 
 Direct fetches run on your computer and do not run page JavaScript. With Firecrawl turned on, the agent can send a public URL to [Firecrawl](https://www.firecrawl.dev/) in one of two ways:
@@ -118,8 +120,8 @@ The four tool declarations are in every request. The package makes no model requ
 
 | When | Cost |
 |---|---|
-| Every request | ~1,000 tokens: ~400 for `web_fetch_md`, ~250 for `web_search` (only while `bx` is on `PATH`), ~200 for `web_docs_fetch`, and ~150 for `web_docs_search` |
-| When used | A page fetch adds at most 15,000 characters (~3,750 tokens); a longer page goes to a temporary file and adds only its path. A web search asks Brave for at most 4,096 tokens of excerpts. A library search shows at most 10 libraries. Docs fetches return what Context7 sends for the question. |
+| Every request | ~1,100 tokens: ~400 for `web_fetch_md`, ~350 for `web_search` (only while `bx` is on `PATH`), ~200 for `web_docs_fetch`, and ~150 for `web_docs_search` |
+| When used | A page fetch adds at most 15,000 characters (~3,750 tokens); a longer page goes to a temporary file and adds only its path. A web search adds at most 12 KB (~3,000 tokens) of excerpts; further sources go to a temporary file. A library search shows at most 10 libraries. Docs fetches return what Context7 sends for the question. |
 | Outside your conversation | Agent runs (`supi-agent`) and reviews with web access (`supi-review`) can give their child sessions the web tools that your session can call. Each child request then also contains these declarations. |
 
 To reduce the cost, turn off **Web Search tool** in `/supi-settings`, or hide tools for one session with `/supi-capabilities` from [`supi-extras`](../supi-extras/README.md).

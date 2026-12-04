@@ -13,10 +13,10 @@ Context7 using `web_docs_search` + `web_docs_fetch`.
 
 ## Web Search pipeline (web_search)
 
-1. Validate `query` and optional freshness.
-2. Run one direct `bx context --max-tokens 4096` process with the query after `--`. The budget halves the service default; see `docs/ops/web-search-design.md` § Result size.
-3. Parse required `grounding.generic` source data and format all sources and excerpts.
-4. Apply the shared model-visible output limit.
+1. Validate `query`, optional freshness, `maxResults`, and `domains` (bare host names only; bx turns them into Goggles rules).
+2. Run one direct `bx context --max-tokens 4096` process with the query after `--`, plus `--max-urls` for `maxResults` and one `--include-site` per domain. The budget halves the service default; see `docs/ops/web-search-design.md` § Result size.
+3. Parse required `grounding.generic` source data and keep at most `maxResults` sources.
+4. `limitSearchOutput()` keeps whole sources within the 12 KB inline budget (not the shared 50 KB limiter), writes the complete Markdown to a file on any omission or cut, and appends the shown/total/omitted notice. `structuredContent` keeps every source.
 
 The tool always registers with `defaultActive: false`; `syncWebSearchTool()` activates it through `setToolsActive` only while Web Search is enabled and `bx` is on `PATH`. It runs on `session_start` and when the setting is applied, so the setting changes active tools live without `/reload`; installing `bx` during a session needs `/reload` or a setting change. Missing `bx` produces a human warning and does not stop the extension. A missing Brave API key (`hasBxApiKey()`: env var or `bx config show-key`, no network) also warns but keeps the tool active; the same check turns a `bx context` exit 2 into a missing-key error.
 

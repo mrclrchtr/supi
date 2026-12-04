@@ -1,9 +1,8 @@
 import type { AgentToolUpdateCallback, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { limitModelVisibleOutput } from "../result.ts";
 import { runBxContext } from "./bx.ts";
 import { validateWebSearchInput } from "./input.ts";
 import { parseBxResponse } from "./parse.ts";
-import { buildSearchResult, formatSearchResults, type WebSearchResult } from "./result.ts";
+import { buildSearchResult, limitSearchOutput, type WebSearchResult } from "./result.ts";
 
 /** Execute one direct bx context search. */
 // biome-ignore lint/complexity/useMaxParams: pi ToolDefinition.execute signature
@@ -20,16 +19,15 @@ export async function runWebSearch(
     details: { status: "searching" },
   });
 
-  const payload = await runBxContext(input.query, input.freshness, {
+  const payload = await runBxContext(input, {
     cwd: ctx.cwd,
     ...(signal ? { signal } : {}),
   });
   const parsed = parseBxResponse(payload);
-  const markdown = formatSearchResults(parsed.sources);
-  const output = await limitModelVisibleOutput(markdown, {
-    tempPrefix: "web-search",
-    suffix: ".md",
-  });
+  // bx passes maxResults as the provider URL limit; enforce it here as well.
+  const sources =
+    input.maxResults === undefined ? parsed.sources : parsed.sources.slice(0, input.maxResults);
+  const output = await limitSearchOutput(sources);
 
-  return buildSearchResult(parsed.sources, output);
+  return buildSearchResult(sources, output);
 }

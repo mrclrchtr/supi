@@ -74,7 +74,7 @@ describe("web_search failures and output limits", () => {
   ])("maps bx exit code %s to a safe %s message", async (exitCode, expected) => {
     useFakeBx(fake, "", exitCode, "SECRET_TOKEN=do-not-show");
 
-    await expect(runBxContext("service failure", undefined, { cwd: fake.cwd })).rejects.toThrow(
+    await expect(runBxContext({ query: "service failure" }, { cwd: fake.cwd })).rejects.toThrow(
       expected,
     );
   });
@@ -83,7 +83,7 @@ describe("web_search failures and output limits", () => {
     useFakeBx(fake, "", 2, "SECRET_TOKEN=do-not-show");
     vi.stubEnv("BX_KEY_EXIT_CODE", "2");
 
-    const error = (await runBxContext("query", undefined, { cwd: fake.cwd }).catch(
+    const error = (await runBxContext({ query: "query" }, { cwd: fake.cwd }).catch(
       (value) => value as Error,
     )) as Error;
 
@@ -134,7 +134,7 @@ describe("web_search failures and output limits", () => {
     controller.abort();
 
     await expect(
-      runBxContext("query", undefined, { cwd: fake.cwd, signal: controller.signal }),
+      runBxContext({ query: "query" }, { cwd: fake.cwd, signal: controller.signal }),
     ).rejects.toThrow("cancelled");
   });
 
@@ -142,7 +142,7 @@ describe("web_search failures and output limits", () => {
     const emptyPath = mkdtempSync(join(tmpdir(), "supi-web-empty-path-"));
     try {
       process.env.PATH = emptyPath;
-      await expect(runBxContext("query", undefined, { cwd: fake.cwd })).rejects.toThrow(
+      await expect(runBxContext({ query: "query" }, { cwd: fake.cwd })).rejects.toThrow(
         "not found on PATH",
       );
     } finally {
@@ -197,7 +197,8 @@ describe("web_search failures and output limits", () => {
       makeCtx({ cwd: fake.cwd }),
     )) as { content: Array<{ text: string }>; details: { fullOutputPath?: string } };
 
-    expect(result.content[0]?.text).toContain("Output truncated");
+    expect(result.content[0]?.text).toContain("[Showing 1 of 1 source, source 1 cut");
+    expect(result.content[0]?.text).toContain(`Full output: ${result.details.fullOutputPath}]`);
     expect(result.details.fullOutputPath).toBeDefined();
     expect(readFileSync(result.details.fullOutputPath as string, "utf8")).toContain("line 2000");
     const data = expectStructuredContent<WebSearchOutput>(tool, result);

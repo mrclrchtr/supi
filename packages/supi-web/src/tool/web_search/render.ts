@@ -6,8 +6,7 @@ import { WEB_SEARCH_TOOL_NAME, type WebSearchInput } from "./spec.ts";
 export function renderWebSearchCall(args: unknown, theme: Theme) {
   const input = (args ?? {}) as Partial<WebSearchInput>;
   const query = typeof input.query === "string" ? truncatePreview(input.query) : "";
-  const freshness = typeof input.freshness === "string" ? input.freshness : undefined;
-  return renderToolCall(WEB_SEARCH_TOOL_NAME, query, theme, freshness);
+  return renderToolCall(WEB_SEARCH_TOOL_NAME, query, theme, formatCallOptions(input));
 }
 
 /** Transcript renderer for web_search tool results. */
@@ -48,6 +47,17 @@ export function renderWebSearchResult(
   });
 }
 
+function formatCallOptions(input: Partial<WebSearchInput>): string | undefined {
+  const options: string[] = [];
+  if (typeof input.freshness === "string") options.push(input.freshness);
+  if (typeof input.maxResults === "number") options.push(`max ${input.maxResults}`);
+  if (Array.isArray(input.domains)) {
+    const domains = input.domains.filter((domain) => typeof domain === "string");
+    if (domains.length > 0) options.push(truncatePreview(domains.join(", "), 40));
+  }
+  return options.length > 0 ? options.join(" · ") : undefined;
+}
+
 function truncatePreview(text: string, maxChars = 48): string {
   const compact = text.replace(/\s+/g, " ").trim();
   if (compact.length <= maxChars) return compact;
@@ -56,6 +66,7 @@ function truncatePreview(text: string, maxChars = 48): string {
 
 interface RenderSearchDetails {
   sourceCount: number;
+  omittedSourceCount: number;
   truncated: boolean;
   fullOutputPath?: string;
 }
@@ -69,9 +80,13 @@ function readSearchDetails(value: unknown): RenderSearchDetails | undefined {
 
   const truncation = isRecord(value.truncation) ? value.truncation : undefined;
   const fullOutputPath = value.fullOutputPath;
+  const omitted = value.omittedSourceCount;
   return {
     sourceCount,
-    truncated: truncation?.truncated === true,
+    omittedSourceCount:
+      typeof omitted === "number" && Number.isInteger(omitted) && omitted > 0 ? omitted : 0,
+    // `truncation` is the field of results recorded before the inline source budget.
+    truncated: value.sourceCut === true || truncation?.truncated === true,
     ...(typeof fullOutputPath === "string" && fullOutputPath.length > 0 ? { fullOutputPath } : {}),
   };
 }
@@ -86,6 +101,9 @@ function buildSearchSummary(
 
   const noun = details.sourceCount === 1 ? "source" : "sources";
   let summary = theme.fg("success", `Found ${details.sourceCount} ${noun}`);
+  if (details.omittedSourceCount > 0) {
+    summary += theme.fg("dim", ` [${details.omittedSourceCount} in full output]`);
+  }
   if (details.truncated) summary += theme.fg("warning", " [truncated]");
   return summary;
 }

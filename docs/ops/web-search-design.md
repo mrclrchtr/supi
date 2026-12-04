@@ -7,13 +7,13 @@ Status: implemented and verified against the user-confirmed design.
 - Extend `packages/supi-web` with `web_search` for the main session only.
 - Return titles, source URLs, and Source Excerpts. Do not generate an answer.
 - Use the installed `bx` executable.
-- Do not add domain-filter fields.
+- Add an optional `domains` allow-list that maps to `bx --include-site` (#744; this reverses the original "no domain-filter fields" decision).
 - Request a fixed total budget of 4,096 tokens (`--max-tokens`). Leave the other search size parameters unset. See [Result size](#result-size).
 - Do not switch to another search operation after failure.
 - Omit the tool when `bx` is missing. Warn the user when the setting enables the tool but `bx` is missing.
 - Keep skill visibility under separate user control. Do not delete or automatically suppress the `bx` skill.
 - Expose optional `freshness` with the documented Brave values through `bx --extra`.
-- Return formatted results inline, with complete formatted output in a file when the package's standard output limit is exceeded.
+- Return whole sources inline up to a 12 KB budget, with complete formatted output in a file when a source is omitted or cut (#744). See [Result size](#result-size).
 - Enable Web Search by default. Apply settings and availability changes on `/reload`, not through live tool activation.
 - Do not add SuPi retries. Use one bx invocation per tool call and retain bx request behavior.
 - Fail on malformed required result data. Accept additional fields and missing optional metadata. Do not return an implicit partial result.
@@ -63,14 +63,18 @@ This uses a documented CLI interface and a documented service parameter. It does
 web_search({
   query: string,
   freshness?: string,
+  maxResults?: number, // 1-20
+  domains?: string[], // 1-10 host names
 })
 ```
 
 - Reject empty queries. Do not rewrite queries to simulate source or date filters.
-- Accept only documented freshness codes or a valid ordered date range. Do not expose raw CLI flags, `extra`, endpoint overrides, or credentials as tool arguments.
+- Accept only documented freshness codes or a valid ordered date range. Do not expose raw CLI flags, `extra`, Goggles rules, endpoint overrides, or credentials as tool arguments.
+- Pass `maxResults` as `--max-urls` and also keep at most that many sources locally.
+- Accept only bare host names in `domains` (lowercased, deduplicated; no scheme, path, port, wildcard, or Goggles syntax) and pass each as `--include-site`. bx turns them into a Goggle that keeps only those domains and their subdomains ([source](https://github.com/brave/brave-search-cli/blob/v1.8.0/src/main.rs#L1615-L1629)); the flags exist since bx 1.5.0.
 - Run explicit `bx context` with an argument array, not shell interpolation. Put the query after `--` so a leading hyphen cannot become an option.
 - Add `--extra freshness=<value>` only when the caller supplied the Freshness Filter.
-- Pass `--max-tokens 4096`. Leave count, per-URL token, snippet, URL, and relevance settings unset.
+- Pass `--max-tokens 4096`. Leave count, per-URL token, and relevance settings unset; leave the URL limit unset unless the caller passes `maxResults`.
 - Use normal bx environment/configuration handling. Do not add a second credential store, auto-install the binary, or override its configured request timeout.
 - Propagate cancellation to the process. Do not add retries or switch search operations.
 
@@ -82,7 +86,7 @@ web_search({
 - Treat dates as optional provider-reported source metadata, not verified publication dates. Do not require a fixed date-array length.
 - Validate the result envelope and required source fields. Ignore unknown fields. Malformed required data is a tool failure, not an empty result.
 - A valid empty source list is a successful search with no matching source excerpts.
-- Preserve full formatted content through the existing `limitModelVisibleOutput` helper if inline output exceeds Pi's standard limit. Report truncation and the full-output file path.
+- Keep whole sources in provider order within the 12 KB inline budget, always at least the first; cut a larger first source, at a line boundary when that keeps at least half of the budget. On any omission or cut, write the complete Markdown to a file and end the text with the shown, total, and omitted counts and the file path. `structuredContent` keeps every source.
 - Throw for execution failures, invalid output, authentication/plan errors, rate limits, and service failures. Report safe next steps without exposing keys or unrestricted process diagnostics.
 
 ### Settings and lifecycle
@@ -138,6 +142,26 @@ The first version left every size parameter unset. Session logs later showed the
 Decision: pass `--max-tokens 4096` (`WEB_SEARCH_MAX_TOKENS`). There is no caller parameter for it; agents never set the optional `freshness` in those 96 calls.
 
 Limits: the comparison is one query and does not measure answer quality. Re-measure result size and the share of repeated `web_search` calls after the change.
+
+### Inline budget (#744)
+
+A later session still spent most of its context on search output, and most returned sources were never used. One live query (GDPR Article 28) compared request options with `--max-tokens 4096`:
+
+| Request | Sources | Excerpt characters |
+| --- | --- | --- |
+| current | 11 | 17,462 |
+| `--max-urls 6` | 6 | 18,857 |
+| `--max-tokens-per-url 512` | 13 | 16,743 |
+| `--threshold strict` | 11 | 17,462 |
+| `--max-tokens 2048` | 4 | 8,839 |
+
+- A URL limit alone does not shrink the result: Brave fills the token budget with fewer sources. Brave recommends sizing context with `maximum_number_of_tokens` only, and calls the budget approximate ([service documentation](https://api-dashboard.search.brave.com/documentation/services/llm-context#context-size-guidelines), [endpoint reference](https://api-dashboard.search.brave.com/api-reference/ai/llm_context/get)).
+- Brave removed the snippet-count parameters ([changelog 2026-07-31](https://api-dashboard.search.brave.com/documentation/services/llm-context#changelog)), so a per-source excerpt limit would be a local second filter. It was not added.
+- Agents rarely set optional parameters, so the default must bound the size.
+
+Decision: keep the 4,096-token request so the full-output file holds the whole provider result, and bound the model-visible text, notice included, locally at 12 KB (`WEB_SEARCH_INLINE_MAX_BYTES`) by whole sources. `maxResults` and `domains` are optional caller filters on top. `structuredContent` keeps every source; `details.omittedSourceCount` feeds the transcript summary only.
+
+Verification: unit and integration tests cover `maxResults` and `domains` arguments and validation, the local `maxResults` cap, whole-source selection, the byte and line limits, a cut oversized first source, and the full-output file. A live run of the GDPR query returned 9,930 bytes with 3 of 8 sources shown; with `maxResults: 3` and two EU domains it returned only `edpb.europa.eu` and `eur-lex.europa.eu` sources.
 
 ## Evidence limits
 

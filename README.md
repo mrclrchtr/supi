@@ -94,7 +94,7 @@ The installer's Recommended selection. Together these packages add about 5,450 t
 | Package | What it is for | For | Every request |
 |---|---|---|---|
 | [`supi-code-intelligence`](packages/supi-code-intelligence/README.md) | The agent navigates code by symbol, finds references and implementations, checks diagnostics, and previews and applies semantic refactors, backed by language servers and Tree-sitter | Agent | ~3,750 tokens, plus a workspace overview of at most 2,000 tokens in the first turn |
-| [`supi-web`](packages/supi-web/README.md) | The agent reads public web pages as Markdown, searches the web, and fetches library documentation from Context7 | Agent | ~1,000 tokens |
+| [`supi-web`](packages/supi-web/README.md) | The agent reads public web pages as Markdown, searches the web, and fetches library documentation from Context7 | Agent | ~1,100 tokens |
 | [`supi-ask-user`](packages/supi-ask-user/README.md) | The agent asks you a focused question in a keyboard form instead of guessing | Agent | ~600 tokens |
 | [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Fewer wasted calls and tokens with Pi's built-in `bash` and `codemode`: the right `sed -i` form, fewer failing shell habits, Jev for questions over many texts, and no context flooded by one very long output line | Agent | ~80 tokens while `bash` is active; ~350 more when Jev is available to `codemode` |
 | [`supi-extras`](packages/supi-extras/README.md) | You choose which tools and skills the model sees in a session, read `codemode` scripts as short call lists, stash prompts, copy code blocks, and see Git and session state in the footer; a default `bash` timeout stops hung commands | You | ~20 tokens for the timeout rule |

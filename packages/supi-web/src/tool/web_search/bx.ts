@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import type { ValidWebSearchInput } from "./input.ts";
 
 interface BxRunOptions {
   cwd: string;
@@ -58,15 +59,23 @@ class BxProcessFailure extends Error {
  */
 export const WEB_SEARCH_MAX_TOKENS = 4096;
 
-/** Build the direct argv used for one bx context request. */
-export function buildBxContextArgs(query: string, freshness?: string): string[] {
+/**
+ * Build the direct argv used for one bx context request.
+ *
+ * `maxResults` maps to the provider URL limit (`--max-urls`); it does not shrink the token
+ * budget. `domains` map to `--include-site`, which bx sends as a Goggle that keeps only those
+ * domains and their subdomains.
+ */
+export function buildBxContextArgs(input: ValidWebSearchInput): string[] {
   return [
     "context",
     "--max-tokens",
     String(WEB_SEARCH_MAX_TOKENS),
-    ...(freshness === undefined ? [] : ["--extra", `freshness=${freshness}`]),
+    ...(input.maxResults === undefined ? [] : ["--max-urls", String(input.maxResults)]),
+    ...(input.domains ?? []).flatMap((domain) => ["--include-site", domain]),
+    ...(input.freshness === undefined ? [] : ["--extra", `freshness=${input.freshness}`]),
     "--",
-    query,
+    input.query,
   ];
 }
 
@@ -89,11 +98,10 @@ export function isBxAvailable(
 
 /** Run one bx context request and decode its JSON stdout. */
 export async function runBxContext(
-  query: string,
-  freshness: string | undefined,
+  input: ValidWebSearchInput,
   options: BxRunOptions,
 ): Promise<unknown> {
-  const result = await invokeBx(buildBxContextArgs(query, freshness), options);
+  const result = await invokeBx(buildBxContextArgs(input), options);
   if (result.exitCode === 2 && (await hasBxApiKey(options.cwd)) === false) {
     // bx also uses exit 2 when no key is configured; distinguish it without reading stderr.
     throw new Error(formatBxExitFailure(BX_MISSING_KEY_EXIT));
