@@ -20,4 +20,4 @@
 
 ## Verification
 
-The live probe requires separate approval and `SUPI_CONSULTING_LIVE=1`; it must not run in normal tests or CI.
+The live probe requires separate approval and `SUPI_CONSULTING_LIVE=1`; it must not run in normal tests or CI. Run it with `SUPI_CONSULTING_LIVE=1 pnpm exec jiti packages/supi-consulting/scripts/live-probe.ts`.
