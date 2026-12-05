@@ -1,0 +1,6 @@
+# Settings of @mrclrchtr/devkit that differ from its defaults
+# (https://github.com/mrclrchtr/devkit#configuration).
+
+[land]
+# The claim label of an issue goes once its closing commits land (docs/agents/triage-labels.md).
+remove-labels = ["claimed"]
