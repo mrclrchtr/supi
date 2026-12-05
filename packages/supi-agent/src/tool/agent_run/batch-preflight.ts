@@ -103,6 +103,20 @@ export function preflightDelegationBatch(
   return errors.length > 0 ? { errors } : { tasks: resolved };
 }
 
+/**
+ * Whether the profile's current policy is read-only, or undefined when it does not resolve. A
+ * read-only conversation works the same in the Shared Worktree, so `agent_list` omits the mode.
+ */
+export function currentProfileReadOnly(
+  profileId: string,
+  catalogue: ProfileCatalogue,
+): boolean | undefined {
+  const entry = catalogue.profiles.find((profile) => profile.id === profileId);
+  if (!entry) return undefined;
+  const profile = resolveProfileDefinition(entry, catalogue.sourceDirectories);
+  return "code" in profile ? undefined : isReadOnlyCapabilitySet(profile.manifest.tools);
+}
+
 /** Resolve current profile policy for a continuation or an agent_list availability row. */
 export function currentProfileUnavailableReason(
   profileId: string,

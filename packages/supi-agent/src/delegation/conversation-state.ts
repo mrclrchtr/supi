@@ -184,10 +184,7 @@ export class DelegationConversationState {
         entry,
       ]),
     );
-    const activity = new Map<
-      string,
-      { status: "busy" | "pending-collection"; label: string; profileId: string }
-    >();
+    const activity = new Map<string, LiveConversationActivity>();
     for (const batch of batches) {
       addBatchActivity(activity, batch, branch, !batch.launchId || isOnBranch(batch));
     }
@@ -200,15 +197,20 @@ export class DelegationConversationState {
         });
       }
     }
-    return [...conversations.values()].map((conversation) => ({
-      conversationId: conversation.conversationId,
-      label: conversation.label,
-      profileId: conversation.profileId,
-      unavailableReason: conversation.unavailableReason,
-      hasSavedContext: Boolean(conversation.latest && conversation.context),
-      activity: activity.get(conversation.conversationId)?.status,
-      ...workspaceFields(conversation.latest?.cwd, conversation.latest?.sharedWorktree),
-    }));
+    return [...conversations.values()].map((conversation) => {
+      const live = activity.get(conversation.conversationId);
+      // A running task knows its workspace before its first checkpoint is saved.
+      const workspace = live ?? conversation.latest;
+      return {
+        conversationId: conversation.conversationId,
+        label: conversation.label,
+        profileId: conversation.profileId,
+        unavailableReason: conversation.unavailableReason,
+        hasSavedContext: Boolean(conversation.latest && conversation.context),
+        activity: live?.status,
+        ...workspaceFields(workspace?.cwd, workspace?.sharedWorktree),
+      };
+    });
   }
 
   /** Verify a captured invocation still targets the active branch before child startup. */
@@ -273,11 +275,16 @@ export class DelegationConversationState {
   }
 }
 
+interface LiveConversationActivity {
+  status: "busy" | "pending-collection";
+  label: string;
+  profileId: string;
+  cwd?: string;
+  sharedWorktree?: true;
+}
+
 function addBatchActivity(
-  activity: Map<
-    string,
-    { status: "busy" | "pending-collection"; label: string; profileId: string }
-  >,
+  activity: Map<string, LiveConversationActivity>,
   batch: ManagedBatch,
   branch: readonly SessionEntry[],
   onBranch: boolean,
@@ -286,7 +293,12 @@ function addBatchActivity(
   for (const [taskId, conversationId] of batch.data.taskConversations) {
     const task = progress.get(taskId);
     if (!task) continue;
-    const liveDetails = { label: task.conversationLabel, profileId: task.profileId };
+    const workspace = batch.data.taskWorkspaces?.get(taskId);
+    const liveDetails = {
+      label: task.conversationLabel,
+      profileId: task.profileId,
+      ...workspaceFields(workspace?.cwd, workspace?.sharedWorktree),
+    };
     if (!isTerminalStatus(task.status)) {
       activity.set(conversationId, { status: "busy", ...liveDetails });
     } else if (onBranch && hasPendingCollection(batch, taskId, branch)) {

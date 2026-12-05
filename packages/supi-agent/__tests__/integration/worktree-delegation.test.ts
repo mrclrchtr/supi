@@ -235,6 +235,21 @@ describe("writers in the Shared Worktree", () => {
     expect(started.details).toMatchObject({ mode: "background" });
     await vi.waitFor(() => expect(streaming()).toHaveLength(2));
     expect(h.child("again").session.sessionManager.getCwd()).toBe(h.ctx.cwd);
+    // A running task shows its mode before its first checkpoint exists.
+    const running = JSON.stringify((await h.invoke("agent_list", {})).content);
+    expect(running).toMatch(/ · other · general · busy · shared worktree/);
+  });
+
+  it("does not label a read-only conversation as shared", async () => {
+    const { h } = await setup();
+    const reader = { ...task("reader"), new: { profile: "explore", sharedWorktree: true } };
+    const started = await h.invoke("agent_run", { tasks: [reader] });
+    await vi.waitFor(() => expect(streaming()).toHaveLength(1));
+    h.child("reader").finish("Reader done.");
+    await h.invoke("agent_result", { batchId: started.details.batchId, wait: true });
+    const listed = JSON.stringify((await h.invoke("agent_list", {})).content);
+    expect(listed).toMatch(/ · reader · explore · available/);
+    expect(listed).not.toContain("shared worktree");
   });
 });
 

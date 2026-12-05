@@ -3,7 +3,10 @@ import { Value } from "typebox/value";
 import type { DelegationController } from "../../delegation/controller.ts";
 import type { DelegationConversationCandidate } from "../../delegation/conversation-state.ts";
 import { agentProfileCatalogueStore } from "../../session.ts";
-import { currentProfileUnavailableReason } from "../agent_run/batch-preflight.ts";
+import {
+  currentProfileReadOnly,
+  currentProfileUnavailableReason,
+} from "../agent_run/batch-preflight.ts";
 import { agentListParameters } from "./input.ts";
 import { type AgentListRow, buildAgentListResult } from "./result.ts";
 
@@ -38,11 +41,7 @@ function buildAgentListRow(
     conversationId: conversation.conversationId,
     label: conversation.label ?? "(unavailable)",
     profileId: conversation.profileId ?? "(unavailable)",
-    ...(conversation.sharedWorktree
-      ? { workspace: "shared worktree" }
-      : conversation.cwd
-        ? { workspace: `cwd ${conversation.cwd}` }
-        : {}),
+    ...workspaceLabel(conversation, catalogue),
     status,
     ...(unavailableReason ? { reason: unavailableReason } : {}),
     ...(conversation.activity ? { activity: conversation.activity } : {}),
@@ -65,4 +64,18 @@ function conversationUnavailableReason(
     return "No valid saved checkpoint is available.";
   }
   return undefined;
+}
+
+/** Name a writer's Shared Worktree, or any conversation's own cwd; read-only runs share freely. */
+function workspaceLabel(
+  conversation: DelegationConversationCandidate,
+  catalogue: NonNullable<ReturnType<typeof agentProfileCatalogueStore.get>>,
+): { workspace?: string } {
+  if (conversation.sharedWorktree) {
+    const readOnly = conversation.profileId
+      ? currentProfileReadOnly(conversation.profileId, catalogue)
+      : undefined;
+    return readOnly ? {} : { workspace: "shared worktree" };
+  }
+  return conversation.cwd ? { workspace: `cwd ${conversation.cwd}` } : {};
 }

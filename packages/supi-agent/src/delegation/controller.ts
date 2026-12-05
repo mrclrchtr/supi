@@ -38,6 +38,14 @@ const FINISHING_CLAIM_WAIT_MS = 60_000;
 export interface DelegationBatchData {
   /** Conversation ID by Delegation Task ID. */
   readonly taskConversations: ReadonlyMap<string, string>;
+  /** Requested cwd and Shared Worktree choice by Delegation Task ID, shown while a task runs. */
+  readonly taskWorkspaces?: ReadonlyMap<string, DelegationTaskWorkspace>;
+}
+
+/** Where a Delegation Task's conversation works when not in the parent's cwd. */
+export interface DelegationTaskWorkspace {
+  readonly cwd?: string;
+  readonly sharedWorktree?: true;
 }
 
 /** One session-owned Delegation Batch and its launch identity, owned by the runtime. */
@@ -202,6 +210,15 @@ export class DelegationController {
         data: {
           taskConversations: new Map(
             preflight.tasks.map((task) => [task.taskId, task.conversationId]),
+          ),
+          taskWorkspaces: new Map(
+            preflight.tasks.map((task) => [
+              task.taskId,
+              {
+                ...(task.requestedCwd === undefined ? {} : { cwd: task.requestedCwd }),
+                ...(task.sharedWorktree ? { sharedWorktree: true as const } : {}),
+              },
+            ]),
           ),
         },
         signal: ctx.signal,
