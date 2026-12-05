@@ -104,7 +104,7 @@ Register a `SettingsModule` with `registerSettings()` from `@mrclrchtr/supi-core
 - For dependency changes, run `pnpm install` before editing `.ts` files.
 
 ### Dev workflow
-- `hk` pre-commit fixes files without staging them and then fails; review and re-stage the fixes. No pre-push hook; CI on `main` is the first full verification. Branch checkouts, merges (including `git pull`), and rebases run `pnpm install --frozen-lockfile`.
+- `hk.pkl` builds on the devkit Hook Baseline. The pre-commit hook is read-only: on a Biome or whitespace failure, run `mise exec -- hk fix`, review, and stage. The pre-push hook only scans the pushed commits with gitleaks; CI on `main` is the first full verification. Branch checkouts, merges (including `git pull`), and rebases run `pnpm install --frozen-lockfile`.
 - `.pi/supi/config.json` is tracked. For live settings probes, merge one key into it and restore it with `git checkout -- .pi/supi/config.json`; never overwrite the whole file.
 - Use `pnpm exec jiti .scratch/<name>.mjs` for TS runtime probes. `.scratch/` is gitignored, and scripts outside the worktree resolve Pi packages from a global install instead of the workspace. Node `--experimental-strip-types` breaks on TS parameter properties here.
 - Dependency install scripts use `allowBuilds` in `pnpm-workspace.yaml` (`true` allows, `false` skips); keep `tree-sitter-cli` enabled so its native binary is installed.

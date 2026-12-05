@@ -4,7 +4,7 @@ Report bugs and propose features as [GitHub issues](https://github.com/mrclrchtr
 
 ## Set up a checkout
 
-Requires [mise](https://mise.jdx.dev). It provides the pinned Node.js, pnpm, hk, and Pkl versions from `.mise.toml`.
+Requires [mise](https://mise.jdx.dev). It provides the pinned Node.js, pnpm, hk, gitleaks, and Pkl versions from `.mise.toml`.
 
 ```sh
 git clone https://github.com/mrclrchtr/supi.git
@@ -14,17 +14,20 @@ pnpm install
 mise run hooks
 ```
 
-`mise run hooks` runs `hk install --mise` and writes the Git hooks into this clone's `.git/config`. Installing them is a trust decision: the hooks run commands from `hk.pkl` on every commit, checkout, merge, and rebase.
+`mise run hooks` runs `hk install --mise` and writes the Git hooks into this clone's `.git/config`. Installing them is a trust decision: the hooks run commands from `hk.pkl` on every commit, push, checkout, merge, and rebase. Run it again when `hk.pkl` gains a hook.
 
 ## Git hooks
 
+`hk.pkl` builds on the [devkit Hook Baseline](https://github.com/mrclrchtr/devkit#hook-baseline), which devkit and our other repositories share, and adds SuPi's own steps.
+
 | Hook | Runs |
 | --- | --- |
-| `pre-commit` | Merge-conflict markers, gitleaks on staged content, large files, Biome, and trailing whitespace. Fixes are applied with `stash = "none"`, so unstaged changes in fixed files can be staged too. |
-| `commit-msg` | commitlint ([Conventional Commits](https://www.conventionalcommits.org)) |
+| `pre-commit` | Merge-conflict markers, gitleaks on staged content, large files, Biome, and trailing whitespace. Read-only: it reports problems and never rewrites a file. |
+| `commit-msg` | [Conventional Commits](https://www.conventionalcommits.org) title, breaking-change markers only on `feat`, `fix`, `perf`, `refactor`, and `revert`, and the package changelog checks |
+| `pre-push` | gitleaks on every pushed commit |
 | `post-checkout` (branch switches), `post-merge` (including `git pull`), `post-rewrite` (rebases) | `pnpm install --frozen-lockfile`, so `node_modules` follows `pnpm-lock.yaml` |
 
-Run the pre-commit fixes without committing with `hk fix`. Skip all hooks once with `HK=0`.
+Apply the fixes of the pre-commit steps (Biome, trailing whitespace) with `hk fix`, then review and stage them. Skip all hooks once with `HK=0`.
 
 ## Run SuPi from the working tree
 
