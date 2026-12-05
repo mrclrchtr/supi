@@ -29,8 +29,12 @@ A bounded configuration error for one unavailable Profile Directory source or in
 _Avoid_: Profile warning, fallback notice, Agent Run failure
 
 **Agent Capability Set**:
-The fixed package-owned set of tools that Agent Profiles may select for Agent Runs. It includes Pi built-ins, explicitly supported child-capable extensions, and package-owned tools, never ambient extensions.
+The fixed package-owned set of tools that Agent Profiles may select for Agent Runs. It includes Pi built-ins, explicitly supported child-capable extensions, and package-owned tools, never ambient extensions. Profiles with an Ambient Capability Policy do not select from it.
 _Avoid_: Inherited tools, parent tool set, extension allowlist
+
+**Ambient Capability Policy**:
+An Agent Profile's choice to receive, instead of the Agent Capability Set, the tools, extensions, and skills that Pi's normal discovery loads for the Agent Run's working directory, as new instances in the child. It excludes everything the user triggers or answers (prompt templates, commands, themes, keybindings, Ask User) and the Delegation tools themselves. A profile with this policy is always a Mutation-Capable Profile.
+_Avoid_: Parent tools, inherited session, cloned parent, full access
 
 **Conditional Capability**:
 A member of the Agent Capability Set that an Agent Profile may allow but an Agent Run receives only when the containing session currently provides it. An unavailable Conditional Capability is absent from that run rather than a startup failure.
@@ -105,8 +109,12 @@ The runtime-owned temporary JSONL store for Agent and Reviewer runs registered i
 _Avoid_: persistent session history, replay store
 
 **Mutation-Capable Profile**:
-An Agent Profile whose allowed tools can change workspace state. Its Delegation Tasks need a Worktree Claim; only those that hold a lease can share a Delegation Batch or run in the background.
+An Agent Profile whose allowed tools can change workspace state. Its Delegation Tasks need a Worktree Claim unless they use the Shared Worktree; only those that hold a lease or use the Shared Worktree can share a Delegation Batch or run in the background.
 _Avoid_: Writer agent, unsafe profile
+
+**Shared Worktree**:
+The caller's own worktree, used by a Delegation Task that explicitly accepts working there next to the caller and any other agents without a Worktree Claim. Concurrent edits may collide; nothing coordinates them. A Delegation Follow-Up keeps the choice.
+_Avoid_: Parent worktree, unclaimed writer, this worktree
 
 **Worktree Claim**:
 A Mutation-Capable Delegation Task's exclusive hold on the worktree it works in, from admission until its Agent Run has released its resources. In a linked worktree other than the parent's it is a lease that other sessions and processes respect; in the main worktree or the parent's worktree it is only session-local. It is a coordination rule, not a sandbox.

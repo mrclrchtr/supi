@@ -6,6 +6,8 @@ status: accepted
 
 A Mutation-Capable Delegation Task takes a Worktree Claim on the canonical root of its working directory's worktree. For a linked worktree other than the parent's, the claim is a lease through the runtime Agent Workspace mechanics ([runtime ADR 0001](../../../supi-agent-runtime/docs/adr/0001-own-session-mechanics-not-resource-policy.md)), so it is exclusive across sessions and processes. A writer that holds a lease runs like a read-only task: in multi-task batches, and in the background by default in TUI and RPC. The main worktree cannot be locked by Git, and the parent's worktree belongs to the human, so writers there get only a session-local claim and keep the single-task foreground rule. Any conflict rejects the whole batch before a task starts. A conflict is a claim of the same batch or session, a foreign lock, or a live or orphaned SuPi lock. Without this, independent tickets run one after another while the parent waits.
 
+Writers that opt into the Shared Worktree take no claim ([ADR 0020](0020-let-writers-share-the-callers-worktree.md)).
+
 This supersedes [ADR 0001](0001-limit-parallel-delegation-to-read-only-profiles.md). Its tool classification stays: read-only eligibility comes from the package-owned classification, and unrestricted `bash`, `edit`, and `write` stay mutation-capable.
 
 ## Considered Options
