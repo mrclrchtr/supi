@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
@@ -93,7 +94,10 @@ async function prepareWorkspace(): Promise<void> {
 }
 
 async function startTexlab() {
-  controller = new LspRuntimeController(cwd, undefined, { homeDir });
+  controller = new LspRuntimeController(cwd, undefined, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir,
+  });
   const started = await controller.start();
   if (started.kind !== "ready") throw new Error(`Texlab did not start: ${started.kind}`);
   const runtime = started.runtime;

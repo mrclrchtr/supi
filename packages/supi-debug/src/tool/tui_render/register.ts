@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { DEBUG_SECTION, loadDebugConfig } from "../../config.ts";
@@ -31,9 +32,9 @@ export function registerTuiRenderTool(pi: ExtensionAPI): void {
 }
 
 /** Activate tui_render only while the Debug setting `tuiRenderTool` is on. */
-export function syncTuiRenderTool(pi: ExtensionAPI, cwd: string): void {
-  setToolsActive(pi, [TUI_RENDER_TOOL_NAME], loadDebugConfig(cwd).tuiRenderTool, {
+export function syncTuiRenderTool(pi: ExtensionAPI, cwd: string, trust: SupiProjectTrust): void {
+  setToolsActive(pi, [TUI_RENDER_TOOL_NAME], loadDebugConfig(cwd, trust).tuiRenderTool, {
     owner: "supi-debug",
-    setting: { section: DEBUG_SECTION, key: "tuiRenderTool", cwd },
+    setting: { section: DEBUG_SECTION, key: "tuiRenderTool", cwd, trust },
   });
 }

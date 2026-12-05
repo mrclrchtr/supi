@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { CapabilityState } from "@mrclrchtr/supi-code-runtime/api";
 import type { ProjectServerInfo, WorkspaceLspRuntimeState } from "@mrclrchtr/supi-lsp/api";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CapabilityAdapter } from "../../../src/session/capability-adapter.ts";
 import { runHealthWorkflow } from "../../../src/session/health-workflow.ts";
@@ -75,6 +76,7 @@ async function run(lspState: WorkspaceLspRuntimeState, semantic: CapabilityState
 describe("semantic health state", () => {
   it("reports configuration failure without scanning when the automatic policy cannot load", async () => {
     const homeDir = mkdtempSync(path.join(os.tmpdir(), "health-config-home-"));
+    markSupiProjectTrusted(cwd);
     mkdirSync(path.join(cwd, ".pi/supi"), { recursive: true });
     writeFileSync(
       path.join(cwd, ".pi/supi/config.json"),

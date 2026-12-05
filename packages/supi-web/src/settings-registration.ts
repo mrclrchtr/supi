@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { supiProjectTrustOf } from "@mrclrchtr/supi-core/config";
 import {
   defineConfigSettings,
   registerSettings,
@@ -43,9 +44,10 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
     ...fixedSettings,
     apply: async (request) => {
       const result = await fixedSettings.apply(request);
+      const trust = supiProjectTrustOf(request.ctx, request.cwd, { homeDir });
       if (request.fieldKey === FIRECRAWL_ENABLED_KEY) {
         const missingKey =
-          loadWebConfig(request.cwd, homeDir).firecrawlEnabled &&
+          loadWebConfig(request.cwd, trust, homeDir).firecrawlEnabled &&
           !process.env.FIRECRAWL_API_KEY?.trim();
         return {
           ...result,
@@ -59,8 +61,8 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
       }
       if (request.fieldKey !== WEB_SEARCH_ENABLED_KEY) return result;
 
-      syncWebSearchTool(pi, request.cwd, homeDir);
-      if (loadWebConfig(request.cwd, homeDir).webSearchEnabled && !isBxAvailable()) {
+      syncWebSearchTool(pi, request.cwd, trust, homeDir);
+      if (loadWebConfig(request.cwd, trust, homeDir).webSearchEnabled && !isBxAvailable()) {
         return {
           ...result,
           notice: {

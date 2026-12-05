@@ -3,6 +3,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { fileToUri } from "@mrclrchtr/supi-core/path";
 import {
   FileChangeType,
@@ -61,7 +62,9 @@ async function createWorkspace(): Promise<TestWorkspace> {
   fs.writeFileSync(logPath, "");
   writeProjectConfig(cwd, logPath);
 
-  const controller = new LspRuntimeController(cwd);
+  const controller = new LspRuntimeController(cwd, undefined, {
+    trust: fixedSupiProjectTrust(true),
+  });
   try {
     const started = await controller.start();
     if (started.kind !== "ready") {

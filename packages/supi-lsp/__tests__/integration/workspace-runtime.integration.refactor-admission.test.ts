@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { fileToUri } from "@mrclrchtr/supi-core/path";
 import { LspRuntimeController, type WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -69,7 +70,7 @@ describe("public WorkspaceLspRuntime refactor admission", () => {
         },
       }),
     );
-    controller = new LspRuntimeController(cwd);
+    controller = new LspRuntimeController(cwd, undefined, { trust: fixedSupiProjectTrust(true) });
     const started = await controller.start();
     if (started.kind !== "ready") throw new Error(`Fixture did not start: ${started.kind}`);
     runtime = started.runtime;

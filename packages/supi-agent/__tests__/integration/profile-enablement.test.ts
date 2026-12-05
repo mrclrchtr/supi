@@ -2,7 +2,12 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
-import { createPiMock, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
+import {
+  createPiMock,
+  getTools,
+  makeCtx,
+  markSupiProjectTrusted,
+} from "@mrclrchtr/supi-test-utils";
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +27,7 @@ async function disabledProfilesSession() {
   const agentDir = join(root, "agent");
   const cwd = join(root, "project");
   await mkdir(cwd);
+  markSupiProjectTrusted(cwd);
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   vi.stubEnv("HOME", root);
   await writeProfile(join(agentDir, "supi", "agents"), "explore", { enabled: false });

@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerLspSettings } from "../../../../src/substrate/lsp/settings.ts";
 
@@ -27,7 +27,7 @@ vi.mock("@mrclrchtr/supi-core/config", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@mrclrchtr/supi-core/config")>();
   return {
     ...actual,
-    loadSupiConfigSectionForScope: vi.fn(actual.loadSupiConfigSectionForScope),
+    readStoredSupiConfigSection: vi.fn(actual.readStoredSupiConfigSection),
     replaceSupiConfigSection: vi.fn(actual.replaceSupiConfigSection),
   };
 });
@@ -106,6 +106,7 @@ describe("LSP settings UI", () => {
 
   it("reads inherited enablement and lets project true override global false", async () => {
     const cwd = makeTempDir();
+    markSupiProjectTrusted(cwd);
     const homeDir = makeTempDir();
     writeConfig(globalConfigPath(homeDir), {
       lsp: { servers: { python: { enabled: false } } },

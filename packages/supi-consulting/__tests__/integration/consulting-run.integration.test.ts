@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { getToolOwner } from "@mrclrchtr/supi-core/context";
-import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ConsultingAgentAdapter,
@@ -174,6 +174,7 @@ describe("consulting_run with a private test adapter", () => {
 
   it.each([false, true])("reloads directory grants: %s", async (workspace) => {
     const { cwd, execute, pi } = await setup();
+    markSupiProjectTrusted(cwd);
     const root = join(cwd, "..");
     const directory = join(root, "review-artifacts");
     await mkdir(directory);
@@ -224,6 +225,7 @@ describe("consulting_run with a private test adapter", () => {
     "rejects inaccessible roots: %s",
     async (mode) => {
       const { cwd, execute, pi } = await setup();
+      markSupiProjectTrusted(cwd);
       const directory = join(cwd, "..", "restricted");
       await mkdir(directory);
       const tool = pi.tools[0] as {
@@ -262,7 +264,10 @@ describe("consulting_run with a private test adapter", () => {
     },
   );
 
-  it("ignores project directory grants when the project is untrusted", async () => {
+  it.each([
+    ["Pi declines trust", false],
+    ["Pi trusts the project only by default", true],
+  ])("ignores project directory grants when %s", async (_case, piTrusted) => {
     const { cwd, execute, pi } = await setup();
     const root = join(cwd, "..");
     const directory = join(root, "global-artifacts");
@@ -286,7 +291,7 @@ describe("consulting_run with a private test adapter", () => {
       },
       undefined,
       undefined,
-      makeCtx({ cwd, isProjectTrusted: () => false }),
+      makeCtx({ cwd, isProjectTrusted: () => piTrusted }),
     );
     expect(execute.mock.calls[0]?.[0]).toMatchObject({
       additionalDirectories: [await realpath(directory)],

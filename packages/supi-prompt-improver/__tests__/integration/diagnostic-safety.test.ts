@@ -248,7 +248,7 @@ describe("prompt-improver diagnostic safety", () => {
       if (index === 0) interact(component, "\r");
       if (index !== 1) return;
       harness.replaceSession();
-      void harness.pi.emit("session_start", {});
+      void harness.pi.emit("session_start", {}, harness.ctx);
     });
 
     await harness.handler("Keep this draft");

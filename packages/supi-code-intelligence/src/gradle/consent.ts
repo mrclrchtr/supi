@@ -3,12 +3,12 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
   getAgentDir,
-  hasTrustRequiringProjectResources,
   ProjectTrustStore,
 } from "@earendil-works/pi-coding-agent";
 import type { CodeRequestControl } from "@mrclrchtr/supi-code-runtime/api";
 import {
-  loadSupiConfigSectionForScope,
+  isSupiProjectConfigTrusted,
+  readStoredSupiConfigSection,
   removeSupiConfigKey,
   writeSupiConfig,
 } from "@mrclrchtr/supi-core/config";
@@ -32,7 +32,8 @@ const explanation =
   "Gradle model collection executes settings and plugins; it may download distributions or dependencies, write caches, and access files or services outside the reporting root. Reporting bounds are not a sandbox.";
 
 function permission(cwd: string): "allow" | "deny" | undefined {
-  const value = loadSupiConfigSectionForScope(section, cwd, { scope: "project" })?.[key];
+  // Read unfiltered: callers apply the value only after their own trust check.
+  const value = readStoredSupiConfigSection(section, cwd, { scope: "project" })?.[key];
   return value === "allow" || value === "deny" ? value : undefined;
 }
 
@@ -154,10 +155,8 @@ class SessionGradleObserver implements GradleObserver {
 
 /**
  * Register project-only consent, startup prompting, and owned-request cancellation.
- * Pi's effective trust boolean alone is insufficient in a directory containing only
- * .pi/supi/config.json: Pi implicitly trusts directories without protected resources.
- * Snapshot the protected-resource gate at session_start, or require Pi's user-owned
- * saved trust decision. Explicit external focuses require their own saved trust.
+ * The session root follows `isSupiProjectConfigTrusted()`, snapshotted at session_start,
+ * or a later saved trust decision. Explicit external focuses require their own saved trust.
  */
 export function registerGradleObservations(
   pi: ExtensionAPI,
@@ -250,8 +249,7 @@ export function registerGradleObservations(
       },
     });
   pi.on("session_start", async (_event, ctx) => {
-    if (ctx.isProjectTrusted() && hasTrustRequiringProjectResources(ctx.cwd))
-      gatedRoots.add(ctx.cwd);
+    if (isSupiProjectConfigTrusted(ctx, { homeDir })) gatedRoots.add(ctx.cwd);
     const observer = forContext(ctx);
     if (
       !interactive ||

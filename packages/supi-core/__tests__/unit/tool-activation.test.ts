@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fixedSupiProjectTrust } from "../../src/config/project-trust.ts";
 import {
   clearToolActivations,
   getToolActivation,
@@ -39,9 +40,15 @@ describe("setToolsActive", () => {
     fs.rmSync(cwd, { recursive: true, force: true });
   });
 
-  const cause = (key: string, projectTrusted?: boolean) => ({
+  const cause = (key: string, projectTrusted = true) => ({
     owner: "supi-debug",
-    setting: { section: "debug", key, cwd, homeDir: home, projectTrusted },
+    setting: {
+      section: "debug",
+      key,
+      cwd,
+      homeDir: home,
+      trust: fixedSupiProjectTrust(projectTrusted),
+    },
   });
 
   it("records the setting and the scope that supplied it for each name", () => {

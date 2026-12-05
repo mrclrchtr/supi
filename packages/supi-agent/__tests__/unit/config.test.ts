@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { fixedSupiProjectTrust, writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +33,9 @@ describe("Agent Run config", () => {
   it("enables the Agent Run tool by default", () => {
     const homeDir = makeTempDir();
     try {
-      expect(loadAgentConfig(path.join(homeDir, "repo"), homeDir)).toEqual({
+      expect(
+        loadAgentConfig(path.join(homeDir, "repo"), fixedSupiProjectTrust(true), homeDir),
+      ).toEqual({
         agentToolEnabled: true,
         maxConcurrentRuns: 4,
         bootstrapCommand: "",
@@ -54,7 +56,9 @@ describe("Agent Run config", () => {
         { homeDir },
       );
 
-      expect(loadAgentConfig(cwd, homeDir).agentToolEnabled).toBe(false);
+      expect(loadAgentConfig(cwd, fixedSupiProjectTrust(true), homeDir).agentToolEnabled).toBe(
+        false,
+      );
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });
     }
@@ -96,7 +100,7 @@ describe("Agent Run config", () => {
         { agentToolEnabled: false },
         { homeDir },
       );
-      options?.afterPersist?.({ cwd });
+      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
       expect(pi.getActiveTools()).toEqual(["read"]);
 
       writeSupiConfig(
@@ -104,7 +108,7 @@ describe("Agent Run config", () => {
         { agentToolEnabled: true },
         { homeDir },
       );
-      options?.afterPersist?.({ cwd });
+      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
       expect(pi.getActiveTools()).toEqual(["read", "agent_run"]);
     } finally {
       agentProfileCatalogueStore.clear();

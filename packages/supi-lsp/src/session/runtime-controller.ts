@@ -12,6 +12,7 @@ import type {
   CFamilyFileAssociationResolver,
   WorkspaceRuntime,
 } from "@mrclrchtr/supi-code-runtime/api";
+import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import {
   recordDebugEvent,
   truncateDebugIdentity as truncateIdentity,
@@ -80,8 +81,8 @@ interface LspControllerUnavailable {
 
 /** Options for one LSP runtime controller. */
 export interface LspRuntimeControllerOptions {
-  /** Whether project-scoped configuration is trusted. Defaults to true. */
-  readonly projectTrusted?: boolean;
+  /** Trust of the project; project server configuration applies only when trusted. */
+  readonly trust: SupiProjectTrust;
   /** Global config home, used by managed sessions and tests. */
   readonly homeDir?: string;
   /** A policy captured by the owning workspace host. */
@@ -133,7 +134,7 @@ function supersededStartResult(): LspStartResult {
  *
  * @example
  * ```ts
- * const controller = new LspRuntimeController(cwd);
+ * const controller = new LspRuntimeController(cwd, undefined, { trust });
  * const result = await controller.start();
  * if (result.kind === "ready") {
  *   // use result.runtime for workspace LSP operations
@@ -160,7 +161,11 @@ export class LspRuntimeController {
   /** Validation failure from the configuration snapshot used by automatic work. */
   #configurationError: string | null = null;
 
-  constructor(cwd: string, runtime?: WorkspaceRuntime, options: LspRuntimeControllerOptions = {}) {
+  constructor(
+    cwd: string,
+    runtime: WorkspaceRuntime | undefined,
+    options: LspRuntimeControllerOptions,
+  ) {
     this.#cwd = cwd;
     this.#options = options;
     this.#state = { kind: "initial" };
@@ -261,15 +266,15 @@ export class LspRuntimeController {
       automaticPathPolicy =
         this.#options.automaticPathPolicy ??
         createDefaultAutomaticLspPathPolicy(this.#cwd, {
-          projectTrusted: this.#options.projectTrusted,
+          trust: this.#options.trust,
           homeDir: this.#options.homeDir,
         });
       config = loadConfig(this.#cwd, {
-        projectTrusted: this.#options.projectTrusted,
+        trust: this.#options.trust,
         homeDir: this.#options.homeDir,
       });
       explicitlyDisabledLanguages = getExplicitlyDisabledLanguages(this.#cwd, {
-        projectTrusted: this.#options.projectTrusted,
+        trust: this.#options.trust,
         homeDir: this.#options.homeDir,
       });
     } catch (error: unknown) {

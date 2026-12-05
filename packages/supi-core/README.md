@@ -33,7 +33,7 @@ Import from a domain subpath, so your extension loads only what it uses. `@mrclr
 
 | Subpath | Use it to | Main exports |
 |---|---|---|
-| `./config` | Read and write SuPi config sections | `loadSupiConfig()`, `loadSupiConfigForScope()`, `loadSupiConfigSectionForScope()`, `writeSupiConfig()`, `replaceSupiConfigSection()`, `removeSupiConfigKey()`, `getSupiConfigPath()`, `isSupiProjectConfigTrusted()` |
+| `./config` | Read and write SuPi config sections under project trust | `defineSupiConfigSection()`, `declareSupiProjectResource()`, `loadSupiConfig()`, `loadSupiConfigSectionForScope()`, `readStoredSupiConfigSection()`, `writeSupiConfig()`, `replaceSupiConfigSection()`, `removeSupiConfigKey()`, `getSupiConfigPath()`, `supiProjectTrust()`, `supiProjectTrustOf()`, `supiProjectTrustFor()`, `fixedSupiProjectTrust()`, `UNTRUSTED_SUPI_PROJECT`, `isSupiProjectConfigTrusted()`, `findIgnoredSupiProjectSettings()`, `notifyIgnoredSupiProjectSettings()` |
 | `./settings` | Add a page to `/supi-settings` | `registerSettings()`, `defineConfigSettings()`, `SettingsModule` and field types |
 | `./prompt-surface` | Let users change the description and usage rules of a tool | `resolveToolPromptSurface()`, `notifyToolPromptSurfaceDiagnostics()` |
 | `./context` | Mark injected text and name the owner of tools and prompt sections | `wrapExtensionContext()`, `declareToolOwner()`, `declarePromptSection()`, `registerContextProvider()` |
@@ -66,9 +66,9 @@ SuPi config is JSON with one section per package:
 - global: `~/.pi/agent/supi/config.json`
 - project: `.pi/supi/config.json`
 
-`loadSupiConfig(section, cwd, defaults)` merges `defaults <- global <- project`. The merge is shallow per section: a project value for a nested object replaces the global object. `loadSupiConfigForScope()` merges the defaults with one scope, for settings screens. `removeSupiConfigKey()` deletes a key, so the value is inherited again.
+Declare each section once with `defineSupiConfigSection({ section, defaults, trustExemptKeys })`. `loadSupiConfig(spec, cwd, trust)` merges `defaults <- global <- project`. The merge is shallow per section: a project value for a nested object replaces the global object. `removeSupiConfigKey()` deletes a key, so the value is inherited again.
 
-For values that run commands, share data, or add cost, pass `projectTrusted: isSupiProjectConfigTrusted(ctx)` to `loadSupiConfig()`. In an untrusted project, only the keys in `trustExemptProjectKeys` apply from the project. A project counts as trusted when Pi trusts it and either has Pi resources such as `.pi/settings.json` or has a saved `/trust` decision.
+Project values are trust-gated ([ADR 0028](../../docs/adr/0028-supi-project-config-trust.md)). A project counts as trusted when Pi trusts it and either has Pi resources such as `.pi/settings.json` or has a saved `/trust` decision; Pi trusts a project with only `.pi/supi/` without asking. Every read that can apply project values takes a `SupiProjectTrust` from `supiProjectTrust(ctx)`, `supiProjectTrustOf(ctx, cwd)`, `supiProjectTrustFor(cwd, piTrusted)`, or `UNTRUSTED_SUPI_PROJECT` (`fixedSupiProjectTrust()` carries an already resolved decision), so the compiler rejects a read without a trust decision. In an untrusted project, only the section's `trustExemptKeys` apply, and `disableOnlyKeys` apply only when they turn a tool off. `notifyIgnoredSupiProjectSettings(ctx)` warns once per session about ignored keys of every declared section, and `defineConfigSettings()` marks them in `/supi-settings`. `readStoredSupiConfigSection()` returns stored values for settings screens, or for a consumer that applies them only after its own trust check.
 
 ### Settings
 
@@ -92,11 +92,22 @@ Producers record events with `recordDebugEvent()`; [`supi-debug`](../supi-debug/
 
 ```ts
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  notifyIgnoredSupiProjectSettings,
+  supiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { wrapExtensionContext } from "@mrclrchtr/supi-core/context";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 
 const defaults = { enabled: true };
+// `enabled` only turns the extension off, so a project may set it without trust.
+const CONFIG = defineSupiConfigSection({
+  section: "my-extension",
+  defaults,
+  trustExemptKeys: ["enabled"],
+});
 
 export default function myExtension(pi: ExtensionAPI) {
   registerSettings(
@@ -110,8 +121,10 @@ export default function myExtension(pi: ExtensionAPI) {
     }),
   );
 
+  pi.on("session_start", (_event, ctx) => notifyIgnoredSupiProjectSettings(ctx));
+
   pi.on("before_agent_start", (_event, ctx) => {
-    const config = loadSupiConfig("my-extension", ctx.cwd, defaults);
+    const config = loadSupiConfig(CONFIG, ctx.cwd, supiProjectTrust(ctx));
     if (!config.enabled) return;
     const text = wrapExtensionContext("my-extension", "Project notes …");
     // Send `text` to the model, for example as a custom message.

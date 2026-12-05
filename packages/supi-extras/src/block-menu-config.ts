@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  UNTRUSTED_SUPI_PROJECT,
+} from "@mrclrchtr/supi-core/config";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 
 /** Config section `block-menu` in SuPi config files. */
@@ -10,8 +14,15 @@ export interface BlockMenuConfig extends Record<string, unknown> {
 
 export const BLOCK_MENU_DEFAULTS: BlockMenuConfig = { enabled: true };
 
+/** The `block-menu` section; display settings apply without project trust. */
+export const BLOCK_MENU_CONFIG = defineSupiConfigSection({
+  section: "block-menu",
+  defaults: BLOCK_MENU_DEFAULTS,
+  trustExemptKeys: ["enabled"],
+});
+
 export function loadBlockMenuConfig(cwd: string, homeDir?: string): BlockMenuConfig {
-  const raw = loadSupiConfig("block-menu", cwd, BLOCK_MENU_DEFAULTS, { homeDir });
+  const raw = loadSupiConfig(BLOCK_MENU_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir });
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : BLOCK_MENU_DEFAULTS.enabled,
   };

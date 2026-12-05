@@ -59,7 +59,7 @@ The HTML report can contain these sections:
 
 ## Settings
 
-The **Insights** page in `/supi-settings` (config section `insights`) has these settings. The command reads them each time it runs.
+The **Insights** page in `/supi-settings` (config section `insights`) has these settings. The command reads them each time it runs. A project's session and facet limits apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; **Enable insights** applies from any project.
 
 | Setting | Key | Default | Effect |
 |---|---|---|---|

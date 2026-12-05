@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import type { CFamilyFileAssociationResolver } from "@mrclrchtr/supi-code-runtime/api";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { type SupiProjectTrust, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import {
   type AutomaticLspPathPolicy,
   createDefaultAutomaticLspPathPolicy,
@@ -92,12 +93,14 @@ class WorkspaceProviderHost {
         `Workspace ${this.cwd} already uses projectTrusted=${this.#projectTrusted}. Cannot use projectTrusted=${projectTrusted} until all existing provider leases are released.`,
       );
     }
+    // Pi's trust starts LSP; project SuPi config also needs a saved trust decision.
+    const supiTrust = supiProjectTrustFor(this.cwd, projectTrusted, homeDir ? { homeDir } : {});
     const fileAssociations =
-      this.#fileAssociations ?? loadProjectFileAssociations(this.cwd, projectTrusted);
+      this.#fileAssociations ?? loadProjectFileAssociations(this.cwd, supiTrust);
     const automaticPathPolicy =
       this.#automaticPathPolicies.get(projectTrusted) ??
       createDefaultAutomaticLspPathPolicy(this.cwd, {
-        projectTrusted,
+        trust: supiTrust,
         homeDir: normalizedHome,
       });
     this.#homeDir = normalizedHome;
@@ -108,7 +111,11 @@ class WorkspaceProviderHost {
     this.#leases++;
     this.#settledStart = this.#settledStart
       .then(() =>
-        this.#startMissing(projectTrusted, automaticPathPolicy, fileAssociations, normalizedHome),
+        this.#startMissing(projectTrusted, supiTrust, {
+          automaticPathPolicy,
+          fileAssociations,
+          homeDir: normalizedHome,
+        }),
       )
       .catch(() => undefined);
     await this.#settledStart;
@@ -144,10 +151,14 @@ class WorkspaceProviderHost {
 
   async #startMissing(
     projectTrusted: boolean,
-    automaticPathPolicy: AutomaticLspPathPolicy,
-    fileAssociations: CFamilyFileAssociationResolver,
-    homeDir?: string,
+    supiTrust: SupiProjectTrust,
+    options: {
+      automaticPathPolicy: AutomaticLspPathPolicy;
+      fileAssociations: CFamilyFileAssociationResolver;
+      homeDir: string;
+    },
   ): Promise<void> {
+    const { automaticPathPolicy, fileAssociations, homeDir } = options;
     const runtime = getDefaultWorkspaceRuntime();
     if (!this.#treeStarted) {
       this.#treeStarted = true;
@@ -158,7 +169,7 @@ class WorkspaceProviderHost {
     this.#lspStarted = true;
     this.#lsp = new LspRuntimeController(this.cwd, runtime, {
       automaticPathPolicy,
-      projectTrusted,
+      trust: supiTrust,
       homeDir,
       fileAssociations,
     });

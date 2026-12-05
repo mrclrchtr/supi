@@ -14,9 +14,11 @@
 ## Config gotchas
 
 - Resolution order is `defaults <- global <- project`.
-- `loadSupiConfigForScope()` merges defaults with one selected scope; use `loadSupiConfigSectionForScope()` for raw stored values and `loadSupiConfig()` for effective merged runtime config.
+- `.pi/supi/` is a trust-gated project resource ([ADR 0028](../../docs/adr/0028-supi-project-config-trust.md)). Declare each section with `defineSupiConfigSection({ section, defaults, trustExemptKeys, disableOnlyKeys })`: `trustExemptKeys` only for keys without security, privacy, or cost impact; `disableOnlyKeys` for tool switches that an untrusted project may only turn off. Declare `.pi/supi/` directories with `declareSupiProjectResource()`.
+- Every read that can apply project values takes a `SupiProjectTrust`: `supiProjectTrust(ctx)` in handlers, `supiProjectTrustOf(ctx | undefined, cwd)` for settings requests, `supiProjectTrustFor(cwd, piTrusted)` where only Pi's boolean is at hand, `UNTRUSTED_SUPI_PROJECT` where only exempt keys may apply. `fixedSupiProjectTrust()` carries an already resolved decision or a test value. Never pass `ctx.isProjectTrusted()` alone: it is true for a project that has only `.pi/supi/config.json`.
+- `loadSupiConfig(spec, cwd, trust)` returns effective merged runtime config; `loadSupiConfigSectionForScope()` returns the applicable values of one scope; `readStoredSupiConfigSection()` returns stored values for settings screens, or for a consumer that applies them only after its own `isSupiProjectConfigTrusted()` check.
+- Call `notifyIgnoredSupiProjectSettings(ctx)` from the package's own `session_start` handler; it warns once per session for all packages.
 - Config merges are shallow per section; do not assume nested objects deep-merge.
-- Gate project values that run commands, share data, or add cost with `loadSupiConfig(..., { projectTrusted: isSupiProjectConfigTrusted(ctx), trustExemptProjectKeys })`. `ctx.isProjectTrusted()` alone is true for a project that has only `.pi/supi/config.json`, because Pi asks for trust only when Pi resources such as `.pi/settings.json` exist.
 - Pass `homeDir` in tests rather than mocking `os.homedir()` or mutating `process.env.HOME`; `defineConfigSettings()` forwards it through scoped loads and writes.
 
 ## Shared behavior gotchas

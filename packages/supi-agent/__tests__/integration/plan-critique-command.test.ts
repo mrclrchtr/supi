@@ -202,6 +202,9 @@ beforeEach(() => {
   mkdirSync(join(cwd, ".git"), { recursive: true });
   writeFileSync(join(agentDir, "AGENTS.md"), "global rules");
   writeFileSync(join(cwd, "AGENTS.md"), "project rules");
+  // A Pi project resource makes Pi's trust decision cover SuPi project config.
+  mkdirSync(join(cwd, ".pi"), { recursive: true });
+  writeFileSync(join(cwd, ".pi", "settings.json"), "{}");
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   run.calls.length = 0;
   run.script = undefined;

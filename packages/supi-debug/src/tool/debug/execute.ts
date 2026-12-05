@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { isDebugOperationId } from "@mrclrchtr/supi-core/debug";
 import { applyDebugConfig } from "../../config.ts";
 import type { DebugToolParams } from "../../query.ts";
@@ -14,7 +15,7 @@ export function makeDebugExecute(): DebugExecute {
     if (query.operationId !== undefined && !isDebugOperationId(query.operationId)) {
       throw new Error("Invalid Debug Operation ID");
     }
-    const config = applyDebugConfig(ctx.cwd);
+    const config = applyDebugConfig(ctx.cwd, supiProjectTrust(ctx));
     return buildToolResult(query, { config, cwd: ctx.cwd, signal, onUpdate });
   };
 }

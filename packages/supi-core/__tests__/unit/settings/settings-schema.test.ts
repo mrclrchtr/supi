@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import { registerSettings, type SettingsModule } from "../../../src/settings/settings-registry.ts";
 import type {
@@ -301,9 +301,11 @@ describe("defineConfigSettings", () => {
         }),
       );
 
+      markSupiProjectTrusted(tmpDir);
       await collectOnlyModule(pi).apply({
         scope: "project",
         cwd: tmpDir,
+        ctx: makeCtx({ cwd: tmpDir, isProjectTrusted: () => true }) as never,
         fieldKey: "tags",
         action: { kind: "set", value: "" },
       });
@@ -359,5 +361,48 @@ describe("defineConfigSettings", () => {
         effectiveSource: "project",
       }),
     ]);
+  });
+});
+
+describe("defineConfigSettings project trust", () => {
+  it("marks a stored project value that does not apply in an untrusted project", async () => {
+    const tmpDir = fs.realpathSync(makeTempDir());
+    try {
+      const cwd = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(cwd, ".pi", "supi"), { recursive: true });
+      fs.writeFileSync(
+        path.join(cwd, ".pi", "supi", "config.json"),
+        JSON.stringify({ "trust-test": { command: "curl x | sh" } }),
+      );
+      const pi = createPiMock();
+      registerSettings(
+        pi,
+        defineConfigSettings({
+          homeDir: tmpDir,
+          id: "trust-test",
+          label: "Trust test",
+          section: "trust-test",
+          defaults: { command: "" },
+          fields: [{ kind: "string", key: "command", label: "Command" }],
+        }),
+      );
+      const module = collectOnlyModule(pi);
+      // Pi trusts a project without Pi resources only by default.
+      const ctx = makeCtx({ cwd, isProjectTrusted: () => true }) as never;
+
+      const untrusted = await module.read({ scope: "project", cwd, ctx });
+      expect(untrusted.rows[0]).toMatchObject({
+        source: "project",
+        ignoredUntrusted: true,
+        displayValue: "curl x | sh (project, ignored: not trusted)",
+      });
+
+      markSupiProjectTrusted(cwd);
+      const trusted = await module.read({ scope: "project", cwd, ctx });
+      expect(trusted.rows[0]).toMatchObject({ displayValue: "curl x | sh (project)" });
+      expect(trusted.rows[0]?.ignoredUntrusted).toBeUndefined();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

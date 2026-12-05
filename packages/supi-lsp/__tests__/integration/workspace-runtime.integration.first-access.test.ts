@@ -3,6 +3,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { LspRuntimeController, type WorkspaceLspRuntime } from "@mrclrchtr/supi-lsp/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ControlledReads } from "../helpers/controlled-reads.ts";
@@ -65,7 +66,9 @@ async function createWorkspace(): Promise<TestWorkspace> {
   fs.writeFileSync(logPath, "");
   writeProjectConfig(cwd, logPath);
 
-  const controller = new LspRuntimeController(cwd);
+  const controller = new LspRuntimeController(cwd, undefined, {
+    trust: fixedSupiProjectTrust(true),
+  });
   try {
     const started = await controller.start();
     if (started.kind !== "ready") {

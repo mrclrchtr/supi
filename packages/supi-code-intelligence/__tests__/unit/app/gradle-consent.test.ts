@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ExtensionContext, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfigSectionForScope, writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { readStoredSupiConfigSection, writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import {
   createSettingsContributionCollector,
   SUPI_SETTINGS_COLLECT_EVENT,
@@ -70,7 +70,7 @@ it("asks only at eligible interactive startup; cancel is not persisted", async (
     ["Allow", "Deny", "Cancel"],
     { blockedKind: "permission" },
   );
-  expect(loadSupiConfigSectionForScope("code-intelligence", cwd, { scope: "project" })).toBeNull();
+  expect(readStoredSupiConfigSection("code-intelligence", cwd, { scope: "project" })).toBeNull();
 });
 
 it.each(["Allow", "Deny"])("persists startup %s in project config only", async (answer) => {
@@ -79,8 +79,7 @@ it.each(["Allow", "Deny"])("persists startup %s in project config only", async (
   vi.mocked(ctx.ui.select).mockResolvedValue(answer);
   await start();
   expect(
-    loadSupiConfigSectionForScope("code-intelligence", cwd, { scope: "project" })
-      ?.gradleObservation,
+    readStoredSupiConfigSection("code-intelligence", cwd, { scope: "project" })?.gradleObservation,
   ).toBe(answer.toLowerCase());
 });
 

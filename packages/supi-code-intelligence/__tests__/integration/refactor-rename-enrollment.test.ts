@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,10 @@ async function startWorkspace() {
   const release = join(cwd, "release");
   const homeDir = join(cwd, ".test-home");
   const runtime = getDefaultWorkspaceRuntime();
-  const controller = new LspRuntimeController(cwd, runtime, { homeDir });
+  const controller = new LspRuntimeController(cwd, runtime, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir,
+  });
   try {
     writeFileSync(join(cwd, "project.marker"), "");
     writeFileSync(source, "function oldName() {}\n");

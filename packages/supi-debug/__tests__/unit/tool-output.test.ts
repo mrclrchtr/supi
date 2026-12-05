@@ -16,7 +16,8 @@ const mockFns = vi.hoisted(() => ({
   readSessionDebugEvents: vi.fn(),
 }));
 
-vi.mock("@mrclrchtr/supi-core/config", () => ({
+vi.mock("@mrclrchtr/supi-core/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mrclrchtr/supi-core/config")>()),
   loadSupiConfig: mockFns.loadSupiConfig,
 }));
 
@@ -83,6 +84,7 @@ describe("supi-debug tool output", () => {
     await expect(
       tool.execute("debug-call", { operationId: "raw-public-call" }, undefined, undefined, {
         cwd: "/repo",
+        isProjectTrusted: () => true,
       }),
     ).rejects.toThrow("Invalid Debug Operation ID");
     expect(mockFns.getDebugEvents).not.toHaveBeenCalled();
@@ -96,9 +98,9 @@ describe("supi-debug tool output", () => {
     });
     const tool = makeTool(pi);
 
-    await expect(tool.execute("id", {}, undefined, undefined, { cwd: "/repo" })).rejects.toThrow(
-      "SuPi debug event capture is disabled",
-    );
+    await expect(
+      tool.execute("id", {}, undefined, undefined, { cwd: "/repo", isProjectTrusted: () => true }),
+    ).rejects.toThrow("SuPi debug event capture is disabled");
   });
 
   it("persists sanitized events as session entries", () => {
@@ -134,6 +136,7 @@ describe("supi-debug tool output", () => {
 
     await tool.execute("id", { sessionFile: "@logs/other.jsonl" }, undefined, undefined, {
       cwd: "/repo",
+      isProjectTrusted: () => true,
     });
 
     expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/repo/logs/other.jsonl", {
@@ -170,7 +173,7 @@ describe("supi-debug tool output", () => {
       { sessionFile: "/sessions/other.jsonl", source: "lsp", includeRaw: true },
       undefined,
       undefined,
-      { cwd: "/repo" },
+      { cwd: "/repo", isProjectTrusted: () => true },
     )) as {
       content: Array<{ text: string }>;
       details: { enabled: boolean; rawDataUnavailable: boolean };
@@ -215,7 +218,7 @@ describe("supi-debug tool output", () => {
       { sessionFile: "/sessions/other.jsonl", operationId },
       undefined,
       undefined,
-      { cwd: "/repo" },
+      { cwd: "/repo", isProjectTrusted: () => true },
     )) as { content: Array<{ text: string }>; details: { events: unknown[] } };
 
     expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/sessions/other.jsonl", {
@@ -245,7 +248,7 @@ describe("supi-debug tool output", () => {
       { sessionFile: "/sessions/old.jsonl" },
       undefined,
       undefined,
-      { cwd: "/repo" },
+      { cwd: "/repo", isProjectTrusted: () => true },
     )) as { content: Array<{ text: string }> };
 
     expect(result.content[0]?.text).toContain("cannot be backfilled");
@@ -261,10 +264,16 @@ describe("supi-debug tool output", () => {
       malformedLineCount: 0,
     });
     const command = pi.commands.get("supi-debug") as {
-      handler: (args: string, ctx: { cwd: string }) => Promise<void>;
+      handler: (
+        args: string,
+        ctx: { cwd: string; isProjectTrusted: () => boolean },
+      ) => Promise<void>;
     };
 
-    await command.handler("sessionFile=@logs/old.jsonl", { cwd: "/repo" });
+    await command.handler("sessionFile=@logs/old.jsonl", {
+      cwd: "/repo",
+      isProjectTrusted: () => true,
+    });
 
     expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/repo/logs/old.jsonl", {
       operationId: undefined,
@@ -285,10 +294,16 @@ describe("supi-debug tool output", () => {
       malformedLineCount: 0,
     });
     const command = pi.commands.get("supi-debug") as {
-      handler: (args: string, ctx: { cwd: string }) => Promise<void>;
+      handler: (
+        args: string,
+        ctx: { cwd: string; isProjectTrusted: () => boolean },
+      ) => Promise<void>;
     };
 
-    await command.handler("sessionFile=/sessions/old.jsonl", { cwd: "/repo" });
+    await command.handler("sessionFile=/sessions/old.jsonl", {
+      cwd: "/repo",
+      isProjectTrusted: () => true,
+    });
 
     expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/sessions/old.jsonl", {
       operationId: undefined,
@@ -314,7 +329,10 @@ describe("supi-debug tool output", () => {
     });
     const tool = makeTool(pi);
 
-    const result = (await tool.execute("id", {}, undefined, undefined, { cwd: "/repo" })) as {
+    const result = (await tool.execute("id", {}, undefined, undefined, {
+      cwd: "/repo",
+      isProjectTrusted: () => true,
+    })) as {
       content: Array<{ text: string }>;
     };
     const text = result.content[0]?.text ?? "";
@@ -339,7 +357,10 @@ describe("supi-debug tool output", () => {
     });
     const tool = makeTool(pi);
 
-    const result = (await tool.execute("id", {}, undefined, undefined, { cwd: "/repo" })) as {
+    const result = (await tool.execute("id", {}, undefined, undefined, {
+      cwd: "/repo",
+      isProjectTrusted: () => true,
+    })) as {
       content: Array<{ text: string }>;
       details: { truncation?: { truncated: boolean; outputLines: number; totalLines: number } };
     };
@@ -391,6 +412,7 @@ it("renders identity-bearing LSP events with cwd, server, file, and method", asy
 
   const result = (await tool.execute("id", { source: "lsp" }, undefined, undefined, {
     cwd: "/repo",
+    isProjectTrusted: () => true,
   })) as { content: Array<{ text: string }> };
 
   const text = result.content[0]?.text ?? "";

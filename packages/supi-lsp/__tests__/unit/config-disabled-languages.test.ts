@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getExplicitlyDisabledLanguages, loadConfig } from "../../src/config/config.ts";
 
@@ -24,7 +25,7 @@ function writeServers(scope: "global" | "project", servers: Record<string, unkno
 }
 
 function expectDisabled(disabled: boolean, projectTrusted = true): void {
-  const options = { homeDir, projectTrusted };
+  const options = { homeDir, trust: fixedSupiProjectTrust(projectTrusted) };
   expect(getExplicitlyDisabledLanguages(cwd, options)).toEqual(disabled ? ["c"] : []);
   expect(Boolean(loadConfig(cwd, options).servers.c)).toBe(!disabled);
 }

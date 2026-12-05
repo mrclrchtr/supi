@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import extension from "../../../../src/extension.ts";
@@ -44,7 +45,7 @@ function capturedDetails(text: string): string | undefined {
 }
 
 async function overview() {
-  const output = await collectOverview(root, true, home);
+  const output = await collectOverview(root, fixedSupiProjectTrust(true), home);
   expect(output).not.toBeNull();
   if (!output) throw new Error("Expected a workspace Overview");
   capturedDetails(output.content);

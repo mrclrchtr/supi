@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, getTool, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import codeIntelligenceExtension from "../../../../src/extension.ts";
 import { clearMockRuntime } from "../../../helpers/register-mock-runtime.ts";
@@ -11,6 +11,7 @@ let homeDir: string;
 
 beforeEach(() => {
   tmpDir = mkdtempSync(path.join(os.tmpdir(), "code-orientation-instructions-"));
+  markSupiProjectTrusted(tmpDir);
   homeDir = mkdtempSync(path.join(os.tmpdir(), "code-orientation-home-"));
   writeJson("package.json", { name: "ctx-ws" });
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- `/supi-settings` marks a project value that does not apply because the project is not trusted, for example `curl x | sh (project, ignored: not trusted)` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [18.0.0]
 
 - The `supi-setup` skill proposes excluding test fixtures that declare their own projects, which otherwise appear in the Workspace Overview and start language servers.

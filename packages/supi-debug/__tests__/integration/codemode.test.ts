@@ -8,6 +8,7 @@ import {
   DEBUG_EVENT_ENTRY_TYPE,
   recordDebugEvent,
 } from "@mrclrchtr/supi-core/debug";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Value } from "typebox/value";
 import { expect, it } from "vitest";
@@ -18,6 +19,7 @@ it("delivers real debug query fields through Pi's default codemode, preserving d
   const events: ToolResultEvent[] = [];
   let offline: OfflineSession | undefined;
   try {
+    markSupiProjectTrusted(directory);
     const configDir = join(directory, ".pi", "supi");
     await mkdir(configDir, { recursive: true });
     await writeFile(

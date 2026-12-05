@@ -4,6 +4,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config/config.ts";
 import type { Diagnostic } from "../../src/config/types.ts";
@@ -89,7 +90,7 @@ describe.skipIf(!HAS_TS_LSP)("LspManager integration", () => {
   let manager: LspManager;
 
   beforeAll(() => {
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     manager = new LspManager(config, tmpDir);
   });
 
@@ -165,7 +166,7 @@ describe.skipIf(!HAS_TS_LSP)("LspManager integration", () => {
 
   it("excludes configured paths from ambient diagnostics and coverage", async () => {
     const filteredManager = new LspManager(
-      loadConfig(tmpDir),
+      loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) }),
       tmpDir,
       undefined,
       createAutomaticLspPathPolicy(tmpDir, ["broken.ts"]),

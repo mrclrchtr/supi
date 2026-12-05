@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { describe, expect, it } from "vitest";
 import { LspClient } from "../../src/client/client.ts";
 import { getServerForFile, loadConfig } from "../../src/config/config.ts";
@@ -40,7 +41,8 @@ describe("Texlab document routing integration", () => {
 
     let client: LspClient | undefined;
     try {
-      const config = loadConfig(cwd, { homeDir: homeDir }).servers.latex;
+      const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir: homeDir })
+        .servers.latex;
       if (!config) throw new Error("The built-in Texlab server is missing.");
       expect(getServerForFile({ servers: { latex: config } }, texFile)?.[0]).toBe("latex");
       expect(getServerForFile({ servers: { latex: config } }, bibFile)?.[0]).toBe("latex");
@@ -82,7 +84,7 @@ describe.skipIf(!HAS_TEXLAB)("installed Texlab diagnostics integration", () => {
     const texFile = path.join(cwd, "paper.tex");
     fs.writeFileSync(texFile, TEXLAB_SOURCE);
 
-    const config = loadConfig(cwd, { homeDir }).servers.latex;
+    const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).servers.latex;
     if (!config) throw new Error("The built-in Texlab server is missing.");
     const client = new LspClient("latex", config, cwd);
     try {

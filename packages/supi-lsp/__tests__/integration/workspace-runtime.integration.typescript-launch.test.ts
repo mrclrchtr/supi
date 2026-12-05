@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, expect, it } from "vitest";
 import { loadConfig } from "../../src/config/config.ts";
 import { LspManager } from "../../src/manager/manager.ts";
@@ -48,7 +49,10 @@ it("retries fresh package paths, starts the real wrapper, and confirms diagnosti
   );
   const file = path.join(root, "index.ts");
   fs.writeFileSync(file, 'export const answer: number = "wrong";\n');
-  const config = loadConfig(root, { homeDir: path.join(root, "home") });
+  const config = loadConfig(root, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir: path.join(root, "home"),
+  });
   const typescript = config.servers.typescript;
   if (!typescript) throw new Error("Missing TypeScript route");
   const manager = new LspManager({ servers: { typescript } }, root);

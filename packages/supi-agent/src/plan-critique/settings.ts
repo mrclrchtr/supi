@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  type SupiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { isThinkingLevel, PROFILE_THINKING_LEVELS } from "../profile-settings.ts";
 import { isCanonicalModel } from "../profile-validation.ts";
@@ -34,6 +38,13 @@ const DEFAULTS: PlanCritiqueConfig = {
   skills: [],
 };
 
+/** The `plan-critique` section; model, codemode, and skills add cost, so all need trust. */
+const PLAN_CRITIQUE_CONFIG = defineSupiConfigSection({
+  section: CONFIG_SECTION,
+  defaults: DEFAULTS,
+  trustExemptKeys: [],
+});
+
 /** Validated settings of one Plan Critique. */
 export interface PlanCritiqueSettings {
   /** Canonical `provider/model-id`; omitted uses the containing session's model. */
@@ -54,10 +65,13 @@ export interface PlanCritiqueSettings {
  */
 export function loadPlanCritiqueSettings(
   cwd: string,
+  trust: SupiProjectTrust,
   homeDir?: string,
 ): PlanCritiqueSettings | { readonly invalid: string } {
   // Stored values can be hand-written; nothing about their types holds until checked.
-  const raw: Record<string, unknown> = loadSupiConfig(CONFIG_SECTION, cwd, DEFAULTS, { homeDir });
+  const raw: Record<string, unknown> = loadSupiConfig(PLAN_CRITIQUE_CONFIG, cwd, trust, {
+    homeDir,
+  });
   const model = trimmed(raw.model);
   if (typeof model !== "string" || !(model === CURRENT || isCanonicalModel(model))) {
     return invalid("model", raw.model, `Use "${CURRENT}" or provider/model-id.`);

@@ -1,4 +1,5 @@
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it, vi } from "vitest";
 import extension from "../../src/extension.ts";
@@ -99,6 +100,7 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
   };
   useFakeBx(fake, JSON.stringify({ grounding: { generic: [source] } }));
   writeWebSearchSetting(fake.cwd, true);
+  markSupiProjectTrusted(fake.cwd);
   writeSupiConfig({ section: "web", scope: "project", cwd: fake.cwd }, { firecrawlEnabled: true });
   vi.stubGlobal(
     "fetch",

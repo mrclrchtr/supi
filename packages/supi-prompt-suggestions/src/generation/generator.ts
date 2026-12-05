@@ -2,9 +2,9 @@
 
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import { loadSupiConfig, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
-import { CONFIG_SECTION, DEFAULTS } from "../config/config.ts";
+import { PROMPT_SUGGESTIONS_CONFIG } from "../config/config.ts";
 import {
   callSuggestionModel,
   GENERATION_TIMEOUT_MS,
@@ -72,7 +72,7 @@ export class SuggestionGenerator {
   start(ctx: ExtensionContext, lastAssistantText: string, callbacks: SuggestionCallbacks): void {
     this.dismiss();
 
-    const config = loadSupiConfig(CONFIG_SECTION, ctx.cwd, DEFAULTS);
+    const config = loadSupiConfig(PROMPT_SUGGESTIONS_CONFIG, ctx.cwd, supiProjectTrust(ctx));
     const scope = JSON.stringify([ctx.sessionManager.getSessionId(), config.model]);
     if (scope !== this.failureScope) {
       this.failureScope = scope;

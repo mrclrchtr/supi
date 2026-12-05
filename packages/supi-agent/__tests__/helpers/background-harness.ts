@@ -21,12 +21,19 @@ export const usage = controlledUsage;
 /** The shared background harness loaded with the Agent extension and Agent Profile fixtures. */
 export async function backgroundHarness(
   sdk: ControlledSdk,
-  options: { timeoutMinutes?: number; timeoutProfile?: string; persistentParent?: boolean } = {},
+  options: {
+    timeoutMinutes?: number;
+    timeoutProfile?: string;
+    persistentParent?: boolean;
+    /** Pi trusts the parent project; project SuPi config applies after `markSupiProjectTrusted`. */
+    projectTrusted?: boolean;
+  } = {},
 ) {
   const harness = await sharedBackgroundHarness({
     sdk,
     extension: agentExtension,
     persistentParent: options.persistentParent,
+    projectTrusted: options.projectTrusted,
     childPrompt: (id) => `Inspect ${id} module.`,
     prepare: async ({ agentDir }) => {
       if (!options.timeoutMinutes) return;

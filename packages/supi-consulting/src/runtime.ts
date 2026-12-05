@@ -1,4 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+  type SupiProjectTrust,
+  supiProjectTrustFor,
+  UNTRUSTED_SUPI_PROJECT,
+} from "@mrclrchtr/supi-core/config";
 import { createFooterStatus, type FooterStatus } from "@mrclrchtr/supi-core/footer-registry";
 import { setToolsActive, type ToolActivationCause } from "@mrclrchtr/supi-core/session";
 import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
@@ -88,9 +93,11 @@ export class ConsultingRuntime {
     this.#refreshAbort = abortController;
     if (context) this.#footer.bind(context);
     this.#setFooterState("idle");
-    const projectTrusted = context?.isProjectTrusted?.() ?? true;
-    this.#warnAboutLegacyConfig(cwd, projectTrusted, context);
-    const config = loadConsultingConfig(cwd, this.#homeDir, projectTrusted);
+    const trust = context?.isProjectTrusted
+      ? supiProjectTrustFor(cwd, context.isProjectTrusted(), { homeDir: this.#homeDir })
+      : UNTRUSTED_SUPI_PROJECT;
+    this.#warnAboutLegacyConfig(cwd, trust, context);
+    const config = loadConsultingConfig(cwd, trust, this.#homeDir);
     const cause: ToolActivationCause = {
       owner: "supi-consulting",
       setting: {
@@ -98,7 +105,7 @@ export class ConsultingRuntime {
         key: "agentToolEnabled",
         cwd,
         homeDir: this.#homeDir,
-        projectTrusted,
+        trust,
       },
     };
     if (!config.agentToolEnabled) {
@@ -149,14 +156,14 @@ export class ConsultingRuntime {
   /** Warn once per distinct finding set; refreshes with unchanged configuration stay quiet. */
   #warnAboutLegacyConfig(
     cwd: string,
-    projectTrusted: boolean,
+    trust: SupiProjectTrust,
     context: ConsultingRefreshContext | undefined,
   ): void {
     // Without a UI, keep the warning pending for the next refresh that can show it.
     if (!context) return;
     let warning: string | undefined;
     try {
-      const options = { cwd, homeDir: this.#homeDir, projectTrusted };
+      const options = { cwd, homeDir: this.#homeDir, trust };
       const warnings = [
         checkLegacyAntigravityConfig(options),
         checkLegacyDirectoriesConfig(options),

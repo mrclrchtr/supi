@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import {
   registerSessionCapabilitySkillProvider,
   sessionCapabilityState,
@@ -59,6 +60,7 @@ export default function skillSettings(pi: ExtensionAPI, options: SkillSettingsOp
   registerSettings(pi, createSkillSettingsModule(options, getController));
 
   pi.on("session_start", (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx, { homeDir: options.homeDir });
     const sessionId = ctx.sessionManager.getSessionId();
     providerDisposers.get(sessionId)?.();
     const dispose = registerSessionCapabilitySkillProvider<ExtensionCommandContext>(sessionId, {

@@ -9,5 +9,6 @@ export type { MarkedTheme } from "./marked-theme.ts";
 export { createMarkedTheme } from "./marked-theme.ts";
 export type { MakeCtxOptions } from "./pi-mock.ts";
 export { createPiMock, makeCtx } from "./pi-mock.ts";
+export { markSupiProjectTrusted } from "./project-trust.ts";
 export type { ToolDef } from "./tool-utils.ts";
 export { getTool, getTools } from "./tool-utils.ts";

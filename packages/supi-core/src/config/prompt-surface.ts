@@ -1,14 +1,11 @@
 // Configurable tool prompt-surface overrides.
 //
 // Resolution order: package defaults ← global SuPi config ← trusted project SuPi config.
-// Project overrides are trust-gated; they require Pi project trust and a Pi-recognized
-// trust-requiring resource (e.g. .pi/settings.json).
+// Project overrides apply only when isSupiProjectConfigTrusted() accepts the project.
 
-import {
-  type ExtensionContext,
-  hasTrustRequiringProjectResources,
-} from "@earendil-works/pi-coding-agent";
-import { loadSupiConfigSectionForScope, type SupiConfigOptions } from "./config.ts";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { readStoredSupiConfigSection, type SupiConfigOptions } from "./config.ts";
+import { isSupiProjectConfigTrusted } from "./project-trust.ts";
 
 // ── Public types ───────────────────────────────────────────────────────────
 
@@ -64,13 +61,14 @@ export function resolveToolPromptSurface(
   const diagnostics: ToolPromptSurfaceDiagnostic[] = [];
   let surface = clonePromptSurface(options.defaults);
 
-  const globalSection = loadSupiConfigSectionForScope(options.section, options.ctx.cwd, {
+  const globalSection = readStoredSupiConfigSection(options.section, options.ctx.cwd, {
     scope: "global",
     homeDir: options.homeDir,
   });
   surface = applyPromptSurfaceScope(surface, options, "global", globalSection, diagnostics);
 
-  const projectSection = loadSupiConfigSectionForScope(options.section, options.ctx.cwd, {
+  // Read unfiltered to report ignored overrides; they apply only after the trust check below.
+  const projectSection = readStoredSupiConfigSection(options.section, options.ctx.cwd, {
     scope: "project",
     homeDir: options.homeDir,
   });
@@ -81,9 +79,7 @@ export function resolveToolPromptSurface(
   });
 
   if (projectPromptSurface) {
-    const hasTrustMarker = hasTrustRequiringProjectResources(options.ctx.cwd);
-    const projectTrusted = options.ctx.isProjectTrusted();
-    if (hasTrustMarker && projectTrusted) {
+    if (isSupiProjectConfigTrusted(options.ctx, { homeDir: options.homeDir })) {
       surface = applyPromptSurfaceConfig(
         surface,
         options.defaults,
@@ -98,9 +94,7 @@ export function resolveToolPromptSurface(
         scope: "project",
         section: options.section,
         toolName: options.toolName,
-        message: hasTrustMarker
-          ? `Project prompt-surface overrides for ${options.toolName} were ignored because the project is not trusted in Pi.`
-          : `Project prompt-surface overrides for ${options.toolName} were ignored because ${options.ctx.cwd}/.pi/supi/config.json is not Pi trust-gated. Add .pi/settings.json and trust the project to enable them.`,
+        message: `Project prompt-surface overrides for ${options.toolName} were ignored because this project is not trusted. To apply them, save a trust decision with /trust in interactive Pi.`,
       });
     }
   }

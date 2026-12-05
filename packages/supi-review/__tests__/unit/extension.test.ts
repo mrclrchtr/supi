@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/config.ts", () => ({
-  loadTrustExemptReviewConfig: () => ({ footerIndicator: true }),
+  loadReviewAvailabilityConfig: () => ({ footerIndicator: true }),
   REVIEW_CONFIG_SECTION: "review",
   registerReviewSettings: mocks.registerReviewSettings,
   syncReviewAgentTools: mocks.syncReviewAgentTools,
@@ -40,6 +40,6 @@ describe("supi-review extension", () => {
       { type: "session_start", reason: "startup" },
       makeCtx({ cwd: "/repo" }),
     );
-    expect(mocks.syncReviewAgentTools).toHaveBeenCalledWith(pi, "/repo");
+    expect(mocks.syncReviewAgentTools).toHaveBeenCalledWith(pi, "/repo", expect.anything());
   });
 });

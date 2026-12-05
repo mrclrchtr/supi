@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- **Breaking:** a project's `consulting.additionalDirectories` applies only in a trusted project. Before, a project that Pi trusted without asking could grant the Consulting agent extra directories. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global directories apply and Pi warns once per session. For `consulting.agentToolEnabled`, an untrusted project can only turn it off. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [18.0.0]
 
 - The system prompt no longer repeats the `consulting_run` selection cases from the tool description.

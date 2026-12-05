@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AgentRunRegistry, RunBatch, RunBatchOwner } from "@mrclrchtr/supi-agent-runtime/api";
+import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadAgentConfig } from "../config.ts";
 import { preflightDelegationBatch, type ResolvedTask } from "../tool/agent_run/batch-preflight.ts";
 import { startDelegationBatchWithAuxiliaryModels } from "../tool/agent_run/batch-runner.ts";
@@ -104,7 +105,7 @@ export class DelegationController {
     const created = await createRequestedWorktrees({
       params,
       parentCwd: ctx.cwd,
-      bootstrapCommand: loadAgentConfig(ctx.cwd).bootstrapCommand,
+      bootstrapCommand: loadAgentConfig(ctx.cwd, supiProjectTrust(ctx)).bootstrapCommand,
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     }).catch((error: unknown) => {
       if (ctx.signal?.aborted) throw new Error("Delegation start canceled.");
@@ -143,7 +144,7 @@ export class DelegationController {
       .runs.filter(
         (run) => run.kind === "Agent Run" && run.active && run.status !== "retrospecting",
       );
-    const limit = loadAgentConfig(ctx.cwd).maxConcurrentRuns;
+    const limit = loadAgentConfig(ctx.cwd, supiProjectTrust(ctx)).maxConcurrentRuns;
     if (active.length + this.#reserved + taskCount > limit) {
       const batches = [...new Set(active.map((run) => run.batchId))].slice(0, 4);
       throw new Error(

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { loadWebConfig, WEB_CONFIG_SECTION } from "../../config.ts";
@@ -30,10 +31,15 @@ export function registerWebSearchTool(
 }
 
 /** Activate web_search only while the Web Search setting is on and bx is on PATH. */
-export function syncWebSearchTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
-  const enabled = loadWebConfig(cwd, homeDir).webSearchEnabled && isBxAvailable();
+export function syncWebSearchTool(
+  pi: ExtensionAPI,
+  cwd: string,
+  trust: SupiProjectTrust,
+  homeDir?: string,
+): void {
+  const enabled = loadWebConfig(cwd, trust, homeDir).webSearchEnabled && isBxAvailable();
   setToolsActive(pi, [WEB_SEARCH_TOOL_NAME], enabled, {
     owner: "supi-web",
-    setting: { section: WEB_CONFIG_SECTION, key: "webSearchEnabled", cwd, homeDir },
+    setting: { section: WEB_CONFIG_SECTION, key: "webSearchEnabled", cwd, homeDir, trust },
   });
 }

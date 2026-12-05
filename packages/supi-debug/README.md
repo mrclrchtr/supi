@@ -124,7 +124,7 @@ Pi does not select either skill by itself; start them with `/skill:<name>`.
 
 ## Settings
 
-The package adds two pages to `/supi-settings`. Changes apply to the running session.
+The package adds two pages to `/supi-settings`. Changes apply to the running session. Project values of **Agent access**, **Agent Run Retrospectives**, and **Persist level** apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; the other settings apply from any project.
 
 **Debug** (config section `debug`):
 

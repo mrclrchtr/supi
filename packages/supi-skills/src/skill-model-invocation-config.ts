@@ -1,10 +1,16 @@
 import {
-  loadSupiConfigSectionForScope,
+  defineSupiConfigSection,
+  readStoredSupiConfigSection,
   replaceSupiConfigSection,
+  supiProjectTrustFor,
 } from "@mrclrchtr/supi-core/config";
 import type { SettingsScope, ValueSource } from "@mrclrchtr/supi-core/settings";
 
 const CONFIG_SECTION = "skills";
+
+// Model Invocation choices expose skills to the model, so every project key needs trust. The
+// declaration lets the shared notice and `/supi-settings` report ignored project choices.
+defineSupiConfigSection({ section: CONFIG_SECTION, defaults: {}, trustExemptKeys: [] });
 const MODEL_INVOCATION_KEY = "modelInvocation";
 const SCHEMA_VERSION_KEY = "$schemaVersion";
 const SCHEMA_VERSION = 2;
@@ -145,18 +151,24 @@ function readInvocationConfig(
   homeDir?: string,
 ): ParsedInvocationConfig {
   return parseInvocationConfig(
-    loadSupiConfigSectionForScope(CONFIG_SECTION, cwd, { scope, homeDir }),
+    readStoredSupiConfigSection(CONFIG_SECTION, cwd, { scope, homeDir }),
   );
 }
 
+/**
+ * Read global and, when it applies, project invocation config. `projectTrusted` is Pi's
+ * decision; project config also needs SuPi project trust, because enabling Model Invocation
+ * exposes skills that their authors hid from the model.
+ */
 function readInvocationConfigs(
   cwd: string,
   projectTrusted: boolean,
   homeDir?: string,
 ): InvocationConfigSet {
+  const projectApplies = supiProjectTrustFor(cwd, projectTrusted, { homeDir }).trusted;
   return {
     global: readInvocationConfig("global", cwd, homeDir),
-    ...(projectTrusted ? { project: readInvocationConfig("project", cwd, homeDir) } : {}),
+    ...(projectApplies ? { project: readInvocationConfig("project", cwd, homeDir) } : {}),
   };
 }
 

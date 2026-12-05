@@ -6,6 +6,11 @@ import {
   registerAgentsCommand,
   registerRunBatchOwner,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import {
+  isSupiProjectConfigTrusted,
+  notifyIgnoredSupiProjectSettings,
+  supiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { registerAgentSettings, syncAgentRunTool } from "./config.ts";
 import { type DelegationBatchData, DelegationController } from "./delegation/controller.ts";
 import { registerPlanCritiqueCommand } from "./plan-critique/command.ts";
@@ -30,10 +35,12 @@ export default function agentExtension(pi: ExtensionAPI): void {
 
   // Catalogue, settings sections, and tool schema refresh on every session start/reload.
   pi.on("session_start", async (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx);
     disposeProfileSettings?.();
     const catalogue = await agentProfileCatalogueStore.reload({
       cwd: ctx.cwd,
-      projectTrusted: ctx.isProjectTrusted(),
+      // Project profiles under .pi/supi/agents/ set system prompts and tools.
+      projectTrusted: isSupiProjectConfigTrusted(ctx),
     });
     const registry = registerAgentsCommand(pi, { profilePages: agentProfilePages });
     disposeProfileSettings = registerProfileSettings(pi, catalogue);
@@ -75,7 +82,7 @@ export default function agentExtension(pi: ExtensionAPI): void {
     controller = new DelegationController(registry, owned);
     registerAgentRunTool(pi, controller);
     registerAgentListTool(pi, controller);
-    syncAgentRunTool(pi, ctx.cwd);
+    syncAgentRunTool(pi, ctx.cwd, supiProjectTrust(ctx));
   });
 
   // Parent turn, branch, context, and input events reach the runtime-owned batches directly.

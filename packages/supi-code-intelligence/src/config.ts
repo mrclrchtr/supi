@@ -6,11 +6,13 @@ import {
   createCFamilyFileAssociationResolver,
 } from "@mrclrchtr/supi-code-runtime/api";
 import {
+  defineSupiConfigSection,
   getSupiConfigPath,
   loadAutomaticExclusionPatterns,
   loadSupiConfig,
-  loadSupiConfigForScope,
-  loadSupiConfigSectionForScope,
+  readStoredSupiConfigSection,
+  type SupiProjectTrust,
+  supiProjectTrustOf,
 } from "@mrclrchtr/supi-core/config";
 import {
   defineConfigSettings,
@@ -37,19 +39,23 @@ export const CODE_INTELLIGENCE_DEFAULTS: CodeIntelligenceConfig = {
   exclude: [],
 };
 
+/**
+ * The `code-intelligence` section. Instruction file names choose what becomes instructions,
+ * so every project key needs project trust.
+ */
+export const CODE_INTELLIGENCE_CONFIG = defineSupiConfigSection({
+  section: CODE_INTELLIGENCE_SECTION,
+  defaults: CODE_INTELLIGENCE_DEFAULTS,
+  trustExemptKeys: [],
+});
+
 /** Load merged code-intelligence configuration for a workspace. */
 export function loadCodeIntelligenceConfig(
   cwd: string,
+  trust: SupiProjectTrust,
   homeDir?: string,
-  projectTrusted = true,
 ): CodeIntelligenceConfig {
-  const loaded = projectTrusted
-    ? loadSupiConfig(CODE_INTELLIGENCE_SECTION, cwd, CODE_INTELLIGENCE_DEFAULTS, { homeDir })
-    : loadSupiConfigForScope(CODE_INTELLIGENCE_SECTION, cwd, CODE_INTELLIGENCE_DEFAULTS, {
-        scope: "global",
-        homeDir,
-      });
-  return loaded;
+  return loadSupiConfig(CODE_INTELLIGENCE_CONFIG, cwd, trust, { homeDir });
 }
 
 /**
@@ -69,10 +75,10 @@ export function loadCodeIntelligenceConfig(
  */
 export function loadProjectFileAssociations(
   cwd: string,
-  projectTrusted: boolean,
+  trust: SupiProjectTrust,
 ): CFamilyFileAssociationResolver {
-  if (!projectTrusted) return createCFamilyFileAssociationResolver(cwd);
-  const section = loadSupiConfigSectionForScope("code-intelligence", cwd, {
+  if (!trust.trusted) return createCFamilyFileAssociationResolver(cwd);
+  const section = readStoredSupiConfigSection(CODE_INTELLIGENCE_SECTION, cwd, {
     scope: "project",
   });
   if (!section || !Object.hasOwn(section, "fileAssociations")) {
@@ -92,16 +98,16 @@ export function loadProjectFileAssociations(
 /**
  * Resolve the overview setting for one session boundary.
  *
- * Project-scoped values apply only when the project is trusted. Only a strict
- * boolean `true` enables injection; malformed values fail closed. Unreadable
- * files and non-object sections use the shared config-loader defaults.
+ * A project value applies only under project trust. Only a strict boolean `true` enables
+ * injection; malformed values fail closed. Unreadable files and non-object sections use the
+ * shared config-loader defaults.
  */
 export function resolveOverviewEnabled(
   cwd: string,
-  projectTrusted: boolean,
+  trust: SupiProjectTrust,
   homeDir?: string,
 ): boolean {
-  const config = loadCodeIntelligenceConfig(cwd, homeDir, projectTrusted);
+  const config = loadCodeIntelligenceConfig(cwd, trust, homeDir);
   return config.overviewEnabled === true;
 }
 
@@ -141,7 +147,7 @@ export function registerCodeIntelligenceSettings(pi: ExtensionAPI, homeDir?: str
     async read(context: Parameters<SettingsModule["read"]>[0]) {
       loadAutomaticExclusionPatterns(context.cwd, {
         homeDir,
-        projectTrusted: context.ctx?.isProjectTrusted() ?? true,
+        trust: supiProjectTrustOf(context.ctx, context.cwd, { homeDir }),
       });
       return module.read(context);
     },

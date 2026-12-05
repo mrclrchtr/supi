@@ -12,7 +12,13 @@ import type {
   SessionInfo,
 } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  notifyIgnoredSupiProjectSettings,
+  type SupiProjectTrust,
+  supiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { aggregateData } from "./aggregator.ts";
 import {
@@ -58,13 +64,22 @@ interface InsightsConfig {
   maxFacets: number;
 }
 
-function getConfig(cwd: string): InsightsConfig {
-  const defaults = {
+/**
+ * The `insights` section. Turning the command off applies without trust; the session and
+ * facet limits set how many model requests a report makes, so they need it.
+ */
+const INSIGHTS_CONFIG = defineSupiConfigSection({
+  section: "insights",
+  defaults: {
     enabled: true,
     maxSessions: MAX_SESSIONS_TO_ANALYZE,
     maxFacets: MAX_FACET_EXTRACTIONS,
-  };
-  const section = loadSupiConfig<typeof defaults>("insights", cwd, defaults);
+  },
+  trustExemptKeys: ["enabled"],
+});
+
+function getConfig(cwd: string, trust: SupiProjectTrust): InsightsConfig {
+  const section = loadSupiConfig(INSIGHTS_CONFIG, cwd, trust);
   return {
     enabled: section.enabled !== false,
     maxSessions:
@@ -76,6 +91,7 @@ function getConfig(cwd: string): InsightsConfig {
 // ── Extension Factory ─────────────────────────────────────
 
 export default function insightsExtension(pi: ExtensionAPI) {
+  pi.on("session_start", (_event, ctx) => notifyIgnoredSupiProjectSettings(ctx));
   // Register config-backed settings for /supi-settings
   registerSettings(
     pi,
@@ -118,7 +134,7 @@ export default function insightsExtension(pi: ExtensionAPI) {
     description: "Generate a report analyzing your Pi sessions",
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: command handler coordinates UI and report generation flow.
     handler: async (_args, ctx) => {
-      const config = getConfig(ctx.cwd);
+      const config = getConfig(ctx.cwd, supiProjectTrust(ctx));
       if (!config.enabled) {
         ctx.ui.notify("Insights are disabled. Enable via /supi-settings.", "warning");
         return;

@@ -1,6 +1,10 @@
 // Configuration for historical cache forensics.
 
-import { loadSupiConfigSectionForScope } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfigSectionForScope,
+  UNTRUSTED_SUPI_PROJECT,
+} from "@mrclrchtr/supi-core/config";
 
 /** Settings that affect cache-forensics queries. */
 export interface CacheForensicsConfig extends Record<string, unknown> {
@@ -17,6 +21,22 @@ export const CACHE_FORENSICS_DEFAULTS: CacheForensicsConfig = {
   idleThresholdMinutes: 5,
   agentToolEnabled: false,
 };
+
+const CACHE_KEYS = ["regressionThreshold", "idleThresholdMinutes", "agentToolEnabled"] as const;
+
+/** The `cache` section; forensics read only local session history, so it applies untrusted. */
+export const CACHE_FORENSICS_CONFIG = defineSupiConfigSection({
+  section: "cache",
+  defaults: CACHE_FORENSICS_DEFAULTS,
+  trustExemptKeys: CACHE_KEYS,
+});
+
+/** The legacy `cache-monitor` section, read as a fallback for `cache`. */
+export const LEGACY_CACHE_MONITOR_CONFIG = defineSupiConfigSection({
+  section: "cache-monitor",
+  defaults: CACHE_FORENSICS_DEFAULTS,
+  trustExemptKeys: CACHE_KEYS,
+});
 
 /**
  * Load forensics settings from the current or legacy cache section.
@@ -60,7 +80,11 @@ function loadSection(
   homeDir: string | undefined,
 ): Record<string, unknown> {
   const global = loadSupiConfigSectionForScope(section, cwd, { scope: "global", homeDir }) ?? {};
-  const project = loadSupiConfigSectionForScope(section, cwd, { scope: "project", homeDir }) ?? {};
+  const project =
+    loadSupiConfigSectionForScope(section, cwd, {
+      scope: "project",
+      trust: UNTRUSTED_SUPI_PROJECT,
+    }) ?? {};
   return { ...global, ...project };
 }
 

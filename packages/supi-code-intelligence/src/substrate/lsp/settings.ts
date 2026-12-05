@@ -11,8 +11,11 @@ import type { Component, SettingItem } from "@earendil-works/pi-tui";
 import { Container, Key, matchesKey, SettingsList, Text } from "@earendil-works/pi-tui";
 
 import {
-  loadSupiConfigSectionForScope,
+  readStoredSupiConfigSection,
   replaceSupiConfigSection,
+  type SupiProjectTrust,
+  supiProjectTrustOf,
+  UNTRUSTED_SUPI_PROJECT,
 } from "@mrclrchtr/supi-core/config";
 import {
   defineConfigSettings,
@@ -32,13 +35,13 @@ function getConfiguredServers(
   scope: SettingsScope,
   cwd: string,
   homeDir?: string,
-  projectTrusted = true,
+  trust: SupiProjectTrust = UNTRUSTED_SUPI_PROJECT,
 ): string[] {
   const names = new Set<string>();
-  const includeProject = scope === "project" && projectTrusted;
+  const includeProject = scope === "project" && trust.trusted;
   try {
     for (const name of Object.keys(
-      loadConfig(cwd, { homeDir, projectTrusted: includeProject }).servers,
+      loadConfig(cwd, { homeDir, trust: includeProject ? trust : UNTRUSTED_SUPI_PROJECT }).servers,
     )) {
       names.add(name);
     }
@@ -47,10 +50,7 @@ function getConfiguredServers(
   }
   const scopes = includeProject ? (["global", "project"] as const) : (["global"] as const);
   for (const configScope of scopes) {
-    const section = loadSupiConfigSectionForScope("lsp", cwd, {
-      scope: configScope,
-      homeDir,
-    });
+    const section = readStoredSupiConfigSection("lsp", cwd, { scope: configScope, homeDir });
     const servers = section?.servers;
     if (!servers || typeof servers !== "object" || Array.isArray(servers)) continue;
     for (const name of Object.keys(servers)) names.add(name);
@@ -63,10 +63,10 @@ function getServerEnablement(
   scope: SettingsScope,
   cwd: string,
   homeDir?: string,
-  projectTrusted = true,
+  trust: SupiProjectTrust = UNTRUSTED_SUPI_PROJECT,
 ): Map<string, boolean> {
-  if (scope === "project" && !projectTrusted) return new Map();
-  const section = loadSupiConfigSectionForScope("lsp", cwd, { scope, homeDir });
+  if (scope === "project" && !trust.trusted) return new Map();
+  const section = readStoredSupiConfigSection("lsp", cwd, { scope, homeDir });
   const servers = section?.servers as Record<string, { enabled?: unknown }> | undefined;
   const enabled = new Map<string, boolean>();
   if (!servers || typeof servers !== "object" || Array.isArray(servers)) return enabled;
@@ -88,16 +88,16 @@ interface DisabledServersSubmenuOptions {
   cwd: string;
   done: (selectedValue?: string) => void;
   homeDir?: string;
-  projectTrusted: boolean;
+  trust: SupiProjectTrust;
 }
 
 function createDisabledServersSubmenu(options: DisabledServersSubmenuOptions): Component {
-  const { scope, cwd, done, homeDir, projectTrusted } = options;
-  const allServers = getConfiguredServers(scope, cwd, homeDir, projectTrusted);
-  const scopedEnablement = getServerEnablement(scope, cwd, homeDir, projectTrusted);
+  const { scope, cwd, done, homeDir, trust } = options;
+  const allServers = getConfiguredServers(scope, cwd, homeDir, trust);
+  const scopedEnablement = getServerEnablement(scope, cwd, homeDir, trust);
   const inheritedEnablement =
     scope === "project"
-      ? getServerEnablement("global", cwd, homeDir, projectTrusted)
+      ? getServerEnablement("global", cwd, homeDir, trust)
       : new Map<string, boolean>();
 
   const items: SettingItem[] = allServers.map((name) => {
@@ -189,17 +189,17 @@ interface PersistServerEnablementOptions {
   cwd: string;
   value?: string;
   homeDir?: string;
-  projectTrusted: boolean;
+  trust: SupiProjectTrust;
 }
 
 /** Persist complete per-language enablement choices through the settings module action path. */
 function persistServerEnablement(options: PersistServerEnablementOptions): void {
-  const { scope, cwd, value, homeDir, projectTrusted } = options;
+  const { scope, cwd, value, homeDir, trust } = options;
   const choices = parseServerEnablement(value);
-  const currentSection = loadSupiConfigSectionForScope("lsp", cwd, { scope, homeDir });
+  const currentSection = readStoredSupiConfigSection("lsp", cwd, { scope, homeDir });
   const rawServers = currentSection?.servers;
   const servers: Record<string, unknown> = isRecord(rawServers) ? { ...rawServers } : {};
-  const visibleNames = new Set(getConfiguredServers(scope, cwd, homeDir, projectTrusted));
+  const visibleNames = new Set(getConfiguredServers(scope, cwd, homeDir, trust));
   const names = new Set([
     ...Object.keys(choices),
     ...Object.keys(servers).filter((name) => visibleNames.has(name)),
@@ -229,11 +229,11 @@ export function registerLspSettings(pi: ExtensionAPI, homeDir?: string): void {
           requiresReload: true,
           description: "Press Enter to choose which language servers to disable",
           resolve: (scope, cwd, ctx) => {
-            const projectTrusted = ctx?.isProjectTrusted() ?? true;
-            const scopedEnablement = getServerEnablement(scope, cwd, homeDir, projectTrusted);
-            const globalEnablement = getServerEnablement("global", cwd, homeDir, projectTrusted);
+            const trust = supiProjectTrustOf(ctx, cwd, { homeDir });
+            const scopedEnablement = getServerEnablement(scope, cwd, homeDir, trust);
+            const globalEnablement = getServerEnablement("global", cwd, homeDir, trust);
             const names = new Set([
-              ...getConfiguredServers(scope, cwd, homeDir, projectTrusted),
+              ...getConfiguredServers(scope, cwd, homeDir, trust),
               ...scopedEnablement.keys(),
               ...globalEnablement.keys(),
             ]);
@@ -266,7 +266,7 @@ export function registerLspSettings(pi: ExtensionAPI, homeDir?: string): void {
               cwd,
               done,
               homeDir,
-              projectTrusted: ctx?.isProjectTrusted() ?? true,
+              trust: supiProjectTrustOf(ctx, cwd, { homeDir }),
             }),
           // biome-ignore lint/complexity/useMaxParams: custom settings callbacks receive the shared scope and ExtensionContext arguments.
           persist: (scope, cwd, action, _helpers, ctx) =>
@@ -275,7 +275,7 @@ export function registerLspSettings(pi: ExtensionAPI, homeDir?: string): void {
               cwd,
               value: action.kind === "set" ? action.value : undefined,
               homeDir,
-              projectTrusted: ctx?.isProjectTrusted() ?? true,
+              trust: supiProjectTrustOf(ctx, cwd, { homeDir }),
             }),
         },
       ],

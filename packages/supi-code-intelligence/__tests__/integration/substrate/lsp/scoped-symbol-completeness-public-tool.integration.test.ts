@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { fileToUri } from "@mrclrchtr/supi-core/path";
 import { LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
@@ -65,7 +66,9 @@ describe("registered tools with scoped workspace-symbol completeness", () => {
       ],
       fileTypes: ["test"],
     });
-    controller = new LspRuntimeController(cwd, getDefaultWorkspaceRuntime());
+    controller = new LspRuntimeController(cwd, getDefaultWorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
+    });
     const started = await controller.start();
     if (started.kind !== "ready") throw new Error(`Fixture did not start: ${started.kind}`);
     await expect(started.runtime.trackFile(path.join(cwd, files[0]))).resolves.toBe(true);

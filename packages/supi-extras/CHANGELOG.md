@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- **Breaking:** project capability profiles and the project default profile apply only in a trusted project, because a profile can turn tools such as `bash` back on. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Display settings (footer, block menu, codemode view) and the `bash` timeout still apply from any project. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [18.0.0]
 
 - RPC clients receive the `/supi-capabilities` status (`supi-capabilities`, for example `◈2 review`) as a plain `setStatus` record, sent only when its text changes. Before, only the TUI showed it ([#734](https://github.com/mrclrchtr/supi/issues/734)).

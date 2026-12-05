@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { type SupiProjectTrust, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { getDebugEvents } from "@mrclrchtr/supi-core/debug";
 import { resolveToolPath } from "@mrclrchtr/supi-core/path";
 import { formatDebugEvents, truncateDebugOutput } from "./format-events.ts";
@@ -15,7 +16,7 @@ interface DebugConfig {
 
 interface DebugCommandDependencies {
   pi: ExtensionAPI;
-  applyConfig: (cwd: string) => DebugConfig;
+  applyConfig: (cwd: string, trust: SupiProjectTrust) => DebugConfig;
   normalizeLimit: (value: string) => number;
 }
 
@@ -102,7 +103,7 @@ async function handleDebugCommand(
   dependencies: DebugCommandDependencies,
 ): Promise<void> {
   const { pi, applyConfig, normalizeLimit } = dependencies;
-  const config = applyConfig(ctx.cwd);
+  const config = applyConfig(ctx.cwd, supiProjectTrust(ctx));
   const query = parseDebugCommandArgs(args, normalizeLimit);
   if (!config.enabled && !query.sessionFile) {
     pi.sendMessage({
@@ -123,7 +124,7 @@ async function handleDebugCommand(
 /** Register the user-facing debug command. */
 export function registerDebugCommand(
   pi: ExtensionAPI,
-  applyConfig: (cwd: string) => DebugConfig,
+  applyConfig: (cwd: string, trust: SupiProjectTrust) => DebugConfig,
   normalizeLimit: (value: string) => number,
 ): void {
   const dependencies = { pi, applyConfig, normalizeLimit };

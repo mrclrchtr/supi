@@ -1,4 +1,5 @@
 import type { BuildSystemPromptOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { UNTRUSTED_SUPI_PROJECT } from "@mrclrchtr/supi-core/config";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { loadContextConfig } from "../../config.ts";
@@ -29,6 +30,12 @@ export function registerContextReportTool(
 export function syncContextReportTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
   setToolsActive(pi, [CONTEXT_REPORT_TOOL_NAME], loadContextConfig(cwd, homeDir).agentToolEnabled, {
     owner: "supi-context",
-    setting: { section: "context", key: "agentToolEnabled", cwd, homeDir },
+    setting: {
+      section: "context",
+      key: "agentToolEnabled",
+      cwd,
+      homeDir,
+      trust: UNTRUSTED_SUPI_PROJECT,
+    },
   });
 }

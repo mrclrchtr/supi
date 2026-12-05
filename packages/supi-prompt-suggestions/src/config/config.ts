@@ -4,6 +4,8 @@
  * @module
  */
 
+import { defineSupiConfigSection } from "@mrclrchtr/supi-core/config";
+
 export interface PromptSuggestionsConfig extends Record<string, unknown> {
   /** The suggestion model in `provider/model-id` format, or `"disabled"`. */
   model: string;
@@ -14,3 +16,10 @@ export const DEFAULTS: PromptSuggestionsConfig = {
 };
 
 export const CONFIG_SECTION = "promptSuggestions";
+
+/** The `promptSuggestions` section; the model sends requests and adds cost, so it needs trust. */
+export const PROMPT_SUGGESTIONS_CONFIG = defineSupiConfigSection({
+  section: CONFIG_SECTION,
+  defaults: DEFAULTS,
+  trustExemptKeys: [],
+});

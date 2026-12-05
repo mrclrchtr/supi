@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, statSync } from "node:fs";
 import * as path from "node:path";
-import { loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
+import { loadAutomaticExclusionPatterns, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import ignore from "ignore";
 import { isGitIgnoredDirectory } from "../../analysis/workspace/git.ts";
 import { observeWorkspace } from "../../analysis/workspace/observe.ts";
@@ -44,7 +44,10 @@ export async function orientWorkspaceContext(
     const selected = directoryFocus(request, options.cwd);
     if (!selected) return null;
     let focus = selected.path;
-    const exclude = loadAutomaticExclusionPatterns(options.cwd, options);
+    const exclude = loadAutomaticExclusionPatterns(options.cwd, {
+      homeDir: options.homeDir,
+      trust: supiProjectTrustFor(options.cwd, options.projectTrusted, { homeDir: options.homeDir }),
+    });
     if (focus) await assertFocusPath(options.cwd, focus);
     let observation = await initialObservation(options.cwd, focus, exclude, control);
     if (request.focus && "module" in request.focus) {

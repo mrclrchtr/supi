@@ -24,6 +24,7 @@ import type {
   SessionEntry,
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
+import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import {
   type AutomaticLspPathPolicy,
   createDefaultAutomaticLspPathPolicy,
@@ -181,7 +182,7 @@ export class WorkspaceCodeIntelligenceSession {
   /** Typed sentinel, source-baseline, and created-source queue state. */
   #maintenanceState: LspMaintenanceState = createLspMaintenanceState();
 
-  /** Whether the project owning this session is trusted for config loading. */
+  /** Pi's trust decision for the project; project SuPi config also needs a saved decision. */
   #projectTrusted = false;
 
   /** Global config home for hermetic config reads; undefined uses os.homedir(). */
@@ -326,7 +327,10 @@ export class WorkspaceCodeIntelligenceSession {
     try {
       automaticPathPolicy = this.#automaticPathPolicy ??= createDefaultAutomaticLspPathPolicy(
         this.cwd,
-        { projectTrusted: this.#projectTrusted, homeDir: this.#homeDir },
+        {
+          trust: supiProjectTrustFor(this.cwd, this.#projectTrusted, { homeDir: this.#homeDir }),
+          homeDir: this.#homeDir,
+        },
       );
     } catch (error) {
       return {

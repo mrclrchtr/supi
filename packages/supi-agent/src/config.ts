@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  type SupiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { agentProfileCatalogueStore } from "./session.ts";
@@ -27,9 +31,24 @@ export const AGENT_DEFAULTS: AgentConfig = {
   bootstrapCommand: "",
 };
 
+/**
+ * The `agent` section. An untrusted project may only turn `agent_run` off; the bootstrap
+ * command runs a shell command and the run limit adds cost, so both need project trust.
+ */
+export const AGENT_CONFIG = defineSupiConfigSection({
+  section: AGENT_CONFIG_SECTION,
+  defaults: AGENT_DEFAULTS,
+  trustExemptKeys: [],
+  disableOnlyKeys: ["agentToolEnabled"],
+});
+
 /** Load merged and normalized Agent Run settings. */
-export function loadAgentConfig(cwd: string, homeDir?: string): AgentConfig {
-  const raw = loadSupiConfig(AGENT_CONFIG_SECTION, cwd, AGENT_DEFAULTS, { homeDir });
+export function loadAgentConfig(
+  cwd: string,
+  trust: SupiProjectTrust,
+  homeDir?: string,
+): AgentConfig {
+  const raw = loadSupiConfig(AGENT_CONFIG, cwd, trust, { homeDir });
   const agentToolEnabled =
     typeof raw.agentToolEnabled === "boolean"
       ? raw.agentToolEnabled
@@ -46,13 +65,18 @@ export function loadAgentConfig(cwd: string, homeDir?: string): AgentConfig {
 }
 
 /** Activate Agent Run only when its setting is on and the current catalogue has usable profiles. */
-export function syncAgentRunTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
+export function syncAgentRunTool(
+  pi: ExtensionAPI,
+  cwd: string,
+  trust: SupiProjectTrust,
+  homeDir?: string,
+): void {
   const enabled =
-    loadAgentConfig(cwd, homeDir).agentToolEnabled &&
+    loadAgentConfig(cwd, trust, homeDir).agentToolEnabled &&
     (agentProfileCatalogueStore.get()?.profileIds.length ?? 0) > 0;
   setToolsActive(pi, [AGENT_RUN_TOOL_NAME], enabled, {
     owner: "supi-agent",
-    setting: { section: AGENT_CONFIG_SECTION, key: "agentToolEnabled", cwd, homeDir },
+    setting: { section: AGENT_CONFIG_SECTION, key: "agentToolEnabled", cwd, homeDir, trust },
   });
 }
 
@@ -88,7 +112,7 @@ export function registerAgentSettings(pi: ExtensionAPI, homeDir?: string): void 
             "Run once in each worktree agent_run creates (new.worktree) before its task starts, for example pnpm install. Empty runs none.",
         },
       ],
-      afterPersist: ({ cwd }) => syncAgentRunTool(pi, cwd, homeDir),
+      afterPersist: ({ cwd, trust }) => syncAgentRunTool(pi, cwd, trust, homeDir),
       ...(homeDir ? { homeDir } : {}),
     }),
   );

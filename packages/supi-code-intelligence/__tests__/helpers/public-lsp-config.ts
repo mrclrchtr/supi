@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadConfig } from "@mrclrchtr/supi-lsp/api";
 
 interface FixtureServerOptions {
@@ -11,7 +12,8 @@ interface FixtureServerOptions {
 export function writeIsolatedFixtureConfig(cwd: string, options: FixtureServerOptions): void {
   // Use the public defaults loader with an empty home so user config cannot add live routes.
   const defaultServerNames = Object.keys(
-    loadConfig(cwd, { homeDir: join(cwd, ".test-home") }).servers,
+    loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir: join(cwd, ".test-home") })
+      .servers,
   );
   const disabledServers = Object.fromEntries(
     defaultServerNames.map((name) => [name, { enabled: false }]),

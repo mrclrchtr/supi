@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  type SupiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 
 /** Settings used by the command-based prompt improver. */
@@ -16,9 +20,19 @@ export const PROMPT_IMPROVER_DEFAULTS: PromptImproverConfig = {
   model: "disabled",
 };
 
+/** The `promptImprover` section; the model sends requests and adds cost, so it needs trust. */
+export const PROMPT_IMPROVER_CONFIG = defineSupiConfigSection({
+  section: PROMPT_IMPROVER_CONFIG_SECTION,
+  defaults: PROMPT_IMPROVER_DEFAULTS,
+  trustExemptKeys: [],
+});
+
 /** Read the merged global and project configuration. */
-export function loadPromptImproverConfig(cwd: string): PromptImproverConfig {
-  const raw = loadSupiConfig(PROMPT_IMPROVER_CONFIG_SECTION, cwd, PROMPT_IMPROVER_DEFAULTS);
+export function loadPromptImproverConfig(
+  cwd: string,
+  trust: SupiProjectTrust,
+): PromptImproverConfig {
+  const raw = loadSupiConfig(PROMPT_IMPROVER_CONFIG, cwd, trust);
   const model = typeof raw.model === "string" && raw.model.trim() ? raw.model.trim() : "disabled";
   return { model };
 }

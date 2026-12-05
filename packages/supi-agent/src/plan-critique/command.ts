@@ -13,6 +13,7 @@ import {
   startRegisteredAgentRun,
   withCancellableLoader,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { requestChildWebTools } from "@mrclrchtr/supi-core/session";
 import { makeReadinessCheck } from "../capabilities.ts";
 import { buildModelContext, resolveAgentProfile } from "../model-policy.ts";
@@ -221,7 +222,7 @@ function resolvePlanCritic(
   askUser: ReturnType<typeof createPlanCriticAskUserTool>,
   homeDir?: string,
 ): ResolvedAgentProfile | { readonly refusal: string } {
-  const settings = loadPlanCritiqueSettings(ctx.cwd, homeDir);
+  const settings = loadPlanCritiqueSettings(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir);
   if ("invalid" in settings) return { refusal: `Plan Critique cannot start: ${settings.invalid}` };
   const skills = resolvePlanCriticSkills(
     settings.skills,

@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadConfig } from "@mrclrchtr/supi-lsp/api";
 import { WorkspaceCodeIntelligenceSession } from "../../src/session/session.ts";
 import {
@@ -106,7 +107,7 @@ export async function createRealCFamilyAssociationWorkspace(
 }
 
 function writeTrustedProjectConfig(cwd: string, homeDir: string, clangdPath: string): void {
-  const defaults = loadConfig(cwd, { homeDir, projectTrusted: true }).servers;
+  const defaults = loadConfig(cwd, { homeDir, trust: fixedSupiProjectTrust(true) }).servers;
   const servers = Object.fromEntries(
     Object.entries(defaults).map(([name, config]) => [
       name,

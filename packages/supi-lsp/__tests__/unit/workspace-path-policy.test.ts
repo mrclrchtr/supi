@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
+import { fixedSupiProjectTrust, loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AUTOMATIC_LSP_EXCLUDED_DIRECTORIES,
@@ -82,7 +82,10 @@ describe("automatic LSP path policy", () => {
       JSON.stringify({ "code-intelligence": { exclude: ["global/"] } }),
     );
 
-    const projectPatterns = loadAutomaticExclusionPatterns(root, { homeDir: home });
+    const projectPatterns = loadAutomaticExclusionPatterns(root, {
+      trust: fixedSupiProjectTrust(true),
+      homeDir: home,
+    });
     const projectPolicy = createAutomaticLspPathPolicy(root, projectPatterns);
 
     expect(projectPatterns).toEqual(["project/"]);
@@ -90,7 +93,10 @@ describe("automatic LSP path policy", () => {
     expect(projectPolicy.isEligible(write(root, "project/output.ts"))).toBe(false);
 
     rmSync(join(root, ".pi", "supi", "config.json"));
-    const globalPatterns = loadAutomaticExclusionPatterns(root, { homeDir: home });
+    const globalPatterns = loadAutomaticExclusionPatterns(root, {
+      trust: fixedSupiProjectTrust(true),
+      homeDir: home,
+    });
     const globalPolicy = createAutomaticLspPathPolicy(root, globalPatterns);
 
     expect(globalPatterns).toEqual(["global/"]);
@@ -116,7 +122,9 @@ describe("automatic LSP path policy", () => {
     const root = makeWorkspace();
     write(root, ".pi/supi/config.json", JSON.stringify({ lsp: { exclude: ["fixtures/"] } }));
 
-    expect(() => loadAutomaticExclusionPatterns(root)).toThrow('"lsp.exclude" was removed');
+    expect(() =>
+      loadAutomaticExclusionPatterns(root, { trust: fixedSupiProjectTrust(true) }),
+    ).toThrow('"lsp.exclude" was removed');
   });
 
   it("rejects an invalid code-intelligence exclusion list", () => {
@@ -127,9 +135,9 @@ describe("automatic LSP path policy", () => {
       JSON.stringify({ "code-intelligence": { exclude: ["valid/", 42] } }),
     );
 
-    expect(() => loadAutomaticExclusionPatterns(root)).toThrow(
-      "expected an array of gitignore-style strings",
-    );
+    expect(() =>
+      loadAutomaticExclusionPatterns(root, { trust: fixedSupiProjectTrust(true) }),
+    ).toThrow("expected an array of gitignore-style strings");
   });
 
   it("ignores a removed project exclusion when the project is untrusted", () => {
@@ -137,9 +145,9 @@ describe("automatic LSP path policy", () => {
     const home = makeWorkspace();
     write(root, ".pi/supi/config.json", JSON.stringify({ lsp: { exclude: ["fixtures/"] } }));
 
-    expect(loadAutomaticExclusionPatterns(root, { homeDir: home, projectTrusted: false })).toEqual(
-      [],
-    );
+    expect(
+      loadAutomaticExclusionPatterns(root, { homeDir: home, trust: fixedSupiProjectTrust(false) }),
+    ).toEqual([]);
   });
 
   it("replaces global patterns with a trusted project list and honors an empty clear", () => {
@@ -152,10 +160,12 @@ describe("automatic LSP path policy", () => {
       JSON.stringify({ "code-intelligence": { exclude: ["global/"] } }),
     );
 
-    expect(loadAutomaticExclusionPatterns(root, { homeDir: home })).toEqual([]);
-    expect(loadAutomaticExclusionPatterns(root, { homeDir: home, projectTrusted: false })).toEqual([
-      "global/",
-    ]);
+    expect(
+      loadAutomaticExclusionPatterns(root, { trust: fixedSupiProjectTrust(true), homeDir: home }),
+    ).toEqual([]);
+    expect(
+      loadAutomaticExclusionPatterns(root, { homeDir: home, trust: fixedSupiProjectTrust(false) }),
+    ).toEqual(["global/"]);
   });
 
   it("captures configured patterns in an immutable policy snapshot", () => {

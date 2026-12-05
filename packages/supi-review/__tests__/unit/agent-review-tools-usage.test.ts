@@ -167,7 +167,7 @@ describe("agent review tool usage", () => {
     )) as { content: Array<{ text: string }> };
 
     expect(output.content.at(-1)?.text).toMatch(
-      /not trusted: bootstrapCommand, reviewerWebEnabled\./,
+      /not trusted: review\.bootstrapCommand, review\.reviewerWebEnabled\./,
     );
   });
 

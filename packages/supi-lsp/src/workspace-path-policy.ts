@@ -1,6 +1,10 @@
 import { type Dirent, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import * as path from "node:path";
-import { loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
+import {
+  loadAutomaticExclusionPatterns,
+  type SupiProjectTrust,
+  UNTRUSTED_SUPI_PROJECT,
+} from "@mrclrchtr/supi-core/config";
 import ignore from "ignore";
 
 /** Directory names that automatic LSP work never enters or selects. */
@@ -24,8 +28,8 @@ const BUILT_IN_EXCLUSIONS = new Set(AUTOMATIC_LSP_EXCLUDED_DIRECTORIES);
 
 /** Options for loading one workspace's automatic path policy. */
 export interface AutomaticLspPathPolicyOptions {
-  /** Whether project-scoped SuPi configuration is trusted. */
-  projectTrusted?: boolean;
+  /** Trust of the project for SuPi configuration. */
+  trust: SupiProjectTrust;
   /** Global config home, used by tests and managed sessions. */
   homeDir?: string;
 }
@@ -86,7 +90,7 @@ export function createAutomaticLspPathPolicy(
  */
 export function createDefaultAutomaticLspPathPolicy(
   workspaceRoot: string,
-  options: AutomaticLspPathPolicyOptions = {},
+  options: AutomaticLspPathPolicyOptions = { trust: UNTRUSTED_SUPI_PROJECT },
 ): AutomaticLspPathPolicy {
   const excludePatterns = loadAutomaticExclusionPatterns(workspaceRoot, options);
   return createAutomaticLspPathPolicy(workspaceRoot, excludePatterns);

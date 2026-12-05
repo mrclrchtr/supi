@@ -1,6 +1,10 @@
 // Debug config loading and live registry synchronization.
 
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  type SupiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import {
   clearDebugEvents,
   configureDebugRegistry,
@@ -23,6 +27,16 @@ export interface DebugConfig extends Record<string, unknown> {
 }
 
 export const DEBUG_DEFAULTS: DebugConfig = { ...DEBUG_REGISTRY_DEFAULTS, tuiRenderTool: false };
+
+/**
+ * The `debug` section. Local logging switches apply without project trust; agent access to
+ * event data, persistence into session files, and retrospective model requests need it.
+ */
+export const DEBUG_CONFIG = defineSupiConfigSection({
+  section: DEBUG_SECTION,
+  defaults: DEBUG_DEFAULTS,
+  trustExemptKeys: ["enabled", "maxEvents", "tuiRenderTool"],
+});
 
 function normalizeAgentAccess(value: string): DebugAgentAccess {
   return value === "off" || value === "raw" ? value : "sanitized";
@@ -69,8 +83,8 @@ function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-export function loadDebugConfig(cwd: string): DebugConfig {
-  const config = loadSupiConfig(DEBUG_SECTION, cwd, DEBUG_DEFAULTS);
+export function loadDebugConfig(cwd: string, trust: SupiProjectTrust): DebugConfig {
+  const config = loadSupiConfig(DEBUG_CONFIG, cwd, trust);
   return {
     enabled: normalizeBoolean(config.enabled, DEBUG_DEFAULTS.enabled),
     agentAccess: normalizeAgentAccess(String(config.agentAccess)),
@@ -84,15 +98,15 @@ export function loadDebugConfig(cwd: string): DebugConfig {
   };
 }
 
-export function applyDebugConfig(cwd: string): DebugConfig {
-  const config = loadDebugConfig(cwd);
+export function applyDebugConfig(cwd: string, trust: SupiProjectTrust): DebugConfig {
+  const config = loadDebugConfig(cwd, trust);
   const { tuiRenderTool: _tuiRenderTool, ...registryConfig } = config;
   configureDebugRegistry(registryConfig);
   return config;
 }
 
-export function syncLiveDebugRegistry(cwd: string): DebugConfig {
-  const config = applyDebugConfig(cwd);
+export function syncLiveDebugRegistry(cwd: string, trust: SupiProjectTrust): DebugConfig {
+  const config = applyDebugConfig(cwd, trust);
   if (!config.enabled) {
     clearDebugEvents();
   }

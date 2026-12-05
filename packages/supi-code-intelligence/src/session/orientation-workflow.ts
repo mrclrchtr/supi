@@ -1,6 +1,7 @@
 /** Session-owned Orientation workflow. */
 
 import { existsSync, statSync } from "node:fs";
+import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import { buildArchitectureModel } from "../analysis/architecture/discovery.ts";
 import type { ArchitectureModel } from "../analysis/architecture/model.ts";
 import { createEvidenceList } from "../analysis/evidence.ts";
@@ -238,7 +239,8 @@ function addInstructionFiles(
   deps: OrientationWorkflowDeps,
 ): Awaited<ReturnType<typeof executeOrientation>> {
   if (!deps.projectTrusted || !isDirectory(focusPath)) return result;
-  const config = loadCodeIntelligenceConfig(deps.cwd, deps.homeDir);
+  const trust = supiProjectTrustFor(deps.cwd, deps.projectTrusted, { homeDir: deps.homeDir });
+  const config = loadCodeIntelligenceConfig(deps.cwd, trust, deps.homeDir);
   const { matches, known } = findInstructionFilesForDirectory({
     directory: focusPath,
     cwd: deps.cwd,

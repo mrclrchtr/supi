@@ -64,7 +64,7 @@ Open `/supi-settings` → **Prompt suggestions**.
 
 The picker lists the models in Pi's `enabledModels` setting, which `/scoped-models` saves. When that list is empty, you can only select `disabled`. Pick a cheap, fast model.
 
-Without `supi-settings`, set the key in your SuPi config: `~/.pi/agent/supi/config.json` for all projects, or `.pi/supi/config.json` for one project. A project value overrides the global value, so `disabled` in a project turns suggestions off there.
+Without `supi-settings`, set the key in your SuPi config: `~/.pi/agent/supi/config.json` for all projects, or `.pi/supi/config.json` for one project. A project value overrides the global value in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`.
 
 ```json
 {

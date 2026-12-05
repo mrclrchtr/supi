@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { isDebugRegistryEnabled } from "@mrclrchtr/supi-core/debug";
 import { loadPromptImproverConfig, registerPromptImproverSettings } from "./config.ts";
 import { capturePromptImproverError, createPromptImproverDiagnostics } from "./diagnostics.ts";
@@ -43,7 +44,10 @@ export default function promptImproverExtension(pi: ExtensionAPI): void {
   pi.on("session_before_fork", () => stopActive("session_fork", true));
   pi.on("session_before_tree", () => stopActive("session_tree_change", true));
   pi.on("session_before_compact", () => stopActive("session_compaction", true));
-  pi.on("session_start", () => stopActive("session_started", false));
+  pi.on("session_start", (_event, ctx) => {
+    stopActive("session_started", false);
+    notifyIgnoredSupiProjectSettings(ctx);
+  });
   pi.on("session_shutdown", () => stopActive("session_shutdown", true));
 
   pi.registerCommand("supi-improve", {
@@ -150,7 +154,7 @@ function commandEntryRejection(
 function resolveConfiguredModel(
   ctx: ExtensionCommandContext,
 ): { selected: ConfiguredModel } | { selected?: never; reasonCode: string } {
-  const config = loadPromptImproverConfig(ctx.cwd);
+  const config = loadPromptImproverConfig(ctx.cwd, supiProjectTrust(ctx));
   if (config.model === "disabled") {
     ctx.ui.notify("Select an improver model in /supi-settings before you start.", "warning");
     return { reasonCode: "model_disabled" };

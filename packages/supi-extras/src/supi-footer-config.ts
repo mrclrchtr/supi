@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  UNTRUSTED_SUPI_PROJECT,
+} from "@mrclrchtr/supi-core/config";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { ICON_MODES, type IconMode, isIconMode } from "./footer-icons.ts";
 
@@ -22,8 +26,15 @@ export const FOOTER_DEFAULTS: FooterConfig = {
   issueLink: true,
 };
 
+/** The `footer` section; display settings apply without project trust. */
+export const FOOTER_CONFIG = defineSupiConfigSection({
+  section: "footer",
+  defaults: FOOTER_DEFAULTS,
+  trustExemptKeys: ["icons", "gitStatus", "landingStatus", "issueLink"],
+});
+
 export function loadFooterConfig(cwd: string, homeDir?: string): FooterConfig {
-  const raw = loadSupiConfig("footer", cwd, FOOTER_DEFAULTS, { homeDir });
+  const raw = loadSupiConfig(FOOTER_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir });
   return {
     icons: isIconMode(raw.icons) ? raw.icons : FOOTER_DEFAULTS.icons,
     gitStatus: typeof raw.gitStatus === "boolean" ? raw.gitStatus : FOOTER_DEFAULTS.gitStatus,

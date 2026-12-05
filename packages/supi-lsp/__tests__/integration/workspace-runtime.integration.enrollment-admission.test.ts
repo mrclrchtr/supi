@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import {
   configureDebugRegistry,
   getDebugEvents,
@@ -84,7 +85,7 @@ describe("public WorkspaceLspRuntime enrollment admission", () => {
         },
       }),
     );
-    controller = new LspRuntimeController(cwd);
+    controller = new LspRuntimeController(cwd, undefined, { trust: fixedSupiProjectTrust(true) });
     const started = await controller.start();
     if (started.kind !== "ready") throw new Error(`Fixture did not start: ${started.kind}`);
     runtime = started.runtime;

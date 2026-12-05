@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import {
   configureDebugRegistry,
   getDebugEvents,
@@ -78,7 +79,9 @@ describe("registered public code_graph concurrent first access", () => {
     writeIsolatedFixtureConfig(cwd, { args: [FIXTURE, logPath], fileTypes: ["test"] });
     resetDebugRegistry();
     configureDebugRegistry({ enabled: true, maxEvents: 500 });
-    controller = new LspRuntimeController(cwd, getDefaultWorkspaceRuntime());
+    controller = new LspRuntimeController(cwd, getDefaultWorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
+    });
     const started = await controller.start();
     if (started.kind !== "ready") throw new Error(`Fixture did not start: ${started.kind}`);
     const runtime = started.runtime;

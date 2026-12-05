@@ -5,6 +5,10 @@ import {
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import {
+  isSupiProjectConfigTrusted,
+  notifyIgnoredSupiProjectSettings,
+} from "@mrclrchtr/supi-core/config";
+import {
   applySessionCapabilityProfile,
   clearPendingSessionCapabilityForks,
   createEmptySessionCapabilityState,
@@ -220,7 +224,7 @@ function applyDefaultProfile(
   const catalog = createCapabilityProfileStore({
     cwd: ctx.cwd,
     homeDir,
-    isProjectTrusted: () => ctx.isProjectTrusted(),
+    isProjectTrusted: () => isSupiProjectConfigTrusted(ctx, { homeDir }),
   }).read();
   for (const error of catalog.errors) {
     const message = `Session capability profiles (${error.scope}, ${error.path}): ${error.message}`;
@@ -301,6 +305,7 @@ export default function sessionCapabilities(
   });
 
   pi.on("session_start", (event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx, { homeDir: options.homeDir });
     const startupTools = pi.getAllTools().filter(isExtensionTool);
     const startupActiveNames = new Set(pi.getActiveTools());
     knownToolNames = new Set(startupTools.map((tool) => tool.name));

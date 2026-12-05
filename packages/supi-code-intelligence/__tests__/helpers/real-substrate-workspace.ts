@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import {
   LspRuntimeController,
   loadConfig,
@@ -98,7 +99,7 @@ export async function createRealSubstrateWorkspace(): Promise<RealSubstrateWorks
   const runtime = getDefaultWorkspaceRuntime();
   const treeSitter = createTreeSitterSession(cwd);
   const structural = createTreeSitterProvider(treeSitter);
-  const controller = new LspRuntimeController(cwd, runtime);
+  const controller = new LspRuntimeController(cwd, runtime, { trust: fixedSupiProjectTrust(true) });
 
   try {
     writeContractFixture(cwd);
@@ -138,7 +139,7 @@ export async function createRealLanguageWorkspace(
       );
     }
     const routeName = routeNameFor(options.language);
-    const serverConfig = loadConfig(cwd, { homeDir }).servers;
+    const serverConfig = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).servers;
     const selected = serverConfig[routeName];
     if (!selected) throw new Error(`No default LSP route exists for ${routeName}.`);
     const command = options.command ?? commandOverride(options.language) ?? selected.command;
@@ -179,7 +180,10 @@ export async function createRealLanguageWorkspace(
     treeSitter = createTreeSitterSession(cwd);
     const structural = createTreeSitterProvider(treeSitter);
     runtime.registerStructural(cwd, structural);
-    controller = new LspRuntimeController(cwd, runtime, { homeDir, projectTrusted: true });
+    controller = new LspRuntimeController(cwd, runtime, {
+      homeDir,
+      trust: fixedSupiProjectTrust(true),
+    });
     const started = await controller.start();
     if (started.kind !== "ready") {
       throw new Error(`Real ${options.language} LSP did not start: ${startFailureReason(started)}`);

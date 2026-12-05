@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- **Breaking:** project values of `lsp` (including server `command` and `args`) and `code-intelligence` (including `instructionFileNames`, `overviewEnabled`, `exclude`, and file associations) apply only in a trusted project. Before, a cloned repository with only `.pi/supi/config.json` could choose a language-server command that started at session start. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global values apply, `/supi-settings` marks the ignored project values, and Pi warns once per session. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [19.0.0]
 
 - With SuPi Debug enabled, `readiness.progress-begin` Debug events carry the progress title a language server reports, and a per-token readiness timeout repeats it, so a stalled JDT LS Maven import reads as "Importing Maven project(s)" instead of an anonymous timeout.

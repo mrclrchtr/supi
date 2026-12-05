@@ -67,7 +67,7 @@ describe("supi-agent extension", () => {
     expect(getTools(pi).find((tool) => tool.name === "agent_run")).toMatchObject({
       exposure: "model-only",
     });
-    expect(mocks.syncAgentRunTool).toHaveBeenCalledWith(pi, process.cwd());
+    expect(mocks.syncAgentRunTool).toHaveBeenCalledWith(pi, process.cwd(), expect.anything());
     expect(pi.commands.has("supi-agent-cleanup")).toBe(true);
     expect(pi.commands.has("supi-plan-critique")).toBe(true);
     await sessionShutdown({ type: "session_shutdown", reason: "quit" }, {} as never);

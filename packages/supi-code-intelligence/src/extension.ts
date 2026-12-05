@@ -2,6 +2,7 @@
 // shared provider lifecycle, settings, UI, and the unified /supi-ci-status command.
 
 import type { BeforeAgentStartEventResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { createCodeIntelligenceApp } from "./app/app.ts";
 import { registerCodeIntelligenceSettings, resolveOverviewEnabled } from "./config.ts";
 import { registerGradleObservations } from "./gradle/consent.ts";
@@ -80,9 +81,12 @@ export default function codeIntelligenceExtension(
   });
 
   pi.on("session_start", (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx, { homeDir });
     app
       .getSession(ctx.cwd)
-      ?.setOverviewEnabledOnce(resolveOverviewEnabled(ctx.cwd, ctx.isProjectTrusted(), homeDir));
+      ?.setOverviewEnabledOnce(
+        resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir),
+      );
   });
 
   pi.on("before_agent_start", (_event, ctx) => {
@@ -91,7 +95,7 @@ export default function codeIntelligenceExtension(
     session.setGradleObserver(gradle.forContext(ctx));
     if (!session.hasPinnedOverview()) {
       session.setOverviewEnabledOnce(
-        resolveOverviewEnabled(ctx.cwd, ctx.isProjectTrusted(), homeDir),
+        resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir),
       );
     }
   });
@@ -103,7 +107,7 @@ export default function codeIntelligenceExtension(
       if (!session) return;
       if (!session.hasPinnedOverview()) {
         session.setOverviewEnabledOnce(
-          resolveOverviewEnabled(ctx.cwd, ctx.isProjectTrusted(), homeDir),
+          resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir),
         );
       }
       if (!session.claimOverviewInjection()) return;
@@ -111,7 +115,7 @@ export default function codeIntelligenceExtension(
       try {
         const overview = await collectOverview(
           ctx.cwd,
-          ctx.isProjectTrusted(),
+          supiProjectTrust(ctx, { homeDir }),
           homeDir,
           gradle.forContext(ctx),
         );

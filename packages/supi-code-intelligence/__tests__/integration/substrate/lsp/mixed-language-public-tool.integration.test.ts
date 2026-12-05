@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
@@ -42,7 +43,9 @@ describe("mixed-language diagnostics through public code_health", () => {
       fileTypes: ["ts", "py"],
     });
 
-    const controller = new LspRuntimeController(cwd);
+    const controller = new LspRuntimeController(cwd, undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const started = await controller.start();
     if (started.kind !== "ready") {
       throw new Error(`Fixture LSP did not start: ${started.kind}`);
@@ -109,7 +112,9 @@ describe("mixed-language diagnostics through public code_health", () => {
       fileTypes: ["ts", "py"],
     });
 
-    const controller = new LspRuntimeController(cwd);
+    const controller = new LspRuntimeController(cwd, undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const started = await controller.start();
     if (started.kind !== "ready") {
       throw new Error(`Fixture LSP did not start: ${started.kind}`);

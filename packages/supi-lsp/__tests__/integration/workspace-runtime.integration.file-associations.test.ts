@@ -6,6 +6,7 @@ import {
   createCFamilyFileAssociationResolver,
   WorkspaceRuntime,
 } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it } from "vitest";
 import { LspRuntimeController } from "../../src/api.ts";
 
@@ -60,7 +61,7 @@ describe("C-family LSP document language IDs", () => {
       { pattern: "src/**/*.h", language: "cpp" },
     ]);
     const controller = new LspRuntimeController(cwd, new WorkspaceRuntime(), {
-      projectTrusted: true,
+      trust: fixedSupiProjectTrust(true),
       fileAssociations: associations,
       homeDir: path.join(cwd, "empty-home"),
     });

@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { declareSupiProjectResource } from "@mrclrchtr/supi-core/config";
 import { sanitizedGitEnv } from "@mrclrchtr/supi-core/git";
 import { realpathOrResolve } from "./path.ts";
 import {
@@ -124,6 +125,9 @@ export function resolveProfileDefinition(
     ...(customSystemPrompt === undefined ? {} : { customSystemPrompt }),
   });
 }
+
+// Project Agent Profiles set system prompts and tools, so they apply only in trusted projects.
+declareSupiProjectResource("agents");
 
 /** Discover package, global, and trusted-project profile sources. */
 export async function discoverProfileCatalogue(

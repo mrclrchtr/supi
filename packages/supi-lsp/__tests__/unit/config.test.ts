@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getServerForFile, loadConfig } from "../../src/config/config.ts";
 
@@ -14,7 +15,7 @@ function makeTmpDir(): string {
 
 describe("loadConfig", () => {
   it("loads defaults when no project config exists", () => {
-    const config = loadConfig(os.tmpdir());
+    const config = loadConfig(os.tmpdir(), { trust: fixedSupiProjectTrust(true) });
     expect(config.servers).toBeDefined();
     expect(config.servers.typescript).toBeDefined();
     expect(config.servers.python).toBeDefined();
@@ -47,7 +48,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript?.command).toBe("vtsls");
     // Omitted fields fall back to defaults
     expect(config.servers.typescript?.args).toEqual(["--stdio"]);
@@ -79,7 +80,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.typescript?.command).toBe("vtsls");
     expect(config.servers.typescript?.args).toEqual(["--stdio"]);
@@ -103,7 +104,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir, { homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
 
     expect(config.servers.typescript?.args).toEqual(["--stdio"]);
     expect(config.servers.typescript?.env).toBeUndefined();
@@ -127,7 +128,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.zig).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
@@ -147,7 +148,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers[longName]).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
@@ -173,7 +174,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir, { homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
 
     expect(config.servers.zig).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
@@ -194,9 +195,10 @@ describe("loadConfig", () => {
       JSON.stringify({ lsp: { servers: { typescript: { command: "global-server" } } } }),
     );
 
-    expect(loadConfig(tmpDir, { homeDir, projectTrusted: false }).servers.typescript?.command).toBe(
-      "global-server",
-    );
+    expect(
+      loadConfig(tmpDir, { homeDir, trust: fixedSupiProjectTrust(false) }).servers.typescript
+        ?.command,
+    ).toBe("global-server");
     fs.rmSync(tmpDir, { recursive: true });
     fs.rmSync(homeDir, { recursive: true });
   });
@@ -216,7 +218,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
     expect(config.servers.python?.command).toBe("pylsp");
     expect(config.servers.python?.fileTypes).toContain("py");
 
@@ -250,7 +252,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
     expect(config.servers.typescript?.command).toBe("project-ts-lsp");
     // args was not overridden by project, so it should come from global
     expect(config.servers.typescript?.args).toEqual(["--global"]);
@@ -285,7 +287,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
     expect(config.servers.typescript).toBeDefined();
     expect(config.servers.typescript?.command).toBe("vtsls");
 
@@ -306,7 +308,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript).toBeUndefined();
     expect(config.servers.python).toBeDefined();
 
@@ -345,7 +347,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir });
     expect(config.servers.typescript?.settings).toEqual({
       typescript: { analysis: { typeCheckingMode: "strict" } },
     });
@@ -370,7 +372,10 @@ describe("loadConfig", () => {
       JSON.stringify({ lsp: { servers: { typescript: { settings: {} } } } }),
     );
 
-    expect(loadConfig(tmpDir, { homeDir }).servers.typescript?.settings).toEqual({});
+    expect(
+      loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir }).servers.typescript
+        ?.settings,
+    ).toEqual({});
     fs.rmSync(tmpDir, { recursive: true });
     fs.rmSync(homeDir, { recursive: true });
   });
@@ -384,7 +389,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.typescript?.settings).toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("settings"));
@@ -411,7 +416,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.custom).toEqual({
       command: "custom-lsp",
       args: ["--stdio"],
@@ -439,7 +444,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.zig).toBeUndefined();
 
     fs.rmSync(tmpDir, { recursive: true });
@@ -459,7 +464,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript).toBeUndefined();
     expect(config.servers.python).toBeDefined();
 
@@ -494,7 +499,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
     expect(config.servers.typescript).toBeDefined();
     expect(config.servers.typescript?.command).toBe("vtsls");
 
@@ -512,7 +517,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers["legacy-server"]).toBeUndefined();
 
     fs.rmSync(tmpDir, { recursive: true });
@@ -531,7 +536,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir, projectTrusted: true });
+    const config = loadConfig(tmpDir, { homeDir, trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.c?.command).toBe("clangd");
     expect(getServerForFile(config, "include/api.h")?.[0]).toBe("c");
@@ -553,7 +558,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir);
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.c?.command).toBe("custom-clangd");
     expect(config.servers.cpp).toBeUndefined();
 
@@ -562,7 +567,7 @@ describe("loadConfig", () => {
 });
 
 describe("getServerForFile", () => {
-  const config = loadConfig(os.tmpdir());
+  const config = loadConfig(os.tmpdir(), { trust: fixedSupiProjectTrust(true) });
 
   it.each([
     ["src/index.ts", "typescript"],

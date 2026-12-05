@@ -77,7 +77,7 @@ Profiles are stored in `~/.pi/agent/supi/config.json` or in a trusted project's 
 ```
 
 - Profile IDs are lowercase words, optionally joined by hyphens. An omitted list is empty. Unknown fields and invalid values cause errors.
-- Project profiles and defaults need Pi project trust. A project profile replaces the global profile with the same ID completely. An invalid project profile blocks that ID; Pi does not use the global one instead.
+- Project profiles and defaults need a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. A project profile replaces the global profile with the same ID completely. An invalid project profile blocks that ID; Pi does not use the global one instead.
 - A project without `defaultProfile` uses the global default. Set it to `null` to use no default in that project. A missing or invalid default causes a warning, and the session starts without exclusions.
 - Applying a profile replaces the tool and skill choices of the session and stores a copy in the session. Later edits, deletion, and `/reload` do not change that copy. Resume and fork do not apply a new default.
 - Saving a profile does not apply it.
@@ -184,7 +184,7 @@ The package sets `GIT_EDITOR=true` and `GIT_SEQUENCE_EDITOR=true` for Pi and its
 
 ## Settings
 
-Open `/supi-settings` and select a page. Values are stored in `~/.pi/agent/supi/config.json` or in the project's `.pi/supi/config.json`.
+Open `/supi-settings` and select a page. Values are stored in `~/.pi/agent/supi/config.json` or in the project's `.pi/supi/config.json`. The settings on these pages only change the display, so project values apply in any project.
 
 | Page → setting | Config key | Default | What it does |
 |---|---|---|---|

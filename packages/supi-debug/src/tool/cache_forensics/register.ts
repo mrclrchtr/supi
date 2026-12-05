@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { UNTRUSTED_SUPI_PROJECT } from "@mrclrchtr/supi-core/config";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { cacheForensicsToolSection, loadCacheForensicsConfig } from "../../cache/config.ts";
@@ -25,6 +26,9 @@ export function syncCacheForensicsTool(pi: ExtensionAPI, cwd: string, homeDir?: 
     pi,
     [CACHE_FORENSICS_TOOL_NAME],
     loadCacheForensicsConfig(cwd, homeDir).agentToolEnabled,
-    { owner: "supi-debug", setting: { section, key: "agentToolEnabled", cwd, homeDir } },
+    {
+      owner: "supi-debug",
+      setting: { section, key: "agentToolEnabled", cwd, homeDir, trust: UNTRUSTED_SUPI_PROJECT },
+    },
   );
 }

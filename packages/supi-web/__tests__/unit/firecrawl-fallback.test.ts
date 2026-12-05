@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-agent";
 import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
-import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChildWebToolsFactory } from "../../src/child.ts";
 import type { runWebFetch } from "../../src/tool/web_fetch_md/execute.ts";
@@ -71,6 +71,7 @@ function stubRequests(provider: () => Response | Promise<Response>, status = 403
 
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), "supi-firecrawl-"));
+  markSupiProjectTrusted(cwd);
   writeSupiConfig({ section: "web", scope: "project", cwd }, { firecrawlEnabled: true });
   vi.stubEnv("FIRECRAWL_API_KEY", "fixture-key");
   vi.mocked(lookup).mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);

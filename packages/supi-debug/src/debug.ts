@@ -1,6 +1,11 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  notifyIgnoredSupiProjectSettings,
+  supiProjectTrust,
+  UNTRUSTED_SUPI_PROJECT,
+} from "@mrclrchtr/supi-core/config";
 import { registerContextProvider } from "@mrclrchtr/supi-core/context";
 import {
   clearDebugEvents,
@@ -83,9 +88,9 @@ function registerDebugSettings(pi: ExtensionAPI): void {
             "Give the agent the tui_render tool to see how tool results render in the TUI",
         },
       ],
-      afterPersist: ({ cwd }) => {
-        syncLiveDebugRegistry(cwd);
-        syncTuiRenderTool(pi, cwd);
+      afterPersist: ({ cwd, trust }) => {
+        syncLiveDebugRegistry(cwd, trust);
+        syncTuiRenderTool(pi, cwd, trust);
       },
     }),
   );
@@ -129,7 +134,7 @@ function buildSummaryData(): Record<string, string | number> | null {
 export default function debugExtension(pi: ExtensionAPI) {
   // session_start re-applies the config from ctx.cwd.
   // biome-ignore lint/plugin: no session context exists in the extension factory.
-  applyDebugConfig(process.cwd());
+  applyDebugConfig(process.cwd(), UNTRUSTED_SUPI_PROJECT);
   registerDebugSettings(pi);
   registerDebugMessageRenderer(pi);
   const unsubscribeDebugPersistence = subscribeDebugPersistence((event) => {
@@ -144,8 +149,10 @@ export default function debugExtension(pi: ExtensionAPI) {
 
   pi.on("session_start", async (event, ctx) => {
     clearDebugEvents();
-    applyDebugConfig(ctx.cwd);
-    syncTuiRenderTool(pi, ctx.cwd);
+    notifyIgnoredSupiProjectSettings(ctx);
+    const trust = supiProjectTrust(ctx);
+    applyDebugConfig(ctx.cwd, trust);
+    syncTuiRenderTool(pi, ctx.cwd, trust);
     await recordRuntimeProvenance(ctx.cwd, event.reason);
   });
 

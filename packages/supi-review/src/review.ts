@@ -3,13 +3,18 @@ import {
   registerAgentCleanupCommand,
   registerAgentsCommand,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import {
+  notifyIgnoredSupiProjectSettings,
+  type SupiProjectTrust,
+  supiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 import { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import { registerReviewBatchOwner } from "./background/owner.ts";
 import {
   REVIEW_CONFIG_SECTION,
+  type ReviewAvailabilityConfig,
   registerReviewSettings,
   syncReviewAgentTools,
-  type TrustExemptReviewConfig,
 } from "./config.ts";
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
 import { ReviewArtifactStore } from "./session/review-artifact-store.ts";
@@ -28,7 +33,11 @@ export default function reviewExtension(pi: ExtensionAPI): void {
   const batchOwner = registerReviewBatchOwner(pi, artifactStore);
   // agent_result and agent_cancel follow the Agent tools setting; another owner, such as Agent,
   // keeps them active when it needs them.
-  const syncCollectionTools = (config: TrustExemptReviewConfig, cwd: string) => {
+  const syncCollectionTools = (
+    config: ReviewAvailabilityConfig,
+    cwd: string,
+    trust: SupiProjectTrust,
+  ) => {
     const owner = batchOwner();
     // Batches created by an older bundled runtime copy may lack this control.
     if (typeof owner?.setCollectionToolsActive === "function")
@@ -36,11 +45,12 @@ export default function reviewExtension(pi: ExtensionAPI): void {
         section: REVIEW_CONFIG_SECTION,
         key: "agentToolEnabled",
         cwd,
+        trust,
       });
   };
   const indicator = registerReviewIndicator(pi, batchOwner);
-  registerReviewSettings(pi, undefined, (config, cwd) => {
-    syncCollectionTools(config, cwd);
+  registerReviewSettings(pi, undefined, (config, cwd, trust) => {
+    syncCollectionTools(config, cwd, trust);
     indicator.setEnabled(config.footerIndicator);
   });
   registerReviewOutputTool(pi, artifactStore);
@@ -51,8 +61,10 @@ export default function reviewExtension(pi: ExtensionAPI): void {
     indicator,
   });
   registerReviewAuditTool(pi, auditStore);
-  pi.on("session_start", (_event, ctx) =>
-    syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd), ctx.cwd),
-  );
+  pi.on("session_start", (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx);
+    const trust = supiProjectTrust(ctx);
+    syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd, trust), ctx.cwd, trust);
+  });
   registerAgentCleanupCommand(pi);
 }

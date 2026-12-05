@@ -2,6 +2,7 @@
 
 ## [20.0.0]
 
+- **Breaking:** a project's `web.firecrawlEnabled` applies only in a trusted project, because Firecrawl shares URLs with a third party and may consume credits. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. For `web.webSearchEnabled`, an untrusted project can only turn it off. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
 - `web_search` keeps its result under 12 KB, down from often 15 to 20 KB. It shows whole sources in provider order while they fit, writes the complete result to a file, and ends with a line such as `[Showing 3 of 8 sources, 5 omitted to stay under 12 KB. Full output: …]` ([#744](https://github.com/mrclrchtr/supi/issues/744)).
 - `web_search` accepts `maxResults` (1 to 20) to return fewer sources, and `domains` (up to 10 host names) to return only sources from those domains and their subdomains, such as official docs, standards bodies, or statutes.
 

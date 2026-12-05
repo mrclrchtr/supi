@@ -1,4 +1,5 @@
 import { WorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAutomaticLspPathPolicy } from "../../src/workspace-path-policy.ts";
 
@@ -78,6 +79,7 @@ describe("LspRuntimeController warm-up ownership", () => {
     mocks.createOwner.mockReturnValueOnce(owner);
 
     const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
       automaticPathPolicy: createAutomaticLspPathPolicy("/project", []),
     });
     const result = await controller.start();
@@ -106,6 +108,7 @@ describe("LspRuntimeController warm-up ownership", () => {
     mocks.createOwner.mockReturnValueOnce(firstOwner).mockReturnValueOnce(secondOwner);
 
     const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
       automaticPathPolicy: createAutomaticLspPathPolicy("/project", []),
     });
     await controller.start();

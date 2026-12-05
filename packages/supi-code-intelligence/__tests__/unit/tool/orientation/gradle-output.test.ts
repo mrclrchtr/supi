@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type ExtensionContext, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
-import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { fixedSupiProjectTrust, writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import {
   createSettingsContributionCollector,
   SUPI_SETTINGS_COLLECT_EVENT,
@@ -106,7 +106,7 @@ function capture(text: string): string {
 it("Overview, Orientation, structured evidence, and captures distinguish model identity from declarations", async () => {
   const query = vi.fn<GradleModelQuery>(async (selectedRoot) => model(selectedRoot));
   const { service, orient } = setup(query);
-  const overview = await collectOverview(root, true, home, service);
+  const overview = await collectOverview(root, fixedSupiProjectTrust(true), home, service);
   const orientation = await orient();
   for (const text of [overview?.content ?? "", orientation.content]) {
     expect(text).toContain("Gradle model observation");

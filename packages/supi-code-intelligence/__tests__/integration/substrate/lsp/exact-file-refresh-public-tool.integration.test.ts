@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
@@ -50,7 +51,7 @@ describe("registered exact-file health refresh outside automatic scope", () => {
       args: [launcher, path.join(root, "server.log"), "1", "pull"],
       fileTypes: ["test"],
     });
-    controller = new LspRuntimeController(cwd);
+    controller = new LspRuntimeController(cwd, undefined, { trust: fixedSupiProjectTrust(true) });
     const started = await controller.start();
     expect(started.kind).toBe("ready");
     if (started.kind !== "ready") throw new Error("Fixture runtime unavailable");
@@ -151,7 +152,7 @@ describe("registered exact-file health refresh outside automatic scope", () => {
       args: [FIXTURE, path.join(root, "server.log"), "1", "pull"],
       fileTypes: ["test"],
     });
-    controller = new LspRuntimeController(cwd);
+    controller = new LspRuntimeController(cwd, undefined, { trust: fixedSupiProjectTrust(true) });
     const started = await controller.start();
     expect(started.kind).toBe("ready");
     if (started.kind !== "ready") throw new Error("Fixture runtime unavailable");

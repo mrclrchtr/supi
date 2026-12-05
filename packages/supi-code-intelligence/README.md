@@ -84,7 +84,7 @@ The agent first creates a plan with `code_refactor_plan`. The plan shows every e
 For a Gradle 9 build, the overview and `code_orientation` can add the project structure that Gradle reports. This runs Gradle, so it needs your permission per project:
 
 - When an interactive session starts in a directory that contains `settings.gradle` or `settings.gradle.kts`, Pi asks while the value is unset. An explicit directory focus queries only that exact directory, never parent or nested builds. Your answer is saved as `code-intelligence.gradleObservation` (`"allow"` or `"deny"`) in the project's `.pi/supi/config.json`. Cancel saves nothing. Without a UI, nothing runs until the value is set. Global values are ignored.
-- Allow also needs Pi project trust. A project without protected resources is trusted implicitly, which is not sufficient: use `/trust` and reload.
+- Allow also needs a trusted project. Pi trusts a project without resources such as `.pi/settings.json` without asking, which is not sufficient: use `/trust` and reload.
 - Change the answer in `/supi-settings` → **Code Intelligence** → **Gradle observations** (project scope). Reset asks again at the next eligible start.
 - **Risk:** Gradle evaluates settings and plugins. They can run arbitrary code, download distributions and dependencies, write caches, and access files and services outside the project. SuPi runs no build or test tasks, but this is not a sandbox.
 - It needs Java 17 to 24 (`JAVA_HOME` or `PATH`) and a Gradle 9 wrapper with a standard distribution URL, or a Gradle 9 installation on `PATH`. Opaque version-manager shims (mise, asdf) do not work; put the installation's `bin` directory on `PATH`. See the [helper notes](gradle-helper/README.md).
@@ -171,7 +171,7 @@ Basedpyright uses `basedpyright.*` settings instead of most `python.*` settings 
 
 ## Settings
 
-Open `/supi-settings` (from [`supi-settings`](../supi-settings/README.md)) and choose **Code Intelligence** or **LSP**. Without it, edit the config files: `~/.pi/agent/supi/config.json` for all projects, `.pi/supi/config.json` for one project. Project values override global values. In an untrusted project, project values do not apply.
+Open `/supi-settings` (from [`supi-settings`](../supi-settings/README.md)) and choose **Code Intelligence** or **LSP**. Without it, edit the config files: `~/.pi/agent/supi/config.json` for all projects, `.pi/supi/config.json` for one project. Project values override global values. Project values of `code-intelligence` and `lsp`, including server commands, apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. Otherwise global values apply, `/supi-settings` marks the ignored project values, and Pi warns once per session.
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -254,6 +254,7 @@ Agent Runs ([`supi-agent`](../supi-agent/README.md)) and reviews ([`supi-review`
 |---|---|
 | Semantic queries report that the language server is unavailable | Install the server for the language (see [Language support](#language-support)), make sure it is on `PATH` in the shell that starts Pi, and run `/reload`. `/supi-ci-status` and `code_health` show the reason. |
 | No language server starts in a project | The project is not trusted. Use `/trust`, then `/reload`. |
+| Project `lsp` or `code-intelligence` settings are ignored | Pi trusts a project with only `.pi/supi/config.json` without asking. Use `/trust`, then `/reload`. |
 | A server failed to start or crashed | Ask the agent to run `code_health` with `refresh`, or press `h` in `/supi-ci-status`. Each refresh retries failed servers once. |
 | Structural analysis reports that Node.js is missing | Pi runs under Bun. Install Node.js, make sure `node` is on `PATH`, and restart Pi. |
 | An error about `lsp.exclude` | The setting moved. Put the patterns in `code-intelligence.exclude` and remove `lsp.exclude`. |

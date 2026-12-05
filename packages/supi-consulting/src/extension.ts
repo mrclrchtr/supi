@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import { createAntigravityAdapter } from "./agents/antigravity/adapter.ts";
 import { ConsultingRuntime } from "./runtime.ts";
 import { registerConsultingSettings } from "./settings.ts";
@@ -20,6 +21,7 @@ export default function consultingExtension(
   registerConsultingSettings(pi, runtime, options.homeDir);
 
   pi.on("session_start", (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx, { homeDir: options.homeDir });
     runtime.rebuildHandles(ctx.sessionManager.getBranch());
     void runtime.startRefresh(ctx.cwd, ctx);
   });

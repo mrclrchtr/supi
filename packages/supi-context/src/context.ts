@@ -1,4 +1,5 @@
 import type { BuildSystemPromptOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import { analyzeContext } from "./analysis.ts";
 import { type ContextReportEntryData, registerContextEntryRenderer } from "./entry-renderer.ts";
 import { registerContextSettings } from "./settings-registration.ts";
@@ -20,6 +21,7 @@ export default function contextExtension(pi: ExtensionAPI) {
   });
 
   pi.on("session_start", async (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx);
     cachedOptions = undefined;
     syncContextReportTool(pi, ctx.cwd);
     if (ctx.mode !== "tui" || commandRegistered) return;

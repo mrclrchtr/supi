@@ -1,4 +1,5 @@
 import type { AgentToolUpdateCallback, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type SupiProjectTrust, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import { loadWebConfig } from "../../config.ts";
 import { htmlToMarkdown, wrapAsCodeBlock } from "../../convert.ts";
 import { isHtml, isValidHttpUrl } from "../../fetch.ts";
@@ -28,7 +29,12 @@ export function createWebFetchExecute(configCwd?: string) {
     signal: AbortSignal | undefined,
     onUpdate: AgentToolUpdateCallback<Record<string, unknown>> | undefined,
     ctx: ExtensionContext,
-  ): Promise<WebFetchResult> => fetchAsMarkdown(params, signal, onUpdate, configCwd ?? ctx.cwd);
+  ): Promise<WebFetchResult> =>
+    fetchAsMarkdown(params, signal, onUpdate, {
+      cwd: configCwd ?? ctx.cwd,
+      // A child session reads its parent's config; its parent's session already resolved trust.
+      trust: supiProjectTrustFor(configCwd ?? ctx.cwd, ctx.isProjectTrusted()),
+    });
 }
 
 /** Default web_fetch_md execution reading Web settings from the calling session's cwd. */
@@ -38,7 +44,7 @@ async function fetchAsMarkdown(
   params: unknown,
   signal: AbortSignal | undefined,
   onUpdate: AgentToolUpdateCallback<Record<string, unknown>> | undefined,
-  configCwd: string,
+  config: { cwd: string; trust: SupiProjectTrust },
 ): Promise<WebFetchResult> {
   const input = (params ?? {}) as WebFetchMdInput;
   const url = String(input.url || "").trim();
@@ -55,7 +61,7 @@ async function fetchAsMarkdown(
     details: { url, outputMode },
   });
 
-  const firecrawlEnabled = loadWebConfig(configCwd).firecrawlEnabled;
+  const firecrawlEnabled = loadWebConfig(config.cwd, config.trust).firecrawlEnabled;
   const result = await fetchPage(url, {
     timeoutMs,
     signal,

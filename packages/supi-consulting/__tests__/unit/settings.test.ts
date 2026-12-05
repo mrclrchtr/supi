@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeSupiConfig } from "@mrclrchtr/supi-core/config";
+import { fixedSupiProjectTrust, writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { createSettingsContributionCollector } from "@mrclrchtr/supi-core/settings";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +26,9 @@ afterEach(async () => {
 
 describe("Consulting settings", () => {
   it("defaults the agent tool to enabled", () => {
-    expect(loadConsultingConfig("/missing", roots[0])).toEqual(CONSULTING_DEFAULTS);
+    expect(loadConsultingConfig("/missing", fixedSupiProjectTrust(true), roots[0])).toEqual(
+      CONSULTING_DEFAULTS,
+    );
   });
 
   it("does not read the old Antigravity configuration section", () => {
@@ -35,7 +37,9 @@ describe("Consulting settings", () => {
       { agentToolEnabled: false },
       { homeDir: roots[0] },
     );
-    expect(loadConsultingConfig("/missing", roots[0])).toEqual(CONSULTING_DEFAULTS);
+    expect(loadConsultingConfig("/missing", fixedSupiProjectTrust(true), roots[0])).toEqual(
+      CONSULTING_DEFAULTS,
+    );
   });
 
   it("resolves directory aliases and rejects missing paths and regular files before execution", async () => {
@@ -51,13 +55,19 @@ describe("Consulting settings", () => {
         { homeDir: root },
       );
     save([directory, alias]);
-    expect(await resolveAdditionalDirectories(root, root)).toEqual([await realpath(directory)]);
+    expect(await resolveAdditionalDirectories(root, fixedSupiProjectTrust(true), root)).toEqual([
+      await realpath(directory),
+    ]);
     save([join(root, "missing")]);
-    await expect(resolveAdditionalDirectories(root, root)).rejects.toThrow(/directory/i);
+    await expect(
+      resolveAdditionalDirectories(root, fixedSupiProjectTrust(true), root),
+    ).rejects.toThrow(/directory/i);
     const file = join(root, "image.png");
     await writeFile(file, "image");
     save([file]);
-    await expect(resolveAdditionalDirectories(root, root)).rejects.toThrow(/directory/i);
+    await expect(
+      resolveAdditionalDirectories(root, fixedSupiProjectTrust(true), root),
+    ).rejects.toThrow(/directory/i);
   });
 
   it.each([
@@ -74,7 +84,9 @@ describe("Consulting settings", () => {
         { additionalDirectories },
         { homeDir: root },
       );
-      expect(() => loadConsultingConfig(root, root)).toThrow(/additionalDirectories/);
+      expect(() => loadConsultingConfig(root, fixedSupiProjectTrust(true), root)).toThrow(
+        /additionalDirectories/,
+      );
     },
   );
 
@@ -96,23 +108,30 @@ describe("Consulting settings", () => {
         action: { kind: "set", value },
       });
     await apply("global", "/tmp/global-previews");
-    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual(["/tmp/global-previews"]);
+    expect(
+      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
+    ).toEqual(["/tmp/global-previews"]);
     await apply("project", "/tmp/project-previews, /tmp/other-previews");
-    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual([
-      "/tmp/project-previews",
-      "/tmp/other-previews",
-    ]);
+    expect(
+      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
+    ).toEqual(["/tmp/project-previews", "/tmp/other-previews"]);
     await expect(apply("project", "relative/path")).rejects.toThrow(/absolute/);
-    expect(loadConsultingConfig(cwd, root).additionalDirectories).toHaveLength(2);
+    expect(
+      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
+    ).toHaveLength(2);
     await apply("project", "");
-    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual([]);
+    expect(
+      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
+    ).toEqual([]);
     await module.apply({
       scope: "project",
       cwd,
       fieldKey: "additionalDirectories",
       action: { kind: "unset" },
     });
-    expect(loadConsultingConfig(cwd, root).additionalDirectories).toEqual(["/tmp/global-previews"]);
+    expect(
+      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
+    ).toEqual(["/tmp/global-previews"]);
     expect(runtime.refresh).not.toHaveBeenCalled();
   });
 

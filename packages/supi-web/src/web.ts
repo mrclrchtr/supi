@@ -1,6 +1,7 @@
 /** SuPi Web extension entry point for fetch and optional Web Search. */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadWebConfig } from "./config.ts";
 import { registerWebSettings } from "./settings-registration.ts";
 import { registerWebFetchMdTool } from "./tool/web_fetch_md/register.ts";
@@ -14,8 +15,10 @@ export default function webExtension(pi: ExtensionAPI): void {
   registerWebSearchTool(pi, { defaultActive: false });
 
   pi.on("session_start", async (_event, ctx) => {
-    syncWebSearchTool(pi, ctx.cwd);
-    if (!loadWebConfig(ctx.cwd).webSearchEnabled) return;
+    notifyIgnoredSupiProjectSettings(ctx);
+    const trust = supiProjectTrust(ctx);
+    syncWebSearchTool(pi, ctx.cwd, trust);
+    if (!loadWebConfig(ctx.cwd, trust).webSearchEnabled) return;
 
     if (!isBxAvailable()) {
       ctx.ui.notify(

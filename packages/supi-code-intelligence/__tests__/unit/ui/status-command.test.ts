@@ -15,7 +15,12 @@ import {
   type WorkspaceLspRuntime,
   type WorkspaceSourceInventory,
 } from "@mrclrchtr/supi-lsp/api";
-import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-utils";
+import {
+  createPiMock,
+  getHandlerOrThrow,
+  makeCtx,
+  markSupiProjectTrusted,
+} from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import codeIntelligenceExtension from "../../../src/extension.ts";
 import type {
@@ -733,6 +738,7 @@ describe("/supi-ci-status command", () => {
       rmSync(cwd, { recursive: true, force: true });
       rmSync(homeDir, { recursive: true, force: true });
     });
+    markSupiProjectTrusted(cwd);
     mkdirSync(path.join(cwd, ".pi/supi"), { recursive: true });
     writeFileSync(
       path.join(cwd, ".pi/supi/config.json"),

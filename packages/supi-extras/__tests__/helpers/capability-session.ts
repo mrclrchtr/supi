@@ -7,7 +7,12 @@ import {
   clearPendingSessionCapabilityForks,
   sessionCapabilityState,
 } from "@mrclrchtr/supi-core/session";
-import { createPiMock, getHandlerOrThrow, makeCtx } from "@mrclrchtr/supi-test-utils";
+import {
+  createPiMock,
+  getHandlerOrThrow,
+  makeCtx,
+  markSupiProjectTrusted,
+} from "@mrclrchtr/supi-test-utils";
 import { vi } from "vitest";
 import sessionCapabilities from "../../src/session-capabilities.ts";
 import { createCapabilityProfileStore } from "../../src/session-capability-profile-store.ts";
@@ -22,6 +27,7 @@ export function capabilitySession() {
   const root = mkdtempSync(join(tmpdir(), "capability-session-"));
   const cwd = join(root, "project");
   const homeDir = join(root, "home");
+  markSupiProjectTrusted(cwd);
   const entries: Array<Record<string, unknown>> = [];
   let active = ["read", "first", "second"];
   const tools = ["read", "first", "second", "inactive"].map(

@@ -4,9 +4,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  defineSupiConfigSection,
   getSupiConfigPath,
-  loadSupiConfigForScope,
   loadSupiConfigSectionForScope,
+  type SupiProjectTrust,
 } from "@mrclrchtr/supi-core/config";
 import { truncateDebugIdentity } from "@mrclrchtr/supi-core/debug";
 import type { JsonObject, JsonValue, LspConfig, ServerConfig } from "./types.ts";
@@ -24,9 +25,19 @@ const DEFAULTS: LspConfig = JSON.parse(
 
 export interface LoadConfigOptions {
   homeDir?: string;
-  /** Whether project-scoped server configuration is trusted. Defaults to true. */
-  projectTrusted?: boolean;
+  /** Trust of the project; project server configuration applies only when trusted. */
+  trust: SupiProjectTrust;
 }
+
+/**
+ * The `lsp` section. Project server definitions choose the programs that start, so every
+ * project key needs project trust.
+ */
+export const LSP_CONFIG = defineSupiConfigSection({
+  section: "lsp",
+  defaults: { servers: {} as Record<string, ServerConfig> },
+  trustExemptKeys: [],
+});
 
 /** Map from language alias → canonical config key. */
 export const LANGUAGE_ALIASES: Record<string, string> = {
@@ -52,24 +63,17 @@ function resolveAliasesInOverrides(servers: Record<string, unknown>): void {
  * from supi config (`~/.pi/agent/supi/config.json` and `.pi/supi/config.json`).
  * Each language key merges individually; omitted fields fall back to defaults.
  */
-export function loadConfig(cwd: string, options?: LoadConfigOptions): LspConfig {
+export function loadConfig(cwd: string, options: LoadConfigOptions): LspConfig {
   const defaults = DEFAULTS;
 
-  const globalLsp = loadSupiConfigForScope(
-    "lsp",
-    cwd,
-    { servers: {} as Record<string, ServerConfig> },
-    { scope: "global", homeDir: options?.homeDir },
-  );
-  const projectLsp =
-    options?.projectTrusted === false
-      ? { servers: {} as Record<string, ServerConfig> }
-      : loadSupiConfigForScope(
-          "lsp",
-          cwd,
-          { servers: {} as Record<string, ServerConfig> },
-          { scope: "project" },
-        );
+  const globalLsp = {
+    ...LSP_CONFIG.defaults,
+    ...loadSupiConfigSectionForScope("lsp", cwd, { scope: "global", homeDir: options.homeDir }),
+  };
+  const projectLsp = {
+    ...LSP_CONFIG.defaults,
+    ...loadSupiConfigSectionForScope("lsp", cwd, { scope: "project", trust: options.trust }),
+  };
 
   const fields: NonNullable<ServerConfig["typescriptExplicitFields"]> = {};
   for (const [scope, servers] of [
@@ -116,21 +120,19 @@ function captureTypeScriptOrigins(
  * Read effective explicit language disablement for the active LSP snapshot.
  * Project values override global values, including an explicit re-enable.
  */
-export function getExplicitlyDisabledLanguages(cwd: string, options?: LoadConfigOptions): string[] {
+export function getExplicitlyDisabledLanguages(cwd: string, options: LoadConfigOptions): string[] {
   const effective = new Map<string, boolean>();
   applyEnabledOverrides(
     effective,
     loadSupiConfigSectionForScope("lsp", cwd, {
       scope: "global",
-      homeDir: options?.homeDir,
+      homeDir: options.homeDir,
     }),
   );
-  if (options?.projectTrusted !== false) {
-    applyEnabledOverrides(
-      effective,
-      loadSupiConfigSectionForScope("lsp", cwd, { scope: "project" }),
-    );
-  }
+  applyEnabledOverrides(
+    effective,
+    loadSupiConfigSectionForScope("lsp", cwd, { scope: "project", trust: options.trust }),
+  );
   return [...effective]
     .filter(([, enabled]) => enabled === false)
     .map(([name]) => name)

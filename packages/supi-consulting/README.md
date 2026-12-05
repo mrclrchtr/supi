@@ -120,7 +120,7 @@ Enter additional directories as a comma-separated list. SuPi does no shell expan
 ```
 
 - A project value replaces the global list. An explicit `[]` removes inherited directories.
-- A project that Pi does not trust cannot add directories; global directories still apply.
+- Project directories apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. Otherwise global directories apply, and Pi warns once per session. For **Agent tool**, an untrusted project can only turn it off.
 - Each directory must exist when a Consultation starts, or the Consultation fails before Antigravity starts. Symlinks are resolved, so on macOS `/tmp` and `/private/tmp` are the same entry.
 - Prefer a directory for one task over all of `/tmp`, which can contain unrelated sensitive files.
 - Files in additional directories are not reported as workspace evidence.

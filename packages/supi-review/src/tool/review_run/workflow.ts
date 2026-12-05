@@ -10,6 +10,7 @@ import {
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { runDependencyBootstrap } from "@mrclrchtr/supi-agent-runtime/workspace";
 import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
+import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
 import { isRootCommit, resolveReviewSnapshot, summarizeReviewSnapshot } from "../../git.ts";
@@ -308,7 +309,10 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
     snapshot,
     review,
     scope,
-    fileNames: resolveInstructionFileNames(input.cwd, input.projectTrusted ?? false),
+    fileNames: resolveInstructionFileNames(
+      input.cwd,
+      supiProjectTrustFor(input.cwd, input.projectTrusted ?? false),
+    ),
   }).catch((error: unknown) => ({
     kind: "invalid" as const,
     reason: `Could not read the repository instruction files: ${error instanceof Error ? error.message : String(error)}`,

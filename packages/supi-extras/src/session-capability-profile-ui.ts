@@ -147,7 +147,7 @@ async function saveCurrentAs({ ctx, store, state }: ProfileActionOptions): Promi
   // Require a selection even when Global is the only permitted scope.
   const label = await ctx.ui.select(
     "Save profile in",
-    ctx.isProjectTrusted() ? ["Global", "Project"] : ["Global"],
+    store.projectTrusted() ? ["Global", "Project"] : ["Global"],
   );
   if (label === undefined) return;
   const scope = label === "Global" ? "global" : label === "Project" ? "project" : undefined;
@@ -266,7 +266,7 @@ export async function runCapabilityProfileAction(
         ? "project"
         : undefined;
   if (defaultScope && action.value === "set-default") {
-    if (defaultScope === "project" && !options.ctx.isProjectTrusted()) {
+    if (defaultScope === "project" && !options.store.projectTrusted()) {
       throw new Error("Project trust is required to change the project default.");
     }
     await setDefault(defaultScope, catalog, options);

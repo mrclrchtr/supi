@@ -8,7 +8,8 @@ const mockRecordDebugEvent = vi.hoisted(() => vi.fn());
 const mockResolveSuggestionModel = vi.hoisted(() => vi.fn());
 const mockCallSuggestionModel = vi.hoisted(() => vi.fn());
 
-vi.mock("@mrclrchtr/supi-core/config", () => ({
+vi.mock("@mrclrchtr/supi-core/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mrclrchtr/supi-core/config")>()),
   loadSupiConfig: mockLoadSupiConfig,
 }));
 

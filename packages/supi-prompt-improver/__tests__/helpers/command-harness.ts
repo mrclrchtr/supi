@@ -281,6 +281,8 @@ export function createCommandHarness(options: CommandHarnessOptions = {}): Comma
     mode: "tui",
     hasUI: true,
     cwd,
+    // .pi/settings.json above makes Pi's trust decision apply to SuPi project config.
+    isProjectTrusted: () => true,
     ui,
     model: undefined,
     modelRegistry,

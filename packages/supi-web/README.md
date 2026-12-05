@@ -88,7 +88,7 @@ The agent selects Firecrawl for each call. Turning it on does not send URLs to F
 
 ## Settings
 
-Open `/supi-settings` and choose **Web**. Both settings exist in project and global scope and apply to the running session without `/reload`.
+Open `/supi-settings` and choose **Web**. Both settings exist in project and global scope and apply to the running session without `/reload`. A project's **Firecrawl** value applies only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; For **Web Search tool**, an untrusted project can only turn it off.
 
 | Setting | Default | Effect |
 |---|---|---|

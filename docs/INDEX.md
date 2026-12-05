@@ -44,6 +44,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [ADR 0025: Installation Matrix declarations](adr/0025-installation-matrix-declarations.md) — direct package declarations stay separate from effective resource activation.
 - [ADR 0026: Session-provided Web capabilities](adr/0026-session-provided-web-capabilities.md) — loaded `supi-web` supplies Web tools to Agent and Reviewer children, without bundling and with silent omission.
 - [ADR 0027: Retrospective Evidence sources](adr/0027-retrospective-evidence-sources.md) — Session Facets, Agent Run Retrospectives, and Tooling Retrospectives stay separate sources; only `supi-insights` reads Debug events.
+- [ADR 0028: SuPi project config trust](adr/0028-supi-project-config-trust.md) — everything under `.pi/supi/` applies only in trusted projects; sections declare trust-exempt keys and reads require a trust decision.
 - [Code Intelligence: bounded workspace observations](../packages/supi-code-intelligence/docs/adr/0003-bounded-workspace-orientation.md) — generic inventories, native declarations, output budgets, captured results, and instruction delivery.
 - `agents/` — issue tracker and triage workflow for agent work in this repo.
 

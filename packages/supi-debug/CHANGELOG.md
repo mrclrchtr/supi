@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- **Breaking:** project values of `debug.agentAccess`, `debug.agentRunRetrospectivesEnabled`, and `debug.persistLevel` apply only in a trusted project. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global values apply and Pi warns once per session. The other Debug and Cache Forensics settings apply from any project. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [19.0.0]
 
 - With codemode on, the `resolves to` line that Pi appends to the `cache_forensics` description in every request shrinks from 1,248 to 403 characters (about 310 to 100 estimated tokens). It now lists the field names of the three result shapes instead of the full output type. The output schema lists the breakdown, findings, and spill results side by side instead of nesting the first two in an inner union; the returned values are unchanged ([#727](https://github.com/mrclrchtr/supi/issues/727)).

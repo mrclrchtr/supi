@@ -53,7 +53,7 @@ Open `/supi-settings` → **Prompt improver**.
 |---|---|---|---|
 | **Improver model** | `promptImprover.model` | `disabled` | The model that `/supi-improve` uses. The picker lists only your scoped models; save them with `/scoped-models` or Pi's `enabledModels` setting. With `disabled`, the command sends no request. It never falls back to the main model. |
 
-Without `supi-settings`, set the key as `provider/model-id` in your SuPi config (`~/.pi/agent/supi/config.json`, or `.pi/supi/config.json` for a project):
+Without `supi-settings`, set the key as `provider/model-id` in your SuPi config (`~/.pi/agent/supi/config.json`, or `.pi/supi/config.json` for a project). A project value applies only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`.
 
 ```json
 {

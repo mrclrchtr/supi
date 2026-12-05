@@ -1,8 +1,11 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
-  isSupiProjectConfigTrusted,
+  defineSupiConfigSection,
+  findIgnoredSupiProjectSettings,
+  formatIgnoredSupiProjectSettingsNote,
   loadSupiConfig,
-  loadSupiConfigSectionForScope,
+  type SupiProjectTrust,
+  supiProjectTrust,
 } from "@mrclrchtr/supi-core/config";
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
@@ -63,33 +66,34 @@ export const REVIEW_DEFAULTS: ReviewConfig = {
 /**
  * Review keys whose project values apply without project trust: they neither run commands,
  * share repository evidence, add provider cost, nor change what the containing Agent does.
+ * An untrusted project may also turn the review tools off (`agentToolEnabled: false`).
  */
-export const REVIEW_TRUST_EXEMPT_KEYS = [
-  "agentToolEnabled",
-  "auditEnabled",
-  "footerIndicator",
-] as const;
+export const REVIEW_TRUST_EXEMPT_KEYS = ["auditEnabled", "footerIndicator"] as const;
 
-/** Review settings that apply the same in trusted and untrusted projects. */
-export type TrustExemptReviewConfig = Pick<ReviewConfig, (typeof REVIEW_TRUST_EXEMPT_KEYS)[number]>;
+/** The `review` section with its trust policy. */
+export const REVIEW_CONFIG = defineSupiConfigSection({
+  section: REVIEW_CONFIG_SECTION,
+  defaults: REVIEW_DEFAULTS,
+  trustExemptKeys: REVIEW_TRUST_EXEMPT_KEYS,
+  disableOnlyKeys: ["agentToolEnabled"],
+});
+
+/** Review settings that control tool availability and display. */
+export type ReviewAvailabilityConfig = Pick<
+  ReviewConfig,
+  "agentToolEnabled" | "auditEnabled" | "footerIndicator"
+>;
 
 /** Options for {@link loadReviewConfig}. */
 export interface ReviewConfigLoadOptions {
-  /**
-   * Whether all project values apply; otherwise only {@link REVIEW_TRUST_EXEMPT_KEYS} do.
-   * Resolve it with `isSupiProjectConfigTrusted()`, or use {@link resolveReviewConfig}.
-   */
-  projectTrusted: boolean;
+  /** Trust of the project; without it only {@link REVIEW_TRUST_EXEMPT_KEYS} apply. */
+  trust: SupiProjectTrust;
   homeDir?: string;
 }
 
 /** Load merged and normalized review configuration. */
 export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions): ReviewConfig {
-  const raw = loadSupiConfig(REVIEW_CONFIG_SECTION, cwd, REVIEW_DEFAULTS, {
-    homeDir: options.homeDir,
-    projectTrusted: options.projectTrusted,
-    trustExemptProjectKeys: REVIEW_TRUST_EXEMPT_KEYS,
-  });
+  const raw = loadSupiConfig(REVIEW_CONFIG, cwd, options.trust, { homeDir: options.homeDir });
   const readModel = (value: unknown, fallback: string) =>
     typeof value === "string" && value.trim() ? value.trim() : fallback;
   const readThinkingLevel = (value: unknown, fallback: ReviewThinkingLevel) =>
@@ -122,13 +126,14 @@ export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions):
   };
 }
 
-/** Load the review settings that do not depend on project trust. */
-export function loadTrustExemptReviewConfig(
+/** Load the review settings that control tool availability and display. */
+export function loadReviewAvailabilityConfig(
   cwd: string,
+  trust: SupiProjectTrust,
   homeDir?: string,
-): TrustExemptReviewConfig {
+): ReviewAvailabilityConfig {
   const { agentToolEnabled, auditEnabled, footerIndicator } = loadReviewConfig(cwd, {
-    projectTrusted: false,
+    trust,
     homeDir,
   });
   return { agentToolEnabled, auditEnabled, footerIndicator };
@@ -141,54 +146,40 @@ export interface ResolvedReviewConfig {
   ignoredProjectKeys: readonly string[];
 }
 
-type ReviewConfigContext = Pick<ExtensionContext, "cwd" | "isProjectTrusted" | "hasUI"> & {
-  ui: Pick<ExtensionContext["ui"], "notify">;
-  sessionManager: Pick<ExtensionContext["sessionManager"], "getSessionId">;
-};
-
-const sessionsNotifiedOfIgnoredSettings = new Set<string>();
-
 /**
  * Load review configuration for a session context. Project values outside
- * {@link REVIEW_TRUST_EXEMPT_KEYS} apply only when `isSupiProjectConfigTrusted()` accepts
- * the project; the user is warned once per session about ignored ones.
+ * {@link REVIEW_TRUST_EXEMPT_KEYS} apply only when `isSupiProjectConfigTrusted()` accepts the
+ * project; the shared session notice of supi-core reports the ignored ones.
  */
 export function resolveReviewConfig(
-  ctx: ReviewConfigContext,
+  ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
   homeDir?: string,
 ): ResolvedReviewConfig {
-  const project = loadSupiConfigSectionForScope(REVIEW_CONFIG_SECTION, ctx.cwd, {
-    scope: "project",
-  });
-  const trustExemptKeys: readonly string[] = REVIEW_TRUST_EXEMPT_KEYS;
-  const gatedKeys = Object.keys(project ?? {}).filter((key) => !trustExemptKeys.includes(key));
-  const projectTrusted = gatedKeys.length === 0 || isSupiProjectConfigTrusted(ctx, { homeDir });
-  const ignoredProjectKeys = projectTrusted ? [] : gatedKeys;
-  if (ignoredProjectKeys.length > 0 && ctx.hasUI) {
-    const sessionId = ctx.sessionManager.getSessionId();
-    if (!sessionsNotifiedOfIgnoredSettings.has(sessionId)) {
-      sessionsNotifiedOfIgnoredSettings.add(sessionId);
-      ctx.ui.notify(formatIgnoredReviewSettingsNote(ignoredProjectKeys), "warning");
-    }
-  }
-  return { config: loadReviewConfig(ctx.cwd, { projectTrusted, homeDir }), ignoredProjectKeys };
+  const trust = supiProjectTrust(ctx, { homeDir });
+  const prefix = `${REVIEW_CONFIG_SECTION}.`;
+  const ignoredProjectKeys = findIgnoredSupiProjectSettings(ctx, {
+    homeDir,
+    sections: [REVIEW_CONFIG_SECTION],
+  }).map((setting) => setting.slice(prefix.length));
+  return { config: loadReviewConfig(ctx.cwd, { trust, homeDir }), ignoredProjectKeys };
 }
 
 /** Explain project review settings that an untrusted project sets but that do not apply. */
 export function formatIgnoredReviewSettingsNote(keys: readonly string[]): string {
-  return `Project review settings ignored because this project is not trusted: ${keys.join(", ")}. Global settings apply instead. To apply them, save a trust decision with /trust in interactive Pi.`;
+  return formatIgnoredSupiProjectSettingsNote(keys.map((key) => `${REVIEW_CONFIG_SECTION}.${key}`));
 }
 
 /** Apply configured Review tool availability to the current Pi session; returns the config used. */
 export function syncReviewAgentTools(
   pi: ExtensionAPI,
   cwd: string,
+  trust: SupiProjectTrust,
   homeDir?: string,
-): TrustExemptReviewConfig {
-  const config = loadTrustExemptReviewConfig(cwd, homeDir);
+): ReviewAvailabilityConfig {
+  const config = loadReviewAvailabilityConfig(cwd, trust, homeDir);
   const setting = (key: string) => ({
     owner: "supi-review",
-    setting: { section: REVIEW_CONFIG_SECTION, key, cwd, homeDir },
+    setting: { section: REVIEW_CONFIG_SECTION, key, cwd, homeDir, trust },
   });
   setToolsActive(pi, [REVIEW_RUN_TOOL_NAME], config.agentToolEnabled, setting("agentToolEnabled"));
   // review_audit needs both settings; with agentToolEnabled off, that one alone decides.
@@ -210,7 +201,7 @@ export function syncReviewAgentTools(
 export function registerReviewSettings(
   pi: ExtensionAPI,
   homeDir?: string,
-  afterSync?: (config: TrustExemptReviewConfig, cwd: string) => void,
+  afterSync?: (config: ReviewAvailabilityConfig, cwd: string, trust: SupiProjectTrust) => void,
 ): void {
   const currentOption = {
     value: CURRENT_SESSION_REVIEW_MODEL,
@@ -296,9 +287,9 @@ export function registerReviewSettings(
             "Show running Reviews, Background Reviews awaiting collection, and the Task Verdict counts of the latest Review in the footer.",
         },
       ],
-      afterPersist: ({ cwd }) => {
-        const config = syncReviewAgentTools(pi, cwd, homeDir);
-        afterSync?.(config, cwd);
+      afterPersist: ({ cwd, trust }) => {
+        const config = syncReviewAgentTools(pi, cwd, trust, homeDir);
+        afterSync?.(config, cwd, trust);
       },
       ...(homeDir ? { homeDir } : {}),
     }),

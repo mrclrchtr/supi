@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, expect, it } from "vitest";
 import { loadConfig } from "../../src/config/config.ts";
 import { resolveTypeScriptLaunch } from "../../src/config/typescript-launch.ts";
@@ -29,7 +30,10 @@ function compiler(root: string, installedName = "typescript", version = "6.0.3")
 function config(root: string, overrides = {}, global = {}) {
   write(root, ".pi/supi/config.json", { lsp: { servers: { typescript: overrides } } });
   write(root, "home/.pi/agent/supi/config.json", { lsp: { servers: { typescript: global } } });
-  const server = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+  const server = loadConfig(root, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir: path.join(root, "home"),
+  }).servers.typescript;
   if (!server) throw new Error("Missing TypeScript configuration");
   return server;
 }
@@ -348,7 +352,7 @@ it("discards replaced tsserver-path provenance and ignores untrusted project ove
   });
   const trustedGlobalOnly = loadConfig(root, {
     homeDir: path.join(root, "home"),
-    projectTrusted: false,
+    trust: fixedSupiProjectTrust(false),
   }).servers.typescript;
   expect(trustedGlobalOnly).toBeDefined();
   expect(

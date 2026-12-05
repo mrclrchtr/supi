@@ -8,6 +8,7 @@ import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config/config.ts";
 import type { Diagnostic, LspConfig, Position } from "../../src/config/types.ts";
@@ -58,7 +59,10 @@ const CASES: readonly ExternalChangeCase[] = [
       const link = path.join(root, "node_modules", "typescript");
       fs.mkdirSync(path.dirname(link), { recursive: true });
       fs.symlinkSync(NATIVE_TYPESCRIPT, link, "dir");
-      const typescript = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+      const typescript = loadConfig(root, {
+        trust: fixedSupiProjectTrust(true),
+        homeDir: path.join(root, "home"),
+      }).servers.typescript;
       if (!typescript) throw new Error("Missing TypeScript route");
       return { servers: { typescript } };
     },

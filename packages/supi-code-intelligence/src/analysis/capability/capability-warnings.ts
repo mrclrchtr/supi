@@ -7,6 +7,7 @@
  */
 
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import {
   type AutomaticLspPathPolicy,
   createDefaultAutomaticLspPathPolicy,
@@ -153,6 +154,7 @@ export class CapabilityWarningState {
 
 /** Options for trust-aware capability configuration reads. */
 export interface CapabilityWarningConfigOptions {
+  /** Pi's trust decision for the project (`ctx.isProjectTrusted()`). */
   readonly projectTrusted?: boolean;
   readonly homeDir?: string;
   /** Reuse the active automatic policy instead of reading a new snapshot. */
@@ -165,7 +167,10 @@ export function gatherCapabilityWarningInput(
   lspController: CapabilityWarningMissingServerSource | null,
   options: CapabilityWarningConfigOptions = {},
 ): CapabilityWarningInput {
-  const projectTrusted = options.projectTrusted !== false;
+  // Pi's trust gates the runtime; project SuPi config also needs a saved trust decision.
+  const trust = supiProjectTrustFor(cwd, options.projectTrusted === true, {
+    homeDir: options.homeDir,
+  });
   const structuralState = getDefaultWorkspaceRuntime().getWorkspace(cwd).structural.state;
   let explicitlyDisabledLanguages: string[] = [];
   let missingServers: NormalizedMissingServerEvidence[] = [];
@@ -181,13 +186,10 @@ export function gatherCapabilityWarningInput(
       // not fall through to an unprotected workspace scan.
       const automaticPathPolicy =
         options.automaticPathPolicy ??
-        createDefaultAutomaticLspPathPolicy(cwd, {
-          projectTrusted,
-          homeDir: options.homeDir,
-        });
-      const config = loadConfig(cwd, { projectTrusted, homeDir: options.homeDir });
+        createDefaultAutomaticLspPathPolicy(cwd, { trust, homeDir: options.homeDir });
+      const config = loadConfig(cwd, { trust, homeDir: options.homeDir });
       explicitlyDisabledLanguages = getExplicitlyDisabledLanguages(cwd, {
-        projectTrusted,
+        trust,
         homeDir: options.homeDir,
       });
       missingServers = scanMissingServers(config, cwd, undefined, automaticPathPolicy);

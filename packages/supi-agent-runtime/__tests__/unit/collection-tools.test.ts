@@ -1,3 +1,4 @@
+import { UNTRUSTED_SUPI_PROJECT } from "@mrclrchtr/supi-core/config";
 import { clearToolActivations, getToolActivation } from "@mrclrchtr/supi-core/session";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,6 +10,7 @@ const reviewSetting = {
   key: "agentToolEnabled",
   cwd: "/nonexistent-supi-cwd",
   homeDir: "/nonexistent-supi-home",
+  trust: UNTRUSTED_SUPI_PROJECT,
 };
 
 function owner(source: string, demand?: { active: boolean; setting?: typeof reviewSetting }) {

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import {
   configureDebugRegistry,
   getDebugEvents,
@@ -62,7 +63,10 @@ it.each(["native-only", "mixed"])(
     const file = path.join(root, "index.ts");
     fs.writeFileSync(file, 'export const answer: number = "wrong";\n');
     vi.stubEnv("PATH", "");
-    const typescript = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+    const typescript = loadConfig(root, {
+      trust: fixedSupiProjectTrust(true),
+      homeDir: path.join(root, "home"),
+    }).servers.typescript;
     if (!typescript) throw new Error("Missing TypeScript route");
     const config = { servers: { typescript } };
     expect(scanProjectCapabilities(config, root)).toMatchObject([
@@ -216,7 +220,10 @@ it("reports known native selection facts when launch-file validation fails witho
   fs.writeFileSync(path.join(root, "tsconfig.json"), "{}");
   const file = path.join(root, "index.ts");
   fs.writeFileSync(file, "export const value = 1;");
-  const typescript = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+  const typescript = loadConfig(root, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir: path.join(root, "home"),
+  }).servers.typescript;
   if (!typescript) throw new Error("Missing TypeScript route");
   vi.stubEnv("PATH", "");
   const config = { servers: { typescript } };
@@ -254,7 +261,10 @@ it("routes and synchronizes native TSX/JSX and module suffixes", async () => {
       include: ["**/*"],
     }),
   );
-  const typescript = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+  const typescript = loadConfig(root, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir: path.join(root, "home"),
+  }).servers.typescript;
   if (!typescript) throw new Error("Missing TypeScript route");
   owner = createWorkspaceLspRuntimeOwner(new LspManager({ servers: { typescript } }, root));
   const runtime = owner.runtime;
@@ -289,7 +299,10 @@ it("keeps every exact-name declaration in a native answer cut at its row limit",
     "export function git() {}\nexport type T = { git: 1 };\n",
   );
   vi.stubEnv("PATH", "");
-  const typescript = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+  const typescript = loadConfig(root, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir: path.join(root, "home"),
+  }).servers.typescript;
   if (!typescript) throw new Error("Missing TypeScript route");
   owner = createWorkspaceLspRuntimeOwner(new LspManager({ servers: { typescript } }, root));
   await expect(owner.runtime.waitUntilReadyForFile(path.join(root, "a.ts"))).resolves.toMatchObject(
@@ -334,7 +347,10 @@ it("loads a project whose first warm-up candidate it excludes", async () => {
     write(`packages/${name}/src/index.ts`, `export const ${name} = 1;\n`);
   }
   vi.stubEnv("PATH", "");
-  const typescript = loadConfig(root, { homeDir: path.join(root, "home") }).servers.typescript;
+  const typescript = loadConfig(root, {
+    trust: fixedSupiProjectTrust(true),
+    homeDir: path.join(root, "home"),
+  }).servers.typescript;
   if (!typescript) throw new Error("Missing TypeScript route");
   owner = createWorkspaceLspRuntimeOwner(new LspManager({ servers: { typescript } }, root));
   await expect(owner.runtime.waitUntilReadyForFile(source)).resolves.toMatchObject({

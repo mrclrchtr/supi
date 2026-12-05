@@ -97,7 +97,7 @@ To reduce the cost, set skills that you start only yourself to **Model invocatio
 
 ## Requirements and limits
 
-- Project choices need a trusted project. In an untrusted project, SuPi ignores the project's skill choices and refuses to write new ones.
+- Project choices need a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. In an untrusted project, SuPi ignores the project's skill choices and refuses to write new ones.
 - The `$` autocomplete needs Pi's interactive editor. The `$name` replacement also applies to prompts sent through RPC.
 - `$name` works only for skill names that use lowercase letters, digits, and hyphens and that start with a letter or digit.
 - SuPi reads the installed skill names when the session starts. Run `/reload` after you add or remove skills.

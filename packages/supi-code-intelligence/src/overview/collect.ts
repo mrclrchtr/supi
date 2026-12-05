@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
+import { loadAutomaticExclusionPatterns, type SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { observeWorkspace } from "../analysis/workspace/observe.ts";
 import { workspaceOrientationData } from "../session/orientation/workspace-context.ts";
 import { prepareWorkspaceOutput } from "../tool/code_orientation/workspace-output.ts";
@@ -7,7 +7,7 @@ import { prepareWorkspaceOutput } from "../tool/code_orientation/workspace-outpu
 /** Capture a first-turn map without requiring any project metadata or provider. */
 export async function collectOverview(
   cwd: string,
-  projectTrusted: boolean,
+  trust: SupiProjectTrust,
   homeDir?: string,
   gradleObserver?: import("../analysis/gradle/types.ts").GradleObserver,
 ) {
@@ -16,7 +16,7 @@ export async function collectOverview(
   } catch {
     return null;
   }
-  const exclude = loadAutomaticExclusionPatterns(cwd, { projectTrusted, homeDir });
+  const exclude = loadAutomaticExclusionPatterns(cwd, { trust, homeDir });
   const control = { deadline: Date.now() + 10_000 };
   let observation = await observeWorkspace(cwd, {
     exclude,

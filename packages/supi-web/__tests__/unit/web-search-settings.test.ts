@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadWebConfig } from "../../src/config.ts";
 import { registerWebSettings } from "../../src/settings-registration.ts";
@@ -122,7 +123,7 @@ describe("Web Search settings", () => {
         (row) => row.field.key === "firecrawlEnabled",
       );
     expect(await firecrawlRow()).toMatchObject({ editValue: "off", source: "default" });
-    expect(loadWebConfig(cwd, homeDir).firecrawlEnabled).toBe(false);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(false);
 
     const enabled = await module.apply({
       scope: "global",
@@ -134,17 +135,19 @@ describe("Web Search settings", () => {
     expect(enabled.notice?.message).toContain("FIRECRAWL_API_KEY");
     expect(enabled.notice?.message).not.toContain("/reload");
     expect(await firecrawlRow()).toMatchObject({ editValue: "on", source: "global" });
-    expect(loadWebConfig(cwd, homeDir).firecrawlEnabled).toBe(true);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(true);
 
+    markSupiProjectTrusted(cwd);
     const disabled = await module.apply({
       scope: "project",
       cwd,
+      ctx: makeCtx({ cwd, isProjectTrusted: () => true }) as never,
       fieldKey: "firecrawlEnabled",
       action: { kind: "set", value: "off" },
     });
     expect(disabled.notice).toMatchObject({ level: "info" });
     expect(await firecrawlRow()).toMatchObject({ editValue: "off", source: "project" });
-    expect(loadWebConfig(cwd, homeDir).firecrawlEnabled).toBe(false);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(false);
 
     await module.apply({
       scope: "project",
@@ -160,7 +163,7 @@ describe("Web Search settings", () => {
       action: { kind: "unset" },
     });
     expect(await firecrawlRow()).toMatchObject({ editValue: "off", source: "default" });
-    expect(loadWebConfig(cwd, homeDir).firecrawlEnabled).toBe(false);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(false);
     expect(pi.setActiveTools).not.toHaveBeenCalled();
   });
 

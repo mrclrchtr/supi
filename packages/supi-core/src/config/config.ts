@@ -8,6 +8,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
+import type { SupiProjectTrust } from "./project-trust.ts";
+import {
+  appliesWithoutTrust,
+  getSupiProjectTrustPolicy,
+  type SupiConfigSection,
+  type SupiProjectTrustPolicy,
+} from "./sections.ts";
 
 const GLOBAL_CONFIG_DIR = `${CONFIG_DIR_NAME}/agent/supi`;
 const PROJECT_CONFIG_DIR = `${CONFIG_DIR_NAME}/supi`;
@@ -70,25 +77,21 @@ export interface SupiConfigOptions {
   homeDir?: string;
 }
 
-/** Options for loading the effective config of one section. */
-export interface LoadSupiConfigOptions extends SupiConfigOptions {
-  /**
-   * Whether project values apply. Defaults to true. Pass the result of
-   * `isSupiProjectConfigTrusted()` for sections whose values run commands, share data,
-   * or add cost.
-   */
-  projectTrusted?: boolean;
-  /**
-   * Project keys that apply even when `projectTrusted` is false. List only keys whose
-   * project value has no security, privacy, or cost impact.
-   */
-  trustExemptProjectKeys?: readonly string[];
-}
+/** Options for reading the values of one scope that apply. */
+export type SupiConfigScopeReadOptions = SupiConfigOptions &
+  (
+    | { scope: "global" }
+    | {
+        scope: "project";
+        /** Trust of the project; without it only keys of the section's declared policy apply. */
+        trust: SupiProjectTrust;
+      }
+  );
 
 /** Options for loading automatic code-intelligence exclusions. */
 export interface AutomaticExclusionOptions extends SupiConfigOptions {
-  /** Whether the project config is trusted and can apply. Defaults to true. */
-  projectTrusted?: boolean;
+  /** Trust of the project; decides whether project `lsp` values are checked. */
+  trust: SupiProjectTrust;
 }
 
 /**
@@ -101,23 +104,24 @@ export interface AutomaticExclusionOptions extends SupiConfigOptions {
  */
 export function loadAutomaticExclusionPatterns(
   cwd: string,
-  options: AutomaticExclusionOptions = {},
+  options: AutomaticExclusionOptions,
 ): readonly string[] {
-  const projectTrusted = options.projectTrusted !== false;
   const globalCodeIntelligence = loadSupiConfigSectionForScope("code-intelligence", cwd, {
     scope: "global",
     homeDir: options.homeDir,
   });
-  const projectCodeIntelligence = projectTrusted
-    ? loadSupiConfigSectionForScope("code-intelligence", cwd, { scope: "project" })
-    : null;
+  const projectCodeIntelligence = loadSupiConfigSectionForScope("code-intelligence", cwd, {
+    scope: "project",
+    trust: options.trust,
+  });
   const globalLsp = loadSupiConfigSectionForScope("lsp", cwd, {
     scope: "global",
     homeDir: options.homeDir,
   });
-  const projectLsp = projectTrusted
-    ? loadSupiConfigSectionForScope("lsp", cwd, { scope: "project" })
-    : null;
+  const projectLsp = loadSupiConfigSectionForScope("lsp", cwd, {
+    scope: "project",
+    trust: options.trust,
+  });
 
   const legacyPath = findLegacyExclusionPath(cwd, options, globalLsp, projectLsp);
   if (legacyPath) {
@@ -127,7 +131,6 @@ export function loadAutomaticExclusionPatterns(
   }
 
   const source = findExclusionSource(cwd, options, {
-    projectTrusted,
     globalCodeIntelligence,
     projectCodeIntelligence,
   });
@@ -163,17 +166,12 @@ function findExclusionSource(
   cwd: string,
   options: AutomaticExclusionOptions,
   sections: {
-    projectTrusted: boolean;
     globalCodeIntelligence: Record<string, unknown> | null;
     projectCodeIntelligence: Record<string, unknown> | null;
   },
 ): ExclusionSource | null {
-  const { projectTrusted, globalCodeIntelligence, projectCodeIntelligence } = sections;
-  if (
-    projectTrusted &&
-    projectCodeIntelligence &&
-    Object.hasOwn(projectCodeIntelligence, "exclude")
-  ) {
+  const { globalCodeIntelligence, projectCodeIntelligence } = sections;
+  if (projectCodeIntelligence && Object.hasOwn(projectCodeIntelligence, "exclude")) {
     return { value: projectCodeIntelligence.exclude, path: getSupiConfigPath("project", cwd) };
   }
   if (globalCodeIntelligence && Object.hasOwn(globalCodeIntelligence, "exclude")) {
@@ -196,62 +194,66 @@ function validateExclusionSource(source: ExclusionSource | null): readonly strin
 }
 
 /**
- * Load and merge config for a given extension section.
+ * Load and merge config for a declared section.
  *
- * Resolution order: defaults ← global ← project. In an untrusted project
- * (`projectTrusted: false`), only `trustExemptProjectKeys` apply from the project.
+ * Resolution order: defaults ← global ← project. Project keys outside the section's trust
+ * policy apply only when `trust` is trusted; trust is resolved only when the project sets
+ * such a key.
  */
-export function loadSupiConfig<T>(
-  section: string,
+export function loadSupiConfig<T extends object>(
+  spec: SupiConfigSection<T>,
   cwd: string,
-  defaults: T,
-  options?: LoadSupiConfigOptions,
+  trust: SupiProjectTrust,
+  options?: SupiConfigOptions,
 ): T {
-  const globalConfig = readJsonFile(getGlobalConfigPath(options?.homeDir));
-  const projectConfig = readJsonFile(getProjectConfigPath(cwd));
-
-  const globalSection = extractSection(globalConfig, section);
-  const projectSection = extractSection(projectConfig, section);
-  const applicableProjectSection =
-    options?.projectTrusted === false
-      ? pickKeys(projectSection, options.trustExemptProjectKeys ?? [])
-      : projectSection;
-
-  return shallowMerge(defaults, globalSection, applicableProjectSection);
+  const globalSection = extractSection(
+    readJsonFile(getGlobalConfigPath(options?.homeDir)),
+    spec.section,
+  );
+  const projectSection = applicableProjectValues(
+    extractSection(readJsonFile(getProjectConfigPath(cwd)), spec.section),
+    spec,
+    trust,
+  );
+  return shallowMerge(spec.defaults, globalSection, projectSection);
 }
 
-function pickKeys(
+/** Return the project values that apply under `trust`. */
+function applicableProjectValues(
   values: Record<string, unknown> | null,
-  keys: readonly string[],
+  policy: SupiProjectTrustPolicy,
+  trust: SupiProjectTrust,
 ): Record<string, unknown> | null {
   if (!values) return null;
-  return Object.fromEntries(
-    keys.filter((key) => Object.hasOwn(values, key)).map((key) => [key, values[key]]),
+  const entries = Object.entries(values);
+  const untrustedEntries = entries.filter(([key, value]) =>
+    appliesWithoutTrust(policy, key, value),
   );
+  if (untrustedEntries.length === entries.length || trust.trusted) return values;
+  return Object.fromEntries(untrustedEntries);
 }
 
 /**
- * Load config for a single scope only.
- *
- * Resolution order: defaults ← selected scope
- *
- * This is useful for settings UIs that need to show the raw values stored in
- * one scope, rather than the effective merged config.
+ * Load the values of one section and scope that apply. Without project trust, only project
+ * keys allowed by the trust policy that the owning package declared with
+ * `defineSupiConfigSection()` apply; none for an undeclared section.
  */
-export function loadSupiConfigForScope<T>(
+export function loadSupiConfigSectionForScope(
   section: string,
   cwd: string,
-  defaults: T,
-  options: { scope: "global" | "project" } & SupiConfigOptions,
-): T {
-  const config = readJsonFile(getSupiConfigPath(options.scope, cwd, { homeDir: options.homeDir }));
-
-  const scopedSection = extractSection(config, section);
-  return shallowMerge(defaults, scopedSection);
+  options: SupiConfigScopeReadOptions,
+): Record<string, unknown> | null {
+  const stored = readStoredSupiConfigSection(section, cwd, options);
+  if (options.scope === "global") return stored;
+  return applicableProjectValues(stored, getSupiProjectTrustPolicy(section), options.trust);
 }
 
-/** Load the raw object for one config section and one scope. */
-export function loadSupiConfigSectionForScope(
+/**
+ * Read the stored values of one section and scope without the project trust filter.
+ * Use it to show or edit stored values, such as in `/supi-settings`, or in a consumer that
+ * applies project values only after its own `isSupiProjectConfigTrusted()` check.
+ */
+export function readStoredSupiConfigSection(
   section: string,
   cwd: string,
   options: { scope: "global" | "project" } & SupiConfigOptions,
@@ -265,23 +267,26 @@ export type SupiConfigValueScope = "project" | "global" | "default";
 
 /**
  * Return which scope supplies `section.key` under the resolution order of
- * {@link loadSupiConfig}: project, then global, then the package default. An untrusted
- * project (`projectTrusted: false`) is skipped, for packages that ignore it. Only the
- * presence of the key counts: a value that the package's loader rejects as invalid still
- * reports the scope that sets it.
+ * {@link loadSupiConfig}: project, then global, then the package default. A project value
+ * that does not apply under `trust` is skipped. Only the presence of the key counts: a
+ * value that the package's loader rejects as invalid still reports the scope that sets it.
  */
 export function resolveSupiConfigValueScope(
   section: string,
   key: string,
   cwd: string,
-  options: SupiConfigOptions & { projectTrusted?: boolean } = {},
+  options: SupiConfigOptions & { trust: SupiProjectTrust },
 ): SupiConfigValueScope {
-  const scopes =
-    options.projectTrusted === false ? ["global" as const] : (["project", "global"] as const);
-  for (const scope of scopes) {
-    const values = loadSupiConfigSectionForScope(section, cwd, { scope, homeDir: options.homeDir });
-    if (values && Object.hasOwn(values, key)) return scope;
-  }
+  const project = loadSupiConfigSectionForScope(section, cwd, {
+    scope: "project",
+    trust: options.trust,
+  });
+  if (project && Object.hasOwn(project, key)) return "project";
+  const global = loadSupiConfigSectionForScope(section, cwd, {
+    scope: "global",
+    homeDir: options.homeDir,
+  });
+  if (global && Object.hasOwn(global, key)) return "global";
   return "default";
 }
 

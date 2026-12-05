@@ -155,7 +155,7 @@ Pi's thinking and tool-detail shortcuts (Ctrl+T and Ctrl+O by default) also work
 
 SuPi reads profiles from three places. For each field, the first source that sets it wins:
 
-1. `.pi/supi/agents/<id>/profile.json` in the project, only when Pi trusts the project
+1. `.pi/supi/agents/<id>/profile.json` in the project, only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`
 2. `~/.pi/agent/supi/agents/<id>/profile.json`
 3. the built-in profiles of this package
 
@@ -197,7 +197,7 @@ A profile can allow `web_fetch_md`, `web_search`, `web_docs_search`, and `web_do
 
 ## Settings
 
-Open `/supi-settings` and go to **Agent**. Settings apply globally or per project; Inherit removes the value from that scope.
+Open `/supi-settings` and go to **Agent**. Settings apply globally or per project; Inherit removes the value from that scope. Project values of the run limit, the bootstrap command, and the Plan Critique settings apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; For **Agent Run tool**, an untrusted project can only turn it off.
 
 | Setting | Key | Default | Effect |
 |---|---|---|---|

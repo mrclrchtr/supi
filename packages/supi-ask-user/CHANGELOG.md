@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- Project overrides of the `ask_user` prompt text now also apply after you save a decision with `/trust`, not only when the project has `.pi/settings.json` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [19.0.0]
 
 - An unanswered question no longer turns the result into "needs discussion". The agent now gets one line per question in form order, with `(unanswered)` for a question without an answer, and no interpretation. Say what you want to discuss in a form, question, or option comment ([#738](https://github.com/mrclrchtr/supi/issues/738)).

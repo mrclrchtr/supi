@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
+import { fixedSupiProjectTrust, loadAutomaticExclusionPatterns } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it } from "vitest";
 import { LspRuntimeController } from "../../src/session/runtime-controller.ts";
 import { getWorkspaceLspRuntime } from "../../src/session/runtime-registry.ts";
@@ -30,7 +30,12 @@ afterEach(() => {
 describe("automatic exclusion loader", () => {
   it("returns defaults when no config exists", () => {
     const tmpDir = makeProjectDir();
-    expect(loadAutomaticExclusionPatterns(tmpDir, { homeDir: tmpDir })).toEqual([]);
+    expect(
+      loadAutomaticExclusionPatterns(tmpDir, {
+        trust: fixedSupiProjectTrust(true),
+        homeDir: tmpDir,
+      }),
+    ).toEqual([]);
   });
 
   it("reads project exclusion patterns from code-intelligence", () => {
@@ -41,7 +46,9 @@ describe("automatic exclusion loader", () => {
       JSON.stringify({ "code-intelligence": { exclude: ["**/*.test.ts"] } }),
     );
 
-    expect(loadAutomaticExclusionPatterns(tmpDir)).toEqual(["**/*.test.ts"]);
+    expect(loadAutomaticExclusionPatterns(tmpDir, { trust: fixedSupiProjectTrust(true) })).toEqual([
+      "**/*.test.ts",
+    ]);
   });
 });
 
@@ -51,7 +58,9 @@ describe("LspRuntimeController", () => {
   it("creates a controller that can be started and shut down", async () => {
     const tmpDir = makeProjectDir();
 
-    const controller = new LspRuntimeController(tmpDir);
+    const controller = new LspRuntimeController(tmpDir, undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
     expect(controller.cwd).toBe(tmpDir);
     expect(controller.kind).toBe("initial");
 
@@ -67,7 +76,10 @@ describe("LspRuntimeController", () => {
       JSON.stringify({ lsp: { exclude: ["fixtures/"] } }),
     );
 
-    const controller = new LspRuntimeController(tmpDir, undefined, { homeDir: makeProjectDir() });
+    const controller = new LspRuntimeController(tmpDir, undefined, {
+      trust: fixedSupiProjectTrust(true),
+      homeDir: makeProjectDir(),
+    });
     const result = await controller.start();
 
     expect(result).toMatchObject({
@@ -94,7 +106,9 @@ describe("LspRuntimeController", () => {
       }),
     );
 
-    const controller = new LspRuntimeController(tmpDir);
+    const controller = new LspRuntimeController(tmpDir, undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const result = await controller.start();
     // Should not be disabled — per-language disable still allows other servers
     expect(result.kind).not.toBe("disabled");
@@ -128,7 +142,9 @@ describe("LspRuntimeController", () => {
       }),
     );
 
-    const controller = new LspRuntimeController(tmpDir);
+    const controller = new LspRuntimeController(tmpDir, undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const result = await controller.start();
 
     expect(result).toEqual({
@@ -145,7 +161,9 @@ describe("LspRuntimeController", () => {
     const tmpDir = makeProjectDir();
     fs.writeFileSync(path.join(tmpDir, "package.json"), JSON.stringify({ name: "test-project" }));
 
-    const controller = new LspRuntimeController(tmpDir);
+    const controller = new LspRuntimeController(tmpDir, undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const result = await controller.start();
 
     if (result.kind === "ready") {

@@ -10,9 +10,12 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import {
   loadSupiConfigSectionForScope,
+  readStoredSupiConfigSection,
   removeSupiConfigKey,
   writeSupiConfig,
 } from "../config/config.ts";
+import { type SupiProjectTrust, supiProjectTrustOf } from "../config/project-trust.ts";
+import { appliesWithoutTrust, getSupiProjectTrustPolicy } from "../config/sections.ts";
 import type { SettingsApplyResult, SettingsModule, SettingsScope } from "./settings-registry.ts";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -34,6 +37,8 @@ export interface SettingsPersistedChange {
   effectiveValue: unknown;
   /** Where the effective value now comes from. */
   effectiveSource: ValueSource;
+  /** Trust of the project for re-reading config after the change. */
+  trust: SupiProjectTrust;
 }
 
 /** Helpers passed to custom-field persist handlers. */
@@ -208,6 +213,8 @@ export interface ScopedFieldValue {
    * Undefined otherwise.
    */
   inheritanceSource?: "global" | "default";
+  /** The stored project value does not apply because the project is not trusted. */
+  ignoredUntrusted?: boolean;
 }
 
 // ── Source resolution ─────────────────────────────────────────────────────
@@ -259,6 +266,11 @@ export function formatValue(value: unknown, field: SettingsField): string {
     default:
       return String(value ?? "");
   }
+}
+
+/** Build source-badged display text for a project value that does not apply untrusted. */
+export function ignoredProjectBadge(displayValue: string): string {
+  return `${displayValue} (project, ignored: not trusted)`;
 }
 
 /** Build source-badged display text. */
@@ -319,6 +331,7 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
 
   let effectiveValue: unknown;
   let effectiveSource: ValueSource;
+  const trust = settingsTrust(ctx, cwd, options);
 
   if (field.kind === "custom") {
     const resolved = field.resolve(scope, cwd, ctx);
@@ -327,7 +340,7 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
   } else {
     const projectRaw = loadSupiConfigSectionForScope(options.section, cwd, {
       scope: "project",
-      homeDir: options.homeDir,
+      trust,
     });
     const globalRaw = loadSupiConfigSectionForScope(options.section, cwd, {
       scope: "global",
@@ -345,9 +358,19 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
     action: action.kind === "set" ? "set" : "delete",
     effectiveValue,
     effectiveSource,
+    trust,
   };
   if (action.kind === "set") change.storedValue = storedValue;
   options.afterPersist(change);
+}
+
+/** Trust of the project at `cwd`; without a context, only trust-exempt project keys apply. */
+function settingsTrust(
+  ctx: ExtensionContext | undefined,
+  cwd: string,
+  options: Pick<ConfigSettingsOptions, "homeDir">,
+): SupiProjectTrust {
+  return supiProjectTrustOf(ctx, cwd, { homeDir: options.homeDir });
 }
 
 function resolveConfigRows(
@@ -357,14 +380,18 @@ function resolveConfigRows(
   ctx?: ExtensionContext,
 ): ScopedFieldValue[] {
   const defaults = options.defaults as Record<string, unknown>;
-  const projectRaw = loadSupiConfigSectionForScope(options.section, cwd, {
+  // Stored values: the project view shows and edits what the file holds, marking values
+  // that do not apply because the project is not trusted.
+  const projectRaw = readStoredSupiConfigSection(options.section, cwd, {
     scope: "project",
     homeDir: options.homeDir,
   });
-  const globalRaw = loadSupiConfigSectionForScope(options.section, cwd, {
+  const globalRaw = readStoredSupiConfigSection(options.section, cwd, {
     scope: "global",
     homeDir: options.homeDir,
   });
+  const policy = getSupiProjectTrustPolicy(options.section);
+  const trust = settingsTrust(ctx, cwd, options);
 
   return options.fields.map((field) => {
     if (field.kind === "custom") {
@@ -380,23 +407,47 @@ function resolveConfigRows(
       };
     }
 
-    const { value, source } = resolveValue(field.key, defaults, projectRaw, globalRaw, scope);
-    const displayValue = formatValue(value, field);
-    const inheritanceSource =
-      scope === "project" && source === "project"
-        ? globalRaw && field.key in globalRaw
-          ? "global"
-          : "default"
-        : undefined;
-
-    return {
+    const ignoredUntrusted = (source: ValueSource) =>
+      source === "project" &&
+      !appliesWithoutTrust(policy, field.key, projectRaw?.[field.key]) &&
+      !trust.trusted;
+    return resolveDeclarativeRow(
       field,
-      displayValue: sourceBadge(displayValue, source),
-      editValue: formatEditValue(value, field),
-      source,
-      inheritanceSource,
-    };
+      { defaults, projectRaw, globalRaw, scope },
+      ignoredUntrusted,
+    );
   });
+}
+
+/** Build one row of a declarative field; `ignoredUntrusted` marks project values that do not apply. */
+function resolveDeclarativeRow(
+  field: Exclude<SettingsField, CustomField>,
+  values: {
+    defaults: Record<string, unknown>;
+    projectRaw: Record<string, unknown> | null;
+    globalRaw: Record<string, unknown> | null;
+    scope: SettingsScope;
+  },
+  ignoredUntrusted: (source: ValueSource) => boolean,
+): ScopedFieldValue {
+  const { defaults, projectRaw, globalRaw, scope } = values;
+  const { value, source } = resolveValue(field.key, defaults, projectRaw, globalRaw, scope);
+  const displayValue = formatValue(value, field);
+  const inheritanceSource =
+    scope === "project" && source === "project"
+      ? globalRaw && field.key in globalRaw
+        ? "global"
+        : "default"
+      : undefined;
+  const ignored = ignoredUntrusted(source);
+  return {
+    field,
+    displayValue: ignored ? ignoredProjectBadge(displayValue) : sourceBadge(displayValue, source),
+    editValue: formatEditValue(value, field),
+    source,
+    inheritanceSource,
+    ...(ignored ? { ignoredUntrusted: true } : {}),
+  };
 }
 
 async function applyConfigAction(

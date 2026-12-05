@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { git, lockReasons, repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backgroundHarness, task } from "../helpers/background-harness.ts";
@@ -43,7 +44,7 @@ const creator = (id: string, worktree: Record<string, string> = {}, profile = "g
 const streaming = () => harness?.children.filter((child) => child.session.isStreaming) ?? [];
 
 async function setup() {
-  harness = await backgroundHarness(sdk);
+  harness = await backgroundHarness(sdk, { projectTrusted: true });
   copyRepository(harness.ctx.cwd);
   return harness;
 }
@@ -133,6 +134,7 @@ describe("Agent Workspaces created per writer", () => {
 
   it("runs the configured Dependency Bootstrap in each created worktree before its task", async () => {
     const h = await setup();
+    markSupiProjectTrusted(h.ctx.cwd);
     mkdirSync(join(h.ctx.cwd, ".pi/supi"), { recursive: true });
     writeFileSync(
       join(h.ctx.cwd, ".pi/supi/config.json"),
@@ -178,6 +180,7 @@ describe("rejected worktree requests leave nothing behind", () => {
 
   it("removes every created worktree when the Dependency Bootstrap fails", async () => {
     const h = await setup();
+    markSupiProjectTrusted(h.ctx.cwd);
     mkdirSync(join(h.ctx.cwd, ".pi/supi"), { recursive: true });
     writeFileSync(
       join(h.ctx.cwd, ".pi/supi/config.json"),

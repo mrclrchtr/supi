@@ -1,4 +1,5 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { isSupiProjectConfigTrusted } from "@mrclrchtr/supi-core/config";
 import type {
   SessionCapabilityProfileSnapshot,
   SessionCapabilitySkill,
@@ -32,7 +33,7 @@ export async function openCapabilitySelector(options: SelectorOptions): Promise<
   const store = createCapabilityProfileStore({
     cwd: ctx.cwd,
     homeDir: options.homeDir,
-    isProjectTrusted: () => ctx.isProjectTrusted(),
+    isProjectTrusted: () => isSupiProjectConfigTrusted(ctx, { homeDir: options.homeDir }),
   });
   let initialSection: CapabilitySection = "tools";
   while (true) {
@@ -40,7 +41,7 @@ export async function openCapabilitySelector(options: SelectorOptions): Promise<
       catalog: store.read(),
       tools,
       skills,
-      projectTrusted: ctx.isProjectTrusted(),
+      projectTrusted: isSupiProjectConfigTrusted(ctx, { homeDir: options.homeDir }),
     });
     const action = await ctx.ui.custom<CapabilityProfileAction | undefined>(
       (tui, theme, _keys, done) =>

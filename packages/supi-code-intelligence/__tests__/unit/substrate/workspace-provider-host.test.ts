@@ -138,7 +138,7 @@ describe("Workspace provider host", () => {
 
     expect(second.automaticPathPolicy).toBe(first.automaticPathPolicy);
     expect(createDefaultAutomaticLspPathPolicy).toHaveBeenCalledExactlyOnceWith("/workspace", {
-      projectTrusted: true,
+      trust: expect.anything(),
       homeDir,
     });
     await first.release();
@@ -169,7 +169,7 @@ describe("Workspace provider host", () => {
         homeDir: otherHome,
       });
       expect(createDefaultAutomaticLspPathPolicy).toHaveBeenLastCalledWith("/workspace", {
-        projectTrusted: true,
+        trust: expect.anything(),
         homeDir: otherHome,
       });
       expect(mocks.lsp).toHaveLength(1);

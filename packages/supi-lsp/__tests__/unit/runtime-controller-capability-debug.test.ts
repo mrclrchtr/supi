@@ -3,6 +3,7 @@
 // initialize, register, unregister, or shutdown clearing.
 
 import { WorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import {
   configureDebugRegistry,
   getDebugEvents,
@@ -116,6 +117,7 @@ describe("LSP capability transition telemetry", () => {
 
   it("emits one event per ready↔pending transition with workspace identity", async () => {
     const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
       automaticPathPolicy: createAutomaticLspPathPolicy("/project", []),
     });
     await controller.start();
@@ -140,6 +142,7 @@ describe("LSP capability transition telemetry", () => {
 
   it("publishes no capability event for shutdown clearing or late replay", async () => {
     const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
       automaticPathPolicy: createAutomaticLspPathPolicy("/project", []),
     });
     await controller.start();

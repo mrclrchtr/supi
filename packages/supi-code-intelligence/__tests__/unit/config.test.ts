@@ -2,9 +2,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CODE_INTELLIGENCE_DEFAULTS,
@@ -54,8 +55,10 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ lsp: { exclude: ["fixtures/"] } }),
     );
 
-    expect(loadCodeIntelligenceConfig(tmpDir, tmpDir).overviewEnabled).toBe(true);
-    expect(resolveOverviewEnabled(tmpDir, true, tmpDir)).toBe(true);
+    expect(
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).overviewEnabled,
+    ).toBe(true);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), tmpDir)).toBe(true);
   });
 
   it("loads trusted project-only file associations", () => {
@@ -71,7 +74,7 @@ describe("CodeIntelligenceConfig", () => {
       }),
     );
 
-    const resolver = loadProjectFileAssociations(tmpDir, true);
+    const resolver = loadProjectFileAssociations(tmpDir, fixedSupiProjectTrust(true));
 
     expect(resolver.languageForFile(path.join(tmpDir, "vendor/sdk/api.h"))).toBe("cpp");
     expect(resolver.languageForFile(path.join(tmpDir, "api.h"))).toBe("c");
@@ -88,7 +91,7 @@ describe("CodeIntelligenceConfig", () => {
         JSON.stringify({ "code-intelligence": { fileAssociations } }),
       );
 
-      expect(() => loadProjectFileAssociations(tmpDir, true)).toThrow(
+      expect(() => loadProjectFileAssociations(tmpDir, fixedSupiProjectTrust(true))).toThrow(
         `Invalid trusted project configuration in ${path.join(tmpDir, ".pi/supi/config.json")}`,
       );
     },
@@ -107,7 +110,7 @@ describe("CodeIntelligenceConfig", () => {
         },
       }),
     );
-    const snapshot = loadProjectFileAssociations(tmpDir, true);
+    const snapshot = loadProjectFileAssociations(tmpDir, fixedSupiProjectTrust(true));
     fs.writeFileSync(
       configPath,
       JSON.stringify({
@@ -119,7 +122,9 @@ describe("CodeIntelligenceConfig", () => {
 
     expect(snapshot.languageForFile(path.join(tmpDir, "api.h"))).toBe("cpp");
     expect(
-      loadProjectFileAssociations(tmpDir, true).languageForFile(path.join(tmpDir, "api.h")),
+      loadProjectFileAssociations(tmpDir, fixedSupiProjectTrust(true)).languageForFile(
+        path.join(tmpDir, "api.h"),
+      ),
     ).toBe("c");
   });
 
@@ -132,7 +137,7 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { fileAssociations: "not-an-array" } }),
     );
 
-    const resolver = loadProjectFileAssociations(tmpDir, false);
+    const resolver = loadProjectFileAssociations(tmpDir, fixedSupiProjectTrust(false));
 
     expect(resolver.languageForFile(path.join(tmpDir, "api.h"))).toBe("c");
   });
@@ -146,8 +151,28 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { instructionFileNames: ["RULES.md"] } }),
     );
 
-    expect(loadCodeIntelligenceConfig(tmpDir, tmpDir).instructionFileNames).toEqual(["RULES.md"]);
-    expect(loadCodeIntelligenceConfig(tmpDir, tmpDir).overviewEnabled).toBe(true);
+    expect(
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).instructionFileNames,
+    ).toEqual(["RULES.md"]);
+    expect(
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).overviewEnabled,
+    ).toBe(true);
+  });
+
+  it("ignores every project value without project trust", () => {
+    const tmpDir = makeTempDir();
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, ".pi/supi"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, ".pi/supi/config.json"),
+      JSON.stringify({
+        "code-intelligence": { instructionFileNames: ["EVIL.md"], overviewEnabled: false },
+      }),
+    );
+
+    const config = loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(false), tmpDir);
+    expect(config.instructionFileNames).toEqual(["CLAUDE.md", "AGENTS.md"]);
+    expect(config.overviewEnabled).toBe(true);
   });
 
   it("loads overviewEnabled false from project config", () => {
@@ -159,7 +184,9 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
 
-    expect(loadCodeIntelligenceConfig(tmpDir, tmpDir).overviewEnabled).toBe(false);
+    expect(
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).overviewEnabled,
+    ).toBe(false);
   });
 
   it("lets the trusted project override the global overview setting", () => {
@@ -179,7 +206,9 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { overviewEnabled: true } }),
     );
 
-    expect(loadCodeIntelligenceConfig(tmpDir, homeDir).overviewEnabled).toBe(true);
+    expect(
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), homeDir).overviewEnabled,
+    ).toBe(true);
   });
 
   it("applies a global overview override when the project has none", () => {
@@ -192,7 +221,9 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
 
-    expect(loadCodeIntelligenceConfig(tmpDir, homeDir).overviewEnabled).toBe(false);
+    expect(
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), homeDir).overviewEnabled,
+    ).toBe(false);
   });
 });
 
@@ -217,8 +248,8 @@ describe("resolveOverviewEnabled", () => {
     const tmpDir = makeTempDir();
     const homeDir = makeTempDir();
     tempDirs.push(tmpDir, homeDir);
-    expect(resolveOverviewEnabled(tmpDir, true, homeDir)).toBe(true);
-    expect(resolveOverviewEnabled(tmpDir, false, homeDir)).toBe(true);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), homeDir)).toBe(true);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(false), homeDir)).toBe(true);
   });
 
   it("applies a trusted project override", () => {
@@ -226,15 +257,7 @@ describe("resolveOverviewEnabled", () => {
     const homeDir = makeTempDir();
     tempDirs.push(tmpDir, homeDir);
     writeProject(tmpDir, false);
-    expect(resolveOverviewEnabled(tmpDir, true, homeDir)).toBe(false);
-  });
-
-  it("ignores an untrusted project override", () => {
-    const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    writeProject(tmpDir, false);
-    expect(resolveOverviewEnabled(tmpDir, false, homeDir)).toBe(true);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), homeDir)).toBe(false);
   });
 
   it("keeps the global value when an untrusted project overrides it", () => {
@@ -243,15 +266,7 @@ describe("resolveOverviewEnabled", () => {
     tempDirs.push(tmpDir, homeDir);
     writeGlobal(homeDir, false);
     writeProject(tmpDir, true);
-    expect(resolveOverviewEnabled(tmpDir, false, homeDir)).toBe(false);
-  });
-
-  it("applies the global value through a trusted project that has none", () => {
-    const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    writeGlobal(homeDir, false);
-    expect(resolveOverviewEnabled(tmpDir, true, homeDir)).toBe(false);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(false), homeDir)).toBe(false);
   });
 
   it.each(["false", "true", 0, 1, {}, null])(
@@ -261,7 +276,7 @@ describe("resolveOverviewEnabled", () => {
       const homeDir = makeTempDir();
       tempDirs.push(tmpDir, homeDir);
       writeProject(tmpDir, malformed);
-      expect(resolveOverviewEnabled(tmpDir, true, homeDir)).toBe(false);
+      expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), homeDir)).toBe(false);
     },
   );
 });
@@ -309,11 +324,13 @@ describe("registerCodeIntelligenceSettings", () => {
       path.join(tmpDir, ".pi/supi/config.json"),
       JSON.stringify({ lsp: { exclude: ["fixtures/"] } }),
     );
+    markSupiProjectTrusted(tmpDir);
     const pi = createPiMock();
     registerCodeIntelligenceSettings(pi, tmpDir);
     const module = collectModule(pi);
+    const ctx = makeCtx({ cwd: tmpDir, isProjectTrusted: () => true }) as never;
 
-    await expect(module.read({ scope: "project", cwd: tmpDir })).rejects.toThrow(
+    await expect(module.read({ scope: "project", cwd: tmpDir, ctx })).rejects.toThrow(
       '"lsp.exclude" was removed',
     );
   });

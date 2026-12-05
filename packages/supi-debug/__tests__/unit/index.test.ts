@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFns = vi.hoisted(() => ({
@@ -29,7 +30,8 @@ vi.mock("../../src/provenance.ts", () => ({
   collectRuntimeProvenance: mockFns.collectRuntimeProvenance,
 }));
 
-vi.mock("@mrclrchtr/supi-core/config", () => ({
+vi.mock("@mrclrchtr/supi-core/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mrclrchtr/supi-core/config")>()),
   loadSupiConfig: mockFns.loadSupiConfig,
 }));
 
@@ -134,13 +136,14 @@ describe("supi-debug extension setup", () => {
     pi.setActiveTools(["read", "debug"]);
 
     mockFns.loadSupiConfig.mockReturnValue({ ...ENABLED_CONFIG, tuiRenderTool: true });
-    pi.handlers.get("session_start")?.[0]?.({}, { cwd: "/repo" });
+    pi.handlers.get("session_start")?.[0]?.({}, { cwd: "/repo", isProjectTrusted: () => true });
     expect(pi.getActiveTools()).toEqual(["read", "debug", "tui_render"]);
 
     mockFns.loadSupiConfig.mockReturnValue({ ...ENABLED_CONFIG, tuiRenderTool: false });
     mockFns.defineConfigSettings.mock.calls[0][0].afterPersist?.({
       scope: "project",
       cwd: "/repo",
+      trust: fixedSupiProjectTrust(true),
       fieldKey: "tuiRenderTool",
       action: "delete",
       effectiveValue: false,
@@ -238,17 +241,21 @@ describe("supi-debug extension setup", () => {
   it("clears events and reapplies config on session_start", () => {
     const pi = setup();
 
-    pi.handlers.get("session_start")?.[0]?.({}, { cwd: "/repo" });
+    pi.handlers.get("session_start")?.[0]?.({}, { cwd: "/repo", isProjectTrusted: () => true });
 
     expect(mockFns.clearDebugEvents).toHaveBeenCalledOnce();
-    expect(mockFns.loadSupiConfig).toHaveBeenCalledWith("debug", "/repo", expect.any(Object));
+    expect(mockFns.loadSupiConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ section: "debug" }),
+      "/repo",
+      expect.any(Object),
+    );
   });
 
   it("records runtime provenance on session_start only while capture is enabled", async () => {
     const pi = setup();
     const start = pi.handlers.get("session_start")?.[0];
 
-    await start?.({ reason: "reload" }, { cwd: "/repo" });
+    await start?.({ reason: "reload" }, { cwd: "/repo", isProjectTrusted: () => true });
     expect(mockFns.recordDebugEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         category: "runtime-provenance",
@@ -259,23 +266,27 @@ describe("supi-debug extension setup", () => {
 
     mockFns.recordDebugEvent.mockClear();
     mockFns.isDebugRegistryEnabled.mockReturnValueOnce(false);
-    await start?.({ reason: "startup" }, { cwd: "/repo" });
+    await start?.({ reason: "startup" }, { cwd: "/repo", isProjectTrusted: () => true });
     expect(mockFns.recordDebugEvent).not.toHaveBeenCalled();
   });
 
   it("logs the load inventory after resource discovery", async () => {
     const pi = setup();
 
-    await pi.handlers.get("resources_discover")?.[0]?.({}, { cwd: "/repo" });
+    await pi.handlers.get("resources_discover")?.[0]?.(
+      {},
+      { cwd: "/repo", isProjectTrusted: () => true },
+    );
 
     expect(mockFns.maybeLogLoadStatus).toHaveBeenCalledWith(pi, "/repo", "resources_discover");
   });
 
   it("self-registers the session-history skills and the tooling-retro command", async () => {
     const pi = setup();
-    const result = (await pi.handlers.get("resources_discover")?.[0]?.({}, { cwd: "/repo" })) as
-      | { promptPaths?: string[]; skillPaths?: string[] }
-      | undefined;
+    const result = (await pi.handlers.get("resources_discover")?.[0]?.(
+      {},
+      { cwd: "/repo", isProjectTrusted: () => true },
+    )) as { promptPaths?: string[]; skillPaths?: string[] } | undefined;
 
     // The command replaced the prompt template; a template would be shadowed and duplicated.
     expect(result?.promptPaths).toBeUndefined();
@@ -380,6 +391,7 @@ describe("supi-debug settings", () => {
     options.afterPersist?.({
       scope: "project",
       cwd: "/repo",
+      trust: fixedSupiProjectTrust(true),
       fieldKey: "enabled",
       action: "set",
       storedValue: "on",
@@ -406,6 +418,7 @@ describe("supi-debug settings", () => {
     options.afterPersist?.({
       scope: "project",
       cwd: "/repo",
+      trust: fixedSupiProjectTrust(true),
       fieldKey: "enabled",
       action: "set",
       storedValue: "off",
@@ -430,9 +443,12 @@ describe("supi-debug command and tool", () => {
     });
 
     const cmd = pi.commands.get("supi-debug") as {
-      handler: (args: string, ctx: { cwd: string }) => Promise<void>;
+      handler: (
+        args: string,
+        ctx: { cwd: string; isProjectTrusted: () => boolean },
+      ) => Promise<void>;
     };
-    await cmd?.handler("", { cwd: "/repo" });
+    await cmd?.handler("", { cwd: "/repo", isProjectTrusted: () => true });
 
     expect(pi.messages[0]?.content).toContain("disabled");
     expect(mockFns.getDebugEvents).not.toHaveBeenCalled();
@@ -457,10 +473,14 @@ describe("supi-debug command and tool", () => {
     });
 
     const cmd = pi.commands.get("supi-debug") as {
-      handler: (args: string, ctx: { cwd: string }) => Promise<void>;
+      handler: (
+        args: string,
+        ctx: { cwd: string; isProjectTrusted: () => boolean },
+      ) => Promise<void>;
     };
     await cmd?.handler("operationId=op-AAAAAAAAAAAAAAAAAAAAAA source=lsp level=warning limit=5", {
       cwd: "/repo",
+      isProjectTrusted: () => true,
     });
 
     expect(mockFns.getDebugEvents).toHaveBeenCalledWith({
@@ -493,10 +513,15 @@ describe("supi-debug command and tool", () => {
     });
 
     const cmd = pi.commands.get("supi-debug") as {
-      handler: (args: string, ctx: { cwd: string }) => Promise<void>;
+      handler: (
+        args: string,
+        ctx: { cwd: string; isProjectTrusted: () => boolean },
+      ) => Promise<void>;
     };
 
-    await expect(cmd?.handler("source=lsp", { cwd: "/repo" })).resolves.toBeUndefined();
+    await expect(
+      cmd?.handler("source=lsp", { cwd: "/repo", isProjectTrusted: () => true }),
+    ).resolves.toBeUndefined();
     expect(pi.messages[0]?.content).toContain('"[Circular]"');
     expect(pi.messages[0]?.content).toContain("1n");
   });
@@ -505,9 +530,9 @@ describe("supi-debug command and tool", () => {
     const pi = setup({ enabled: true, agentAccess: "off", maxEvents: 100 });
     const tool = pi.tools[0] as { name: string; execute: (...args: unknown[]) => Promise<unknown> };
 
-    await expect(tool?.execute("id", {}, undefined, undefined, { cwd: "/repo" })).rejects.toThrow(
-      "Agent access to SuPi debug events is disabled.",
-    );
+    await expect(
+      tool?.execute("id", {}, undefined, undefined, { cwd: "/repo", isProjectTrusted: () => true }),
+    ).rejects.toThrow("Agent access to SuPi debug events is disabled.");
   });
 
   it("tool returns sanitized events and reports raw denial", async () => {
@@ -532,7 +557,7 @@ describe("supi-debug command and tool", () => {
       { source: "lsp", includeRaw: true },
       undefined,
       undefined,
-      { cwd: "/repo" },
+      { cwd: "/repo", isProjectTrusted: () => true },
     )) as {
       details: { rawAccessDenied: boolean };
       content: Array<{ text: string }>;
@@ -555,7 +580,10 @@ describe("supi-debug command and tool", () => {
     const pi = setup({ enabled: true, agentAccess: "raw", maxEvents: 100 });
     const tool = pi.tools[0] as { name: string; execute: (...args: unknown[]) => Promise<unknown> };
 
-    await tool?.execute("id", { includeRaw: true }, undefined, undefined, { cwd: "/repo" });
+    await tool?.execute("id", { includeRaw: true }, undefined, undefined, {
+      cwd: "/repo",
+      isProjectTrusted: () => true,
+    });
 
     expect(mockFns.getDebugEvents).toHaveBeenCalledWith({
       operationId: undefined,
@@ -590,6 +618,7 @@ describe("supi-debug command and tool", () => {
 
     const result = (await tool?.execute("id", { includeRaw: true }, undefined, undefined, {
       cwd: "/repo",
+      isProjectTrusted: () => true,
     })) as {
       content: Array<{ text: string }>;
     };

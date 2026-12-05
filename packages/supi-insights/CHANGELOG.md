@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.0]
+
+- **Breaking:** a project's `insights.maxSessions` and `insights.maxFacets` apply only in a trusted project, because they set how many model requests a report makes. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. `insights.enabled` applies from any project. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+
 ## [16.0.0]
 
 - `/supi-insights` model requests are now one-shot requests: the model provider keeps no conversation state for them. With `claude-code` models, no idle `claude` processes remain after a report ([#692](https://github.com/mrclrchtr/supi/issues/692)).

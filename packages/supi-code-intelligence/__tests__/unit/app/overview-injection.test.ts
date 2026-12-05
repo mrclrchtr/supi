@@ -8,7 +8,11 @@ import {
   getDebugEvents,
   resetDebugRegistry,
 } from "@mrclrchtr/supi-core/debug";
-import { createPiMock, getHandlerOrThrow } from "@mrclrchtr/supi-test-utils";
+import {
+  createPiMock,
+  getHandlerOrThrow,
+  markSupiProjectTrusted,
+} from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import codeIntelligenceExtension from "../../../src/extension.ts";
 
@@ -87,6 +91,7 @@ describe("overview injection", () => {
 
   /** Write an explicit code-intelligence project config into a workspace root. */
   function writeProjectConfig(root: string, config: Record<string, unknown>): void {
+    markSupiProjectTrusted(root);
     mkdirSync(path.join(root, ".pi/supi"), { recursive: true });
     writeFileSync(
       path.join(root, ".pi/supi/config.json"),

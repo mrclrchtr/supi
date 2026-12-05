@@ -1,4 +1,5 @@
 import { WorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProjectServerInfo } from "../../src/config/types.ts";
 import type { ManagerLifecycleTransition } from "../../src/manager/manager.ts";
@@ -36,7 +37,8 @@ vi.mock("../../src/config/config.ts", () => ({
     },
   }),
 }));
-vi.mock("@mrclrchtr/supi-core/config", () => ({
+vi.mock("@mrclrchtr/supi-core/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mrclrchtr/supi-core/config")>()),
   loadAutomaticExclusionPatterns: mocks.loadAutomaticExclusionPatterns,
 }));
 vi.mock("../../src/config/tsconfig-scope.ts", () => ({ clearTsconfigCache: vi.fn() }));
@@ -118,7 +120,9 @@ afterEach(() => {
 describe("LspRuntimeController lifecycle projection", () => {
   it("projects aggregate readiness while it retains the runtime owner", async () => {
     const capabilities = new WorkspaceRuntime();
-    const controller = new LspRuntimeController("/project", capabilities);
+    const controller = new LspRuntimeController("/project", capabilities, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const transitions: LspRuntimeTransition[] = [];
     controller.subscribeLifecycle((transition) => transitions.push(transition));
 
@@ -150,7 +154,9 @@ describe("LspRuntimeController lifecycle projection", () => {
 
   it("publishes route retirement as pending readiness without dropping the runtime owner", async () => {
     const capabilities = new WorkspaceRuntime();
-    const controller = new LspRuntimeController("/project", capabilities);
+    const controller = new LspRuntimeController("/project", capabilities, {
+      trust: fixedSupiProjectTrust(true),
+    });
     const transitions: LspRuntimeTransition[] = [];
     controller.subscribeLifecycle((transition) => transitions.push(transition));
 
@@ -171,7 +177,9 @@ describe("LspRuntimeController lifecycle projection", () => {
   });
 
   it("starts the workspace-symbol warm-up after the detected servers are started", async () => {
-    const controller = new LspRuntimeController("/project");
+    const controller = new LspRuntimeController("/project", undefined, {
+      trust: fixedSupiProjectTrust(true),
+    });
 
     await controller.start();
 
@@ -184,7 +192,9 @@ describe("LspRuntimeController lifecycle projection", () => {
   });
 
   it("rebuilds the automatic path policy on runtime restart", async () => {
-    const controller = new LspRuntimeController("/project", new WorkspaceRuntime());
+    const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
+    });
 
     await controller.start();
     const firstPolicy = mocks.scanProjectCapabilities.mock.calls[0]?.[3] as {
@@ -206,7 +216,9 @@ describe("LspRuntimeController lifecycle projection", () => {
   });
 
   it("replays the latest transition to a late subscriber", async () => {
-    const controller = new LspRuntimeController("/project", new WorkspaceRuntime());
+    const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
+    });
     await controller.start();
     mocks.managers[0]?.emit(managerTransition("readiness", true));
     const transitions: LspRuntimeTransition[] = [];
@@ -222,7 +234,9 @@ describe("LspRuntimeController lifecycle projection", () => {
   });
 
   it("publishes shutdown with the next monotonic generation", async () => {
-    const controller = new LspRuntimeController("/project", new WorkspaceRuntime());
+    const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
+    });
     const transitions: LspRuntimeTransition[] = [];
     controller.subscribeLifecycle((transition) => transitions.push(transition));
     await controller.start();
@@ -236,7 +250,9 @@ describe("LspRuntimeController lifecycle projection", () => {
   });
 
   it("stops notifications after listener disposal", async () => {
-    const controller = new LspRuntimeController("/project", new WorkspaceRuntime());
+    const controller = new LspRuntimeController("/project", new WorkspaceRuntime(), {
+      trust: fixedSupiProjectTrust(true),
+    });
     const transitions: LspRuntimeTransition[] = [];
     const dispose = controller.subscribeLifecycle((transition) => transitions.push(transition));
     await controller.start();

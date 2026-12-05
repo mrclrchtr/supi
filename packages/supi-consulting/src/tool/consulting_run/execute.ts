@@ -4,6 +4,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { ConsultingAgentError } from "../../agents/errors.ts";
 import type { ConsultingAgentAdapter, ConsultingAgentAvailability } from "../../agents/types.ts";
 import { resolveAdditionalDirectories } from "../../config.ts";
@@ -84,8 +85,8 @@ async function runNew(options: NewRunOptions): Promise<ReturnType<typeof buildCo
   progress("starting Consultation");
   const additionalDirectories = await resolveAdditionalDirectories(
     ctx.cwd,
+    supiProjectTrust(ctx, { homeDir: dependencies.homeDir }),
     dependencies.homeDir,
-    ctx.isProjectTrusted(),
   );
   let hookWarning: string | undefined;
   const facts = await dependencies.adapter.execute({
@@ -143,8 +144,8 @@ async function runContinue(
     progress("starting Consultation follow-up");
     const additionalDirectories = await resolveAdditionalDirectories(
       ctx.cwd,
+      supiProjectTrust(ctx, { homeDir: dependencies.homeDir }),
       dependencies.homeDir,
-      ctx.isProjectTrusted(),
     );
     let hookWarning: string | undefined;
     const facts = await dependencies.adapter.execute({

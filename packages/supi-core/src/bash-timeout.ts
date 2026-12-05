@@ -7,6 +7,8 @@
 
 import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { loadSupiConfig } from "./config/config.ts";
+import { type SupiProjectTrust, supiProjectTrust } from "./config/project-trust.ts";
+import { defineSupiConfigSection } from "./config/sections.ts";
 import { recordDebugEvent } from "./debug-registry.ts";
 
 /** Effective `bash-timeout` config section. */
@@ -18,6 +20,13 @@ export interface BashTimeoutConfig extends Record<string, unknown> {
 export const BASH_TIMEOUT_DEFAULTS: BashTimeoutConfig = {
   defaultTimeout: 600,
 };
+
+/** The `bash-timeout` section; a time limit grants no access, so it applies untrusted. */
+export const BASH_TIMEOUT_CONFIG = defineSupiConfigSection({
+  section: "bash-timeout",
+  defaults: BASH_TIMEOUT_DEFAULTS,
+  trustExemptKeys: ["defaultTimeout"],
+});
 
 /** Debug category recorded when a `bash` call ends by timeout. */
 export const BASH_TIMEOUT_DEBUG_CATEGORY = "bash-timeout";
@@ -43,8 +52,12 @@ function isValidTimeout(value: unknown): value is number {
 }
 
 /** Load the effective `bash-timeout` config (defaults ← global ← project). */
-export function loadBashTimeoutConfig(cwd: string, homeDir?: string): BashTimeoutConfig {
-  const raw = loadSupiConfig("bash-timeout", cwd, BASH_TIMEOUT_DEFAULTS, { homeDir });
+export function loadBashTimeoutConfig(
+  cwd: string,
+  trust: SupiProjectTrust,
+  homeDir?: string,
+): BashTimeoutConfig {
+  const raw = loadSupiConfig(BASH_TIMEOUT_CONFIG, cwd, trust, { homeDir });
   return {
     defaultTimeout: isValidTimeout(raw.defaultTimeout)
       ? raw.defaultTimeout
@@ -110,11 +123,15 @@ function resultText(result: unknown): string {
 export function registerBashTimeoutGuard(pi: ExtensionAPI, options: BashTimeoutGuardOptions): void {
   const calls = new Map<string, TrackedCall>();
   const timedOut = new Map<string, TimedOutCommand>();
+  const trust = (ctx: Parameters<typeof supiProjectTrust>[0]) =>
+    supiProjectTrust(ctx, { homeDir: options.homeDir });
 
   pi.on("before_agent_start", (event, ctx) => {
     const promptOptions = event.systemPromptOptions;
     if (!promptOptions.selectedTools.includes("bash")) return;
-    const rule = bashTimeoutRule(loadBashTimeoutConfig(ctx.cwd, options.homeDir).defaultTimeout);
+    const rule = bashTimeoutRule(
+      loadBashTimeoutConfig(ctx.cwd, trust(ctx), options.homeDir).defaultTimeout,
+    );
     const rules = (promptOptions.toolGuidelines.bash ?? []).filter(
       (existing) => !existing.startsWith(RULE_PREFIX),
     );
@@ -127,7 +144,7 @@ export function registerBashTimeoutGuard(pi: ExtensionAPI, options: BashTimeoutG
     const input = event.input;
     const injected = input.timeout === undefined || input.timeout === null;
     if (injected) {
-      input.timeout = loadBashTimeoutConfig(ctx.cwd, options.homeDir).defaultTimeout;
+      input.timeout = loadBashTimeoutConfig(ctx.cwd, trust(ctx), options.homeDir).defaultTimeout;
     }
     const command = typeof input.command === "string" ? input.command : "";
     const now = Date.now();

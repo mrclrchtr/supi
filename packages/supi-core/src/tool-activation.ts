@@ -6,6 +6,7 @@ import {
   type SupiConfigOptions,
   type SupiConfigValueScope,
 } from "./config/config.ts";
+import type { SupiProjectTrust } from "./config/project-trust.ts";
 import { createRegistry } from "./registry-utils.ts";
 
 /** The SuPi config key that gates a tool, with what is needed to find its scope. */
@@ -16,8 +17,8 @@ export interface ToolActivationSetting extends SupiConfigOptions {
   key: string;
   /** Session working directory whose project config applies. */
   cwd: string;
-  /** False when the package ignores the project config of an untrusted project. */
-  projectTrusted?: boolean;
+  /** Trust of the project; a project value that does not apply under it is skipped. */
+  trust: SupiProjectTrust;
 }
 
 /** Why one owner wants a tool on or off. */

@@ -7,6 +7,7 @@ import {
   getDebugEvents,
   resetDebugRegistry,
 } from "@mrclrchtr/supi-core/debug";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyPromptOverrides,
@@ -47,6 +48,7 @@ describe("skill model invocation", () => {
   it("does not treat inherited object properties as overrides", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
 
     expect(
       resolveInvocation({
@@ -63,6 +65,7 @@ describe("skill model invocation", () => {
   it("persists a __proto__ skill preference as data", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     persistInvocation({ name: "__proto__", disabled: true, scope: "global", cwd, homeDir });
 
     expect(
@@ -80,6 +83,7 @@ describe("skill model invocation", () => {
   it("resolves project then global then source preferences", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     persistInvocation({ name: "review", disabled: true, scope: "global", cwd, homeDir });
     persistInvocation({ name: "review", disabled: false, scope: "project", cwd, homeDir });
 
@@ -108,6 +112,7 @@ describe("skill model invocation", () => {
   it("removes a globally disabled skill from Pi's generated prompt", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const loadedSkill = skill();
     persistInvocation({ name: "review", disabled: true, scope: "global", cwd, homeDir });
     const options = { cwd, skills: [loadedSkill] };
@@ -127,6 +132,7 @@ describe("skill model invocation", () => {
   it("updates the matching forced skills section", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const visibleSkill = skill();
     const newlyEnabledSkill = skill(true, "implement");
     persistInvocation({ name: "implement", disabled: false, scope: "project", cwd, homeDir });
@@ -153,6 +159,7 @@ describe("skill model invocation", () => {
   it("hides session-disabled skills from normal and forced prompts", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const visibleSkill = skill(false, "visible");
     const hiddenSkill = skill(false, "hidden");
     const skills = [visibleSkill, hiddenSkill];
@@ -178,6 +185,7 @@ describe("skill model invocation", () => {
   it("updates a forced prompt that contains Pi's structured skills section", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const loadedSkill = skill();
     persistInvocation({ name: "review", disabled: true, scope: "global", cwd, homeDir });
     const skillsPrompt = formatSkillsForPrompt([loadedSkill]).trim();
@@ -201,6 +209,7 @@ describe("skill model invocation", () => {
   it("records forced-prompt mismatches in the debug registry", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const loadedSkill = skill();
     persistInvocation({ name: "review", disabled: true, scope: "global", cwd, homeDir });
     configureDebugRegistry({ enabled: true });
@@ -236,6 +245,7 @@ describe("skill model invocation", () => {
   it("uses bash when read is unavailable", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const loadedSkill = skill();
     persistInvocation({ name: "review", disabled: true, scope: "global", cwd, homeDir });
     const options = { cwd, skills: [loadedSkill], selectedTools: ["bash"] };
@@ -256,6 +266,7 @@ describe("skill model invocation", () => {
   it("does not apply overrides without a skill file tool", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const loadedSkill = skill(true);
     persistInvocation({ name: "review", disabled: false, scope: "global", cwd, homeDir });
     const options = { cwd, skills: [loadedSkill], selectedTools: ["edit"] };
@@ -272,9 +283,21 @@ describe("skill model invocation", () => {
     expect(options.skills?.[0]?.disableModelInvocation).toBe(true);
   });
 
+  it("ignores project preferences of a project that Pi trusts only by default", () => {
+    const homeDir = tempHome();
+    const cwd = join(homeDir, "default-trusted");
+    persistInvocation({ name: "review", disabled: false, scope: "project", cwd, homeDir });
+
+    const options = { cwd, skills: [skill(true)] };
+    applyPromptOverrides({ options, systemPrompt: "System", cwd, projectTrusted: true, homeDir });
+
+    expect(formatSkillsForPrompt(options.skills)).toBe("");
+  });
+
   it("adds an author-disabled skill when a trusted project enables it", () => {
     const homeDir = tempHome();
     const cwd = join(homeDir, "project");
+    markSupiProjectTrusted(cwd);
     const loadedSkill = skill(true);
     persistInvocation({ name: "review", disabled: false, scope: "project", cwd, homeDir });
 

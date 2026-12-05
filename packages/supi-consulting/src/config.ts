@@ -1,7 +1,11 @@
 import { constants } from "node:fs";
 import { access, realpath, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { loadSupiConfig, loadSupiConfigForScope } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  type SupiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 
 /** The persisted SuPi configuration section owned by this package. */
 export const CONSULTING_CONFIG_SECTION = "consulting";
@@ -20,18 +24,24 @@ export const CONSULTING_DEFAULTS: ConsultingConfig = Object.freeze({
   additionalDirectories: Object.freeze([]),
 });
 
-/** Load trusted scoped configuration; untrusted projects cannot grant external directory access. */
+/**
+ * The `consulting` section. An untrusted project may only turn the tool off; additional
+ * directories grant the external agent file access and need project trust.
+ */
+export const CONSULTING_CONFIG = defineSupiConfigSection({
+  section: CONSULTING_CONFIG_SECTION,
+  defaults: CONSULTING_DEFAULTS,
+  trustExemptKeys: [],
+  disableOnlyKeys: ["agentToolEnabled"],
+});
+
+/** Load scoped configuration; untrusted projects cannot grant external directory access. */
 export function loadConsultingConfig(
   cwd: string,
+  trust: SupiProjectTrust,
   homeDir?: string,
-  projectTrusted = true,
 ): ConsultingConfig {
-  const raw = projectTrusted
-    ? loadSupiConfig(CONSULTING_CONFIG_SECTION, cwd, CONSULTING_DEFAULTS, { homeDir })
-    : loadSupiConfigForScope(CONSULTING_CONFIG_SECTION, cwd, CONSULTING_DEFAULTS, {
-        scope: "global",
-        homeDir,
-      });
+  const raw = loadSupiConfig(CONSULTING_CONFIG, cwd, trust, { homeDir });
   return {
     agentToolEnabled:
       typeof raw.agentToolEnabled === "boolean"
@@ -55,10 +65,10 @@ export function validateAdditionalDirectories(value: unknown): string[] {
 /** Resolve current scoped grants for each run, following directory aliases and failing before process work. */
 export async function resolveAdditionalDirectories(
   cwd: string,
+  trust: SupiProjectTrust,
   homeDir?: string,
-  projectTrusted = true,
 ): Promise<string[]> {
-  const config = loadConsultingConfig(cwd, homeDir, projectTrusted);
+  const config = loadConsultingConfig(cwd, trust, homeDir);
   const directories = await Promise.all(
     config.additionalDirectories.map(async (path) => {
       try {

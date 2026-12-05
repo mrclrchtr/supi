@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, expect, it } from "vitest";
 import { collectOverview } from "../../../../src/overview/collect.ts";
 import {
@@ -68,7 +69,7 @@ it("renders the atlas Overview exactly as the approved target example", async ()
     write(root, file, "");
   execFileSync("git", ["init", "--quiet"], { cwd: root });
 
-  const output = await collectOverview(root, true, home);
+  const output = await collectOverview(root, fixedSupiProjectTrust(true), home);
 
   expect(output?.content).toBe(targetOverview());
 });

@@ -1,4 +1,8 @@
-import { loadSupiConfig } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  loadSupiConfig,
+  type SupiProjectTrust,
+} from "@mrclrchtr/supi-core/config";
 
 /** Configuration section owned by the Web extension. */
 export const WEB_CONFIG_SECTION = "web";
@@ -23,9 +27,20 @@ export const WEB_DEFAULTS: WebConfig = {
   firecrawlEnabled: false,
 };
 
+/**
+ * The `web` section. An untrusted project may only turn Web Search off; Firecrawl shares URLs
+ * with a third party and may consume credits, so it needs project trust.
+ */
+export const WEB_CONFIG = defineSupiConfigSection({
+  section: WEB_CONFIG_SECTION,
+  defaults: WEB_DEFAULTS,
+  trustExemptKeys: [],
+  disableOnlyKeys: [WEB_SEARCH_ENABLED_KEY],
+});
+
 /** Load the merged Web extension configuration. */
-export function loadWebConfig(cwd: string, homeDir?: string): WebConfig {
-  const raw = loadSupiConfig(WEB_CONFIG_SECTION, cwd, WEB_DEFAULTS, { homeDir });
+export function loadWebConfig(cwd: string, trust: SupiProjectTrust, homeDir?: string): WebConfig {
+  const raw = loadSupiConfig(WEB_CONFIG, cwd, trust, { homeDir });
   return {
     webSearchEnabled:
       typeof raw.webSearchEnabled === "boolean"

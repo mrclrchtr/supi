@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
-import { getSupiConfigPath, replaceSupiConfigSection } from "@mrclrchtr/supi-core/config";
+import {
+  defineSupiConfigSection,
+  getSupiConfigPath,
+  replaceSupiConfigSection,
+} from "@mrclrchtr/supi-core/config";
 import {
   isSessionCapabilityProfileId,
   resolveSessionCapabilityProfiles,
@@ -11,12 +15,18 @@ import {
 
 const SECTION = "sessionCapabilities";
 
+// A project profile can turn tools such as `bash` back on, so every project key needs trust.
+defineSupiConfigSection({ section: SECTION, defaults: {}, trustExemptKeys: [] });
+
 /** Config locations and the current project trust decision. */
 export interface CapabilityProfileStoreOptions {
   cwd: string;
   /** Override the OS home directory for global configuration. */
   homeDir?: string;
-  /** Get the current trust decision before project access. */
+  /**
+   * Get the current trust decision before project access. Pass
+   * `isSupiProjectConfigTrusted()`: a project profile can activate tools such as `bash`.
+   */
   isProjectTrusted: () => boolean;
 }
 
@@ -94,6 +104,8 @@ function writeSection(
  */
 export function createCapabilityProfileStore(options: CapabilityProfileStoreOptions) {
   const store = {
+    /** Whether project profiles apply and can be changed now. */
+    projectTrusted: (): boolean => options.isProjectTrusted(),
     /** Read current profiles and diagnostics. Ignore untrusted project configuration. */
     read(): CapabilityProfileCatalog {
       const projectTrusted = options.isProjectTrusted();
