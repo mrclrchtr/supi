@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capHumanText,
+  capModelLane,
   capModelText,
   humanTextOverflow,
   modelTextOverflow,
@@ -40,5 +41,12 @@ describe("output lane caps", () => {
   it("returns 0 overflow for exact-boundary text", () => {
     expect(modelTextOverflow("x".repeat(16_000))).toBe(0);
     expect(humanTextOverflow("x".repeat(51_200))).toBe(0);
+  });
+
+  it("continues at line 1 when the first line alone exceeds the model lane cap", () => {
+    const text = "y".repeat(20_000);
+    const lane = capModelLane(text);
+    expect(lane.text.length).toBeLessThanOrEqual(16_000);
+    expect(lane.text).toMatch(/^y+\n\n\[truncated: .* with offset 1\]$/);
   });
 });

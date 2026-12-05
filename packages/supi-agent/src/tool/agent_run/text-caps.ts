@@ -1,24 +1,19 @@
 import { writeSpillFile } from "@mrclrchtr/supi-core/spill";
 import { HUMAN_LANE_MAX_CHARS, MODEL_LANE_MAX_CHARS } from "./bounds.ts";
 
-function truncationMarker(originalLength: number, fullTextPath?: string): string {
-  const total = `${originalLength.toLocaleString("en-US")} total characters`;
-  if (!fullTextPath) return `\n\n[truncated: ${total}]`;
-  return `\n\n[truncated: ${total}; full text: ${fullTextPath} (read it with the read tool, using offset and limit)]`;
+function truncationMarker(originalLength: number): string {
+  return `\n\n[truncated: ${originalLength.toLocaleString("en-US")} total characters]`;
 }
 
-function capText(text: string, limit: number, fullTextPath?: string): string {
+function capText(text: string, limit: number): string {
   if (text.length <= limit) return text;
-  const marker = truncationMarker(text.length, fullTextPath);
+  const marker = truncationMarker(text.length);
   return text.slice(0, Math.max(0, limit - marker.length)) + marker;
 }
 
-/**
- * Cap model-visible text. Discloses truncation when applied; when `fullTextPath` is given, the
- * marker names that file and how to read the rest.
- */
-export function capModelText(text: string, fullTextPath?: string): string {
-  return capText(text, MODEL_LANE_MAX_CHARS, fullTextPath);
+/** Cap model-visible text. Discloses truncation when applied. */
+export function capModelText(text: string): string {
+  return capText(text, MODEL_LANE_MAX_CHARS);
 }
 
 /** Return the number of characters by which text exceeded the cap. */
@@ -45,21 +40,58 @@ export interface ModelLaneText {
 }
 
 /**
+ * Marker for a model-lane cut whose complete text is in `path`. It names the 1-based line where
+ * Pi's `read` tool continues, so the parent reads only the part it has not seen.
+ */
+function spillMarker(
+  totalCharacters: number,
+  totalLines: number,
+  nextLine: number,
+  path: string,
+): string {
+  return `\n\n[truncated: ${totalCharacters.toLocaleString("en-US")} total characters, ${totalLines.toLocaleString("en-US")} lines. Rest: read ${path} with offset ${nextLine}]`;
+}
+
+/**
+ * Cut `text` at a line boundary within `limit` characters, including a marker that names the
+ * spill file and the line to continue at. A first line longer than the budget is cut inside the
+ * line; the marker then continues at that line, so part of it is read twice.
+ */
+function capAtLine(text: string, limit: number, path: string): string {
+  const lines = text.split("\n");
+  // Upper bound for the marker: the continuation line has at most as many digits as the total.
+  const budget = limit - spillMarker(text.length, lines.length, lines.length, path).length;
+  let end = 0;
+  let shown = 0;
+  while (shown < lines.length) {
+    const next = end + (shown > 0 ? 1 : 0) + lines[shown].length;
+    if (next > budget) break;
+    end = next;
+    shown++;
+  }
+  if (shown === 0) {
+    return text.slice(0, Math.max(0, budget)) + spillMarker(text.length, lines.length, 1, path);
+  }
+  return text.slice(0, end) + spillMarker(text.length, lines.length, shown + 1, path);
+}
+
+/**
  * Cap a task's final text for the model lane. When the cap applies, the complete text is spilled
- * to a private temporary file and the truncation marker names it, so the cut part stays readable.
- * A failed spill write keeps the plain marker; it never fails the run.
+ * to a private temporary file, the text is cut at a line boundary, and the truncation marker
+ * names the file and the line to continue at. A failed spill write keeps the plain
+ * character-count marker; it never fails the run.
  */
 export function capModelLane(text: string): ModelLaneText {
   if (modelTextOverflow(text) === 0) return { text, truncated: false };
-  let fullTextPath: string | undefined;
+  let fullTextPath: string;
   try {
     fullTextPath = writeSpillFile({ owner: "agent", name: "task-output.md", content: text });
   } catch {
-    fullTextPath = undefined;
+    return { text: capModelText(text), truncated: true };
   }
   return {
-    text: capModelText(text, fullTextPath),
+    text: capAtLine(text, MODEL_LANE_MAX_CHARS, fullTextPath),
     truncated: true,
-    ...(fullTextPath ? { fullTextPath } : {}),
+    fullTextPath,
   };
 }

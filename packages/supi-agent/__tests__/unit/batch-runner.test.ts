@@ -414,7 +414,8 @@ describe("runDelegationBatch", () => {
 
   it("keeps the cut part of a long final text readable through a named spill file", async () => {
     const { startRegisteredAgentRun } = await import("@mrclrchtr/supi-agent-runtime/api");
-    const longAnswer = `${"a".repeat(16_000)}TAIL-FINDINGS`;
+    const lines = Array.from({ length: 200 }, (_, i) => `F${i + 1} ${"x".repeat(95)}`);
+    const longAnswer = lines.join("\n");
     (startRegisteredAgentRun as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
       get taskResult() {
         return this.result;
@@ -437,9 +438,10 @@ describe("runDelegationBatch", () => {
     const { readFileSync } = await import("node:fs");
     expect(readFileSync(task.fullTextPath!, "utf-8")).toBe(longAnswer);
     expect(task.finalText?.length).toBeLessThanOrEqual(16_000);
-    expect(task.finalText).not.toContain("TAIL-FINDINGS");
-    expect(task.finalText).toContain(
-      `[truncated: 16,013 total characters; full text: ${task.fullTextPath} (read it with the read tool`,
+    // Cut at a line boundary; the marker names the read offset of the first unseen line.
+    const offset = Number(task.finalText?.match(/with offset (\d+)\]$/)?.[1]);
+    expect(task.finalText).toBe(
+      `${lines.slice(0, offset - 1).join("\n")}\n\n[truncated: ${longAnswer.length.toLocaleString("en-US")} total characters, 200 lines. Rest: read ${task.fullTextPath} with offset ${offset}]`,
     );
     // The spill is listed for session-shutdown cleanup.
     const result = buildAgentRunResult(outcome);
