@@ -93,31 +93,25 @@ jobs:
           ref: ${{ needs.ci-plan.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Set up pnpm without workspace dependencies
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Set up Node.js without workspace dependencies
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Install pinned commit-check tools
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          node-version-file: .mise.toml
-          package-manager-cache: false
-      # Installs only commitlint, at the versions pinned in package.json, instead of the workspace.
-      # The workspace lockfile does not pin its transitive dependencies.
-      # Lints every commit of the PR or push. Manual runs, and pushes whose previous tip is not
-      # in the checkout, lint only the verification commit.
-      - name: Validate commits
+          version: 2026.11.14
+          install_args: node pnpm hk gitleaks
+          # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
+          cache_save: ${{ github.event_name != 'pull_request' }}
+      # Runs the hk commit-msg hook on every message of the PR or push and the pre-push hook
+      # (gitleaks) over its commits. devkit comes through pnpm dlx at the version pinned in
+      # package.json instead of installing the workspace. Manual runs, and pushes whose previous
+      # tip is not in the checkout, check only the verification commit.
+      - name: Check commits
         env:
           FROM_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           TO_SHA: ${{ github.event.pull_request.head.sha || needs.ci-plan.outputs.sha }}
+          MISE_EXEC_AUTO_INSTALL: "false"
         run: |
-          cli="@commitlint/cli@$(jq -r '.devDependencies["@commitlint/cli"]' package.json)"
-          config="@commitlint/config-conventional@$(jq -r '.devDependencies["@commitlint/config-conventional"]' package.json)"
-          range="--last"
-          if [[ -n "$FROM_SHA" ]] && git cat-file -e "$FROM_SHA^{commit}" 2>/dev/null; then
-            range="--from $FROM_SHA --to $TO_SHA"
-          fi
-          # NODE_PATH lets commitlint.config.mjs resolve the shared config from the dlx install.
-          pnpm --package "$cli" --package "$config" dlx -c \
-            "NODE_PATH=\"\$(dirname \"\$(dirname \"\$(command -v commitlint)\")\")\" commitlint $range --verbose"
+          devkit="@mrclrchtr/devkit@$(jq -r '.devDependencies["@mrclrchtr/devkit"]' package.json)"
+          mise exec -- pnpm dlx "$devkit" commits check --from "${FROM_SHA:-$TO_SHA^}" --to "$TO_SHA"
       # Package changelog notes need a commit type that the root changelog includes.
       - name: Check commit types of package changelog notes
         env:
