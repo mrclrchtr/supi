@@ -1,0 +1,12 @@
+diff --git a/skills/engineering/diagnosing-bugs/SKILL.md b/skills/engineering/diagnosing-bugs/SKILL.md
+--- a/skills/engineering/diagnosing-bugs/SKILL.md
++++ b/skills/engineering/diagnosing-bugs/SKILL.md
+@@ -7,7 +7,7 @@
+
+ A discipline for hard bugs. Skip phases only when explicitly justified.
+
+-When exploring the codebase, read `GLOSSARY.md` (if it exists) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching.
++When exploring the codebase, read the domain glossary (if it exists) to get a clear mental model of the relevant modules: `GLOSSARY.md`, or, if `GLOSSARY-MAP.md` exists, the `GLOSSARY.md` of each context the task touches. Check the ADRs of the same contexts.
+
+ ## Redact
+

@@ -1,0 +1,12 @@
+diff --git a/skills/engineering/pr/SKILL.md b/skills/engineering/pr/SKILL.md
+--- a/skills/engineering/pr/SKILL.md
++++ b/skills/engineering/pr/SKILL.md
+@@ -34,7 +34,7 @@
+
+ ## Sections
+
+-Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`.
++Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`, or, if `GLOSSARY-MAP.md` exists, from the `GLOSSARY.md` of each context the change touches.
+
+ ### Summary
+
