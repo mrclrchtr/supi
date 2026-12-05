@@ -29,7 +29,7 @@ Do not assume that context is useful because it already has tests or an ADR. Tre
    - `docs/conventions/tool-architecture.md`
    - `docs/adr/0005-code-tool-prompt-surface-division-of-labor.md`
    - `docs/adr/0012-runtime-scoped-prompt-surfaces-and-settings.md`
-   - `docs/adr/0013-centralized-code-intelligence-prompt-steering-assumes-all-tools-active.md`
+   - `docs/adr/0031-centralized-code-intelligence-prompt-steering-assumes-all-tools-active.md`
 4. State the standard Pi baseline. Separate Pi-owned context from text that SuPi adds, replaces, or causes Pi to expose.
 5. Derive the package list from the filesystem. Include empty, private, resource-only, infrastructure, and extension packages. Do not use `GLOSSARY-MAP.md` as the package inventory.
 
