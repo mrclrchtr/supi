@@ -70,6 +70,8 @@ export interface BatchTaskResult {
   finalTextFull?: string;
   humanTruncated: boolean;
   modelTruncated: boolean;
+  /** Private temporary file with the complete final text, present when the model lane cut it. */
+  fullTextPath?: string;
   usage?: Usage;
   /** Failure stage for a non-success outcome. */
   failureCode?: string;

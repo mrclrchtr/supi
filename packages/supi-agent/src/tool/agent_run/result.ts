@@ -50,6 +50,24 @@ export function formatModelResult(
   return boundAggregateOutput(sections);
 }
 
+/**
+ * Spill files named by an Agent Run result: the joined aggregate spill and each task's complete
+ * final text. Callers register them for session-shutdown cleanup.
+ */
+export function agentRunOutputPaths(details: {
+  tasks?: unknown;
+  fullOutputPath?: unknown;
+}): string[] {
+  const paths: string[] = [];
+  if (typeof details.fullOutputPath === "string") paths.push(details.fullOutputPath);
+  if (Array.isArray(details.tasks)) {
+    for (const task of details.tasks as BatchTaskResult[]) {
+      if (typeof task.fullTextPath === "string") paths.push(task.fullTextPath);
+    }
+  }
+  return paths;
+}
+
 /** Return a background handle without child output or Usage. */
 export function buildBackgroundStartResult(
   handle: DelegationBatchHandle,

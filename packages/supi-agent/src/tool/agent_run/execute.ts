@@ -6,7 +6,7 @@ import type { DelegationController } from "../../delegation/controller.ts";
 import { agentProfileCatalogueStore } from "../../session.ts";
 import type { BatchProgressState } from "./batch-types.ts";
 import { prepareAgentRunArguments } from "./input.ts";
-import { buildAgentRunResult, buildBackgroundStartResult } from "./result.ts";
+import { agentRunOutputPaths, buildAgentRunResult, buildBackgroundStartResult } from "./result.ts";
 import type { AgentRunToolParams } from "./schema.ts";
 
 type AgentRunExecute = NonNullable<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>;
@@ -56,7 +56,7 @@ export function makeAgentRunExecute(
     });
     if (batch.mode === "background") return buildBackgroundStartResult(batch.handle);
     const result = buildAgentRunResult(await batch.handle.result, toolParams.sharedContext);
-    controller.batches.retainOutput(result.details.fullOutputPath);
+    for (const path of agentRunOutputPaths(result.details)) controller.batches.retainOutput(path);
     return result;
   };
 }

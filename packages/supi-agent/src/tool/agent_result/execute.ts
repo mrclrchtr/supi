@@ -1,5 +1,6 @@
 import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { DelegationController, ManagedBatch } from "../../delegation/controller.ts";
+import { agentRunOutputPaths } from "../agent_run/result.ts";
 import { buildCollectedResult } from "./result.ts";
 
 /** Live batch progress streamed while `agent_result` waits for a Delegation Batch. */
@@ -26,7 +27,6 @@ export function collectDelegationBatch(
     checkpointTasks,
     controller.isCollected(batch, ctx),
   );
-  if (typeof result.details.fullOutputPath === "string")
-    controller.batches.retainOutput(result.details.fullOutputPath);
+  for (const path of agentRunOutputPaths(result.details)) controller.batches.retainOutput(path);
   return result;
 }

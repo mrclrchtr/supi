@@ -93,7 +93,7 @@ A Result Collection that returns available Delegation Task Results. It is separa
 _Avoid_: Completion notification, result consumption, polling
 
 **Delegation Batch Result**:
-The ordered parent-facing result of a Delegation Batch. It has one aggregate model-output bound; each task remains represented, and its bounded final text and Conversation View stay in human details. A temporary Markdown spill holds bounded task text when needed. The full Agent Run Transcript is separate and never enters the tool result.
+The ordered parent-facing result of a Delegation Batch. It has one aggregate model-output bound; each task remains represented, and its bounded final text and Conversation View stay in human details. A temporary Markdown spill holds bounded task text when needed, and each task's final text cut by the model lane spills complete to its own temporary file named in its truncation marker. The full Agent Run Transcript is separate and never enters the tool result.
 _Avoid_: unbounded joined output, transcript payload, continuation artifact
 
 **Conversation View**:

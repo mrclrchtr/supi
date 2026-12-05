@@ -6,7 +6,11 @@ import {
 } from "@mrclrchtr/supi-core/debug";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runDelegationBatch } from "../../src/tool/agent_run/batch-runner.ts";
-import { formatModelResult } from "../../src/tool/agent_run/result.ts";
+import {
+  agentRunOutputPaths,
+  buildAgentRunResult,
+  formatModelResult,
+} from "../../src/tool/agent_run/result.ts";
 import type { AgentCapabilityId, ProfileCatalogue } from "../../src/types.ts";
 
 // Mock startRegisteredAgentRun from supi-agent-runtime
@@ -406,6 +410,40 @@ describe("runDelegationBatch", () => {
         }),
       }),
     ]);
+  });
+
+  it("keeps the cut part of a long final text readable through a named spill file", async () => {
+    const { startRegisteredAgentRun } = await import("@mrclrchtr/supi-agent-runtime/api");
+    const longAnswer = `${"a".repeat(16_000)}TAIL-FINDINGS`;
+    (startRegisteredAgentRun as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
+      get taskResult() {
+        return this.result;
+      },
+      result: Promise.resolve({ kind: "success" as const, value: longAnswer }),
+      subscribe: vi.fn(() => () => undefined),
+      steer: vi.fn(async () => "not-running" as const),
+      stop: vi.fn(async () => undefined),
+    }));
+
+    const outcome = await runDelegationBatch(
+      { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "a" }] },
+      makeCatalogue(["explore"]),
+      mockCtx(),
+    );
+
+    const [task] = outcome.results;
+    expect(task.modelTruncated).toBe(true);
+    expect(task.fullTextPath).toMatch(/[/\\]agent[/\\]task-output-[0-9a-f]+\.md$/);
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync(task.fullTextPath!, "utf-8")).toBe(longAnswer);
+    expect(task.finalText?.length).toBeLessThanOrEqual(16_000);
+    expect(task.finalText).not.toContain("TAIL-FINDINGS");
+    expect(task.finalText).toContain(
+      `[truncated: 16,013 total characters; full text: ${task.fullTextPath} (read it with the read tool`,
+    );
+    // The spill is listed for session-shutdown cleanup.
+    const result = buildAgentRunResult(outcome);
+    expect(agentRunOutputPaths(result.details)).toContain(task.fullTextPath);
   });
 
   it("bounds four 16,000-character answers to one aggregate result with a complete spill", async () => {

@@ -24,7 +24,7 @@ import {
   statusFromOutcome,
 } from "./run-telemetry.ts";
 import type { AgentRunToolParams } from "./schema.ts";
-import { capHumanText, capModelText, humanTextOverflow, modelTextOverflow } from "./text-caps.ts";
+import { capHumanText, capModelLane, humanTextOverflow } from "./text-caps.ts";
 import { summarizeToolActivity } from "./tool-summary.ts";
 
 /** One started child run and its finalized result. */
@@ -309,10 +309,9 @@ function finalizeTaskOutcome(
     ...(context.task.requestedCwd === undefined ? {} : { cwd: context.task.requestedCwd }),
     ...(context.task.sharedWorktree ? { sharedWorktree: true as const } : {}),
   });
-  const modelText = capModelText(rawText);
   const humanText = capHumanText(rawText);
   const humanTruncated = humanTextOverflow(rawText) > 0;
-  const modelTruncated = modelTextOverflow(rawText) > 0;
+  const { text: modelText, truncated: modelTruncated, fullTextPath } = capModelLane(rawText);
   const result: BatchTaskResult = {
     taskId: context.task.taskId,
     profileId: context.task.profileId,
@@ -324,6 +323,7 @@ function finalizeTaskOutcome(
     finalTextFull: humanText,
     humanTruncated,
     modelTruncated,
+    ...(fullTextPath ? { fullTextPath } : {}),
     usage,
     failureCode,
     ...writerDirectory(context.task),

@@ -258,7 +258,7 @@ The agent tools are part of every request; the Agent Runs themselves use their o
 | When | Cost |
 |---|---|
 | Every request | ~1,200 tokens: ~1,000 for `agent_run` and `agent_list`, and ~200 for `agent_result` and `agent_cancel`, which `supi-review` shares |
-| When used | Each task adds its final report, at most 16,000 characters (~4,000 tokens); a background task also adds a one-line completion notice. A Plan Critique adds the critique as your next message |
+| When used | Each task adds its final report, at most 16,000 characters (~4,000 tokens); a longer report is saved to a temporary file that the agent can read; a background task also adds a one-line completion notice. A Plan Critique adds the critique as your next message |
 | Outside your conversation | Each Agent Run and each Plan Critique is a separate agent session with its own model requests, on the profile's or the session's model. With Debug logging and **Agent Run Retrospectives** on in `supi-debug`, each finished run makes one more request |
 
 To reduce the cost, turn off **Agent Run tool** (this removes `agent_run`), disable profiles you do not use, or hide the tools for one session with `/supi-capabilities` from `supi-extras`.
