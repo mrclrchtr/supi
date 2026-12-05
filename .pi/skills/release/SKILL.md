@@ -3,6 +3,8 @@ name: release
 description: "Prepare, curate, and ship a SuPi release from main."
 disable-model-invocation: true
 compatibility: Requires Git, pnpm, and an authenticated gh CLI.
+metadata:
+  internal: true
 ---
 
 # Release
