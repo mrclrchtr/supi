@@ -499,6 +499,14 @@ describe("Delegation Follow-Ups under Worktree Claims", () => {
     expect(JSON.stringify((await running).content)).toContain(`Working directory: ${h.ctx.cwd}`);
   });
 
+  it("lists a conversation's saved cwd relative to the session's cwd", async () => {
+    const { h, wt } = await setup();
+    const conversationId = await savedWriter("first", wt.a);
+    const listed = JSON.stringify((await h.invoke("agent_list", {})).content);
+    // The harness keeps the linked worktrees inside the parent's directory.
+    expect(listed).toContain(`${conversationId} · first · general · available · cwd wt-a`);
+  });
+
   it("rejects a follow-up and a new task that target the same worktree in one batch", async () => {
     const { h, wt } = await setup();
     const conversationId = await savedWriter("first", wt.a);

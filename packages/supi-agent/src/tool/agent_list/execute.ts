@@ -1,7 +1,9 @@
+import { relative } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Value } from "typebox/value";
 import type { DelegationController } from "../../delegation/controller.ts";
 import type { DelegationConversationCandidate } from "../../delegation/conversation-state.ts";
+import { realpathOrResolve } from "../../path.ts";
 import { agentProfileCatalogueStore } from "../../session.ts";
 import {
   currentProfileReadOnly,
@@ -41,7 +43,7 @@ function buildAgentListRow(
     conversationId: conversation.conversationId,
     label: conversation.label ?? "(unavailable)",
     profileId: conversation.profileId ?? "(unavailable)",
-    ...workspaceLabel(conversation, catalogue),
+    ...workspaceLabel(conversation, catalogue, ctx.cwd),
     status,
     ...(unavailableReason ? { reason: unavailableReason } : {}),
     ...(conversation.activity ? { activity: conversation.activity } : {}),
@@ -66,10 +68,14 @@ function conversationUnavailableReason(
   return undefined;
 }
 
-/** Name a writer's Shared Worktree, or any conversation's own cwd; read-only runs share freely. */
+/**
+ * Name a writer's Shared Worktree, or any conversation's own cwd; read-only runs share freely.
+ * The cwd is shown relative to the session's cwd when that is shorter, such as `../repo-wt2`.
+ */
 function workspaceLabel(
   conversation: DelegationConversationCandidate,
   catalogue: NonNullable<ReturnType<typeof agentProfileCatalogueStore.get>>,
+  sessionCwd: string,
 ): { workspace?: string } {
   if (conversation.sharedWorktree) {
     const readOnly = conversation.profileId
@@ -77,5 +83,11 @@ function workspaceLabel(
       : undefined;
     return readOnly ? {} : { workspace: "shared worktree" };
   }
-  return conversation.cwd ? { workspace: `cwd ${conversation.cwd}` } : {};
+  return conversation.cwd ? { workspace: `cwd ${shortPath(conversation.cwd, sessionCwd)}` } : {};
+}
+
+function shortPath(path: string, sessionCwd: string): string {
+  // Compare canonical paths: a saved cwd keeps the spelling the caller used.
+  const relativePath = relative(realpathOrResolve(sessionCwd), realpathOrResolve(path)) || ".";
+  return relativePath.length < path.length ? relativePath : path;
 }
