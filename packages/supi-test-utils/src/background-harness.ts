@@ -133,7 +133,7 @@ export async function backgroundHarness(options: BackgroundHarnessOptions) {
       const child = children.find((entry) =>
         entry.session.prompt.mock.calls[0]?.[0].includes(text),
       );
-      if (!child) throw new Error(`Missing child for ${key}.`);
+      if (!child) throw new Error(`No child's first prompt contains ${JSON.stringify(text)}.`);
       return child;
     },
     holdNextStartup,

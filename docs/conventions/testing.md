@@ -25,6 +25,10 @@ When adding, changing, or reviewing tests, check:
 
 Use judgment rather than blanket bans on mocks, literals, static checks, or unit tests. Demonstrating a test failing for the target fault can resolve uncertainty; new mutation-testing infrastructure is not required.
 
+## Pi resource loading
+
+Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot find module '../dist/babel.cjs'`). A test of resource discovery asserts the discovered path in `getExtensions().extensions` or `getExtensions().errors`, not a loaded factory. Load real extension behavior through inline `extensionFactories`, or probe it with `pnpm exec jiti .scratch/<name>.mjs`.
+
 ## Process-spawning tests
 
 - Test pure validation and parsing tables of a script CLI through the exported function. Keep one spawned-CLI case per failure route to cover the wiring.

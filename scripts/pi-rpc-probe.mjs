@@ -8,7 +8,7 @@
  * Usage:
  *   node scripts/pi-rpc-probe.mjs [--cwd <dir>] [--tools review_run,agent_result] [--idle-ms 60000]
  *     [--abort-on-tool bash] [--answer confirm=yes --answer select=Allow ...] [--commands <regex>]
- *     [--exit-on <regex>] [--events /tmp/events.jsonl] -- "prompt 1" "/some-command"
+ *     [--exit-on <regex>] [--quiet-status] [--compact] [--events /tmp/events.jsonl] -- "prompt 1" "/some-command"
  *
  * - `--cwd` starts Pi in another directory; Pi loads the SuPi extensions of that working tree.
  * - `--answer` answers extension dialogs in request order: `confirm=yes|no`, `select=<label>` or
@@ -17,6 +17,9 @@
  *   probe never blocks on a dialog.
  * - `--commands` prints the registered slash commands whose names match the regex before prompting.
  * - `--exit-on` stops listening as soon as a timeline line matches the regex.
+ * - `--quiet-status` omits status-line changes from the timeline; the summary still counts them.
+ * - `--compact` prints each tool result and assistant message on one line (`⏎` marks line breaks),
+ *   so tool results read as `◀ tool (error) :: excerpt` without parsing `--events`.
  * - A prompt that an extension command handles (`disposition: "handled"`) starts no run, so the
  *   probe does not wait for it to settle.
  *
@@ -41,6 +44,8 @@ const { values, positionals } = parseArgs({
     answer: { type: "string", multiple: true, default: [] },
     commands: { type: "string" },
     "exit-on": { type: "string" },
+    "quiet-status": { type: "boolean", default: false },
+    compact: { type: "boolean", default: false },
   },
 });
 if (positionals.length === 0 && values.commands === undefined) {
@@ -65,7 +70,11 @@ const print = (line) => {
   console.log(`[${seconds()}] ${line}`);
   if (exitOn?.test(line)) onExitMatch?.();
 };
-const clip = (text) => (text.length > excerpt ? `${text.slice(0, excerpt)}…` : text);
+const oneLine = (text) => (values.compact ? text.replace(/\s*\n\s*/gu, " ⏎ ").trim() : text);
+const clip = (text) => {
+  const line = oneLine(text);
+  return line.length > excerpt ? `${line.slice(0, excerpt)}…` : line;
+};
 const SPINNER = /^[\u2800-\u28ff✓]\s*/u;
 
 const counts = { setStatus: 0, setTitle: 0, settled: 0, dialogs: 0 };
@@ -142,6 +151,7 @@ function handleStatus(record) {
   const text = (record.statusText ?? "").replace(SPINNER, "");
   if (statusText.get(record.statusKey) === text) return;
   statusText.set(record.statusKey, text);
+  if (values["quiet-status"]) return;
   print(`◆ status ${record.statusKey}: ${text || "<cleared>"}`);
 }
 
@@ -169,7 +179,7 @@ const handlers = {
   tool_execution_start: handleToolStart,
   tool_execution_end: (record) =>
     print(
-      `◀ ${record.toolName}${record.isError ? " (error)" : ""}\n${clip(textOf(record.result?.content ?? []))}`,
+      `◀ ${record.toolName}${record.isError ? " (error)" : ""}${values.compact ? " :: " : "\n"}${clip(textOf(record.result?.content ?? []))}`,
     ),
   message_end: handleMessage,
   extension_ui_request: (record) => {

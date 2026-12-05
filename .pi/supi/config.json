@@ -52,5 +52,10 @@
   },
   "cache": {
     "agentToolEnabled": true
+  },
+  "code-intelligence": {
+    "exclude": [
+      "packages/supi-code-intelligence/__tests__/fixtures/language-baseline/**"
+    ]
   }
 }
