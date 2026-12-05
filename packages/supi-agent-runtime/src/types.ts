@@ -79,6 +79,11 @@ export interface AgentSessionInputs {
   settingsManager: SettingsManager;
   /** Optional Pi agent directory; defaults to Pi's configured directory. */
   agentDir?: string;
+  /**
+   * Awaited after the session's extensions are bound and before the readiness check and first
+   * prompt, such as the bounded wait for discovered extensions' startup work.
+   */
+  readonly startupWork?: () => Promise<void>;
   /** Optional native Pi conversation history to restore for this run. */
   readonly context?: AgentRunContext;
 }

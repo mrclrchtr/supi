@@ -8,6 +8,8 @@ export interface AgentListRow {
   readonly status: "available" | "busy" | "pending-collection" | "unavailable";
   readonly reason?: string;
   readonly activity?: "busy" | "pending-collection";
+  /** Where follow-ups run when not the parent's cwd: `shared worktree` or `cwd <path>`. */
+  readonly workspace?: string;
 }
 
 /** Assemble the bounded public result for one page of saved conversations. */
@@ -48,7 +50,8 @@ function sanitizeRow(row: AgentListRow): AgentListRow {
 
 function formatRow(row: AgentListRow): string {
   const reason = row.reason ? ` — ${row.reason}` : "";
-  return `${row.conversationId} · ${row.label} · ${row.profileId} · ${row.status}${reason}`;
+  const workspace = row.workspace ? ` · ${row.workspace}` : "";
+  return `${row.conversationId} · ${row.label} · ${row.profileId} · ${row.status}${workspace}${reason}`;
 }
 
 function safeLabel(value: string | undefined): string {

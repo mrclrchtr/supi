@@ -30,6 +30,12 @@ interface OperationRecord {
   readonly operation: AgentRunTranscriptOperation;
 }
 
+/** The tools active when the session attached, replacing the header's caller-supplied list. */
+interface ToolsRecord {
+  readonly kind: "tools";
+  readonly tools: readonly string[];
+}
+
 interface StatusRecord {
   readonly kind: "status";
   readonly status: AgentRunTranscriptStatus;
@@ -40,6 +46,7 @@ export type TranscriptRecord =
   | MessageRecord
   | PromptRecord
   | OperationRecord
+  | ToolsRecord
   | StatusRecord;
 
 const excludedField =
@@ -101,6 +108,9 @@ export function parseTranscript(
         break;
       case "status":
         status = record.status;
+        break;
+      case "tools":
+        metadata = { ...metadata, tools: record.tools };
         break;
     }
   }

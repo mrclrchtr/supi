@@ -21,3 +21,4 @@ The policy excludes everything the user triggers or answers: prompt templates, c
 - Extension hooks and side effects run in the child without UI and without filtering. This is the risk ADR 0002 avoided, now accepted for opt-in profiles.
 - The full interactive Code Intelligence extension loads in these children instead of the headless profile, so each run starts its own language servers.
 - The installed `supi-agent` extension loads in the child as well; only its Delegation tools are removed.
+- Some extensions activate a tool only after asynchronous startup work, such as Consulting's availability check. They report that work (`reportStartupWork()` in `supi-core/session`), and the child waits for it, at most 15 seconds, before its first prompt, so a short run gets the same tools as the session.

@@ -1142,6 +1142,10 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
         markSessionSetupFinished();
       }
       if (cancelRequested || terminal || finalizing) return;
+      if (options.inputs.startupWork) {
+        await options.inputs.startupWork().catch(() => undefined);
+        if (cancelRequested || terminal || finalizing) return;
+      }
       if (options.inputs.initialActiveTools) {
         session.setActiveToolsByName([...options.inputs.initialActiveTools]);
       }

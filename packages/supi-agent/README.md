@@ -91,7 +91,7 @@ Example requests:
 - "Implement #643 and #644 in parallel with general agents, each in its own new worktree."
 - "Let a general agent implement the fix in `/repo/.worktrees/ticket-643`."
 
-A shared writer suits tasks that need your checkout, such as a running dev server or uncommitted files. Nothing coordinates its edits, so they can collide with yours and with other agents'. Follow-ups of its conversation stay in the shared worktree. Example request:
+A shared writer suits tasks that need your checkout, such as a running dev server or uncommitted files. Nothing coordinates its edits, so they can collide with yours and with other agents'. Follow-ups of its conversation stay in the shared worktree; its result and its `agent_list` row say "shared worktree". Example request:
 
 - "Let two general agents check the running app in this worktree in parallel."
 
@@ -191,7 +191,7 @@ A profile that contains `bash`, `edit`, or `write`, or uses `"ambient"`, counts 
 
 #### Session tools
 
-A profile with `"tools": "ambient"`, such as the built-in `full`, gets what Pi loads for the run's working directory, as in a new session there: your global and (in a trusted project) project extensions with their tools and hooks, Pi's codemode, tool search, and MCP, your skills, and the initial tool selection of your `defaultTools` setting. The run reads your Pi settings but never writes them. It does not get `ask_user` or the agent tools (`agent_run`, `agent_result`, `agent_cancel`, `agent_list`), prompt templates, themes, or `APPEND_SYSTEM.md`.
+A profile with `"tools": "ambient"`, such as the built-in `full`, gets what Pi loads for the run's working directory, as in a new session there: your global and (in a trusted project) project extensions with their tools and hooks, Pi's codemode, tool search, and MCP, your skills, and the initial tool selection of your `defaultTools` setting. The run reads your Pi settings but never writes them. Before its first prompt, the run waits up to 15 seconds for extensions that check their tools at startup, such as `consulting_run`. It does not get `ask_user` or the agent tools (`agent_run`, `agent_result`, `agent_cancel`, `agent_list`), prompt templates, themes, or `APPEND_SYSTEM.md`.
 
 Turn `full` on in [Settings](#settings) with **Enabled**, then `/reload`. The extensions run as new copies without a UI, so their hooks and side effects also happen in the run, and each run starts its own language servers when Code Intelligence is installed.
 

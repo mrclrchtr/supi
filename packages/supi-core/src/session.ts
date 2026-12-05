@@ -66,6 +66,8 @@ export {
 } from "./session-utils.ts";
 export type { SideRunEvent } from "./side-run.ts";
 export { runSideRun, SIDE_RUN_END_EVENT, SIDE_RUN_START_EVENT } from "./side-run.ts";
+export type { StartupWork, StartupWorkCollector } from "./startup-work.ts";
+export { collectStartupWork, reportStartupWork, STARTUP_WORK_EVENT } from "./startup-work.ts";
 export type {
   RecordedToolActivationCause,
   ToolActivationCause,

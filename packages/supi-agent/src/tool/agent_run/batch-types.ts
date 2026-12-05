@@ -75,6 +75,8 @@ export interface BatchTaskResult {
   failureCode?: string;
   /** Working directory of a mutation-capable task, reported so the parent can inspect its changes. */
   workingDirectory?: string;
+  /** The writer ran in the Shared Worktree, next to the caller. */
+  sharedWorktree?: true;
   /** The Agent Workspace `agent_run` created for this task, when it requested `new.worktree`. */
   createdWorktree?: CreatedWorktreeSummary;
   /** Canonical provider-error summary; never raw errors or provider response content. */

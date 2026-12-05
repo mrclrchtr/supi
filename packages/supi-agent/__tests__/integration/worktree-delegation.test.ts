@@ -215,8 +215,16 @@ describe("writers in the Shared Worktree", () => {
     const first = h.invoke("agent_run", { mode: "foreground", tasks: [shared("first")] });
     await vi.waitFor(() => expect(streaming()).toHaveLength(1));
     h.child("first").finish("First done.");
-    const conversationId = ((await first).details as { tasks: Array<{ conversationId: string }> })
+    const firstResult = await first;
+    expect(JSON.stringify(firstResult.content)).toContain(
+      `Working directory: ${h.ctx.cwd} (shared worktree)`,
+    );
+    const conversationId = (firstResult.details as { tasks: Array<{ conversationId: string }> })
       .tasks[0]?.conversationId as string;
+    const listed = await h.invoke("agent_list", {});
+    expect(JSON.stringify(listed.content)).toContain(
+      `${conversationId} · first · general · available · shared worktree`,
+    );
 
     const started = await h.invoke("agent_run", {
       tasks: [

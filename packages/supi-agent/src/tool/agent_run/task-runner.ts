@@ -174,8 +174,9 @@ export function startBatchTask(options: StartBatchTaskOptions): StartedBatchTask
         cwd: task.inputs.cwd,
         modelId,
         thinkingLevel,
-        // An Ambient Capability Policy run has no allowlist; its tools come from discovery.
-        tools: task.inputs.tools ?? ["(discovered session tools)"],
+        // Without an allowlist (Ambient Capability Policy), the registry shows the tools the run
+        // has once its session is attached.
+        tools: task.inputs.tools ?? [],
         taskDescription: task.instructions,
         ...(params.sharedContext === undefined ? {} : { sharedContext: params.sharedContext }),
         startedAt: Date.now(),

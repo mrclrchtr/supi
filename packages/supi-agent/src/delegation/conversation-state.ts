@@ -39,6 +39,10 @@ export interface DelegationConversationCandidate {
   readonly unavailableReason?: string;
   readonly hasSavedContext: boolean;
   readonly activity?: "busy" | "pending-collection";
+  /** Saved task cwd; omitted for the parent's cwd. */
+  readonly cwd?: string;
+  /** The saved conversation runs in the Shared Worktree. */
+  readonly sharedWorktree?: true;
 }
 
 /**
@@ -203,6 +207,7 @@ export class DelegationConversationState {
       unavailableReason: conversation.unavailableReason,
       hasSavedContext: Boolean(conversation.latest && conversation.context),
       activity: activity.get(conversation.conversationId)?.status,
+      ...workspaceFields(conversation.latest?.cwd, conversation.latest?.sharedWorktree),
     }));
   }
 

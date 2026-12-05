@@ -24,7 +24,10 @@ export function formatModelResult(
   fullOutputPath?: string;
 } {
   const sections: AggregateSection[] = results.map((task) => {
-    const directory = task.workingDirectory ? `\nWorking directory: ${task.workingDirectory}` : "";
+    const shared = task.sharedWorktree ? " (shared worktree)" : "";
+    const directory = task.workingDirectory
+      ? `\nWorking directory: ${task.workingDirectory}${shared}`
+      : "";
     const created = task.createdWorktree;
     const worktree = created
       ? `\nBranch: ${created.branch} (created from ${created.baseCommit}; worktree and branch are kept)${

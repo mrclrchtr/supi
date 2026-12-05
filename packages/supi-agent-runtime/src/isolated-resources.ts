@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
   CONFIG_DIR_NAME,
   createCodemodeExtension,
+  createEventBus,
   createMcpExtension,
   createToolSearchExtension,
   DefaultResourceLoader,
@@ -11,7 +12,11 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { registerBashTimeoutGuard } from "@mrclrchtr/supi-core/bash-timeout";
-import type { ChildWebToolName, ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
+import {
+  type ChildWebToolName,
+  type ChildWebToolProvision,
+  collectStartupWork,
+} from "@mrclrchtr/supi-core/session";
 import { registerPiPatches } from "@mrclrchtr/supi-pi-patches/api";
 import { registerPromptDebug } from "./debug-prompt.ts";
 import { registerToolRules } from "./tool-rules.ts";
@@ -57,7 +62,12 @@ export interface IsolatedAgentResources {
   readonly resourceLoader: DefaultResourceLoader;
   readonly settingsManager: SettingsManager;
   readonly agentDir: string;
+  /** Wait for the loaded extensions' reported startup work; see `AgentSessionInputs.startupWork`. */
+  readonly startupWork?: () => Promise<void>;
 }
+
+/** Longest wait for reported startup work of discovered extensions before the first prompt. */
+const STARTUP_WORK_TIMEOUT_MS = 15_000;
 
 /** Return the Pi agent directory used by the current Pi installation. */
 export function resolveAgentRunAgentDir(): string {
@@ -150,6 +160,8 @@ export interface AmbientAgentResourceOptions {
  * like in {@link createIsolatedAgentResources}, after the discovered extensions.
  *
  * Discovered extension handlers run in the child without UI; this is context isolation only.
+ * `startupWork` waits, at most 15 seconds, for startup work the extensions report on the child's
+ * own event bus (such as Consulting's availability check), so their tools exist at the first prompt.
  */
 export function createAmbientAgentResources(
   options: AmbientAgentResourceOptions,
@@ -165,10 +177,14 @@ export function createAmbientAgentResources(
     path: file.path,
     content: file.content,
   }));
+  // A private bus, so the child collects only the startup work of its own extensions.
+  const eventBus = createEventBus();
+  const startup = collectStartupWork(eventBus);
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd,
     agentDir,
     settingsManager,
+    eventBus,
     extensionFactories: [
       // Like the CLI's built-in extensions: settings can disable them, and a discovered
       // extension that registers the same tool replaces them.
@@ -192,7 +208,14 @@ export function createAmbientAgentResources(
     systemPromptOverride: () => options.systemPrompt,
     appendSystemPromptOverride: () => [],
   });
-  return { resourceLoader, settingsManager, agentDir };
+  return {
+    resourceLoader,
+    settingsManager,
+    agentDir,
+    startupWork: async () => {
+      await startup.settle(STARTUP_WORK_TIMEOUT_MS);
+    },
+  };
 }
 
 function childPatchExtensions(): InlineExtension[] {

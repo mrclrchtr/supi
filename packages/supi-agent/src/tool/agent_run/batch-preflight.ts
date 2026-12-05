@@ -62,11 +62,13 @@ export interface ResolvedTask {
  */
 export function writerDirectory(task: ResolvedTask): {
   workingDirectory?: string;
+  sharedWorktree?: true;
   createdWorktree?: CreatedWorktreeSummary;
 } {
   if (task.readOnly) return {};
   return {
     workingDirectory: task.inputs.cwd,
+    ...(task.sharedWorktree ? { sharedWorktree: true as const } : {}),
     ...(task.createdWorktree ? { createdWorktree: task.createdWorktree } : {}),
   };
 }

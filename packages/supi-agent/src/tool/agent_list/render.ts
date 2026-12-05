@@ -25,6 +25,7 @@ export function renderResult(
           profileId: string;
           status: string;
           conversationId: string;
+          workspace?: string;
           reason?: string;
         }>;
       }
@@ -39,7 +40,7 @@ export function renderResult(
     ? rows
         .map(
           (row) =>
-            `${row.conversationId} · ${row.label} · ${row.profileId} · ${row.status}${row.reason ? ` — ${row.reason}` : ""}`,
+            `${row.conversationId} · ${row.label} · ${row.profileId} · ${row.status}${row.workspace ? ` · ${row.workspace}` : ""}${row.reason ? ` — ${row.reason}` : ""}`,
         )
         .join("\n")
     : count === 0

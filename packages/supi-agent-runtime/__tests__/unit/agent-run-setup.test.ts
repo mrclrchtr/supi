@@ -362,3 +362,28 @@ it("passes Pi's default tool selection with exclusions when the inputs carry no 
   expect(options).not.toHaveProperty("tools");
   expect(options).toMatchObject({ excludeTools: ["agent_run"] });
 });
+
+it("awaits the inputs' startup work after binding extensions and before the readiness check", async () => {
+  const { session } = createHarness(mocks);
+  const order: string[] = [];
+  session.bindExtensions.mockImplementation(async () => {
+    order.push("bind");
+  });
+  const run = startAgentRun({
+    inputs: {
+      ...inputs(),
+      startupWork: async () => {
+        order.push("startup work");
+      },
+    },
+    prompt: "work",
+    readinessCheck: () => {
+      order.push("readiness");
+      return true;
+    },
+    completionResolver: () => "done",
+  });
+
+  await expect(run.result).resolves.toMatchObject({ kind: "success" });
+  expect(order).toEqual(["bind", "startup work", "readiness"]);
+});

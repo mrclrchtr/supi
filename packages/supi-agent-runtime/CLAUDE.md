@@ -7,7 +7,7 @@
 ## Guidelines
 
 - Keep `supi-agent-tool-rules` last in `createIsolatedAgentResources()`: it renders the rules that earlier extensions changed. Test child prompt changes with a custom `systemPrompt`; under Pi's native prompt, Pi renders the rules itself.
-- `createAmbientAgentResources()` in the same module is the opt-in opposite for supi-agent's Ambient Capability Policy: Pi discovery of extensions (plus Pi's built-in codemode, tool search, and MCP), skills, and read-only file settings, with the same prompt, instruction, patch, and tool-rule mechanics. Keep both on the shared patch and closing extension lists.
+- `createAmbientAgentResources()` in the same module is the opt-in opposite for supi-agent's Ambient Capability Policy: Pi discovery of extensions (plus Pi's built-in codemode, tool search, and MCP), skills, and read-only file settings, with the same prompt, instruction, patch, and tool-rule mechanics, and a bounded wait for startup work its extensions report on the child's private event bus (`AgentSessionInputs.startupWork`). Keep both on the shared patch and closing extension lists.
 - Fix child isolation in `createIsolatedAgentResources()`, not in a caller. Keep capability-bearing extensions (such as headless Code Intelligence) injected by the caller; do not add a dependency on `supi-code-intelligence`.
 
 - Keep Agent Runs context-isolated but permission-shared; this package is not a sandbox.

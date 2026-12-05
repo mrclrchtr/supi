@@ -73,7 +73,7 @@ export function createAgentSessionInputs(options: AgentSessionInputOptions): Age
  * Intelligence, and package tools are not injected: discovery supplies what the session has.
  */
 function createAmbientSessionInputs(options: AgentSessionInputOptions): AgentSessionInputs {
-  const { resourceLoader, settingsManager } = createAmbientAgentResources({
+  const { resourceLoader, settingsManager, startupWork } = createAmbientAgentResources({
     cwd: options.cwd,
     agentDir: options.agentDir,
     projectTrusted: options.projectTrusted,
@@ -86,6 +86,7 @@ function createAmbientSessionInputs(options: AgentSessionInputOptions): AgentSes
     providerAuthority: options.providerAuthority,
     thinkingLevel: options.thinkingLevel,
     excludeTools: AMBIENT_EXCLUDED_TOOLS,
+    ...(startupWork ? { startupWork } : {}),
     resourceLoader,
     settingsManager,
     agentDir: options.agentDir,

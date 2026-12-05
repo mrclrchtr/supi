@@ -27,7 +27,7 @@ interface RegisteredRun {
   readonly runKey: string;
   readonly batchId: string;
   readonly generation: number;
-  readonly metadata: AgentRunDisplayMetadata;
+  metadata: AgentRunDisplayMetadata;
   readonly transcript?: AgentRunTranscriptCapture;
   readonly queuedSteering: string[];
   live?: LiveRun;
@@ -146,6 +146,10 @@ export class AgentRunRegistry {
     if (!live) return () => undefined;
     const transcript = run.transcript;
     transcript?.updateToolRenderers(session.getToolRenderers());
+    // Show the tools the run has, such as those an Ambient Capability Policy discovered.
+    const tools = [...session.getActiveToolNames()];
+    run.metadata = { ...run.metadata, tools };
+    transcript?.updateTools(tools);
     const unsubscribe = session.subscribe((event) => {
       if (!this.#isCurrent(run)) return;
       transcript?.observe(event, session.systemPrompt, session.getToolRenderers());

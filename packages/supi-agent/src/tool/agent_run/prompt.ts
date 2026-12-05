@@ -22,7 +22,7 @@ export function buildChildPrompt(task: ResolvedTask, sharedContext?: string): st
   }
   if (task.sharedWorktree && !task.readOnly) {
     sections.push(
-      "You share this worktree with the caller and possibly other agents working at the same time. Change only what your task needs, re-read a file right before you edit it, and do not reset, stash, check out, or commit changes you did not make.",
+      "You share this worktree with the caller and possibly other agents working at the same time; it is not an isolated copy, even where your environment says so. Change only what your task needs, re-read a file right before you edit it, and do not reset, stash, check out, or commit changes you did not make.",
     );
   }
   const context = sharedContext?.trim();

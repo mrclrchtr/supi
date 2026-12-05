@@ -107,7 +107,7 @@ export class AgentRunTranscriptCapture implements AgentRunTranscriptSource {
   #filePath: string | undefined;
   #writeQueue: Promise<void>;
   #finishPromise: Promise<void> | undefined;
-  readonly metadata: AgentRunTranscriptMetadata;
+  #metadata: AgentRunTranscriptMetadata;
   private readonly onChange?: () => void;
 
   constructor(options: {
@@ -118,7 +118,7 @@ export class AgentRunTranscriptCapture implements AgentRunTranscriptSource {
     onChange?: () => void;
   }) {
     const { metadata, systemPrompt, toolRenderers, getDirectory, onChange } = options;
-    this.metadata = metadata;
+    this.#metadata = metadata;
     this.onChange = onChange;
     this.#initialSystemPrompt = systemPrompt;
     this.#systemPrompt = systemPrompt;
@@ -127,6 +127,18 @@ export class AgentRunTranscriptCapture implements AgentRunTranscriptSource {
       : [];
     this.#toolRenderers = toolRenderers.map(copyToolRenderer);
     this.#writeQueue = this.#createFile(getDirectory);
+  }
+
+  get metadata(): AgentRunTranscriptMetadata {
+    return this.#metadata;
+  }
+
+  /** Record the tools the run actually has, once its session is attached. */
+  updateTools(tools: readonly string[]): void {
+    if (this.#status !== "capturing") return;
+    if (sameNames(tools, this.#metadata.tools)) return;
+    this.#metadata = { ...this.#metadata, tools: [...tools] };
+    void this.#enqueue({ kind: "tools", tools: [...tools] });
   }
 
   get runKey(): string {
@@ -296,4 +308,8 @@ function copyToolRenderer(renderer: AgentRunToolRenderer): AgentRunToolRenderer 
     ...(renderer.renderResult ? { renderResult: renderer.renderResult } : {}),
     ...(renderer.renderShell ? { renderShell: renderer.renderShell } : {}),
   });
+}
+
+function sameNames(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((name, index) => name === right[index]);
 }

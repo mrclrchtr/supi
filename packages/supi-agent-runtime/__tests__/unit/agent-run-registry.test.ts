@@ -161,6 +161,7 @@ describe("Agent Run Registry", () => {
       const session = {
         systemPrompt: "Agent Protocol",
         getToolRenderers: () => [],
+        getActiveToolNames: () => ["read", "submit_review"],
         subscribe: (listener: (event: never) => void) => {
           sessionListener = listener;
           return unsubscribeSession;
@@ -257,6 +258,8 @@ describe("Agent Run Registry", () => {
     const session = {
       systemPrompt: "Reviewer Protocol",
       getToolRenderers: () => [],
+      // A run without an allowlist shows the tools its session has, not the registered list.
+      getActiveToolNames: () => ["read", "discovered_tool"],
       subscribe: (listener: typeof observer) => {
         observer = listener;
         return () => undefined;
@@ -269,8 +272,9 @@ describe("Agent Run Registry", () => {
     });
     await transcript.finish();
 
+    expect(registry.snapshot().runs[0]?.tools).toEqual(["read", "discovered_tool"]);
     await expect(transcript.load()).resolves.toMatchObject({
-      metadata: { kind: "Reviewer", taskId: "reviewer" },
+      metadata: { kind: "Reviewer", taskId: "reviewer", tools: ["read", "discovered_tool"] },
       systemPrompt: "Reviewer Protocol",
       messages: [{ role: "assistant" }],
     });

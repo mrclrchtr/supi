@@ -38,6 +38,11 @@ function buildAgentListRow(
     conversationId: conversation.conversationId,
     label: conversation.label ?? "(unavailable)",
     profileId: conversation.profileId ?? "(unavailable)",
+    ...(conversation.sharedWorktree
+      ? { workspace: "shared worktree" }
+      : conversation.cwd
+        ? { workspace: `cwd ${conversation.cwd}` }
+        : {}),
     status,
     ...(unavailableReason ? { reason: unavailableReason } : {}),
     ...(conversation.activity ? { activity: conversation.activity } : {}),
