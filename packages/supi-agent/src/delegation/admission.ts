@@ -80,7 +80,7 @@ export function admitMode(
   const sessionWriter = claims.find((claim) => claim.kind === "session");
   if (sessionWriter && taskCount > 1) {
     throw rejection([
-      `${sessionWriter.taskId}: A writer in the main worktree or the parent's worktree requires a single-task foreground batch. Give it its own linked worktree with new.cwd, or let agent_run create one with new.worktree, to run it next to other tasks.`,
+      `${sessionWriter.taskId}: A writer in the main worktree or the parent's worktree requires a single-task foreground batch. Give it its own linked worktree with new.cwd, let agent_run create one with new.worktree, or accept colliding edits with new.sharedWorktree, to run it next to other tasks.`,
     ]);
   }
   const interactive = ctx.mode === "tui" || ctx.mode === "rpc";
@@ -91,7 +91,7 @@ export function admitMode(
   }
   if (mode === "background" && sessionWriter) {
     throw rejection([
-      `${sessionWriter.taskId}: A writer in the main worktree or the parent's worktree cannot run in the background. Give it its own linked worktree with new.cwd, or let agent_run create one with new.worktree.`,
+      `${sessionWriter.taskId}: A writer in the main worktree or the parent's worktree cannot run in the background. Give it its own linked worktree with new.cwd, let agent_run create one with new.worktree, or accept colliding edits with new.sharedWorktree.`,
     ]);
   }
   return mode;

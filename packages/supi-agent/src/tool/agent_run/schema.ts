@@ -62,6 +62,12 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
                   "Absolute working directory for this conversation, such as a sibling Git worktree of the same repository. Default: the parent's cwd. Follow-ups keep it. Rejected while another writer or lock holds the worktree.",
               }),
             ),
+            sharedWorktree: Type.Optional(
+              Type.Boolean({
+                description:
+                  "Excludes cwd and worktree. Run in your current worktree alongside you and other agents, in the background and beside other tasks; edits may collide. Follow-ups keep it.",
+              }),
+            ),
             worktree: Type.Optional(
               Type.Object(
                 {
@@ -151,7 +157,12 @@ function summarizeCapabilities(tools: readonly AgentCapabilityId[]): string {
 export type AgentRunTaskInput =
   | {
       id: string;
-      new: { profile: string; cwd?: string; worktree?: AgentRunWorktreeRequest };
+      new: {
+        profile: string;
+        cwd?: string;
+        worktree?: AgentRunWorktreeRequest;
+        sharedWorktree?: boolean;
+      };
       instructions: string;
     }
   | { id: string; continue: { conversationId: string }; instructions: string };

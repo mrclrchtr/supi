@@ -175,6 +175,61 @@ describe("Worktree Claim rejections", () => {
   });
 });
 
+describe("writers in the Shared Worktree", () => {
+  const shared = (id: string) => ({
+    id,
+    new: { profile: "general", sharedWorktree: true },
+    instructions: `Inspect ${id} module.`,
+  });
+
+  it("runs shared writers beside each other and an exclusive writer without claims", async () => {
+    const { h } = await setup();
+    const started = await h.invoke("agent_run", {
+      tasks: [shared("one"), shared("two"), task("reader")],
+    });
+    expect(started.details).toMatchObject({ mode: "background" });
+    const exclusive = h.invoke("agent_run", { tasks: [writer("local")] });
+    await vi.waitFor(() => expect(streaming()).toHaveLength(4));
+    expect(h.child("one").session.sessionManager.getCwd()).toBe(h.ctx.cwd);
+    expect(h.child("one").session.prompt.mock.calls[0]?.[0]).toContain("You share this worktree");
+    expect(h.child("local").session.prompt.mock.calls[0]?.[0]).not.toContain("You share");
+    expect(lockReasons(h.ctx.cwd).size).toBe(0);
+    h.child("local").finish("Local done.");
+    await exclusive;
+  });
+
+  it("rejects a shared writer that also sets cwd or worktree", async () => {
+    const { h, wt } = await setup();
+    for (const extra of [{ cwd: wt.a }, { worktree: {} }]) {
+      await expect(
+        h.invoke("agent_run", {
+          tasks: [{ ...shared("one"), new: { ...shared("one").new, ...extra } }],
+        }),
+      ).rejects.toThrow(/sharedWorktree excludes new\.cwd and new\.worktree/);
+    }
+    expect(h.children).toHaveLength(0);
+  });
+
+  it("keeps a follow-up of a shared conversation in the Shared Worktree", async () => {
+    const { h } = await setup();
+    const first = h.invoke("agent_run", { mode: "foreground", tasks: [shared("first")] });
+    await vi.waitFor(() => expect(streaming()).toHaveLength(1));
+    h.child("first").finish("First done.");
+    const conversationId = ((await first).details as { tasks: Array<{ conversationId: string }> })
+      .tasks[0]?.conversationId as string;
+
+    const started = await h.invoke("agent_run", {
+      tasks: [
+        { id: "again", continue: { conversationId }, instructions: "Inspect again module." },
+        shared("other"),
+      ],
+    });
+    expect(started.details).toMatchObject({ mode: "background" });
+    await vi.waitFor(() => expect(streaming()).toHaveLength(2));
+    expect(h.child("again").session.sessionManager.getCwd()).toBe(h.ctx.cwd);
+  });
+});
+
 describe("lease lifetime", () => {
   it("holds a lease while its run is stopping and releases it after disposal", async () => {
     const { h, wt } = await setup();

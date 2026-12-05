@@ -31,6 +31,8 @@ export interface DelegationCheckpoint {
   readonly failureCode?: string;
   /** Requested task cwd; omitted when the conversation shares the parent's cwd. */
   readonly cwd?: string;
+  /** Present when the conversation runs in the Shared Worktree. */
+  readonly sharedWorktree?: true;
 }
 
 /** One conversation discovered from valid records on the active parent branch. */
@@ -74,6 +76,7 @@ export function createDelegationCheckpoint(options: {
   readonly runStatus: DelegationCheckpoint["runStatus"];
   readonly failureCode?: string;
   readonly cwd?: string;
+  readonly sharedWorktree?: true;
 }): DelegationCheckpoint | undefined {
   const delta = contextDelta(options.context, options.baseContext);
   if (!delta) return undefined;
@@ -89,6 +92,7 @@ export function createDelegationCheckpoint(options: {
     runStatus: options.runStatus,
     ...(options.failureCode ? { failureCode: options.failureCode } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
+    ...(options.sharedWorktree ? { sharedWorktree: true as const } : {}),
   };
 }
 
@@ -199,7 +203,8 @@ function resolveParentContext(
   if (
     parent.record.label !== checkpoint.label ||
     parent.record.profileId !== checkpoint.profileId ||
-    parent.record.cwd !== checkpoint.cwd
+    parent.record.cwd !== checkpoint.cwd ||
+    parent.record.sharedWorktree !== checkpoint.sharedWorktree
   ) {
     return { error: "Saved context changes its conversation label, profile, or cwd." };
   }
@@ -270,6 +275,9 @@ function validateCheckpointShape(
     raw.cwd !== undefined &&
     (typeof raw.cwd !== "string" || raw.cwd.length === 0 || raw.cwd.length > 4096)
   ) {
+    return { error: "Saved context record is invalid." };
+  }
+  if (raw.sharedWorktree !== undefined && raw.sharedWorktree !== true) {
     return { error: "Saved context record is invalid." };
   }
   return { record: raw as unknown as DelegationCheckpoint };

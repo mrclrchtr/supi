@@ -305,6 +305,7 @@ function finalizeTaskOutcome(
     runStatus: outcome.kind === "success" ? "completed" : outcome.kind,
     ...(failureCode ? { failureCode } : {}),
     ...(context.task.requestedCwd === undefined ? {} : { cwd: context.task.requestedCwd }),
+    ...(context.task.sharedWorktree ? { sharedWorktree: true as const } : {}),
   });
   const modelText = capModelText(rawText);
   const humanText = capHumanText(rawText);

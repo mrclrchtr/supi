@@ -24,6 +24,8 @@ interface ConversationTarget {
   previousFailureCode?: string;
   /** Requested task cwd; undefined means the parent's cwd. */
   cwd?: string;
+  /** The conversation runs in the Shared Worktree without a Worktree Claim. */
+  sharedWorktree?: true;
 }
 
 /** A new or saved conversation target, or its preflight failure without Profile policy. */
@@ -60,7 +62,7 @@ export function createConversationTargetResolver(
         label: task.id,
         profileId: task.new.profile,
         parentCheckpointId: null,
-        ...(task.new.cwd === undefined ? {} : { cwd: task.new.cwd }),
+        ...workspaceFields(task.new.cwd, task.new.sharedWorktree),
       };
     }
     const conversationId = task.continue.conversationId;
@@ -91,8 +93,18 @@ export function createConversationTargetResolver(
       context: saved.context,
       previousRunStatus: saved.latest.runStatus,
       previousFailureCode: saved.latest.failureCode,
-      ...(saved.latest.cwd === undefined ? {} : { cwd: saved.latest.cwd }),
+      ...workspaceFields(saved.latest.cwd, saved.latest.sharedWorktree),
     };
+  };
+}
+
+function workspaceFields(
+  cwd: string | undefined,
+  sharedWorktree: boolean | undefined,
+): Pick<ConversationTarget, "cwd" | "sharedWorktree"> {
+  return {
+    ...(cwd === undefined ? {} : { cwd }),
+    ...(sharedWorktree ? { sharedWorktree: true as const } : {}),
   };
 }
 

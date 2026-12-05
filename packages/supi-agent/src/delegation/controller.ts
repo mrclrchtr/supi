@@ -270,7 +270,8 @@ export class DelegationController {
           parentCwd: ctx.cwd,
           tasks: tasks.map((task) => ({
             taskId: task.taskId,
-            readOnly: task.readOnly,
+            // Shared Worktree tasks neither take nor check claims (ADR 0020).
+            readOnly: task.readOnly || task.sharedWorktree === true,
             cwd: task.inputs.cwd,
           })),
           activeClaims: this.#claims.holders(),

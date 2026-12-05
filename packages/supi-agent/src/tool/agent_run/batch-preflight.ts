@@ -38,6 +38,8 @@ export interface ResolvedTask {
   profile: AgentProfile;
   /** Whether the profile's capability set is read-only; writers take Worktree Claims. */
   readOnly: boolean;
+  /** Runs in the Shared Worktree: the parent's cwd, without a Worktree Claim. */
+  sharedWorktree?: true;
   instructions: string;
   conversationId: string;
   conversationLabel: string;
@@ -131,6 +133,17 @@ function resolvePreflightTask(
     };
   }
   targets.add(target.conversationId);
+  if (
+    "new" in task &&
+    task.new.sharedWorktree &&
+    (task.new.cwd !== undefined || task.new.worktree)
+  ) {
+    return {
+      taskId: task.id,
+      profileId: target.profileId,
+      message: "new.sharedWorktree excludes new.cwd and new.worktree; set only one.",
+    };
+  }
 
   const taskCwd = resolveTaskCwd(profileOptions.ctx.cwd, target.cwd);
   if ("error" in taskCwd) {
@@ -157,6 +170,7 @@ function resolvePreflightTask(
     ...(target.previousRunStatus ? { previousRunStatus: target.previousRunStatus } : {}),
     ...(target.previousFailureCode ? { previousFailureCode: target.previousFailureCode } : {}),
     ...(target.cwd === undefined ? {} : { requestedCwd: target.cwd }),
+    ...(target.sharedWorktree ? { sharedWorktree: true as const } : {}),
     timeoutMs: policy.effective.timeoutMs,
     model: policy.effective.model,
     inputs,

@@ -20,6 +20,11 @@ export function buildChildPrompt(task: ResolvedTask, sharedContext?: string): st
       `Your tools run in ${task.inputs.cwd}. This overrides any other working directory named in your environment; use relative paths without a cd prefix.`,
     );
   }
+  if (task.sharedWorktree && !task.readOnly) {
+    sections.push(
+      "You share this worktree with the caller and possibly other agents working at the same time. Change only what your task needs, re-read a file right before you edit it, and do not reset, stash, check out, or commit changes you did not make.",
+    );
+  }
   const context = sharedContext?.trim();
   if (context) {
     // Shared context is written for the whole batch; the label tells the child which part is its own.
