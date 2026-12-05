@@ -15,6 +15,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadConfig } from "@mrclrchtr/supi-lsp/api";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { WorkspaceCodeIntelligenceSession } from "../../src/session/session.ts";
 import {
   acquireWorkspaceProviderHost,
@@ -53,6 +54,7 @@ export async function createRealCFamilyAssociationWorkspace(
     mkdirSync(join(cwd, ".pi", "supi"), { recursive: true });
     writeCompilationDatabase(cwd);
     writeTrustedProjectConfig(cwd, homeDir, clangdPath);
+    markSupiProjectTrusted(cwd);
     process.env.HOME = homeDir;
     process.env[PROTOCOL_LOG_ENV] = protocolLogPath;
     lease = await acquireWorkspaceProviderHost(cwd, { projectTrusted: true, homeDir });
