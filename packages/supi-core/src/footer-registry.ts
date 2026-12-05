@@ -78,6 +78,14 @@ export const footerContributions = {
     registry.unregister(key);
   },
 
+  /**
+   * Remove a contribution only while it is still the registered one, so an instance does not
+   * remove a same-key contribution that another session's instance registered later.
+   */
+  unregisterIfCurrent(contribution: FooterContribution): void {
+    if (registry.get(contribution.key) === contribution) registry.unregister(contribution.key);
+  },
+
   /** Get contributions for a specific placement, sorted by priority. */
   getByPlacement(placement: FooterPlacement): FooterContribution[] {
     return registry
@@ -174,7 +182,12 @@ export function createFooterStatus(options: FooterStatusOptions): FooterStatus {
   };
   return {
     bind(target) {
-      footerContributions.register(contribution);
+      // Print and JSON runs, such as Agent Run children, render no footer. The contribution
+      // registry is process-wide, so registering there would replace the entry of an
+      // interactive session in the same process.
+      if (target.mode !== "print" && target.mode !== "json") {
+        footerContributions.register(contribution);
+      }
       fallbackContext = themedFallbackContext(target);
       status.bind(target);
     },
@@ -182,7 +195,7 @@ export function createFooterStatus(options: FooterStatusOptions): FooterStatus {
     setAnimating: (animating) => status.setAnimating(animating),
     dispose() {
       // Unregister first, so the invalidate sent by clearing renders the footer without it.
-      footerContributions.unregister(key);
+      footerContributions.unregisterIfCurrent(contribution);
       status.clear();
     },
   };

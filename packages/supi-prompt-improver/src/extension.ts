@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { notifyIgnoredSupiProjectSettings, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { isDebugRegistryEnabled } from "@mrclrchtr/supi-core/debug";
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import { loadPromptImproverConfig, registerPromptImproverSettings } from "./config.ts";
 import { capturePromptImproverError, createPromptImproverDiagnostics } from "./diagnostics.ts";
 import { resolvePromptImproverModel } from "./model.ts";
@@ -29,6 +30,8 @@ type ConfiguredModel = {
 
 /** Register `/supi-improve`, its model setting, and its lifecycle guards. */
 export default function promptImproverExtension(pi: ExtensionAPI): void {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   registerPromptImproverSettings(pi);
   let active: ActiveRun | undefined;
 

@@ -11,6 +11,7 @@ import {
   notifyIgnoredSupiProjectSettings,
   supiProjectTrust,
 } from "@mrclrchtr/supi-core/config";
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import { registerAgentSettings, syncAgentRunTool } from "./config.ts";
 import { type DelegationBatchData, DelegationController } from "./delegation/controller.ts";
 import { registerPlanCritiqueCommand } from "./plan-critique/command.ts";
@@ -30,6 +31,8 @@ import { AGENT_COMPLETION_MESSAGE_TYPE } from "./tool/names.ts";
 
 /** Register session-scoped profiles and owned background and foreground delegation. */
 export default function agentExtension(pi: ExtensionAPI): void {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   let disposeProfileSettings: (() => void) | undefined;
   let controller: DelegationController | undefined;
 

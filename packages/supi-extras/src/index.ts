@@ -1,3 +1,4 @@
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import aliases from "./aliases.ts";
 import bashTimeout from "./bash-timeout.ts";
 import blockMenu from "./block-menu.ts";
@@ -13,6 +14,8 @@ import supiFooter from "./supi-footer.ts";
 import tabSpinner from "./tab-spinner.ts";
 
 export default function (pi: Parameters<typeof tabSpinner>[0]) {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   tabSpinner(pi);
   herdr(pi);
   promptStash(pi);

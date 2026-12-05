@@ -10,12 +10,18 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
-import { SIDE_RUN_END_EVENT, SIDE_RUN_START_EVENT } from "@mrclrchtr/supi-core/session";
+import {
+  isAgentRunChild,
+  SIDE_RUN_END_EVENT,
+  SIDE_RUN_START_EVENT,
+} from "@mrclrchtr/supi-core/session";
 import { registerPromptSuggestionsSettings } from "./config/settings.ts";
 import { SuggestionGenerator } from "./generation/generator.ts";
 import { SessionLifecycle } from "./session.ts";
 
 export default function (pi: ExtensionAPI): void {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   const generator = new SuggestionGenerator();
   const session = new SessionLifecycle(generator);
 

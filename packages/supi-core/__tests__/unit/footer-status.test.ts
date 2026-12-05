@@ -48,7 +48,12 @@ describe("createFooterStatus", () => {
     "in %s mode sends one status per distinct text, no frames, and one clear on dispose",
     (mode) => {
       const { status, setStatus, emit, contribution, setText } = setup(mode);
-      expect(contribution()).toMatchObject({ placement: "model-start", priority: 7 });
+      if (mode === "rpc") {
+        expect(contribution()).toMatchObject({ placement: "model-start", priority: 7 });
+      } else {
+        // No footer renders in print and JSON runs, such as Agent Run children.
+        expect(contribution()).toBeUndefined();
+      }
 
       status.setAnimating(true);
       vi.advanceTimersByTime(SPINNER_INTERVAL_MS * 10);
@@ -70,6 +75,17 @@ describe("createFooterStatus", () => {
       expect(contribution()).toBeUndefined();
     },
   );
+
+  it("leaves a same-key contribution of another instance in place on dispose", () => {
+    const parent = setup("tui");
+    const child = setup("print");
+    expect(parent.contribution()).toBeDefined();
+    child.status.dispose();
+    expect(parent.contribution()).toBeDefined();
+    const second = setup("tui");
+    parent.status.dispose();
+    expect(second.contribution()).toBeDefined();
+  });
 
   it("advances the frame in the TUI while animating and stops the timer afterwards", () => {
     const { status, setStatus, contribution } = setup("tui");

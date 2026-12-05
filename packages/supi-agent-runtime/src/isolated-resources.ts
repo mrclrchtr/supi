@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { registerBashTimeoutGuard } from "@mrclrchtr/supi-core/bash-timeout";
 import {
+  answerAgentRunChildQueries,
   type ChildWebToolName,
   type ChildWebToolProvision,
   collectStartupWork,
@@ -160,6 +161,7 @@ export interface AmbientAgentResourceOptions {
  * like in {@link createIsolatedAgentResources}, after the discovered extensions.
  *
  * Discovered extension handlers run in the child without UI; this is context isolation only.
+ * Extensions that call `isAgentRunChild()` in their factory learn that they load in a child.
  * `startupWork` waits, at most 15 seconds, for startup work the extensions report on the child's
  * own event bus (such as Consulting's availability check), so their tools exist at the first prompt.
  */
@@ -180,6 +182,8 @@ export function createAmbientAgentResources(
   // A private bus, so the child collects only the startup work of its own extensions.
   const eventBus = createEventBus();
   const startup = collectStartupWork(eventBus);
+  // Extensions that serve only the user skip themselves in the child (`isAgentRunChild()`).
+  answerAgentRunChildQueries(eventBus);
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd,
     agentDir,

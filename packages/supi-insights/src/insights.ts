@@ -19,6 +19,7 @@ import {
   type SupiProjectTrust,
   supiProjectTrust,
 } from "@mrclrchtr/supi-core/config";
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { aggregateData } from "./aggregator.ts";
 import {
@@ -91,6 +92,8 @@ function getConfig(cwd: string, trust: SupiProjectTrust): InsightsConfig {
 // ── Extension Factory ─────────────────────────────────────
 
 export default function insightsExtension(pi: ExtensionAPI) {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   pi.on("session_start", (_event, ctx) => notifyIgnoredSupiProjectSettings(ctx));
   // Register config-backed settings for /supi-settings
   registerSettings(

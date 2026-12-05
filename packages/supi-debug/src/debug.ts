@@ -14,6 +14,7 @@ import {
   recordDebugEvent,
   subscribeDebugPersistence,
 } from "@mrclrchtr/supi-core/debug";
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { registerCacheSurfaces } from "./cache/register.ts";
 import { registerDebugCommand } from "./command.ts";
@@ -132,6 +133,8 @@ function buildSummaryData(): Record<string, string | number> | null {
  * plus prompt-cache history and forensics (formerly `supi-cache`).
  */
 export default function debugExtension(pi: ExtensionAPI) {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   // session_start re-applies the config from ctx.cwd.
   // biome-ignore lint/plugin: no session context exists in the extension factory.
   applyDebugConfig(process.cwd(), UNTRUSTED_SUPI_PROJECT);

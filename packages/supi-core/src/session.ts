@@ -7,6 +7,11 @@ export {
   WAITING_UI_END_EVENT,
   WAITING_UI_START_EVENT,
 } from "./activity-signals.ts";
+export {
+  AGENT_RUN_CHILD_QUERY_EVENT,
+  answerAgentRunChildQueries,
+  isAgentRunChild,
+} from "./agent-run-child.ts";
 
 export type {
   ChildWebToolName,

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { AGENT_RUN_CHILD_QUERY_EVENT } from "@mrclrchtr/supi-core/session";
 import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 // We import the extension factory but we also export executeAskUser for direct testing
@@ -285,7 +286,11 @@ describe("ask_user tool", () => {
     expect(secondCtx.ui.setWorkingVisible).not.toHaveBeenCalled();
     expect(secondCtx.ui.setTitle).not.toHaveBeenCalled();
     // Only the first form announces itself; the rejected second call emits nothing.
-    expect(pi.events.emit).toHaveBeenCalledTimes(2);
+    // The factory's Agent Run child query is not part of the form.
+    const formEmits = vi
+      .mocked(pi.events.emit)
+      .mock.calls.filter(([channel]) => channel !== AGENT_RUN_CHILD_QUERY_EVENT);
+    expect(formEmits).toHaveLength(2);
     expect(pi.events.emit).toHaveBeenCalledWith("supi:waiting-ui:start", {
       source: "supi-ask-user",
       label: "Waiting for your answer",
@@ -313,7 +318,12 @@ describe("ask_user tool", () => {
     expect(firstCtx.ui.setTitle).toHaveBeenCalledTimes(2);
     expect(secondCtx.ui.setWorkingVisible).not.toHaveBeenCalled();
     expect(secondCtx.ui.setTitle).not.toHaveBeenCalled();
-    expect(vi.mocked(pi.events.emit).mock.calls.map(([name]) => name)).toEqual([
+    expect(
+      vi
+        .mocked(pi.events.emit)
+        .mock.calls.map(([name]) => name)
+        .filter((name) => name !== AGENT_RUN_CHILD_QUERY_EVENT),
+    ).toEqual([
       "supi:waiting-ui:start",
       "supi:ask-user:start",
       "supi:ask-user:end",

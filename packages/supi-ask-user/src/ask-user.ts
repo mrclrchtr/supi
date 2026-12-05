@@ -9,6 +9,8 @@ import { registerAskUserTool } from "./tool/ask_user/register.ts";
 import { ASK_USER_TOOL_NAME } from "./tool/ask_user/spec.ts";
 
 export default function askUserExtension(pi: ExtensionAPI): void {
+  // User-facing only: an Agent Run child that loads the session's extensions skips it.
+  if (isAgentRunChild(pi)) return;
   const getSessionName = createSessionNameTracker(pi);
 
   // Label ask_user tool results so they're visible and filterable in /tree.
@@ -62,3 +64,5 @@ export {
   promptGuidelines as askUserPromptGuidelines,
   promptSnippet as askUserPromptSnippet,
 } from "./tool/ask_user/guidance.ts";
+
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
