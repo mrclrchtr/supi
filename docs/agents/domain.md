@@ -26,6 +26,10 @@ Multi-context repo (monorepo with per-package contexts):
         └── docs/adr/
 ```
 
+## ADR numbering
+
+Each ADR directory keeps its own sequence: the root `docs/adr/` and every `packages/<name>/docs/adr/` start at `0001`. Take the next number from the target directory only. Because numbers repeat across contexts, cite a package ADR with its package or link path, not by number alone.
+
 ## Use the glossary's vocabulary
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in the relevant `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.

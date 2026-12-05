@@ -12,6 +12,7 @@
       "description": "Skills adapted from Matt Pocock's public collection.",
       "skills": [
         "./skills/engineering/code-review",
+        "./skills/engineering/domain-modeling",
         "./skills/engineering/implement",
         "./skills/engineering/implement-spec",
         "./skills/productivity/grilling"

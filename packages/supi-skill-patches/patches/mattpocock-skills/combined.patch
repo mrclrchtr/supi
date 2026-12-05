@@ -37,6 +37,20 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 
  If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
+diff --git a/skills/engineering/domain-modeling/ADR-FORMAT.md b/skills/engineering/domain-modeling/ADR-FORMAT.md
+--- a/skills/engineering/domain-modeling/ADR-FORMAT.md
++++ b/skills/engineering/domain-modeling/ADR-FORMAT.md
+@@ -24,7 +24,9 @@ Only include these when they add genuine value. Most ADRs won't need them.
+
+ ## Numbering
+
+-Scan `docs/adr/` for the highest existing number and increment by one.
++If the repository documents its own ADR conventions, such as an ADR index (`docs/adr/README.md`) or ADR rules in its agent or domain docs, follow them for placement, numbering, and front matter, and add the new ADR to the index.
++
++Otherwise, take the highest existing number and increment by one. With a single context, scan `docs/adr/`. With multiple contexts (`GLOSSARY-MAP.md` exists), scan every ADR directory: the root `docs/adr/` and the `docs/adr/` of every context listed in `GLOSSARY-MAP.md`, so each number stays unique across the repository.
+
+ ## When to offer an ADR
+
 diff --git a/skills/engineering/implement-spec/SKILL.md b/skills/engineering/implement-spec/SKILL.md
 --- a/skills/engineering/implement-spec/SKILL.md
 +++ b/skills/engineering/implement-spec/SKILL.md
