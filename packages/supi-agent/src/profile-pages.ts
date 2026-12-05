@@ -47,7 +47,10 @@ function profilePage(
     ...(profile.manifest.timeoutMinutes === undefined
       ? {}
       : { timeoutMinutes: profile.manifest.timeoutMinutes }),
-    tools: profile.manifest.tools,
+    tools:
+      profile.manifest.tools === "ambient"
+        ? ["ambient (discovered session tools)"]
+        : profile.manifest.tools,
     systemPrompt: profile.manifest.systemPrompt,
     instructionScopes: profile.manifest.instructionScopes,
     ...(profile.fieldSources

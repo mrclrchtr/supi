@@ -8,6 +8,7 @@ import {
   combineAgentRunUsage,
   raceAgentRunStartup,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import { mayUseCodemode } from "../../capabilities.ts";
 import type { ProfileCatalogue } from "../../types.ts";
 import type { ResolvedTask } from "./batch-preflight.ts";
 import { preflightDelegationBatch, singleWriterBatchError } from "./batch-preflight.ts";
@@ -61,7 +62,7 @@ function applyAuxiliaryModelSnapshot(
 ): ResolvedTask {
   const { authorizedAuxiliaryModels: previousSnapshot, ...inputs } = task.inputs;
   void previousSnapshot;
-  return task.profile.manifest.tools.includes("codemode") && snapshot
+  return mayUseCodemode(task.profile.manifest.tools) && snapshot
     ? { ...task, inputs: { ...inputs, authorizedAuxiliaryModels: snapshot } }
     : { ...task, inputs };
 }
@@ -120,7 +121,7 @@ export async function runDelegationBatch(
 function captureDelegationBatchAuxiliaryModels(
   tasks: readonly ResolvedTask[],
 ): Promise<AgentRunAuxiliaryModelSnapshot | undefined> {
-  const optedInTask = tasks.find((task) => task.profile.manifest.tools.includes("codemode"));
+  const optedInTask = tasks.find((task) => mayUseCodemode(task.profile.manifest.tools));
   return optedInTask
     ? captureAgentRunAuxiliaryModels(optedInTask.inputs.providerAuthority)
     : Promise.resolve(undefined);

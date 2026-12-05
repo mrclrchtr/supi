@@ -347,3 +347,18 @@ it("waits through uncancelable setup, suppresses the prompt, and disposes late s
   await expect(run.result).resolves.toMatchObject({ kind: "canceled" });
   expect(harness.session.prompt).not.toHaveBeenCalled();
 });
+
+it("passes Pi's default tool selection with exclusions when the inputs carry no allowlist", async () => {
+  createHarness(mocks);
+  const { tools: _allowlist, ...base } = inputs();
+  const run = startAgentRun({
+    inputs: { ...base, excludeTools: ["agent_run"] },
+    prompt: "work",
+    completionResolver: () => "done",
+  });
+
+  await expect(run.result).resolves.toMatchObject({ kind: "success" });
+  const options = mocks.createAgentSession.mock.calls[0]?.[0];
+  expect(options).not.toHaveProperty("tools");
+  expect(options).toMatchObject({ excludeTools: ["agent_run"] });
+});

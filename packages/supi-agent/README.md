@@ -35,14 +35,15 @@ This package is beta software. Its interfaces can change between major releases.
 
 The agent starts an **Agent Run** with `agent_run` when a task is independent of the conversation, for example a search through a large repository or an implementation in another worktree. The child agent starts with a fresh context: it does not see your conversation, only the instructions the agent writes for it. Only its final report comes back to the parent.
 
-Each run uses an **Agent Profile**. Two profiles are built in:
+Each run uses an **Agent Profile**. Three profiles are built in:
 
 | Profile | Use for | Tools | Changes files |
 |---|---|---|---|
 | `explore` | Local repository lookups, not external research | `read`, `grep`, `find`, `ls`, a read-only [`git`](#git-queries) tool, the Code Intelligence tools, `codemode`, and [Web tools](#web-tools) when available | No |
 | `general` | Implementation, investigation with a shell, and external research | `read`, `grep`, `find`, `ls`, `bash`, `edit`, `write`, the Code Intelligence tools, `codemode`, and Web tools when available | Yes |
+| `full` | Tasks that need the tools, extensions, or skills of your session; off by default | Everything your session loads for the working directory; see [Session tools](#session-tools) | Yes |
 
-Both run on the session's model and thinking level unless you set another one in [Settings](#settings). You can add your own profiles; see [Custom profiles](#custom-profiles).
+They run on the session's model and thinking level unless you set another one in [Settings](#settings). You can add your own profiles; see [Custom profiles](#custom-profiles).
 
 Example requests:
 
@@ -83,11 +84,16 @@ A profile that can change files, such as `general`, needs exclusive access to th
 |---|---|
 | The current worktree or the main worktree | Only as the single task of a foreground batch |
 | Another linked Git worktree of the same repository | In parallel with other writers and read-only tasks, and in the background by default |
+| The current worktree, shared on request (`new.sharedWorktree`) | In parallel with you, other shared writers, and any other task, and in the background by default |
 
 Example requests:
 
 - "Implement #643 and #644 in parallel with general agents, each in its own new worktree."
 - "Let a general agent implement the fix in `/repo/.worktrees/ticket-643`."
+
+A shared writer suits tasks that need your checkout, such as a running dev server or uncommitted files. Nothing coordinates its edits, so they can collide with yours and with other agents'. Follow-ups of its conversation stay in the shared worktree. Example request:
+
+- "Let two general agents check the running app in this worktree in parallel."
 
 The agent can name an existing worktree, or let `agent_run` create one:
 
@@ -170,8 +176,8 @@ A new profile needs a new directory, named with its ID in lowercase kebab-case, 
 | Field | Value |
 |---|---|
 | `description` | Required. Tells the agent when to select the profile; at most 200 characters |
-| `tools` | Required. The tools of the run, from the fixed set in the profile table above. The list replaces the list of a lower source as a whole |
-| `systemPrompt` | Required. `"native"` for Pi's own prompt, `"custom"` for a `SYSTEM.md` file next to `profile.json`, or `"supi:explore"` / `"supi:general"` |
+| `tools` | Required. The tools of the run, from the fixed set in the profile table above, or `"ambient"` for the [session tools](#session-tools). The list replaces the list of a lower source as a whole |
+| `systemPrompt` | Required. `"native"` for Pi's own prompt, `"custom"` for a `SYSTEM.md` file next to `profile.json`, or `"supi:explore"` / `"supi:general"` / `"supi:full"` |
 | `instructionScopes` | Required. Which `AGENTS.md` or `CLAUDE.md` files runs load: `[]`, `["project"]`, `["global"]`, or `["global", "project"]` |
 | `model`, `thinking` | Optional. `provider/model-id` and a Pi thinking level; the default is the session's |
 | `timeoutMinutes` | Optional. 1 to 240 |
@@ -181,7 +187,13 @@ Run `/reload` after you edit a file. A file with an error is ignored as a whole,
 
 The built-in prompts are written for a delegated run: only the final message reaches the parent, and nobody can answer questions during the run. Global instruction files are often written for a conversation with a person, for example with a reply language; a run that loads them applies those rules to its report too.
 
-A profile that contains `bash`, `edit`, or `write` counts as a writer. Profiles are isolated from your conversation, not from your files: they have no filesystem or permission sandbox.
+A profile that contains `bash`, `edit`, or `write`, or uses `"ambient"`, counts as a writer. Profiles are isolated from your conversation, not from your files: they have no filesystem or permission sandbox.
+
+#### Session tools
+
+A profile with `"tools": "ambient"`, such as the built-in `full`, gets what Pi loads for the run's working directory, as in a new session there: your global and (in a trusted project) project extensions with their tools and hooks, Pi's codemode, tool search, and MCP, your skills, and the initial tool selection of your `defaultTools` setting. The run reads your Pi settings but never writes them. It does not get `ask_user` or the agent tools (`agent_run`, `agent_result`, `agent_cancel`, `agent_list`), prompt templates, themes, or `APPEND_SYSTEM.md`.
+
+Turn `full` on in [Settings](#settings) with **Enabled**, then `/reload`. The extensions run as new copies without a UI, so their hooks and side effects also happen in the run, and each run starts its own language servers when Code Intelligence is installed.
 
 #### Git queries
 
@@ -211,10 +223,10 @@ Each profile has its own rows under **Agent**. They write a small `profile.json`
 
 | Setting | Default | Applies |
 |---|---|---|
-| Enabled | on | After `/reload` |
+| Enabled | on; `full`: off | After `/reload` |
 | Model | the session's model | To the next run |
 | Thinking | the session's level | To the next run |
-| Instructions | `explore`: project; `general`: global and project | After `/reload` |
+| Instructions | `explore`: project; `general` and `full`: global and project | After `/reload` |
 
 A profile model must be available and authenticated in your session; otherwise the run is rejected before it starts.
 
@@ -251,6 +263,7 @@ To reduce the cost, turn off **Agent Run tool** (this removes `agent_run`), disa
 
 ## Limits, privacy, and security
 
+- **Session tools.** A `full` run loads your extensions and runs their hooks, MCP servers, and language servers again. Shared writers edit your worktree while you work in it.
 - **No sandbox.** Profiles control which tools a run gets, not which files it can reach. `bash` runs with your user permissions. Read-only runs see your working directory live, not a snapshot, so your edits can change what they see.
 - **Session files.** Saved child conversations are stored in your session file and in exports. The `/agents` transcripts are temporary files that are removed when the session ends.
 - **External providers.** Web tools send queries and URLs to external services; Web content is untrusted. With `codemode`, scripts can send repository content to the classifier and image models of your session, which can cost money. Turn off **Codemode** for the Plan Critic, or remove `codemode` from a profile, to prevent this.

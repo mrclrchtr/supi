@@ -61,8 +61,14 @@ export interface AgentSessionInputs {
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
   /** Effective thinking level, normally clamped by the caller. */
   thinkingLevel: ModelThinkingLevel;
-  /** Complete built-in and custom-tool allowlist for the run. */
-  readonly tools: readonly string[];
+  /**
+   * Complete built-in and custom-tool allowlist for the run. Omitted, Pi selects the initial tools
+   * as for a normal session: the `defaultTools` setting, or its default built-ins plus every
+   * extension tool.
+   */
+  readonly tools?: readonly string[];
+  /** Tool names Pi disables after applying `tools`, such as tools a discovered extension adds. */
+  readonly excludeTools?: readonly string[];
   /** Optional active subset used for the initial prompt. Defaults to the complete allowlist. */
   readonly initialActiveTools?: readonly string[];
   /** Caller-owned custom tool definitions. */

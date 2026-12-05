@@ -1,7 +1,7 @@
 import { type TSchema, Type } from "typebox";
 import { isReadOnlyCapabilitySet } from "../../capabilities.ts";
 import { resolveProfileDefinition } from "../../profile-catalogue.ts";
-import type { AgentCapabilityId, ProfileCatalogue } from "../../types.ts";
+import type { AgentProfileTools, ProfileCatalogue } from "../../types.ts";
 import {
   MAX_INSTRUCTIONS_CHARS,
   MAX_SHARED_CONTEXT_CHARS,
@@ -145,7 +145,8 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
   );
 }
 
-function summarizeCapabilities(tools: readonly AgentCapabilityId[]): string {
+function summarizeCapabilities(tools: AgentProfileTools): string {
+  if (tools === "ambient") return "shell; edit; your session's tools and skills";
   const tags = isReadOnlyCapabilitySet(tools) ? ["read-only"] : [];
   tags.push(tools.includes("bash") ? "shell" : "no shell");
   // A shell already covers Git; name the query tool only where it is the sole Git access.

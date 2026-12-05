@@ -25,7 +25,7 @@ export type ProfileSource = "package" | "global" | "project";
 export type AgentInstructionScope = "global" | "project";
 
 /** Package prompt selectors supported by the profile manifest. */
-export type PackagePromptId = "supi:explore" | "supi:general";
+export type PackagePromptId = "supi:explore" | "supi:general" | "supi:full";
 
 /** Complete base-prompt selector from profile.json. */
 export type AgentSystemPrompt = "native" | "custom" | PackagePromptId;
@@ -52,6 +52,12 @@ export type AgentCapabilityId =
   | "web_docs_search"
   | "web_docs_fetch";
 
+/**
+ * A profile's tools: capability IDs from the fixed Agent Capability Set, or `"ambient"` for the
+ * Ambient Capability Policy (the tools, extensions, and skills Pi discovers for the run's cwd).
+ */
+export type AgentProfileTools = readonly AgentCapabilityId[] | "ambient";
+
 /** Values accepted by Pi's model thinking policy. */
 export type AgentThinkingLevel = ModelThinkingLevel;
 
@@ -61,8 +67,8 @@ export interface AgentProfileManifest {
   readonly enabled?: boolean;
   /** Task-selection description for callers and the UI, non-empty and capped at 200 characters. */
   readonly description: string;
-  /** Fixed child capability IDs; an empty list is valid. */
-  readonly tools: readonly AgentCapabilityId[];
+  /** Fixed child capability IDs (an empty list is valid), or `"ambient"`. */
+  readonly tools: AgentProfileTools;
   /** One complete native, package-owned, or custom system-prompt source. */
   readonly systemPrompt: AgentSystemPrompt;
   /** Explicit global/project AGENTS.md or CLAUDE.md scopes; no implicit scopes are added. */

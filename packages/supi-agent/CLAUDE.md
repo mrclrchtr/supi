@@ -10,7 +10,7 @@
 - Preserve invalid source diagnostics and skip that source as a whole; lower-precedence fields may supply the effective profile.
 - Keep catalogue choices fixed until the next `session_start`/reload. Apply the 32-ID limit after excluding disabled and invalid profiles; retain all discovered profiles in settings.
 - Treat project profile discovery as trust-gated policy, not as a second confirmation flow.
-- Keep prompt selection separate from global/project instruction scopes. Exclude ambient extensions, skills, prompt templates, themes, Pi `SYSTEM.md`, and `APPEND_SYSTEM.md` resources.
+- Keep prompt selection separate from global/project instruction scopes. Exclude ambient extensions, skills, prompt templates, themes, Pi `SYSTEM.md`, and `APPEND_SYSTEM.md` resources; only `"tools": "ambient"` profiles load discovered extensions and skills (`createAmbientSessionInputs()` in `src/resources.ts`, [ADR 0019](docs/adr/0019-allow-an-ambient-capability-policy.md)), still without prompt templates, themes, and system prompt files.
 - Keep unrestricted `bash`, `edit`, and `write` mutation-capable. New capabilities default to mutation-capable until explicitly classified.
 - Resolve explicit profile models against the containing session's authenticated scoped-model policy before any Agent Run starts.
 - Use the existing headless Code Intelligence profile only; do not load the full interactive extension into children. Exception: profiles with an Ambient Capability Policy load discovered extensions as-is ([ADR 0019](docs/adr/0019-allow-an-ambient-capability-policy.md)).

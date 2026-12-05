@@ -1,0 +1,7 @@
+{
+  "enabled": false,
+  "description": "Your session's tools, extensions, and skills, with a shell; for tasks the fixed profiles cannot do",
+  "tools": "ambient",
+  "systemPrompt": "supi:full",
+  "instructionScopes": ["global", "project"]
+}

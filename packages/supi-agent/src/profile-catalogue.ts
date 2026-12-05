@@ -263,9 +263,7 @@ function buildResolvedManifest(
   return Object.freeze({
     enabled: selected.has("enabled") ? selectedValue<boolean>(selected, "enabled") : true,
     description: selectedValue<string>(selected, "description"),
-    tools: Object.freeze([
-      ...selectedValue<readonly string[]>(selected, "tools"),
-    ]) as AgentProfileManifest["tools"],
+    tools: resolvedTools(selectedValue<AgentProfileManifest["tools"]>(selected, "tools")),
     systemPrompt: selectedValue<AgentProfileManifest["systemPrompt"]>(selected, "systemPrompt"),
     instructionScopes: Object.freeze([
       ...selectedValue<readonly string[]>(selected, "instructionScopes"),
@@ -278,6 +276,10 @@ function buildResolvedManifest(
       ? { timeoutMinutes: selectedValue<number>(selected, "timeoutMinutes") }
       : {}),
   });
+}
+
+function resolvedTools(tools: AgentProfileManifest["tools"]): AgentProfileManifest["tools"] {
+  return tools === "ambient" ? tools : Object.freeze([...tools]);
 }
 
 function selectedValue<T>(

@@ -1,5 +1,10 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
+  CONFIG_DIR_NAME,
   createCodemodeExtension,
+  createMcpExtension,
+  createToolSearchExtension,
   DefaultResourceLoader,
   getAgentDir,
   type InlineExtension,
@@ -84,11 +89,7 @@ export function createIsolatedAgentResources(
   }));
   const webToolNames = options.webTools?.toolNames ?? [];
   const extensionFactories: InlineExtension[] = [
-    { name: "supi-pi-patches", factory: registerPiPatches },
-    {
-      name: "supi-bash-timeout",
-      factory: (pi) => registerBashTimeoutGuard(pi, { origin: "agent-run" }),
-    },
+    ...childPatchExtensions(),
     ...(options.extensions ?? []),
     ...(options.codemode ? [createCodemodeExtension({ models: true, mode: "on" })] : []),
     ...(options.webTools && webToolNames.length > 0
@@ -99,9 +100,7 @@ export function createIsolatedAgentResources(
           },
         ]
       : []),
-    // Last: renders the rules after every other extension adjusted them in `before_agent_start`.
-    { name: "supi-agent-tool-rules", factory: registerToolRules },
-    { name: "supi-agent-run-prompt-debug", factory: registerPromptDebug },
+    ...childClosingExtensions(),
   ];
   const resourceLoader = new DefaultResourceLoader({
     cwd: options.cwd,
@@ -123,4 +122,110 @@ export function createIsolatedAgentResources(
     appendSystemPromptOverride: () => [],
   });
   return { resourceLoader, settingsManager, agentDir };
+}
+
+/** Caller policy for {@link createAmbientAgentResources}. */
+export interface AmbientAgentResourceOptions {
+  readonly cwd: string;
+  /** Pi agent directory; defaults to {@link resolveAgentRunAgentDir}. */
+  readonly agentDir?: string;
+  /** Project-trust decision of the containing session. */
+  readonly projectTrusted: boolean;
+  /**
+   * Complete child system prompt. `undefined` keeps Pi's native prompt; ambient `SYSTEM.md`
+   * and `APPEND_SYSTEM.md` files are never loaded either way.
+   */
+  readonly systemPrompt: string | undefined;
+  /** Instruction files to supply as context files; default none. */
+  readonly instructionFiles?: readonly AgentRunInstructionFile[];
+}
+
+/**
+ * Build the resources of one Agent Run that receives the ambient Pi resources of its cwd: the
+ * extensions (including Pi's built-in codemode, tool search, and MCP), skills, and settings that
+ * Pi's normal discovery loads there, as new instances. Settings are read from the same global and
+ * project files but never written. Prompt templates, themes, discovered context files, and
+ * discovered `SYSTEM.md`/`APPEND_SYSTEM.md` files stay excluded; the caller supplies the prompt
+ * and instruction files. Pi patches, the bash timeout guard, tool rules, and prompt debugging load
+ * like in {@link createIsolatedAgentResources}, after the discovered extensions.
+ *
+ * Discovered extension handlers run in the child without UI; this is context isolation only.
+ */
+export function createAmbientAgentResources(
+  options: AmbientAgentResourceOptions,
+): IsolatedAgentResources {
+  const agentDir = options.agentDir ?? resolveAgentRunAgentDir();
+  const settingsManager = SettingsManager.fromStorage(
+    readOnlySettingsStorage(options.cwd, agentDir),
+    {
+      projectTrusted: options.projectTrusted,
+    },
+  );
+  const instructionFiles = (options.instructionFiles ?? []).map((file) => ({
+    path: file.path,
+    content: file.content,
+  }));
+  const resourceLoader = new DefaultResourceLoader({
+    cwd: options.cwd,
+    agentDir,
+    settingsManager,
+    extensionFactories: [
+      // Like the CLI's built-in extensions: settings can disable them, and a discovered
+      // extension that registers the same tool replaces them.
+      { name: "codemode", factory: createCodemodeExtension(), replaceable: true, builtin: true },
+      {
+        name: "tool-search",
+        factory: createToolSearchExtension(),
+        replaceable: true,
+        builtin: true,
+      },
+      { name: "mcp", factory: createMcpExtension(), replaceable: true, builtin: true },
+      ...childPatchExtensions(),
+      ...childClosingExtensions(),
+    ],
+    noPromptTemplates: true,
+    noThemes: true,
+    noContextFiles: true,
+    agentsFilesOverride: () => ({ agentsFiles: instructionFiles }),
+    systemPrompt: options.systemPrompt ?? "",
+    appendSystemPrompt: [],
+    systemPromptOverride: () => options.systemPrompt,
+    appendSystemPromptOverride: () => [],
+  });
+  return { resourceLoader, settingsManager, agentDir };
+}
+
+function childPatchExtensions(): InlineExtension[] {
+  return [
+    { name: "supi-pi-patches", factory: registerPiPatches },
+    {
+      name: "supi-bash-timeout",
+      factory: (pi) => registerBashTimeoutGuard(pi, { origin: "agent-run" }),
+    },
+  ];
+}
+
+function childClosingExtensions(): InlineExtension[] {
+  return [
+    // Last: renders the rules after every other extension adjusted them in `before_agent_start`.
+    { name: "supi-agent-tool-rules", factory: registerToolRules },
+    { name: "supi-agent-run-prompt-debug", factory: registerPromptDebug },
+  ];
+}
+
+/** Read Pi's global and project settings files like `SettingsManager.create()`, never writing them. */
+function readOnlySettingsStorage(
+  cwd: string,
+  agentDir: string,
+): Parameters<typeof SettingsManager.fromStorage>[0] {
+  const paths = {
+    global: join(resolve(agentDir), "settings.json"),
+    project: join(resolve(cwd), CONFIG_DIR_NAME, "settings.json"),
+  };
+  return {
+    withLock(scope, fn) {
+      const path = paths[scope];
+      fn(existsSync(path) ? readFileSync(path, "utf8") : undefined);
+    },
+  };
 }

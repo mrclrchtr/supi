@@ -1,5 +1,5 @@
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
-import type { AgentCapabilityId } from "./types.ts";
+import type { AgentCapabilityId, AgentProfileTools } from "./types.ts";
 
 /** Package-owned capability metadata used for validation and safety classification. */
 export interface AgentCapability {
@@ -100,9 +100,29 @@ export function getAgentCapability(id: string): AgentCapability | undefined {
   return byId.get(id as AgentCapabilityId);
 }
 
-/** Return whether a profile may run concurrently with another profile. */
-export function isReadOnlyCapabilitySet(tools: readonly AgentCapabilityId[]): boolean {
-  return tools.every((tool) => byId.get(tool)?.mutationCapable === false);
+/**
+ * Tools an Ambient Capability Policy removes from the discovered set: the user answers
+ * `ask_user`, and the Delegation tools would let a run delegate again (ADR 0019).
+ */
+export const AMBIENT_EXCLUDED_TOOLS: readonly string[] = Object.freeze([
+  "ask_user",
+  "agent_run",
+  "agent_result",
+  "agent_cancel",
+  "agent_list",
+]);
+
+/**
+ * Return whether a profile's tools cannot intentionally change workspace state. An Ambient
+ * Capability Policy is always mutation-capable: its tools are unknown before discovery.
+ */
+export function isReadOnlyCapabilitySet(tools: AgentProfileTools): boolean {
+  return tools !== "ambient" && tools.every((tool) => byId.get(tool)?.mutationCapable === false);
+}
+
+/** Return whether a run of the profile may load Pi's codemode and needs auxiliary model authority. */
+export function mayUseCodemode(tools: AgentProfileTools): boolean {
+  return tools === "ambient" || tools.includes("codemode");
 }
 
 /** Return whether the selected capabilities include a headless Code Intelligence tool. */
@@ -136,9 +156,12 @@ export function toAgentToolNames(tools: readonly AgentCapabilityId[]): string[] 
   return tools.map((tool) => byId.get(tool)?.toolName ?? tool);
 }
 
-/** Require every tool in the run's effective allowlist; unavailable Conditional Capabilities are already omitted. */
+/**
+ * Require every tool in the run's effective allowlist; unavailable Conditional Capabilities are
+ * already omitted. A run without an allowlist (Ambient Capability Policy) requires none.
+ */
 export function makeReadinessCheck(
-  required: readonly string[],
+  required: readonly string[] = [],
 ): (session: AgentRunSessionView) => boolean {
   return (session) => required.every((name) => session.getActiveToolNames().includes(name));
 }

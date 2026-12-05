@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -112,6 +112,64 @@ describe("profile resource policy", () => {
     await nativeInputs.resourceLoader.reload();
     expect(nativeInputs.resourceLoader.getSystemPrompt()).toBeUndefined();
     expect(nativeInputs.resourceLoader.getSystemPromptSource()).toBeUndefined();
+  });
+
+  it("loads the discovered extensions and skills for an Ambient Capability Policy, never writing settings", async () => {
+    const { agentDir, project, profile } = await setup();
+    await mkdir(join(agentDir, "extensions"), { recursive: true });
+    await writeFile(join(agentDir, "extensions", "probe.js"), "export default function () {}\n");
+    await mkdir(join(agentDir, "skills", "demo"), { recursive: true });
+    await writeFile(
+      join(agentDir, "skills", "demo", "SKILL.md"),
+      "---\nname: demo\ndescription: Demo skill.\n---\nDemo.\n",
+    );
+    await mkdir(join(agentDir, "prompts"), { recursive: true });
+    await writeFile(join(agentDir, "prompts", "hello.md"), "Hello prompt.\n");
+    await writeFile(join(agentDir, "APPEND_SYSTEM.md"), "ambient append prompt");
+    const settings = '{ "defaultThinkingLevel": "low" }\n';
+    await writeFile(join(agentDir, "settings.json"), settings);
+
+    const inputs = createAgentSessionInputs({
+      cwd: project,
+      agentDir,
+      projectTrusted: true,
+      providerAuthority,
+      model: { provider: "openai", id: "gpt-5", reasoning: false } as never,
+      thinkingLevel: "off",
+      profile: {
+        ...profile,
+        manifest: { ...profile.manifest, tools: "ambient", systemPrompt: "supi:full" },
+      },
+    });
+
+    expect(inputs.tools).toBeUndefined();
+    expect(inputs.excludeTools).toEqual(
+      expect.arrayContaining([
+        "ask_user",
+        "agent_run",
+        "agent_result",
+        "agent_cancel",
+        "agent_list",
+      ]),
+    );
+    await inputs.resourceLoader.reload();
+    const { extensions, errors } = inputs.resourceLoader.getExtensions();
+    // Pi's jiti loader cannot run under Vitest, so an attempted load is the evidence of discovery.
+    const discovered = [...extensions, ...errors].map((extension) => extension.path);
+    expect(discovered.some((path) => path.endsWith("probe.js"))).toBe(true);
+    expect(extensions.flatMap((extension) => [...extension.tools.keys()])).toContain("codemode");
+    expect(inputs.resourceLoader.getSkills().skills.map((skill) => skill.name)).toContain("demo");
+    expect(inputs.resourceLoader.getPrompts().prompts).toEqual([]);
+    expect(inputs.resourceLoader.getAppendSystemPrompt()).toEqual([]);
+    expect(inputs.resourceLoader.getSystemPrompt()).toContain("tools, extensions, and skills");
+    expect(inputs.resourceLoader.getAgentsFiles().agentsFiles.map((file) => file.content)).toEqual([
+      "global instructions",
+      "project instructions",
+    ]);
+    expect(inputs.settingsManager.getSettings().defaultThinkingLevel).toBe("low");
+    inputs.settingsManager.setDefaultThinkingLevel("high");
+    await inputs.settingsManager.flush();
+    expect(await readFile(join(agentDir, "settings.json"), "utf8")).toBe(settings);
   });
 
   it("loads headless Code Intelligence and codemode only for an opted-in profile", async () => {

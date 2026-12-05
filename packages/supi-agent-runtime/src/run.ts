@@ -1096,7 +1096,10 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
             model: options.inputs.model,
             modelRuntime,
             thinkingLevel: options.inputs.thinkingLevel,
-            tools: [...options.inputs.tools],
+            ...(options.inputs.tools ? { tools: [...options.inputs.tools] } : {}),
+            ...(options.inputs.excludeTools
+              ? { excludeTools: [...options.inputs.excludeTools] }
+              : {}),
             customTools: options.inputs.customTools ? [...options.inputs.customTools] : undefined,
             resourceLoader: options.inputs.resourceLoader,
             settingsManager,

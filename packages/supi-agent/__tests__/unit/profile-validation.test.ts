@@ -109,7 +109,8 @@ describe("profile validation", () => {
   it.each([
     ["codemode", ["read", "codemode"]],
     ["discovery", ["read", "grep", "find", "ls"]],
-  ] as const)("accepts %s as fixed profile capabilities", async (id, tools) => {
+    ["ambient", "ambient"],
+  ] as const)("accepts %s as profile tools", async (id, tools) => {
     const paths = await roots();
     await writeProfile(paths.packageDirectory, id, manifest({ tools }));
 

@@ -27,7 +27,11 @@ const THINKING_LEVELS = new Set<AgentThinkingLevel>([
   "xhigh",
   "max",
 ]);
-const PACKAGE_PROMPT_IDS = new Set<AgentSystemPrompt>(["supi:explore", "supi:general"]);
+const PACKAGE_PROMPT_IDS = new Set<AgentSystemPrompt>([
+  "supi:explore",
+  "supi:general",
+  "supi:full",
+]);
 const ALLOWED_FIELDS = new Set<keyof AgentProfileManifest>(PROFILE_MANIFEST_FIELDS);
 
 /** Candidate profile source, including an unavailable source diagnostic. */
@@ -201,11 +205,7 @@ function validateManifest(value: unknown):
       ...(hasOwn(value, "description")
         ? { description: (value.description as string).trim() }
         : {}),
-      ...(hasOwn(value, "tools")
-        ? {
-            tools: Object.freeze([...(value.tools as string[])]) as AgentProfileManifest["tools"],
-          }
-        : {}),
+      ...(hasOwn(value, "tools") ? { tools: validatedTools(value.tools) } : {}),
       ...(hasOwn(value, "systemPrompt")
         ? { systemPrompt: value.systemPrompt as AgentSystemPrompt }
         : {}),
@@ -225,6 +225,13 @@ function validateManifest(value: unknown):
   };
 }
 
+/** Freeze validated `tools`: `"ambient"` or a list of capability IDs. */
+function validatedTools(tools: unknown): AgentProfileManifest["tools"] {
+  return tools === "ambient"
+    ? "ambient"
+    : (Object.freeze([...(tools as string[])]) as AgentProfileManifest["tools"]);
+}
+
 function validateBasicFields(
   value: Record<string, unknown>,
 ): { readonly ok: false; readonly code: "invalid-manifest"; readonly message: string } | undefined {
@@ -236,9 +243,9 @@ function validateBasicFields(
   ) {
     return invalidManifest("description must be non-empty and at most 200 characters.");
   }
-  if (hasOwn(value, "tools")) {
+  if (hasOwn(value, "tools") && value.tools !== "ambient") {
     if (!Array.isArray(value.tools) || value.tools.some((tool) => typeof tool !== "string")) {
-      return invalidManifest("tools must be an array of capability IDs.");
+      return invalidManifest('tools must be an array of capability IDs or "ambient".');
     }
     if (
       new Set(value.tools).size !== value.tools.length ||
@@ -259,7 +266,8 @@ function validatePrompt(
     : {
         ok: false,
         code: "invalid-prompt",
-        message: "systemPrompt must select native, supi:explore, supi:general, or custom.",
+        message:
+          "systemPrompt must select native, supi:explore, supi:general, supi:full, or custom.",
       };
 }
 

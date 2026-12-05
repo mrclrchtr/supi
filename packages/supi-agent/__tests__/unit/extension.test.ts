@@ -90,8 +90,11 @@ describe("supi-agent extension", () => {
       } as never);
       expect(agentProfileCatalogueStore.get()?.profiles.map((profile) => profile.id)).toEqual([
         "explore",
+        "full",
         "general",
       ]);
+      // The package profile `full` ships disabled (ADR 0019).
+      expect(agentProfileCatalogueStore.get()?.profileIds).toEqual(["explore", "general"]);
       expect(notify).not.toHaveBeenCalled();
 
       const sections: unknown[] = [];
@@ -100,7 +103,7 @@ describe("supi-agent extension", () => {
           sections.push(section);
         },
       });
-      expect(sections).toHaveLength(3);
+      expect(sections).toHaveLength(4);
 
       await sessionShutdown({ type: "session_shutdown", reason: "quit" }, {
         cwd: process.cwd(),

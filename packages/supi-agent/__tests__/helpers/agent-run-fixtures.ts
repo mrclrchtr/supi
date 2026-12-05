@@ -48,7 +48,7 @@ function sessionDouble(
     thinkingLevel: options.inputs.thinkingLevel,
     isStreaming: false,
     messages: config.messages ?? [],
-    getActiveToolNames: () => options.inputs.tools,
+    getActiveToolNames: () => options.inputs.tools ?? [],
     getToolRenderers: () => [],
     getSessionStats: () => ({
       sessionFile: undefined,

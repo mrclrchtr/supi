@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 import { loadProjectContextFiles } from "@earendil-works/pi-coding-agent";
 import {
   type AgentSessionInputs,
+  createAmbientAgentResources,
   createIsolatedAgentResources,
   resolveAgentRunAgentDir,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import headlessInspectionProfile from "@mrclrchtr/supi-code-intelligence/headless";
 import {
+  AMBIENT_EXCLUDED_TOOLS,
   effectiveCapabilities,
   selectedWebCapabilities,
   toAgentToolNames,
@@ -21,9 +23,13 @@ import type { AgentProfile, AgentSessionInputOptions, AgentSystemPrompt } from "
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packageProfilesRoot = resolve(packageRoot, "profiles");
 
-/** Build an in-memory, ambient-resource-free session policy for one profile. */
+/**
+ * Build the session policy for one profile: in-memory and free of ambient resources for a fixed
+ * capability list, or with the discovered resources of the cwd for an Ambient Capability Policy.
+ */
 export function createAgentSessionInputs(options: AgentSessionInputOptions): AgentSessionInputs {
   const profileTools = options.profile.manifest.tools;
+  if (profileTools === "ambient") return createAmbientSessionInputs(options);
   const webTools = selectedWebCapabilities(profileTools).filter((tool) =>
     options.webTools?.toolNames.includes(tool),
   );
@@ -55,6 +61,31 @@ export function createAgentSessionInputs(options: AgentSessionInputOptions): Age
     thinkingLevel: options.thinkingLevel,
     tools: Object.freeze([...toAgentToolNames(tools), ...customTools.map((tool) => tool.name)]),
     ...(customTools.length > 0 ? { customTools: Object.freeze([...customTools]) } : {}),
+    resourceLoader,
+    settingsManager,
+    agentDir: options.agentDir,
+  };
+}
+
+/**
+ * An Ambient Capability Policy run keeps Pi's initial tool selection of the discovered resources
+ * and drops only the user-facing and Delegation tools (ADR 0019). Web tools, headless Code
+ * Intelligence, and package tools are not injected: discovery supplies what the session has.
+ */
+function createAmbientSessionInputs(options: AgentSessionInputOptions): AgentSessionInputs {
+  const { resourceLoader, settingsManager } = createAmbientAgentResources({
+    cwd: options.cwd,
+    agentDir: options.agentDir,
+    projectTrusted: options.projectTrusted,
+    systemPrompt: resolveSystemPrompt(options.profile),
+    instructionFiles: selectInstructionFiles(options.profile, options.cwd, options.agentDir),
+  });
+  return {
+    cwd: options.cwd,
+    model: options.model,
+    providerAuthority: options.providerAuthority,
+    thinkingLevel: options.thinkingLevel,
+    excludeTools: AMBIENT_EXCLUDED_TOOLS,
     resourceLoader,
     settingsManager,
     agentDir: options.agentDir,

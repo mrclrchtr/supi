@@ -158,7 +158,7 @@ async function runPlanCritique(
               cwd: resolved.inputs.cwd,
               modelId: `${resolved.model.provider}/${resolved.model.id}`,
               thinkingLevel: resolved.thinkingLevel,
-              tools: resolved.inputs.tools,
+              tools: resolved.inputs.tools ?? [],
               taskDescription: continued
                 ? "Check of the revised plan by the earlier Plan Critic."
                 : "Independent check of the last agent answer.",
@@ -257,7 +257,7 @@ async function authorizeAuxiliaryModels(
   inputs: AgentSessionInputs,
   signal: AbortSignal,
 ): Promise<AgentSessionInputs | undefined> {
-  if (!inputs.tools.includes("codemode")) return inputs;
+  if (!inputs.tools?.includes("codemode")) return inputs;
   const lookup = captureAgentRunAuxiliaryModels(inputs.providerAuthority);
   try {
     const authorizedAuxiliaryModels = await raceAgentRunStartup(lookup, signal).result;
