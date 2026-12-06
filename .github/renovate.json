@@ -53,8 +53,8 @@
       ]
     },
     {
-      "description": "Upgrade Pi manually. Workspace overrides keep Pi fixed during lock-file maintenance.",
-      "enabled": false,
+      "description": "List Pi updates in the Dependency Dashboard; open a PR only after approval. Upgrade Pi manually; workspace overrides keep Pi fixed during lock-file maintenance.",
+      "dependencyDashboardApproval": true,
       "matchPackageNames": ["@earendil-works/pi-*", "@earendil-works/chord", "@mariozechner/pi-*"]
     }
   ]
