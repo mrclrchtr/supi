@@ -66,8 +66,16 @@ bash "<skill-dir>/scripts/check-pi-version" [path/to/package.json]
 Run from the project root. Resolve the helper as `<skill-dir>/scripts/check-pi-version`,
 where `<skill-dir>` is the directory containing this `SKILL.md`.
 
-The helper prints one JSON object; [README.md](README.md#script-output) lists every
-field. When you filter it, keep `installExitCode`, `installOutput`, and `newerReleases`.
+The helper prints one JSON object and exits non-zero when the install fails. Save
+the output to a file and read it with this filter first:
+
+```bash
+jq '{current, latest, upToDate, applied, resumedInstall, installExitCode, resolvedVersions, bumpedFiles, releases: [.newerReleases[]?.tagName]}' <output-file>
+```
+
+Then read `installOutput` when `installExitCode` is non-zero, and the `body` of each
+`newerReleases` entry for the release notes. [README.md](README.md#script-output)
+lists every field.
 
 If it returns `upToDate: true`, congratulate the user and stop.
 
@@ -85,6 +93,13 @@ The helper bumps package ranges and runs install immediately. If `installExitCod
 is non-zero, surface `installOutput` and stop; the latest docs may not be present.
 Continue only when install and resolved-version checks succeed. Check
 `resolvedVersions` before reading the new docs.
+
+One failure has a known repair. When `installOutput` says
+`missing time for version <v> of <pkg> in metadata` (pnpm `ERR_PNPM_TRUST_DOWNGRADE`),
+pnpm's cached registry metadata for `<pkg>` is stale. Run `pnpm cache delete <pkg>`
+and rerun the helper once: it resumes the install with its lockfile sync and version
+check. Keep the release notes of the first run; the resumed run returns none. Leave
+the supply-chain policy and the lockfile as they are, and stop if the rerun fails.
 
 ### Step 3: Read the newly installed pi docs
 
@@ -109,6 +124,10 @@ Read the project's pi-relevant files to understand current patterns:
 
 ### Step 5: Generate the upgrade report
 
+Run the project's typecheck and tests on the upgraded install first, and state their
+result in the report. Leave the project's full verification to the commit or landing
+step, which runs it once.
+
 Use the helper output and the repo context to write a report that includes:
 
 - What changed in pi
@@ -120,9 +139,10 @@ Use the helper output and the repo context to write a report that includes:
 
 After presenting the report, ask what the user wants to do next:
 
-1. Apply a specific migration
-2. Create a task list
-3. Leave it for later
+1. Commit the upgrade, and land it where the project lands finished work
+2. Apply a specific migration
+3. Create a task list
+4. Leave it for later
 
 ## Guardrails
 
