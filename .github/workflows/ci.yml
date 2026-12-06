@@ -72,7 +72,7 @@ jobs:
       - name: Install pinned workflow tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: 2026.11.14
+          version: 2026.11.15
           install_args: jactionlint shellcheck
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
@@ -94,9 +94,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install pinned commit-check tools
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: 2026.11.14
+          version: 2026.11.15
           install_args: node pnpm hk gitleaks
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
