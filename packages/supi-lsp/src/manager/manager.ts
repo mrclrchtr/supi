@@ -18,7 +18,6 @@ import {
   withTimeout,
 } from "../client/client.ts";
 import type { ClientDiagnosticSnapshot } from "../client/client-document-state.ts";
-import type { ProjectMembership } from "../client/client-typescript-project.ts";
 
 export { RECOVERY_CLIENT_STARTUP_BOUND_MS } from "../client/client.ts";
 
@@ -50,7 +49,7 @@ import type {
 import { FileChangeType } from "../config/types.ts";
 import { inspectTypeScriptLaunch } from "../config/typescript-launch.ts";
 import { getTypeScript } from "../config/typescript-module.ts";
-import { type BatchedRequestControl, boundCwd, RequestTimingBatch } from "../debug-telemetry.ts";
+import { boundCwd } from "../debug-telemetry.ts";
 import {
   accumulateOutstandingDiagnostics,
   collectDiagnosticSummaryCounts,
@@ -142,19 +141,12 @@ import {
   recoverWorkspaceDiagnostics as recoverWorkspaceDiagnosticsImpl,
   type WorkspaceRecoveryResult,
 } from "./manager-workspace-recovery.ts";
-import {
-  findWorkspaceSymbolWarmTargets,
-  getWorkspaceSymbolWarmPosition,
-  isWithinAnyScope,
-  limitWorkspaceSymbolWarmRoots,
-} from "./manager-workspace-symbol.ts";
+import { ProjectWarmup } from "./project-warmup.ts";
 import { isFileLocalTopLevelDeclaration } from "./typescript-file-local.ts";
 import {
   collectWorkspaceSymbols,
-  joinWorkspaceSymbolReasons,
   type WorkspaceSymbolCollection,
   workspaceSymbolCollectionResult,
-  workspaceSymbolCoverageGap,
 } from "./workspace-symbol-collection.ts";
 
 type UnavailableReason = "missing-command" | "start-failed" | "runtime-error";
@@ -188,6 +180,9 @@ function accumulateScopeDecision(
     accumulator.entries.push({ file, status: decision.status, basis: decision.basis });
   }
 }
+
+/** The identity of a route's client: server name and route root. */
+type RouteIdentity = Pick<LspClient, "name" | "root">;
 
 type FileRoute = {
   serverName: string;
@@ -421,41 +416,8 @@ export class LspManager {
   private invalidationEpoch = 0;
   /** Invalidation generation in which each route last received a recovery restart. */
   private recoveryRestartEpochs = new Map<string, number>();
-  /**
-   * Files already probed for workspace-symbol warm-up, with the project
-   * membership the server reported. `inferred` probes stay recorded so they
-   * are not reopened, but they do not prove project coverage.
-   */
-  private warmedWorkspaceSymbolFiles = new Map<string, ProjectMembership>();
-  /**
-   * Routes and scopes whose every project root was probed, with the coverage
-   * limit that pass left behind (`null` when none). `workspace/symbol` on a
-   * TypeScript server searches only loaded projects, so a result is complete
-   * only after such a pass.
-   */
-  private warmedWorkspaceSymbolRoutes = new Map<string, string | null>();
-  /** In-flight all-roots warm-up passes; concurrent queries wait instead of reopening files. */
-  private pendingWorkspaceSymbolRouteWarmups = new Map<string, Promise<void>>();
-  /**
-   * Background all-roots passes by client key (`clientKey`, not the warm-pass
-   * route key); no caller owns them, so shutdown and route restart abort them.
-   */
-  private backgroundWorkspaceSymbolWarmups = new Map<
-    string,
-    /** `loading` turns true once the client is ready and the pass opens files. */
-    { abort: AbortController; loading: boolean }
-  >();
-  /**
-   * Advances when a warm-up opens a file on any route. Rows collected across
-   * an advance may miss the project that open loaded.
-   */
-  private workspaceSymbolLoadGeneration = 0;
-  /** Advances on a project-config change; a pass that spans one must not be recorded. */
-  private projectConfigGeneration = 0;
-  /** Project roots whose semantic state was warmed with a readiness probe. */
-  private warmedSemanticProjects = new Set<string>();
-  /** In-flight warm-up probes keyed by project key so concurrent callers share one probe. */
-  private pendingWarmProbes = new Map<string, Promise<void>>();
+  /** Project loading for semantic readiness and complete `workspace/symbol` results. */
+  private readonly warmup: ProjectWarmup;
   /** Loadable TypeScript project configs per route root; cleared when a config changes. */
   private typeScriptProjectConfigs = new Map<string, string[]>();
   /** One process-crash recovery budget and shared replacement per route. */
@@ -482,7 +444,20 @@ export class LspManager {
       cwd,
     ),
     private readonly fileAssociations?: CFamilyFileAssociationResolver,
-  ) {}
+  ) {
+    this.warmup = new ProjectWarmup(
+      {
+        clients: () => this.clients,
+        serverConfig: (serverName) => this.config.servers[serverName],
+        openFile: (file, control) => this.ensureFileOpen(file, { control }),
+        beginTrackedFilesBatch: () => this.beginTrackedFilesBatch(),
+        loadingChanged: (loading) => {
+          if (loading || !this.shuttingDown) this.publishLifecycle("readiness");
+        },
+      },
+      { cwd, policy: this.automaticPathPolicy },
+    );
+  }
   getCwd(): string {
     return this.cwd;
   }
@@ -786,9 +761,7 @@ export class LspManager {
         root,
         failureMessage: "The LSP client is not running.",
       });
-      this.clearWarmedWorkspaceSymbolFiles(existing.name, existing.root);
-      this.clearWarmedSemanticProjects(existing.name, existing.root);
-      this.clearPendingWarmProbes(existing.name, existing.root);
+      this.warmup.forgetRoute(existing.name, existing.root);
       if (!retryFailedStart) return null;
       this.unavailable.delete(key);
     }
@@ -1528,9 +1501,7 @@ export class LspManager {
   ): LspClient {
     const key = route.key;
     if (this.clients.get(key) === recovery.failedClient) this.clients.delete(key);
-    this.clearWarmedWorkspaceSymbolFiles(route.serverName, route.root);
-    this.clearWarmedSemanticProjects(route.serverName, route.root);
-    this.clearPendingWarmProbes(route.serverName, route.root);
+    this.warmup.forgetRoute(route.serverName, route.root);
 
     const replacement = this.createClient(route.serverName, route.serverConfig, route.root, key);
     this.clients.set(key, replacement);
@@ -1688,9 +1659,7 @@ export class LspManager {
 
     // Spawn new client
     const client = this.createClient(serverName, serverConfig, root, key);
-    this.clearWarmedWorkspaceSymbolFiles(serverName, root);
-    this.clearWarmedSemanticProjects(serverName, root);
-    this.clearPendingWarmProbes(serverName, root);
+    this.warmup.forgetRoute(serverName, root);
     this.clients.set(key, client);
     rememberKnownRoot(this.knownRoots, serverName, root);
     try {
@@ -1819,7 +1788,7 @@ export class LspManager {
       .documents.map((document) => uriToFile(document.uri));
     const files = [...new Set([...openFiles, ...trackedDiagnosticFiles])];
     // Before the shutdown wait: a running pass would start a client for its next file.
-    this.abortBackgroundWorkspaceSymbolWarmup(key);
+    this.warmup.abortBackground(key);
     try {
       await client.shutdown();
     } catch {
@@ -1829,9 +1798,7 @@ export class LspManager {
     if (this.clients.get(key) !== client) return { files, restarted: false };
     this.clients.delete(key);
     this.unavailable.delete(key);
-    this.clearWarmedWorkspaceSymbolFiles(client.name, client.root);
-    this.clearWarmedSemanticProjects(client.name, client.root);
-    this.clearPendingWarmProbes(client.name, client.root);
+    this.warmup.forgetRoute(client.name, client.root);
 
     const replacement = this.createClient(client.name, serverConfig, client.root, key);
     this.clients.set(key, replacement);
@@ -1900,7 +1867,7 @@ export class LspManager {
         client: this.clients.get(key),
         unavailableReason: this.getUnavailableReason(key, serverName, root) ?? undefined,
         statusReason: this.processCrashRecoveries.get(key)?.statusReason,
-        loadingProjects: this.backgroundWorkspaceSymbolWarmups.get(key)?.loading === true,
+        loadingProjects: this.warmup.isLoading(key),
         includeOpenFile: (file) => this.isAutomaticScopePath(file),
       },
       this.cwd,
@@ -2095,7 +2062,7 @@ export class LspManager {
     }
     try {
       await client.getReady(control);
-      await this.warmSemanticProject(client, resolvedPath, true, control);
+      await this.warmFileProject(client, resolvedPath, control);
       throwIfCodeRequestInterrupted(control);
     } catch (error) {
       const failedRecovery = this.buildFileProcessCrashFailureReport(
@@ -2221,6 +2188,21 @@ export class LspManager {
     );
   }
 
+  /** Load the project that owns one exact file before a file-scoped request. */
+  private async warmFileProject(
+    client: LspClient,
+    resolvedPath: string,
+    control?: CodeRequestControl,
+  ): Promise<void> {
+    const serverConfig = this.config.servers[client.name];
+    if (!serverConfig) return;
+    const projectRoot = resolveRootForFile(resolvedPath, client.name, serverConfig.rootMarkers, {
+      knownRoots: this.knownRoots,
+      cwd: this.cwd,
+    });
+    await this.warmup.warmProject(client, resolvedPath, { projectRoot, control });
+  }
+
   /**
    * Wait until one started client is query-ready, then warm its project.
    * Returns the number of concrete clients that are ready after the warm-up.
@@ -2250,21 +2232,8 @@ export class LspManager {
     throwIfCodeRequestInterrupted(control);
     if (!firstReady) return 0;
 
-    const serverConfig = this.config.servers[firstReady.name];
-    if (serverConfig) {
-      // Candidates for the best-ranked marker root; later ones replace a probe
-      // that lands in an inferred project outside the configured program.
-      const targets = findWorkspaceSymbolWarmTargets(
-        firstReady.root,
-        serverConfig.rootMarkers,
-        serverConfig.fileTypes,
-        { policy: this.automaticPathPolicy },
-      );
-      const primaryRoot = targets[0]?.projectRoot;
-      const files = targets
-        .filter((target) => target.projectRoot === primaryRoot)
-        .map((target) => target.file);
-      if (files.length > 0) await this.warmSemanticProject(firstReady, files, false, control);
+    if (this.config.servers[firstReady.name]) {
+      await this.warmup.warmPrimaryProject(firstReady, control);
       // The warm-up request can start server indexing after the initial
       // readiness wait resolves. Observe the resulting progress before
       // reporting the workspace as ready.
@@ -2539,9 +2508,7 @@ export class LspManager {
     this.failedStarts.delete(key);
     this.processCrashRecoveries.delete(key);
     this.recoveryRestartEpochs.delete(key);
-    this.clearWarmedWorkspaceSymbolFiles(serverName, root);
-    this.clearWarmedSemanticProjects(serverName, root);
-    this.clearPendingWarmProbes(serverName, root);
+    this.warmup.forgetRoute(serverName, root);
 
     if (client) {
       const shutdown = this.shutdownRetiredClient(client);
@@ -2596,9 +2563,7 @@ export class LspManager {
     if (changes.length > 0) this.invalidationEpoch++;
     if (invalidateProjectConfigCaches(changes)) {
       this.typeScriptProjectConfigs.clear();
-      // A new or changed project config can add a root that was never probed.
-      this.warmedWorkspaceSymbolRoutes.clear();
-      this.projectConfigGeneration++;
+      this.warmup.projectConfigChanged();
     }
     this.notifyWorkspaceFileChanges(changes);
   }
@@ -2784,9 +2749,7 @@ export class LspManager {
   async shutdownAll(): Promise<void> {
     this.shuttingDown = true;
     this.workspaceFileChanges?.dispose();
-    for (const key of Array.from(this.backgroundWorkspaceSymbolWarmups.keys())) {
-      this.abortBackgroundWorkspaceSymbolWarmup(key);
-    }
+    this.warmup.abortBackground();
     const clients = Array.from(this.clients.values());
     const shutdowns = clients.map((client) => client.shutdown().catch(() => {}));
     await Promise.all([...shutdowns, ...this.retiredClientShutdowns]);
@@ -2807,11 +2770,7 @@ export class LspManager {
     this.recoveryRestartEpochs.clear();
     this.unavailable.clear();
     this.knownRoots.clear();
-    this.warmedWorkspaceSymbolFiles.clear();
-    this.warmedWorkspaceSymbolRoutes.clear();
-    this.pendingWorkspaceSymbolRouteWarmups.clear();
-    this.warmedSemanticProjects.clear();
-    this.pendingWarmProbes.clear();
+    this.warmup.clear();
     this.typeScriptProjectConfigs.clear();
     this.pendingRestarts.clear();
   }
@@ -3139,7 +3098,7 @@ export class LspManager {
     scopes?: readonly string[],
   ): Promise<CodeQueryResult<(SymbolInformation | WorkspaceSymbol)[]>> {
     const resolvedScopes = scopes?.map((scope) => resolveSessionPath(this.cwd, scope));
-    const routeMatches = (client: LspClient) =>
+    const routeMatches = (client: RouteIdentity) =>
       this.workspaceSymbolRouteMatchesScopes(client, resolvedScopes);
     if (resolvedScopes && !this.hasWorkspaceSymbolRouteForScopes(resolvedScopes)) {
       return unavailableCodeQuery(
@@ -3154,11 +3113,11 @@ export class LspManager {
           : null,
       control,
     );
-    const collect = async (clients: Iterable<LspClient>, value: string) => {
+    const collect = async () => {
       const collection = this.addWorkspaceSymbolDemandEvidence(
         await collectWorkspaceSymbols(
-          Array.from(clients).filter((client) => routeMatches(client)),
-          value,
+          Array.from(this.clients.values()).filter((client) => routeMatches(client)),
+          query,
           control,
           // A scope equal to the session root narrows nothing, so advising a scope still helps.
           resolvedScopes?.some((scope) => path.resolve(scope) !== path.resolve(this.cwd)) ?? false,
@@ -3167,128 +3126,23 @@ export class LspManager {
       );
       return this.filterWorkspaceSymbolCollection(collection, resolvedScopes);
     };
-    const loadsBefore = this.workspaceSymbolLoadGeneration;
-    const initial = await collect(this.clients.values(), query);
-    // A pass that opened files while these rows were collected may have loaded projects they miss.
-    const initialStale = loadsBefore !== this.workspaceSymbolLoadGeneration;
-    // Allowed out-of-scope rows do not show that the server knows the scope yet.
-    const hasScopedResult = (collection: WorkspaceSymbolCollection) =>
-      collection.hasSupport &&
-      collection.results.some(
-        (result) =>
-          !resolvedScopes?.length ||
-          isWithinAnyScope(uriToFile(result.location.uri), resolvedScopes),
-      );
-    // Rows from a route whose warm-up reached only inferred projects may come
-    // from those files alone, so they cannot end the search early.
-    const answered = hasScopedResult(initial) && !this.hasInferredOnlyWarmRoute(routeMatches);
-    // A route that searches only loaded projects can answer from one project
-    // and miss the same name in another, so its rows do not end the search either.
-    if (
-      !initial.hasSupport ||
-      (answered &&
-        !initialStale &&
-        !this.hasUnconfirmedWorkspaceSymbolRoute(routeMatches, resolvedScopes))
-    ) {
-      return workspaceSymbolCollectionResult(initial);
-    }
-
-    const warmed = await this.warmWorkspaceSymbolProjectsUntilResult({
-      findWarmTargets: (root, rootMarkers, fileTypes) =>
-        findWorkspaceSymbolWarmTargets(root, rootMarkers, fileTypes, {
-          policy: this.automaticPathPolicy,
-          scopes: resolvedScopes,
-        }),
-      getWarmPosition: getWorkspaceSymbolWarmPosition,
-      collect,
-      hasResult: hasScopedResult,
-      routeMatches,
-      scopes: resolvedScopes,
-      skipFirstResultRoutes: answered,
-      initialStale,
-      query,
-      control,
-    });
-    let collection = warmed.collection ?? initial;
-    if (!warmed.coverageConfirmed) {
-      collection = workspaceSymbolCoverageGap(collection, warmed.inferredProbeCount);
-    }
-    if (warmed.coverageGaps.length > 0) {
-      collection = {
-        ...collection,
-        coverageGap: joinWorkspaceSymbolReasons([collection.coverageGap, ...warmed.coverageGaps]),
-      };
-    }
-    return workspaceSymbolCollectionResult(collection);
-  }
-
-  /**
-   * Load every project of the routes whose `workspace/symbol` searches only
-   * loaded projects, without a query. Runs in the background after startup so
-   * the first symbol query finds the projects loaded; a query that arrives
-   * during the pass waits for it. Resolves when the pass ends, so startup must
-   * not await it. Never rejects.
-   */
-  async startWorkspaceSymbolWarmup(): Promise<void> {
-    const routes = Array.from(this.clients.entries()).filter(
-      ([key, client]) =>
-        this.warmsEveryWorkspaceSymbolProject(client) &&
-        !this.backgroundWorkspaceSymbolWarmups.has(key),
-    );
-    await Promise.all(
-      routes.map(async ([key, client]) => {
-        const warmup = { abort: new AbortController(), loading: false };
-        this.backgroundWorkspaceSymbolWarmups.set(key, warmup);
-        const control = { signal: warmup.abort.signal };
-        try {
-          await client.getReady(control);
-          if (this.clients.get(key) !== client) return;
-          warmup.loading = true;
-          this.publishLifecycle("readiness");
-          await this.warmWorkspaceSymbolProjectsUntilResult({
-            findWarmTargets: (root, rootMarkers, fileTypes) =>
-              findWorkspaceSymbolWarmTargets(root, rootMarkers, fileTypes, {
-                policy: this.automaticPathPolicy,
-              }),
-            getWarmPosition: getWorkspaceSymbolWarmPosition,
-            // No query waits for rows: the pass only loads projects.
-            collect: async () => ({
-              results: [],
-              hasSupport: true,
-              completedClientCount: 0,
-              failures: [],
-            }),
-            hasResult: () => false,
-            routeMatches: (candidate) => candidate === client,
-            skipFirstResultRoutes: true,
-            query: "",
-            control,
-          });
-        } catch {
-          // The first symbol query runs the pass when the background one fails or is aborted.
-        } finally {
-          if (this.backgroundWorkspaceSymbolWarmups.get(key) === warmup) {
-            this.backgroundWorkspaceSymbolWarmups.delete(key);
-            if (warmup.loading && !this.shuttingDown) this.publishLifecycle("readiness");
-          }
-        }
+    return workspaceSymbolCollectionResult(
+      await this.warmup.collectComplete({
+        collect,
+        routeMatches,
+        scopes: resolvedScopes,
+        control,
       }),
     );
   }
 
-  /** True when a matching route has inferred warm-up probes and no other probe. */
-  private hasInferredOnlyWarmRoute(routeMatches: (client: LspClient) => boolean): boolean {
-    return Array.from(this.clients.values()).some((client) => {
-      if (!routeMatches(client)) return false;
-      const prefix = `${client.name}:${path.resolve(client.root)}`;
-      let inferred = false;
-      for (const [key, membership] of this.warmedWorkspaceSymbolFiles) {
-        if (key !== prefix && !key.startsWith(`${prefix}${path.sep}`)) continue;
-        if (membership !== "inferred") return false;
-        inferred = true;
-      }
-      return inferred;
-    });
+  /**
+   * Load every project of the routes whose `workspace/symbol` searches only
+   * loaded projects, without a query; see {@link ProjectWarmup.startBackground}.
+   * Startup must not await it. Never rejects.
+   */
+  startWorkspaceSymbolWarmup(): Promise<void> {
+    return this.warmup.startBackground();
   }
 
   private addWorkspaceSymbolDemandEvidence(
@@ -3378,7 +3232,7 @@ export class LspManager {
   }
 
   private workspaceSymbolRouteMatchesScopes(
-    client: LspClient,
+    client: RouteIdentity,
     scopes: readonly string[] | undefined,
   ): boolean {
     if (!scopes || scopes.length === 0) return true;
@@ -3490,557 +3344,7 @@ export class LspManager {
       // Telemetry must never change query behavior.
     }
   }
-
-  /**
-   * Record one finished all-roots warm-up pass. Per-file probes are `debug`
-   * events and are not persisted; this summary is. `requests` holds the
-   * completed protocol requests of the pass by method: only an all-roots
-   * pass records this summary, so only its probes batch their timings.
-   */
-  private recordWarmPassEvent(
-    serverName: string,
-    pass: {
-      roots: number;
-      loadedRoots: number;
-      inferredProbes: number;
-      failedProbes: number;
-      limited: boolean;
-      startedAt: number;
-      requestTimings: RequestTimingBatch;
-    },
-    control?: CodeRequestControl,
-  ): void {
-    try {
-      const { startedAt, requestTimings, ...counts } = pass;
-      const requests = requestTimings.snapshot();
-      recordDebugEvent({
-        operationId: control?.operationId,
-        source: "lsp",
-        level: "info",
-        category: "workspace-symbol.warm-pass",
-        message: `Workspace-symbol warm-up loaded ${pass.loadedRoots} of ${pass.roots} project roots`,
-        cwd: boundCwd(this.cwd),
-        data: {
-          server: truncateIdentity(serverName),
-          ...counts,
-          elapsedMs: Math.max(0, Date.now() - startedAt),
-          ...(requests ? { requests } : {}),
-        },
-      });
-    } catch {
-      // Telemetry must never change query behavior.
-    }
-  }
-
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: warm-up coordinates client/project iteration, targeted semantic nudges, and early-return queries in one place.
-  private async warmWorkspaceSymbolProjectsUntilResult(options: {
-    findWarmTargets: (
-      root: string,
-      rootMarkers: string[],
-      fileTypes: string[],
-    ) => Array<{ projectRoot: string; file: string }>;
-    getWarmPosition: (
-      symbols: import("../config/types.ts").DocumentSymbol[] | SymbolInformation[] | null,
-    ) => import("../config/types.ts").Position | null;
-    collect: (clients: Iterable<LspClient>, query: string) => Promise<WorkspaceSymbolCollection>;
-    /** Stop warming once a collection contains a row that answers the request. */
-    hasResult: (collection: WorkspaceSymbolCollection) => boolean;
-    routeMatches?: (client: LspClient) => boolean;
-    /** Absolute request scopes, identifying the all-roots pass. */
-    scopes?: readonly string[];
-    /** The initial rows already answer the request for routes that index their workspace. */
-    skipFirstResultRoutes?: boolean;
-    /** The caller's rows predate a recorded pass; collect again before returning. */
-    initialStale?: boolean;
-    query: string;
-    control?: CodeRequestControl;
-  }): Promise<{
-    collection: WorkspaceSymbolCollection | null;
-    /** False only when every probe the server classified landed in an inferred project. */
-    coverageConfirmed: boolean;
-    inferredProbeCount: number;
-    /** Coverage limits of all-roots passes: roots past the limit, or a config change during the pass. */
-    coverageGaps: string[];
-  }> {
-    const { findWarmTargets, getWarmPosition, collect, hasResult, routeMatches, query, control } =
-      options;
-    const coverageGaps: string[] = [];
-    /** An all-roots pass opened a project after the last collection. */
-    let collectionStale = options.initialStale === true;
-    let latestCollection: WorkspaceSymbolCollection | null = null;
-    // A route with no inferred probe keeps today's evidence: non-TypeScript
-    // servers index the workspace, and `unknown` cannot prove a gap.
-    const routeCoverage: boolean[] = [];
-    let inferredProbeCount = 0;
-    const outcome = () => ({
-      collection: latestCollection,
-      coverageConfirmed: routeCoverage.every(Boolean),
-      inferredProbeCount,
-      coverageGaps,
-    });
-
-    const warmClients = this.workspaceSymbolWarmClients(
-      routeMatches,
-      options.skipFirstResultRoutes === true,
-    );
-    for (const client of warmClients) {
-      const allRoots = this.warmsEveryWorkspaceSymbolProject(client);
-      if (!allRoots && collectionStale) {
-        latestCollection = await collect(this.clients.values(), query);
-        collectionStale = false;
-        if (hasResult(latestCollection)) return outcome();
-      }
-      const serverConfig = this.config.servers[client.name];
-      if (!serverConfig) continue;
-
-      const pass = allRoots
-        ? await this.joinOrBeginWorkspaceSymbolRouteWarmup(client, options.scopes, control)
-        : null;
-      if (pass && "recorded" in pass) {
-        if (pass.recorded) coverageGaps.push(pass.recorded);
-        // Another query's pass may have loaded projects after this query's rows.
-        collectionStale ||= pass.waited;
-        continue;
-      }
-      // Marker roots whose program an earlier candidate already loaded.
-      const coveredRoots = new Set<string>();
-      let routeInferredProbes = 0;
-      let failedProbes = 0;
-      let rootLimitGap: string | null = null;
-      let roots = 0;
-      const configGeneration = this.projectConfigGeneration;
-      const timing = { startedAt: Date.now(), requestTimings: new RequestTimingBatch() };
-      try {
-        const candidates = findWarmTargets(
-          client.root,
-          serverConfig.rootMarkers,
-          serverConfig.fileTypes,
-        );
-        const limited = allRoots
-          ? limitWorkspaceSymbolWarmRoots(candidates)
-          : { targets: candidates.slice(0, 24), gap: null };
-        rootLimitGap = limited.gap;
-        roots = new Set(limited.targets.map((target) => target.projectRoot)).size;
-        for (const target of limited.targets) {
-          if (coveredRoots.has(target.projectRoot)) continue;
-          // A file probe does not load every program under the route root.
-          const fileKey = `${client.name}:${path.resolve(target.file)}`;
-          const previous = this.warmedWorkspaceSymbolFiles.get(fileKey);
-          if (previous === "inferred") {
-            routeInferredProbes++;
-            inferredProbeCount++;
-            continue;
-          }
-          if (previous !== undefined) {
-            coveredRoots.add(target.projectRoot);
-            continue;
-          }
-
-          const membership = await this.probeWorkspaceSymbolWarmFile(
-            client.name,
-            target.file,
-            getWarmPosition,
-            { control, requestTimings: allRoots ? timing.requestTimings : undefined },
-          );
-          if (membership === null) {
-            failedProbes++;
-            continue;
-          }
-          this.warmedWorkspaceSymbolFiles.set(fileKey, membership);
-          if (membership === "inferred") {
-            // The file loaded only its own inferred project; workspace/symbol
-            // still cannot see the configured program, so try the next file
-            // without collecting: a hit here could come from that inferred
-            // project alone and would hide the configured program's rows.
-            routeInferredProbes++;
-            inferredProbeCount++;
-            continue;
-          }
-
-          coveredRoots.add(target.projectRoot);
-          if (allRoots) {
-            // Another root may declare the same name, so keep loading before collecting.
-            collectionStale = true;
-            continue;
-          }
-          latestCollection = await collect(this.clients.values(), query);
-          if (hasResult(latestCollection)) {
-            return { ...outcome(), coverageConfirmed: true };
-          }
-        }
-      } finally {
-        pass?.finish();
-      }
-      const covered = coveredRoots.size > 0 || routeInferredProbes === 0;
-      routeCoverage.push(covered);
-      if (!allRoots) continue;
-      if (rootLimitGap) coverageGaps.push(rootLimitGap);
-      // A failed probe is retried, and an inferred-only route recounted, by the next query.
-      if (configGeneration !== this.projectConfigGeneration) {
-        // The change may have added a root this pass never saw; the next query runs its own pass.
-        coverageGaps.push(PROJECT_CONFIG_CHANGED_GAP);
-      } else if (pass && failedProbes === 0 && covered) {
-        this.warmedWorkspaceSymbolRoutes.set(pass.routeKey, rootLimitGap);
-      }
-      const counts = { roots, loadedRoots: coveredRoots.size, failedProbes };
-      this.recordWarmPassEvent(
-        client.name,
-        {
-          ...counts,
-          inferredProbes: routeInferredProbes,
-          limited: rootLimitGap !== null,
-          ...timing,
-        },
-        control,
-      );
-    }
-
-    if (collectionStale || (inferredProbeCount > 0 && latestCollection === null)) {
-      latestCollection = await collect(this.clients.values(), query);
-    }
-    // A completed-empty retry replaces an earlier failure too.
-    return outcome();
-  }
-
-  /**
-   * Routes to warm for a symbol query. All-roots routes go first so a
-   * first-result route cannot end the search before them.
-   */
-  private workspaceSymbolWarmClients(
-    routeMatches: ((client: LspClient) => boolean) | undefined,
-    skipFirstResultRoutes: boolean,
-  ): LspClient[] {
-    const clients = Array.from(this.clients.values()).filter(
-      (client) =>
-        (!routeMatches || routeMatches(client)) &&
-        client.status === "running" &&
-        Boolean(client.serverCapabilities?.workspaceSymbolProvider) &&
-        this.config.servers[client.name] !== undefined,
-    );
-    const allRoots = clients.filter((client) => this.warmsEveryWorkspaceSymbolProject(client));
-    return skipFirstResultRoutes
-      ? allRoots
-      : [...allRoots, ...clients.filter((client) => !allRoots.includes(client))];
-  }
-
-  /**
-   * Wait for in-flight all-roots passes on this route, then report the
-   * recorded pass or register this query's own. The last check and the
-   * registration share one synchronous step: with an await between them,
-   * concurrent queries each see no pass and each start one.
-   */
-  private async joinOrBeginWorkspaceSymbolRouteWarmup(
-    client: LspClient,
-    scopes: readonly string[] | undefined,
-    control?: CodeRequestControl,
-  ): Promise<
-    { waited: boolean; recorded: string | null } | { routeKey: string; finish: () => void }
-  > {
-    const routeKey = this.workspaceSymbolRouteWarmKey(client, scopes);
-    let waited = false;
-    for (
-      let running = this.pendingWorkspaceSymbolRouteWarmups.get(routeKey);
-      running !== undefined;
-      running = this.pendingWorkspaceSymbolRouteWarmups.get(routeKey)
-    ) {
-      waited = true;
-      await raceRequestControl(running, control);
-    }
-    const recorded = this.warmedWorkspaceSymbolRoute(client, scopes);
-    if (recorded !== undefined) return { waited, recorded };
-
-    let release = () => {};
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.pendingWorkspaceSymbolRouteWarmups.set(routeKey, pending);
-    // The pass opens one file per project root; publish their tracking once.
-    const endTrackedFilesBatch = this.beginTrackedFilesBatch();
-    return {
-      routeKey,
-      finish: () => {
-        endTrackedFilesBatch();
-        if (this.pendingWorkspaceSymbolRouteWarmups.get(routeKey) === pending) {
-          this.pendingWorkspaceSymbolRouteWarmups.delete(routeKey);
-        }
-        release();
-      },
-    };
-  }
-
-  /**
-   * Open one warm-up file and report the project the server placed it in;
-   * `null` when the file could not be opened or probed. With
-   * `probe.requestTimings`, the probe's completed requests are added to that
-   * batch.
-   */
-  private async probeWorkspaceSymbolWarmFile(
-    serverName: string,
-    file: string,
-    getWarmPosition: (
-      symbols: import("../config/types.ts").DocumentSymbol[] | SymbolInformation[] | null,
-    ) => import("../config/types.ts").Position | null,
-    probe: { control?: CodeRequestControl; requestTimings?: RequestTimingBatch },
-  ): Promise<ProjectMembership | null> {
-    const { control, requestTimings } = probe;
-    const openedClient = await this.ensureFileOpen(file, { control });
-    if (!openedClient) {
-      this.recordWarmProbeEvent(serverName, file, "open-failed", control);
-      return null;
-    }
-    this.workspaceSymbolLoadGeneration++;
-    // A cancelled pass must not mark projects warmed on its way out.
-    throwIfCodeRequestInterrupted(control);
-    const requestControl: BatchedRequestControl | undefined = requestTimings
-      ? { ...control, requestTimings }
-      : control;
-    if (!(await this.probeDocumentSymbols(openedClient, file, getWarmPosition, requestControl))) {
-      this.recordWarmProbeEvent(serverName, file, "probe-unavailable", control);
-      return null;
-    }
-    const reported = await openedClient.projectMembership(file, requestControl);
-    throwIfCodeRequestInterrupted(control);
-    // The native server reports no membership. It does not keep a project loaded
-    // for an open file that project excludes, so the pass tries the next candidate.
-    const excluded =
-      reported === "unknown" &&
-      serverName === "typescript" &&
-      getFileScopeDecision(file, this.cwd).status === "excluded";
-    const membership = excluded ? "inferred" : reported;
-    // An all-roots pass counts its loaded roots in the `warm-pass` summary.
-    if (!requestTimings || membership === "inferred") {
-      this.recordWarmProbeEvent(serverName, file, excluded ? "excluded" : membership, control);
-    }
-    return membership;
-  }
-
-  /**
-   * Record one workspace-symbol warm-up probe: which file was opened and
-   * whether the server placed it in a configured project. `unknown` means the
-   * route cannot report membership (non-TypeScript or native TS7). `excluded`
-   * is a native TS7 probe of a file its nearest project config excludes; the
-   * pass treats it like `inferred`. An all-roots pass records only probes that
-   * did not load a root: failed opens, unavailable probes, and inferred or
-   * excluded files.
-   */
-  private recordWarmProbeEvent(
-    serverName: string,
-    file: string,
-    outcome: ProjectMembership | "excluded" | "open-failed" | "probe-unavailable",
-    control?: CodeRequestControl,
-  ): void {
-    try {
-      recordDebugEvent({
-        operationId: control?.operationId,
-        source: "lsp",
-        level: "debug",
-        category: "workspace-symbol.warm-probe",
-        message: `Workspace-symbol warm-up probe: ${outcome}`,
-        cwd: boundCwd(this.cwd),
-        data: {
-          server: truncateIdentity(serverName),
-          file: truncateIdentity(displayRelativeFilePath(file, this.cwd)),
-          outcome,
-        },
-      });
-    } catch {
-      // Warm-up telemetry must never change query behavior.
-    }
-  }
-
-  private async warmSemanticProject(
-    client: LspClient,
-    filePath: string | readonly string[],
-    preferExactFile: boolean = false,
-    control?: CodeRequestControl,
-  ): Promise<void> {
-    const serverConfig = this.config.servers[client.name];
-    if (!serverConfig) return;
-
-    const candidates = (typeof filePath === "string" ? [filePath] : filePath).map((file) =>
-      resolveSessionPath(this.cwd, file),
-    );
-    const resolvedFile = candidates[0];
-    if (!resolvedFile) return;
-    const projectRoot = preferExactFile
-      ? resolveRootForFile(resolvedFile, client.name, serverConfig.rootMarkers, {
-          knownRoots: this.knownRoots,
-          cwd: this.cwd,
-        })
-      : client.root;
-    const projectKey = this.workspaceSymbolProjectKey(client.name, projectRoot);
-    if (this.warmedSemanticProjects.has(projectKey)) return;
-
-    const pending = this.pendingWarmProbes.get(projectKey);
-    if (pending !== undefined) {
-      // The shared probe keeps running for other consumers; only this
-      // caller's wait stops when it cancels.
-      await raceRequestControl(pending, control);
-      return;
-    }
-
-    const probe = this.performWarmProbe(client, candidates, projectKey, control);
-    this.pendingWarmProbes.set(projectKey, probe);
-    try {
-      await raceRequestControl(probe, control);
-    } finally {
-      if (this.pendingWarmProbes.get(projectKey) === probe) {
-        this.pendingWarmProbes.delete(projectKey);
-      }
-    }
-  }
-
-  /**
-   * Probe candidates in order until one loads a non-inferred project.
-   * The project is marked warmed after any successful probe so files that
-   * really sit in inferred projects are not reprobed on every request.
-   */
-  private async performWarmProbe(
-    client: LspClient,
-    candidates: readonly string[],
-    projectKey: string,
-    control?: CodeRequestControl,
-  ): Promise<void> {
-    const key = clientKey(client.name, client.root);
-    // The probe is shared state for concurrent callers. One caller's
-    // cancellation must not cancel the shared in-flight queries, so only the
-    // Debug Operation ID is forwarded; each caller races its own wait above.
-    const sharedControl = { operationId: control?.operationId };
-    let warmed = false;
-    for (const [index, resolvedFile] of candidates.entries()) {
-      if (this.clients.get(key) !== client) return;
-      const openedClient = await this.ensureFileOpen(resolvedFile);
-      if (!openedClient || openedClient !== client || this.clients.get(key) !== client) continue;
-      const available = await this.probeDocumentSymbols(
-        openedClient,
-        resolvedFile,
-        getWorkspaceSymbolWarmPosition,
-        sharedControl,
-      );
-      if (!available) continue;
-      warmed = true;
-      if (index === candidates.length - 1) break;
-      const membership = await openedClient.projectMembership(resolvedFile, sharedControl);
-      if (membership !== "inferred") break;
-    }
-    if (warmed && this.clients.get(key) === client) {
-      this.warmedSemanticProjects.add(projectKey);
-    }
-  }
-
-  private async probeDocumentSymbols(
-    client: LspClient,
-    file: string,
-    getWarmPosition: (
-      symbols: import("../config/types.ts").DocumentSymbol[] | SymbolInformation[] | null,
-    ) => import("../config/types.ts").Position | null,
-    control?: CodeRequestControl,
-  ): Promise<boolean> {
-    const symbols = control
-      ? await client.documentSymbols(file, control)
-      : await client.documentSymbols(file);
-    if (symbols.kind === "unavailable") return false;
-    const hoverPosition = getWarmPosition(symbols.data);
-    if (hoverPosition) {
-      if (control) await client.hover(file, hoverPosition, control);
-      else await client.hover(file, hoverPosition);
-    }
-    return true;
-  }
-
-  private workspaceSymbolProjectKey(serverName: string, projectRoot: string): string {
-    return `${serverName}:${path.resolve(projectRoot)}`;
-  }
-
-  private abortBackgroundWorkspaceSymbolWarmup(key: string): void {
-    this.backgroundWorkspaceSymbolWarmups.get(key)?.abort.abort();
-    this.backgroundWorkspaceSymbolWarmups.delete(key);
-  }
-
-  private clearWarmedWorkspaceSymbolFiles(serverName: string, root: string): void {
-    // The route is restarting or retiring: its background pass must not keep opening files.
-    this.abortBackgroundWorkspaceSymbolWarmup(clientKey(serverName, root));
-    const prefix = `${serverName}:${path.resolve(root)}`;
-    for (const key of Array.from(this.warmedWorkspaceSymbolFiles.keys())) {
-      if (key === prefix || key.startsWith(`${prefix}${path.sep}`)) {
-        this.warmedWorkspaceSymbolFiles.delete(key);
-      }
-    }
-    for (const key of Array.from(this.warmedWorkspaceSymbolRoutes.keys())) {
-      if (key.startsWith(`${prefix}\0`)) this.warmedWorkspaceSymbolRoutes.delete(key);
-    }
-  }
-
-  /**
-   * True for routes whose `workspace/symbol` searches only loaded projects.
-   * Other servers index their workspace, so one answering row is enough.
-   */
-  private warmsEveryWorkspaceSymbolProject(client: LspClient): boolean {
-    return client.name === "typescript";
-  }
-
-  /**
-   * Identity of one all-roots pass. A scope that contains the route root
-   * selects every project root, so it shares the unscoped pass: `code_find`
-   * passes the workspace root as its default scope, symbol targets pass none.
-   */
-  private workspaceSymbolRouteWarmKey(client: LspClient, scopes?: readonly string[]): string {
-    const root = path.resolve(client.root);
-    const prefix = `${client.name}:${root}`;
-    const narrowing = scopes?.some((scope) => projectRoots.isWithinOrEqual(scope, root))
-      ? []
-      : [...(scopes ?? [])];
-    return `${prefix}\0${narrowing.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join("\0")}`;
-  }
-
-  /** The recorded all-roots pass for these scopes; an unscoped pass covers every scope. */
-  private warmedWorkspaceSymbolRoute(
-    client: LspClient,
-    scopes?: readonly string[],
-  ): string | null | undefined {
-    const key = this.workspaceSymbolRouteWarmKey(client, scopes);
-    return this.warmedWorkspaceSymbolRoutes.has(key)
-      ? this.warmedWorkspaceSymbolRoutes.get(key)
-      : this.warmedWorkspaceSymbolRoutes.get(this.workspaceSymbolRouteWarmKey(client));
-  }
-
-  /** True when a matching route still needs an all-roots pass or carries its coverage limit. */
-  private hasUnconfirmedWorkspaceSymbolRoute(
-    routeMatches: (client: LspClient) => boolean,
-    scopes?: readonly string[],
-  ): boolean {
-    return Array.from(this.clients.values()).some(
-      (client) =>
-        routeMatches(client) &&
-        client.status === "running" &&
-        Boolean(client.serverCapabilities?.workspaceSymbolProvider) &&
-        this.warmsEveryWorkspaceSymbolProject(client) &&
-        this.warmedWorkspaceSymbolRoute(client, scopes) !== null,
-    );
-  }
-
-  private clearWarmedSemanticProjects(serverName: string, root: string): void {
-    const prefix = `${serverName}:${path.resolve(root)}`;
-    for (const key of Array.from(this.warmedSemanticProjects)) {
-      if (key === prefix || key.startsWith(`${prefix}${path.sep}`)) {
-        this.warmedSemanticProjects.delete(key);
-      }
-    }
-  }
-
-  private clearPendingWarmProbes(serverName: string, root: string): void {
-    const prefix = `${serverName}:${path.resolve(root)}`;
-    for (const key of Array.from(this.pendingWarmProbes.keys())) {
-      if (key === prefix || key.startsWith(`${prefix}${path.sep}`)) {
-        this.pendingWarmProbes.delete(key);
-      }
-    }
-  }
 }
-
-/** Coverage limit of an all-roots pass that a project-config change overtook. */
-const PROJECT_CONFIG_CHANGED_GAP =
-  "Workspace-symbol coverage is limited: a project config changed while projects were loading. Retry to include every project.";
 
 /** Invalidate parsed project configs; returns whether any config changed. */
 function invalidateProjectConfigCaches(changes: readonly FileEvent[]): boolean {
