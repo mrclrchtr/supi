@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"r4","timestamp":"2026-11-05T12:00:00.000Z","cwd":"/example/other"}
+{"type":"message","id":"m11","timestamp":"2026-11-05T12:00:07.000Z","message":{"role":"user","content":"<skill name=\"impeccable\" location=\"/repo/.agents/skills/impeccable/SKILL.md\">\nReferences are relative to /repo/.agents/skills/impeccable.\n\n# impeccable\n\nFollow the impeccable rules. See also ui-design.\n</skill>\n\ncritique the landing page","timestamp":1793880007000}}
+{"type":"message","id":"m12","timestamp":"2026-11-05T12:00:14.000Z","message":{"role":"assistant","model":"test-model","content":[{"type":"text","text":"ui-design is not installed here."}],"timestamp":1793880014000}}

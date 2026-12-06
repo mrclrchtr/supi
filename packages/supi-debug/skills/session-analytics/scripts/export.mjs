@@ -13,9 +13,11 @@ import {
   scanSessions,
   sinceTimestamp,
 } from "../../gather-retrospectives/scripts/sessions.mjs";
+import { messageExporter } from "./messages.mjs";
+import { entryTime, inWindow, isoTime } from "./time.mjs";
 import { boundedArgs, head, LIMITS } from "./truncate.mjs";
 
-const KINDS = ["tool-calls", "tool-availability", "debug-events"];
+const KINDS = ["tool-calls", "tool-availability", "debug-events", "messages"];
 
 const help = `Export normalized Pi session data as JSONL without modifying sessions.
 Usage: node export.mjs <kind> --output <new-file.jsonl> [options]
@@ -25,6 +27,9 @@ Kinds:
   tool-availability   One line per session: tools available and tools called
   debug-events        One line per persisted supi-debug-event: source, level,
                       category, and serialized bytes (no payloads)
+  messages            One line per user prompt (skill blocks collapsed into
+                      skills), assistant text or thinking block, and skill
+                      loaded by the model
 Options:
   --workspace <path>     Include sessions in this directory tree (default: cwd)
   --all-workspaces       Explicitly include other projects; replaces --workspace
@@ -33,11 +38,12 @@ Options:
   --max-sessions <n>     Bound session scans (default: 5000)
   --output <path>        New JSONL file; existing files are preserved
   --tool <name>          tool-calls only: export calls of this tool
-  --match <regex>        tool-calls only: export calls whose result text matches
+  --match <regex>        tool-calls: export calls whose result text matches;
+                         messages: export text and thinking blocks that match
   --next <0..20>         tool-calls only: following calls to attach (default: 3)
   --help                 Show this help
 Stdout prints a compact JSON summary. Files are read linearly, so abandoned
-branches are included. Arguments and results are truncated; see SKILL.md.
+branches are included. Arguments, results, and texts are truncated; see SKILL.md.
 Storage precedence: flag, PI_CODING_AGENT_SESSION_DIR, project/global sessionDir,
 then <PI_CODING_AGENT_DIR or ~/.pi/agent>/sessions. Relative paths use cwd.
 `;
@@ -82,11 +88,10 @@ function validate(values, positionals) {
   if (!values.output) throw new Error("--output must name a new JSONL file.");
   if (values.workspace && values["all-workspaces"])
     throw new Error("Choose --workspace or --all-workspaces, not both.");
-  if (
-    kind !== "tool-calls" &&
-    [values.tool, values.match, values.next].some((v) => v !== undefined)
-  )
-    throw new Error("--tool, --match, and --next apply to tool-calls only.");
+  if (kind !== "tool-calls" && [values.tool, values.next].some((v) => v !== undefined))
+    throw new Error("--tool and --next apply to tool-calls only.");
+  if (!["tool-calls", "messages"].includes(kind) && values.match !== undefined)
+    throw new Error("--match applies to tool-calls and messages only.");
   return kind;
 }
 
@@ -98,20 +103,6 @@ function pattern(source) {
       cause: error,
     });
   }
-}
-
-function entryTime(entry, fallback) {
-  const parsed = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
-  if (Number.isFinite(parsed)) return parsed;
-  return Number.isFinite(fallback) ? fallback : null;
-}
-
-function isoTime(ms) {
-  return ms === null ? null : new Date(ms).toISOString();
-}
-
-function inWindow(ms, config) {
-  return config.since === null || (ms !== null && ms >= config.since);
 }
 
 function resultText(content) {
@@ -324,6 +315,7 @@ const EXPORTERS = {
   "tool-calls": toolCallExporter,
   "tool-availability": availabilityExporter,
   "debug-events": debugEventExporter,
+  messages: messageExporter,
 };
 
 /** Buffered JSONL writer on a newly created file. */
@@ -385,13 +377,22 @@ async function exportSessions(config) {
       ...(config.kind === "tool-calls"
         ? { tool: config.tool, match: config.match?.source ?? null, next: config.next }
         : {}),
+      ...(config.kind === "messages" ? { match: config.match?.source ?? null } : {}),
     },
     coverage: { ...coverage, complete: scanComplete(coverage) },
     limitations: [
       "Files are read linearly: abandoned branches and forked copies are included.",
       "Lines without the record's marker text are skipped unparsed and not checked for malformed JSON.",
-      `Strings in arguments are cut at ${LIMITS.string} characters, arrays at ${LIMITS.array} items, and nesting at depth ${LIMITS.depth}; result heads at ${LIMITS.resultHead} characters (${LIMITS.nextHead} in next calls).`,
-      "Exported arguments and result heads can contain sensitive task details; the file is private (0600).",
+      ...(config.kind === "messages"
+        ? [
+            `Prompts are cut at ${LIMITS.prompt} characters and assistant texts at ${LIMITS.messageHead}; with --match, texts are cut to ${LIMITS.matchContext} characters around the first match.`,
+            "Skills count from /skill: blocks in prompts and from read calls on <dir>/SKILL.md (named after <dir>); skill files read by other tools are missed.",
+            "Redacted thinking, extension-injected messages, and compaction or branch summaries are not exported.",
+          ]
+        : [
+            `Strings in arguments are cut at ${LIMITS.string} characters, arrays at ${LIMITS.array} items, and nesting at depth ${LIMITS.depth}; result heads at ${LIMITS.resultHead} characters (${LIMITS.nextHead} in next calls).`,
+          ]),
+      "Exported data can contain sensitive task details; the file is private (0600).",
     ],
   };
 }

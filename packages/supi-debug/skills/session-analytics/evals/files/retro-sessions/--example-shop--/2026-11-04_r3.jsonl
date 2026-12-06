@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"r3","timestamp":"2026-11-04T11:00:00.000Z","cwd":"/example/shop"}
+{"type":"message","id":"m9","timestamp":"2026-11-04T11:00:07.000Z","message":{"role":"user","content":"<skill name=\"ui-design\" location=\"/repo/.agents/skills/ui-design/SKILL.md\">\nReferences are relative to /repo/.agents/skills/ui-design.\n\n# ui-design\n\nFollow the ui-design rules. See also ui-design.\n</skill>\n\nadd a pricing table","timestamp":1793790007000}}
+{"type":"message","id":"m10","timestamp":"2026-11-04T11:00:14.000Z","message":{"role":"assistant","model":"test-model","content":[{"type":"text","text":"Added the pricing table with ui-design tokens."}],"timestamp":1793790014000}}

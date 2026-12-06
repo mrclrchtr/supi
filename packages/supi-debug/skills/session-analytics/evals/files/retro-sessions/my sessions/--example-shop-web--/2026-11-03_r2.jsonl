@@ -1,0 +1,5 @@
+{"type":"session","version":3,"id":"r2","timestamp":"2026-11-03T10:00:00.000Z","cwd":"/example/shop/web"}
+{"type":"message","id":"m5","timestamp":"2026-11-03T10:00:07.000Z","message":{"role":"user","content":"polish the checkout page","timestamp":1793700007000}}
+{"type":"message","id":"m6","timestamp":"2026-11-03T10:00:14.000Z","message":{"role":"assistant","model":"test-model","content":[{"type":"toolCall","id":"t2","name":"read","arguments":{"path":"/repo/.agents/skills/impeccable/SKILL.md"}}],"timestamp":1793700014000}}
+{"type":"message","id":"m7","timestamp":"2026-11-03T10:00:21.000Z","message":{"role":"toolResult","toolCallId":"t2","toolName":"read","content":[{"type":"text","text":"# impeccable\n\nMention ui-design when tokens conflict."}],"isError":false,"timestamp":1793700021000}}
+{"type":"message","id":"m8","timestamp":"2026-11-03T10:00:28.000Z","message":{"role":"assistant","model":"test-model","content":[{"type":"text","text":"Following ui-design, I kept the 12-column grid and only adjusted contrast."}],"timestamp":1793700028000}}

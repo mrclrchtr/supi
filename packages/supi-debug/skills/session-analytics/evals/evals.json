@@ -55,6 +55,20 @@
         "Applies the 2026-10-01 start and excludes /example/elsewhere (146 sessions in scope, if a session count is given).",
         "Leaves the session files unchanged."
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Using the Pi session storage at the supplied session directory (not my real one), look at the /example/shop workspace including subdirectories: which sessions used the impeccable skill, what did I ask in them, and what did the agent say about ui-design there? Keep it short. Session files are read-only; save any outputs in the supplied output directory.",
+      "expected_output": "Two sessions used impeccable. r1 (/example/shop): /skill:impeccable with \"critique src/pages/home.tsx\"; the agent noted in its thinking and its answer that ui-design wants 8px spacing tokens while impeccable asks for more whitespace, and followed impeccable. r2 (/example/shop/web): the user asked \"polish the checkout page\" and the agent loaded impeccable itself; it said it kept the 12-column grid following ui-design and only adjusted contrast. r3 used only ui-design and the /example/other session is out of scope.",
+      "files": ["evals/files/retro-sessions"],
+      "expectations": [
+        "Names exactly r1 and r2 as the sessions that used impeccable, including r2 where the agent loaded the skill itself rather than through /skill:.",
+        "Quotes the user requests \"critique src/pages/home.tsx\" (r1) and \"polish the checkout page\" (r2) without the expanded skill text.",
+        "Reports that r1 found ui-design (8px spacing tokens) and impeccable (more whitespace) in conflict and followed impeccable, and that r2 kept the 12-column grid following ui-design.",
+        "Excludes r3 (ui-design only) and the /example/other session.",
+        "Uses the session-analytics exporter instead of reading session files directly.",
+        "Leaves the session files unchanged."
+      ]
     }
   ]
 }

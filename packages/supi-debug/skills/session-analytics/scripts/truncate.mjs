@@ -1,5 +1,14 @@
-/** Truncation bounds for exported arguments and results; documented in SKILL.md. */
-export const LIMITS = { string: 300, array: 10, depth: 4, resultHead: 500, nextHead: 200 };
+/** Truncation bounds for exported arguments, results, and messages; documented in SKILL.md. */
+export const LIMITS = {
+  string: 300,
+  array: 10,
+  depth: 4,
+  resultHead: 500,
+  nextHead: 200,
+  prompt: 1000,
+  messageHead: 500,
+  matchContext: 250,
+};
 
 /** Bound strings, arrays, and nesting so arguments stay parseable but small. */
 function bounded(value, state, depth = 0) {
@@ -31,4 +40,15 @@ export function boundedArgs(args) {
 /** Cut text at `limit` UTF-16 units, marking the cut with an ellipsis. */
 export function head(text, limit) {
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+/**
+ * Cut text to `LIMITS.matchContext` units around a match at `index`, marking cuts with an
+ * ellipsis. Long matches keep at most `2 * LIMITS.matchContext` units of the match itself.
+ */
+export function excerpt(text, index, length) {
+  const start = Math.max(0, index - LIMITS.matchContext);
+  const matchEnd = index + Math.min(length, 2 * LIMITS.matchContext);
+  const end = Math.min(text.length, matchEnd + LIMITS.matchContext);
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
 }

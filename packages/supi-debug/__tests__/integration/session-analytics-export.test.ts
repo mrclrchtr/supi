@@ -319,6 +319,56 @@ describe("session-analytics export CLI", () => {
     ]);
   });
 
+  it("exports prompts with collapsed skills, skill loads, and only matching assistant blocks", async () => {
+    const skillBlock = (name: string) =>
+      `<skill name="${name}" location="/skills/${name}/SKILL.md">\nReferences are relative to /skills/${name}.\n\nBody mentions ui-design.\n</skill>`;
+    const user = (content: unknown) => ({
+      type: "message",
+      timestamp: at(),
+      message: { role: "user", content, timestamp: clock },
+    });
+    const assistant = (content: unknown[]) => ({
+      type: "message",
+      timestamp: at(),
+      message: { role: "assistant", model: "test-model", content },
+    });
+    const long = `${"a".repeat(400)} ui-design ${"b".repeat(400)} ui-design`;
+    // Pi names storage directories `--<path>--`; a leading `--` broke `ls -d */` scans.
+    await session("--my project-- dir/one.jsonl", workspace, [
+      user(`${skillBlock("impeccable")}\n\ncritique src/pages/home.tsx`),
+      assistant([
+        { type: "thinking", thinking: long },
+        { type: "thinking", thinking: "", redacted: true, thinkingSignature: "x" },
+        { type: "text", text: "Unrelated answer" },
+        { type: "toolCall", id: "s1", name: "read", arguments: { path: "/a/ui-design/SKILL.md" } },
+      ]),
+      result("s1", "read", "ui-design text quoted in a result"),
+      user([{ type: "text", text: "thanks" }]),
+      assistant([{ type: "text", text: "The ui-design skill conflicted." }]),
+    ]);
+
+    const { summary, records } = await exportKind("messages", ["--match", "ui-design"]);
+
+    expect(summary.filters.match).toBe("ui-design");
+    expect(records.map((r) => [r.line, r.role, r.kind, r.skills, r.text])).toEqual([
+      [2, "user", "prompt", ["impeccable"], "critique src/pages/home.tsx"],
+      [3, "assistant", "thinking", [], expect.any(String)],
+      [3, "assistant", "skill", ["ui-design"], ""],
+      [5, "user", "prompt", [], "thanks"],
+      [6, "assistant", "text", [], "The ui-design skill conflicted."],
+    ]);
+    const thinking = records[1];
+    expect(thinking).toMatchObject({ model: "test-model", matchCount: 2, textChars: long.length });
+    expect(thinking.text).toBe(`…${"a".repeat(249)} ui-design ${"b".repeat(249)}…`);
+
+    const unfiltered = await exportKind("messages");
+    expect(unfiltered.records.filter((r) => r.kind === "text").map((r) => r.text)).toEqual([
+      "Unrelated answer",
+      "The ui-design skill conflicted.",
+    ]);
+    expect(unfiltered.records[1].text).toHaveLength(501);
+  });
+
   it("refuses to overwrite an existing output file and rejects options of other kinds", async () => {
     const output = join(root, "existing.jsonl");
     await writeFile(output, "keep");
