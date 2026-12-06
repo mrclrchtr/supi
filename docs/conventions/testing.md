@@ -35,6 +35,10 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 - Build expensive fixtures (Git checkouts, packed tarballs) at most once per test file and treat them as read-only; give each test its own copy or scratch directory. Examples: the templates in `scripts/__tests__/helpers/release-fixture.mjs` and `packWorkspacePackage` in `scripts/__tests__/pack-staged.test.mjs`.
 - CI uploads per-file and per-test durations of the `tests` job as the `vitest-results` artifact (`gh run download <run-id> -n vitest-results`). Compare it before and after runtime changes.
 
+## Spill-file tests
+
+Make a spill write fail by pointing `TMPDIR` at a path under a missing directory, e.g. with `vi.stubEnv`. A `vi.mock` of `@mrclrchtr/supi-core/spill` misses `writeSpillFile` calls from inside that module, such as `truncateHeadToSpill`. Examples: `packages/supi-core/__tests__/unit/spill.test.ts`, `packages/supi-agent/__tests__/unit/text-caps.test.ts`.
+
 ## Cleanup
 
 - Delete tests with no distinct protection; deletion does not automatically require a replacement test.

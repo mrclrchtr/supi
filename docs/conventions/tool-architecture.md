@@ -77,6 +77,7 @@ Metadata rules:
 Result rules:
 
 - The result module is the sole producer of final `content`, native `structuredContent`, and UI/state `details`, and owns text truncation and spill-file policy. A per-tool `structured.ts` may own the allowlisted script projection; it consumes canonical facts, not rendered text or copied UI details.
+- Cut text output with `truncateHeadToSpill` from `@mrclrchtr/supi-core/spill`: it keeps the head within Pi's limits, spills the full output, and names the `read` offset to continue at. Call `writeSpillFile` directly only for content read whole (JSON) or a preview that is not a prefix of the spilled file.
 - Presentation folders (`render/`, `ui/`, markdown/TUI adapters) never produce model-visible text; result assembly never lives under a presentation folder.
 
 ## Result module naming
