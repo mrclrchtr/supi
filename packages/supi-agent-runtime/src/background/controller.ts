@@ -1,5 +1,3 @@
-import { rm, rmdir } from "node:fs/promises";
-import { dirname } from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
 import type {
   ContextEvent,
@@ -58,7 +56,6 @@ export class BackgroundRunBatches {
   readonly #owners = new Map<string, OwnerRecord>();
   readonly #batches = new Map<string, BatchRecord>();
   readonly #starting = new Set<Promise<void>>();
-  readonly #outputPaths = new Set<string>();
   readonly #receipts = new RunBatchUsageReceipts();
   readonly #shutdown = new AbortController();
   #manager?: ExtensionContext["sessionManager"];
@@ -97,9 +94,6 @@ export class BackgroundRunBatches {
       batches: () => records().map((record) => record.batch as Batch),
       isOnBranch: (batch) => this.#onBranch(batch),
       usageReported: (batch, taskId) => this.#receipts.reported(batch.handle.batchId, taskId),
-      retainOutput: (path) => {
-        if (path) this.#outputPaths.add(path);
-      },
       setCollectionToolsActive: (active, setting) => {
         owner.collectionToolsDemand = { active, setting };
         syncCollectionTools(owner.pi, this.#owners.values());
@@ -347,13 +341,6 @@ export class BackgroundRunBatches {
     await Promise.allSettled(batches.map((batch) => batch.handle.result));
     this.#batches.clear();
     this.#manager = undefined;
-    await Promise.allSettled(
-      [...this.#outputPaths].map(async (path) => {
-        await rm(path, { force: true });
-        await rmdir(dirname(path));
-      }),
-    );
-    this.#outputPaths.clear();
   }
 
   #markCollected(entries: readonly SessionEntry[]): void {

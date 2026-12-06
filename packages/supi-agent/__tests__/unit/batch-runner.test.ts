@@ -6,11 +6,7 @@ import {
 } from "@mrclrchtr/supi-core/debug";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runDelegationBatch } from "../../src/tool/agent_run/batch-runner.ts";
-import {
-  agentRunOutputPaths,
-  buildAgentRunResult,
-  formatModelResult,
-} from "../../src/tool/agent_run/result.ts";
+import { formatModelResult } from "../../src/tool/agent_run/result.ts";
 import type { AgentCapabilityId, ProfileCatalogue } from "../../src/types.ts";
 
 // Mock startRegisteredAgentRun from supi-agent-runtime
@@ -443,9 +439,6 @@ describe("runDelegationBatch", () => {
     expect(task.finalText).toBe(
       `${lines.slice(0, offset - 1).join("\n")}\n\n[Showing lines 1-${offset - 1} of 200. Full output: ${task.fullTextPath}. Use read with offset=${offset} to continue.]`,
     );
-    // The spill is listed for session-shutdown cleanup.
-    const result = buildAgentRunResult(outcome);
-    expect(agentRunOutputPaths(result.details)).toContain(task.fullTextPath);
   });
 
   it("bounds four 16,000-character answers to one aggregate result with a complete spill", async () => {

@@ -118,7 +118,8 @@ describe("background collection receipts", () => {
     expect(text.split("\n").length).toBeLessThanOrEqual(2_000);
     const outputPath = result.details.fullOutputPath as string;
     expect(existsSync(outputPath)).toBe(true);
+    // Spill files are shared by content across sessions; closing the session keeps them (#765).
     await harness.close();
-    expect(existsSync(outputPath)).toBe(false);
+    expect(existsSync(outputPath)).toBe(true);
   });
 });

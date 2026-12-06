@@ -2,7 +2,8 @@
 //
 // SuPi never deletes spill files. Instead, it writes few of them: one private base directory per
 // user, content-addressed names, and reuse for identical content. The OS temp purge owns their
-// lifetime, so paths returned to the model stay readable for the session.
+// lifetime, so paths returned to the model stay readable for the session. Callers must not
+// delete a returned path either: other sessions and processes share it for identical content.
 
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";

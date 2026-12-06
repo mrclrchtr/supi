@@ -187,7 +187,7 @@ The owner supplies admission, a `RunBatchHandle` for its started runs, the launc
 - session and launch-branch ownership: a batch whose launch leaves the active branch stops;
 - Completion Notices, sent only after Pi stores the successful launch result and removed from model context once stale. `noticeGranularity: "task"` (default) sends one notice for the tasks that became ready since the last one; `"batch"` sends a single notice once every task is terminal;
 - parent abort: every active batch stops and notices pause until the next input that is not from an extension; normal parent completion leaves batches running;
-- Usage receipts and spill-file cleanup (`retainOutput()`);
+- Usage receipts;
 - close on session shutdown, which stops owned runs and suppresses late delivery.
 
 #### Result Collection tools
