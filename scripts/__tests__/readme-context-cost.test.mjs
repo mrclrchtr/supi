@@ -1,12 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { stripFrontmatter } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 
 /**
  * Mechanical README rules from `.pi/skills/update-package-readme/SKILL.md` § 4 and § 5, so the
  * review only has to judge wording: every extension README has an At a glance block and a
  * Context cost table of the fixed shape, token estimates use the shared rounding, and the root
- * catalog row states only numbers that the package README states too.
+ * catalog row states only numbers that the package README states too. Skill invocation costs
+ * ("`/skill:name` adds ~N tokens of instructions") are measured like `scripts/prompt-cost.mjs
+ * --skill`, so an edited SKILL.md cannot leave a guessed or stale figure behind.
  */
 
 const ROOT = new URL("../..", import.meta.url).pathname;
@@ -41,6 +44,20 @@ function section(lines, heading) {
 function isRoundedEstimate(value) {
   return value < 100 ? value % 10 === 0 : value % 50 === 0;
 }
+
+/** A README claim about a bundled skill, such as "`/skill:supi-setup` adds ~2,550 tokens of instructions". */
+const SKILL_COST = /`(?:\/skill:)?([a-z0-9-]+)` adds ~(\d[\d,]*) tokens of instructions/g;
+
+/** Estimated tokens of the block `/skill:name` adds, as Pi expands it (see prompt-cost.mjs). */
+function skillInvocationTokens(dir, name) {
+  const file = join(dir, "skills", name, "SKILL.md");
+  const body = stripFrontmatter(readFileSync(file, "utf-8")).trim();
+  const block = `<skill name="${name}" location="${file}">\nReferences are relative to ${join(dir, "skills", name)}.\n\n${body}\n</skill>`;
+  return block.length / 4;
+}
+
+/** Within rounding to 50 plus the machine-dependent skill path in the block (~100 chars). */
+const SKILL_COST_TOLERANCE = 60;
 
 const numbers = (text, pattern) =>
   [...text.matchAll(pattern)].map((match) => Number(match[1].replaceAll(",", "")));
@@ -88,6 +105,18 @@ describe.each(extensionPackages)("$name README", ({ name, dir }) => {
   it("rounds token estimates", () => {
     const unrounded = numbers(readme, TOKEN_ESTIMATE).filter((value) => !isRoundedEstimate(value));
     expect(unrounded).toEqual([]);
+  });
+
+  it("states skill invocation costs that match the skill files", () => {
+    const stale = [...readme.matchAll(SKILL_COST)]
+      .map(([, skill, stated]) => ({
+        skill,
+        stated: Number(stated.replaceAll(",", "")),
+        measured: Math.round(skillInvocationTokens(dir, skill)),
+      }))
+      .filter(({ stated, measured }) => Math.abs(stated - measured) > SKILL_COST_TOLERANCE);
+    // Measure with `node scripts/prompt-cost.mjs --skill <skill-dir>` and round to 50.
+    expect(stale).toEqual([]);
   });
 
   it("states every number of its root catalog row", () => {
