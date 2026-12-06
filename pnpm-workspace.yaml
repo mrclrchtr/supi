@@ -65,8 +65,6 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-schema@1.7.0'
   - '@earendil-works/pi-telemetry@1.7.0'
   - '@earendil-works/pi-tui@1.7.0'
-  # Security fix for GHSA-ghv9-86vm-4v8m (CVE-2026-137199); same publisher as 7.0.6.
-  - 'cross-spawn@7.1.0'
   # Our own package is exempt in every version (CLAUDE.md, Development model).
   - '@mrclrchtr/devkit'
 
