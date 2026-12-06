@@ -1,4 +1,5 @@
 import { type AgentToolResult, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-agent";
+import { readContinuation } from "@mrclrchtr/supi-core/spill";
 import { writeTempFile } from "../../temp-file.ts";
 import type { WebSearchSource } from "./parse.ts";
 import type { WebSearchOutput } from "./result-schema.ts";
@@ -49,7 +50,11 @@ export interface WebSearchInlineOutput {
  * Keeps whole sources in provider order and always at least the first one. A first source
  * larger than the budget is cut, at a line boundary where that keeps most of the text. Any
  * omission writes the complete Markdown to a file and appends a notice with the shown, total,
- * and omitted counts and the file path.
+ * and omitted counts, the file path, and the `read` offset of the first unseen line.
+ *
+ * Unlike the other web tools, this does not use `truncateHeadToSpill`: it selects whole sources
+ * within a 12 KB budget (#744), which a plain head cut cannot express. It shares only the
+ * `read` continuation wording.
  */
 export async function limitSearchOutput(
   sources: WebSearchSource[],
@@ -70,6 +75,7 @@ export async function limitSearchOutput(
     total: sources.length,
     cut: sourceCut,
     fullOutputPath,
+    nextOffset: nextReadOffset(full, shownText),
   });
   return { text: `${shownText}\n\n${notice}`, shownSourceCount, sourceCut, fullOutputPath };
 }
@@ -164,20 +170,30 @@ function formatSourceBlock(source: WebSearchSource): string {
   return lines.join("\n");
 }
 
+/**
+ * 1-based line of `full` where the text after its prefix `shown` starts. A prefix cut inside a
+ * line continues at that line.
+ */
+function nextReadOffset(full: string, shown: string): number {
+  const shownLines = countLines(shown);
+  return full[shown.length] === "\n" ? shownLines + 1 : shownLines;
+}
+
 function formatOmissionNotice(options: {
   shown: number;
   total: number;
   cut: boolean;
   fullOutputPath: string;
+  nextOffset: number;
 }): string {
-  const { shown, total, cut, fullOutputPath } = options;
+  const { shown, total, cut, fullOutputPath, nextOffset } = options;
   const omitted = total - shown;
   const parts = [`Showing ${shown} of ${total} ${total === 1 ? "source" : "sources"}`];
   // A cut source counts as shown; its rest is in the full output.
   if (omitted > 0) parts.push(`${omitted} omitted`);
   if (cut) parts.push(`source ${shown} cut`);
   const limit = `${WEB_SEARCH_INLINE_MAX_BYTES / 1024} KB`;
-  return `[${parts.join(", ")} to stay under ${limit}. Full output: ${fullOutputPath}]`;
+  return `[${parts.join(", ")} to stay under ${limit}. Full output: ${fullOutputPath}. ${readContinuation(nextOffset)}]`;
 }
 
 function formatExcerpt(excerpt: string): string {

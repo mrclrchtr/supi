@@ -1,12 +1,6 @@
-import {
-  DEFAULT_MAX_BYTES,
-  DEFAULT_MAX_LINES,
-  formatSize,
-  type TruncationResult,
-  truncateHead,
-} from "@earendil-works/pi-coding-agent";
+import type { TruncationResult } from "@earendil-works/pi-coding-agent";
+import { truncateHeadToSpill } from "@mrclrchtr/supi-core/spill";
 import type { Static } from "typebox";
-import { writeTempFile } from "../temp-file.ts";
 import type { modelOutputSchema } from "./result-schema.ts";
 
 /** Result of preparing content for a tool response visible to the model. */
@@ -27,31 +21,23 @@ export function modelOutputMetadata(output: ModelVisibleOutput): Static<typeof m
   };
 }
 
-/** Prepare content for model-visible output, preserving full output in a temp file if truncated. */
+/**
+ * Prepare content for model-visible output within Pi's line and byte limits. When cut, the full
+ * output is saved to a spill file and the notice names it and the `read` offset to continue at.
+ */
 export async function limitModelVisibleOutput(
   content: string,
   options: { tempPrefix: string; suffix: string },
 ): Promise<ModelVisibleOutput> {
-  const truncation = truncateHead(content, {
-    maxLines: DEFAULT_MAX_LINES,
-    maxBytes: DEFAULT_MAX_BYTES,
+  const output = truncateHeadToSpill(content, {
+    owner: "web",
+    name: `${options.tempPrefix}${options.suffix}`,
   });
-
-  if (!truncation.truncated) {
-    return { text: content };
-  }
-
-  const fullOutputPath = await writeTempFile(content, options.tempPrefix, options.suffix);
-  const prefix = truncation.content.length > 0 ? `${truncation.content}\n\n` : "";
-  const notice = [
-    `[Output truncated: ${truncation.outputLines.toLocaleString()}/${truncation.totalLines.toLocaleString()} lines,`,
-    `${formatSize(truncation.outputBytes)}/${formatSize(truncation.totalBytes)}.`,
-    `Full: ${fullOutputPath}]`,
-  ].join(" ");
-
+  if (!output.truncated) return { text: content };
+  if (output.spillError !== undefined) throw output.spillError;
   return {
-    text: `${prefix}${notice}`,
-    truncation,
-    fullOutputPath,
+    text: output.text,
+    truncation: output.truncation,
+    ...(output.fullOutputPath ? { fullOutputPath: output.fullOutputPath } : {}),
   };
 }

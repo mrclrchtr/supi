@@ -2,6 +2,7 @@
 
 ## [20.0.0]
 
+- When a `code_*` result exceeds Pi's 2,000-line or 50 KB limit without a shortened preview, it ends with `[Showing lines 1-N of M. Full output: <file>. Use read with offset=N+1 to continue.]` instead of a separate "Full output saved to" line, so the agent reads only the rest of the saved output ([#771](https://github.com/mrclrchtr/supi/issues/771)).
 - **Breaking:** project values of `lsp` (including server `command` and `args`) and `code-intelligence` (including `instructionFileNames`, `overviewEnabled`, `exclude`, and file associations) apply only in a trusted project. Before, a cloned repository with only `.pi/supi/config.json` could choose a language-server command that started at session start. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global values apply, `/supi-settings` marks the ignored project values, and Pi warns once per session. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
 
 ## [19.0.0]

@@ -124,5 +124,14 @@ describe("web_search inline budget", () => {
     expect(output.text).not.toContain("\uFFFD");
     expect(output.text).toContain("[Showing 1 of 1 source, source 1 cut");
     expect(Buffer.byteLength(output.text, "utf8")).toBeLessThanOrEqual(WEB_SEARCH_INLINE_MAX_BYTES);
+    // A cut inside a line continues at that line of the full output.
+    const shown = output.text.slice(0, output.text.lastIndexOf("\n\n["));
+    const shownLines = shown.split("\n").length;
+    expect(output.text).toMatch(new RegExp(`offset=${shownLines} to continue\\.\\]$`));
+    const fullLine = readFileSync(output.fullOutputPath as string, "utf8").split("\n")[
+      shownLines - 1
+    ];
+    expect(fullLine?.startsWith(shown.split("\n").at(-1) as string)).toBe(true);
+    expect(fullLine).not.toBe(shown.split("\n").at(-1));
   });
 });

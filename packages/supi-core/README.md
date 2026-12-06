@@ -44,7 +44,7 @@ Import from a domain subpath, so your extension loads only what it uses. `@mrclr
 | `./project` | Find project roots and walk a project | `findProjectRoot()`, `walkProject()`, known-root helpers |
 | `./path` | Convert between files, URIs, and tool paths | `fileToUri()`, `uriToFile()`, `resolveToolPath()`, `stripToolPathPrefix()` |
 | `./git` | Run Git child processes safely | `sanitizedGitEnv()`, `expectedGitExitOutput()` |
-| `./spill` | Write full tool output to a temporary file | `writeSpillFile()` |
+| `./spill` | Write full tool output to a temporary file, or keep its head and name the `read` offset of the rest | `writeSpillFile()`, `truncateHeadToSpill()`, `readContinuation()` |
 | `./bash-timeout` | Give `bash` calls without `timeout` a default timeout | `registerBashTimeoutGuard()`, `loadBashTimeoutConfig()`, `BASH_TIMEOUT_DEFAULTS` |
 | `./retired-packages` | Warn when a retired SuPi package is still installed | `warnRetiredPackages()`, `findRetiredPackageDeclarations()` |
 | `./footer-registry` | Show text in the SuPi footer, with a status-line fallback | `footerContributions`, `createFooterStatus()`, `FOOTER_INVALIDATE_EVENT` |

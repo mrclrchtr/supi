@@ -397,9 +397,13 @@ describe("web_search process integration", () => {
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(WEB_SEARCH_INLINE_MAX_BYTES);
     expect(text).toContain("end 2");
     expect(text).not.toContain("Source 3");
-    expect(text).toContain(
-      `[Showing 3 of 10 sources, 7 omitted to stay under 12 KB. Full output: ${fullOutputPath}]`,
-    );
+    const notice = `[Showing 3 of 10 sources, 7 omitted to stay under 12 KB. Full output: ${fullOutputPath}. Use read with offset=`;
+    expect(text).toContain(notice);
+    // The read offset is the first line of the full output that the shown text does not contain.
+    const shown = text.slice(0, text.lastIndexOf("\n\n["));
+    const offset = Number(text.match(/offset=(\d+) to continue\.\]$/)?.[1]);
+    const fullLines = readFileSync(fullOutputPath, "utf8").split("\n");
+    expect(fullLines.slice(0, offset - 1).join("\n")).toBe(shown);
     expect(result.details).toEqual(
       expect.objectContaining({ sourceCount: 10, omittedSourceCount: 7 }),
     );

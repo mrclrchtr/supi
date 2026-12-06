@@ -114,8 +114,13 @@ describe("registered agent_run boundary", () => {
       };
     };
 
-    expect(result.details.tasks[0]?.finalText.length).toBeLessThanOrEqual(16_000);
-    expect(result.details.tasks[0]?.finalText).toContain("[truncated:");
+    expect(Buffer.byteLength(result.details.tasks[0]?.finalText ?? "", "utf8")).toBeLessThanOrEqual(
+      16_000,
+    );
+    expect(result.details.tasks[0]?.finalText).toMatch(
+      // One 60,000-character line exceeds Pi read's limit, so the notice continues by bytes.
+      /Line 1 exceeds the read limit; use bash: tail -c \+\d+ \S+ \| head -c \d+\]$/,
+    );
     expect(result.details.tasks[0]?.finalTextFull.length).toBeLessThanOrEqual(51_200);
     expect(result.details.tasks[0]?.finalTextFull).toContain("[truncated:");
     expect(result.details).not.toHaveProperty("transcriptSources");

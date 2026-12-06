@@ -13,8 +13,8 @@ export const MAX_SHARED_CONTEXT_CHARS = 16_000;
 
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-agent";
 
-/** Per-task characters visible to the parent model. */
-export const MODEL_LANE_MAX_CHARS = 16_000;
+/** Per-task UTF-8 bytes of final text visible to the parent model, notice included. */
+export const MODEL_LANE_MAX_BYTES = 16_000;
 /** Per-task characters visible to humans (expanded details). */
 export const HUMAN_LANE_MAX_CHARS = 51_200; // 50 KB
 /** Joined parent-visible result bytes — Pi's standard output default (50 KB). */

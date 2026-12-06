@@ -102,6 +102,27 @@ describe("model output budget", () => {
   });
 });
 
+describe("safety bound of an unshortened result", () => {
+  it("keeps the head, spills the content, and names the read offset to continue at", () => {
+    const content = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
+    const result = boundCodeToolResult(content, undefined, { toolName: "code_find", maxLines: 10 });
+    const text = result.content[0].text;
+    const match = text.match(/Full output: (\S+)\. Use read with offset=(\d+) to continue\.\]$/);
+    expect(match).not.toBeNull();
+    const [, path, offset] = match as RegExpMatchArray;
+    expect(readFileSync(path, "utf8")).toBe(content);
+    expect(text.split("\n")).toHaveLength(10);
+    expect(
+      text.startsWith(
+        `${content
+          .split("\n")
+          .slice(0, Number(offset) - 1)
+          .join("\n")}\n\n[`,
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("truncateToolContent", () => {
   it("leaves short content unchanged with truncated=false", () => {
     const r = truncateToolContent("hello\nworld\n");

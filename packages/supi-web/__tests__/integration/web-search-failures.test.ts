@@ -198,7 +198,9 @@ describe("web_search failures and output limits", () => {
     )) as { content: Array<{ text: string }>; details: { fullOutputPath?: string } };
 
     expect(result.content[0]?.text).toContain("[Showing 1 of 1 source, source 1 cut");
-    expect(result.content[0]?.text).toContain(`Full output: ${result.details.fullOutputPath}]`);
+    expect(result.content[0]?.text).toContain(
+      `Full output: ${result.details.fullOutputPath}. Use read with offset=`,
+    );
     expect(result.details.fullOutputPath).toBeDefined();
     expect(readFileSync(result.details.fullOutputPath as string, "utf8")).toContain("line 2000");
     const data = expectStructuredContent<WebSearchOutput>(tool, result);

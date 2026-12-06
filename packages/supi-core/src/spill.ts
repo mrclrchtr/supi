@@ -8,6 +8,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import {
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_LINES,
+  type TruncationResult,
+  truncateHead,
+} from "@earendil-works/pi-coding-agent";
 
 /** Input for {@link writeSpillFile}. */
 export interface SpillFileOptions {
@@ -90,4 +96,125 @@ function isRegularFile(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Input for {@link truncateHeadToSpill}. */
+export interface TruncateHeadToSpillOptions {
+  /** Spill producer id, as in {@link SpillFileOptions.owner}. */
+  owner: string;
+  /** Spill file name, as in {@link SpillFileOptions.name}. */
+  name: string;
+  /** Maximum lines of the returned text, notice included. Default: Pi's `DEFAULT_MAX_LINES`. */
+  maxLines?: number;
+  /** Maximum UTF-8 bytes of the returned text, notice included. Default: Pi's `DEFAULT_MAX_BYTES`. */
+  maxBytes?: number;
+}
+
+/** Result of {@link truncateHeadToSpill}. */
+export interface HeadToSpillResult {
+  /** Content unchanged, or its head followed by a continuation notice. */
+  text: string;
+  /** Whether the content was cut. */
+  truncated: boolean;
+  /**
+   * Pi's head truncation of the content. When cut, it reflects the limits left after the notice
+   * reserve; for a cut inside the first line it reports no output lines, although `text` shows
+   * the start of that line.
+   */
+  truncation: TruncationResult;
+  /** 1-based line of the spill file where the omitted part starts; set when cut. */
+  nextOffset?: number;
+  /** Spill file with the complete content; set when cut and the write succeeded. */
+  fullOutputPath?: string;
+  /** Error of a failed spill write. `text` then says the full output could not be saved. */
+  spillError?: unknown;
+}
+
+/** Continuation sentence in the wording of Pi's `read` notice, for a spill file. */
+export function readContinuation(nextOffset: number): string {
+  return `Use read with offset=${nextOffset} to continue.`;
+}
+
+/**
+ * Keep the head of `content` within the line and byte limits and spill the complete content.
+ *
+ * Built on Pi's `truncateHead`, which cuts at line boundaries. When the content is cut, it is
+ * written with {@link writeSpillFile}, and the returned text ends with a notice that names the
+ * file and the `read` offset of the first omitted line, so a reader continues without reading
+ * the shown part again. The notice counts against both limits. A first line longer than the
+ * byte limit is cut inside the line; the notice then continues at line 1, or, when that line is
+ * also too long for Pi's `read`, names a `tail -c` command that continues after the shown bytes.
+ *
+ * A failed spill write does not throw: the notice then says that the full output could not be
+ * saved, and `spillError` holds the error, so the caller decides whether that is fatal.
+ */
+export function truncateHeadToSpill(
+  content: string,
+  options: TruncateHeadToSpillOptions,
+): HeadToSpillResult {
+  const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const whole = truncateHead(content, { maxLines, maxBytes });
+  if (!whole.truncated) return { text: content, truncated: false, truncation: whole };
+
+  let fullOutputPath: string | undefined;
+  let spillError: unknown;
+  try {
+    fullOutputPath = writeSpillFile({ owner: options.owner, name: options.name, content });
+  } catch (error) {
+    spillError = error;
+  }
+
+  const total = whole.totalLines;
+  // Pi's `read` cannot show a first line beyond its byte limit; continue that line by bytes.
+  const firstLineBytes = Buffer.byteLength(content.split("\n", 1)[0] ?? "", "utf8");
+  const byteContinuation = firstLineBytes > DEFAULT_MAX_BYTES;
+  const notice = (shown: number | "partial", nextOffset: number, shownBytes = 0): string => {
+    const range = shown === "partial" ? "the start of line 1" : `lines 1-${shown}`;
+    const next =
+      shown === "partial" && byteContinuation
+        ? `Line 1 exceeds the read limit; use bash: tail -c +${shownBytes + 1} ${fullOutputPath} | head -c ${DEFAULT_MAX_BYTES}`
+        : readContinuation(nextOffset);
+    const rest = fullOutputPath
+      ? `Full output: ${fullOutputPath}. ${next}`
+      : "The full output could not be saved.";
+    return `\n\n[Showing ${range} of ${total}. ${rest}]`;
+  };
+  // Upper bound: shown lines, the next offset, and shown bytes never exceed the totals.
+  const reserve = Math.max(
+    Buffer.byteLength(notice(total, total), "utf8"),
+    Buffer.byteLength(notice("partial", 1, whole.totalBytes), "utf8"),
+  );
+  const truncation = truncateHead(content, {
+    maxLines: Math.max(1, maxLines - 2),
+    maxBytes: Math.max(0, maxBytes - reserve),
+  });
+
+  let text: string;
+  let nextOffset: number;
+  if (truncation.outputLines > 0) {
+    nextOffset = truncation.outputLines + 1;
+    text = `${truncation.content}${notice(truncation.outputLines, nextOffset)}`;
+  } else {
+    nextOffset = 1;
+    const head = byteHead(content, Math.max(0, maxBytes - reserve));
+    text = `${head}${notice("partial", nextOffset, Buffer.byteLength(head, "utf8"))}`;
+  }
+  return {
+    text,
+    truncated: true,
+    truncation,
+    nextOffset,
+    ...(fullOutputPath ? { fullOutputPath } : {}),
+    ...(spillError === undefined ? {} : { spillError }),
+  };
+}
+
+/** Longest prefix of `text` within `maxBytes` UTF-8 bytes that does not split a character. */
+function byteHead(text: string, maxBytes: number): string {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.length <= maxBytes) return text;
+  let end = maxBytes;
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+  return bytes.subarray(0, end).toString("utf8");
 }

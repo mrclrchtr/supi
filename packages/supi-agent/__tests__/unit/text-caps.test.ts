@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   configureDebugRegistry,
   getDebugEvents,
@@ -7,45 +9,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   capHumanText,
   capModelLane,
-  capModelText,
   humanTextOverflow,
-  modelTextOverflow,
 } from "../../src/tool/agent_run/text-caps.ts";
-
-const spill = vi.hoisted(() => ({ error: undefined as NodeJS.ErrnoException | undefined }));
-
-vi.mock("@mrclrchtr/supi-core/spill", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@mrclrchtr/supi-core/spill")>();
-  return {
-    ...actual,
-    writeSpillFile: (options: Parameters<typeof actual.writeSpillFile>[0]) => {
-      if (spill.error) throw spill.error;
-      return actual.writeSpillFile(options);
-    },
-  };
-});
 
 const task = { taskId: "t1", cwd: "/repo" };
 
 afterEach(() => {
-  spill.error = undefined;
+  vi.unstubAllEnvs();
   resetDebugRegistry();
 });
 
 describe("output lane caps", () => {
   it("passes text under the model lane cap unchanged", () => {
-    const text = "short";
-    expect(capModelText(text)).toBe("short");
-    expect(modelTextOverflow(text)).toBe(0);
-  });
-
-  it("caps model text at 16,000 characters with truncation marker", () => {
-    const text = "x".repeat(20_000);
-    const capped = capModelText(text);
-    expect(capped.length).toBeLessThan(16_000 + 50);
-    expect(capped).toContain("[truncated:");
-    expect(capped).toContain("20,000");
-    expect(modelTextOverflow(text)).toBe(20_000 - 16_000);
+    expect(capModelLane("short", task)).toEqual({ text: "short", truncated: false });
   });
 
   it("passes text under the human lane cap unchanged", () => {
@@ -64,30 +40,34 @@ describe("output lane caps", () => {
   });
 
   it("returns 0 overflow for exact-boundary text", () => {
-    expect(modelTextOverflow("x".repeat(16_000))).toBe(0);
     expect(humanTextOverflow("x".repeat(51_200))).toBe(0);
   });
 
   it("continues at line 1 when the first line alone exceeds the model lane cap", () => {
     const text = "y".repeat(20_000);
     const lane = capModelLane(text, task);
-    expect(lane.text.length).toBeLessThanOrEqual(16_000);
-    expect(lane.text).toMatch(/^y+\n\n\[truncated: .* with offset 1\]$/);
+    expect(Buffer.byteLength(lane.text, "utf8")).toBeLessThanOrEqual(16_000);
+    expect(lane.text).toMatch(
+      /^y+\n\n\[Showing the start of line 1 of 1\. .* offset=1 to continue\.\]$/,
+    );
   });
 
-  it("keeps the plain marker and records a warning when the spill write fails", () => {
+  it("names no file and records a warning when the spill write fails", () => {
     configureDebugRegistry({ enabled: true });
-    spill.error = Object.assign(new Error("denied"), { code: "EACCES" });
+    // A temporary directory that cannot be created makes the spill write fail.
+    vi.stubEnv("TMPDIR", join(tmpdir(), `missing-${process.pid}`, "deeper"));
     const text = "z".repeat(20_000);
 
     const lane = capModelLane(text, task);
 
-    expect(lane).toEqual({ text: capModelText(text), truncated: true });
+    expect(lane.truncated).toBe(true);
+    expect(lane.fullTextPath).toBeUndefined();
+    expect(lane.text).toMatch(/The full output could not be saved\.\]$/);
     const { events } = getDebugEvents({ source: "supi-agent", category: "agent-run" });
     expect(events).toEqual([
       expect.objectContaining({
         level: "warning",
-        data: { taskId: "t1", totalCharacters: 20_000, errorCode: "EACCES" },
+        data: { taskId: "t1", totalCharacters: 20_000, errorCode: "ENOENT" },
       }),
     ]);
   });

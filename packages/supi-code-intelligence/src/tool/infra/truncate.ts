@@ -48,62 +48,98 @@ export function truncateToolContent(
   return { text: `${result.content}${notice}`, truncated: true };
 }
 
-import { writeSpillFile } from "@mrclrchtr/supi-core/spill";
+import { truncateHeadToSpill, writeSpillFile } from "@mrclrchtr/supi-core/spill";
 import type { CodeIntelResult } from "../../types/index.ts";
 import { boundModelContent } from "../result/model-budget.ts";
 import type { ToolOutputTruncationDetails } from "../result/types.ts";
 
+type BoundedCodeToolResult = {
+  content: Array<{ type: "text"; text: string }>;
+  details: CodeIntelResult["details"];
+};
+
+interface BoundOptions {
+  toolName: string;
+  maxLines?: number;
+  maxBytes?: number;
+}
+
 /**
- * Apply the canonical output bound to one assembled code-tool result:
- * bound the inline preview before applying Pi safety limits, and spill the
- * original content when either bound or the human display omits evidence. A display-only
- * continuation does not add text to model content. File failure is fatal only
- * when model content would otherwise be lost.
+ * Apply the canonical output bound to one assembled code-tool result. A content within the
+ * economic preview budget is kept as a head within the Pi safety limits; when cut, the full
+ * content spills and the notice names the `read` offset to continue at. A shortened preview is
+ * not a prefix of the content: it names the spill file without an offset. A display-only
+ * continuation does not add text to model content. File failure is fatal only when model
+ * content would otherwise be lost.
  */
 export function boundCodeToolResult(
   content: string,
   details: CodeIntelResult["details"],
-  options: { toolName: string; maxLines?: number; maxBytes?: number },
-): { content: Array<{ type: "text"; text: string }>; details: CodeIntelResult["details"] } {
+  options: BoundOptions,
+): BoundedCodeToolResult {
+  const displayTruncated = details?.truncation?.displayTruncated === true;
   const withTruncation = (truncation: ToolOutputTruncationDetails) =>
-    details ? { ...details, truncation } : details;
+    details
+      ? {
+          ...details,
+          truncation: { ...truncation, ...(displayTruncated ? { displayTruncated } : {}) },
+        }
+      : details;
 
   const preview = boundModelContent(content, details);
-  const safety = truncateToolContent(preview.text, {
+  if (preview.truncated) {
+    const { text } = truncateToolContent(preview.text, {
+      maxLines: options.maxLines,
+      maxBytes: options.maxBytes,
+    });
+    // Model content would be lost without the file, so a failed write is fatal.
+    const spillPath = saveFullContent(content, options.toolName);
+    return {
+      content: [
+        { type: "text" as const, text: `_Full output saved to: \`${spillPath}\`_\n\n${text}` },
+      ],
+      details: withTruncation({ truncated: true, fullOutputPath: spillPath }),
+    };
+  }
+
+  const head = truncateHeadToSpill(content, {
+    owner: SPILL_OWNER,
+    name: spillName(options.toolName),
     maxLines: options.maxLines,
     maxBytes: options.maxBytes,
   });
-  const { text } = safety;
-  const truncated = preview.truncated || safety.truncated;
-  const displayTruncated = details?.truncation?.displayTruncated === true;
-  const truncation = { truncated, ...(displayTruncated ? { displayTruncated } : {}) };
-  if ((truncated || displayTruncated) && content.length > 0) {
-    try {
-      const spillPath = saveFullContent(content, options.toolName);
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: preview.truncated
-              ? `_Full output saved to: \`${spillPath}\`_\n\n${text}`
-              : truncated
-                ? `${text}\n_Full output saved to: \`${spillPath}\`_`
-                : text,
-          },
-        ],
-        details: withTruncation({ ...truncation, fullOutputPath: spillPath }),
-      };
-    } catch (error) {
-      if (truncated) throw error;
-      // Keep valid evidence when only its optional human continuation failed.
-    }
+  if (head.truncated) {
+    if (head.spillError !== undefined) throw head.spillError;
+    return {
+      content: [{ type: "text" as const, text: head.text }],
+      details: withTruncation({ truncated: true, fullOutputPath: head.fullOutputPath }),
+    };
   }
   return {
-    content: [{ type: "text" as const, text }],
-    details: withTruncation(truncation),
+    content: [{ type: "text" as const, text: content }],
+    details: withTruncation({
+      truncated: false,
+      ...(displayTruncated ? displayContinuation(content, options.toolName) : {}),
+    }),
   };
 }
 
+/** Spill path for evidence the TUI omits; optional, so a failed write keeps the result. */
+function displayContinuation(content: string, toolName: string): { fullOutputPath?: string } {
+  if (content.length === 0) return {};
+  try {
+    return { fullOutputPath: saveFullContent(content, toolName) };
+  } catch {
+    return {};
+  }
+}
+
+const SPILL_OWNER = "code-intelligence";
+
+function spillName(toolName: string): string {
+  return `${toolName}-output.md`;
+}
+
 function saveFullContent(content: string, toolName: string): string {
-  return writeSpillFile({ owner: "code-intelligence", name: `${toolName}-output.md`, content });
+  return writeSpillFile({ owner: SPILL_OWNER, name: spillName(toolName), content });
 }

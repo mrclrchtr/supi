@@ -277,7 +277,9 @@ describe("docsExtension", () => {
         makeCtx(),
       )) as ToolResult;
 
-      expect(result.content[0].text).toContain("Output truncated");
+      expect(result.content[0].text).toMatch(
+        /\[Showing lines 1-\d+ of \d+\. Full output: .*offset=\d+ to continue\.\]$/,
+      );
       expect(result.details?.truncation).toMatchObject({ truncated: true });
       expect(result.details?.fullOutputPath).toMatch(/web-docs-fetch-/);
       const data = expectStructuredContent<WebDocsFetchOutput>(tool, result);

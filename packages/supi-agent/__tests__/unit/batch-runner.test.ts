@@ -437,11 +437,11 @@ describe("runDelegationBatch", () => {
     expect(task.fullTextPath).toMatch(/[/\\]agent[/\\]task-output-[0-9a-f]+\.md$/);
     const { readFileSync } = await import("node:fs");
     expect(readFileSync(task.fullTextPath!, "utf-8")).toBe(longAnswer);
-    expect(task.finalText?.length).toBeLessThanOrEqual(16_000);
-    // Cut at a line boundary; the marker names the read offset of the first unseen line.
-    const offset = Number(task.finalText?.match(/with offset (\d+)\]$/)?.[1]);
+    expect(Buffer.byteLength(task.finalText ?? "", "utf8")).toBeLessThanOrEqual(16_000);
+    // Cut at a line boundary; the notice names the read offset of the first unseen line.
+    const offset = Number(task.finalText?.match(/offset=(\d+) to continue\.\]$/)?.[1]);
     expect(task.finalText).toBe(
-      `${lines.slice(0, offset - 1).join("\n")}\n\n[truncated: ${longAnswer.length.toLocaleString("en-US")} total characters, 200 lines. Rest: read ${task.fullTextPath} with offset ${offset}]`,
+      `${lines.slice(0, offset - 1).join("\n")}\n\n[Showing lines 1-${offset - 1} of 200. Full output: ${task.fullTextPath}. Use read with offset=${offset} to continue.]`,
     );
     // The spill is listed for session-shutdown cleanup.
     const result = buildAgentRunResult(outcome);
