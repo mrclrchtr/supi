@@ -1,4 +1,4 @@
-import spawn from "cross-spawn";
+import { spawn } from "cross-spawn";
 import { terminateTree } from "./process-tree.mjs";
 
 /** Portable Pi command boundary. cross-spawn handles Windows npm shims and escaping. @param {{command?: string, prefix?: string[], env?: NodeJS.ProcessEnv}} [options] @returns {import('./types.ts').Runner} */

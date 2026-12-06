@@ -24,9 +24,6 @@
     "cross-spawn": "8.0.0",
     "string-width": "9.0.0"
   },
-  "devDependencies": {
-    "@types/cross-spawn": "6.0.6"
-  },
   "keywords": [
     "pi",
     "pi-coding-agent",
