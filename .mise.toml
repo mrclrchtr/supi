@@ -4,7 +4,7 @@ minimum_release_age = "7d"
 
 [tools]
 node = "26.14.0"
-pnpm = "12.24.0"
+pnpm = "12.25.0"
 # The devkit Hook Baseline needs 2.15.0 or newer (hk: URIs).
 hk = "2.15.0"
 pkl = "0.33.1"
