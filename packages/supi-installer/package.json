@@ -21,7 +21,7 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "cross-spawn": "7.1.1",
+    "cross-spawn": "7.1.2",
     "string-width": "9.0.0"
   },
   "devDependencies": {
