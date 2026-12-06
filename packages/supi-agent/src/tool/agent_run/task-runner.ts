@@ -311,7 +311,8 @@ function finalizeTaskOutcome(
   });
   const humanText = capHumanText(rawText);
   const humanTruncated = humanTextOverflow(rawText) > 0;
-  const { text: modelText, truncated: modelTruncated, fullTextPath } = capModelLane(rawText);
+  const lane = capModelLane(rawText, { taskId: context.task.taskId, cwd: context.cwd });
+  const modelTruncated = lane.truncated;
   const result: BatchTaskResult = {
     taskId: context.task.taskId,
     profileId: context.task.profileId,
@@ -319,11 +320,11 @@ function finalizeTaskOutcome(
     conversationLabel: context.task.conversationLabel,
     ...(checkpoint ? { checkpoint } : {}),
     status,
-    finalText: modelText,
+    finalText: lane.text,
     finalTextFull: humanText,
     humanTruncated,
     modelTruncated,
-    ...(fullTextPath ? { fullTextPath } : {}),
+    ...(lane.fullTextPath ? { fullTextPath: lane.fullTextPath } : {}),
     usage,
     failureCode,
     ...writerDirectory(context.task),
