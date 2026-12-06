@@ -6,7 +6,7 @@
 amends "hk:/Config.pkl"
 
 import "hk:/Builtins.pkl"
-import "package://github.com/mrclrchtr/devkit/releases/download/pkl-v1.0.0/devkit@1.0.0#/hk.pkl" as devkit
+import "package://github.com/mrclrchtr/devkit/releases/download/pkl-v2.0.0/devkit@2.0.0#/hk.pkl" as devkit
 
 env {
   ["NODE_ENV"] = "development"

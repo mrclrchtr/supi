@@ -100,18 +100,20 @@ jobs:
           install_args: node pnpm hk gitleaks
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
+      # The Hook Baseline's commitlint step runs node_modules/.bin/devkit commit-msg.
+      - name: Install workspace dependencies
+        env:
+          MISE_EXEC_AUTO_INSTALL: "false"
+        run: mise exec -- pnpm install --frozen-lockfile
       # Runs the hk commit-msg hook on every message of the PR or push and the pre-push hook
-      # (gitleaks) over its commits. devkit comes through pnpm dlx at the version pinned in
-      # package.json instead of installing the workspace. Manual runs, and pushes whose previous
-      # tip is not in the checkout, check only the verification commit.
+      # (gitleaks) over its commits. Manual runs, and pushes whose previous tip is not in the
+      # checkout, check only the verification commit.
       - name: Check commits
         env:
           FROM_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           TO_SHA: ${{ github.event.pull_request.head.sha || needs.ci-plan.outputs.sha }}
           MISE_EXEC_AUTO_INSTALL: "false"
-        run: |
-          devkit="@mrclrchtr/devkit@$(jq -r '.devDependencies["@mrclrchtr/devkit"]' package.json)"
-          mise exec -- pnpm dlx "$devkit" commits check --from "${FROM_SHA:-$TO_SHA^}" --to "$TO_SHA"
+        run: mise exec -- pnpm exec devkit commits check --from "${FROM_SHA:-$TO_SHA^}" --to "$TO_SHA"
       # Package changelog notes need a commit type that the root changelog includes.
       - name: Check commit types of package changelog notes
         env:
