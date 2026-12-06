@@ -1,11 +1,11 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { type AggregateSection, boundAggregateOutput } from "./aggregate.ts";
-import type { runDelegationBatch } from "./batch-runner.ts";
-import type { BatchTaskResult, DelegationBatchHandle } from "./batch-types.ts";
+import type {
+  BatchTaskResult,
+  DelegationBatchHandle,
+  DelegationBatchOutcome,
+} from "./batch-types.ts";
 import type { AgentConversationView } from "./conversation-view.ts";
-
-/** Batch outcome returned by the delegation runner. */
-export type DelegationBatchOutcome = Awaited<ReturnType<typeof runDelegationBatch>>;
 
 export interface AgentRunResultDetails {
   tasks: BatchTaskResult[];

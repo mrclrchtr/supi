@@ -221,23 +221,6 @@ function resolveCurrentProfile(
   return { profile, effective };
 }
 
-/**
- * The conservative writer rule of the claim-free `runDelegationBatch()` interface: a batch with a
- * mutation-capable profile must be a single task. `agent_run` admits writers through Worktree Claims.
- */
-export function singleWriterBatchError(
-  tasks: readonly ResolvedTask[],
-  taskCount: number,
-): PreflightError | undefined {
-  const hasMutationProfile = tasks.some((task) => !task.readOnly);
-  if (!hasMutationProfile || taskCount <= 1) return undefined;
-  return {
-    profileId: "(batch)",
-    message:
-      "Mutation-capable profiles require a single-task batch. Reduce to one task or use only read-only profiles.",
-  };
-}
-
 function duplicateTaskErrors(params: AgentRunToolParams): PreflightError[] {
   const errors: PreflightError[] = [];
   const ids = new Set<string>();

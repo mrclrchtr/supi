@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { Usage } from "@earendil-works/pi-ai";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { AgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import {
   type AgentRunAuxiliaryModelSnapshot,
   captureAgentRunAuxiliaryModels,
@@ -9,9 +7,7 @@ import {
   raceAgentRunStartup,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { mayUseCodemode } from "../../capabilities.ts";
-import type { ProfileCatalogue } from "../../types.ts";
 import type { ResolvedTask } from "./batch-preflight.ts";
-import { preflightDelegationBatch, singleWriterBatchError } from "./batch-preflight.ts";
 import type {
   BatchProgressState,
   BatchTaskProgress,
@@ -21,13 +17,10 @@ import type {
   StartDelegationBatchOptions,
 } from "./batch-types.ts";
 import type { AgentConversationView } from "./conversation-view.ts";
-import type { AgentRunToolParams } from "./schema.ts";
 import type { StartedBatchTask } from "./task-runner.ts";
 import { startBatchTask } from "./task-runner.ts";
 
 // ── Progress helpers ─────────────────────────────────────────────
-
-type OnUpdate = (details: BatchProgressState) => void;
 
 function isTerminalStatus(status: BatchTaskProgress["status"]): boolean {
   return (
@@ -65,51 +58,6 @@ function applyAuxiliaryModelSnapshot(
   return mayUseCodemode(task.profile.manifest.tools) && snapshot
     ? { ...task, inputs: { ...inputs, authorizedAuxiliaryModels: snapshot } }
     : { ...task, inputs };
-}
-
-// ── Compatibility foreground interface ───────────────────────────
-
-/**
- * Preflight a Delegation Batch atomically, execute every Agent Run, and return ordered results
- * with aggregate usage. This awaited interface remains for foreground runs and current callers.
- */
-// biome-ignore lint/complexity/useMaxParams: compatibility signature keeps five parameters.
-export async function runDelegationBatch(
-  params: AgentRunToolParams,
-  catalogue: ProfileCatalogue,
-  ctx: ExtensionContext,
-  onUpdate?: OnUpdate,
-  registry?: AgentRunRegistry,
-): Promise<DelegationBatchOutcome> {
-  const preflightResult = preflightDelegationBatch(params, catalogue, ctx);
-  const errors =
-    "errors" in preflightResult
-      ? preflightResult.errors
-      : [singleWriterBatchError(preflightResult.tasks, params.tasks.length)].filter(
-          (error) => error !== undefined,
-        );
-  if ("errors" in preflightResult || errors.length > 0) {
-    const message = errors
-      .map((err) => `${err.taskId ? `${err.taskId}: ` : ""}${err.message}`)
-      .join("\n");
-    throw new Error(`Delegation Batch preflight failed:\n${message}`);
-  }
-
-  // Capture plain data before asynchronous child work. Do not retain the ExtensionContext.
-  const cwd = ctx.cwd;
-  const signal = ctx.signal ?? undefined;
-  const startup = startDelegationBatchWithAuxiliaryModels(
-    {
-      params,
-      tasks: preflightResult.tasks,
-      cwd,
-      ...(signal ? { signal } : {}),
-      ...(registry ? { registry } : {}),
-      ...(onUpdate ? { onUpdate } : {}),
-    },
-    () => !signal?.aborted,
-  );
-  return (await startup.result).result;
 }
 
 // ── Background-capable batch runner ──────────────────────────────

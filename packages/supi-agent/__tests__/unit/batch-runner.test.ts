@@ -5,8 +5,11 @@ import {
   resetDebugRegistry,
 } from "@mrclrchtr/supi-core/debug";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runDelegationBatch } from "../../src/tool/agent_run/batch-runner.ts";
+import { preflightDelegationBatch } from "../../src/tool/agent_run/batch-preflight.ts";
+import { startDelegationBatchWithAuxiliaryModels } from "../../src/tool/agent_run/batch-runner.ts";
+import type { DelegationBatchOutcome } from "../../src/tool/agent_run/batch-types.ts";
 import { formatModelResult } from "../../src/tool/agent_run/result.ts";
+import type { AgentRunToolParams } from "../../src/tool/agent_run/schema.ts";
 import type { AgentCapabilityId, ProfileCatalogue } from "../../src/types.ts";
 
 // Mock startRegisteredAgentRun from supi-agent-runtime
@@ -123,85 +126,54 @@ function makeCatalogue(ids: string[]): ProfileCatalogue {
   };
 }
 
-describe("runDelegationBatch", () => {
+/** Preflight and start a batch the way `DelegationController` does, then await its outcome. */
+async function runBatch(
+  params: AgentRunToolParams,
+  catalogue: ProfileCatalogue,
+): Promise<DelegationBatchOutcome> {
+  const ctx = mockCtx();
+  const preflight = preflightDelegationBatch(params, catalogue, ctx);
+  if ("errors" in preflight) throw new Error(JSON.stringify(preflight.errors));
+  const handle = await startDelegationBatchWithAuxiliaryModels(
+    { params, tasks: preflight.tasks, cwd: ctx.cwd },
+    () => true,
+  ).result;
+  return handle.result;
+}
+
+describe("startDelegationBatchWithAuxiliaryModels", () => {
   afterEach(() => {
     resetDebugRegistry();
     mocks.captureAgentRunAuxiliaryModels.mockClear();
   });
 
-  it("throws on duplicate task IDs", async () => {
-    const catalogue = makeCatalogue(["explore"]);
-    await expect(
-      runDelegationBatch(
-        {
-          tasks: [
-            { id: "t1", new: { profile: "explore" }, instructions: "x" },
-            { id: "t1", new: { profile: "explore" }, instructions: "y" },
-          ],
-        },
-        catalogue,
-        mockCtx(),
-      ),
-    ).rejects.toThrow("Duplicate task ID");
+  it("rejects duplicate task IDs in preflight", () => {
+    const preflight = preflightDelegationBatch(
+      {
+        tasks: [
+          { id: "t1", new: { profile: "explore" }, instructions: "x" },
+          { id: "t1", new: { profile: "explore" }, instructions: "y" },
+        ],
+      },
+      makeCatalogue(["explore"]),
+      mockCtx(),
+    );
+    expect(preflight).toEqual({
+      errors: [expect.objectContaining({ message: expect.stringContaining("Duplicate task ID") })],
+    });
   });
 
-  it("throws on unknown profile", async () => {
-    const catalogue = makeCatalogue(["explore"]);
-    await expect(
-      runDelegationBatch(
-        { tasks: [{ id: "t1", new: { profile: "unknown" }, instructions: "x" }] },
-        catalogue,
-        mockCtx(),
-      ),
-    ).rejects.toThrow("unknown or unavailable");
-  });
-
-  it("rejects mutation-capable multi-task batches", async () => {
-    // "edit" is mutation-capable
-    const profiles = [makeEntry("impl", ["edit"])] as const;
-    const catalogue: ProfileCatalogue = {
-      profiles,
-      diagnostics: [],
-      profileIds: ["impl"],
-      omittedProfileCount: 0,
-      sourceDirectories: { package: "/profiles", global: "/global" },
-    };
-    await expect(
-      runDelegationBatch(
-        {
-          tasks: [
-            { id: "t1", new: { profile: "impl" }, instructions: "x" },
-            { id: "t2", new: { profile: "impl" }, instructions: "y" },
-          ],
-        },
-        catalogue,
-        mockCtx(),
-      ),
-    ).rejects.toThrow("Mutation-capable");
-  });
-
-  it("rejects a mixed read-only and mutation-capable multi-task batch", async () => {
-    const profiles = [makeEntry("explore", ["read"]), makeEntry("impl", ["edit"])] as const;
-    const catalogue: ProfileCatalogue = {
-      profiles,
-      diagnostics: [],
-      profileIds: ["explore", "impl"],
-      omittedProfileCount: 0,
-      sourceDirectories: { package: "/profiles", global: "/global" },
-    };
-
-    await expect(
-      runDelegationBatch(
-        {
-          tasks: [
-            { id: "t1", new: { profile: "explore" }, instructions: "inspect" },
-            { id: "t2", new: { profile: "impl" }, instructions: "edit" },
-          ],
-        },
-        catalogue,
-        mockCtx(),
-      ),
-    ).rejects.toThrow("Mutation-capable");
+  it("rejects an unknown profile in preflight", () => {
+    const preflight = preflightDelegationBatch(
+      { tasks: [{ id: "t1", new: { profile: "unknown" }, instructions: "x" }] },
+      makeCatalogue(["explore"]),
+      mockCtx(),
+    );
+    expect(preflight).toEqual({
+      errors: [
+        expect.objectContaining({ message: expect.stringContaining("unknown or unavailable") }),
+      ],
+    });
   });
 
   it("shares one auxiliary-model snapshot only with opted-in tasks", async () => {
@@ -221,7 +193,7 @@ describe("runDelegationBatch", () => {
       sourceDirectories: { package: "/profiles", global: "/global" },
     };
 
-    await runDelegationBatch(
+    await runBatch(
       {
         tasks: [
           { id: "one", new: { profile: "codemode" }, instructions: "one" },
@@ -230,7 +202,6 @@ describe("runDelegationBatch", () => {
         ],
       },
       catalogue,
-      mockCtx(),
     );
 
     expect(capture).toHaveBeenCalledTimes(1);
@@ -248,10 +219,9 @@ describe("runDelegationBatch", () => {
     const capture = vi.mocked(captureAgentRunAuxiliaryModels);
     capture.mockClear();
 
-    await runDelegationBatch(
+    await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "inspect" }] },
       makeCatalogue(["explore"]),
-      mockCtx(),
     );
 
     expect(capture).not.toHaveBeenCalled();
@@ -259,10 +229,9 @@ describe("runDelegationBatch", () => {
 
   it("runs a read-only single-task batch and returns results", async () => {
     const catalogue = makeCatalogue(["explore"]);
-    const { results } = await runDelegationBatch(
+    const { results } = await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "do work" }] },
       catalogue,
-      mockCtx(),
     );
     expect(results).toHaveLength(1);
     expect(results[0].taskId).toBe("t1");
@@ -274,10 +243,9 @@ describe("runDelegationBatch", () => {
   it("records timing telemetry for a successful task", async () => {
     configureDebugRegistry({ enabled: true });
 
-    await runDelegationBatch(
+    await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "do work" }] },
       makeCatalogue(["explore"]),
-      mockCtx(),
     );
 
     expect(getDebugEvents({ source: "supi-agent", category: "agent-run" }).events).toEqual([
@@ -302,7 +270,7 @@ describe("runDelegationBatch", () => {
   it("runs a read-only multi-task batch concurrently", async () => {
     const catalogue = makeCatalogue(["explore"]);
     // Both "explore" profile: read-only.
-    const { results } = await runDelegationBatch(
+    const { results } = await runBatch(
       {
         tasks: [
           { id: "t1", new: { profile: "explore" }, instructions: "a" },
@@ -310,7 +278,6 @@ describe("runDelegationBatch", () => {
         ],
       },
       catalogue,
-      mockCtx(),
     );
     expect(results).toHaveLength(2);
     // Output order matches input order.
@@ -337,10 +304,9 @@ describe("runDelegationBatch", () => {
     }));
 
     const catalogue = makeCatalogue(["explore"]);
-    const { results } = await runDelegationBatch(
+    const { results } = await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "fail" }] },
       catalogue,
-      mockCtx(),
     );
     expect(results).toHaveLength(1);
     expect(results[0].status).toBe("failed");
@@ -383,10 +349,9 @@ describe("runDelegationBatch", () => {
       stop: vi.fn(async () => undefined),
     }));
 
-    await runDelegationBatch(
+    await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "finish" }] },
       makeCatalogue(["explore"]),
-      mockCtx(),
     );
 
     expect(getDebugEvents({ source: "supi-agent", category: "agent-run" }).events).toEqual([
@@ -422,10 +387,9 @@ describe("runDelegationBatch", () => {
       stop: vi.fn(async () => undefined),
     }));
 
-    const outcome = await runDelegationBatch(
+    const outcome = await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "a" }] },
       makeCatalogue(["explore"]),
-      mockCtx(),
     );
 
     const [task] = outcome.results;
@@ -456,7 +420,7 @@ describe("runDelegationBatch", () => {
       }));
     }
 
-    const { results } = await runDelegationBatch(
+    const { results } = await runBatch(
       {
         tasks: [
           { id: "t1", new: { profile: "explore" }, instructions: "a" },
@@ -466,7 +430,6 @@ describe("runDelegationBatch", () => {
         ],
       },
       makeCatalogue(["explore"]),
-      mockCtx(),
     );
 
     expect(results).toHaveLength(4);
@@ -515,10 +478,9 @@ describe("runDelegationBatch", () => {
       }),
     );
 
-    const { results } = await runDelegationBatch(
+    const { results } = await runBatch(
       { tasks: [{ id: "t1", new: { profile: "explore" }, instructions: "finish" }] },
       makeCatalogue(["explore"]),
-      mockCtx(),
     );
 
     expect(results[0]).toMatchObject({
