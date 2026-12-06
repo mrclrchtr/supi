@@ -7,7 +7,15 @@ compatibility: Requires Node.js and shell access to local Pi session files.
 
 # Session analytics
 
-Session storage can hold gigabytes of JSONL across thousands of files, often in directories with spaces. The bundled exporter streams it once and writes one normalized JSONL file; you aggregate that file yourself. Do not grep or `cat` session storage directly: it is slow, breaks on unusual paths, and floods the context.
+Session storage can hold gigabytes of JSONL across thousands of files, often in directories with spaces or names starting with `--`. The bundled exporter streams it once and writes one normalized JSONL file; you aggregate that file yourself. Use it whenever an export kind covers the question.
+
+## Without a matching export
+
+When no kind covers the question, for example user prompts or assistant text, read session files directly with these rules, because one JSONL line holds a whole message and a single tool result can be megabytes:
+
+- Never print raw lines. Find files with `rg -l` and extract fields with `jq` in a script, truncating text (for example `.[0:300]`).
+- Put `--` before paths and quote them; list directories with `find`, not `ls -d */`.
+- Schema: each line has `type`; conversation lines are `type: "message"` with `timestamp` and `message.role` (`user`, `assistant`, `toolResult`, `system`). `message.content` is a string or an array of blocks: `text` (`.text`), `thinking` (`.thinking`), and `toolCall` (`.name`, `.arguments`). The first line, `type: "session"`, holds `id` and `cwd`.
 
 ## Pick the export
 

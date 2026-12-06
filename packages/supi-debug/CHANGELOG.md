@@ -3,6 +3,7 @@
 ## [20.0.0]
 
 - **Breaking:** project values of `debug.agentAccess`, `debug.agentRunRetrospectivesEnabled`, and `debug.persistLevel` apply only in a trusted project. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global values apply and Pi warns once per session. The other Debug and Cache Forensics settings apply from any project. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
+- `session-analytics` no longer forbids reading session files directly. When no export kind covers a question, such as user prompts or assistant text, the skill reads them with `rg -l` and `jq` instead of printing raw lines, quotes paths behind `--`, and describes the session file schema, so the agent no longer probes it first ([#764](https://github.com/mrclrchtr/supi/issues/764)).
 
 ## [19.0.0]
 
