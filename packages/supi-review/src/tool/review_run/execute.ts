@@ -18,7 +18,6 @@ import {
   resolveAgentReviewModel,
   resolveRecoveryReviewModel,
 } from "../../model.ts";
-import type { ReviewArtifactStore } from "../../session/review-artifact-store.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
@@ -175,10 +174,7 @@ function withIgnoredSettingsNote<T>(
 }
 
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
-export function makeRunReviewExecute(
-  artifactStore: ReviewArtifactStore,
-  options: RunReviewExecuteOptions = {},
-): ToolExecute {
+export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): ToolExecute {
   // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
   return async (callId, params, signal, onUpdate, ctx) => {
     const input = parseRunReviewToolInput(params);
@@ -210,7 +206,7 @@ export function makeRunReviewExecute(
       const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
       if (outcome.kind !== "completed") throw new Error(outcome.reason);
       return withIgnoredSettingsNote(
-        buildRunResult(artifactStore, outcome, config.postReviewPolicy),
+        buildRunResult(outcome, config.postReviewPolicy, ctx.cwd),
         ignoredProjectKeys,
       );
     } finally {

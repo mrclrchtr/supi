@@ -1,3 +1,12 @@
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-agent";
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -33,10 +42,12 @@ vi.mock("../../src/model.ts", () => ({
 vi.mock("../../src/tool/review_run/workflow.ts", () => ({ runReview: mocks.runReview }));
 
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
-import { ReviewArtifactStore } from "../../src/session/review-artifact-store.ts";
-import { MAX_PAGE_CHARACTERS, MAX_PAGE_LINES } from "../../src/tool/output-page.ts";
 import { registerReviewRunTool } from "../../src/tool/review_run/register.ts";
-import type { ReviewBatchDetails, ReviewModelSelection } from "../../src/types.ts";
+import type {
+  ReviewBatchDetails,
+  ReviewModelSelection,
+  ReviewReportReference,
+} from "../../src/types.ts";
 
 function reviewContext() {
   return { ...makeCtx(), modelRegistry: {} as never };
@@ -113,7 +124,7 @@ describe("agent review tool usage", () => {
 
   it("does not start status UI when the execution context has no UI", async () => {
     const pi = createPiMock();
-    registerReviewRunTool(pi, new ReviewArtifactStore());
+    registerReviewRunTool(pi);
     const ctx = { ...reviewContext(), hasUI: false };
 
     await getTool(pi, "review_run").execute(
@@ -138,7 +149,7 @@ describe("agent review tool usage", () => {
       postReviewPolicy: "ask",
     });
     const pi = createPiMock();
-    registerReviewRunTool(pi, new ReviewArtifactStore());
+    registerReviewRunTool(pi);
 
     await getTool(pi, "review_run").execute(
       "call",
@@ -156,7 +167,7 @@ describe("agent review tool usage", () => {
   it("tells the Agent which project settings an untrusted project could not set", async () => {
     mocks.ignoredProjectKeys = ["bootstrapCommand", "reviewerWebEnabled"];
     const pi = createPiMock();
-    registerReviewRunTool(pi, new ReviewArtifactStore());
+    registerReviewRunTool(pi);
 
     const output = (await getTool(pi, "review_run").execute(
       "call",
@@ -173,7 +184,7 @@ describe("agent review tool usage", () => {
 
   it("passes the flat target and task mode into the Review workflow", async () => {
     const pi = createPiMock();
-    registerReviewRunTool(pi, new ReviewArtifactStore());
+    registerReviewRunTool(pi);
     await getTool(pi, "review_run").execute(
       "call",
       {
@@ -197,7 +208,7 @@ describe("agent review tool usage", () => {
     );
   });
 
-  it("reserves the output envelope for post-review guidance", async () => {
+  async function runLongReview() {
     const findings = Array.from({ length: 20 }, (_, index) => ({
       title: `Finding ${index}`,
       description: "evidence\n".repeat(150),
@@ -228,7 +239,7 @@ describe("agent review tool usage", () => {
       },
     });
     const pi = createPiMock();
-    registerReviewRunTool(pi, new ReviewArtifactStore());
+    registerReviewRunTool(pi);
 
     const output = (await getTool(pi, "review_run").execute(
       "call",
@@ -236,11 +247,49 @@ describe("agent review tool usage", () => {
       undefined,
       undefined,
       reviewContext(),
-    )) as { content: Array<{ text: string }> };
-    const text = output.content[0]?.text ?? "";
+    )) as { content: Array<{ text: string }>; details: { output: ReviewReportReference } };
+    return { text: output.content[0]?.text ?? "", report: output.details.output };
+  }
 
-    expect(text.length).toBeLessThanOrEqual(MAX_PAGE_CHARACTERS);
-    expect(text.split("\n").length).toBeLessThanOrEqual(MAX_PAGE_LINES);
+  it("keeps a spilled report and its post-review guidance within Pi's output limits", async () => {
+    const { text, report } = await runLongReview();
+
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
+    expect(text.split("\n").length).toBeLessThanOrEqual(DEFAULT_MAX_LINES);
     expect(text).toContain("post-review-policy");
+    expect(report).toMatchObject({ truncated: true, nextOffset: expect.any(Number) });
+    expect(text).toContain(
+      JSON.stringify({ path: report.fullOutputPath, offset: report.nextOffset }),
+    );
+    const rest = readFileSync(report.fullOutputPath ?? "", "utf8")
+      .split("\n")
+      .slice((report.nextOffset ?? 1) - 1)
+      .join("\n");
+    expect(text).not.toContain("Finding 19");
+    expect(rest).toContain("Finding 19");
+  });
+
+  it("returns the head and says findings may be missing when the spill write fails", async () => {
+    configureDebugRegistry({ enabled: true });
+    // A temporary directory that cannot be created makes the spill write fail.
+    vi.stubEnv("TMPDIR", join(tmpdir(), `missing-${process.pid}`, "deeper"));
+    try {
+      const { text, report } = await runLongReview();
+
+      expect(report).toMatchObject({ truncated: true });
+      expect(report.fullOutputPath).toBeUndefined();
+      expect(text).toContain("Finding 0");
+      expect(text).toContain("findings may be missing");
+      const { events } = getDebugEvents({ source: "supi-review", category: "review-report" });
+      expect(events).toEqual([
+        expect.objectContaining({
+          level: "warning",
+          data: expect.objectContaining({ errorCode: "ENOENT" }),
+        }),
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      resetDebugRegistry();
+    }
   });
 });

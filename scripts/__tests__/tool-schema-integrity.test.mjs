@@ -49,8 +49,6 @@ async function collectTools() {
   add("supi-web", "web_search", m.webSearchSpec);
   m = await import(`${PACKAGES}/supi-review/src/tool/review_run/spec.ts`);
   add("supi-review", "review_run", m.reviewRunSpec);
-  m = await import(`${PACKAGES}/supi-review/src/tool/review_output/spec.ts`);
-  add("supi-review", "review_output", m.reviewOutputSpec);
   m = await import(`${PACKAGES}/supi-review/src/tool/review_audit/spec.ts`);
   add("supi-review", "review_audit", m.reviewAuditSpec);
   m = await import(`${PACKAGES}/supi-review/src/tool/review_run/child-tools.ts`);

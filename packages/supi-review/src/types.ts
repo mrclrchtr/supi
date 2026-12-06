@@ -337,8 +337,8 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
       }
   );
 
-/** Retrieval metadata for a bounded parent-facing review output page. */
-export interface ReviewOutputReference {
+/** Retrieval metadata for one bounded page of paged Review tool output, such as `review_audit`. */
+export interface TextPageReference {
   artifactId: string;
   offset: number;
   nextOffset?: number;
@@ -355,7 +355,22 @@ export interface ReviewBatchDetails {
   workspaceReceipt: ReviewWorkspaceReceipt;
   results: ReviewTaskResult[];
   cleanupWarning?: ReviewWorkspaceCleanupWarning;
-  output?: ReviewOutputReference;
+  output?: ReviewReportReference;
+}
+
+/**
+ * Where the complete parent-facing Review report is when the tool result shows only its head.
+ * The model continues with Pi's `read` tool at `nextOffset` in `fullOutputPath`.
+ */
+export interface ReviewReportReference {
+  /** Whether the tool result shows only the head of the report. */
+  truncated: boolean;
+  /** Length of the complete report in UTF-16 code units. */
+  totalCharacters: number;
+  /** Spill file with the complete report; absent when not cut or when the write failed. */
+  fullOutputPath?: string;
+  /** 1-based line of the spill file where the omitted part starts; set when cut. */
+  nextOffset?: number;
 }
 
 export interface ReviewPacket {

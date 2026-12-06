@@ -17,20 +17,17 @@ import {
   syncReviewAgentTools,
 } from "./config.ts";
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
-import { ReviewArtifactStore } from "./session/review-artifact-store.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
-import { registerReviewOutputTool } from "./tool/review_output/register.ts";
 import { registerReviewRunTool } from "./tool/review_run/register.ts";
 
 /** Register the agent-owned Review surfaces. */
 export default function reviewExtension(pi: ExtensionAPI): void {
-  const artifactStore = new ReviewArtifactStore();
   const auditStore = new LocalReviewAuditStore({
     agentDir: process.env.PI_CODING_AGENT_DIR || getAgentDir(),
   });
   const registry = registerAgentsCommand(pi);
   // Background Reviews are owned by the containing session; collection uses agent_result.
-  const batchOwner = registerReviewBatchOwner(pi, artifactStore);
+  const batchOwner = registerReviewBatchOwner(pi);
   // agent_result and agent_cancel follow the Agent tools setting; another owner, such as Agent,
   // keeps them active when it needs them.
   const syncCollectionTools = (
@@ -53,8 +50,7 @@ export default function reviewExtension(pi: ExtensionAPI): void {
     syncCollectionTools(config, cwd, trust);
     indicator.setEnabled(config.footerIndicator);
   });
-  registerReviewOutputTool(pi, artifactStore);
-  registerReviewRunTool(pi, artifactStore, {
+  registerReviewRunTool(pi, {
     localAuditStore: auditStore,
     registry,
     batchOwner,

@@ -1,14 +1,13 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { PostReviewPolicy } from "../../config.ts";
-import type { ReviewArtifactStore } from "../../session/review-artifact-store.ts";
 import type {
   ReviewBatchDetails,
   ReviewMode,
-  ReviewOutputReference,
+  ReviewReportReference,
   ReviewWorkspaceReceipt,
 } from "../../types.ts";
-import { createReviewOutput, MAX_PAGE_CHARACTERS, MAX_PAGE_LINES } from "../output-page.ts";
+import { createReviewReport } from "../review-report.ts";
 import {
   formatReviewBatch,
   formatWorkspaceReceipt,
@@ -23,31 +22,19 @@ export type CompletedReviewOutcome = Extract<
   { kind: "completed" }
 >;
 
-export type ReviewRunResultDetails = ReviewBatchDetails & { output: ReviewOutputReference };
+export type ReviewRunResultDetails = ReviewBatchDetails & { output: ReviewReportReference };
 
-const POST_REVIEW_POLICY_CHARACTER_RESERVE = 4_000;
-const POST_REVIEW_POLICY_LINE_RESERVE = 32;
-
-/** Store the full batch report and assemble the model-facing review_run result. */
+/**
+ * Bound the full batch report, spilling a long one, and assemble the model-facing result.
+ * `cwd` is the session working directory, recorded with a failed spill write.
+ */
 export function buildRunResult(
-  artifactStore: ReviewArtifactStore,
   outcome: CompletedReviewOutcome,
   postReviewPolicy: PostReviewPolicy,
+  cwd: string,
   format: ReviewBatchFormatOptions = {},
 ): AgentToolResult<ReviewRunResultDetails> {
-  const hasFindings = outcome.details.results.some(
-    (result) => result.status === "completed" && result.findings.length > 0,
-  );
-  const output = createReviewOutput(
-    artifactStore,
-    formatReviewBatch(outcome.details, format),
-    hasFindings
-      ? {
-          firstPageCharacters: MAX_PAGE_CHARACTERS - POST_REVIEW_POLICY_CHARACTER_RESERVE,
-          firstPageLines: MAX_PAGE_LINES - POST_REVIEW_POLICY_LINE_RESERVE,
-        }
-      : {},
-  );
+  const output = createReviewReport(formatReviewBatch(outcome.details, format), cwd);
   const text = withPostReviewInstruction(
     output.text,
     postReviewPolicy,

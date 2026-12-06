@@ -12,8 +12,8 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 
 | | |
 |---|---|
-| For | The agent: 4 tools. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,250 tokens in every request, ~200 of them shared with `supi-agent`. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
+| For | The agent: 3 tools, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
+| Context cost | ~1,050 tokens in every request, ~200 of them shared with `supi-agent`. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -68,7 +68,7 @@ Each task gets its own verdict. The package does not combine them into one judgm
 - **pass with findings**: only non-blocking findings
 - **pass**: no findings
 
-A long report goes to the conversation in pages; the agent reads the next page with `review_output`. Stored reports expire after 30 minutes, and when you reload, resume, or change the session branch.
+A report longer than Pi's tool output limit (50 KB or 2,000 lines) shows its beginning in the conversation. The full report goes to a private temporary file, and the agent reads the rest with `read`. The file stays until your operating system clears its temporary directory.
 
 When a review has findings, the agent asks you what to verify or fix. Change this with **After review** (see [Settings](#settings)). A direct instruction from you always has priority.
 
@@ -89,7 +89,7 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 
 | Label | Key | Default | Effect |
 |---|---|---|---|
-| Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `review_output`, `/agents`, and `/supi-agent-cleanup` stay. |
+| Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `/agents` and `/supi-agent-cleanup` stay. |
 | Reviewer model | `agentModel` | current session model | Model for all reviewers of a review |
 | Reviewer thinking level | `reviewerThinkingLevel` | `max` | Reasoning level of reviewers, limited to what the model supports |
 | Recovery model | `recoveryModel` | disabled | Optional second model that gets one more turn when a reviewer ends without a result. The reviewer model always gets the first retry. |
@@ -108,9 +108,9 @@ The tool declarations are in every request. Each review also runs reviewer sessi
 
 | When | Cost |
 |---|---|
-| Every request | ~1,250 tokens for `review_run`, `review_output`, `agent_result`, and `agent_cancel`. `review_run` is ~850 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~1,050 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~850 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
-| When used | One review result or report page adds at most 12,000 characters (~3,000 tokens); the agent reads more pages with `review_output`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
+| When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
 | Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A reviewer that ends without a result can get one or two more turns. |
 
 To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
@@ -136,4 +136,4 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 - **Old review worktrees stay after a crash.** After the Pi session that started the review has ended, run `/supi-agent-cleanup`. It removes SuPi review and agent worktrees whose owner process has exited and leaves those of running sessions alone. It replaces `/supi-review-cleanup`.
 - **Reviewers search for missing dependencies.** Set **Bootstrap command** to your install command.
 - **A branch review shows unrelated reversed changes.** The start point is the tip of the base branch; use the merge base.
-- **The agent cannot see a report.** Stored reports expire after 30 minutes, reload, resume, or a branch change. Run the review again.
+- **The agent cannot see the rest of a report.** The report file is gone when your operating system has cleared its temporary directory, or it could not be written; the result then says so. Run the review again.

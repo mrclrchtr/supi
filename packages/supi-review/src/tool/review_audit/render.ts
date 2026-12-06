@@ -3,7 +3,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { renderError, renderPartial, renderReviewToolCall } from "../../tui/common.ts";
-import type { ReviewAuditReference, ReviewOutputReference } from "../../types.ts";
+import type { ReviewAuditReference, TextPageReference } from "../../types.ts";
 import { expandedPage, pageSummary, type TextResult } from "../page-render.ts";
 import { REVIEW_AUDIT_TOOL_NAME } from "./spec.ts";
 
@@ -17,7 +17,7 @@ interface AuditListDetails {
   totalCharacters?: number;
 }
 
-interface AuditPageDetails extends ReviewOutputReference {
+interface AuditPageDetails extends TextPageReference {
   kind: "review-audit";
   mode: "outline" | "message" | "raw";
   messageIndex?: number;

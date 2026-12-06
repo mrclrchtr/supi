@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildPostReviewInstruction } from "../../src/tool/review_run/post-policy.ts";
-import type { ReviewBatchDetails, ReviewOutputReference } from "../../src/types.ts";
+import type { ReviewBatchDetails, ReviewReportReference } from "../../src/types.ts";
 
-const output: ReviewOutputReference = {
-  artifactId: "review-output-test",
-  offset: 0,
-  nextOffset: 100,
+const output: ReviewReportReference = {
+  truncated: true,
   totalCharacters: 200,
+  fullOutputPath: "/tmp/supi-501/review/review-report-abc.md",
+  nextOffset: 41,
 };
 
 function makeDetails(options: { findings?: boolean; partial?: boolean } = {}): ReviewBatchDetails {
@@ -100,6 +100,16 @@ describe("post-review policy", () => {
   it("keeps findings from completed tasks actionable in a partial batch", () => {
     expect(buildPostReviewInstruction("fix", makeDetails({ partial: true }), output)).toContain(
       "Act on available findings from completed tasks",
+    );
+  });
+
+  it("names the spill file and read offset only for a cut report", () => {
+    expect(buildPostReviewInstruction("ask", makeDetails(), output)).toContain(
+      '{"path":"/tmp/supi-501/review/review-report-abc.md","offset":41}',
+    );
+    const whole = { truncated: false, totalCharacters: 200 };
+    expect(buildPostReviewInstruction("ask", makeDetails(), whole)).not.toContain(
+      "rest of the report",
     );
   });
 

@@ -2,11 +2,10 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
-import type { ReviewArtifactStore } from "../../session/review-artifact-store.ts";
 import type { ReviewTaskResult } from "../../types.ts";
-import { createReviewOutput } from "../output-page.ts";
 import { formatReviewBatch } from "../review_run/format.ts";
 import { buildRunResult } from "../review_run/result.ts";
+import { createReviewReport } from "../review-report.ts";
 
 /**
  * Review's `agent_result` results for Background Reviews: collections, `wait` progress, and the
@@ -61,17 +60,18 @@ export function reviewBatchProgress(
 /**
  * Assemble one Background Review collection. A complete Review returns the Foreground Review
  * report, with the reviewed-state note and the Post-Review Policy. Before completion, the result
- * reports the finished task results beside the running tasks and omits the policy. Each collection
- * stores its report as a new Review Output Artifact, so a late collection still pages.
+ * reports the finished task results beside the running tasks and omits the policy. A long report
+ * keeps its head and spills the complete text, as in a Foreground Review. `cwd` is the session
+ * working directory, recorded with a failed spill write.
  */
 export function collectReviewBatch(
-  artifactStore: ReviewArtifactStore,
   batch: ReviewRunBatch,
+  cwd: string,
 ): AgentToolResult<Record<string, unknown>> {
   const { handle } = batch;
   const outcome = handle.outcome();
   if (outcome) {
-    const result = buildRunResult(artifactStore, outcome, batch.data.postReviewPolicy, {
+    const result = buildRunResult(outcome, batch.data.postReviewPolicy, cwd, {
       reviewedStateNote: REVIEWED_STATE_NOTE,
     });
     return {
@@ -85,9 +85,9 @@ export function collectReviewBatch(
     };
   }
   const details = handle.partialDetails();
-  const output = createReviewOutput(
-    artifactStore,
+  const output = createReviewReport(
     formatReviewBatch(details, { reviewedStateNote: REVIEWED_STATE_NOTE, running: true }),
+    cwd,
   );
   return {
     content: [{ type: "text", text: `${stillRunningLine(handle)}\n\n${output.text}` }],

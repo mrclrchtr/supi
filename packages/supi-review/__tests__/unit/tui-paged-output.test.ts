@@ -1,7 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { renderAuditCall, renderAuditResult } from "../../src/tool/review_audit/render.ts";
-import { renderOutputCall, renderOutputResult } from "../../src/tool/review_output/render.ts";
 
 const theme = {
   fg: (_color: string, text: string) => text,
@@ -16,36 +15,6 @@ function rendered(component: { render(width: number): readonly string[] }): stri
 }
 
 describe("paged review tool TUI", () => {
-  it("keeps output content out of the collapsed view and shows it when expanded", () => {
-    const result = {
-      content: [{ type: "text", text: "private review body" }],
-      details: {
-        kind: "review-output-page",
-        artifactId: "review-output-1",
-        offset: 12_000,
-        nextOffset: 20_000,
-        totalCharacters: 25_000,
-      },
-    };
-
-    expect(
-      rendered(renderOutputCall({ artifactId: "review-output-1", offset: 12_000 }, theme)),
-    ).toContain("review_output review-output-1 — offset 12000");
-    const collapsed = rendered(
-      renderOutputResult(result, { expanded: false, isPartial: false }, theme),
-    );
-    expect(collapsed).toContain("12,000–20,000 of 25,000 chars · more available");
-    expect(collapsed).not.toContain("private review body");
-    expect(
-      rendered(renderOutputResult(result, { expanded: true, isPartial: false }, theme)),
-    ).toContain("private review body");
-    expect(
-      rendered(
-        renderOutputResult(result, { expanded: false, isPartial: false }, theme, { isError: true }),
-      ),
-    ).toContain("review_output failed");
-  });
-
   it("identifies outline, message, and raw audit views", () => {
     const modes = [
       ["outline", "Replay Outline", {}],
@@ -64,9 +33,14 @@ describe("paged review tool TUI", () => {
           ...extra,
         },
       };
+      const collapsed = rendered(
+        renderAuditResult(result, { expanded: false, isPartial: false }, theme),
+      );
+      expect(collapsed).toContain(label);
+      expect(collapsed).not.toContain("private replay body");
       expect(
-        rendered(renderAuditResult(result, { expanded: false, isPartial: false }, theme)),
-      ).toContain(label);
+        rendered(renderAuditResult(result, { expanded: true, isPartial: false }, theme)),
+      ).toContain("private replay body");
     }
     expect(rendered(renderAuditCall({ artifactId: "review-audit-1" }, theme))).toContain(
       "outline · offset 0",

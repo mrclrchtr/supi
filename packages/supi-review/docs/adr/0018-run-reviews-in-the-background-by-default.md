@@ -24,7 +24,7 @@ A Review takes minutes and held the parent turn open for its whole duration. In 
 - A Background Review sends one Completion Notice when every Review Task is terminal. A collection before that shows intermediate task state without the Post-Review Policy.
 - Parent abort, leaving the launch branch, reload, and session shutdown stop a Background Review. It does not survive a restart.
 - The Review Workspace is removed when every task is terminal, in both modes.
-- An uncollected result stays available until the containing session ends. A Review Output Artifact, with its own expiry, is created at collection.
+- An uncollected result stays available until the containing session ends. A long report is spilled to a temporary file at collection (ADR 0021).
 - Reviewer Usage reaches the parent's totals only at the first stored collection.
 - Several Reviews can be active at once, each with its own Review Workspace and up to four Reviewer Sessions. Only the user, through `/agents`, bounds an Agent that starts many.
 - A status line stays visible while a Background Review runs.

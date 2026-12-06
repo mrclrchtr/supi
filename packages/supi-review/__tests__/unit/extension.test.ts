@@ -20,16 +20,12 @@ describe("supi-review extension", () => {
     const pi = createPiMock();
     reviewExtension(pi);
 
-    expect(getTools(pi).map((tool) => tool.name)).toEqual([
-      "review_output",
-      "review_run",
-      "review_audit",
-    ]);
+    expect(getTools(pi).map((tool) => tool.name)).toEqual(["review_run", "review_audit"]);
     expect(getTools(pi).some((tool) => tool.name === "review_prepare")).toBe(false);
     expect(getTool(pi, "review_run")).toMatchObject({ exposure: "model-only" });
-    for (const name of ["review_output", "review_audit"]) {
-      expect({ exposure: "direct", ...getTool(pi, name) }).toMatchObject({ exposure: "direct" });
-    }
+    expect({ exposure: "direct", ...getTool(pi, "review_audit") }).toMatchObject({
+      exposure: "direct",
+    });
     expect(mocks.syncReviewAgentTools).not.toHaveBeenCalled();
     expect(pi.commands.has("supi-review")).toBe(false);
     expect(pi.commands.has("supi-agent-cleanup")).toBe(true);

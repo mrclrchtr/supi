@@ -1,7 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Box } from "@earendil-works/pi-tui";
 import { type RunBatchOwner, registerRunBatchOwner } from "@mrclrchtr/supi-agent-runtime/api";
-import type { ReviewArtifactStore } from "../session/review-artifact-store.ts";
 import { cancelReviewBatch } from "../tool/agent_cancel/result.ts";
 import {
   buildReviewCompletionNotice,
@@ -24,10 +23,7 @@ export type ReviewBatchOwner = RunBatchOwner<ReviewBatchHandle, ReviewBatchData>
  * owner. Review formats collected results; the runtime owns notices, waiting, and Usage receipts
  * (runtime ADR 0014). One Completion Notice is sent per Review, once every task is terminal.
  */
-export function registerReviewBatchOwner(
-  pi: ExtensionAPI,
-  artifactStore: ReviewArtifactStore,
-): () => ReviewBatchOwner | undefined {
+export function registerReviewBatchOwner(pi: ExtensionAPI): () => ReviewBatchOwner | undefined {
   let owner: ReviewBatchOwner | undefined;
   pi.on("session_start", () => {
     const current: ReviewBatchOwner = registerRunBatchOwner<ReviewBatchHandle, ReviewBatchData>(
@@ -38,7 +34,7 @@ export function registerReviewBatchOwner(
         noticeGranularity: "batch",
         buildNotice: buildReviewCompletionNotice,
         collection: {
-          collect: (_callId, batch) => collectReviewBatch(artifactStore, batch),
+          collect: (_callId, batch, ctx) => collectReviewBatch(batch, ctx.cwd),
           cancel: (batch, { requested }, ctx) =>
             cancelReviewBatch(
               batch,

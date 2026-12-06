@@ -1,7 +1,6 @@
 import { wrapExtensionContext } from "@mrclrchtr/supi-core/context";
 import type { PostReviewPolicy } from "../../config.ts";
-import type { ReviewBatchDetails, ReviewOutputReference } from "../../types.ts";
-import { REVIEW_OUTPUT_TOOL_NAME } from "../review_output/spec.ts";
+import type { ReviewBatchDetails, ReviewReportReference } from "../../types.ts";
 
 function findingCount(details: ReviewBatchDetails): number {
   return details.results.reduce(
@@ -43,7 +42,7 @@ function policyInstructions(policy: PostReviewPolicy): string[] {
 export function buildPostReviewInstruction(
   policy: PostReviewPolicy,
   details: ReviewBatchDetails,
-  output: ReviewOutputReference,
+  output: ReviewReportReference,
 ): string | undefined {
   const findings = findingCount(details);
   if (findings === 0) return undefined;
@@ -52,9 +51,11 @@ export function buildPostReviewInstruction(
     `The completed review reported ${findings} finding${findings === 1 ? "" : "s"}. The configured Post-Review Policy is \`${policy}\`.`,
     "A direct user instruction specifically about what to do with this review's findings overrides the configured default. Generic authorization to edit code and your own prior plan do not.",
   ];
-  if (output.nextOffset !== undefined) {
+  if (output.truncated) {
     lines.push(
-      `Before responding, retrieve every remaining output page with ${REVIEW_OUTPUT_TOOL_NAME}, starting with ${JSON.stringify({ artifactId: output.artifactId, offset: output.nextOffset })}.`,
+      output.fullOutputPath
+        ? `Before responding, read the rest of the report with read ${JSON.stringify({ path: output.fullOutputPath, offset: output.nextOffset })} and continue until its end.`
+        : "The report was cut and its rest could not be saved; findings may be missing. Say so in your response.",
     );
   }
   if (details.results.some((result) => result.status !== "completed")) {
@@ -78,7 +79,7 @@ export function withPostReviewInstruction(
   text: string,
   policy: PostReviewPolicy,
   details: ReviewBatchDetails,
-  output: ReviewOutputReference,
+  output: ReviewReportReference,
 ): string {
   const instruction = buildPostReviewInstruction(policy, details, output);
   return instruction ? `${text}\n\n${instruction}` : text;

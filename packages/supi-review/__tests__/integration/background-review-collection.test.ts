@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import agentExtension from "@mrclrchtr/supi-agent/extension";
 import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getTool } from "@mrclrchtr/supi-test-utils";
@@ -78,30 +79,28 @@ describe("collecting a Background Review", () => {
     expect(complete.usage?.totalTokens).toBe(15);
   });
 
-  it("pages a report collected after the Review Output Artifact expiry window", async () => {
+  it("spills a long collected report and names where the model continues reading", async () => {
     const { current, batchId } = await start(["alpha"]);
     const long = (index: number) => ({
       ...finding,
       title: `Long finding ${index}`,
       description: `${"detail ".repeat(1_000)}end ${index}.`,
     });
-    await submitReview(sdk, current, "alpha", [long(1), long(2)]);
+    await submitReview(sdk, current, "alpha", [1, 2, 3, 4, 5, 6, 7, 8].map(long));
     await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
 
-    // The uncollected result outlives the artifact expiry window of 30 minutes.
-    const now = Date.now();
-    vi.spyOn(Date, "now").mockReturnValue(now + 60 * 60 * 1_000);
     const collected = await current.invoke("agent_result", { batchId });
-    const output = (collected.details as { output: { artifactId: string; nextOffset?: number } })
-      .output;
-    expect(output.nextOffset).toBeGreaterThan(0);
-    expect(text(collected)).toContain("retrieve every remaining output page with review_output");
-
-    const page = await current.invoke("review_output", {
-      artifactId: output.artifactId,
-      offset: output.nextOffset,
-    });
-    expect(text(page)).toContain("end 2.");
+    const { output } = collected.details as {
+      output: { truncated: boolean; fullOutputPath?: string; nextOffset?: number };
+    };
+    expect(output.truncated).toBe(true);
+    expect(output.fullOutputPath).toBeDefined();
+    expect(text(collected)).not.toContain("end 8.");
+    expect(text(collected)).toContain(
+      JSON.stringify({ path: output.fullOutputPath, offset: output.nextOffset }),
+    );
+    const lines = readFileSync(output.fullOutputPath ?? "", "utf8").split("\n");
+    expect(lines.slice((output.nextOffset ?? 1) - 1).join("\n")).toContain("end 8.");
   });
 
   it("returns the same report to repeated and concurrent collections and reports Usage once", async () => {
@@ -117,9 +116,7 @@ describe("collecting a Background Review", () => {
     await current.endTurn();
     const repeated = await current.invoke("agent_result", { batchId });
     const collections = [...concurrent, repeated];
-    const reports = collections.map((result) =>
-      text(result).replaceAll(/review-output-[0-9a-f-]+/g, "review-output-id"),
-    );
+    const reports = collections.map(text);
     expect(reports[0]).toContain("## alpha");
     expect(new Set(reports).size).toBe(1);
     const tokens = collections.map((result) => result.usage?.totalTokens ?? 0);

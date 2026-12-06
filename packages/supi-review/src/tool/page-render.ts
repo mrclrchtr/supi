@@ -2,7 +2,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
-import type { ReviewOutputReference } from "../types.ts";
+import type { TextPageReference } from "../types.ts";
 
 export interface TextResult {
   content?: Array<{ type: string; text?: string }>;
@@ -14,7 +14,7 @@ export function body(result: TextResult): string {
   return content?.type === "text" ? (content.text ?? "") : "";
 }
 
-export function pageSummary(label: string, details: ReviewOutputReference, theme: Theme): string {
+export function pageSummary(label: string, details: TextPageReference, theme: Theme): string {
   const end = details.nextOffset ?? details.totalCharacters;
   const continuation = details.nextOffset === undefined ? "complete" : "more available";
   return `${theme.fg("accent", label)} ${theme.fg("muted", `${details.offset.toLocaleString("en-US")}–${end.toLocaleString("en-US")} of ${details.totalCharacters.toLocaleString("en-US")} chars`)} ${theme.fg("dim", `· ${continuation}`)}`;
@@ -22,7 +22,7 @@ export function pageSummary(label: string, details: ReviewOutputReference, theme
 
 export function expandedPage(
   label: string,
-  details: ReviewOutputReference,
+  details: TextPageReference,
   result: TextResult,
   theme: Theme,
 ): Container {
