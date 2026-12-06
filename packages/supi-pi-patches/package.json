@@ -45,7 +45,7 @@
     }
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.7.0",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
     "@mrclrchtr/supi-test-utils": "workspace:*",
     "@types/node": "26.6.11",
     "vitest": "5.1.2"
