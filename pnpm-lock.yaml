@@ -214,8 +214,8 @@ importers:
         specifier: 1.8.0
         version: 1.8.0
       '@mrclrchtr/devkit':
-        specifier: 1.4.0
-        version: 1.4.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
+        specifier: 1.5.0
+        version: 1.5.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
       '@mrclrchtr/supi-test-utils':
         specifier: workspace:*
         version: link:packages/supi-test-utils
@@ -1248,8 +1248,8 @@ packages:
     resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
     engines: {node: '>=14.0.0'}
 
-  '@mrclrchtr/devkit@1.4.0':
-    resolution: {integrity: sha512-YMU4wN7vr5FjYOLaCkbm2whhug7dFcY1pX9VvJnBB6GjjSIBqjYvqJEYfPNCLl65KEsPVp7LiITWUR/NV240jA==}
+  '@mrclrchtr/devkit@1.5.0':
+    resolution: {integrity: sha512-A0IEkkhXDvxrFDKXgALN1VN4IIa/LYr32gngZ6HZwiSJe83Ek9JeuYMdaalvPawhfBIPIbazAzZxJMB2MT0xtQ==}
     engines: {node: '>=22.12'}
     hasBin: true
 
@@ -3416,7 +3416,7 @@ snapshots:
 
   '@mozilla/readability@0.6.0': {}
 
-  '@mrclrchtr/devkit@1.4.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)':
+  '@mrclrchtr/devkit@1.5.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)':
     dependencies:
       '@commitlint/cli': 21.3.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
       '@commitlint/config-conventional': 21.3.0
