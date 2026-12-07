@@ -29,7 +29,7 @@ Find direct claims by searching repository Markdown for the directory name, the 
 
 | Fact | Authority |
 |---|---|
-| Pi behavior, install and package mechanics | Installed Pi docs in this worktree: `node_modules/@earendil-works/pi-coding-agent/` (`README.md`, `docs/index.md`, then the docs that match the package's surfaces). Do not use the Pi docs path from the system prompt; it belongs to another Pi installation and can be a different version. |
+| Pi behavior, install and package mechanics | Installed Pi docs in this worktree: `node_modules/@earendil-works/pi-coding-agent/` (`README.md`, then `node_modules/@earendil-works/pi-coding-agent/docs/index.md` and the docs that match the package's surfaces). Do not use the Pi docs path from the system prompt; it belongs to another Pi installation and can be a different version. |
 | Status, preset, labels (Beta, DevTool, Opt-in, Agent/Human, Recommended, removal-only) | `packages/supi-installer/src/catalog.mjs` |
 | Install surfaces, bundled packages, public exports | `package.json` (`exports`, `pi`, `dependencies`, `bundledDependencies`); `docs/conventions/package-layout.md` for what each entry point means |
 | Behavior, limits, failure modes | Source and tests |
@@ -44,7 +44,7 @@ Document only what a user can reach. Unfinished work is kept off `main`'s user s
 
 ### 1. Read the Pi docs that apply
 
-Scan the package's manifest, exports, and extension entry point to see which Pi surfaces it uses. Then look up in the installed docs what you need to write or check a claim; `docs/index.md` lists them. Search a document for the topic instead of reading it whole: `docs/packages.md` for installation, `docs/extensions.md` for extensions, `docs/skills.md`, `docs/prompt-templates.md`, `docs/themes.md`, `docs/tui.md` / `docs/keybindings.md` for interactive UI, `docs/sdk.md` for libraries that drive Pi programmatically. Follow a link only when it defines an API or convention the package uses.
+Scan the package's manifest, exports, and extension entry point to see which Pi surfaces it uses. Then look up in the installed docs (`node_modules/@earendil-works/pi-coding-agent/docs/`) what you need to write or check a claim; its `index.md` lists them. Search a document for the topic instead of reading it whole: `packages.md` for installation, `extensions.md` for extensions, `skills.md`, `prompt-templates.md`, `themes.md`, `tui.md` / `keybindings.md` for interactive UI, `sdk.md` for libraries that drive Pi programmatically. Follow a link only when it defines an API or convention the package uses.
 
 ### 2. Build an evidence map
 

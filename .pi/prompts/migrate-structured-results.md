@@ -9,7 +9,7 @@ Migrate the tools owned by `$1` to Pi's native `outputSchema` + `structuredConte
 
 ## Scope and baseline
 
-1. Read installed Pi documentation first, starting at `docs/index.md`, then the relevant sections of `docs/extensions.md` and `docs/codemode.md`. Verify the installed types or implementation when the documented contract leaves uncertainty.
+1. Read installed Pi documentation first, starting at `node_modules/@earendil-works/pi-coding-agent/docs/index.md`, then the relevant sections of `extensions.md` and `codemode.md` in the same directory. Verify the installed types or implementation when the documented contract leaves uncertainty.
 2. Read `docs/INDEX.md`, `docs/pi/tool-guidance.md`, `docs/conventions/tool-architecture.md`, and the package instructions. Follow linked references relevant to result assembly, rendering, and tests.
 3. Inventory every tool the package owns, including indirect or dynamic registration. Trace schemas, execution, result assembly, renderers, result-transforming hooks, and existing tests. Distinguish owned tools from tools forwarded from dependencies.
 4. Identify which tools already support structured results and which need changes. Finish the inventory only when every owned tool is accounted for.
