@@ -147,7 +147,7 @@ node scripts/publish.mjs packages/supi-lsp --publish # pack + verify + publish
 - Auto-fix unused imports with `pnpm exec biome check --write --unsafe <files>`; cap output with `--max-diagnostics=20` if the full check OOMs.
 - Prefer `class` for constructor mocks in `vi.mock`. Check hoisting errors' Caused-by chain; prefer static imports when dynamic imports interact with hoisting.
 - `createPiMock` stores handlers as `Map<string, handler[]>` (`handlers.get(event)?.[0]`); use `getHandlerOrThrow(pi, event)` from `@mrclrchtr/supi-test-utils` to avoid CI-blocking `noNonNullAssertedOptionalChain`.
-- Vitest/esbuild strips types. Alongside `pnpm vitest run`, run `pnpm exec tsc -b packages/<pkg>/tsconfig.json packages/<pkg>/__tests__/tsconfig.json`.
+- Vitest/esbuild strips types. Alongside `pnpm vitest run packages/<pkg>`, run `pnpm exec tsc -b packages/<pkg>/tsconfig.json packages/<pkg>/__tests__/tsconfig.json`.
 - When public exports change, audit downstream mocks for consumers' actual domain entrypoints; missing exports fail at runtime.
 - State-shape changes require updating **every** `createInitialState` mock to match real types.
 - After adding a package, run `pnpm install` to refresh workspace links.
