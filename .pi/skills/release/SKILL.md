@@ -16,7 +16,7 @@ You are the editor. git-cliff writes a commit list; you turn it into notes a SuP
 ## 1. Prepare
 
 1. Work in the worktree that has `main` checked out (`git worktree list`). `git pull --ff-only`. Stop and report if the tree is dirty.
-2. Check that CI passed for the tip: `gh run list --workflow ci.yml --commit $(git rev-parse HEAD) --limit 1 --json status,conclusion,url`. Wait for a run in progress (`gh run watch <id> --exit-status`). Stop and report a failed run; fix main before releasing.
+2. Check that CI passed for the tip: `pnpm exec devkit github run watch` (bash `timeout` 2100) waits for the newest `ci.yml` run of `HEAD` and prints `<conclusion> <url>`. Stop and report a failed run; fix main before releasing.
 3. Run `pnpm release:prepare`, adding `--version X.Y.Z` only when the user named a version. Keep its stdout: the root draft, per-package drafts, and commit range are your editorial input.
 4. On error, report it verbatim and stop.
 
@@ -68,7 +68,10 @@ Ask for approval. Apply requested edits and show the result again. Pushing publi
 
 ## 6. Watch CI
 
-1. Find the run: `gh run list --workflow ci.yml --commit $(git rev-parse HEAD) --limit 1`.
-2. `gh run watch <id> --exit-status`. It also exits non-zero on GitHub API errors such as HTTP 502; confirm the outcome with `gh api repos/mrclrchtr/supi/actions/runs/<id> --jq '.status + " " + .conclusion'`.
+1. Run `pnpm exec devkit github run watch` (bash `timeout` 2100). It finds the newest `ci.yml` run of `HEAD`, waits through transient GitHub API errors, and prints `<conclusion> <url>`; the run ID is the last segment of the URL.
+2. Act on its exit code:
+   - **0**: the run is green; continue with step 3.
+   - **1** with a conclusion line: the run failed, and the failure excerpts follow; continue with step 4. **1** with a `✗` line is an error of the watch itself; report it.
+   - **2**: the run was still going at the 30-minute deadline; watch it again with `pnpm exec devkit github run watch <run-id>`.
 3. Success: `node scripts/release-registry.mjs --wait X.Y.Z` (bash `timeout` 1000) waits until every public package's `dist-tags.latest` is X.Y.Z; the last published packages can take several minutes to appear. Then report the release URL (`gh release view vX.Y.Z --json url`).
-4. Failure: print the failure excerpts with `node scripts/ci-failed-log.mjs <id>` (`--attempt N` for an earlier attempt), classify it as code or transient, and propose the matching recovery from the recovery table in `docs/conventions/release-preparation.md`. A code fix is a new ordinary commit followed by this skill again; the same version is re-prepared.
+4. Failure: classify the failure as code or transient from the excerpts the watch printed; when they leave the cause unclear, `node scripts/ci-failed-log.mjs <run-id>` (`--attempt N` for an earlier attempt) adds the runner load and the local commits since the run's commit. Propose the matching recovery from the recovery table in `docs/conventions/release-preparation.md`. A code fix is a new ordinary commit followed by this skill again; the same version is re-prepared.
