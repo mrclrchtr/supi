@@ -1,5 +1,65 @@
 # Changelog
 
+## [20.0.0](https://github.com/mrclrchtr/supi/compare/v19.0.0...v20.0.0) (2026-12-07)
+
+This release applies SuPi project settings only in trusted projects, adds a `full` Agent Run profile and shared-worktree writers, gives the Plan Critic the conversation, replaces `review_output` and `/supi-review`, and switches the SQL route to the Postgres Language Server.
+
+### ⚠ BREAKING CHANGES
+
+* **Project trust:** in a project that Pi trusts only by default (no Pi resources such as `.pi/settings.json` and no saved `/trust` decision), SuPi ignores project values that need trust: `lsp` and `code-intelligence` settings, `agent.bootstrapCommand` and `agent.maxConcurrentRuns`, `plan-critique` settings, project Agent Profiles, `consulting.additionalDirectories`, review settings other than the display keys, `web.firecrawlEnabled`, Debug agent access and persistence, skills Model Invocation, capability profiles, the Prompt Improver and Prompt Suggestions models, and Insights limits. Your global values apply instead, Pi warns once per session, and `/supi-settings` marks the ignored project values. Tool switches in an untrusted project can only turn a tool off. **Migration:** run `/trust` once in your own repository, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753), [#748](https://github.com/mrclrchtr/supi/issues/748)).
+* **review:** `/supi-review` and its Planner are removed, together with the `review.plannerModel` and `review.plannerThinkingLevel` settings. Review reports no longer have a `Provenance` line. **Migration:** ask the agent for a review, or install the `code-review` skill (`npx skills add mrclrchtr/supi -a pi --skill code-review`); delete saved Planner values from the `review` config section.
+* **review:** the `review_output` tool is removed. **Migration:** codemode scripts that called `tools.review_output` read the file named in the `review_run` or `agent_result` result with `tools.read` instead ([#766](https://github.com/mrclrchtr/supi/issues/766)).
+* **lsp:** the SQL route runs the Postgres Language Server instead of `sql-language-server` and starts only in projects with a `postgres-language-server.jsonc`. **Migration:** for PostgreSQL, install `@postgres-language-server/cli` and run `postgres-language-server init`; to keep `sql-language-server`, set `lsp.servers.sql` to `{ "command": "sql-language-server", "args": ["up", "--method", "stdio"], "rootMarkers": [], "requireRootMarker": false }` ([#780](https://github.com/mrclrchtr/supi/issues/780)).
+* **agent-runtime:** `RunBatchOwner.retainOutput()` is removed from `@mrclrchtr/supi-agent-runtime/api`. **Migration:** delete calls to it; callers must not delete spill files from `writeSpillFile()` ([#765](https://github.com/mrclrchtr/supi/issues/765)).
+
+### Agents & Plan Critique
+
+* New built-in Agent Run profile `full`, off by default: its runs get what your session loads for the working directory (your extensions, their tools and hooks, MCP, skills) instead of a fixed tool list, but not `ask_user` or the agent tools. Turn it on under **Agent → full** in `/supi-settings`. Custom profiles get the same with `"tools": "ambient"`. User-only SuPi extensions do not load in such runs, so a run no longer changes your session's agent profile list or Debug events.
+* `agent_run` accepts `new.sharedWorktree: true`, so a writer runs in your current worktree in the background beside other tasks, for example when it needs a running dev server or uncommitted files. `agent_list` marks such writer conversations and names each conversation's working directory relative to yours.
+* Runs wait up to 15 seconds for extensions that register tools at startup, so they get tools such as `consulting_run` like your session; `/agents` shows the tools a run actually has.
+* A task report over 16,000 bytes is cut at a line boundary; the full report goes to a private temporary file, and the result names the file and the `read` offset to continue at ([#763](https://github.com/mrclrchtr/supi/issues/763)). These files stay readable after the session ends ([#765](https://github.com/mrclrchtr/supi/issues/765)).
+* The Plan Critic sees the conversation that led to the plan, including your `ask_user` answers and the questions of a form you canceled to start the critique, but no thinking or tool output. It decides from the conversation what to check instead of following prescribed review rules, no longer loads `AGENTS.md`/`CLAUDE.md` (name a skill in `plan-critique.skills` for project standards), and the loader shows its live transcript. The frame around the critique is shorter and no longer forces a revision of a plan that holds.
+
+### Review
+
+* `review_run` and `agent_result` show a report up to Pi's tool output limit (50 KB or 2,000 lines) instead of 12,000 characters; a longer report spills to a private file named in the result, and reports no longer expire ([#766](https://github.com/mrclrchtr/supi/issues/766)).
+
+### Code Intelligence & LSP
+
+* Built-in language-server commands are also found in the project's `node_modules/.bin`, nearest first, before `PATH`. The new `lsp.servers.<language>.requireRootMarker` setting starts a route only inside a tree with one of its root markers ([#780](https://github.com/mrclrchtr/supi/issues/780)).
+* The `supi-setup` skill proposes the Postgres Language Server for PostgreSQL projects and flags an outdated `lsp.servers.sql` override.
+
+### Web
+
+* `web_search` keeps its result under 12 KB, showing whole sources in provider order and saving the complete result to a file ([#744](https://github.com/mrclrchtr/supi/issues/744)). It accepts `maxResults` (1–20) and `domains` (up to 10 host names) to restrict sources.
+
+### Tool output
+
+* When `code_*`, web, or agent tools shorten their output, the notice names the line where the shown part ends, such as `Use read with offset=157 to continue.`, so the agent reads only the rest ([#771](https://github.com/mrclrchtr/supi/issues/771)).
+
+### Debug
+
+* The `session-analytics` skill exports conversations for retros: the `messages` kind writes user prompts, assistant text and thinking, and loaded skills, with `--match <regex>` to filter. When no export fits, it reads session files safely with `rg -l` and `jq` instead of forbidding direct reads ([#764](https://github.com/mrclrchtr/supi/issues/764)).
+
+### Skills
+
+* `code-review` stops when the fixed point already contains the branch's commits under other hashes and asks to rebase first ([#743](https://github.com/mrclrchtr/supi/issues/743)).
+* `domain-modeling` numbers new ADRs across all contexts and follows a repository's own ADR conventions ([#759](https://github.com/mrclrchtr/supi/issues/759)).
+* `tdd`, `diagnosing-bugs`, `codebase-design`, `improve-codebase-architecture`, and `pr` read the glossary and ADRs of each context a task touches in multi-context repositories ([#758](https://github.com/mrclrchtr/supi/issues/758)).
+
+### Installer
+
+* Each declaration appears once in `--dry-run` and the review, which pages with PgUp/PgDn and Home/End. Removal and scope-move warnings appear only when the plan contains a matching change, and a blocked scope names the next step.
+
+### Documentation
+
+* Every package README starts with its purpose, audience, and context cost (or public API for libraries), and the root README lists all packages in one catalog with install and setup needs first.
+
+### Maintenance
+
+* Pi upgraded to 1.8.0.
+* Routine dependency updates (`cross-spawn` 8, `unpdf` 2.2.3, pnpm 12.25.1, GitHub Actions, lockfile maintenance).
+
 ## [19.0.0](https://github.com/mrclrchtr/supi/compare/v18.0.0...v19.0.0) (2026-12-03)
 
 This release makes `ask_user` report unanswered questions plainly, shrinks the codemode annotations of three more tools, and names stalled language-server work in debug events.

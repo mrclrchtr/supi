@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-debug",
-  "version": "19.0.0",
+  "version": "20.0.0",
   "description": "Capture and inspect SuPi debug events in the Pi coding agent",
   "license": "MIT",
   "repository": {
