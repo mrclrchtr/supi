@@ -14,7 +14,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) navigates code by sy
 |---|---|
 | For | The agent: 8 `code_*` tools and a workspace overview in the first turn. You: the `/supi-ci-status` inspector, a language-server status in the footer, and **Code Intelligence** and **LSP** pages in `/supi-settings`. |
 | Context cost | ~3,750 tokens in every request, plus a workspace overview of at most 2,000 tokens in the first turn ([details](#context-cost)) |
-| Needs | Language-server binaries on `PATH` for semantic features, such as `typescript-language-server` or `rust-analyzer` ([list](#language-support)). Tree-sitter features need nothing. |
+| Needs | Language-server binaries on `PATH` or in the project's `node_modules/.bin` for semantic features, such as `typescript-language-server` or `rust-analyzer` ([list](#language-support)). Tree-sitter features need nothing. |
 | Status | Recommended release stack |
 
 ![Agent finding references with code_graph and previewing a rename with code_refactor_plan](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-code-intelligence.gif)
@@ -125,7 +125,7 @@ Select a screenshot to open it at full resolution.
 
 ## Language support
 
-The table shows the built-in language-server routes and the Tree-sitter (AST) operations. It is not a test of a live server: a route does not guarantee that the server supports hover, references, diagnostics, or refactors. The package starts the configured servers that it finds on `PATH`, only in trusted projects. It does not download or install servers.
+The table shows the built-in language-server routes and the Tree-sitter (AST) operations. It is not a test of a live server: a route does not guarantee that the server supports hover, references, diagnostics, or refactors. The package starts the configured servers that it finds in the project's `node_modules/.bin` or on `PATH`, only in trusted projects. It does not download or install servers.
 
 | Language | Default LSP command | LSP file extensions | AST file extensions | AST search operations |
 |---|---|---|---|---|
@@ -136,7 +136,7 @@ The table shows the built-in language-server routes and the Tree-sitter (AST) op
 | C / C++ | `clangd` | `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx`, `.c++`, `.h++` | same | Outline, imports, calls |
 | Bash / shell | `bash-language-server` | `.sh`, `.bash`, `.zsh`, `.ksh` | same | Outline, calls |
 | HTML | `vscode-html-language-server` | `.html`, `.htm`, `.xhtml` | same | Outline |
-| SQL | `sql-language-server` | `.sql` | same | Outline |
+| SQL (PostgreSQL) | `postgres-language-server`, only with `postgres-language-server.jsonc` | `.sql` | same | Outline |
 | Ruby | `ruby-lsp` | `.rb`, `.erb`, `.gemspec` | `.rb`, `.gemspec` | Outline, calls |
 | Java | `jdtls` | `.java` | same | Outline, imports, calls |
 | Kotlin | `kotlin-lsp` | `.kt`, `.kts` | same | Outline, calls |
@@ -252,7 +252,7 @@ Agent Runs ([`supi-agent`](../supi-agent/README.md)) and reviews ([`supi-review`
 
 | Problem | Cause and fix |
 |---|---|
-| Semantic queries report that the language server is unavailable | Install the server for the language (see [Language support](#language-support)), make sure it is on `PATH` in the shell that starts Pi, and run `/reload`. `/supi-ci-status` and `code_health` show the reason. |
+| Semantic queries report that the language server is unavailable | Install the server for the language (see [Language support](#language-support)), make sure it is a project dependency or on `PATH` in the shell that starts Pi, and run `/reload`. `/supi-ci-status` and `code_health` show the reason. |
 | No language server starts in a project | The project is not trusted. Use `/trust`, then `/reload`. |
 | Project `lsp` or `code-intelligence` settings are ignored | Pi trusts a project with only `.pi/supi/config.json` without asking. Use `/trust`, then `/reload`. |
 | A server failed to start or crashed | Ask the agent to run `code_health` with `refresh`, or press `h` in `/supi-ci-status`. Each refresh retries failed servers once. |

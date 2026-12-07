@@ -67,10 +67,11 @@
       "rootMarkers": ["package.json"]
     },
     "sql": {
-      "command": "sql-language-server",
-      "args": ["up", "--method", "stdio"],
+      "command": "postgres-language-server",
+      "args": ["lsp-proxy"],
       "fileTypes": ["sql"],
-      "rootMarkers": []
+      "rootMarkers": ["postgres-language-server.jsonc"],
+      "requireRootMarker": true
     },
     "r": {
       "command": "R",

@@ -33,7 +33,7 @@ npm install @mrclrchtr/supi-lsp
 
 ## Language-server support
 
-SuPi provides 13 built-in server definitions. All are enabled unless `lsp.servers.<key>.enabled` is `false`. Install the language servers yourself; SuPi does not download or install them. Built-in commands must be on `PATH`, except project-local native TypeScript; a configured absolute command path is also supported. Code Intelligence starts the runtime only for trusted projects.
+SuPi provides 13 built-in server definitions. All are enabled unless `lsp.servers.<key>.enabled` is `false`. Install the language servers yourself; SuPi does not download or install them. A built-in command resolves from the nearest `node_modules/.bin` at or above the route root first, then from `PATH`; project-local native TypeScript uses its own [compiler selection](#typescript-compiler-selection). A configured `command` is never resolved from `node_modules/.bin`; it must be on `PATH` or an absolute path. Code Intelligence starts the runtime only for trusted projects.
 
 ### Built-in route matrix
 
@@ -51,11 +51,12 @@ This matrix describes the default routing configuration, not a live test or a gu
 | Kotlin — `kotlin` | `kotlin-lsp --stdio` | `.kt`, `.kts` | `build.gradle.kts`, `pom.xml` |
 | Bash / shell — `bash` | `bash-language-server start` | `.sh`, `.bash`, `.zsh`, `.ksh` | None; matching-file scan |
 | HTML — `html` | `vscode-html-language-server --stdio` | `.html`, `.htm`, `.xhtml` | `package.json` |
-| SQL — `sql` | `sql-language-server up --method stdio` | `.sql` | None; matching-file scan |
+| SQL (PostgreSQL) — `sql` | `postgres-language-server lsp-proxy` | `.sql` | `postgres-language-server.jsonc`, required |
 | R — `r` | `R --slave -e 'languageserver::run()'` | `.r` | `DESCRIPTION`, `renv.lock`, `.Rprofile` |
 | LaTeX / BibTeX — `latex` | `texlab` | `.tex`, `.bib` | None; matching-file scan |
 
-- Automatic discovery checks installed commands, then root markers or matching files for routes without markers. A marker can detect a route without a matching source file. Exact file requests can start compatible routes lazily. Automatic path exclusions still apply to discovery.
+- Automatic discovery checks installed commands, then root markers or matching files for routes without markers. A route with `requireRootMarker: true` starts only for files inside a directory tree that contains one of its markers, also for exact file requests; elsewhere it reports neither a route nor a missing server. A marker can detect a route without a matching source file. Exact file requests can start compatible routes lazily. Automatic path exclusions still apply to discovery.
+- The SQL route uses the [Postgres Language Server](#postgres-language-server) and starts only in projects with a `postgres-language-server.jsonc`.
 - `cpp` is a configuration alias for `c`, not a separate server. R also requires the R `languageserver` package. Each route has one default command; SuPi does not try alternative server binaries.
 - Root markers are not file routes. For example, `go.sum` can identify a Go project, but `.sum` and `.work` are not built-in Go file types.
 - `.mod`, `.erb`, and `.bib` have LSP routes but no bundled AST grammar. The built-in Texlab route excludes `.sty` and `.cls`, although [Tree-sitter supports them](../supi-tree-sitter/README.md#language-support-matrix). Texlab document IDs are `latex` for `.tex` and `bibtex` for `.bib`.
@@ -143,6 +144,46 @@ Use the [pinned acceptance JDK](../../scripts/language-baseline/pins.json) for t
 
 For concurrent workspaces or isolated checks, pass separate writable `-data` and `-configuration` directories. Do not share a JDTLS data directory between processes. Restart or reload to establish a new runtime settings snapshot after changing the route configuration. SuPi does not select or install a JDK automatically.
 
+### Postgres Language Server
+
+The `sql` route runs the [Postgres Language Server](https://pg-language-server.com/latest/) (`@postgres-language-server/cli`) as `postgres-language-server lsp-proxy`. Install it as a project dependency (`pnpm add -D -E @postgres-language-server/cli`) or put it on `PATH`, and create its configuration file with `postgres-language-server init`. The route starts only where that `postgres-language-server.jsonc` exists, as in [nvim-lspconfig](https://github.com/neovim/nvim-lspconfig/blob/master/lsp/postgres_lsp.lua):
+
+- Without a configuration file, the server connects to `127.0.0.1:5432` as `postgres`/`postgres`, which can be an unrelated local database.
+- Its Postgres parser reports false syntax errors in other SQL dialects.
+
+SuPi passes no database connection. The server reads it from its configuration file and from `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, and `PGDATABASE`. Without a connection, or with `db.disableConnection: true`, it still reports syntax diagnostics and the linter rules that need no schema; type checking, hover, and completion need the database ([Configure database connection](https://pg-language-server.com/latest/guides/configure_database/)). `lsp.servers.sql.env` adds environment values, for example `PGLS_CONFIG_PATH`.
+
+`lsp-proxy` forwards to a daemon that all language-server clients of the same user and server version share; it stops when its last client disconnects ([Editor Integration API](https://github.com/supabase-community/postgres-language-server/blob/main/docs/reference/editor_integration.md)). The daemon reads the connection environment once, when it starts, and the environment overrides the configuration file. A per-checkout `PGPORT` passed through `env` or a wrapper therefore does not reach a daemon that another checkout started: every checkout then uses the first checkout's database.
+
+Set a connection for one session through `lsp.servers.sql.settings` instead. SuPi sends it as `workspace/didChangeConfiguration` after initialization, and the server applies it as that session's client override, above the configuration file and the environment ([Configuration sources](https://github.com/supabase-community/postgres-language-server/blob/main/docs/configuration.md#configuration-sources)):
+
+```json
+{ "lsp": { "servers": { "sql": { "settings": { "db": { "port": 54322 } } } } } }
+```
+
+The override replaces the previous one as a whole. For a value that differs per checkout, such as a port derived from the worktree, configure a wrapper `command` that forwards the session to `postgres-language-server lsp-proxy` and sends that notification itself after `initialized`.
+
+The server pushes diagnostics and advertises no `diagnosticProvider`, so a `.sql` file stays unconfirmed, as for every push-only route. It advertises hover, completion, code actions, and formatting, but no definitions, references, or symbols.
+
+The previous default, `sql-language-server`, is no longer maintained. To keep using it, configure it explicitly:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "sql": {
+        "command": "sql-language-server",
+        "args": ["up", "--method", "stdio"],
+        "rootMarkers": [],
+        "requireRootMarker": false
+      }
+    }
+  }
+}
+```
+
+The [installed-server integration test](__tests__/integration/client.integration.postgres.test.ts) covers the default launch configuration and unconfirmed syntax diagnostics. It runs when `postgres-language-server` is on `PATH`.
+
 ### Historical diagnostic audit
 
 The following table describes diagnostic support, not the full semantic feature set. A push server can still provide hover, definitions, references, symbols, and refactors.
@@ -162,7 +203,7 @@ The table is a historical initialize-handshake audit performed on 2026-08-21 aga
 | Bash | `bash-language-server` 5.6.0 | No (confirmed) | Push | No `diagnosticProvider` in the initialize result. |
 | LaTeX / BibTeX | `texlab` | Unverified (not probed) | Push | Built-in route for `.tex` and `.bib`. Language IDs: `.tex` uses `latex`; `.bib` uses `bibtex`. No root marker is required. |
 | HTML | `vscode-html-language-server` | No (confirmed) | Push | No `diagnosticProvider` in the initialize result. |
-| SQL | `sql-language-server` 1.7.1 | No (confirmed) | Push | No `diagnosticProvider` in the initialize result. |
+| SQL | `sql-language-server` 1.7.1 (former default) | No (confirmed) | Push | No `diagnosticProvider` in the initialize result. The current default, `postgres-language-server` 0.28.2, was checked separately on 2026-12-07: no `diagnosticProvider` either. |
 | R | `R` 4.6.1 (languageserver) | No (confirmed) | Push | No `diagnosticProvider` in the initialize result. |
 
 SuPi advertises static and dynamic pull support. It advertises server-requested refresh support too:
@@ -324,7 +365,7 @@ TypeScript and JavaScript servers format code-action edits, such as organize imp
 }
 ```
 
-File types do not include a leading dot. If `rootMarkers` is omitted, the server uses the session root.
+File types do not include a leading dot. If `rootMarkers` is omitted, the server uses the session root. With `requireRootMarker: true`, a route with root markers starts only inside a directory tree that contains one of them; files elsewhere have no route.
 
 Disable one language with `lsp.servers.<language>.enabled: false`. Use `/supi-ci-status` from `@mrclrchtr/supi-code-intelligence` to see detected, running, and missing servers.
 

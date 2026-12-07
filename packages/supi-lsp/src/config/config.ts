@@ -172,6 +172,11 @@ export function getServerForFile(
   return null;
 }
 
+/** True when a route may start only inside a tree that contains one of its root markers. */
+export function requiresRootMarker(server: ServerConfig): boolean {
+  return server.requireRootMarker === true && server.rootMarkers.length > 0;
+}
+
 // ── Private ───────────────────────────────────────────────────────────
 
 function mergeServerConfigs(
@@ -179,7 +184,9 @@ function mergeServerConfigs(
   globalOverrides: unknown,
   projectOverrides: unknown,
 ): Record<string, ServerConfig> {
-  const merged: Record<string, ServerConfig> = { ...defaults };
+  const merged: Record<string, ServerConfig> = Object.fromEntries(
+    Object.entries(defaults).map(([name, server]) => [name, { ...server, builtInCommand: true }]),
+  );
   const warnings = new Map<string, { fields: Set<string>; skipped: boolean }>();
   const reportWarning: ServerConfigWarningReporter = (name, fields, skipped) => {
     const warning = warnings.get(name) ?? { fields: new Set<string>(), skipped: false };
@@ -199,7 +206,7 @@ function mergeServerConfigs(
     const builtIn = defaults[lang] !== undefined;
     const result = mergeSingleServer({
       name: lang,
-      base: defaults[lang],
+      base: merged[lang],
       value: override,
       builtIn,
       reportWarning,
@@ -212,7 +219,7 @@ function mergeServerConfigs(
     const builtIn = defaults[lang] !== undefined;
     const result = mergeSingleServer({
       name: lang,
-      base: merged[lang] ?? defaults[lang],
+      base: merged[lang],
       value: override,
       builtIn,
       reportWarning,
@@ -274,7 +281,14 @@ function mergeSingleServer(options: {
   }
 
   if (invalidFields.length > 0) reportWarning(name, invalidFields, false);
-  return { ...base, ...override };
+  return mergeOverride(base, override);
+}
+
+/** An overridden command is user configuration, never resolved from `node_modules/.bin`. */
+function mergeOverride(base: ServerConfig, override: Partial<ServerConfig>): ServerConfig {
+  const result: ServerConfig = { ...base, ...override };
+  if (override.command !== undefined) delete result.builtInCommand;
+  return result;
 }
 
 type ServerOverrideSetter = (override: Partial<ServerConfig>, candidate: unknown) => boolean;
@@ -303,6 +317,11 @@ const SERVER_OVERRIDE_SETTERS: Record<string, ServerOverrideSetter> = {
   rootMarkers(override, candidate) {
     if (!isStringArray(candidate)) return false;
     override.rootMarkers = candidate;
+    return true;
+  },
+  requireRootMarker(override, candidate) {
+    if (typeof candidate !== "boolean") return false;
+    override.requireRootMarker = candidate;
     return true;
   },
   enabled(override, candidate) {

@@ -43,7 +43,8 @@ Run `pi list`.
 
 Call `code_health({ include: ["servers"] })`. Compare it with the languages the project actually contains (manifests and file extensions).
 
-- A detected language whose server is missing or failed is a finding. Name the server command from the `supi-lsp` README route matrix. SuPi never installs servers.
+- A detected language whose server is missing or failed is a finding. Name the server command from the `supi-lsp` README route matrix. SuPi never installs servers; it also finds built-in commands in the project's `node_modules/.bin`.
+- SQL runs the Postgres Language Server only where `postgres-language-server.jsonc` exists. For PostgreSQL `.sql` files without it, propose `@postgres-language-server/cli` as a dev dependency and `postgres-language-server init`. Database connections set through `env` reach only the first session's shared daemon; propose `lsp.servers.sql.settings.db` instead (`supi-lsp` README).
 - TypeScript: report the active backend (`native` or `tsserver`) and compiler version. A selection failure or configuration conflict is a finding.
 - Servers running for languages the project does not use are fine; do not propose disabling them unless they fail.
 
@@ -84,6 +85,7 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 ### 5. Stale or orphaned config
 
 - `lsp.exclude` is a migration error: propose moving it to `code-intelligence.exclude`.
+- An `lsp.servers.sql` override naming `sql-language-server` needs `args`, `rootMarkers: []`, and `requireRootMarker: false` (`supi-lsp` README); otherwise propose removing it.
 - An `antigravity` section is ignored config from the retired `supi-antigravity` package. Propose removing it; if it disabled the tool, propose `consulting.agentToolEnabled: false` instead.
 - `consulting.additionalReadOnlyDirectories` is ignored. Its replacement `consulting.additionalDirectories` lets the Consulting agent change those directories, not only read them. Report the old key and propose removing it; propose moving a directory to `additionalDirectories` only after the user confirms that the agent may change it.
 - When `supi-debug` is declared, a prompt template `supi-tooling-retro.md` in `.pi/prompts/` or `~/.pi/agent/prompts/` no longer applies, because the `/supi-tooling-retro` extension command takes precedence. Propose renaming it, e.g. to `my-tooling-retro.md`.

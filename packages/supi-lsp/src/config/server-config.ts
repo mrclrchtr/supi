@@ -17,6 +17,17 @@ export interface ServerConfig {
   fileTypes: string[];
   /** Files that identify the project root. An empty list uses the session root. */
   rootMarkers: string[];
+  /**
+   * Start the route only inside a directory tree that contains one of `rootMarkers`.
+   * Without it, a file outside every marked tree falls back to the session root.
+   * Has no effect when `rootMarkers` is empty.
+   */
+  requireRootMarker?: boolean;
+  /**
+   * @internal Set by the config loader when `command` is the built-in default, not user
+   * configuration. Such a command resolves from the route root's `node_modules/.bin` before PATH.
+   */
+  builtInCommand?: true;
   enabled?: boolean;
   /** Environment values added when the server process starts. */
   env?: Record<string, string>;

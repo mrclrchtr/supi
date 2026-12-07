@@ -25,7 +25,7 @@ describe("loadConfig", () => {
     expect(config.servers.ruby).toBeDefined();
     expect(config.servers.java).toBeDefined();
     expect(config.servers.kotlin).toBeDefined();
-    expect(config.servers.latex).toEqual({
+    expect(config.servers.latex).toMatchObject({
       command: "texlab",
       args: [],
       fileTypes: ["tex", "bib"],

@@ -78,16 +78,34 @@ export function commandExists(command: string): boolean {
   }
 
   const pathDirs = (process.env.PATH ?? "").split(path.delimiter);
+  return pathDirs.some((dir) => findExecutableIn(dir, command) !== undefined);
+}
+
+/**
+ * Find a bare command in `node_modules/.bin` of `root` or one of its ancestors,
+ * nearest first, as package managers install it for a project dependency.
+ * Commands containing a path separator are never resolved here.
+ */
+export function findProjectLocalCommand(command: string, root: string): string | undefined {
+  if (command.length === 0 || command.includes("/") || command.includes("\\")) return undefined;
+  let dir = path.resolve(root);
+  while (true) {
+    const found = findExecutableIn(path.join(dir, "node_modules", ".bin"), command);
+    if (found) return found;
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+function findExecutableIn(dir: string, command: string): string | undefined {
   const extensions =
     process.platform === "win32" ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";") : [""];
-
-  for (const dir of pathDirs) {
-    for (const ext of extensions) {
-      const fullPath = path.join(dir, command + ext);
-      if (isExecutableFile(fullPath)) return true;
-    }
+  for (const ext of extensions) {
+    const fullPath = path.join(dir, command + ext);
+    if (isExecutableFile(fullPath)) return fullPath;
   }
-  return false;
+  return undefined;
 }
 
 function isExecutableFile(filePath: string): boolean {

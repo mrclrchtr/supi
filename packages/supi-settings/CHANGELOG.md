@@ -2,6 +2,7 @@
 
 ## [20.0.0]
 
+- The `supi-setup` skill checks the new SQL route: it proposes the Postgres Language Server for PostgreSQL projects and reports an `lsp.servers.sql` override that still names `sql-language-server` without its arguments ([#780](https://github.com/mrclrchtr/supi/issues/780)).
 - `/supi-settings` marks a project value that does not apply because the project is not trusted, for example `curl x | sh (project, ignored: not trusted)` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
 
 ## [18.0.0]

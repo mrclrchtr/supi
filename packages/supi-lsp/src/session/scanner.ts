@@ -1,13 +1,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { dedupeTopmostRoots } from "@mrclrchtr/supi-core/project";
+import { requiresRootMarker } from "../config/config.ts";
+import { inspectServerLaunch } from "../config/server-launch.ts";
 import type {
   DetectedProjectServer,
   LspConfig,
   MissingServer,
   ServerConfig,
 } from "../config/types.ts";
-import { inspectTypeScriptLaunch } from "../config/typescript-launch.ts";
 import type { LspManager } from "../manager/manager.ts";
 import { commandExists } from "../utils.ts";
 import {
@@ -39,7 +40,7 @@ export function scanProjectCapabilities(
       }
       const roots = dedupeTopmostRoots(Array.from(allRoots));
       return roots.flatMap((root) => {
-        const { command, ...selection } = inspectTypeScriptLaunch(serverName, server, root);
+        const { command, ...selection } = inspectServerLaunch(serverName, server, root);
         if (!selection.failureMessage && !commandExists(command)) return [];
         return [{ name: serverName, root, fileTypes: [...server.fileTypes], ...selection }];
       });
@@ -144,25 +145,31 @@ export function scanMissingServers(
     if (matching.length === 0) continue;
 
     const roots = dedupeTopmostRoots(Array.from(markerMatches.get(name) ?? []));
-    for (const root of roots.length ? roots : [cwd]) {
-      const selection = inspectTypeScriptLaunch(name, server, root);
-      const command = selection.command;
-      if (selection.failureMessage) {
-        missing.push({
-          name,
-          command,
-          foundExtensions: matching,
-          root,
-          failureMessage: selection.failureMessage,
-        });
-        continue;
-      }
-      if (!commandExists(command)) {
-        missing.push({ name, command, foundExtensions: matching });
-        break;
-      }
-    }
+    if (roots.length === 0 && requiresRootMarker(server)) continue;
+    missing.push(...missingServerRoots(name, server, roots.length ? roots : [cwd], matching));
   }
 
+  return missing;
+}
+
+/** Report each root whose launch selection fails, and the first root without the command. */
+function missingServerRoots(
+  name: string,
+  server: ServerConfig,
+  roots: readonly string[],
+  foundExtensions: string[],
+): MissingServer[] {
+  const missing: MissingServer[] = [];
+  for (const root of roots) {
+    const { command, failureMessage } = inspectServerLaunch(name, server, root);
+    if (failureMessage) {
+      missing.push({ name, command, foundExtensions, root, failureMessage });
+      continue;
+    }
+    if (!commandExists(command)) {
+      missing.push({ name, command, foundExtensions });
+      break;
+    }
+  }
   return missing;
 }

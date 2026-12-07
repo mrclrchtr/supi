@@ -176,6 +176,63 @@ describe("scanProjectCapabilities", () => {
     ]);
   });
 
+  it("reports a marker-required route only inside a marked tree", () => {
+    const root = makeTmpProject();
+    writeFile(root, "db/schema.sql");
+    const config: LspConfig = {
+      servers: {
+        sql: {
+          command: "definitely-missing-sql-server-xyz",
+          args: [],
+          fileTypes: ["sql"],
+          rootMarkers: ["sql.marker"],
+          requireRootMarker: true,
+        },
+      },
+    };
+
+    expect(scanMissingServers(config, root)).toEqual([]);
+
+    writeFile(root, "db/sql.marker");
+    expect(scanMissingServers(config, root)).toEqual([
+      {
+        name: "sql",
+        command: "definitely-missing-sql-server-xyz",
+        foundExtensions: ["sql"],
+      },
+    ]);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "detects a built-in server installed only as a project dependency",
+    () => {
+      const root = makeTmpProject();
+      writeFile(root, "db/schema.sql");
+      writeFile(root, "db/sql.marker");
+      const bin = path.join(root, "node_modules", ".bin", "supi-project-sql-server-xyz");
+      fs.mkdirSync(path.dirname(bin), { recursive: true });
+      fs.writeFileSync(bin, "#!/bin/sh\n");
+      fs.chmodSync(bin, 0o755);
+      const config: LspConfig = {
+        servers: {
+          sql: {
+            command: "supi-project-sql-server-xyz",
+            args: [],
+            fileTypes: ["sql"],
+            rootMarkers: ["sql.marker"],
+            requireRootMarker: true,
+            builtInCommand: true,
+          },
+        },
+      };
+
+      expect(scanMissingServers(config, root)).toEqual([]);
+      expect(scanProjectCapabilities(config, root)).toEqual([
+        { name: "sql", root: path.join(root, "db"), fileTypes: ["sql"] },
+      ]);
+    },
+  );
+
   it("starts only detected roots allowed by the automatic policy", async () => {
     const root = makeTmpProject();
     const manager: Parameters<typeof startDetectedServers>[0] = {

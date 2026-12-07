@@ -30,6 +30,7 @@ import {
   supportsRename,
   supportsRequestedCodeActionKinds,
 } from "../config/operation-support.ts";
+import { resolveServerLaunch, type ServerLaunch } from "../config/server-launch.ts";
 import type {
   CodeAction,
   CodeActionContext,
@@ -53,7 +54,6 @@ import type {
   WorkspaceEdit,
   WorkspaceSymbol,
 } from "../config/types.ts";
-import { resolveTypeScriptLaunch, type TypeScriptLaunch } from "../config/typescript-launch.ts";
 import { boundCwd } from "../debug-telemetry.ts";
 import type { DiagnosticEvidenceSummary } from "../diagnostics/evidence.ts";
 import { raceRequestControl } from "../session/readiness.ts";
@@ -626,7 +626,7 @@ export class LspClient {
     });
   }
 
-  private launchSelection: TypeScriptLaunch | undefined;
+  private launchSelection: ServerLaunch | undefined;
 
   /** Compiler used by this generation, never re-probed while it is healthy. */
   get typescriptSelection() {
@@ -713,13 +713,12 @@ export class LspClient {
   /** Spawn the server process and perform the initialize handshake. */
   async start(): Promise<void> {
     try {
-      this.launchSelection = resolveTypeScriptLaunch(this.name, this.config, this.root);
+      this.launchSelection = resolveServerLaunch(this.name, this.config, this.root);
     } catch (error) {
       this.handleProcessFailure(error instanceof Error ? error : new Error(String(error)));
       throw error;
     }
-    const { command: cmd = this.config.command, args = this.config.args ?? [] } =
-      this.launchSelection;
+    const { command: cmd, args } = this.launchSelection;
     this.startedAt = Date.now();
 
     try {

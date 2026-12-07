@@ -27,7 +27,7 @@ import {
 } from "@mrclrchtr/supi-core/debug";
 import { resolveToolPath as resolveSessionPath, uriToFile } from "@mrclrchtr/supi-core/path";
 import { isMissingFileError } from "../client/client-file-state.ts";
-import { getServerForFile } from "../config/config.ts";
+import { inspectServerLaunch } from "../config/server-launch.ts";
 import {
   getFileScopeDecision,
   invalidateTsconfigCacheForConfig,
@@ -47,7 +47,6 @@ import type {
   WorkspaceSymbol,
 } from "../config/types.ts";
 import { FileChangeType } from "../config/types.ts";
-import { inspectTypeScriptLaunch } from "../config/typescript-launch.ts";
 import { getTypeScript } from "../config/typescript-module.ts";
 import { boundCwd } from "../debug-telemetry.ts";
 import {
@@ -112,7 +111,12 @@ import {
   collectOutstandingDiagnosticsDetailed,
   syncClientFileAndGetDiagnostics,
 } from "./manager-diagnostics.ts";
-import { clientKey, rememberKnownRoot, resolveRootForFile } from "./manager-helpers.ts";
+import {
+  clientKey,
+  getRoutableServerForFile,
+  rememberKnownRoot,
+  resolveRootForFile,
+} from "./manager-helpers.ts";
 import {
   boundProcessCrashFailureMessage,
   buildProcessCrashRecoveryReport,
@@ -470,7 +474,7 @@ export class LspManager {
   }
   /** Check configured routing only, independently of executable availability or startup state. */
   hasConfiguredServerForFile(filePath: string): boolean {
-    return getServerForFile(this.config, resolveSessionPath(this.cwd, filePath)) !== null;
+    return getRoutableServerForFile(this.config, resolveSessionPath(this.cwd, filePath)) !== null;
   }
 
   /** Observe a retained initial-start failure without retrying or conflating process-crash recovery. */
@@ -487,7 +491,7 @@ export class LspManager {
     if (!route) return false;
     if (this.getUnavailableReason(route.key, route.serverName, route.root)) return false;
     if (this.clients.get(route.key)?.status === "running") return true;
-    const launch = inspectTypeScriptLaunch(route.serverName, route.serverConfig, route.root);
+    const launch = inspectServerLaunch(route.serverName, route.serverConfig, route.root);
     // A broken selection is a route failure, not an absent executable. Let
     // startup record it so lazy readiness and health expose the actual error.
     return Boolean(launch.failureMessage) || this.isServerCommandAvailable(launch.command);
@@ -631,7 +635,7 @@ export class LspManager {
 
     const config = this.config.servers[serverName];
     if (reason === "missing-command" && config) {
-      const launch = inspectTypeScriptLaunch(serverName, config, root);
+      const launch = inspectServerLaunch(serverName, config, root);
       if (!launch.failureMessage && this.isServerCommandAvailable(launch.command)) {
         this.unavailable.delete(key);
         return null;
@@ -1631,7 +1635,7 @@ export class LspManager {
   /** Record a root-aware selection/command failure without starting a client. */
   private recordUnavailableLaunch(route: FileRoute): boolean {
     const { serverName, serverConfig, root, key } = route;
-    const launch = inspectTypeScriptLaunch(serverName, serverConfig, root);
+    const launch = inspectServerLaunch(serverName, serverConfig, root);
     const command = launch.command;
     if (!launch.failureMessage && commandExists(command)) return false;
     this.unavailable.set(key, launch.failureMessage ? "start-failed" : "missing-command");
@@ -1693,7 +1697,7 @@ export class LspManager {
   /** Resolve a file to its configured server and workspace-specific client key. */
   private resolveFileRoute(filePath: string): FileRoute | null {
     const resolvedPath = resolveSessionPath(this.cwd, filePath);
-    const match = getServerForFile(this.config, resolvedPath);
+    const match = getRoutableServerForFile(this.config, resolvedPath);
     if (!match) return null;
     const [serverName, serverConfig] = match;
     const root = resolveRootForFile(resolvedPath, serverName, serverConfig.rootMarkers, {
@@ -1852,7 +1856,7 @@ export class LspManager {
       client?.status === "running"
         ? { typescript: client.typescriptSelection }
         : config
-          ? inspectTypeScriptLaunch(serverName, config, root)
+          ? inspectServerLaunch(serverName, config, root)
           : {};
     return buildProjectServerInfo(
       {
@@ -2375,7 +2379,10 @@ export class LspManager {
   }
 
   private isConfiguredAutomaticSourceFile(filePath: string): boolean {
-    return this.isAutomaticScopePath(filePath) && getServerForFile(this.config, filePath) !== null;
+    return (
+      this.isAutomaticScopePath(filePath) &&
+      getRoutableServerForFile(this.config, filePath) !== null
+    );
   }
 
   private inspectSourceFile(
