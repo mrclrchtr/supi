@@ -205,8 +205,12 @@ function formatSkillMarketplaceManifest(
 /** Format generated JSON with the workspace Biome config so `biome ci` and drift checks agree. */
 function formatWithBiome(content: string, filePath: string): string {
   return execFileSync(
-    join(workspaceRoot, "node_modules/.bin/biome"),
-    ["format", `--stdin-file-path=${relative(workspaceRoot, filePath)}`],
+    process.execPath,
+    [
+      createRequire(join(workspaceRoot, "package.json")).resolve("@biomejs/biome/bin/biome"),
+      "format",
+      `--stdin-file-path=${relative(workspaceRoot, filePath)}`,
+    ],
     { cwd: workspaceRoot, input: content, encoding: "utf8" },
   );
 }
