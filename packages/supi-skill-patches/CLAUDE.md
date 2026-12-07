@@ -9,7 +9,7 @@
 
 ## Update sequence
 
-1. Update the `mattpocock-skills` Git tag in `package.json`.
+1. Update the `mattpocock-skills` commit SHA in `package.json`. The dependency tracks upstream `main`, pinned to a full commit SHA; Renovate proposes new `main` commits as digest updates.
 2. Run `pnpm install`. If a patch no longer applies, fix the affected fragments, run `pnpm skills:patches:compose`, then retry installation.
 3. Use `pnpm skills:patches:split` only to import a complete refreshed combined patch: it deletes and rebuilds the fragment tree.
 4. Run `pnpm skills:sync`, review added, removed, and changed skills, and update affected `.pi/skills/` links manually.

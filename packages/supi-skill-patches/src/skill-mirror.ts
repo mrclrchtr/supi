@@ -18,7 +18,8 @@ import { walkFiles } from "./file-walk.ts";
 
 interface UpstreamInventory {
   repository: string;
-  tag: string;
+  /** Upstream commit SHA on `main` that the dependency pins. */
+  commit: string;
   includedGroups: Record<string, true>;
   groups: Record<string, string[]>;
 }
@@ -71,14 +72,16 @@ function discoverGroups(groupNames: string[]): Record<string, string[]> {
   return Object.fromEntries(groupNames.map((group) => [group, skillNames(group)]));
 }
 
-function dependencyTag(): string {
+function dependencyCommit(): string {
   const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as {
     devDependencies?: Record<string, string>;
   };
   const specifier = manifest.devDependencies?.["mattpocock-skills"];
-  const tag = specifier?.split("#")[1];
-  if (!tag) throw new Error("mattpocock-skills must use a tagged Git dependency");
-  return tag;
+  const commit = specifier?.split("#")[1];
+  if (!commit || !/^[0-9a-f]{40}$/.test(commit)) {
+    throw new Error("mattpocock-skills must pin a full Git commit SHA");
+  }
+  return commit;
 }
 
 function relativeFiles(directory: string): string[] {
@@ -278,7 +281,7 @@ export function syncSkillMirror(): void {
     inventoryPath,
     formatInventory({
       repository: inventory.repository,
-      tag: dependencyTag(),
+      commit: dependencyCommit(),
       includedGroups: inventory.includedGroups,
       groups,
     }),

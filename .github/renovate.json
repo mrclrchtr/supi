@@ -17,11 +17,12 @@
       "customType": "regex",
       "managerFilePatterns": ["/packages/supi-skill-patches/package\\.json$/"],
       "matchStrings": [
-        "\\\"mattpocock-skills\\\"\\s*:\\s*\\\"github:mattpocock/skills#v(?<currentValue>[^\\\"]+)\\\""
+        "\\\"mattpocock-skills\\\"\\s*:\\s*\\\"github:mattpocock/skills#(?<currentDigest>[0-9a-f]{40})\\\""
       ],
       "depNameTemplate": "mattpocock/skills",
-      "datasourceTemplate": "github-releases",
-      "versioningTemplate": "semver"
+      "packageNameTemplate": "https://github.com/mattpocock/skills",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
     }
   ],
   "packageRules": [

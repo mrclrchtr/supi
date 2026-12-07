@@ -732,7 +732,7 @@ importers:
         specifier: 2.7.0
         version: 2.7.0
       mattpocock-skills:
-        specifier: github:mattpocock/skills#v1.3.2
+        specifier: github:mattpocock/skills#d1478fcb140db0b93c0c8df17bcfd311844749d0
         version: https://codeload.github.com/mattpocock/skills/tar.gz/d1478fcb140db0b93c0c8df17bcfd311844749d0(patch_hash=ca40d7b8aeb4171f2c27066542f00cf195c9789ea8da1d848a3ee67958d556fd)
       vitest:
         specifier: 5.1.2
