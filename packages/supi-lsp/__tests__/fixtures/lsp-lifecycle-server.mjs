@@ -129,6 +129,7 @@ function handle(message) {
       result: {
         capabilities: {
           workspaceSymbolProvider: true,
+          documentSymbolProvider: true,
           textDocumentSync: { change: 1, openClose: true },
         },
       },

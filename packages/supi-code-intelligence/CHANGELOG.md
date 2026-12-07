@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.1]
+
+- Hover, definition, references, and document-symbol requests go only to language servers that advertise them. For a server without one of them, such as the Postgres Language Server without definitions, the result reads `LSP server "sql" does not advertise textDocument/definition.` instead of a `Method not found` request failure. `code_health` lists hover, definition, references, implementation, document-symbol, and workspace-symbol support in `operationSupport` beside the refactor operations ([#783](https://github.com/mrclrchtr/supi/issues/783)).
+
 ## [20.0.0]
 
 - **Breaking:** The built-in SQL route runs the [Postgres Language Server](https://pg-language-server.com/latest/) (`postgres-language-server lsp-proxy`) instead of the unmaintained `sql-language-server`, and starts only in a project with a `postgres-language-server.jsonc`. Elsewhere `.sql` files have no language server and no "not found on PATH" warning. Built-in server commands, such as `postgres-language-server`, `typescript-language-server`, or `bash-language-server`, are now also found in the project's `node_modules/.bin`, nearest first, before `PATH`; a `command` you configure is still looked up on `PATH` only. A new `lsp.servers.<language>.requireRootMarker` setting starts a route only inside a tree that contains one of its root markers. Migration: for PostgreSQL, install `@postgres-language-server/cli` and run `postgres-language-server init`. To keep `sql-language-server`, set `lsp.servers.sql` to `{ "command": "sql-language-server", "args": ["up", "--method", "stdio"], "rootMarkers": [], "requireRootMarker": false }` ([#780](https://github.com/mrclrchtr/supi/issues/780)).

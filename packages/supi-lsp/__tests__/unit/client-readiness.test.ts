@@ -31,6 +31,7 @@ function createClient(opts: { readinessTimeoutMs?: number; name?: string } = {})
   );
   // Simulate running state (no real process spawned)
   (client as AnyClient)._status = "running";
+  (client as AnyClient).capabilities = { hoverProvider: true };
   (client as AnyClient).rpc = {
     sendNotification: vi.fn(),
     sendRequest: vi.fn().mockResolvedValue({}),

@@ -26,9 +26,15 @@ import {
   isCodeActionKindWithin,
   supportsCodeActionResolve,
   supportsCodeActions,
+  supportsDefinition,
+  supportsDocumentSymbols,
+  supportsHover,
+  supportsImplementation,
   supportsPrepareRename,
+  supportsReferences,
   supportsRename,
   supportsRequestedCodeActionKinds,
+  supportsWorkspaceSymbols,
 } from "../config/operation-support.ts";
 import { resolveServerLaunch, type ServerLaunch } from "../config/server-launch.ts";
 import type {
@@ -1198,6 +1204,7 @@ export class LspClient {
     position: Position,
     control?: CodeRequestControl,
   ): Promise<CodeQueryResult<Hover | null>> {
+    if (!supportsHover(this.capabilities)) return this.notAdvertised("textDocument/hover");
     return this.query(
       "textDocument/hover",
       { textDocument: { uri: fileToUri(filePath) }, position },
@@ -1210,6 +1217,9 @@ export class LspClient {
     position: Position,
     control?: CodeRequestControl,
   ): Promise<CodeQueryResult<Location | Location[] | LocationLink[] | null>> {
+    if (!supportsDefinition(this.capabilities)) {
+      return this.notAdvertised("textDocument/definition");
+    }
     return this.query(
       "textDocument/definition",
       { textDocument: { uri: fileToUri(filePath) }, position },
@@ -1222,6 +1232,9 @@ export class LspClient {
     position: Position,
     control?: CodeRequestControl,
   ): Promise<CodeQueryResult<Location[] | null>> {
+    if (!supportsReferences(this.capabilities)) {
+      return this.notAdvertised("textDocument/references");
+    }
     return this.query(
       "textDocument/references",
       {
@@ -1237,6 +1250,9 @@ export class LspClient {
     filePath: string,
     control?: CodeRequestControl,
   ): Promise<CodeQueryResult<DocumentSymbol[] | SymbolInformation[] | null>> {
+    if (!supportsDocumentSymbols(this.capabilities)) {
+      return this.notAdvertised("textDocument/documentSymbol");
+    }
     return this.query(
       "textDocument/documentSymbol",
       { textDocument: { uri: fileToUri(filePath) } },
@@ -1296,8 +1312,8 @@ export class LspClient {
     query: string,
     control?: CodeRequestControl,
   ): Promise<CodeQueryResult<SymbolInformation[] | WorkspaceSymbol[] | null>> {
-    if (!this.capabilities?.workspaceSymbolProvider) {
-      return unavailableCodeQuery("Workspace-symbol requests are not supported by this server.");
+    if (!supportsWorkspaceSymbols(this.capabilities)) {
+      return this.notAdvertised("workspace/symbol");
     }
     return this.query("workspace/symbol", { query }, control);
   }
@@ -1464,10 +1480,8 @@ export class LspClient {
     position: Position,
     control?: CodeRequestControl,
   ): Promise<CodeQueryResult<Location | Location[] | LocationLink[] | null>> {
-    if (!this.capabilities?.implementationProvider) {
-      return unavailableCodeQuery(
-        `LSP server "${this.name}" does not advertise textDocument/implementation.`,
-      );
+    if (!supportsImplementation(this.capabilities)) {
+      return this.notAdvertised("textDocument/implementation");
     }
     return this.query(
       "textDocument/implementation",
@@ -1477,6 +1491,11 @@ export class LspClient {
   }
 
   // ── Private ─────────────────────────────────────────────────────────
+  /** Report a query the server did not advertise, without sending it. */
+  private notAdvertised(method: string): CodeQueryResult<never> {
+    return unavailableCodeQuery(`LSP server "${this.name}" does not advertise ${method}.`);
+  }
+
   private async resolveCodeActions(
     raw: unknown[],
     transaction: RefactorTransaction,

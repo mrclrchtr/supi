@@ -170,6 +170,12 @@ export function structuredHealthResult(data: HealthData): Output {
             : {}),
         };
   const operations = [
+    "hover",
+    "definition",
+    "references",
+    "implementation",
+    "document_symbol",
+    "workspace_symbol",
     "rename_symbol",
     "prepare_rename",
     "code_action",

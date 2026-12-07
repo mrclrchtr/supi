@@ -308,3 +308,58 @@ describe("LSP document synchronization", () => {
     });
   });
 });
+
+describe("LSP query capability gating", () => {
+  const position = { line: 0, character: 0 };
+  const queries = [
+    [
+      "hoverProvider",
+      "textDocument/hover",
+      (client: LspClient) => client.hover("/project/a.ts", position),
+    ],
+    [
+      "definitionProvider",
+      "textDocument/definition",
+      (client: LspClient) => client.definition("/project/a.ts", position),
+    ],
+    [
+      "referencesProvider",
+      "textDocument/references",
+      (client: LspClient) => client.references("/project/a.ts", position),
+    ],
+    [
+      "documentSymbolProvider",
+      "textDocument/documentSymbol",
+      (client: LspClient) => client.documentSymbols("/project/a.ts"),
+    ],
+  ] as const;
+
+  it.each(queries)(
+    "does not send a request when %s is not advertised",
+    async (provider, method, run) => {
+      const { client, rpc } = createRunningTestClient({
+        name: "pg",
+        capabilities: { textDocumentSync: { change: 1, openClose: true }, [provider]: false },
+      });
+
+      await expect(run(client)).resolves.toEqual({
+        kind: "unavailable",
+        reason: `LSP server "pg" does not advertise ${method}.`,
+      });
+      expect(rpc.sendRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(queries)(
+    "sends the request when %s is an options object",
+    async (provider, method, run) => {
+      const { client, rpc } = createRunningTestClient({
+        capabilities: { textDocumentSync: { change: 1, openClose: true }, [provider]: {} },
+      });
+      rpc.sendRequest.mockResolvedValue(null);
+
+      await expect(run(client)).resolves.toEqual({ kind: "completed", data: null });
+      expect(rpc.sendRequest).toHaveBeenCalledWith(method, expect.any(Object), undefined);
+    },
+  );
+});

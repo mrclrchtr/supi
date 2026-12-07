@@ -1,7 +1,13 @@
 import type { ServerCapabilities } from "vscode-languageserver-protocol";
 
-/** Refactor operations that the public LSP runtime can report. */
+/** Query and refactor operations that the public LSP runtime can report. */
 export type ServerOperationName =
+  | "hover"
+  | "definition"
+  | "references"
+  | "implementation"
+  | "document_symbol"
+  | "workspace_symbol"
   | "rename_symbol"
   | "prepare_rename"
   | "code_action"
@@ -52,6 +58,45 @@ function codeActionOptions(capabilities: ServerCapabilities | null): {
       : {}),
     ...(provider.resolveProvider === true ? { resolveProvider: true } : {}),
   };
+}
+
+/**
+ * Return true when a server statically advertises a query provider: `true` or
+ * an options object. An absent or `false` provider means the server does not
+ * handle the request. SuPi declares no dynamic registration for these requests.
+ */
+function isAdvertisedProvider(provider: unknown): boolean {
+  return provider === true || isRecord(provider);
+}
+
+/** Return true when a server advertises `textDocument/hover`. */
+export function supportsHover(capabilities: ServerCapabilities | null): boolean {
+  return isAdvertisedProvider(capabilities?.hoverProvider);
+}
+
+/** Return true when a server advertises `textDocument/definition`. */
+export function supportsDefinition(capabilities: ServerCapabilities | null): boolean {
+  return isAdvertisedProvider(capabilities?.definitionProvider);
+}
+
+/** Return true when a server advertises `textDocument/references`. */
+export function supportsReferences(capabilities: ServerCapabilities | null): boolean {
+  return isAdvertisedProvider(capabilities?.referencesProvider);
+}
+
+/** Return true when a server advertises `textDocument/implementation`. */
+export function supportsImplementation(capabilities: ServerCapabilities | null): boolean {
+  return isAdvertisedProvider(capabilities?.implementationProvider);
+}
+
+/** Return true when a server advertises `textDocument/documentSymbol`. */
+export function supportsDocumentSymbols(capabilities: ServerCapabilities | null): boolean {
+  return isAdvertisedProvider(capabilities?.documentSymbolProvider);
+}
+
+/** Return true when a server advertises `workspace/symbol`. */
+export function supportsWorkspaceSymbols(capabilities: ServerCapabilities | null): boolean {
+  return isAdvertisedProvider(capabilities?.workspaceSymbolProvider);
 }
 
 function renameProvider(
@@ -126,6 +171,15 @@ function supportedOperation(server: ServerAdvertisement): ServerOperationSupport
   return { server, supi: "supported" };
 }
 
+/** Project one boolean capability check onto a supported operation. */
+function advertisedOperation(
+  capabilities: ServerCapabilities | null,
+  supports: (capabilities: ServerCapabilities | null) => boolean,
+): ServerOperationSupport {
+  if (capabilities === null) return supportedOperation("unknown");
+  return supportedOperation(supports(capabilities) ? "advertised" : "not-advertised");
+}
+
 /** Project advertised kinds for one CodeActionKind family, such as `refactor` or `source`. */
 function codeActionFamilySupport(
   capabilities: ServerCapabilities | null,
@@ -152,29 +206,17 @@ function codeActionFamilySupport(
 export function getServerOperationSupport(
   capabilities: ServerCapabilities | null,
 ): ServerOperationSupportMap {
-  const renameServer =
-    capabilities === null
-      ? "unknown"
-      : supportsRename(capabilities)
-        ? "advertised"
-        : "not-advertised";
-  const prepareServer =
-    capabilities === null
-      ? "unknown"
-      : supportsPrepareRename(capabilities)
-        ? "advertised"
-        : "not-advertised";
-  const resolveServer =
-    capabilities === null
-      ? "unknown"
-      : supportsCodeActionResolve(capabilities)
-        ? "advertised"
-        : "not-advertised";
   return {
-    rename_symbol: supportedOperation(renameServer),
-    prepare_rename: supportedOperation(prepareServer),
+    hover: advertisedOperation(capabilities, supportsHover),
+    definition: advertisedOperation(capabilities, supportsDefinition),
+    references: advertisedOperation(capabilities, supportsReferences),
+    implementation: advertisedOperation(capabilities, supportsImplementation),
+    document_symbol: advertisedOperation(capabilities, supportsDocumentSymbols),
+    workspace_symbol: advertisedOperation(capabilities, supportsWorkspaceSymbols),
+    rename_symbol: advertisedOperation(capabilities, supportsRename),
+    prepare_rename: advertisedOperation(capabilities, supportsPrepareRename),
     code_action: codeActionFamilySupport(capabilities, "refactor"),
     source_action: codeActionFamilySupport(capabilities, "source"),
-    code_action_resolve: supportedOperation(resolveServer),
+    code_action_resolve: advertisedOperation(capabilities, supportsCodeActionResolve),
   };
 }

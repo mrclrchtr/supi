@@ -63,17 +63,18 @@ export function createRunningTestClient(
       };
     }),
   };
+  // Common read-only providers are advertised by default; pass `false` to remove one.
+  const capabilities: ServerCapabilities = {
+    hoverProvider: true,
+    definitionProvider: true,
+    referencesProvider: true,
+    documentSymbolProvider: true,
+    ...(options.capabilities ?? { textDocumentSync: { change: 1, openClose: true } }),
+  };
   Object.assign(client as unknown as ClientInternals, {
     _status: "running" as const,
-    capabilities:
-      options.capabilities ??
-      ({ textDocumentSync: { change: 1, openClose: true } } as ServerCapabilities),
-    normalizedDocumentSync: normalizeDocumentSync(
-      (
-        options.capabilities ??
-        ({ textDocumentSync: { change: 1, openClose: true } } as ServerCapabilities)
-      ).textDocumentSync,
-    ),
+    capabilities,
+    normalizedDocumentSync: normalizeDocumentSync(capabilities.textDocumentSync),
     rpc,
   });
   return { client, rpc };

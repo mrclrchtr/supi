@@ -60,6 +60,7 @@ function handle(message) {
       result: {
         capabilities: {
           textDocumentSync: { openClose: true, change: 1 },
+          documentSymbolProvider: true,
           diagnosticProvider: { interFileDependencies: false, workspaceDiagnostics: false },
         },
       },

@@ -618,7 +618,7 @@ export class CiStatusDialog {
   private addOperationSupport(server: ProjectServerInfo, text: (value: string) => void): void {
     const t = this.deps.theme;
     if (!server.operationSupport || !Object.keys(server.operationSupport).length)
-      text(t.fg("dim", "    Refactor support: not negotiated"));
+      text(t.fg("dim", "    Operation support: not negotiated"));
     for (const [operation, support] of Object.entries(server.operationSupport ?? {})) {
       text(
         t.fg(

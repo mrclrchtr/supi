@@ -101,3 +101,27 @@ describe("code-action operation support", () => {
     ]);
   });
 });
+
+describe("query operation support", () => {
+  it("reports absent or false providers as not advertised and options objects as advertised", () => {
+    // Postgres Language Server 0.28 advertises hover but no definition, references, or symbols.
+    const support = getServerOperationSupport({
+      hoverProvider: true,
+      definitionProvider: false,
+      implementationProvider: { workDoneProgress: false },
+    });
+
+    expect(support.hover?.server).toBe("advertised");
+    expect(support.definition?.server).toBe("not-advertised");
+    expect(support.references?.server).toBe("not-advertised");
+    expect(support.implementation?.server).toBe("advertised");
+    expect(support.document_symbol?.server).toBe("not-advertised");
+    expect(support.workspace_symbol?.server).toBe("not-advertised");
+  });
+
+  it("reports every operation as unknown before negotiation", () => {
+    const support = getServerOperationSupport(null);
+
+    expect(Object.values(support).every((entry) => entry?.server === "unknown")).toBe(true);
+  });
+});

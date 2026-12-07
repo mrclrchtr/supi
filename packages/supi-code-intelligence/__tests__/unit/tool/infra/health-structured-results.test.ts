@@ -310,6 +310,7 @@ describe("registered health structured results", () => {
           openFiles: ["private"],
           operationSupport: {
             rename_symbol: { server: "advertised", supi: "supported", secret: "private" },
+            definition: { server: "not-advertised", supi: "supported" },
           },
         },
       ],
@@ -322,7 +323,12 @@ describe("registered health structured results", () => {
         evidence: { unconfirmed: 1, documents: [{ file: "src/a.ts", status: "unconfirmed" }] },
       },
       servers: [
-        { operationSupport: { rename_symbol: { server: "advertised", supi: "supported" } } },
+        {
+          operationSupport: {
+            rename_symbol: { server: "advertised", supi: "supported" },
+            definition: { server: "not-advertised", supi: "supported" },
+          },
+        },
       ],
     });
     expect(JSON.stringify(result.structuredContent)).not.toMatch(

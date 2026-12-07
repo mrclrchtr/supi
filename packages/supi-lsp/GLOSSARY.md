@@ -35,7 +35,7 @@ A source inventory that stops at the safety limit or a material filesystem error
 _Avoid_: complete source scan, exact omitted count, source failure
 
 **Operation support projection**:
-The negotiated server advertisement and SuPi planning status for a refactor operation. It distinguishes an advertised operation, a server that does not advertise it, an unknown capability before negotiation, and a SuPi limitation such as standard LSP extraction names. Actual request failures remain operation results, not capability claims.
+The negotiated server advertisement and SuPi planning status for a query or refactor operation. It distinguishes an advertised operation, a server that does not advertise it, an unknown capability before negotiation, and a SuPi limitation such as standard LSP extraction names. Actual request failures remain operation results, not capability claims.
 _Avoid_: installed means supported, unavailable means server unsupported, command extraction is precise
 
 **LSP route**:

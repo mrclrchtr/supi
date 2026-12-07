@@ -90,6 +90,12 @@ const operation = object({
   anyKind: Type.Optional(Type.Boolean()),
 });
 const support = object({
+  hover: Type.Optional(operation),
+  definition: Type.Optional(operation),
+  references: Type.Optional(operation),
+  implementation: Type.Optional(operation),
+  document_symbol: Type.Optional(operation),
+  workspace_symbol: Type.Optional(operation),
   rename_symbol: Type.Optional(operation),
   prepare_rename: Type.Optional(operation),
   code_action: Type.Optional(operation),
