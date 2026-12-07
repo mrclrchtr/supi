@@ -6,6 +6,7 @@ This library owns semantic analysis through language servers.
 
 There is no Pi extension entrypoint and no model-callable `lsp_*` tool surface. `supi-code-intelligence` owns the public `code_*` family.
 User-visible `supi-lsp` changes go in `packages/supi-code-intelligence/CHANGELOG.md`; this package has none.
+Before changing request, capability, or response handling, check the LSP spec matching the `vscode-languageserver-protocol` version in `package.json` (3.18: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.18/specification/).
 
 ## Runtime architecture
 

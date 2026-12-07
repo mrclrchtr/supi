@@ -31,6 +31,7 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 
 ## Package layout convention
 
+- Before editing files in `packages/<pkg>/`, read `packages/<pkg>/CLAUDE.md` when it exists: it holds package-specific ownership, changelog, and gotchas.
 - For new packages or structural work, follow `docs/conventions/package-layout.md` for role-specific boundaries, layout, and source/test configs.
 - Before adding a tool or changing its parameters, result shape, or renderer, read `docs/conventions/tool-architecture.md` (per-tool layout, specs, execution, results, rendering).
 
@@ -111,8 +112,6 @@ Register a `SettingsModule` with `registerSettings()` from `@mrclrchtr/supi-core
 - Use `pnpm typecheck:ai` for project-reference builds, not ad-hoc `tsc --noEmit`.
 - Report tool failures by throwing from `execute()` or returning `isError: true` with structured failure data. Error text alone is success; valid zero-result searches are not failures.
 - Reproduce provider errors with `pi -p "Say ok" --model openai-codex/<model> --no-session`. Codex uses WebSockets under `transport: auto`; set `"transport": "sse"` in `~/.pi/agent/settings.json` to instrument HTTP.
-
-> For package-specific session parsing, rendering, config, and WASM gotchas, read `packages/*/CLAUDE.md`, surfaced by `code_orientation({ focus: { path: "packages/..." } })`.
 
 ## Publish pipeline
 
