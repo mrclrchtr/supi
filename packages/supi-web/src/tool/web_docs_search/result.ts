@@ -92,9 +92,7 @@ export function formatSearchResults(
     "| ID | Name | Trust | Bench | Snips | Versions | Description |",
     "|---|---|---|---|---|---|---|",
     ...rows,
-    "",
-    ...hiddenNote,
-    "> Use `web_docs_fetch` with the chosen ID.",
+    ...(hiddenNote.length > 0 ? ["", ...hiddenNote] : []),
   ].join("\n");
 }
 

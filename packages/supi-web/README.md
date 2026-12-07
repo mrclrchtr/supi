@@ -120,7 +120,7 @@ The four tool declarations are in every request. The package makes no model requ
 
 | When | Cost |
 |---|---|
-| Every request | ~1,100 tokens: ~400 for `web_fetch_md`, ~350 for `web_search` (only while `bx` is on `PATH`), ~200 for `web_docs_fetch`, and ~150 for `web_docs_search` |
+| Every request | ~1,000 tokens: ~350 for `web_fetch_md`, ~350 for `web_search` (only while `bx` is on `PATH`), ~150 for `web_docs_fetch`, and ~150 for `web_docs_search` |
 | When used | A page fetch adds at most 15,000 characters (~3,750 tokens); a longer page goes to a temporary file and adds only its path. A web search adds at most 12 KB (~3,000 tokens) of excerpts; further sources go to a temporary file. A library search shows at most 10 libraries. Docs fetches return what Context7 sends for the question. |
 | Outside your conversation | Agent runs (`supi-agent`) and reviews with web access (`supi-review`) can give their child sessions the web tools that your session can call. Each child request then also contains these declarations. |
 

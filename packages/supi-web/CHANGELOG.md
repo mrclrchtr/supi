@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.0.1]
+
+- The descriptions of the four web tools are shorter (about 100 tokens less in every request). Each fact now has one place: the inline limit of `web_fetch_md` is on `outputMode`, the Firecrawl rules are on `fetchMode`, and `web_docs_search` results no longer end with a pointer to `web_docs_fetch`.
+
 ## [20.0.0]
 
 - When `web_fetch_md`, `web_docs_fetch`, `web_docs_search`, or `web_search` shorten their output, the notice now names the line of the saved full output where the shown part ends, as in `Use read with offset=157 to continue.` The agent reads only the rest instead of the whole file again ([#771](https://github.com/mrclrchtr/supi/issues/771)).

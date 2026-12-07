@@ -27,14 +27,14 @@ export const webSearchParameters = Type.Object(
       Type.String({
         minLength: 1,
         description:
-          "Freshness filter: pd (24 hours), pw (7 days), pm (31 days), py (365 days), or an ordered YYYY-MM-DDtoYYYY-MM-DD range. Brave uses the page publication or modification date.",
+          "Freshness filter: pd (24 hours), pw (7 days), pm (31 days), py (365 days), or an ordered YYYY-MM-DDtoYYYY-MM-DD range, by page publication or modification date.",
       }),
     ),
     maxResults: Type.Optional(
       Type.Integer({
         minimum: 1,
         maximum: WEB_SEARCH_MAX_RESULTS,
-        description: "Maximum number of sources to return.",
+        description: `Maximum number of sources to return; default ${WEB_SEARCH_MAX_RESULTS}.`,
       }),
     ),
     domains: Type.Optional(

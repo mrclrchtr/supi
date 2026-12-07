@@ -44,7 +44,7 @@ describe("web tool guidance", () => {
 
   it("keeps the Context7 order in the fetch description, not its libraryId field", () => {
     const docsFetch = surfaces.find(({ spec }) => spec.name === "web_docs_fetch");
-    expect(docsFetch?.surface.description).toMatch(/Search first if the ID is unknown/i);
+    expect(docsFetch?.surface.description).toContain("web_docs_search");
 
     const schema = docsFetch?.spec.parameters as {
       properties?: { libraryId?: { description?: string } };

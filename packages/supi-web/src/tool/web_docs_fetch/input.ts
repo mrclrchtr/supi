@@ -5,7 +5,7 @@ import { Type } from "typebox";
 export const webDocsFetchParameters = Type.Object(
   {
     libraryId: Type.String({
-      description: "Context7 ID, for example /react/react.",
+      description: "Context7 ID, for example /vercel/next.js.",
     }),
     query: Type.String({ description: "Specific docs question" }),
     raw: Type.Optional(

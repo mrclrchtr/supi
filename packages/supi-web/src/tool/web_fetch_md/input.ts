@@ -20,6 +20,7 @@ export type WebFetchMode = (typeof WEB_FETCH_MODES)[number];
 const OutputModeEnum = Type.Enum(WEB_FETCH_OUTPUT_MODES, {
   type: "string",
   default: "auto",
+  description: `auto inlines up to ${WEB_FETCH_INLINE_MAX_CHARS.toLocaleString("en-US")} chars and writes longer content to a temp file.`,
 });
 
 export const webFetchMdParameters = Type.Object(
@@ -31,7 +32,7 @@ export const webFetchMdParameters = Type.Object(
         type: "string",
         default: "direct",
         description:
-          "direct fetches locally; firecrawl_fallback uses Firecrawl only after HTTP 403; firecrawl skips direct fetching for JS-heavy or poorly extracted pages. Firecrawl requires opt-in via /supi-settings and FIRECRAWL_API_KEY, shares the URL and may consume credits. Never use it for signed, login-protected, private, or paywalled URLs.",
+          "direct fetches locally; firecrawl_fallback fetches directly and uses Firecrawl only after HTTP 403; firecrawl skips direct fetching, for JavaScript-rendered or poorly extracted pages. Firecrawl shares the URL with a third party and may consume credits; never use it for signed, login-protected, private, or paywalled URLs.",
       }),
     ),
     absLinks: Type.Optional(
@@ -42,7 +43,7 @@ export const webFetchMdParameters = Type.Object(
     ),
     timeoutMs: Type.Optional(
       Type.Integer({
-        description: "Timeout per direct request and for the complete Firecrawl attempt (ms)",
+        description: "Timeout in ms",
         default: 30_000,
         minimum: 0,
         maximum: FETCH_TIMEOUT_MAX_MS,
