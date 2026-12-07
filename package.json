@@ -50,6 +50,7 @@
     "test:language-baseline:acceptance": "node scripts/language-baseline/verify-prerequisites.mjs && vitest run --config packages/supi-code-intelligence/vitest.acceptance.config.ts --reporter=agent",
     "declarations:check": "node scripts/prompt-cost.mjs --max-declaration-chars 20000 --max-codemode-chars 700",
     "skills:check": "pnpm --filter @mrclrchtr/supi-skill-patches check",
+    "docs:links": "devkit docs links",
     "skills:patches:compose": "pnpm --filter @mrclrchtr/supi-skill-patches patches:compose",
     "skills:patches:split": "pnpm --filter @mrclrchtr/supi-skill-patches patches:split",
     "skills:sync": "pnpm --filter @mrclrchtr/supi-skill-patches skills:sync",
@@ -57,8 +58,8 @@
     "pack:check": "node scripts/pack-all.mjs",
     "pack:verify": "node scripts/pack-all.mjs",
     "check:fast": "pnpm biome",
-    "check": "pnpm biome && pnpm typecheck && pnpm skills:check && pnpm declarations:check && pnpm test",
-    "check:ai": "pnpm biome:ai && pnpm typecheck:ai && pnpm skills:check && pnpm declarations:check && pnpm test:ai",
+    "check": "pnpm biome && pnpm typecheck && pnpm skills:check && pnpm declarations:check && pnpm docs:links && pnpm test",
+    "check:ai": "pnpm biome:ai && pnpm typecheck:ai && pnpm skills:check && pnpm declarations:check && pnpm docs:links && pnpm test:ai",
     "check:fix": "pnpm biome:fix",
     "verify": "pnpm --filter @mrclrchtr/supi-tree-sitter check:all-wasm && pnpm check && pnpm test:servers && pnpm pack:verify",
     "verify:ai": "pnpm --filter @mrclrchtr/supi-tree-sitter check:all-wasm && pnpm check:ai && pnpm test:servers:ai && pnpm pack:verify"

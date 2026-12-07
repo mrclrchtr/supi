@@ -50,6 +50,13 @@ steps = (devkit.steps) {
       "**/*.{json,jsonc}"
     )
   }
+
+  // Ignored prefixes and intentionally absent paths: `[docs]` in devkit.toml.
+  ["docs-links"] {
+    glob = List("**/*.md")
+    check = "pnpm exec devkit docs links {{files}}"
+    stomp = true
+  }
 }
 
 // append-only keeps pnpm's log readable without a TTY; hk prints it after the hook run.

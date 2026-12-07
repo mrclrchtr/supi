@@ -4,3 +4,22 @@
 [land]
 # The claim label of an issue goes once its closing commits land (docs/agents/triage-labels.md).
 remove-labels = ["claimed"]
+
+[docs]
+# Skill groups generated from upstream (packages/supi-skill-patches/upstream.json `includedGroups`),
+# whose paths are relative to each skill, and frozen agent-output examples with historical paths
+# (supi-code-intelligence ADR 0003).
+ignore = [
+  "skills/engineering/",
+  "skills/productivity/",
+  "packages/supi-code-intelligence/docs/orientation/",
+]
+# Paths that exist only at runtime or in a user's project, or that name retired files.
+absent-paths = [
+  ".pi/agents",
+  ".pi/supi/agents/",
+  "packages/api",
+  "scripts/install.sh",
+  "scripts/install-all.sh",
+  "scripts/uninstall.sh",
+]
