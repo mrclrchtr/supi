@@ -183,7 +183,7 @@ agent_run({
 
 ## Evidence
 
-- Installed Pi `docs/sdk.md`, `docs/session-format.md`, `docs/sessions.md`, and `docs/extensions.md`: native session history, branch-aware tool-result state, compaction, and retention.
+- `node_modules/@earendil-works/pi-coding-agent/docs/sdk.md`, `node_modules/@earendil-works/pi-coding-agent/docs/session-format.md`, `node_modules/@earendil-works/pi-coding-agent/docs/sessions.md`, and `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`: native session history, branch-aware tool-result state, compaction, and retention.
 - Installed Pi `examples/sdk/11-sessions.ts`: explicit session-manager selection and session disposal.
 - Installed Pi `dist/core/session-manager.d.ts` and `.js`: `SessionManager.inMemory(cwd, options, entries)`, raw branch access, and `createBranchedSession()` copying retained entry payloads.
 - Installed Pi `dist/core/agent-session-runtime.js`: `fork()` uses the selected entry's parent for `position: "before"`, and the entry itself for `position: "at"`.

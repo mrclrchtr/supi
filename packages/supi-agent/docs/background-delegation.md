@@ -173,9 +173,9 @@ agent_cancel({ batchId })
 
 ## Evidence
 
-- Installed Pi `docs/extensions.md`: tool results, custom messages, lifecycle boundaries, modes, and context invalidation.
-- Installed Pi `docs/sdk.md`, `docs/message-types.md`, and `docs/session-format.md`: session ownership and Usage records.
-- Installed Pi `docs/keybindings.md` and `docs/tui.md`: editor input and UI ownership.
+- `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`: tool results, custom messages, lifecycle boundaries, modes, and context invalidation.
+- `node_modules/@earendil-works/pi-coding-agent/docs/sdk.md`, `node_modules/@earendil-works/pi-coding-agent/docs/message-types.md`, and `node_modules/@earendil-works/pi-coding-agent/docs/session-format.md`: session ownership and Usage records.
+- `node_modules/@earendil-works/pi-coding-agent/docs/keybindings.md` and `node_modules/@earendil-works/pi-coding-agent/docs/tui.md`: editor input and UI ownership.
 - Installed Pi `dist/core/extensions/types.d.ts`: extension message delivery, read-only session access, abort settlement, and tree events.
 - Installed Pi `dist/modes/print-mode.js`: session disposal after supplied prompts.
 - Installed Pi `dist/modes/interactive/interactive-mode.js`: Escape behavior when the parent is idle.

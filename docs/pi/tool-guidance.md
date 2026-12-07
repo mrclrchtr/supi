@@ -3,7 +3,7 @@
 Checklist for designing, registering, and improving model-callable tools in Pi extensions. Two goals: the model can select and use the tool correctly, and the tool consumes as little model context as possible.
 
 - Context mechanics and costs (billing tiers, free channels, cache breaks): `context-architecture.md`.
-- Baseline tool API: installed Pi `docs/extensions.md` of `@earendil-works/pi-coding-agent` — the primary source for mechanics, not restated here (§3 of `context-architecture.md` is the index).
+- Baseline tool API: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` — the primary source for mechanics, not restated here (§3 of `context-architecture.md` is the index).
 - SuPi package internals (spec/guidance modules, result assembly): `../conventions/tool-architecture.md`. Transcript rendering: `../conventions/tool-rendering.md`.
 
 ## `description` vs `promptSnippet`
@@ -95,7 +95,7 @@ SuPi naming rules:
 
 ## Registration Shape
 
-Definition fields, canonical example, `prepareArguments`, `StringEnum`, `executionMode`, and `renderShell`: installed Pi `docs/extensions.md` § Custom Tools and § Tool Definition.
+Definition fields, canonical example, `prepareArguments`, `StringEnum`, `executionMode`, and `renderShell`: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Tools and § Tool Definition.
 
 SuPi additions:
 
@@ -104,7 +104,7 @@ SuPi additions:
 
 ## Model-Facing Guidance
 
-Mechanics of `description`, `promptSnippet`, and `promptGuidelines`: installed Pi `docs/extensions.md` § Custom Tools and § Tool Definition. The model-facing destinations are source-verified in installed Pi `dist/core/system-prompt.js` and `dist/core/agent-session.js`. Installed `@earendil-works/pi-ai` `dist/api/*` modules build the provider tool definitions.
+Mechanics of `description`, `promptSnippet`, and `promptGuidelines`: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Tools and § Tool Definition. The model-facing destinations are source-verified in installed Pi `dist/core/system-prompt.js` and `dist/core/agent-session.js`. Installed `@earendil-works/pi-ai` `dist/api/*` modules build the provider tool definitions.
 
 ### Tool `description`
 
@@ -145,7 +145,7 @@ Mechanics of `description`, `promptSnippet`, and `promptGuidelines`: installed P
 
 ## Parameters
 
-Schema basics (TypeBox `Type.Object`, `Type.Optional`, and JSON Schema validation): installed Pi `docs/extensions.md` § Tool Definition and § Tool parameter schemas and TypeBox.
+Schema basics (TypeBox `Type.Object`, `Type.Optional`, and JSON Schema validation): `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Tool Definition and § Tool parameter schemas and TypeBox.
 
 SuPi rules:
 
@@ -171,7 +171,7 @@ SuPi rules:
 
 ## Execution and Results
 
-Contract, throw-for-failure semantics (`isError: true`), `onUpdate` streaming, `signal` handling, `ctx.hasUI` vs `ctx.mode`: installed Pi `docs/extensions.md` § Custom Tools.
+Contract, throw-for-failure semantics (`isError: true`), `onUpdate` streaming, `signal` handling, `ctx.hasUI` vs `ctx.mode`: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Tools.
 
 SuPi rules:
 
@@ -187,7 +187,7 @@ SuPi rules:
 
 ## Output Size
 
-Pi does not automatically truncate custom tool output. Truncation helpers and defaults (`truncateHead`/`truncateTail`, `DEFAULT_MAX_LINES = 2000`, `DEFAULT_MAX_BYTES = 50KB`, truncation notice + full-output path): installed Pi `docs/extensions.md` § Output Truncation.
+Pi does not automatically truncate custom tool output. Truncation helpers and defaults (`truncateHead`/`truncateTail`, `DEFAULT_MAX_LINES = 2000`, `DEFAULT_MAX_BYTES = 50KB`, truncation notice + full-output path): `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Output Truncation.
 
 SuPi rules:
 
@@ -206,28 +206,28 @@ const normalizePathArg = (path: string) => (path.startsWith("@") ? path.slice(1)
 const absolutePath = resolve(ctx.cwd, normalizePathArg(params.path));
 ```
 
-- File-mutating tools participate in the shared per-file queue: `withFileMutationQueue()` semantics, `realpath()` canonicalization, and parallel-execution context: installed Pi `docs/extensions.md` § Custom Tools. Wrap the whole read-modify-write window with the resolved absolute path.
+- File-mutating tools participate in the shared per-file queue: `withFileMutationQueue()` semantics, `realpath()` canonicalization, and parallel-execution context: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Tools. Wrap the whole read-modify-write window with the resolved absolute path.
 
 ## State and Session Safety
 
-- Branch-aware tool state belongs in tool-result `details`, reconstructed from `ctx.sessionManager.getBranch()` on `session_start` and `session_tree`: installed Pi `docs/extensions.md` § State Management.
+- Branch-aware tool state belongs in tool-result `details`, reconstructed from `ctx.sessionManager.getBranch()` on `session_start` and `session_tree`: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § State Management.
 - Use `pi.appendEntry(customType, data)` for extension state that should persist but never reach the model.
-- Do not rely on long tool `content` for durable state: compaction summary serialization truncates tool results to 2,000 characters (official: `docs/compaction.md` § Message Serialization). `details` survives intact and unbilled.
+- Do not rely on long tool `content` for durable state: compaction summary serialization truncates tool results to 2,000 characters (official: `node_modules/@earendil-works/pi-coding-agent/docs/compaction.md` § Message Serialization). `details` survives intact and unbilled.
 
 ## Rendering and TUI Rules
 
-Slots (`renderCall`/`renderResult`), required option handling (`isPartial`, `expanded`, `context.isError`), fallbacks, and best practices: installed Pi `docs/extensions.md` § Custom Rendering. SuPi transcript conventions (collapsed/expanded states, `details` contract): `../conventions/tool-rendering.md`.
+Slots (`renderCall`/`renderResult`), required option handling (`isPartial`, `expanded`, `context.isError`), fallbacks, and best practices: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Rendering. SuPi transcript conventions (collapsed/expanded states, `details` contract): `../conventions/tool-rendering.md`.
 
 SuPi additions:
 
 - Built-in overrides inherit omitted `renderCall`/`renderResult` per slot from the built-in renderer (official: § Overriding Built-in Tools).
 - `renderShell: "self"` strips Pi's Box (background, padding) entirely — the tool must provide its own framing. Avoid unless the tool needs full-screen control.
-- Custom components follow installed Pi `docs/tui.md`: each rendered line fits `width`; implement `invalidate()`; rebuild cached themed strings on invalidation.
+- Custom components follow `node_modules/@earendil-works/pi-coding-agent/docs/tui.md`: each rendered line fits `width`; implement `invalidate()`; rebuild cached themed strings on invalidation.
 
 ## Built-ins, Dynamic Tools, and Events
 
 - To wrap built-ins, delegate to `createReadTool`, `createBashTool`, `createEditTool`, `createWriteTool`, etc. Use operations interfaces for remote/sandbox execution; use `createLocalBashOperations()` for `user_bash`; use `createBashTool(..., { spawnHook })` to adjust command/cwd/env before execution. `createBashTool` applies `commandPrefix` **before** `spawnHook`; strip the prefix manually if the hook needs the raw command.
-- Registration timing, `pi.setActiveTools()` / `getActiveTools()` / `getAllTools()`, `tool_call` blocking/input mutation, `tool_result` patching: installed Pi `docs/extensions.md` (§ Custom Tools, § Dynamic Tool Loading, § Tool Events).
+- Registration timing, `pi.setActiveTools()` / `getActiveTools()` / `getAllTools()`, `tool_call` blocking/input mutation, `tool_result` patching: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` (§ Custom Tools, § Dynamic Tool Loading, § Tool Events).
 - **Activation decision:** keep the always-on active set minimal. Rarely needed tools use the loader pattern with additive activation. Lazy tools rely on their provider-level `description` after they load. They omit `promptSnippet` and `promptGuidelines`. A tool that activates once at session start after an availability check, such as `consulting_run`, is not a lazy tool and may ship prompt metadata: its activation is already one tool transition, and the prompt change joins it. Deferred-native models keep the initial prefix stable. The fallback can break it.
 - New definitions added mid-session are Tier-2 additions for deferred-native models. On the fallback path, they re-bill with the full tool list.
 

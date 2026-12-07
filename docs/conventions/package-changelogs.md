@@ -95,7 +95,7 @@ Do not infer user relevance from touched file paths or synthesize placeholder no
 
 ## Sources
 
-- Installed Pi `docs/packages.md`, section **Show a changelog**.
+- `node_modules/@earendil-works/pi-coding-agent/docs/packages.md`, section **Show a changelog**.
 - Installed Pi `dist/modes/interactive/interactive-mode.js`, extension changelog collection at startup.
 - Installed Pi `dist/utils/changelog.js` and `dist/core/package-manager.js`.
 - [Release preparation](release-preparation.md).

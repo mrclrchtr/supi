@@ -91,7 +91,7 @@ When a borrowed provider delegates to the current parent provider, it must prese
 
 Request handling and registry simple completion were verified against these sources:
 
-- Pi `docs/extensions.md`: model registry and provider auth.
+- `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`: model registry and provider auth.
 - Pi `examples/extensions/summarize.ts`: public registry completion.
 - Pi `dist/core/model-runtime.js`: auth and endpoint preparation.
 - Pi `dist/core/sdk.js` and `provider-attribution.js`: session ID and OpenCode headers.

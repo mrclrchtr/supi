@@ -173,5 +173,5 @@ Pi references, resolved under the installed dependency:
 - `@earendil-works/pi-coding-agent/examples/sdk/14-codemode-mcp.ts`.
 - `@earendil-works/pi-coding-agent/docs/codemode.md`, tool calls, models, storage, and limits.
 - `@earendil-works/pi-coding-agent/docs/extensions.md`, tool exposure and nested execution.
-- `@earendil-works/pi-coding-agent/docs/models.md` and `docs/providers.md`, classifier/image access and availability.
+- `node_modules/@earendil-works/pi-coding-agent/docs/models.md` and `node_modules/@earendil-works/pi-coding-agent/docs/providers.md`, classifier/image access and availability.
 - `@earendil-works/pi-ai/dist/models.d.ts` and `dist/types.d.ts`, model-runtime/provider interfaces.

@@ -6,9 +6,9 @@ Use the installed Pi docs (§3) for complete API contracts. This doc lists exten
 
 Evidence sources:
 
-- Installed Pi docs: `docs/extensions.md`, `docs/compaction.md`, `docs/skills.md`, `docs/session-format.md`, and `docs/sdk.md`.
+- Installed Pi docs: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`, `node_modules/@earendil-works/pi-coding-agent/docs/compaction.md`, `node_modules/@earendil-works/pi-coding-agent/docs/skills.md`, `node_modules/@earendil-works/pi-coding-agent/docs/session-format.md`, and `node_modules/@earendil-works/pi-coding-agent/docs/sdk.md`.
 - Context-control rules in §4–5: installed Pi docs and `core/session-manager.d.ts`.
-- Native Anthropic tool changes in §2 and §4: installed Pi `docs/extensions.md` § Activate tools dynamically and pi-ai `api/anthropic-messages.js` (`buildParams()` and `convertMessages()`).
+- Native Anthropic tool changes in §2 and §4: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Activate tools dynamically and pi-ai `api/anthropic-messages.js` (`buildParams()` and `convertMessages()`).
 - Installed dist source: pi-coding-agent `core/system-prompt.js` and `core/agent-session.js`; pi-ai `api/*`; pi-agent-core `harness/messages.js`.
 
 Items marked **inferred** are not stated in Pi docs or source. Price relations follow provider prompt-caching economics. This guidance excludes user controls: the system prompt skeleton, `AGENTS.md` files, compaction settings, `/tree` and `/fork`, and `PI_CACHE_RETENTION`.
@@ -20,7 +20,7 @@ Pi builds a complete internal `Context` for each model call. Most transports sen
 Paid surfaces:
 
 - **Active tool definitions** — Pi puts each active definition in internal `context.tools`. A definition contains a name, description, and parameter schema. Provider adapters usually send these values in a `tools` field. Deferred loading can put definitions in history. The cached Codex WebSocket transport and Anthropic message threads can retain those definitions in provider context.
-- **Skill metadata catalog** — `<available_skills>` XML in the system prompt: name, description, location per skill. Frontmatter limits (name 64 / description 1,024 chars) and validation in installed Pi `docs/skills.md` § Frontmatter.
+- **Skill metadata catalog** — `<available_skills>` XML in the system prompt: name, description, location per skill. Frontmatter limits (name 64 / description 1,024 chars) and validation in `node_modules/@earendil-works/pi-coding-agent/docs/skills.md` § Frontmatter.
 - **History content** — `content` of tool results and injected custom messages; the largest growing contributor.
 - **Injected messages** — custom messages (`role: "custom"`) via `pi.sendMessage()` or returned from `before_agent_start`; their `content` is sent like normal turns.
 
@@ -64,9 +64,9 @@ On the Anthropic Messages path, native tool changes keep the request-level tool 
 
 ### Tier 3 — cache breaks
 
-- A change to stable-prefix bytes can cause full input billing on the next request. Examples include a changed request-level tool list or a changed leading system prompt. Activation with `promptSnippet` or `promptGuidelines` changes the default system prompt. Pi records prompt and tool changes in later system messages; providers that cannot represent a transition receive a complete transcript checkpoint, which can invalidate the cached prefix. Native Anthropic tool changes can preserve the prefix for additions, removals, and same-name redefinitions. Official reference: installed Pi `docs/extensions.md` § Activate tools dynamically.
-- Compaction and branch-summary calls use fresh routing session IDs. They also disable prompt-cache writes where the provider supports this control (official: `docs/compaction.md` Overview).
-- `compaction.reserveTokens` controls the auto-compaction threshold (`contextWindow - reserveTokens`), not the summary output budget. Summary requests use the model's output limit, reduced when needed so input and output fit the context window (official: `docs/compaction.md` § When It Triggers).
+- A change to stable-prefix bytes can cause full input billing on the next request. Examples include a changed request-level tool list or a changed leading system prompt. Activation with `promptSnippet` or `promptGuidelines` changes the default system prompt. Pi records prompt and tool changes in later system messages; providers that cannot represent a transition receive a complete transcript checkpoint, which can invalidate the cached prefix. Native Anthropic tool changes can preserve the prefix for additions, removals, and same-name redefinitions. Official reference: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Activate tools dynamically.
+- Compaction and branch-summary calls use fresh routing session IDs. They also disable prompt-cache writes where the provider supports this control (official: `node_modules/@earendil-works/pi-coding-agent/docs/compaction.md` Overview).
+- `compaction.reserveTokens` controls the auto-compaction threshold (`contextWindow - reserveTokens`), not the summary output budget. Summary requests use the model's output limit, reduced when needed so input and output fit the context window (official: `node_modules/@earendil-works/pi-coding-agent/docs/compaction.md` § When It Triggers).
 - **Inferred:** an append-only `context_edit` can still change an earlier request prefix. Less model-visible content does not guarantee a cache hit or lower cost on the next request. Compare context savings with the possible loss of cache reuse.
 - Design rule: keep stable input unchanged. Register all tools at startup. Keep activation changes additive and rare.
 
@@ -93,11 +93,11 @@ Read these first (repo pi-docs-first rule). Locations refer to the installed Pi 
 
 ## 4. Extension surfaces for context control
 
-These surfaces are documented in `docs/extensions.md` and `docs/session-format.md`; the notes explain their context costs.
+These surfaces are documented in `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` and `node_modules/@earendil-works/pi-coding-agent/docs/session-format.md`; the notes explain their context costs.
 
 - **System prompt injection** — `before_agent_start` can return a replacement `systemPrompt` (chains across handlers) and a `message` (stored and sent). `event.systemPromptOptions` exposes the structured inputs. Part of the Tier-1 prefix: keep stable.
 - **Tool prompt metadata** — Pi adds `promptSnippet` and `promptGuidelines` to the default system prompt only while the tool is active. Such activation changes Tier 1 bytes. A custom system prompt does not include these fields automatically. Design rules: `tool-guidance.md#model-facing-guidance`.
-- **Dynamic tool loading** — register all tools first, then use `pi.setActiveTools()` to select active tools. Unknown names are ignored. Pi records changes before the next model request. Native Anthropic tool changes send later definitions inline (Tier 2), including same-name redefinitions, under the conditions in §2. The fallback can change the request-level tool list or create a transcript checkpoint and break the prefix (Tier 3). For portable cache behavior, lazy tools should rely on `description` and omit `promptSnippet`/`promptGuidelines`. A tool that activates once at session start after an availability check is not lazy in this sense (`tool-guidance.md` § Built-ins, Dynamic Tools, and Events). Official reference: installed Pi `docs/extensions.md` § Activate tools dynamically.
+- **Dynamic tool loading** — register all tools first, then use `pi.setActiveTools()` to select active tools. Unknown names are ignored. Pi records changes before the next model request. Native Anthropic tool changes send later definitions inline (Tier 2), including same-name redefinitions, under the conditions in §2. The fallback can change the request-level tool list or create a transcript checkpoint and break the prefix (Tier 3). For portable cache behavior, lazy tools should rely on `description` and omit `promptSnippet`/`promptGuidelines`. A tool that activates once at session start after an availability check is not lazy in this sense (`tool-guidance.md` § Built-ins, Dynamic Tools, and Events). Official reference: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Activate tools dynamically.
 - **Output changes before storage** — the `tool_result` event rewrites output before it enters the session. Prefer moving noise from `content` to `details` over deleting information — `details` is free (§1). Spill rules: `tool-guidance.md#output-size`. The 2,000-char cut applies only during summary serialization (official: `compaction.md` § Message Serialization), not in live history.
 - **Persistent context edits** — append a `context_edit` to omit or replace an earlier message in future model context. Raw history and recorded usage stay unchanged. Use boundary entry proposals in extensions, or `appendContextEdit()` on an SDK-owned `SessionManager`. See §5 for target and branch rules.
 - **Per-request conversation changes** — `context` receives a deep copy without system messages. When a handler changes the list, Pi restores the current prompt and tool declarations in a leading system message. An unchanged list keeps intermediate system messages in place. Use this hook to filter conversation content, not to remove the prompt or tools.
@@ -108,7 +108,7 @@ These surfaces are documented in `docs/extensions.md` and `docs/session-format.m
 
 ### Boundary entries and continuation
 
-Official rules: `docs/extensions.md` § turn_start / turn_end and § agent_start / agent_end / agent_before_settle / agent_settled.
+Official rules: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § turn_start / turn_end and § agent_start / agent_end / agent_before_settle / agent_settled.
 
 - `turn_end` runs after assistant and tool-result entries are stored. `agent_before_settle` runs after retries, recovery, compaction, and queued work are exhausted.
 - Both boundaries accept `custom`, `custom_message`, `context_edit`, and `compaction` drafts. Later handlers see earlier proposals in `event.entries` and the rebuilt context in `event.context`.
@@ -118,7 +118,7 @@ Official rules: `docs/extensions.md` § turn_start / turn_end and § agent_start
 
 ## 5. Raw history and model context
 
-Official rules: `docs/session-format.md` § ContextEditEntry and § Context Building; `docs/sdk.md` § Agent and AgentState.
+Official rules: `node_modules/@earendil-works/pi-coding-agent/docs/session-format.md` § ContextEditEntry and § Context Building; `node_modules/@earendil-works/pi-coding-agent/docs/sdk.md` § Agent and AgentState.
 
 | View | Use | Context-edit behavior |
 | --- | --- | --- |

@@ -54,7 +54,7 @@ This uses a documented CLI interface and a documented service parameter. It does
 - A small enabled-flag example exists in [supi-context settings registration](../../packages/supi-context/src/settings-registration.ts).
 - Settings actions can return a user-facing warning through `SettingsApplyResult.notice`. [Interface](../../packages/supi-core/src/settings/settings-registry.ts).
 - Adding shared settings requires a runtime and bundled dependency on `supi-core`. This library-only package has no extension entry to forward.
-- Installed Pi 0.86.1 docs, `docs/extensions.md` under `pi.registerTool`, permit registration at startup or later. They specify `pi.setActiveTools()` for activation changes. Changes must preserve unrelated active tools.
+- Installed Pi 0.86.1 docs, `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` under `pi.registerTool`, permit registration at startup or later. They specify `pi.setActiveTools()` for activation changes. Changes must preserve unrelated active tools.
 - Agent Runs and reviewers do not inherit all parent extension tools. Their fixed capability sets remain unchanged in this scope. [Agent decision](../../packages/supi-agent/docs/adr/0002-use-a-fixed-child-capability-set.md), [Review decision](../../packages/supi-review/docs/adr/0007-run-direct-reviewers-in-frozen-workspaces.md).
 
 ## Approved implementation contract

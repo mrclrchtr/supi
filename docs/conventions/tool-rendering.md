@@ -25,7 +25,7 @@ A tool may open a temporary form with `ctx.ui.custom()`. The tool still needs a 
 `ask_user` is an example of both surfaces:
 
 - `packages/supi-ask-user/src/ui/form.ts` opens the temporary form.
-- `packages/supi-ask-user/src/render/transcript.ts` renders the completed tool result.
+- `packages/supi-ask-user/src/tool/ask_user/render.ts` renders the completed tool result.
 
 Every custom message sent with `display: true` needs a `registerMessageRenderer()` in the same package; Pi's fallback shows the raw `[customType]` header and model-facing `content`. `scripts/__tests__/message-renderers.test.mjs` enforces this; record intentional exceptions in its `FALLBACK_ALLOWED` list with a reason. Custom messages and durable custom entries use different APIs. Use `registerMessageRenderer()` for `pi.sendMessage()` messages and `registerEntryRenderer()` for `pi.appendEntry()` entries. Build their chrome from `message.details` or `entry.data`; do not recover structured facts from message text.
 
@@ -41,7 +41,7 @@ Resolvers run in extension load order. `next()` returns the selection from the r
 
 The extension that registers the resolver must still load. This API does not make renderers from an absent extension available. Handle missing or old `details`, and test resumed calls, resolver order, error results, and current-session HTML export when adding a resolver.
 
-API reference: installed Pi `docs/extensions.md` § Tool rendering and `ToolRendererResolver` in `dist/core/extensions/types.d.ts`.
+API reference: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Tool rendering and `ToolRendererResolver` in `dist/core/extensions/types.d.ts`.
 
 ## Slots
 
@@ -204,5 +204,5 @@ These files show package-specific patterns. Check the complete tool registration
 - **Simple text helpers**: `packages/supi-web/src/tool/render.ts` — `renderToolCall` and `renderCollapsibleTextResult`
 - **Structured code tools**: `packages/supi-code-intelligence/src/tool/<tool>/tui.ts` — per-tool renderers sharing `packages/supi-code-intelligence/src/ui/tui/common.ts`
 - **Stateful multi-task tool**: `packages/supi-agent/src/tool/agent_run/render.ts` — bounded progress and conversation views
-- **Review results**: `packages/supi-review/src/tui/run.ts` — task verdicts and structured findings
-- **Blocking interactive form**: `packages/supi-ask-user/src/ui/form.ts` opens the form; `packages/supi-ask-user/src/render/transcript.ts` renders the transcript result
+- **Review results**: `packages/supi-review/src/tool/review_run/render.ts` — task verdicts and structured findings
+- **Blocking interactive form**: `packages/supi-ask-user/src/ui/form.ts` opens the form; `packages/supi-ask-user/src/tool/ask_user/render.ts` renders the transcript result

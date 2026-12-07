@@ -4,7 +4,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 
 ## Reading order
 
-1. Installed Pi docs first (`docs/index.md` of `@earendil-works/pi-coding-agent`) — never assume Pi APIs from memory.
+1. Installed Pi docs first (`node_modules/@earendil-works/pi-coding-agent/docs/index.md`) — never assume Pi APIs from memory.
 2. `pi/` below — Pi mechanics that affect extension design, verified against installed Pi docs.
 3. `conventions/` below — SuPi conventions for package layout, tool architecture, and rendering.
 4. Per-package `CLAUDE.md` — package-specific gotchas; surfaced by `code_orientation(focus={path: "packages/..."})`.

@@ -247,8 +247,8 @@ Repository sources inspected during the design session:
 
 Installed Pi sources, relative to `node_modules/@earendil-works/pi-coding-agent/`:
 
-- `docs/extensions.md`: active tools, command contexts, hidden durable session data, and UI mode limits.
-- `docs/configuration.md` and `docs/security.md`: project trust and process permissions.
+- `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`: active tools, command contexts, hidden durable session data, and UI mode limits.
+- `node_modules/@earendil-works/pi-coding-agent/docs/configuration.md` and `node_modules/@earendil-works/pi-coding-agent/docs/security.md`: project trust and process permissions.
 - `dist/core/extensions/types.d.ts`: `ExtensionCommandContext.waitForIdle()` contract.
 
 The rules above are the approved contract. The verification record states the checks completed for the implementation.
