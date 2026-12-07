@@ -64,7 +64,10 @@ function fixture() {
   git(["config", "user.email", "test@example.com"]);
   write("skills/engineering/keep/SKILL.md", "Original skill\n");
   write("skills/engineering/remove/SKILL.md", "Removed skill\n");
-  write("packages/supi-skill-patches/upstream.json", '{"tag":"v1.0.0"}\n');
+  write(
+    "packages/supi-skill-patches/upstream.json",
+    '{"commit":"1111111111111111111111111111111111111111"}\n',
+  );
   write(".claude-plugin/marketplace.json", '{"plugins":[]}\n');
   write("README.md", "Outside the generated catalog\n");
   write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
@@ -91,7 +94,7 @@ function savePatchAndReset(repo) {
 
 function pushFixture() {
   const repo = fixture();
-  const branch = "renovate/mattpocock-skills-1.x";
+  const branch = "renovate/mattpocock-skills-digest";
   repo.git(["init", "--bare", join(repo.root, "remote.git")]);
   repo.git(["remote", "add", "origin", join(repo.root, "remote.git")]);
   repo.git(["push", "origin", `HEAD:refs/heads/${branch}`]);
@@ -172,7 +175,10 @@ describe("skill sync workflow", () => {
     repo.write("skills/engineering/keep/SKILL.md", "Updated skill\n");
     repo.write("skills/productivity/new/SKILL.md", "New skill\n");
     rmSync(join(repo.cwd, "skills/engineering/remove"), { recursive: true });
-    repo.write("packages/supi-skill-patches/upstream.json", '{"tag":"v1.1.0"}\n');
+    repo.write(
+      "packages/supi-skill-patches/upstream.json",
+      '{"commit":"2222222222222222222222222222222222222222"}\n',
+    );
     repo.write(".claude-plugin/marketplace.json", '{"plugins":["new"]}\n');
     repo.write("README.md", "Unrelated change\n");
     repo.write("pnpm-lock.yaml", "Unrelated lockfile change\n");
@@ -276,5 +282,18 @@ describe("skill sync workflow", () => {
     );
     expect(rule.automerge).toBe(false);
     expect(rule.matchPackageNames).toEqual(["mattpocock/skills", "mattpocock-skills"]);
+  });
+
+  it("detects the pinned upstream commit as a main digest", () => {
+    const manager = renovate.customManagers.find(
+      (entry) => entry.depNameTemplate === "mattpocock/skills",
+    );
+    const manifest = readFileSync(
+      new URL("../../packages/supi-skill-patches/package.json", import.meta.url),
+      "utf8",
+    );
+    const match = new RegExp(manager.matchStrings[0]).exec(manifest);
+    expect(match?.groups?.currentDigest).toMatch(/^[0-9a-f]{40}$/);
+    expect(manager).toMatchObject({ datasourceTemplate: "git-refs", currentValueTemplate: "main" });
   });
 });
