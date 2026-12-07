@@ -1,18 +1,26 @@
 import type { ServerCapabilities } from "vscode-languageserver-protocol";
 
-/** Query and refactor operations that the public LSP runtime can report. */
-export type ServerOperationName =
-  | "hover"
-  | "definition"
-  | "references"
-  | "implementation"
-  | "document_symbol"
-  | "workspace_symbol"
-  | "rename_symbol"
-  | "prepare_rename"
-  | "code_action"
-  | "source_action"
-  | "code_action_resolve";
+/**
+ * Query and refactor operations that the public LSP runtime can report, in
+ * display order. Consumers derive their schemas and allowlists from this list,
+ * so a new operation reaches every surface or fails the typecheck.
+ */
+export const SERVER_OPERATION_NAMES = [
+  "hover",
+  "definition",
+  "references",
+  "implementation",
+  "document_symbol",
+  "workspace_symbol",
+  "rename_symbol",
+  "prepare_rename",
+  "code_action",
+  "source_action",
+  "code_action_resolve",
+] as const;
+
+/** One operation from {@link SERVER_OPERATION_NAMES}. */
+export type ServerOperationName = (typeof SERVER_OPERATION_NAMES)[number];
 
 /** Whether a server advertises one operation in its negotiated capabilities. */
 export type ServerAdvertisement = "advertised" | "not-advertised" | "unknown";
@@ -205,7 +213,7 @@ function codeActionFamilySupport(
 /** Build the honest operation-support projection for one negotiated server. */
 export function getServerOperationSupport(
   capabilities: ServerCapabilities | null,
-): ServerOperationSupportMap {
+): Record<ServerOperationName, ServerOperationSupport> {
   return {
     hover: advertisedOperation(capabilities, supportsHover),
     definition: advertisedOperation(capabilities, supportsDefinition),

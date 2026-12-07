@@ -1,3 +1,4 @@
+import { SERVER_OPERATION_NAMES, type ServerOperationName } from "@mrclrchtr/supi-lsp/api";
 import { Type } from "typebox";
 import { HEALTH_DIAGNOSTIC_MESSAGE_LIMIT } from "../../session/health-types.ts";
 
@@ -89,19 +90,13 @@ const operation = object({
   kinds: Type.Optional(Type.Array(Type.String())),
   anyKind: Type.Optional(Type.Boolean()),
 });
-const support = object({
-  hover: Type.Optional(operation),
-  definition: Type.Optional(operation),
-  references: Type.Optional(operation),
-  implementation: Type.Optional(operation),
-  document_symbol: Type.Optional(operation),
-  workspace_symbol: Type.Optional(operation),
-  rename_symbol: Type.Optional(operation),
-  prepare_rename: Type.Optional(operation),
-  code_action: Type.Optional(operation),
-  source_action: Type.Optional(operation),
-  code_action_resolve: Type.Optional(operation),
-});
+const optionalOperation = Type.Optional(operation);
+const support = object(
+  Object.fromEntries(SERVER_OPERATION_NAMES.map((name) => [name, optionalOperation])) as Record<
+    ServerOperationName,
+    typeof optionalOperation
+  >,
+);
 const server = object({
   name: Type.String(),
   root: Type.String(),

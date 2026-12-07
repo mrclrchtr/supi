@@ -1,4 +1,8 @@
-import type { DiagnosticEvidenceSummary, ServerOperationSupport } from "@mrclrchtr/supi-lsp/api";
+import {
+  type DiagnosticEvidenceSummary,
+  SERVER_OPERATION_NAMES,
+  type ServerOperationSupport,
+} from "@mrclrchtr/supi-lsp/api";
 import type { Static } from "typebox";
 import { classifyDiagnosticCoverage } from "../../diagnostics/coverage.ts";
 import type {
@@ -169,19 +173,6 @@ export function structuredHealthResult(data: HealthData): Output {
               }
             : {}),
         };
-  const operations = [
-    "hover",
-    "definition",
-    "references",
-    "implementation",
-    "document_symbol",
-    "workspace_symbol",
-    "rename_symbol",
-    "prepare_rename",
-    "code_action",
-    "source_action",
-    "code_action_resolve",
-  ] as const;
   const servers = data.servers.map(
     ({
       name,
@@ -207,7 +198,7 @@ export function structuredHealthResult(data: HealthData): Output {
       ...(operationSupport
         ? {
             operationSupport: Object.fromEntries(
-              operations.flatMap((key) => {
+              SERVER_OPERATION_NAMES.flatMap((key) => {
                 const item = operationSupport[key];
                 return item ? [[key, structuredOperationSupport(item)]] : [];
               }),

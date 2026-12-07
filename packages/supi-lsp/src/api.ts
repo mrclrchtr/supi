@@ -10,6 +10,7 @@ export {
 export {
   getServerOperationSupport,
   isCodeActionKindInRange,
+  SERVER_OPERATION_NAMES,
   supportsCodeActionResolve,
   supportsCodeActions,
   supportsPrepareRename,
