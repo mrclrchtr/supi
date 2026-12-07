@@ -14,7 +14,7 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 
  Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
 
-+Use `review_run` when available: one Review with `standards` and `spec` tasks, both with `mode: "change"`. Pass `git merge-base <fixed-point> HEAD` as `target.committed.from`: `review_run` compares two-dot, so this matches the three-dot diff from step 1. The Review supplies the repository instruction files for the changed paths; in each task's `instructions`, name any other standards source or the spec and quote the rules or spec lines that apply.
++Use `review_run` when available: one Review with `standards` and `spec` tasks, both with `mode: "change"`. Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; in each task's `instructions`, name any other standards source or the spec and quote the rules or spec lines that apply.
 +
 +`review_run` runs in one of two modes:
 +
@@ -23,14 +23,14 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 +
  **Standards sub-agent prompt** should include:
 
- - The full diff command and commit list.
+ - Both diff commands and the commit list.
  - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 -- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 +- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces."
 
  **Spec sub-agent prompt** should include:
 
- - The diff command and commit list.
+ - Both diff commands and the commit list.
  - The path or fetched contents of the spec.
 -- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 +- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding."
@@ -94,8 +94,8 @@ diff --git a/skills/engineering/implement-spec/SKILL.md b/skills/engineering/imp
 
  3. Create the integration branch. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first merge in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
 
--4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch. Each implementer subagent:
-+4. Use **implementer subagents** to implement each ticket or package, each in its own worktree on its own branch. Each implementer subagent:
+-4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
++4. Use a fresh **implementer subagent** for each ticket or package, each in its own worktree on its own branch. Each implementer subagent:
     - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
 -   - calls the Skill tool with `tdd` to build the ticket;
 -   - merges the integration branch tip into its own branch before reporting done
@@ -110,28 +110,28 @@ diff --git a/skills/engineering/implement-spec/SKILL.md b/skills/engineering/imp
 -6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 +6. Once a ticket is fully merged, including all its packages, review the ticket: use `read` to load the `code-review` skill's `SKILL.md` and follow it, with the integration branch commit before the ticket's first merge as the fixed point. Fix the findings, and any assumption the user rejected, in a fresh **implementer subagent** before the frontier moves on. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
--7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Fix all issues raised by the code review in a single **implementer subagent**.
-+7. Once all tickets are complete, use `read` to load the `code-review` skill's `SKILL.md` and follow it on the integration branch. Fix all issues raised by the code review in a single **implementer subagent**.
+-7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Fix all issues raised by the code review in a single fresh **implementer subagent**.
++7. Once all tickets are complete, use `read` to load the `code-review` skill's `SKILL.md` and follow it on the integration branch. Fix all issues raised by the code review in a single fresh **implementer subagent**.
 
- 8. If a draft PR exists, mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
+ 8. If a draft PR exists, rewrite its body (keeping the closing references), comment the code review's reports on it and mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
 
 diff --git a/skills/engineering/implement/SKILL.md b/skills/engineering/implement/SKILL.md
 --- a/skills/engineering/implement/SKILL.md
 +++ b/skills/engineering/implement/SKILL.md
 @@ -8,10 +8,10 @@
 
- If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
+ If the user passes a ticket reference, fetch it (and its spec, if any) from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
 
 -Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 +Use `read` to load the `tdd` skill's `SKILL.md` and follow it where possible, at pre-agreed seams.
 
  Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
--Once done, call the Skill tool with "code-review" to review the work.
-+Once done, use `read` to load the `code-review` skill's `SKILL.md` and follow it to review the work.
+-Once done, commit your work to the current branch.
++Once done, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit your work to the current branch.
 
--Commit your work to the current branch.
-+After the review, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit the changes.
+-Then call the Skill tool with "code-review" to review the work. Commit any fixes on top.
++Then use `read` to load the `code-review` skill's `SKILL.md` and follow it to review the work. Commit any fixes on top, again following the `commit` skill.
 diff --git a/skills/engineering/improve-codebase-architecture/SKILL.md b/skills/engineering/improve-codebase-architecture/SKILL.md
 --- a/skills/engineering/improve-codebase-architecture/SKILL.md
 +++ b/skills/engineering/improve-codebase-architecture/SKILL.md
@@ -164,7 +164,7 @@ diff --git a/skills/engineering/improve-codebase-architecture/SKILL.md b/skills/
 
 @@ -65,7 +65,7 @@
 
- Side effects happen inline as decisions crystallize; call the Skill tool with "domain-modeling" to keep the domain model current as you go:
+ Side effects happen inline as decisions crystallize:
 
 -- **Naming a deepened module after a concept not in `GLOSSARY.md`?** Add the term to `GLOSSARY.md`. Create the file lazily if it doesn't exist.
 -- **Sharpening a fuzzy term during the conversation?** Update `GLOSSARY.md` right there.

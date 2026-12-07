@@ -3,15 +3,15 @@ diff --git a/skills/engineering/implement/SKILL.md b/skills/engineering/implemen
 +++ b/skills/engineering/implement/SKILL.md
 @@ -8,10 +8,10 @@
 
- If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
+ If the user passes a ticket reference, fetch it (and its spec, if any) from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
 
 -Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 +Use `read` to load the `tdd` skill's `SKILL.md` and follow it where possible, at pre-agreed seams.
 
  Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
--Once done, call the Skill tool with "code-review" to review the work.
-+Once done, use `read` to load the `code-review` skill's `SKILL.md` and follow it to review the work.
+-Once done, commit your work to the current branch.
++Once done, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit your work to the current branch.
 
--Commit your work to the current branch.
-+After the review, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit the changes.
+-Then call the Skill tool with "code-review" to review the work. Commit any fixes on top.
++Then use `read` to load the `code-review` skill's `SKILL.md` and follow it to review the work. Commit any fixes on top, again following the `commit` skill.

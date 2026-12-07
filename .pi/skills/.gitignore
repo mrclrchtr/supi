@@ -6,6 +6,7 @@
 /handoff
 /loop-me
 /migrate-to-shoehorn
+/perfect-docs
 /pnpm-mattpocock-skills-code-review
 /pnpm-mattpocock-skills-codebase-design
 /pnpm-mattpocock-skills-diagnosing-bugs
@@ -28,6 +29,7 @@
 /setup-matt-pocock-skills
 /setup-pre-commit
 /setup-ts-deep-modules
+/software-factory
 /teach
 /to-questionnaire
 /triage

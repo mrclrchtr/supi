@@ -1,6 +1,6 @@
 {
   "repository": "mattpocock/skills",
-  "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+  "commit": "b2fb44151ea2afdfc7a15b5928eff495285e2dc4",
   "includedGroups": {
     "engineering": true,
     "productivity": true
@@ -33,7 +33,9 @@
       "chief-of-staff",
       "claude-handoff",
       "loop-me",
+      "perfect-docs",
       "setup-ts-deep-modules",
+      "software-factory",
       "writing-beats",
       "writing-fragments",
       "writing-shape"

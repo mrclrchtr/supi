@@ -14,7 +14,7 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 
  Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
 
-+Use `review_run` when available: one Review with `standards` and `spec` tasks, both with `mode: "change"`. Pass `git merge-base <fixed-point> HEAD` as `target.committed.from`: `review_run` compares two-dot, so this matches the three-dot diff from step 1. The Review supplies the repository instruction files for the changed paths; in each task's `instructions`, name any other standards source or the spec and quote the rules or spec lines that apply.
++Use `review_run` when available: one Review with `standards` and `spec` tasks, both with `mode: "change"`. Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; in each task's `instructions`, name any other standards source or the spec and quote the rules or spec lines that apply.
 +
 +`review_run` runs in one of two modes:
 +
@@ -23,14 +23,14 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 +
  **Standards sub-agent prompt** should include:
 
- - The full diff command and commit list.
+ - Both diff commands and the commit list.
  - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 -- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 +- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces."
 
  **Spec sub-agent prompt** should include:
 
- - The diff command and commit list.
+ - Both diff commands and the commit list.
  - The path or fetched contents of the spec.
 -- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 +- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding."
