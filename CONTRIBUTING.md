@@ -41,9 +41,9 @@ Pi loads the extensions directly from source; there is no build step. `.pi/setti
 | Command | Covers | Use when |
 | --- | --- | --- |
 | `pnpm check:fast` | Biome | Quick feedback while editing |
-| `pnpm check` | Biome, TypeScript, skills catalog, and unit tests | Before pushing a change |
+| `pnpm check` | `hk check --all`: the pre-commit steps, workflow lint, TypeScript, skills catalog, WASM grammars, and unit tests; the same check as `devkit land` and CI | Before pushing a change |
 | `pnpm test:servers` | Tests against real language servers | You changed `supi-lsp` or the LSP substrate of Code Intelligence |
-| `pnpm verify` | `check`, language-server tests, WASM grammars, and package tarballs | Dependency, packaging, or cross-package changes |
+| `pnpm verify` | `check`, language-server tests, and package tarballs | Dependency, packaging, or cross-package changes |
 | `pnpm check:fix` | Biome fixes | Formatting or lint failures |
 
 Language-server tests need the matching servers on `PATH`. Scripts ending in `:ai` produce lower-noise output for coding agents. CI runs the gates in [CI and release gates](docs/conventions/ci-verification.md) on every PR and every push to `main`.
