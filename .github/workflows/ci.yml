@@ -59,33 +59,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-plan.mjs
 
-  workflow-lint:
-    needs: ci-plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout verification commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.ci-plan.outputs.sha }}
-          persist-credentials: false
-      - name: Install pinned workflow tools
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: 2026.11.16
-          install_args: jactionlint shellcheck
-          # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
-          cache_save: ${{ github.event_name != 'pull_request' }}
-      # Configured in .github/jactionlint.yaml; ShellCheck checks run steps.
-      - name: Lint GitHub Actions workflows
-        env:
-          MISE_EXEC_AUTO_INSTALL: "false"
-        run: mise exec -- jactionlint
-
+  # The checks of `devkit land`: the commits of the range, then `hk check --all`. The job keeps
+  # its name, a required status check.
   conventional-commits:
     needs: ci-plan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout verification commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,11 +72,11 @@ jobs:
           ref: ${{ needs.ci-plan.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Install pinned commit-check tools
+      - name: Install pinned check tools
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: 2026.11.16
-          install_args: node pnpm hk gitleaks
+          install_args: node pnpm hk gitleaks jactionlint shellcheck
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
       # The Hook Baseline's commitlint step runs node_modules/.bin/devkit commit-msg.
@@ -125,6 +104,12 @@ jobs:
             range=(--from "$FROM_SHA" --to "$TO_SHA")
           fi
           node scripts/changelog-commit-type.mjs "${range[@]}"
+      # The top-level steps and the check hook of hk.pkl: lint, workflow lint, typecheck, skills,
+      # declarations, WASM consistency, and the test suite without real language servers.
+      - name: Run hk checks
+        env:
+          MISE_EXEC_AUTO_INSTALL: "false"
+        run: mise exec -- hk check --all
 
   workspace-checks:
     needs: ci-plan
@@ -143,44 +128,13 @@ jobs:
         if: needs.ci-plan.outputs.version != ''
         run: node scripts/release-validation.mjs
       - name: Set up workspace dependencies
+        if: needs.ci-plan.outputs.mode == 'full'
         uses: ./.github/actions/setup-pnpm
-      - name: Run fast workspace checks
-        run: |
-          pnpm --filter @mrclrchtr/supi-tree-sitter check:all-wasm
-          pnpm biome:ai
-          pnpm typecheck:ai
-          pnpm skills:check
-          pnpm declarations:check
-          pnpm docs:links
       - name: Verify staged package tarballs
         if: needs.ci-plan.outputs.mode == 'full'
         run: pnpm pack:verify
 
-  # Runs for PRs too. The language-baseline job runs the `servers` project with every server provisioned.
-  tests:
-    needs: ci-plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout verification commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.ci-plan.outputs.sha }}
-          persist-credentials: false
-      - name: Set up workspace dependencies
-        uses: ./.github/actions/setup-pnpm
-      - name: Run test suite without real language servers
-        run: pnpm test:ai --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-results.json"
-      # Per-file and per-test durations on the standard runner, for test-runtime comparisons.
-      - name: Upload test timings
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vitest-results
-          path: ${{ runner.temp }}/vitest-results.json
-          if-no-files-found: warn
-          retention-days: 14
-
+  # Runs the `servers` Vitest project with every server provisioned.
   language-baseline:
     needs: ci-plan
     runs-on: ${{ matrix.os }}
@@ -301,7 +255,7 @@ jobs:
 
   verify:
     if: always()
-    needs: [ci-plan, workflow-lint, conventional-commits, workspace-checks, tests, installer, language-baseline]
+    needs: [ci-plan, conventional-commits, workspace-checks, installer, language-baseline]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -309,10 +263,8 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.ci-plan.result }}
           MODE: ${{ needs.ci-plan.outputs.mode }}
-          WORKFLOW_LINT_RESULT: ${{ needs.workflow-lint.result }}
           COMMITS_RESULT: ${{ needs.conventional-commits.result }}
           WORKSPACE_RESULT: ${{ needs.workspace-checks.result }}
-          TEST_RESULT: ${{ needs.tests.result }}
           INSTALLER_RESULT: ${{ needs.installer.result }}
           LANGUAGE_BASELINE_RESULT: ${{ needs.language-baseline.result }}
         run: |
@@ -320,7 +272,7 @@ jobs:
             echo '::error::Unknown verification mode'
             exit 1
           fi
-          for result in "$PLAN_RESULT" "$WORKFLOW_LINT_RESULT" "$COMMITS_RESULT" "$WORKSPACE_RESULT" "$TEST_RESULT" "$INSTALLER_RESULT" "$LANGUAGE_BASELINE_RESULT"; do
+          for result in "$PLAN_RESULT" "$COMMITS_RESULT" "$WORKSPACE_RESULT" "$INSTALLER_RESULT" "$LANGUAGE_BASELINE_RESULT"; do
             if [[ "$result" != success ]]; then
               echo '::error::Required verification checks did not succeed'
               exit 1

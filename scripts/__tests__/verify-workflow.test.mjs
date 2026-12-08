@@ -17,10 +17,8 @@ function runGate(overrides = {}) {
       ...process.env,
       MODE: "full",
       PLAN_RESULT: "success",
-      WORKFLOW_LINT_RESULT: "success",
       COMMITS_RESULT: "success",
       WORKSPACE_RESULT: "success",
-      TEST_RESULT: "success",
       INSTALLER_RESULT: "success",
       LANGUAGE_BASELINE_RESULT: "success",
       ...overrides,
@@ -69,10 +67,8 @@ describe("workflow concurrency", () => {
 describe("verification workflow contracts", () => {
   it("uses the immutable planned SHA for every check, including manual tag retries", () => {
     for (const name of [
-      "workflow-lint",
       "conventional-commits",
       "workspace-checks",
-      "tests",
       "language-baseline",
       "installer",
     ]) {
@@ -96,10 +92,8 @@ describe("verification workflow contracts", () => {
 
   it.each([
     "PLAN_RESULT",
-    "WORKFLOW_LINT_RESULT",
     "COMMITS_RESULT",
     "WORKSPACE_RESULT",
-    "TEST_RESULT",
     "INSTALLER_RESULT",
     "LANGUAGE_BASELINE_RESULT",
   ])("requires %s in every verification mode", (field) => {
