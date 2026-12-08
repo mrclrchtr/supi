@@ -33,6 +33,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 | [Graph reference selection](conventions/code-graph-reference-selection.md) | File-distributed reference selection, consistent Read-next guidance, and acceptance cases | You change Graph reference selection or its presentation |
 | [CI and release gates](conventions/ci-verification.md) | PR checks, pre-tag verification, immutable release candidates, manual retries, and Renovate grouping | You change CI jobs, releasing, workspace dependencies, or dependency-update policy |
 | [Release preparation](conventions/release-preparation.md) | Local git-cliff preparation, curated release notes, Release Commits on main, and recovery | You prepare a release, change release notes generation, or change version bumping |
+| [Package READMEs](conventions/package-readme.md) | Section order, At a glance block, Context cost table rows, token rounding, and what to leave out of a package README | You write or change a package README |
 | [Extension Package changelogs](conventions/package-changelogs.md) | Manual package-note authoring, native Pi update notices, and artifact/release validation | You implement or maintain package changelog authoring and delivery |
 
 ## adr/ and agents/

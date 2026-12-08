@@ -4,7 +4,8 @@ import { stripFrontmatter } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 
 /**
- * Mechanical README rules from `.pi/skills/update-package-readme/SKILL.md` § 4 and § 5, so the
+ * Mechanical README rules from `docs/conventions/package-readme.md` and the root-catalog step of
+ * `.pi/skills/update-package-readme/SKILL.md`, so the
  * review only has to judge wording: every extension README has an At a glance block and a
  * Context cost table of the fixed shape, token estimates use the shared rounding, and the root
  * catalog row states only numbers that the package README states too. Skill invocation costs

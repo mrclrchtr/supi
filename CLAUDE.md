@@ -26,6 +26,7 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 ## Documentation expectations
 
 - Start at `docs/INDEX.md` for repo docs; follow its maintenance rules when adding docs.
+- Before editing a package README, read `docs/conventions/package-readme.md` (section order, At a glance, Context cost rows).
 - Docs target the Pi version declared in dependencies; omit version stamps, retain source references.
 - Add JSDoc for exported APIs, config surfaces, and non-obvious behavior (including complex internals), not trivial private code.
 
