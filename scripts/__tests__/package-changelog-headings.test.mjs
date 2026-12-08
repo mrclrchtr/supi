@@ -1,7 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changelogHeadingError, isBreaking, topHeading } from "../changelog-headings.mjs";
+import {
+  changelogHeadingError,
+  isBreaking,
+  isFeature,
+  topHeading,
+} from "../changelog-headings.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 
@@ -16,14 +21,14 @@ it("prepares unreleased package changelog notes under one shared version", () =>
     if (existsSync(path)) tops[name] = topHeading(readFileSync(path, "utf8"));
   }
 
-  expect(changelogHeadingError(released, tops, false)).toBeNull();
+  expect(changelogHeadingError(released, tops, "patch")).toBeNull();
 });
 
 describe("changelogHeadingError for a breaking commit", () => {
   const tops = { review: "18.1.0", "ask-user": "19.0.0", web: "18.0.0" };
 
   it("names the unreleased headings below the next major version", () => {
-    const error = changelogHeadingError("18.0.0", tops, true);
+    const error = changelogHeadingError("18.0.0", tops, "major");
 
     expect(error).toContain("## [19.0.0]");
     expect(error).toContain("review: 18.1.0");
@@ -32,7 +37,7 @@ describe("changelogHeadingError for a breaking commit", () => {
   });
 
   it("accepts headings already on the next major version", () => {
-    expect(changelogHeadingError("18.0.0", { ...tops, review: "19.0.0" }, true)).toBeNull();
+    expect(changelogHeadingError("18.0.0", { ...tops, review: "19.0.0" }, "major")).toBeNull();
   });
 
   it.each([
@@ -41,5 +46,35 @@ describe("changelogHeadingError for a breaking commit", () => {
     ["fix: mention a BREAKING CHANGE: in prose", false],
   ])("detects a breaking message: %s", (message, expected) => {
     expect(isBreaking(message)).toBe(expected);
+  });
+});
+
+describe("changelogHeadingError for a non-breaking commit", () => {
+  // A feat commit raises the release to a minor version; notes already prepared under the patch
+  // version must move to it, so the message names that target instead of only the mismatch.
+  it("names the minor version a feat commit requires", () => {
+    const error = changelogHeadingError(
+      "20.0.0",
+      { web: "20.0.1", extras: "20.1.0", lsp: "20.0.0" },
+      "minor",
+    );
+
+    expect(error).toContain("## [20.1.0]");
+    expect(error).toContain("web: 20.0.1");
+    expect(error).not.toContain("extras");
+  });
+
+  it("keeps the highest prepared heading when it exceeds the commit's bump", () => {
+    const error = changelogHeadingError("20.0.0", { web: "20.0.1", extras: "20.1.0" }, "patch");
+
+    expect(error).toContain("## [20.1.0]");
+  });
+
+  it.each([
+    ["feat(extras): add a notice", true],
+    ["feat!: drop a command", true],
+    ["fix(feat): typo", false],
+  ])("detects a feature message: %s", (message, expected) => {
+    expect(isFeature(message)).toBe(expected);
   });
 });

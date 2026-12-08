@@ -33,28 +33,44 @@ export function isBreaking(message) {
   return /^\w+(?:\([^)]*\))?!:/.test(header) || /^BREAKING[ -]CHANGE:/m.test(message);
 }
 
+/** Whether a commit message is a feature (`feat` type), which raises the next release to a minor version. */
+export function isFeature(message) {
+  return /^feat(?:\([^)]*\))?!?:/.test(message.split("\n")[0] ?? "");
+}
+
+/** The version a `major`, `minor`, or `patch` bump of `released` gives. */
+function bumped(released, bump) {
+  const [major, minor, patch] = released.split(".").map(Number);
+  if (bump === "major") return `${major + 1}.0.0`;
+  if (bump === "minor") return `${major}.${minor + 1}.0`;
+  return `${major}.${minor}.${patch + 1}`;
+}
+
 /**
  * Return an error message when the unreleased top headings do not share the version the next
  * release gets; otherwise null.
  *
+ * A breaking commit requires the next major version. Otherwise differing headings are an error,
+ * and the message names the highest of them and this commit's own bump as the target.
+ *
  * @param {string} released Version in the root `package.json`.
  * @param {Record<string, string | undefined>} tops Top heading per changelog path.
- * @param {boolean} breaking Whether the commit being created is breaking.
+ * @param {"major" | "minor" | "patch"} bump Release bump of the commit being created.
  */
-export function changelogHeadingError(released, tops, breaking) {
+export function changelogHeadingError(released, tops, bump) {
   const unreleased = Object.entries(tops).filter(([, top]) => top && newer(top, released));
   const versions = [...new Set(unreleased.map(([, top]) => top))];
-  const required = breaking ? `${Number(released.split(".")[0]) + 1}.0.0` : undefined;
-  const wrong = required
-    ? unreleased.filter(([, top]) => top !== required)
-    : versions.length > 1
-      ? unreleased
-      : [];
+  if (bump !== "major" && versions.length <= 1) return null;
+  const required =
+    bump === "major"
+      ? bumped(released, "major")
+      : [...versions, bumped(released, bump)].reduce((a, b) => (newer(b, a) ? b : a));
+  const wrong = unreleased.filter(([, top]) => top !== required);
   if (wrong.length === 0) return null;
   const list = wrong.map(([path, top]) => `  ${path}: ${top}`).join("\n");
-  return required
+  return bump === "major"
     ? `This breaking commit makes the next release ${required}. Rename these unreleased headings to ## [${required}]:\n${list}`
-    : `Unreleased package changelog notes must share one version heading:\n${list}`;
+    : `Unreleased package changelog notes must share one version heading. Rename these to ## [${required}], the highest heading or this commit's ${bump} bump (\`pnpm exec git-cliff --bumped-version\` shows the bump of the earlier commits):\n${list}`;
 }
 
 function git(args) {
@@ -72,7 +88,8 @@ function main(args) {
   for (const path of git(["ls-files", ":(glob)packages/*/CHANGELOG.md"]).split("\n")) {
     if (path) tops[path] = topHeading(git(["show", `:${path}`]));
   }
-  const error = changelogHeadingError(released, tops, isBreaking(message));
+  const bump = isBreaking(message) ? "major" : isFeature(message) ? "minor" : "patch";
+  const error = changelogHeadingError(released, tops, bump);
   if (error) {
     console.error(error);
     process.exit(1);
