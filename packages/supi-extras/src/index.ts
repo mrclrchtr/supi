@@ -12,6 +12,7 @@ import retiredPackages from "./retired-packages.ts";
 import sessionCapabilities from "./session-capabilities.ts";
 import supiFooter from "./supi-footer.ts";
 import tabSpinner from "./tab-spinner.ts";
+import worktreeOverlap from "./worktree-overlap.ts";
 
 export default function (pi: Parameters<typeof tabSpinner>[0]) {
   // User-facing only: an Agent Run child that loads the session's extensions skips it.
@@ -29,4 +30,5 @@ export default function (pi: Parameters<typeof tabSpinner>[0]) {
   retiredPackages(pi);
   codemodeCompact(pi);
   blockMenu(pi);
+  worktreeOverlap(pi);
 }

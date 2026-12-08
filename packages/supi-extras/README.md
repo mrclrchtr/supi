@@ -12,7 +12,7 @@ Makes daily work in the [Pi coding agent](https://github.com/earendil-works/pi) 
 
 | | |
 |---|---|
-| For | You: commands, shortcuts, the footer, and terminal UI. The agent: one `bash` timeout rule. |
+| For | You: commands, shortcuts, the footer, and terminal UI. The agent: one `bash` timeout rule and a notice when local `main` changes its files. |
 | Context cost | ~20 tokens in every request ([details](#context-cost)). `/supi-capabilities` can lower the cost of other packages. |
 | Needs | Nothing. Optional: [`supi-skills`](../supi-skills/README.md) to hide skills per session, [Herdr](https://herdr.dev) for pane status. |
 | Status | Recommended release stack |
@@ -178,6 +178,18 @@ Pi's `bash` tool has no default timeout. When the model calls `bash` without `ti
 
 Agent Runs of SuPi Agent and SuPi Review apply the same default, also without this package.
 
+### Main overlap notice
+
+In a repository that installs [devkit](https://github.com/mrclrchtr/devkit) 1.6.0 or newer as a dependency, the package runs `node_modules/.bin/devkit worktree behind --json` before each prompt. When local `main` has new commits that change files the branch also changes (in its commits or in the working tree), the agent gets a visible message that names the commits and files and asks to rebase onto `main` now. Without it, the agent learns about the conflict only when `devkit land` rebases, after the work is verified. Example:
+
+```text
+Local `main` has new commits that change files this branch also changes (2 commits behind `main`):
+- 3f9c2a1b7e feat(web): add the fetch timeout: packages/supi-web/src/fetch.ts
+Rebase onto `main` now (`git rebase main`) before you continue, …
+```
+
+The package reports each commit and file once and again after a compaction or `/tree` navigation. It stays silent when the branch is behind `main` without overlap, on `main` itself, without a local `main`, and without a repository-local devkit.
+
 ### Headless Git
 
 The package sets `GIT_EDITOR=true` and `GIT_SEQUENCE_EDITOR=true` for Pi and its subprocesses, so a Git command never waits for an interactive editor.
@@ -208,6 +220,7 @@ The package adds one short rule to the system prompt; everything else is termina
 | When | Cost |
 |---|---|
 | Every request | ~20 tokens for the default-timeout rule of `bash`, only while `bash` is active |
+| When used | ~60 tokens plus the commit and file names when local `main` gains commits that overlap the branch ([Main overlap notice](#main-overlap-notice)) |
 
 To reduce the cost of other packages, hide their tools or skills for one session with `/supi-capabilities`, or save the choice as a profile.
 
@@ -217,6 +230,7 @@ To reduce the cost of other packages, hide their tools or skills for one session
 - Prompt drafts are stored as plain text in `~/.pi/agent/supi/prompt-stash.json`. Do not stash secrets.
 - Session capability choices are stored in the session file. Profiles are stored in the SuPi config files.
 - The footer runs local `git` commands in the working directory. Issue links read the `origin` remote; the package sends no network requests for them.
+- Before each prompt, the package runs the repository's own `node_modules/.bin/devkit`, if present, with a 3-second timeout.
 - In a Herdr TUI pane, the package runs the `herdr` CLI (`HERDR_BIN_PATH`, else `herdr` on `PATH`).
 - The Block Menu changes how Pi draws Markdown, because Pi has no extension hook for rendered code blocks.
 

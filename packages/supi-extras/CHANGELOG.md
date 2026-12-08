@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.1.0]
+
+- In a repository that installs devkit 1.6.0 or newer, the agent learns before each prompt when local `main` has new commits that change files its branch also changes. A message names the commits and files and asks to rebase onto `main` now, instead of `devkit land` stopping on conflicts after the work is verified ([#794](https://github.com/mrclrchtr/supi/issues/794)).
+
 ## [20.0.0]
 
 - **Breaking:** project capability profiles and the project default profile apply only in a trusted project, because a profile can turn tools such as `bash` back on. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Display settings (footer, block menu, codemode view) and the `bash` timeout still apply from any project. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
