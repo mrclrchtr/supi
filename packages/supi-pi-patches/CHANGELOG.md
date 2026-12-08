@@ -2,7 +2,7 @@
 
 ## [20.2.0]
 
-- A `write` whose content contains, on a line of its own, the continuation note of a shortened `read` result, such as `[2212 more lines in file. Use offset=31 to continue.]`, is blocked with a reason that suggests `edit` or a complete `read`. Before, a codemode script that read a large file, changed one part, and wrote it back silently cut the file after the first 2,000 lines. Calls from codemode scripts, Agent Runs, and Reviewer Sessions are checked too.
+- A `write` whose content contains, on a line of its own, the continuation note of a shortened `read` result, such as `[2212 more lines in file. Use offset=31 to continue.]`, is blocked with a reason that suggests `edit` or a complete `read`. Before, a codemode script that read a large file, changed one part, and wrote it back silently cut the file after the part `read` showed (2,000 lines or 50 KB). Calls from codemode scripts, Agent Runs, and Reviewer Sessions are checked too.
 
 ## [16.1.0]
 
