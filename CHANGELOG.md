@@ -1,5 +1,30 @@
 # Changelog
 
+## [20.1.0](https://github.com/mrclrchtr/supi/compare/v20.0.0...v20.1.0) (2026-12-08)
+
+This release warns the agent early when local `main` overlaps its branch, stops LSP requests a server does not support, and fixes `web_fetch_md` returning only one section of long pages.
+
+### Code Intelligence & LSP
+
+* Hover, definition, references, and document-symbol requests go only to language servers that advertise them. A server without one, such as the Postgres Language Server without definitions, now gets a clear "does not advertise" result instead of a `Method not found` failure, and `code_health` lists these operations in `operationSupport` ([#783](https://github.com/mrclrchtr/supi/issues/783)).
+
+### Web
+
+* `web_fetch_md` no longer returns one section of a long page as the whole page: when the extracted article holds less than half the text of the page's `<main>` element, the whole main element is converted, and a notice names the characters kept ([#795](https://github.com/mrclrchtr/supi/issues/795)).
+* The four web tool descriptions are shorter, saving about 100 tokens in every request.
+
+### Extras
+
+* In a repository with devkit 1.6.0 or newer, the agent learns before each prompt when local `main` has new commits that change files its branch also changes, and is asked to rebase now instead of hitting conflicts at `devkit land` ([#794](https://github.com/mrclrchtr/supi/issues/794)).
+
+### Skills
+
+* The skills catalog follows mattpocock/skills b2fb4415: `code-review` also reviews uncommitted and untracked files, and `implement` commits before the review and commits fixes on top.
+
+### Maintenance
+
+* Updated development tooling (devkit, its hook baseline, mise, hk).
+
 ## [20.0.0](https://github.com/mrclrchtr/supi/compare/v19.0.0...v20.0.0) (2026-12-07)
 
 This release applies SuPi project settings only in trusted projects, adds a `full` Agent Run profile and shared-worktree writers, gives the Plan Critic the conversation, replaces `review_output` and `/supi-review`, and switches the SQL route to the Postgres Language Server.
