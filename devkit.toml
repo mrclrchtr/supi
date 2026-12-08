@@ -6,6 +6,10 @@
 remove-labels = ["claimed"]
 
 [docs]
+# Repository-maintained skills and prompt templates; linked third-party skills resolve outside these prefixes.
+include = [".pi/skills/", ".pi/prompts/"]
+# Pi docs that CLAUDE.md and the conventions name by their installed path.
+installed-roots = ["node_modules/@earendil-works/pi-coding-agent"]
 # Skill groups generated from upstream (packages/supi-skill-patches/upstream.json `includedGroups`),
 # whose paths are relative to each skill, and frozen agent-output examples with historical paths
 # (supi-code-intelligence ADR 0003).
