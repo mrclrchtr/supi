@@ -33,7 +33,7 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 
 - Before editing files in `packages/<pkg>/`, read `packages/<pkg>/CLAUDE.md` when it exists: it holds package-specific ownership, changelog, and gotchas.
 - For new packages or structural work, follow `docs/conventions/package-layout.md` for role-specific boundaries, layout, and source/test configs.
-- Before adding a tool or changing its parameters, result shape, or renderer, read `docs/conventions/tool-architecture.md` (per-tool layout, specs, execution, results, rendering).
+- Before adding a tool or changing its parameters, result shape, or renderer, read `docs/conventions/tool-architecture.md` (per-tool layout, specs, execution, results, rendering). A custom message with `display: true` needs a renderer: see `docs/conventions/tool-rendering.md`.
 
 ## Commands
 
