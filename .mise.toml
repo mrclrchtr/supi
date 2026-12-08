@@ -5,8 +5,10 @@ minimum_release_age = "7d"
 [tools]
 node = "26.14.0"
 pnpm = "12.25.1"
-# The devkit Hook Baseline needs 2.15.0 or newer (hk: URIs).
-hk = "2.15.0"
+# The devkit Hook Baseline needs 2.15.0 or newer (hk: URIs); 2.16.0 reads HK_QUIET,
+# which quiets the Git hooks for agents. Pinned before `minimum_release_age` passed,
+# so Renovate takes over from the next release.
+hk = "2.16.0"
 pkl = "0.33.1"
 # The Hook Baseline's steps scan the staged files and the pushed commits.
 gitleaks = "8.30.1"
