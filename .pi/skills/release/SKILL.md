@@ -24,14 +24,14 @@ Done when `package.json` carries the new version and `CHANGELOG.md` starts with 
 
 ## 2. Curate the root notes
 
-Rewrite the body of the first `CHANGELOG.md` section. Keep its `## [X.Y.Z](compare-link) (date)` heading line exactly. When the output says **Re-prepared**, keep curated notes and work in the newly listed commits; a section that is still a raw draft (bullets ending in commit-hash links) gets curated in full from `git log vPREVIOUS..HEAD`.
+Rewrite the body of the first `CHANGELOG.md` section with `edit`, replacing the draft text up to the next `## [` heading; older sections stay byte-identical. Keep its `## [X.Y.Z](compare-link) (date)` heading line exactly. When the output says **Re-prepared**, keep curated notes and work in the newly listed commits; a section that is still a raw draft (bullets ending in commit-hash links) gets curated in full from `git log vPREVIOUS..HEAD`.
 
 - Open with one sentence naming the release's themes.
 - Group bullets under `###` headings by user-facing area (for example *Code Intelligence & LSP*, *Agents & Review*, *Web*), largest area first.
 - Each bullet states the user-visible effect, not the implementation. Merge commits that deliver one change into one bullet.
 - Put `### ⚠ BREAKING CHANGES` first when present, each with the required migration step. A breaking footer bumps the version to a major one even when it affects only repository process, such as CI job names. When no breaking entry changes a published API, command, config, or extension behavior, ask the user whether to re-prepare as a minor release with `--version`, and drop that entry from the notes.
 - Keep issue links (`[#576](https://github.com/mrclrchtr/supi/issues/576)`); drop commit hashes.
-- Collapse routine dependency updates into one bullet; name Pi upgrades explicitly.
+- Collapse routine runtime dependency updates into one bullet; name Pi upgrades explicitly. Development tooling updates (devkit, hooks, mise, hk) are internal.
 - Read a commit with `git show --stat <sha>` whenever its subject leaves the user impact unclear.
 
 Done when every commit in `git log --oneline vPREVIOUS..HEAD` is covered by a bullet or deliberately dropped as internal. The draft omits `refactor` and `docs` commits, and one of them can reverse or extend a drafted change.
