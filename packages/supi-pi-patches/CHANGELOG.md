@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.2.0]
+
+- A `write` whose content contains, on a line of its own, the continuation note of a shortened `read` result, such as `[2212 more lines in file. Use offset=31 to continue.]`, is blocked with a reason that suggests `edit` or a complete `read`. Before, a codemode script that read a large file, changed one part, and wrote it back silently cut the file after the first 2,000 lines. Calls from codemode scripts, Agent Runs, and Reviewer Sessions are checked too.
+
 ## [16.1.0]
 
 - New package for prompt rules that correct recurring model mistakes with Pi's built-in tools. It takes over the `<shell>` system prompt section from `@mrclrchtr/supi-agent` and `@mrclrchtr/supi-review`: with `bash` active, the model learns whether `sed` is GNU sed or BSD sed (`sed -i '' ...`). The GNU line no longer shows a command. Install this package to keep the section in the main session; Agent Runs and Reviewer Sessions get it without it.

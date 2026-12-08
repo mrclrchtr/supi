@@ -3,11 +3,12 @@ import { registerBashHints } from "./bash-hints.ts";
 import { registerJevGuidance } from "./jev-guidance.ts";
 import { registerLongLineLimit } from "./long-lines.ts";
 import { registerShellHints } from "./shell-hints.ts";
+import { registerTruncatedWriteGuard } from "./truncated-write.ts";
 
 /**
  * Register every Pi patch: prompt rules that correct recurring model mistakes with Pi's built-in
- * tools, Jev guidance while Pi's codemode is selected, and the limit for long lines in bash
- * results. Each patch is idempotent, so
+ * tools, Jev guidance while Pi's codemode is selected, the limit for long lines in bash
+ * results, and the guard against writing content built from a shortened read. Each patch is idempotent, so
  * several registrations in one session are harmless. Usable directly as a child-session extension
  * factory.
  */
@@ -16,4 +17,5 @@ export function registerPiPatches(pi: ExtensionAPI): void {
   registerJevGuidance(pi);
   registerBashHints(pi);
   registerLongLineLimit(pi);
+  registerTruncatedWriteGuard(pi);
 }
