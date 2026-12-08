@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 import type { WebFetchMdOutput } from "../../src/tool/web_fetch_md/result-schema.ts";
+import { splitSectionsPage } from "../helpers/split-sections-page.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 interface ThemeMock {
@@ -291,6 +292,14 @@ describe("webExtension", () => {
           { headers: { "content-type": "text/html" } },
         ),
       expected: "may render its content with JavaScript",
+    },
+    {
+      name: "a page whose extraction kept one of its sections",
+      response: () =>
+        new Response(splitSectionsPage({ main: false }), {
+          headers: { "content-type": "text/html" },
+        }),
+      expected: "parts of the page are probably missing",
     },
   ])("flags $name instead of returning it as an ordinary page", async ({ response, expected }) => {
     const pi = createPiMock();

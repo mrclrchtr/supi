@@ -67,7 +67,7 @@ What you get for other content:
 
 A page of up to 15,000 characters comes back in the result. A longer page goes to a temporary Markdown file, and the agent reads the parts it needs. You can ask for inline or file output.
 
-When a fetch succeeds but the content is probably not the page, the result starts with a notice. This occurs for an empty response and for HTML with almost no text, which is typical for pages that JavaScript renders. A [Firecrawl](#firecrawl-for-blocked-or-javascript-pages) fetch is the usual retry.
+When a fetch succeeds but the content is probably not the page, the result starts with a notice. This occurs for an empty response and for HTML with almost no text, which is typical for pages that JavaScript renders. It also occurs when the page's main content is much longer than the extracted article. The tool then converts the whole `<main>` element, or keeps the article when the page has none. A [Firecrawl](#firecrawl-for-blocked-or-javascript-pages) fetch is the usual retry.
 
 Fetch errors name the URL and the HTTP status. The tool does not look for a page that moved.
 

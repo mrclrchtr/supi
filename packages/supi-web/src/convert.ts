@@ -11,6 +11,37 @@ import { languageForContentType } from "./media.ts";
 const ORIGINAL_URL_ATTRIBUTE = "data-supi-original-url";
 
 /**
+ * Readability keeps one top container and only its qualifying siblings, so a page that nests each
+ * section in its own container loses all but one section. Extraction counts as lossy when the
+ * article holds less than this share of the page's visible text...
+ */
+const EXTRACTION_LOSS_RATIO = 0.5;
+/** ...and at least this many characters of visible text are missing, so menus alone never count. */
+const EXTRACTION_LOSS_MIN_CHARS = 2000;
+
+/** Text that reader-mode extraction dropped from a page; see {@link convertHtml}. */
+export interface ExtractionLoss {
+  /** Visible text characters in the Readability article. */
+  articleChars: number;
+  /**
+   * Visible text characters in the page's main element, or, when it has none, in its body
+   * without navigation, header, footer, and sidebar landmarks.
+   */
+  pageChars: number;
+  /**
+   * Content that was converted: `main` when the page's main element replaced the article,
+   * `article` when the page has no main element and the incomplete article was kept.
+   */
+  source: "main" | "article";
+}
+
+/** Markdown converted from a response, with any text that extraction dropped. */
+export interface HtmlConversion {
+  markdown: string;
+  extractionLoss?: ExtractionLoss;
+}
+
+/**
  * Convert HTML to clean Markdown.
  *
  * @param html - Raw HTML string.
@@ -24,11 +55,27 @@ export async function htmlToMarkdown(
   baseUrl: string,
   options: { absLinks?: boolean; contentType?: string } = {},
 ): Promise<string> {
+  return (await convertHtml(html, baseUrl, options)).markdown;
+}
+
+/**
+ * Convert HTML to clean Markdown like {@link htmlToMarkdown} and report extraction loss.
+ *
+ * When the Readability article holds much less text than the page's `main` element (or
+ * `[role=main]`), the whole main element is converted instead. Without a main element the
+ * article is kept, because the body also holds navigation and footers. Either way
+ * `extractionLoss` reports the loss so callers can tell the reader.
+ */
+export async function convertHtml(
+  html: string,
+  baseUrl: string,
+  options: { absLinks?: boolean; contentType?: string } = {},
+): Promise<HtmlConversion> {
   const absLinks = options.absLinks ?? true;
 
   if (!isHtml(html)) {
     // Not HTML — wrap as fenced code block
-    return wrapAsCodeBlock(html, baseUrl, options.contentType);
+    return { markdown: wrapAsCodeBlock(html, baseUrl, options.contentType) };
   }
 
   const doc = createDocument(html, baseUrl);
@@ -41,14 +88,31 @@ export async function htmlToMarkdown(
     }
   }
 
+  // Readability mutates the document, so capture the reference text and main content first.
+  const main = doc.querySelector("main, [role=main]");
+  const mainHtml = main?.innerHTML;
+  const pageChars = visibleTextLength((main ?? bodyWithoutLandmarks(doc))?.textContent);
+
   // Extract article content with Readability
   const readability = new Readability(doc);
   const article = readability.parse();
 
   const title = article?.title?.trim() || doc.title?.trim() || "";
 
-  // Use Readability content, or fall back to body
-  const contentHtml = article?.content || doc.body?.innerHTML || html;
+  const extractionLoss = article
+    ? detectExtractionLoss(
+        visibleTextLength(article.textContent),
+        pageChars,
+        mainHtml !== undefined,
+      )
+    : undefined;
+
+  // Use Readability content, the main element when Readability lost text, or fall back to body
+  const contentHtml =
+    (extractionLoss?.source === "main" ? mainHtml : undefined) ||
+    article?.content ||
+    doc.body?.innerHTML ||
+    html;
 
   // Re-parse content so we can manipulate it cleanly
   const contentDoc = createDocument(`<html><body>${contentHtml}</body></html>`, baseUrl);
@@ -65,7 +129,34 @@ export async function htmlToMarkdown(
     markdown = `# ${title}\n\n${markdown}`;
   }
 
-  return normalizeWhitespace(markdown);
+  markdown = normalizeWhitespace(markdown);
+  return extractionLoss ? { markdown, extractionLoss } : { markdown };
+}
+
+/** The body without navigation, header, footer, and sidebar landmarks, which Readability drops. */
+function bodyWithoutLandmarks(doc: Document): Element | null {
+  const body = doc.body?.cloneNode(true) as Element | undefined;
+  if (!body) return null;
+  for (const element of body.querySelectorAll(
+    "nav, header, footer, aside, [role=navigation], [role=banner], [role=contentinfo]",
+  )) {
+    element.remove();
+  }
+  return body;
+}
+
+function visibleTextLength(text: string | null | undefined): number {
+  return (text ?? "").replace(/\s+/g, " ").trim().length;
+}
+
+function detectExtractionLoss(
+  articleChars: number,
+  pageChars: number,
+  hasMain: boolean,
+): ExtractionLoss | undefined {
+  if (articleChars >= pageChars * EXTRACTION_LOSS_RATIO) return undefined;
+  if (pageChars - articleChars < EXTRACTION_LOSS_MIN_CHARS) return undefined;
+  return { articleChars, pageChars, source: hasMain ? "main" : "article" };
 }
 
 /**

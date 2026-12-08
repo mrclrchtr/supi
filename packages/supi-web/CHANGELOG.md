@@ -2,6 +2,7 @@
 
 ## [20.0.1]
 
+- `web_fetch_md` no longer returns one section of a long page as if it were the whole page. Pages that put each section in its own container, such as the AWS sub-processor list and the AWS Customer Agreement, came back with a single section. When the extracted article holds less than half of the text of the page's `<main>` element, the whole main element is converted instead. A page without one keeps the article. In both cases the result starts with a notice that names the characters kept ([#795](https://github.com/mrclrchtr/supi/issues/795)).
 - The descriptions of the four web tools are shorter (about 100 tokens less in every request). Each fact now has one place: the inline limit of `web_fetch_md` is on `outputMode`, the Firecrawl rules are on `fetchMode`, and `web_docs_search` results no longer end with a pointer to `web_docs_fetch`.
 
 ## [20.0.0]

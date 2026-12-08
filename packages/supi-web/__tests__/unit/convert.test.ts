@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { htmlToMarkdown, wrapAsCodeBlock } from "../../src/convert.ts";
+import { convertHtml, htmlToMarkdown, wrapAsCodeBlock } from "../../src/convert.ts";
+import { splitSectionsPage } from "../helpers/split-sections-page.ts";
 
 describe("wrapAsCodeBlock", () => {
   it("puts each member of minified JSON on its own line without changing any value", () => {
@@ -153,5 +154,34 @@ describe("htmlToMarkdown", () => {
     expect(result).toContain("Content");
     expect(result).not.toContain("alert");
     expect(result).not.toContain("color:red");
+  });
+});
+
+describe("convertHtml", () => {
+  it("converts the main element when Readability keeps only one section of it", async () => {
+    const result = await convertHtml(splitSectionsPage({ main: true }), "https://example.com/a");
+
+    expect(result.markdown).toContain("Section one");
+    expect(result.markdown).toContain("Section two");
+    expect(result.markdown).not.toContain("Home");
+    expect(result.extractionLoss).toMatchObject({ source: "main" });
+  });
+
+  it("keeps the article and reports the loss when the page has no main element", async () => {
+    const result = await convertHtml(splitSectionsPage({ main: false }), "https://example.com/a");
+
+    expect(result.markdown).not.toContain("Section two");
+    expect(result.extractionLoss).toMatchObject({ source: "article" });
+    const { articleChars, pageChars } = result.extractionLoss ?? { articleChars: 0, pageChars: 0 };
+    expect(articleChars).toBeLessThan(pageChars / 2);
+  });
+
+  it("reports no loss when navigation is all that Readability drops", async () => {
+    const result = await convertHtml(
+      `<html><body><nav>${'<a href="/x">Menu entry</a> '.repeat(400)}</nav><div><article><h1>Title</h1><p>${"A complete article sentence, with commas, and detail. ".repeat(20)}</p></article></div></body></html>`,
+      "https://example.com/a",
+    );
+
+    expect(result.extractionLoss).toBeUndefined();
   });
 });

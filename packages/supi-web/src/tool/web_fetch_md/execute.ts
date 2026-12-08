@@ -1,7 +1,7 @@
 import type { AgentToolUpdateCallback, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type SupiProjectTrust, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import { loadWebConfig } from "../../config.ts";
-import { htmlToMarkdown, wrapAsCodeBlock } from "../../convert.ts";
+import { convertHtml, type HtmlConversion, wrapAsCodeBlock } from "../../convert.ts";
 import { isHtml, isValidHttpUrl } from "../../fetch.ts";
 import { writeImageFile, writeTempFile } from "../../temp-file.ts";
 import { fetchPage, type PageFetchResult } from "./fetch.ts";
@@ -76,10 +76,11 @@ async function fetchAsMarkdown(
       { filePath, mediaType, bytes: data.byteLength },
     );
   }
-  const markdown = await resolveMarkdown(result, absLinks);
+  const conversion = await resolveMarkdown(result, absLinks);
+  const { markdown } = conversion;
   const lines = markdown.split("\n").length;
   const chars = markdown.length;
-  const notice = contentNotice(result, markdown, firecrawlEnabled);
+  const notice = contentNotice(result, conversion, firecrawlEnabled);
   const base = {
     chars,
     lines,
@@ -103,11 +104,12 @@ const SPARSE_HTML_TEXT_CHARS = 100;
 /**
  * Explain a successful direct fetch whose content is probably not the page. A bot challenge can
  * answer with an empty 2xx body, and a JavaScript-rendered page yields only its static shell;
- * both otherwise look like a short but valid result. Firecrawl rejects such content itself.
+ * both otherwise look like a short but valid result. Reader-mode extraction can also keep only one
+ * section of a long page, which looks complete. Firecrawl rejects empty content itself.
  */
 function contentNotice(
   result: PageFetchResult,
-  markdown: string,
+  { markdown, extractionLoss }: HtmlConversion,
   firecrawlEnabled: boolean,
 ): string | undefined {
   if (result.retrieval) return undefined;
@@ -119,8 +121,15 @@ function contentNotice(
   const extracted = markdown.trim().length;
   // Only converted HTML can lose its content; short Markdown, text, or JSON is what was served.
   if (result.isMarkdown || result.isPlainText || !isHtml(result.text)) return undefined;
-  if (extracted >= SPARSE_HTML_TEXT_CHARS) return undefined;
-  return `Only ${extracted.toLocaleString()} characters of text were extracted from ${result.text.length.toLocaleString()} characters of HTML; the page may render its content with JavaScript. ${retry}`;
+  if (extracted < SPARSE_HTML_TEXT_CHARS) {
+    return `Only ${extracted.toLocaleString()} characters of text were extracted from ${result.text.length.toLocaleString()} characters of HTML; the page may render its content with JavaScript. ${retry}`;
+  }
+  if (!extractionLoss) return undefined;
+  const kept = `Reader-mode extraction kept only ${extractionLoss.articleChars.toLocaleString()} of ${extractionLoss.pageChars.toLocaleString()} characters of the page's text`;
+  if (extractionLoss.source === "main") {
+    return `${kept}, so the page's whole main element was converted instead; it may include teasers, menus, or other page furniture. If content is still missing: ${retry}`;
+  }
+  return `${kept}; parts of the page are probably missing. ${retry}`;
 }
 
 function shouldReturnFile(outputMode: WebFetchOutputMode, chars: number): boolean {
@@ -136,8 +145,10 @@ async function resolveMarkdown(
     contentType: string;
   },
   absLinks: boolean,
-): Promise<string> {
-  if (result.isMarkdown) return result.text;
-  if (result.isPlainText) return wrapAsCodeBlock(result.text, result.url, result.contentType);
-  return htmlToMarkdown(result.text, result.url, { absLinks, contentType: result.contentType });
+): Promise<HtmlConversion> {
+  if (result.isMarkdown) return { markdown: result.text };
+  if (result.isPlainText) {
+    return { markdown: wrapAsCodeBlock(result.text, result.url, result.contentType) };
+  }
+  return convertHtml(result.text, result.url, { absLinks, contentType: result.contentType });
 }
