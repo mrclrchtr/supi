@@ -11,6 +11,8 @@
   "lockFileMaintenance": {
     "enabled": true
   },
+  // Repeats the devkit preset on purpose: skills-sync.yml commits as this bot, and
+  // scripts/__tests__/skills-sync-workflow.test.mjs checks that Renovate ignores it.
   "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
   "customManagers": [
     {

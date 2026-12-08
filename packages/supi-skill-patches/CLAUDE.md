@@ -9,7 +9,7 @@
 
 ## Update sequence
 
-Renovate drives updates: the `mattpocock/skills` custom manager in `.github/renovate.json` matches the SHA specifier in `package.json`, and `.github/workflows/skills-sync.yml` runs `skills:sync` on its PRs, filtered by the branch prefix `renovate/mattpocock-skills-`. Changing the specifier format or the dependency name breaks this chain; `scripts/__tests__/skills-sync-workflow.test.mjs` covers it. Follow the steps below for a manual update or to repair a Renovate PR.
+Renovate drives updates: the `mattpocock/skills` custom manager in `.github/renovate.jsonc` matches the SHA specifier in `package.json`, and `.github/workflows/skills-sync.yml` runs `skills:sync` on its PRs, filtered by the branch prefix `renovate/mattpocock-skills-`. Changing the specifier format or the dependency name breaks this chain; `scripts/__tests__/skills-sync-workflow.test.mjs` covers it. Follow the steps below for a manual update or to repair a Renovate PR.
 
 1. Update the `mattpocock-skills` commit SHA in `package.json`. The dependency tracks upstream `main`, pinned to a full commit SHA; Renovate proposes new `main` commits as digest updates.
 2. Run `pnpm install`. If a patch no longer applies, fix the affected fragments, run `pnpm skills:patches:compose`, then retry installation.
