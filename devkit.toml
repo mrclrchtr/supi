@@ -11,8 +11,8 @@ include = [".pi/skills/", ".pi/prompts/"]
 # Pi docs that CLAUDE.md and the conventions name by their installed path.
 installed-roots = ["node_modules/@earendil-works/pi-coding-agent"]
 # Skill groups generated from upstream (packages/supi-skill-patches/upstream.json `includedGroups`),
-# whose paths are relative to each skill, and frozen agent-output examples with historical paths
-# (supi-code-intelligence ADR 0003).
+# whose paths name files in the user's project (such as `docs/adr/README.md`), and frozen
+# agent-output examples with historical paths (supi-code-intelligence ADR 0003).
 ignore = [
   "skills/engineering/",
   "skills/productivity/",
