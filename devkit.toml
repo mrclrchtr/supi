@@ -13,8 +13,6 @@ ignore = [
   "skills/engineering/",
   "skills/productivity/",
   "packages/supi-code-intelligence/docs/orientation/",
-  # Names paths in the user's project as `./…`; devkit 1.6.0 misreports them (mrclrchtr/devkit#58).
-  "skills/claude-md-improver/",
 ]
 # Paths that exist only at runtime or in a user's project, or that name retired files.
 absent-paths = [
