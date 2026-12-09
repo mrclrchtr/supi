@@ -30,7 +30,8 @@
   "packageRules": [
     {
       "description": "Require review for upstream skill synchronization",
-      "matchPackageNames": ["mattpocock/skills", "mattpocock-skills"],
+      // Match by depName: the custom manager's packageName is the repository URL.
+      "matchDepNames": ["mattpocock/skills", "mattpocock-skills"],
       "minimumReleaseAge": null,
       "groupName": null,
       "automerge": false

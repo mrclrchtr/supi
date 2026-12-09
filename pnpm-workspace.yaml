@@ -72,7 +72,7 @@ patchedDependencies:
   # Apply the patch to new upstream versions and fail when it no longer applies.
   "mattpocock-skills@*": packages/supi-skill-patches/patches/mattpocock-skills/combined.patch
 permissions:
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/b2fb44151ea2afdfc7a15b5928eff495285e2dc4:
+  mattpocock-skills@git+https://github.com/mattpocock/skills.git:
     skills: true
 skills:
   dirs:

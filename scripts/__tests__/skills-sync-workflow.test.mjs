@@ -284,7 +284,9 @@ describe("skill sync workflow", () => {
       (entry) => entry.description === "Require review for upstream skill synchronization",
     );
     expect(rule.automerge).toBe(false);
-    expect(rule.matchPackageNames).toEqual(["mattpocock/skills", "mattpocock-skills"]);
+    expect(rule.groupName).toBeNull();
+    expect(rule.matchDepNames).toEqual(["mattpocock/skills", "mattpocock-skills"]);
+    expect(rule.matchPackageNames).toBeUndefined();
   });
 
   it("detects the pinned upstream commit as a main digest", () => {
