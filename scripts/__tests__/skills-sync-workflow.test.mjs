@@ -279,26 +279,19 @@ describe("skill sync workflow", () => {
     expect(repo.remoteHead()).toBe(otherSha);
   });
 
-  it("requires manual review for both upstream dependency names", () => {
+  it("requires manual review for the upstream dependency", () => {
     const rule = renovate.packageRules.find(
       (entry) => entry.description === "Require review for upstream skill synchronization",
     );
     expect(rule.automerge).toBe(false);
     expect(rule.groupName).toBeNull();
-    expect(rule.matchDepNames).toEqual(["mattpocock/skills", "mattpocock-skills"]);
+    expect(rule.matchDepNames).toEqual(["mattpocock-skills"]);
     expect(rule.matchPackageNames).toBeUndefined();
   });
 
-  it("detects the pinned upstream commit as a main digest", () => {
-    const manager = renovate.customManagers.find(
-      (entry) => entry.depNameTemplate === "mattpocock/skills",
-    );
-    const manifest = readFileSync(
-      new URL("../../packages/supi-skill-patches/package.json", import.meta.url),
-      "utf8",
-    );
-    const match = new RegExp(manager.matchStrings[0]).exec(manifest);
-    expect(match?.groups?.currentDigest).toMatch(/^[0-9a-f]{40}$/);
-    expect(manager).toMatchObject({ datasourceTemplate: "git-refs", currentValueTemplate: "main" });
+  it("leaves the upstream commit pin to the npm manager alone", () => {
+    // A second manager on the same specifier opens a duplicate PR without the lockfile.
+    const patterns = (renovate.customManagers ?? []).flatMap((entry) => entry.managerFilePatterns);
+    expect(patterns.filter((pattern) => pattern.includes("supi-skill-patches"))).toEqual([]);
   });
 });

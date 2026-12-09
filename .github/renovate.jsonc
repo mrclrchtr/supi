@@ -14,24 +14,10 @@
   // Repeats the devkit preset on purpose: skills-sync.yml commits as this bot, and
   // scripts/__tests__/skills-sync-workflow.test.mjs checks that Renovate ignores it.
   "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/packages/supi-skill-patches/package\\.json$/"],
-      "matchStrings": [
-        "\\\"mattpocock-skills\\\"\\s*:\\s*\\\"github:mattpocock/skills#(?<currentDigest>[0-9a-f]{40})\\\""
-      ],
-      "depNameTemplate": "mattpocock/skills",
-      "packageNameTemplate": "https://github.com/mattpocock/skills",
-      "currentValueTemplate": "main",
-      "datasourceTemplate": "git-refs"
-    }
-  ],
   "packageRules": [
     {
       "description": "Require review for upstream skill synchronization",
-      // Match by depName: the custom manager's packageName is the repository URL.
-      "matchDepNames": ["mattpocock/skills", "mattpocock-skills"],
+      "matchDepNames": ["mattpocock-skills"],
       "minimumReleaseAge": null,
       "groupName": null,
       "automerge": false
