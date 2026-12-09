@@ -16,7 +16,7 @@ runs:
     # install 2–3 s faster. Its entries (130–260 MB per OS and ref) also pushed the repository past
     # the cache size limit, which evicts the language-baseline server cache.
     - name: Setup Node.js
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ inputs.node-version }}
         node-version-file: .mise.toml
