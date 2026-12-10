@@ -42,7 +42,13 @@ function readOverrides(root) {
           throw new Error(`Use one exact version per Pi minimumReleaseAgeExclude entry: ${match[2]}`);
         }
         const start = offset + line.indexOf(match[2]) + at + 1;
-        exclusions.push({ package: match[2].slice(0, at), old: value, start, end: start + value.length });
+        exclusions.push({
+          package: match[2].slice(0, at),
+          old: value,
+          start,
+          end: start + value.length,
+          line: { text: line, start: offset, end: offset + line.length },
+        });
       }
     } else if (active === "overrides" && !/^\s*(?:#|$)/.test(line)) {
       const match = line.match(/^(\s+)(['"]?)([^'"\s]+)\2:\s*(['"]?)([^'"\s]+)\4(?:\s+#.*)?\s*$/);
@@ -97,6 +103,15 @@ function verify(root, files, latest) {
   return versions;
 }
 
+/** Apply non-overlapping text edits to `pnpm-workspace.yaml`; write only when the text changed. */
+function write(data, edits) {
+  let text = data.raw;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
+  }
+  if (text !== data.raw) fs.writeFileSync(data.file, text);
+}
+
 module.exports = { readOverrides, verify };
 
 if (require.main === module) {
@@ -112,10 +127,29 @@ if (require.main === module) {
         .map((entry) => ({ field: entry.field, package: entry.package, old: entry.old, new: latest }));
       console.log(JSON.stringify(changes.length ? [{ file: data.file, changes }] : []));
     } else if (mode === "apply") {
-      let text = data.raw;
-      const spans = [...data.entries, ...data.exclusions].sort((a, b) => b.start - a.start);
-      for (const entry of spans) text = text.slice(0, entry.start) + latest + text.slice(entry.end);
-      if (text !== data.raw) fs.writeFileSync(data.file, text);
+      // The lockfile still names the old versions until the install replaces them, and pnpm
+      // checks it against the release-age policy first, so add each new exclusion below the old one.
+      const excluded = new Set(data.exclusions.map((entry) => `${entry.package}@${entry.old}`));
+      const edits = [
+        ...data.entries.map((entry) => ({ start: entry.start, end: entry.end, text: latest })),
+        ...data.exclusions
+          .filter((entry) => {
+            const key = `${entry.package}@${latest}`;
+            return !excluded.has(key) && Boolean(excluded.add(key));
+          })
+          .map(({ line, start, end }) => {
+            const copy = line.text.slice(0, start - line.start) + latest + line.text.slice(end - line.start);
+            const text = line.text.endsWith("\n") ? copy : `\n${copy}`;
+            return { start: line.end, end: line.end, text };
+          }),
+      ];
+      write(data, edits);
+    } else if (mode === "prune") {
+      // After a verified install, drop the exclusions of versions the target release replaced.
+      const current = new Set(data.exclusions.filter((entry) => entry.old === latest).map((entry) => entry.package));
+      const stale = data.exclusions.filter((entry) => entry.old !== latest && current.has(entry.package));
+      write(data, stale.map(({ line }) => ({ start: line.start, end: line.end, text: "" })));
+      console.log(stale.length);
     } else if (mode === "verify") {
       console.log(JSON.stringify(verify(root, JSON.parse(process.env.PI_UPGRADE_FILES), latest)));
     }

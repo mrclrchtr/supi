@@ -608,6 +608,20 @@ verify_install() {
   fi
 }
 
+prune_exclusions() {
+  (( INSTALL_EXIT == 0 )) || return 0
+  local pruned check_out
+  if ! pruned=$(node "$OVERRIDE_HELPER" prune "$WORKSPACE_ROOT" "$LATEST_NO_V" 2>&1); then
+    INSTALL_EXIT=1
+    INSTALL_OUTPUT+=$'\n\n--- release-age exclusion cleanup failed ---\n'"$pruned"
+    return 0
+  fi
+  (( pruned > 0 )) || return 0
+  # Prove that the lockfile passes the release-age policy without the old versions' exclusions.
+  check_out=$( ( cd "$WORKSPACE_ROOT" && pnpm install --frozen-lockfile ) 2>&1 ) || INSTALL_EXIT=$?
+  INSTALL_OUTPUT+=$'\n\n--- install without the previous release-age exclusions ---\n'"$check_out"
+}
+
 installed_matches() {
   local files_json mismatch
   files_json=$(printf '%s\n' "${ALL_PKG_FILES[@]}" | jq -R . | jq -s .)
@@ -711,6 +725,7 @@ main() {
       run_install
       INSTALL_OUTPUT="--- resumed install: $RESUME_REASON ---"$'\n'"$INSTALL_OUTPUT"
       verify_install
+      prune_exclusions
       emit_json "[]"
       return "$INSTALL_EXIT"
     fi
@@ -732,6 +747,7 @@ main() {
   apply_bumps
   run_install
   verify_install
+  prune_exclusions
 
   # Emit result
   emit_json "$notes"

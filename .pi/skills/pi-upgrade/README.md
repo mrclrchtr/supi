@@ -91,9 +91,12 @@ when it finds them. Other YAML settings and comments stay unchanged.
 
 Existing version-specific Pi entries in `minimumReleaseAgeExclude`, such as
 `'@earendil-works/pi-ai@1.5.1'`, move to the target release with the overrides, so
-an upgrade inside pnpm's release-age window installs without manual edits. The
-helper does not add entries; name-only entries stay unchanged, and entries with
-several versions stop it before edits.
+an upgrade inside pnpm's release-age window installs without manual edits. Until the
+install replaces the old lockfile entries, which pnpm checks against the policy first,
+the old entry stays beside the new one; after a verified install the helper removes it
+and runs `pnpm install --frozen-lockfile` without it. The helper adds no packages to
+the list; name-only entries stay unchanged, and entries with several versions stop it
+before edits.
 
 The helper includes override and exclusion changes in `bumpChanges`. It sets these overrides
 to the target release, then installs and checks installed Pi dependencies.
