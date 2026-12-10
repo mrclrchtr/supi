@@ -182,10 +182,10 @@ Call `declareToolOwner(spec.name, "supi-<pkg>")` from `@mrclrchtr/supi-core/cont
 
 Pi passes both fields through `pi.getAllTools()` and does not enforce them ([Tool Exposure](https://github.com/earendil-works/pi/blob/main/docs/extensions.md#tool-exposure) in the installed Pi docs).
 
-**Namespaces** group codemode-callable tools under one heading in the codemode description. They also scope `searchTools(q, { namespace })` and `describeNamespace(name)`.
+**Namespaces** group codemode-callable tools. The `codemode` section of the system prompt lists each namespace in one line with its `description`; scripts look it up with `api(name)` or `describeNamespace(name)` and scope searches with `api({ query, namespace })` or `searchTools(q, { namespace })`. A namespace-scoped search matches only the tools' own text, not the namespace `description` or `instructions`, so a word that only the namespace uses finds nothing.
 
 - Each package keeps one `ToolNamespace` constant in `src/tool/namespace.ts`, and its `register.ts` files attach it. Every tool of the package shares that object.
-- `description` is one sentence and appears in the listing. `instructions` load only through `describeNamespace()`, so they hold ordering hints (resolve → graph/inspect, plan → apply) and never safety-critical rules. Those rules stay in each tool's own description.
+- `description` is one sentence and appears in the listing. `instructions` load only through `api(name)` (when the namespace is short) and `describeNamespace()`, so they hold ordering hints (resolve → graph/inspect, plan → apply) and never safety-critical rules. Those rules stay in each tool's own description.
 - Model-only tools (`agent_*`, `ask_user`, `review_run`, `consulting_run`) have no namespace. Codemode never lists them, so a namespace would only group them in `getAllTools()`.
 
 | Namespace | Package | Tools |
