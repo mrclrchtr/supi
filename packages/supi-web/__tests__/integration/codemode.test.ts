@@ -202,7 +202,7 @@ it("delivers actual web tool data through Pi's default codemode and rejects thro
     // Namespace-scoped search finds only the web tools.
     const scoped = await runScript(
       [
-        'const found = await searchTools("documentation", { namespace: "web" });',
+        'const found = await searchTools("fetch", { namespace: "web" });',
         "const names = found.map((tool) => tool.name);",
         'const onlyWeb = names.length > 0 && names.every((name) => name.startsWith("web_"));',
         'return { docs: names.includes("web_docs_fetch"), onlyWeb };',
