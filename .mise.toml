@@ -13,7 +13,7 @@ pkl = "0.33.1"
 # The Hook Baseline's steps scan the staged files and the pushed commits.
 gitleaks = "8.30.1"
 jactionlint = "v2.7.0"
-shellcheck = "0.11.0"
+shellcheck = "0.12.0"
 
 [tasks.hooks]
 description = "Install git hooks (via hk, using mise)"
