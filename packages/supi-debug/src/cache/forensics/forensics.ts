@@ -103,7 +103,7 @@ export async function runForensics(options: ForensicsOptions): Promise<Forensics
       });
     }
     case "breakdown": {
-      const bd = breakdownCauses(allFindings);
+      const bd = breakdownCauses(allFindings, minDrop);
       return {
         pattern: "breakdown",
         breakdown: bd,

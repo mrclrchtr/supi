@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.2.0]
+
+- `cache_forensics` and `/supi-cache-forensics` now count only measurable hit-rate drops in `breakdown` and apply the same minimum drop as `hotspots`. Model changes without a drop and cache resets no longer inflate cause totals ([#719](https://github.com/mrclrchtr/supi/issues/719)).
+
 ## [20.0.0]
 
 - **Breaking:** project values of `debug.agentAccess`, `debug.agentRunRetrospectivesEnabled`, and `debug.persistLevel` apply only in a trusted project. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global values apply and Pi warns once per session. The other Debug and Cache Forensics settings apply from any project. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
