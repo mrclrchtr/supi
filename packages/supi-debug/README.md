@@ -76,10 +76,12 @@ Pi shows live cache statistics; turn on Pi's `notices.cacheMisses` setting for c
 |---|---|---|
 | `--pattern` | `breakdown` | `breakdown` counts findings by cause, `hotspots` shows the largest drops, `correlate` shows the tool calls before each drop, `idle` shows drops after long gaps |
 | `--since` | `7d` | How far back to search |
-| `--min-drop` | `0` | Smallest drop in percentage points |
+| `--min-drop` | `0` | Additional minimum drop in percentage points for `breakdown` and `hotspots` |
 | `--limit` | `50` | Maximum findings, up to 200 |
 
 ![Cache forensics report](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-cache-forensics.png)
+
+`breakdown` counts the same drops as `hotspots` before the list limit applies. A model change counts only if the hit rate falls. Native compactions and branch summaries reset the comparison, so the first request after either event sets a new baseline instead of counting as a drop.
 
 The opt-in `cache_forensics` tool gives the agent the same four patterns. Turn on **Cache Forensics → Cache Forensics Tool** in `/supi-settings`. The tool replaces commands and paths with structural fingerprints before the result reaches the model.
 

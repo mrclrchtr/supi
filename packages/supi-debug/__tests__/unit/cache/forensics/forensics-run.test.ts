@@ -4,9 +4,6 @@ const mocks = vi.hoisted(() => ({
   listAll: vi.fn(),
   parseSessionFile: vi.fn(),
   getActiveBranchEntries: vi.fn(),
-  extractCacheTurnEntries: vi.fn(),
-  extractToolCallWindows: vi.fn(),
-  findPreviousComparableTurn: vi.fn(),
 }));
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
@@ -17,57 +14,74 @@ vi.mock("@mrclrchtr/supi-core/session", () => ({
   getActiveBranchEntries: mocks.getActiveBranchEntries,
 }));
 
-vi.mock("../../../../src/cache/forensics/extract.ts", () => ({
-  extractCacheTurnEntries: mocks.extractCacheTurnEntries,
-  extractToolCallWindows: mocks.extractToolCallWindows,
-  findPreviousComparableTurn: mocks.findPreviousComparableTurn,
+vi.mock(import("../../../../src/cache/forensics/extract.ts"), async (importOriginal) => ({
+  ...(await importOriginal()),
   parseSessionFile: mocks.parseSessionFile,
 }));
 
 import { runForensics } from "../../../../src/cache/forensics/forensics.ts";
 
-const turns = [
-  {
-    turnIndex: 1,
-    cacheRead: 900,
-    cacheWrite: 0,
-    input: 100,
-    hitRate: 90,
-    timestamp: 1000,
-  },
-  {
-    turnIndex: 2,
-    cacheRead: 100,
-    cacheWrite: 0,
-    input: 900,
-    hitRate: 10,
-    timestamp: 2000,
-  },
-  {
-    turnIndex: 3,
-    cacheRead: 50,
-    cacheWrite: 0,
-    input: 950,
-    hitRate: 5,
-    timestamp: 3000,
-  },
-];
+function request(timestamp: number, hitRate: number, model = "fixture-model") {
+  return {
+    type: "message",
+    message: {
+      role: "assistant",
+      model,
+      provider: "fixture",
+      timestamp,
+      content: [],
+      usage: { cacheRead: hitRate, cacheWrite: 0, input: 100 - hitRate },
+    },
+  };
+}
 
 beforeEach(() => {
   mocks.listAll.mockResolvedValue([
     { id: "session-1", path: "/session-1.jsonl", modified: new Date() },
   ]);
   mocks.parseSessionFile.mockResolvedValue([]);
-  mocks.getActiveBranchEntries.mockReturnValue([]);
-  mocks.extractCacheTurnEntries.mockReturnValue(turns);
-  mocks.extractToolCallWindows.mockReturnValue(new Map());
-  mocks.findPreviousComparableTurn.mockImplementation((records, index) =>
-    index > 0 ? records[index - 1] : undefined,
-  );
 });
 
 describe("runForensics", () => {
+  it("counts only positive drops at or above the breakdown threshold", async () => {
+    mocks.getActiveBranchEntries.mockReturnValue([
+      request(1000, 90),
+      { type: "model_change", provider: "fixture", modelId: "other-model" },
+      request(2000, 90, "other-model"),
+      { type: "model_change", provider: "fixture", modelId: "fixture-model" },
+      request(3000, 80),
+      request(4000, 50),
+    ]);
+
+    const options = { pattern: "breakdown", since: "7d" } as const;
+    const allDrops = await runForensics(options);
+    expect(allDrops.breakdown).toMatchObject({ model_change: 1, unknown: 1 });
+
+    const filtered = await runForensics({ ...options, minDrop: 30 });
+    expect(filtered.breakdown).toMatchObject({ model_change: 0, unknown: 1 });
+  });
+
+  it("skips cache resets and counts the next comparable drop", async () => {
+    mocks.getActiveBranchEntries.mockReturnValue([
+      request(1000, 90),
+      { type: "compaction" },
+      request(2000, 50),
+      request(3000, 90),
+      { type: "branch_summary" },
+      request(4000, 60),
+      request(5000, 30),
+    ]);
+
+    const result = await runForensics({ pattern: "breakdown", since: "7d" });
+    expect(result.breakdown).toMatchObject({ compaction: 0, branch_summary: 0, unknown: 1 });
+  });
+
   it("limits list results and reports the omitted finding count", async () => {
+    mocks.getActiveBranchEntries.mockReturnValue([
+      request(1000, 90),
+      request(2000, 10),
+      request(3000, 5),
+    ]);
     const result = await runForensics({
       pattern: "hotspots",
       since: "7d",
