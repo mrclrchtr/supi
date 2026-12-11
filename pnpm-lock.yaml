@@ -732,8 +732,8 @@ importers:
         specifier: 2.7.0
         version: 2.7.0
       mattpocock-skills:
-        specifier: github:mattpocock/skills#1fffdf0c54d934d4cde43044cdf7477ec5284dfd
-        version: https://codeload.github.com/mattpocock/skills/tar.gz/1fffdf0c54d934d4cde43044cdf7477ec5284dfd(patch_hash=95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94)
+        specifier: github:mattpocock/skills#26fa27ad68141638ee4bc87a99b37dbca79a13da
+        version: https://codeload.github.com/mattpocock/skills/tar.gz/26fa27ad68141638ee4bc87a99b37dbca79a13da(patch_hash=95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
@@ -2217,8 +2217,8 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/1fffdf0c54d934d4cde43044cdf7477ec5284dfd:
-    resolution: {gitHosted: true, integrity: sha512-gHq6XrgHG4aEKFq9zZbRUe4ztdos97PI7b1Ed72XJYtkpM1DBWcUzu8D8SWTOnBIOvgeCPpXlp/mzLb7adK5+Q==, tarball: https://codeload.github.com/mattpocock/skills/tar.gz/1fffdf0c54d934d4cde43044cdf7477ec5284dfd}
+  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/26fa27ad68141638ee4bc87a99b37dbca79a13da:
+    resolution: {gitHosted: true, integrity: sha512-6fk7Yr2nmihNlSkUGkMWD4/JVnrFSNvPeyRYiXtJP65DeqmtBAvrtLs1LpJpM9Bv9rXmJpiwXnYne5lGAIzB4Q==, tarball: https://codeload.github.com/mattpocock/skills/tar.gz/26fa27ad68141638ee4bc87a99b37dbca79a13da}
     version: 1.3.2
 
   minimatch@11.0.9:
@@ -4234,7 +4234,7 @@ snapshots:
 
   marked@18.0.11: {}
 
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/1fffdf0c54d934d4cde43044cdf7477ec5284dfd(patch_hash=95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94): {}
+  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/26fa27ad68141638ee4bc87a99b37dbca79a13da(patch_hash=95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94): {}
 
   minimatch@11.0.9:
     dependencies:
