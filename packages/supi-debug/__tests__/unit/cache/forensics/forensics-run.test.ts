@@ -67,6 +67,35 @@ beforeEach(() => {
 });
 
 describe("runForensics", () => {
+  it("counts only positive drops at or above the breakdown threshold", async () => {
+    mocks.extractCacheTurnEntries.mockReturnValue([
+      turns[0],
+      {
+        ...turns[0],
+        turnIndex: 2,
+        timestamp: 2000,
+        cause: { type: "model_change", model: "fixture-model" },
+      },
+      {
+        ...turns[1],
+        turnIndex: 3,
+        timestamp: 3000,
+        hitRate: 80,
+        cacheRead: 800,
+        input: 200,
+        cause: { type: "prompt_change" },
+      },
+      { ...turns[2], turnIndex: 4, timestamp: 4000, hitRate: 50, cacheRead: 500, input: 500 },
+    ]);
+
+    const options = { pattern: "breakdown", since: "7d", regressionThreshold: 0 } as const;
+    const allDrops = await runForensics(options);
+    expect(allDrops.breakdown).toMatchObject({ model_change: 0, prompt_change: 1, unknown: 1 });
+
+    const filtered = await runForensics({ ...options, minDrop: 30 });
+    expect(filtered.breakdown).toMatchObject({ model_change: 0, prompt_change: 0, unknown: 1 });
+  });
+
   it("limits list results and reports the omitted finding count", async () => {
     const result = await runForensics({
       pattern: "hotspots",
