@@ -2,17 +2,16 @@
 
 import type { CauseBreakdown, ForensicsFinding } from "./types.ts";
 
-/**
- * Rank regression turns by hit-rate drop magnitude.
- *
- * Structural events without a measurable drop remain available to breakdown
- * queries, but they are not hotspots. Results are sorted descending by drop.
- */
+function isRegression(finding: ForensicsFinding, minDrop: number): boolean {
+  return finding.drop > 0 && finding.drop >= minDrop;
+}
+
+/** Rank qualifying regression turns by hit-rate drop, largest first. */
 export function findHotspots(
   findings: ForensicsFinding[],
   minDrop: number = 0,
 ): ForensicsFinding[] {
-  return findings.filter((f) => f.drop > 0 && f.drop >= minDrop).sort((a, b) => b.drop - a.drop);
+  return findings.filter((f) => isRegression(f, minDrop)).sort((a, b) => b.drop - a.drop);
 }
 
 /** Keep the top findings after a query has applied its own filtering and sort. */
@@ -21,12 +20,12 @@ export function limitFindings(findings: ForensicsFinding[], limit: number): Fore
 }
 
 /**
- * Tally regression causes across all findings.
+ * Tally causes of positive hit-rate drops at or above the threshold.
  *
  * Includes derived `idle` causes that have already been annotated by
  * `detectIdleRegressions`.
  */
-export function breakdownCauses(findings: ForensicsFinding[]): CauseBreakdown {
+export function breakdownCauses(findings: ForensicsFinding[], minDrop: number = 0): CauseBreakdown {
   const breakdown: CauseBreakdown = {
     compaction: 0,
     branch_summary: 0,
@@ -37,6 +36,7 @@ export function breakdownCauses(findings: ForensicsFinding[]): CauseBreakdown {
   };
 
   for (const f of findings) {
+    if (!isRegression(f, minDrop)) continue;
     const key = f.cause.type as keyof CauseBreakdown;
     if (key in breakdown) {
       breakdown[key]++;

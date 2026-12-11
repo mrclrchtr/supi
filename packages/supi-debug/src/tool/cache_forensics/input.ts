@@ -18,7 +18,7 @@ export const cacheForensicsParameters = Type.Object(
     ),
     minDrop: Type.Optional(
       Type.Number({
-        description: "Minimum hit-rate drop in percentage points to include.",
+        description: "Minimum hit-rate drop for hotspots and breakdown, in percentage points.",
         default: 0,
       }),
     ),
