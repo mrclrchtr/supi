@@ -14,6 +14,7 @@ import {
   type FooterRenderContext,
   footerContributions,
 } from "@mrclrchtr/supi-core/footer-registry";
+import { createCodexFooter } from "./footer-codex.ts";
 import { formatGitCounts, GitReadRefresher, readGitCounts } from "./footer-git-status.ts";
 import { type FooterGlyphs, getFooterGlyphs, resolveIconMode } from "./footer-icons.ts";
 import { formatLandingStatus, readLandingStatus } from "./footer-landing-status.ts";
@@ -42,10 +43,18 @@ import {
 // Extension
 // ---------------------------------------------------------------------------
 
+function renderContributions(placement: FooterPlacement, context: FooterRenderContext) {
+  return footerContributions
+    .getByPlacement(placement)
+    .map((c) => c.render(context))
+    .filter(Boolean);
+}
+
 export default function supiFooter(pi: ExtensionAPI) {
   let currentModel: unknown;
   let requestRender: (() => void) | undefined;
   let unregisterInvalidates: Array<() => void> | undefined;
+  const codex = createCodexFooter(() => requestRender?.());
   const decor = createFooterDecor(pi, () => requestRender?.());
 
   pi.on("session_start", (_event, ctx) => {
@@ -53,6 +62,11 @@ export default function supiFooter(pi: ExtensionAPI) {
     unregisterInvalidates ??= registerFooterInvalidations(pi, () => requestRender?.());
     decor.start(ctx.sessionManager.getCwd(), ctx.sessionManager.getBranch());
     installFooter(ctx);
+    codex.refresh(ctx);
+  });
+
+  pi.on("turn_end", (_event, ctx) => {
+    codex.refresh(ctx);
   });
 
   pi.on("session_tree", (_event, ctx) => {
@@ -64,7 +78,9 @@ export default function supiFooter(pi: ExtensionAPI) {
     decor.onMessage(event.message);
   });
 
-  pi.on("model_select", (event, _ctx) => {
+  pi.on("model_select", (event, ctx) => {
+    codex.clear();
+    codex.refresh(ctx, event.model);
     currentModel = event.model;
     requestRender?.();
   });
@@ -76,6 +92,7 @@ export default function supiFooter(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     currentModel = undefined;
     requestRender = undefined;
+    codex.clear();
     decor.stop();
     for (const unregister of unregisterInvalidates ?? []) unregister();
     unregisterInvalidates = undefined;
@@ -130,10 +147,7 @@ export default function supiFooter(pi: ExtensionAPI) {
               glyphMode: decorParts.glyphs?.mode ?? "unicode",
             };
             const contributions = (placement: FooterPlacement) =>
-              footerContributions
-                .getByPlacement(placement)
-                .map((c) => c.render(renderContext))
-                .filter(Boolean);
+              renderContributions(placement, renderContext);
 
             // Session line: metrics left, model side right.
             let statsLeft = buildStatsLeft(

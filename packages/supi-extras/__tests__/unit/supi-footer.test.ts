@@ -116,6 +116,91 @@ describe("supiFooter extension", () => {
     footerContributions.clear();
   });
 
+  describe("Codex subscription", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    function setup() {
+      const pi = createPiMock();
+      supiFooter(pi);
+      let factory!: FooterFactory;
+      const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "team" } };
+      const apiKey = `test.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.test`;
+      const ctx = makeFooterCtx({
+        mode: "tui",
+        model: {
+          provider: "openai-codex",
+          id: "gpt-5",
+          baseUrl: "https://chatgpt.com/backend-api",
+        },
+        modelRegistry: {
+          isUsingOAuth: () => true,
+          getApiKeyAndHeaders: async () => ({ ok: true, apiKey }),
+        },
+        ui: uiCapturingFooter((f) => {
+          factory = f;
+        }),
+      });
+      getHandlerOrThrow(pi, "session_start")({}, ctx);
+      const footer = factory(mockTui, mockTheme, makeFooterData());
+      return { pi, ctx, line: () => footer.render(200)[1] };
+    }
+
+    it("shows weekly-only usage as spent, caches it and clears it on provider change", async () => {
+      const request = vi.fn().mockResolvedValue(
+        Response.json({
+          rate_limit: {
+            primary_window: {
+              used_percent: 81,
+              limit_window_seconds: 604800,
+              reset_at: Date.now() / 1000 + 3600,
+            },
+          },
+        }),
+      );
+      vi.stubGlobal("fetch", request);
+      const { pi, ctx, line } = setup();
+      await vi.waitFor(() => expect(line()).toMatch(/7d .*81%/));
+      expect(line()).not.toContain("5h");
+      await getHandlerOrThrow(pi, "turn_end")({}, ctx);
+      expect(request).toHaveBeenCalledTimes(1);
+      await getHandlerOrThrow(pi, "model_select")({ model: { provider: "other" } }, ctx);
+      expect(line()).not.toContain("81%");
+    });
+
+    it("shows both windows with the reset of the fuller one", async () => {
+      const reset = new Date();
+      reset.setDate(reset.getDate() + 2);
+      reset.setHours(15, 42);
+      vi.stubGlobal("fetch", async () =>
+        Response.json({
+          rate_limit: {
+            primary_window: {
+              used_percent: 36,
+              limit_window_seconds: 18000,
+              reset_at: Date.now() / 1000 + 300,
+            },
+            secondary_window: {
+              used_percent: 94,
+              limit_window_seconds: 604800,
+              reset_at: reset.getTime() / 1000,
+            },
+          },
+        }),
+      );
+      const { line } = setup();
+      await vi.waitFor(() => expect(line()).toMatch(/5h .*36%.*7d .*94%.*15:42/));
+    });
+
+    it("cancels the in-flight quota request when leaving Codex", async () => {
+      const request = vi.fn<typeof fetch>().mockReturnValue(new Promise<Response>(() => {}));
+      vi.stubGlobal("fetch", request);
+      const { pi, ctx } = setup();
+      await vi.waitFor(() => expect(request).toHaveBeenCalled());
+      await getHandlerOrThrow(pi, "model_select")({ model: { provider: "other" } }, ctx);
+      expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    });
+  });
+
   describe("color mapping", () => {
     it("maps Anthropic/Claude to accent", async () => {
       const pi = createPiMock();

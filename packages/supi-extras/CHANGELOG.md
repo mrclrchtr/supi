@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.2.0]
+
+- The footer now shows Codex subscription usage and the reset time of the fullest window using your existing Pi login.
+
 ## [20.1.0]
 
 - In a repository that installs devkit 1.6.0 or newer, the agent learns before each prompt when local `main` has new commits that change files its branch also changes. A message names the commits and files and asks to rebase onto `main` now, instead of `devkit land` stopping on conflicts after the work is verified ([#794](https://github.com/mrclrchtr/supi/issues/794)).
