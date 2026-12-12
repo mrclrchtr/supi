@@ -3,6 +3,7 @@ import { FOOTER_INVALIDATE_EVENT, footerContributions } from "@mrclrchtr/supi-co
 import { createPiMock, getHandlerOrThrow } from "@mrclrchtr/supi-test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import supiFooter from "../../src/supi-footer.ts";
+import * as footerConfig from "../../src/supi-footer-config.ts";
 
 // Never spawn git: these tests use a nonexistent cwd, where starting a process blocks for
 // hundreds of milliseconds on macOS. Git status behavior is covered in footer-git-status.test.ts.
@@ -94,6 +95,7 @@ function makeFooterCtx(overrides: Record<string, unknown> = {}) {
 
   return {
     cwd: "/home/user/project",
+    isProjectTrusted: () => false,
     model: { provider: "openai", id: "gpt-4", reasoning: false },
     modelRegistry: defaultModelRegistry,
     sessionManager: sm,
@@ -117,14 +119,23 @@ describe("supiFooter extension", () => {
   });
 
   describe("Codex subscription", () => {
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
 
-    function setup() {
+    function setup(enabled = true) {
+      if (enabled)
+        vi.spyOn(footerConfig, "loadFooterConfig").mockReturnValue({
+          ...footerConfig.FOOTER_DEFAULTS,
+          codexUsage: true,
+        });
       const pi = createPiMock();
       supiFooter(pi);
       let factory!: FooterFactory;
       const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "team" } };
       const apiKey = `test.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.test`;
+      const getApiKeyAndHeaders = vi.fn(async () => ({ ok: true, apiKey }));
       const ctx = makeFooterCtx({
         mode: "tui",
         model: {
@@ -134,7 +145,7 @@ describe("supiFooter extension", () => {
         },
         modelRegistry: {
           isUsingOAuth: () => true,
-          getApiKeyAndHeaders: async () => ({ ok: true, apiKey }),
+          getApiKeyAndHeaders,
         },
         ui: uiCapturingFooter((f) => {
           factory = f;
@@ -142,8 +153,18 @@ describe("supiFooter extension", () => {
       });
       getHandlerOrThrow(pi, "session_start")({}, ctx);
       const footer = factory(mockTui, mockTheme, makeFooterData());
-      return { pi, ctx, line: () => footer.render(200)[1] };
+      return { pi, ctx, getApiKeyAndHeaders, line: () => footer.render(200)[1] };
     }
+
+    it("does not resolve credentials or fetch usage by default, even on model and turn events", async () => {
+      const request = vi.fn();
+      vi.stubGlobal("fetch", request);
+      const { pi, ctx, getApiKeyAndHeaders } = setup(false);
+      await getHandlerOrThrow(pi, "model_select")({ model: ctx.model }, ctx);
+      await getHandlerOrThrow(pi, "turn_end")({}, ctx);
+      expect(getApiKeyAndHeaders).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+    });
 
     it("shows weekly-only usage as spent, caches it and clears it on provider change", async () => {
       const request = vi.fn().mockResolvedValue(

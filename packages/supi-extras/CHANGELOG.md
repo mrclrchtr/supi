@@ -2,7 +2,7 @@
 
 ## [20.2.0]
 
-- The footer now shows Codex subscription usage and the reset time of the fullest window using your existing Pi login.
+- Enable **Footer** → **Codex usage** in `/supi-settings` (off by default) to show Codex subscription usage and the reset time of the fullest window using your existing Pi login.
 
 ## [20.1.0]
 

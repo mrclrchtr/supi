@@ -6,8 +6,9 @@
  * theme.getThinkingBorderColor, and integrates stats contributions from
  * the footer registry. No hardcoded hex colors, no animations.
  */
-import type { ExtensionAPI, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { supiProjectTrustOf } from "@mrclrchtr/supi-core/config";
 import {
   FOOTER_INVALIDATE_EVENT,
   type FooterPlacement,
@@ -54,19 +55,17 @@ export default function supiFooter(pi: ExtensionAPI) {
   let currentModel: unknown;
   let requestRender: (() => void) | undefined;
   let unregisterInvalidates: Array<() => void> | undefined;
-  const codex = createCodexFooter(() => requestRender?.());
   const decor = createFooterDecor(pi, () => requestRender?.());
 
   pi.on("session_start", (_event, ctx) => {
     currentModel = ctx.model;
     unregisterInvalidates ??= registerFooterInvalidations(pi, () => requestRender?.());
-    decor.start(ctx.sessionManager.getCwd(), ctx.sessionManager.getBranch());
+    decor.start(ctx);
     installFooter(ctx);
-    codex.refresh(ctx);
   });
 
   pi.on("turn_end", (_event, ctx) => {
-    codex.refresh(ctx);
+    decor.refreshCodex(ctx);
   });
 
   pi.on("session_tree", (_event, ctx) => {
@@ -79,8 +78,7 @@ export default function supiFooter(pi: ExtensionAPI) {
   });
 
   pi.on("model_select", (event, ctx) => {
-    codex.clear();
-    codex.refresh(ctx, event.model);
+    decor.refreshCodex(ctx, event.model);
     currentModel = event.model;
     requestRender?.();
   });
@@ -92,7 +90,6 @@ export default function supiFooter(pi: ExtensionAPI) {
   pi.on("session_shutdown", () => {
     currentModel = undefined;
     requestRender = undefined;
-    codex.clear();
     decor.stop();
     for (const unregister of unregisterInvalidates ?? []) unregister();
     unregisterInvalidates = undefined;
@@ -199,15 +196,19 @@ export default function supiFooter(pi: ExtensionAPI) {
  * `agent_end` flushes pending work.
  */
 function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
-  let cwd: string | undefined;
+  let session: ExtensionContext | undefined;
+  const codex = createCodexFooter(rerender);
   let config: FooterConfig | undefined;
   let glyphs: FooterGlyphs | undefined;
   const git = new GitReadRefresher(rerender, readGitCounts);
   const landing = new GitReadRefresher(rerender, readLandingStatus);
   const issues = new SessionIssueTracker(rerender);
 
-  function apply(nextCwd: string): void {
-    config = loadFooterConfig(nextCwd);
+  function apply(ctx: ExtensionContext): void {
+    const nextCwd = ctx.sessionManager.getCwd();
+    config = loadFooterConfig(nextCwd, supiProjectTrustOf(ctx, nextCwd));
+    if (config.codexUsage) codex.refresh(ctx);
+    else codex.clear();
     glyphs = getFooterGlyphs(resolveIconMode(config.icons));
     if (config.gitStatus) git.request(nextCwd, true);
     else git.dispose();
@@ -216,14 +217,15 @@ function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
   }
 
   function refreshGit(immediate = false): void {
-    if (!cwd) return;
+    if (!session) return;
+    const cwd = session.sessionManager.getCwd();
     if (config?.gitStatus) git.request(cwd, immediate);
     if (config?.landingStatus) landing.request(cwd, immediate);
   }
 
   registerFooterSettings(pi, () => {
-    if (!cwd) return;
-    apply(cwd);
+    if (!session) return;
+    apply(session);
     rerender();
   });
   pi.on("tool_execution_end", () => refreshGit());
@@ -233,15 +235,22 @@ function createFooterDecor(pi: ExtensionAPI, rerender: () => void) {
   });
 
   return {
-    start(nextCwd: string, branch: ReadonlyArray<{ type: string; message?: unknown }>): void {
-      cwd = nextCwd;
+    start(ctx: ExtensionContext): void {
+      session = ctx;
       git.dispose();
       landing.dispose();
-      apply(nextCwd);
-      issues.start(nextCwd, branch);
+      apply(ctx);
+      issues.start(ctx.sessionManager.getCwd(), ctx.sessionManager.getBranch());
+    },
+    refreshCodex(ctx: ExtensionContext, model?: ExtensionContext["model"]) {
+      if (!config?.codexUsage) return;
+      if (model) codex.clear();
+      codex.refresh(ctx, model);
     },
     stop(): void {
-      cwd = undefined;
+      session = undefined;
+      config = undefined;
+      codex.clear();
       git.dispose();
       landing.dispose();
       issues.stop();

@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   defineSupiConfigSection,
   loadSupiConfig,
-  UNTRUSTED_SUPI_PROJECT,
+  type SupiProjectTrust,
 } from "@mrclrchtr/supi-core/config";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { ICON_MODES, type IconMode, isIconMode } from "./footer-icons.ts";
@@ -17,6 +17,8 @@ export interface FooterConfig extends Record<string, unknown> {
   landingStatus: boolean;
   /** Show and link the Session Issues named in the first user message. */
   issueLink: boolean;
+  /** Query and display the active Codex subscription's usage. */
+  codexUsage: boolean;
 }
 
 export const FOOTER_DEFAULTS: FooterConfig = {
@@ -24,18 +26,20 @@ export const FOOTER_DEFAULTS: FooterConfig = {
   gitStatus: true,
   landingStatus: false,
   issueLink: true,
+  codexUsage: false,
 };
 
-/** The `footer` section; display settings apply without project trust. */
+/** The `footer` section; only local display settings apply without project trust. */
 export const FOOTER_CONFIG = defineSupiConfigSection({
   section: "footer",
   defaults: FOOTER_DEFAULTS,
   trustExemptKeys: ["icons", "gitStatus", "landingStatus", "issueLink"],
 });
 
-export function loadFooterConfig(cwd: string, homeDir?: string): FooterConfig {
-  const raw = loadSupiConfig(FOOTER_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir });
+export function loadFooterConfig(cwd: string, trust: SupiProjectTrust): FooterConfig {
+  const raw = loadSupiConfig(FOOTER_CONFIG, cwd, trust);
   return {
+    codexUsage: raw.codexUsage === true,
     icons: isIconMode(raw.icons) ? raw.icons : FOOTER_DEFAULTS.icons,
     gitStatus: typeof raw.gitStatus === "boolean" ? raw.gitStatus : FOOTER_DEFAULTS.gitStatus,
     landingStatus:
@@ -53,6 +57,13 @@ export function registerFooterSettings(pi: ExtensionAPI, afterPersist: () => voi
       section: "footer",
       defaults: FOOTER_DEFAULTS,
       fields: [
+        {
+          kind: "boolean",
+          key: "codexUsage",
+          label: "Codex usage",
+          description:
+            "Query ChatGPT with your Pi Codex login to show subscription usage and reset time",
+        },
         {
           kind: "enum",
           key: "icons",
