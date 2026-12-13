@@ -9,14 +9,15 @@ it("continues at the first unread line without exposing a read footer or looping
   try {
     await writeFile(join(offline.cwd, "lines"), `${"a\n".repeat(2000)}end`);
     await writeFile(join(offline.cwd, "bytes"), "é".repeat(25000) + "\nsecond".repeat(500));
-    await writeFile(join(offline.cwd, "wide"), "z".repeat(60000));
+    await writeFile(join(offline.cwd, "wide"), `start\n${"z".repeat(60000)}`);
     const result = await offline.runScript(`
  const first=await tools.read_page({path:"lines"});
  const last=await tools.read_page({path:"lines",offset:first.nextOffset});
  const bytes=await tools.read_page({path:"bytes"});
- const wide=await tools.read_page({path:"wide"});
+ let wide=await tools.read_page({path:"wide"});
+ if(wide.hasMore) wide=await tools.read_page({path:"wide",offset:wide.nextOffset});
  const limited=await tools.read_page({path:"lines",limit:1});
- return [typeof await tools.read({path:"lines"}), first.reason,first.text.length,last.text,last.hasMore,bytes.reason,bytes.nextOffset,wide.reason, wide.nextOffset??null,limited.text,limited.nextOffset];
+ return [typeof await tools.read({path:"lines"}), first.reason,first.text.length,last.text,last.hasMore,bytes.reason,bytes.nextOffset,wide.reason, wide.hasMore, wide.nextOffset??null,limited.text,limited.nextOffset];
  `);
     expect(result.content.map((x) => (x.type === "text" ? x.text : "")).join("")).toContain(
       JSON.stringify([
@@ -28,6 +29,7 @@ it("continues at the first unread line without exposing a read footer or looping
         "bytes",
         173,
         "oversized",
+        false,
         null,
         "a",
         2,
@@ -51,6 +53,9 @@ it("blocks a missing static tool before a write, but leaves guarded, dynamic and
       'await tools.read({path:"missing"}); await tools.codemode({code:""})',
     );
     expect(JSON.stringify(parent.content)).toContain("outside Codemode");
+    const pending = await offline.runScript("await tools.mcp__pending__search({})");
+    expect(pending.isError).toBe(true);
+    expect(JSON.stringify(pending.content)).toContain("Script error:");
     const allowed = await offline.runScript(
       'if ("missing" in tools) await tools.missing({}); const key="read"; return typeof tools[key]',
     );

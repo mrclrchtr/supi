@@ -3,7 +3,10 @@ import { type Static, Type } from "typebox";
 
 export const pageSchema = Type.Object({
   text: Type.String(),
-  hasMore: Type.Boolean(),
+  hasMore: Type.Boolean({
+    description:
+      "True only when nextOffset can advance the read. Check reason for oversized lines.",
+  }),
   nextOffset: Type.Optional(Type.Integer({ minimum: 1 })),
   reason: Type.Union([
     Type.Literal("lines"),
@@ -24,7 +27,7 @@ export function pageResult(result: ReadResult, offset: number, limit?: number) {
   const cut = (result.details as ReadToolDetails | undefined)?.truncation;
   let page: Static<typeof pageSchema>;
   if (cut?.firstLineExceedsLimit) {
-    page = { text: "", hasMore: true, reason: "oversized" };
+    page = { text: "", hasMore: false, reason: "oversized" };
   } else {
     const source = cut?.truncated ? cut.content : block.text;
     if (!block.text.startsWith(source))

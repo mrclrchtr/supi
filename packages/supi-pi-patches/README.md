@@ -6,7 +6,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) wastes fewer calls a
 
 | | |
 |---|---|
-| For | The agent: short prompt rules, Bash diagnostics in `codemode`, a limit on `bash` results, and a guard on `write`. Scripts: `read_page` and `failed_script`. No commands or settings. |
+| For | The agent: short prompt rules, Bash diagnostics in `codemode`, a limit on `bash` results, a guard on `write`, and two Codemode recovery tools. You: nothing to operate. |
 | Context cost | ~80 tokens in every request while `bash` is active; ~30 more for recovery tools in Codemode; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
 | Needs | Nothing. The Jev guidance needs OpenRouter credentials and Pi's `codemode` tool. |
 | Status | Recommended release stack |
@@ -36,10 +36,10 @@ The prompt text does not change during a session, so the prompt cache keeps work
 
 ### Codemode recovery
 
-- `await tools.read_page({path, offset, limit})` returns text without a footer. Join pages with a newline and continue at `nextOffset`. The `reason` is `lines`, `bytes`, `limit`, or `eof`. For `oversized`, the first line exceeds Pi's byte limit: there is more text but no safe next line. Use a byte-range reader. Ordinary `tools.read()` is unchanged.
-- Before a simple sequence of calls runs, SuPi checks direct tool names. It skips uncertain cases such as conditional branches. For dynamic names check `name in tools` first. Use `await api(name)` to look up alternatives.
-- After a script fails, use the suggested `(await tools.failed_script({toolCallId})).code` to inspect the original script on the current session branch. Check Pi's call statuses and the workspace before resuming. No call is undone or replayed.
-- When Pi prints an empty rejection reason, SuPi identifies failed calls without copying error messages or paths into the output. To include the full error, explicitly emit `{name: reason.name, message: reason.message}` for each rejection.
+- `read_page` tells the agent where to continue reading a large text file. If one line is too large, it tells the agent to switch to a byte-range reader. Ordinary reads are unchanged.
+- SuPi checks direct tool names before a simple sequence of calls runs. It skips uncertain cases such as conditional branches and MCP tools that may still be connecting.
+- `failed_script` retrieves the original script from the current session branch. The agent can check Pi's call statuses and the workspace before resuming. No call is undone or replayed.
+- When Pi prints an empty rejection reason, SuPi identifies failed calls in script order without copying private paths or messages into the output.
 
 ## Why these patches
 

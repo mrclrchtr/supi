@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Expression, parse } from "acorn";
+import { sourceHint } from "./codemode-recovery.ts";
 
 function inspect(calls: string[], expression: Expression | null | undefined) {
   const call = expression?.type === "AwaitExpression" ? expression.argument : expression;
@@ -71,7 +72,8 @@ export function registerCodemodePreflight(pi: ExtensionAPI) {
     if (event.toolName !== "codemode" || typeof event.input.code !== "string") return;
     let names: string[];
     try {
-      names = directCalls(event.input.code);
+      // Pi waits for named MCP servers after this hook, before building the sandbox.
+      names = directCalls(event.input.code).filter((name) => !name.startsWith("mcp__"));
     } catch {
       return;
     }
@@ -98,7 +100,7 @@ export function registerCodemodePreflight(pi: ExtensionAPI) {
         : `Check await api(${JSON.stringify(name)}) or test ${JSON.stringify(name)} in tools.`;
       return {
         block: true,
-        reason: `Codemode preflight: ${JSON.stringify(name)} is unavailable. ${hint} No calls ran. Recover source with (await tools.failed_script({toolCallId:${JSON.stringify(event.toolCallId)}})).code.`,
+        reason: `Codemode preflight: ${JSON.stringify(name)} is unavailable. ${hint} No calls ran. Recover source with ${sourceHint(event.toolCallId)}.`,
       };
     }
   });
