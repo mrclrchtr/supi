@@ -2,7 +2,7 @@
 
 ## [20.3.0]
 
-- Reuse project review profiles and select files or Markdown sections for each task. Reviewers receive the actual rules from the frozen target, and change reviews flag modified rule files ([#817](https://github.com/mrclrchtr/supi/issues/817)).
+- Reuse project review profiles and select files or Markdown sections for each task. Reviewers receive the actual rules and full section paths from the frozen target, and change reviews flag modified rule files ([#817](https://github.com/mrclrchtr/supi/issues/817)).
 
 ## [20.0.0]
 

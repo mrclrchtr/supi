@@ -13,9 +13,20 @@ import type {
 import { sha256 } from "./hash.ts";
 import { type EmbeddedInstructionFile, selectReviewInstructionFiles } from "./instruction-files.ts";
 
+/** The resolved heading path can be longer than the caller's unique suffix. */
+interface CriteriaExcerpt {
+  headingPath: string;
+  text: string;
+}
+
 /** Private packet material; never attach rule text to caller-facing review inputs. */
 export interface TaskCriteria {
-  files: { path: string; selections: (string[] | null)[]; hash: string; excerpts: string[] }[];
+  files: {
+    path: string;
+    selections: (string[] | null)[];
+    hash: string;
+    excerpts: CriteriaExcerpt[];
+  }[];
   changed: string[];
 }
 
@@ -58,7 +69,7 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
   const index = selections.some(Boolean) ? indexHeadings(text) : [];
   const ranges = selections
     .map((section) => {
-      if (!section) return { start: 0, end: text.length };
+      if (!section) return { start: 0, end: text.length, path: [] };
       const hits = index.filter(
         (h) =>
           section.length <= h.path.length &&
@@ -71,11 +82,14 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
       return hits[0];
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
-  const excerpts: string[] = [];
+  const excerpts: CriteriaExcerpt[] = [];
   let end = -1;
   for (const range of ranges) {
     if (range.end <= end) continue;
-    excerpts.push(text.slice(range.start, range.end));
+    excerpts.push({
+      headingPath: range.path.join(" › "),
+      text: text.slice(range.start, range.end),
+    });
     end = range.end;
   }
   return excerpts;
@@ -119,7 +133,8 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
     if (!content.trim()) throw new Error(`Empty review file: ${path}`);
     const excerpts = selectSectionExcerpts(path, content.replace(/\r\n?/g, "\n"), selections);
     if (embedded?.path === path && embedded.content === content) excerpts.length = 0;
-    for (const excerpt of excerpts) bytes += Buffer.byteLength(excerpt);
+    for (const excerpt of excerpts)
+      bytes += Buffer.byteLength(excerpt.text) + Buffer.byteLength(excerpt.headingPath);
     if (bytes > REVIEW_LIMITS.criteriaBytes)
       throw new Error(
         `Criteria through ${path} require ${bytes} bytes (limit ${REVIEW_LIMITS.criteriaBytes}). Select smaller sections.`,

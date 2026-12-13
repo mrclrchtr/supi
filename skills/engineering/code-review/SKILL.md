@@ -64,7 +64,11 @@ Decide whether to run **States** before dispatch. Inspect the diff from step 1, 
 
 Run the selected reviewers in parallel, one per axis, each in a fresh context.
 
-If `review_run` is unavailable, use foreground sub-agents. Otherwise call `review_run` directly as a top-level tool, never through Codemode: one Review with one `mode: "change"` task per selected axis (`standards`, `spec`, `states`). Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; name any other standards source or spec in the relevant task's `instructions` and quote the rules or spec lines that apply.
+If `review_run` is unavailable, use foreground sub-agents. Otherwise call `review_run` directly as a top-level tool, never through Codemode: one Review with one `mode: "change"` task per selected axis (`standards`, `spec`, `states`). Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths.
+
+Use the fields offered by the installed `review_run`:
+- When a listed `profile` matches an axis by description, select it on that task. Keep the axis brief and change-specific instructions. Do not copy profile text or assume a profile covers every required source. If an explicitly requested profile is unavailable or fails to resolve, report the error rather than silently dropping it.
+- Pass other required repository documents as `sources`, for example `[{"path":"docs/standards.md","section":["Frontend","Tests"]}]`. Use repository-relative paths in the frozen after state. For external material or when the tool lacks `sources`, quote applicable rules in `instructions`.
 
 `review_run` runs in one of two modes:
 
@@ -75,7 +79,7 @@ Give every selected reviewer both diff commands and the commit list from step 1.
 
 **Standards sub-agent prompt** should include:
 
-- The standards sources from step 3 and the absolute path of this loaded `SKILL.md`, not a path relative to the review workspace. Tell the reviewer to read and apply the entire smell baseline in step 3 and explicitly report any access failure (with `review_run`, mark criteria coverage incomplete). If no path is available, include the full baseline verbatim instead. If the reviewer reports that it could not read the baseline, retry only Standards with the full baseline inline.
+- Supply the standards sources from step 3. If this skill is in the reviewed repository and `sources` is available, select its entire `3. Identify the standards sources` section using the real repository path, not a symlink. Otherwise give the absolute path of this loaded `SKILL.md`. Tell the reviewer to read and apply the entire smell baseline in step 3 and explicitly report any access failure (with `review_run`, mark criteria coverage incomplete). If no path is available, include the full baseline verbatim instead. If the reviewer reports that it could not read the baseline, retry only Standards with the full baseline inline.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces."
 
 **Spec sub-agent prompt** should include:
