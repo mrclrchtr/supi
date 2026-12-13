@@ -85,14 +85,19 @@ jobs:
           MISE_EXEC_AUTO_INSTALL: "false"
         run: mise exec -- pnpm install --frozen-lockfile
       # Runs the hk commit-msg hook on every message of the PR or push and the pre-push hook
-      # (gitleaks) over its commits. Manual runs, and pushes whose previous tip is not in the
-      # checkout, check only the verification commit.
+      # (gitleaks) over its commits. Reject missing history on PRs and pushes. Manual runs
+      # check only the verification commit.
       - name: Check commits
         env:
           FROM_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           TO_SHA: ${{ github.event.pull_request.head.sha || needs.ci-plan.outputs.sha }}
           MISE_EXEC_AUTO_INSTALL: "false"
-        run: mise exec -- pnpm exec devkit commits check --from "${FROM_SHA:-$TO_SHA^}" --to "$TO_SHA"
+        run: |
+          range=(--strict --from "$FROM_SHA")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            range=(--from "$TO_SHA^")
+          fi
+          mise exec -- pnpm exec devkit commits check "${range[@]}" --to "$TO_SHA"
       # Package changelog notes need a commit type that the root changelog includes.
       - name: Check commit types of package changelog notes
         env:
