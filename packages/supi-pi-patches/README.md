@@ -6,8 +6,8 @@ The [Pi coding agent](https://github.com/earendil-works/pi) wastes fewer calls a
 
 | | |
 |---|---|
-| For | The agent: short prompt rules, Bash diagnostics in `codemode`, a limit on `bash` results, and a guard on `write`. You: nothing to operate; no tools, commands, or settings. |
-| Context cost | ~80 tokens in every request while `bash` is active; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
+| For | The agent: short prompt rules, Bash diagnostics in `codemode`, a limit on `bash` results, and a guard on `write`. Scripts: `read_page` and `failed_script`. No commands or settings. |
+| Context cost | ~80 tokens in every request while `bash` is active; ~30 more for recovery tools in Codemode; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
 | Needs | Nothing. The Jev guidance needs OpenRouter credentials and Pi's `codemode` tool. |
 | Status | Recommended release stack |
 
@@ -21,7 +21,7 @@ Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the
 
 ## What it changes
 
-There is nothing to call. Each patch applies only while its tool is active, and Pi's own rules stay in place:
+Pi's own rules stay in place:
 
 | Patch | Active when | What the agent gets |
 | --- | --- | --- |
@@ -33,6 +33,13 @@ There is nothing to call. Each patch applies only while its tool is active, and 
 | Truncated write guard | `write` is called, directly or from a `codemode` script | A `write` is blocked when a line of its content is the continuation note of a shortened `read` result, such as `[2212 more lines in file. Use offset=31 to continue.]`. Such content was built from part of a file, and writing it would drop the rest. The reason suggests `edit` or a complete `read`. A note quoted inside other text does not count. |
 
 The prompt text does not change during a session, so the prompt cache keeps working. The package never registers or turns on `codemode`.
+
+### Codemode recovery
+
+- `await tools.read_page({path, offset, limit})` returns text without a footer. Join pages with a newline and continue at `nextOffset`. The `reason` is `lines`, `bytes`, `limit`, or `eof`. For `oversized`, the first line exceeds Pi's byte limit: there is more text but no safe next line. Use a byte-range reader. Ordinary `tools.read()` is unchanged.
+- Before a simple sequence of calls runs, SuPi checks direct tool names. It skips uncertain cases such as conditional branches. For dynamic names check `name in tools` first. Use `await api(name)` to look up alternatives.
+- After a script fails, use the suggested `(await tools.failed_script({toolCallId})).code` to inspect the original script on the current session branch. Check Pi's call statuses and the workspace before resuming. No call is undone or replayed.
+- When Pi prints an empty rejection reason, SuPi identifies failed calls without copying error messages or paths into the output. To include the full error, explicitly emit `{name: reason.name, message: reason.message}` for each rejection.
 
 ## Why these patches
 
@@ -56,8 +63,8 @@ The package adds short prompt text and makes no model requests. The [root README
 
 | When | Cost |
 |---|---|
-| Every request | ~80 tokens for the `bash` rules and the `<shell>` section while `bash` is active (~100 with BSD sed). ~350 more for the Jev guidance while `codemode` is active and Jev has OpenRouter credentials. |
-| When used | Bash diagnostics add a heading and up to 10 status lines to a `codemode` result, plus a count of any further entries. A `bash` result with cut lines gets a note of about 40 tokens; the limit removes far more than it adds. A blocked `write` returns a reason of about 50 tokens |
+| Every request | ~80 tokens for the `bash` rules and the `<shell>` section while `bash` is active (~100 with BSD sed). ~30 more for the recovery namespace in Codemode. ~350 more for the Jev guidance while `codemode` is active and Jev has OpenRouter credentials. |
+| When used | Recovery adds a short hint on failure. Scripts choose which source or page text to return. Bash diagnostics add a heading and up to 10 status lines to a `codemode` result, plus a count of any further entries. A `bash` result with cut lines gets a note of about 40 tokens; the limit removes far more than it adds. A blocked `write` returns a reason of about 50 tokens |
 
 The package has no settings. To drop the cost, uninstall it.
 
@@ -69,11 +76,11 @@ The package has no settings. To drop the cost, uninstall it.
 
 ## Agent Runs and reviews
 
-Child sessions of [`supi-agent`](../supi-agent/README.md) and [`supi-review`](../supi-review/README.md) always get these patches, also when this package is not installed, and the Jev guidance when they run with `codemode`.
+Child sessions of [`supi-agent`](../supi-agent/README.md) and [`supi-review`](../supi-review/README.md) get the shared patches but not the Codemode recovery tools or preflight, also when this package is not installed, and the Jev guidance when they run with `codemode`.
 
 ## For extension authors
 
-The `./api` export registers every patch in a session that does not load this package's extension, for example a child session. See [`src/pi-patches.ts`](src/pi-patches.ts).
+The `./api` export registers the shared patches in a session that does not load this package's extension, for example a child session. See [`src/pi-patches.ts`](src/pi-patches.ts).
 
 ```ts
 import { registerPiPatches } from "@mrclrchtr/supi-pi-patches/api";

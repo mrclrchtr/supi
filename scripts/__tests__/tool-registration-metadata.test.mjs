@@ -123,6 +123,7 @@ describe("registered tool metadata", () => {
         "code",
         "context",
         "debug",
+        "recovery",
         "review",
         "web",
       ]);

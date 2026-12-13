@@ -1,0 +1,103 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
+import { expect, it } from "vitest";
+import registerPiPatches from "../../src/extension.ts";
+
+it("continues at the first unread line without exposing a read footer or looping on a wide line", async () => {
+  const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
+  try {
+    await writeFile(join(offline.cwd, "lines"), `${"a\n".repeat(2000)}end`);
+    await writeFile(join(offline.cwd, "bytes"), "é".repeat(25000) + "\nsecond".repeat(500));
+    await writeFile(join(offline.cwd, "wide"), "z".repeat(60000));
+    const result = await offline.runScript(`
+ const first=await tools.read_page({path:"lines"});
+ const last=await tools.read_page({path:"lines",offset:first.nextOffset});
+ const bytes=await tools.read_page({path:"bytes"});
+ const wide=await tools.read_page({path:"wide"});
+ const limited=await tools.read_page({path:"lines",limit:1});
+ return [typeof await tools.read({path:"lines"}), first.reason,first.text.length,last.text,last.hasMore,bytes.reason,bytes.nextOffset,wide.reason, wide.nextOffset??null,limited.text,limited.nextOffset];
+ `);
+    expect(result.content.map((x) => (x.type === "text" ? x.text : "")).join("")).toContain(
+      JSON.stringify([
+        "string",
+        "lines",
+        3999,
+        "end",
+        false,
+        "bytes",
+        173,
+        "oversized",
+        null,
+        "a",
+        2,
+      ]),
+    );
+  } finally {
+    await offline.dispose();
+  }
+});
+
+it("blocks a missing static tool before a write, but leaves guarded, dynamic and shadowed calls alone", async () => {
+  const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
+  try {
+    const blocked = await offline.runScript(
+      'await tools.write({path:"marker",content:"once"}); await tools.no_such_tool({})',
+    );
+    expect(blocked.isError).toBe(true);
+    await expect(readFile(join(offline.cwd, "marker"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(JSON.stringify(blocked.content)).toContain("api(");
+    const parent = await offline.runScript(
+      'await tools.read({path:"missing"}); await tools.codemode({code:""})',
+    );
+    expect(JSON.stringify(parent.content)).toContain("outside Codemode");
+    const allowed = await offline.runScript(
+      'if ("missing" in tools) await tools.missing({}); const key="read"; return typeof tools[key]',
+    );
+    expect(allowed.isError).toBe(false);
+    const shadow = await offline.runScript(
+      "const tools={missing(){return 1}};return tools.missing()",
+    );
+    expect(shadow.isError).toBe(false);
+  } finally {
+    await offline.dispose();
+  }
+});
+
+it("recovers the failed source from this branch without replaying the completed write", async () => {
+  const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
+  try {
+    const code = 'await tools.write({path:"marker",content:"once"});\nthrow new Error("stop")';
+    const failed = await offline.runScript(code);
+    expect(failed.isError).toBe(true);
+    const report = JSON.stringify(failed.content);
+    expect(report).toContain("codemode.js:2");
+    expect(report).toContain("write (ok)");
+    expect(report).toContain("failed_script");
+    await writeFile(join(offline.cwd, "marker"), "changed");
+    const resumed = await offline.runScript(
+      `const failed=await tools.failed_script({toolCallId:${JSON.stringify(failed.toolCallId)}}); return failed.code===${JSON.stringify(code)} && await tools.read({path:"marker"})==="changed" ? "recovered" : "bad"`,
+    );
+    expect(JSON.stringify(resumed.content)).toContain("recovered");
+  } finally {
+    await offline.dispose();
+  }
+});
+
+it("flags empty rejection reasons without leaking filtered arguments or failing a mixed batch", async () => {
+  const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
+  try {
+    await writeFile(join(offline.cwd, "ok"), "kept");
+    const result = await offline.runScript(
+      'const batch=await Promise.allSettled([tools.read({path:"ok"}),tools.read({path:"PRIVATE_MISSING"})]); text(batch)',
+    );
+    const output = result.content.map((x) => (x.type === "text" ? x.text : "")).join("");
+    expect(result.isError).toBe(false);
+    expect(output).toContain("kept");
+    expect(output).toContain("#2 read (ENOENT)");
+    expect(output).toContain("reason.message");
+    expect(output).not.toContain("PRIVATE_MISSING");
+  } finally {
+    await offline.dispose();
+  }
+});
