@@ -55,6 +55,45 @@ For branch work, the start point must be the merge base (`git merge-base main HE
 
 The agent can also give a list of paths to focus on. The paths focus every reviewer; they do not limit what a reviewer may inspect or report.
 
+### Reuse review criteria
+
+In a trusted project, create two profiles at the repository root:
+
+```text
+.pi/supi/reviews/
+├── standards/profile.json
+└── storybook-rules/
+    ├── profile.json
+    └── INSTRUCTIONS.md
+```
+
+In the standards manifest, select a section of your quality guide:
+
+```json
+{
+  "description": "Check engineering standards.",
+  "sources": [{ "path": "docs/quality.md", "section": ["Frontend", "Tests"] }]
+}
+```
+
+Set the storybook-rules manifest to `{"description":"Check component stories.","instructions":"INSTRUCTIONS.md"}` and write the review guidance in `INSTRUCTIONS.md` beside it. A profile needs sources, that explicit file reference, or both. It cannot grant tools or change the reviewer protocol.
+
+Run `/reload`, then ask: “Review my changes against HEAD with standards and storybook-rules in parallel. Focus the second task on keyboard navigation.” The agent can send this to `review_run`:
+
+```json
+{
+  "tasks": [
+    { "id": "quality", "mode": "change", "profile": "standards" },
+    { "id": "stories", "mode": "change", "profile": "storybook-rules", "instructions": "Focus on keyboard navigation." }
+  ]
+}
+```
+
+- Use lowercase kebab-case IDs starting with a letter (up to 64 characters). The first 32 valid IDs alphabetically and their descriptions (1–200 characters) appear in the tool declaration. Reload for new IDs or descriptions. Only listed IDs can run, even against older commits.
+- Each review reads the selected profiles and sources from the frozen target, not the live checkout. Rule edits need no reload. Change reviews name modified profile and rule files, even for edits outside the selected section.
+- Tasks can add sources with or without a profile. Explicit instructions take precedence over profile guidance. Use repository-relative UTF-8 files (up to 4 MB each, no symlinks). Omit `section` for the whole file, or give a unique suffix of the heading path. Match spelling, case and inline Markdown exactly, without heading markers. Subsections are included.
+- Missing files, missing or ambiguous headings, and more than 100,000 additional UTF-8 bytes per task stop the entire review before reviewers start. Overlapping selections count once. The private replay includes the selected criteria.
+
 ### Background reviews
 
 In the interactive TUI and in RPC mode, an agent-started review runs in the background by default. The agent gets a handle and continues; one notice arrives when all tasks are done, and the agent then gets the report with `agent_result`. You stop a review with `agent_cancel`, or stop a single reviewer in `/agents`. A background review stops when you reload, resume, switch the session, or leave the session branch where it started; it does not survive a restart.
@@ -106,7 +145,7 @@ Changes apply at once. **Reviewer thinking level** accepts `off`, `minimal`, `lo
 
 ## Context cost
 
-The tool declarations are in every request. Each review also runs reviewer sessions with their own context. The [root README](../../README.md#context-cost) explains how the estimates are made.
+The tool declarations are in every request. Project profiles add only their IDs and descriptions, not their rules. Each review also runs reviewer sessions with their own context. The [root README](../../README.md#context-cost) explains how the estimates are made.
 
 | When | Cost |
 |---|---|

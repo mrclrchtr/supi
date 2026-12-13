@@ -690,6 +690,9 @@ importers:
       '@mrclrchtr/supi-core':
         specifier: workspace:*
         version: link:../supi-core
+      marked:
+        specifier: 18.0.11
+        version: 18.0.11
       typebox:
         specifier: '*'
         version: 1.4.7

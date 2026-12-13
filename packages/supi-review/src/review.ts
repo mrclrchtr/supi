@@ -17,6 +17,7 @@ import {
   syncReviewAgentTools,
 } from "./config.ts";
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
+import { discoverReviewProfiles } from "./profile-catalogue.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
 import { registerReviewRunTool } from "./tool/review_run/register.ts";
 
@@ -50,16 +51,21 @@ export default function reviewExtension(pi: ExtensionAPI): void {
     syncCollectionTools(config, cwd, trust);
     indicator.setEnabled(config.footerIndicator);
   });
-  registerReviewRunTool(pi, {
-    localAuditStore: auditStore,
-    registry,
-    batchOwner,
-    indicator,
-  });
   registerReviewAuditTool(pi, auditStore);
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (_event, ctx) => {
     notifyIgnoredSupiProjectSettings(ctx);
     const trust = supiProjectTrust(ctx);
+    const profiles = await discoverReviewProfiles(ctx.cwd, trust);
+    registerReviewRunTool(
+      pi,
+      {
+        localAuditStore: auditStore,
+        registry,
+        batchOwner,
+        indicator,
+      },
+      profiles,
+    );
     syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd, trust), ctx.cwd, trust);
   });
   registerAgentCleanupCommand(pi);

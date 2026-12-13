@@ -1,51 +1,96 @@
 import { Type } from "typebox";
+import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 
-/** TypeBox schema for one caller-defined review task (provider-visible). */
-export const reviewTaskSchema = Type.Object(
+const sourceSchema = Type.Object(
   {
-    id: Type.String({
-      maxLength: REVIEW_LIMITS.taskIdCharacters,
+    path: Type.String({
+      maxLength: 4096,
       pattern: "\\S",
-      description: "Task id for its result, such as standards or spec.",
+      description: "Repository-relative file in the frozen after state.",
     }),
-    instructions: Type.String({
-      maxLength: REVIEW_LIMITS.taskInstructionCharacters,
-      pattern: "\\S",
-      description:
-        "Self-contained review objective and criteria. Repository instruction files (such as CLAUDE.md or AGENTS.md) for the changed paths are supplied automatically. Name any other authoritative source (issue, spec, ADR, or document path) and quote the rules or requirements that apply, each with its section heading; the reviewer retrieves a source only for what the quote lacks. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
-    }),
-    mode: Type.Enum(["change", "state"] as const, {
-      type: "string",
-      description:
-        "Evidence view: change uses one non-empty before-and-after change; state uses only the frozen after state.",
-    }),
+    section: Type.Optional(
+      Type.Array(Type.String({ pattern: "\\S" }), {
+        minItems: 1,
+        description: "Markdown heading path, outermost first. Omit for the whole file.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
 
-/** TypeBox schema for the complete review input (provider-visible). */
-export const reviewInputSchema = Type.Object(
-  {
-    sharedContext: Type.Optional(
-      Type.String({
-        maxLength: REVIEW_LIMITS.sharedContextCharacters,
+/** Expose only the session's available profiles, never their instructions or sources. */
+export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) {
+  const instructions = Type.String({
+    maxLength: REVIEW_LIMITS.taskInstructionCharacters,
+    pattern: "\\S",
+    description:
+      "Review objective and criteria. Repository instruction files are supplied automatically. Use sources for repository rules; quote applicable requirements from external sources with section headings. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
+  });
+  const reviewTaskSchema = Type.Object(
+    {
+      id: Type.String({
+        maxLength: REVIEW_LIMITS.taskIdCharacters,
         pattern: "\\S",
-        description:
-          "Batch-wide context; exclude task-specific instructions. When known, report checks as completed, pending, or not checked and identify their revision; omit full logs.",
+        description: "Task id for its result, such as standards or spec.",
       }),
-    ),
-    tasks: Type.Array(reviewTaskSchema, {
-      minItems: 1,
-      maxItems: 4,
-      description: "Results keep caller order; task ids must be unique.",
-    }),
-  },
-  {
-    additionalProperties: false,
-    description: "Complete reviewer context and one to four independent Review Tasks.",
-  },
-);
+      instructions: profiles.length ? Type.Optional(instructions) : instructions,
+      ...(profiles.length
+        ? {
+            profile: Type.Optional(
+              Type.Enum(
+                profiles.map(({ id }) => id),
+                {
+                  type: "string",
+                  description: [
+                    "Use a profile, inline instructions, or both. Explicit instructions take precedence; all sources are required.",
+                    ...profiles.map(({ id, description }) => `${id}: ${description}`),
+                  ].join("\n"),
+                },
+              ),
+            ),
+          }
+        : {}),
+      sources: Type.Optional(
+        Type.Array(sourceSchema, {
+          minItems: 1,
+          description: "Authoritative criteria supplied to the reviewer.",
+        }),
+      ),
+      mode: Type.Enum(["change", "state"] as const, {
+        type: "string",
+        description:
+          "Evidence view: change uses one non-empty before-and-after change; state uses only the frozen after state.",
+      }),
+    },
+    { additionalProperties: false },
+  );
+
+  return Type.Object(
+    {
+      sharedContext: Type.Optional(
+        Type.String({
+          maxLength: REVIEW_LIMITS.sharedContextCharacters,
+          pattern: "\\S",
+          description:
+            "Batch-wide context; exclude task-specific instructions. When known, report checks as completed, pending, or not checked and identify their revision; omit full logs.",
+        }),
+      ),
+      tasks: Type.Array(reviewTaskSchema, {
+        minItems: 1,
+        maxItems: 4,
+        description: "Results keep caller order; task ids must be unique.",
+      }),
+    },
+    {
+      additionalProperties: false,
+      description: "Complete reviewer context and one to four independent Review Tasks.",
+    },
+  );
+}
+
+/** Inline-only input before a trusted catalogue is available. */
+export const reviewInputSchema = reviewInputSchemaFor([]);
 
 /** TypeBox schema for a single structured finding (provider-visible). */
 export const reviewFindingSchema = Type.Object(

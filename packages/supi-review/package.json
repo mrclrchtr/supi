@@ -35,7 +35,8 @@
   "dependencies": {
     "@mrclrchtr/supi-agent-runtime": "workspace:*",
     "@mrclrchtr/supi-code-intelligence": "workspace:*",
-    "@mrclrchtr/supi-core": "workspace:*"
+    "@mrclrchtr/supi-core": "workspace:*",
+    "marked": "18.0.11"
   },
   "bundledDependencies": [
     "@mrclrchtr/supi-agent-runtime",

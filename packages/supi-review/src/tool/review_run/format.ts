@@ -39,6 +39,17 @@ export function formatTargetDivergence(
     : `from ${from} has no merge base with the reviewed state; the reviewed change compares unrelated histories.`;
 }
 
+/** Keep criteria changes ahead of findings so a long task report cannot bury another task's notice. */
+export function formatChangedCriteria(results: ReviewTaskResult[]): string[] {
+  return results.flatMap(({ taskId, changedCriteriaFiles }) =>
+    changedCriteriaFiles?.length
+      ? [
+          `Changed criteria files (${taskId}): ${changedCriteriaFiles.map((path) => JSON.stringify(path)).join(", ")}`,
+        ]
+      : [],
+  );
+}
+
 function appendSubmissionRecovery(lines: string[], result: ReviewTaskResult): void {
   const recovery = result.submissionRecovery;
   if (!recovery) return;
@@ -145,6 +156,7 @@ export function formatReviewBatch(
   if (options.reviewedStateNote) lines.push(options.reviewedStateNote);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) lines.push(`Target warning: ${divergence}`);
+  lines.push(...formatChangedCriteria(details.results));
   if (details.cleanupWarning) {
     lines.push(
       "",

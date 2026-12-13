@@ -1,4 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
+import { Value } from "typebox/value";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -14,15 +18,15 @@ vi.mock("../../src/config.ts", () => ({
 }));
 
 import reviewExtension from "../../src/review.ts";
+import { git } from "../helpers/git.ts";
 
 describe("supi-review extension", () => {
   it("waits for session start before it syncs Review tool availability", async () => {
     const pi = createPiMock();
     reviewExtension(pi);
 
-    expect(getTools(pi).map((tool) => tool.name)).toEqual(["review_run", "review_audit"]);
+    expect(getTools(pi).some((tool) => tool.name === "review_run")).toBe(false);
     expect(getTools(pi).some((tool) => tool.name === "review_prepare")).toBe(false);
-    expect(getTool(pi, "review_run")).toMatchObject({ exposure: "model-only" });
     expect({ exposure: "direct", ...getTool(pi, "review_audit") }).toMatchObject({
       exposure: "direct",
     });
@@ -36,6 +40,66 @@ describe("supi-review extension", () => {
       { type: "session_start", reason: "startup" },
       makeCtx({ cwd: "/repo" }),
     );
+    expect(getTool(pi, "review_run")).toMatchObject({ exposure: "model-only" });
     expect(mocks.syncReviewAgentTools).toHaveBeenCalledWith(pi, "/repo", expect.anything());
+  });
+
+  it("limits both discovery and direct execution to the first 32 valid trusted profiles", async ({
+    onTestFinished,
+  }) => {
+    const cwd = mkdtempSync(join(tmpdir(), "review-catalogue-"));
+    onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+    git(cwd, "init");
+    const directory = join(cwd, ".pi/supi/reviews");
+    mkdirSync(join(directory, "broken"), { recursive: true });
+    writeFileSync(join(cwd, ".pi/settings.json"), "{}");
+    const ids = Array.from({ length: 33 }, (_, i) => `task-${String(i).padStart(2, "0")}`);
+    for (const id of [...ids].reverse()) {
+      mkdirSync(join(directory, id));
+      writeFileSync(
+        join(directory, id, "profile.json"),
+        JSON.stringify({
+          description: `Check ${id}`,
+          sources: [{ path: "private-rules.md" }],
+        }),
+      );
+    }
+    const start = async (trusted: boolean) => {
+      const pi = createPiMock();
+      reviewExtension(pi);
+      const ctx = makeCtx({ cwd, isProjectTrusted: () => trusted });
+      await pi.emit("session_start", { type: "session_start", reason: "reload" }, ctx);
+      return getTool(pi, "review_run");
+    };
+    const tool = await start(true);
+    const schema = JSON.parse(JSON.stringify(tool.parameters));
+    expect(schema.properties.tasks.items.properties.profile.enum).toEqual(ids.slice(0, 32));
+    expect(schema.properties.tasks.items.properties.profile.description).toContain("Check task-31");
+    expect(JSON.stringify(schema)).not.toContain("private-rules.md");
+    expect(
+      Value.Check(schema, {
+        tasks: [
+          { id: "a", mode: "change", profile: "task-00" },
+          {
+            id: "b",
+            mode: "state",
+            instructions: "Check rules.",
+            sources: [{ path: "rules.md", section: ["UI"] }],
+          },
+        ],
+      }),
+    ).toBe(true);
+    const untrusted = await start(false);
+    expect(JSON.stringify(untrusted.parameters)).not.toContain('"profile"');
+    for (const [registered, profile] of [
+      [tool, "task-32"],
+      [untrusted, "task-00"],
+    ] as const) {
+      await expect(
+        registered.execute("call", {
+          tasks: [{ id: "a", mode: "state", profile, instructions: "Extra checks." }],
+        }),
+      ).rejects.toThrow(/profile/i);
+    }
   });
 });

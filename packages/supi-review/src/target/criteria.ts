@@ -1,0 +1,169 @@
+import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
+import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
+import { Lexer } from "marked";
+import { REVIEW_LIMITS } from "../review-limits.ts";
+import { readCriteriaFile, readProfile } from "../review-profile.ts";
+import type {
+  ReviewInput,
+  ReviewScope,
+  ReviewSnapshot,
+  ReviewSource,
+  ReviewTask,
+} from "../types.ts";
+import { sha256 } from "./hash.ts";
+import { type EmbeddedInstructionFile, selectReviewInstructionFiles } from "./instruction-files.ts";
+
+/** Private packet material; never attach rule text to caller-facing review inputs. */
+export interface TaskCriteria {
+  files: { path: string; selections: (string[] | null)[]; hash: string; excerpts: string[] }[];
+  changed: string[];
+}
+
+interface Heading {
+  depth: number;
+  path: string[];
+  start: number;
+  end: number;
+}
+
+/** Index only top-level Markdown headings. A section includes all descendants. */
+function headings(text: string) {
+  const stack: Heading[] = [];
+  const index: Heading[] = [];
+  let offset = 0;
+  for (const token of Lexer.lex(text)) {
+    if (token.type === "heading") {
+      while (stack.length && stack[stack.length - 1].depth >= token.depth) {
+        const previous = stack.pop();
+        if (previous) previous.end = offset;
+      }
+      const heading = {
+        depth: token.depth,
+        path: [...stack.map((item) => item.path.at(-1) ?? ""), token.text.trim()],
+        start: offset,
+        end: text.length,
+      };
+      stack.push(heading);
+      index.push(heading);
+    }
+    offset += token.raw.length;
+  }
+  return index;
+}
+
+function select(path: string, text: string, selections: (string[] | null)[]) {
+  const index = selections.some(Boolean) ? headings(text) : [];
+  const ranges = selections
+    .map((section) => {
+      if (!section) return { start: 0, end: text.length };
+      const hits = index.filter(
+        (h) =>
+          section.length <= h.path.length &&
+          section.every((name, i) => name === h.path[h.path.length - section.length + i]),
+      );
+      if (hits.length !== 1)
+        throw new Error(
+          `${path}: ${hits.length ? "ambiguous" : "missing"} section ${JSON.stringify(section)}. Specify a unique heading path.`,
+        );
+      return hits[0];
+    })
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const excerpts: string[] = [];
+  let end = -1;
+  for (const range of ranges) {
+    if (range.end <= end) continue;
+    excerpts.push(text.slice(range.start, range.end));
+    end = range.end;
+  }
+  return excerpts;
+}
+
+interface CriteriaContext {
+  root: string;
+  trust: SupiProjectTrust;
+  embedded?: EmbeddedInstructionFile;
+  changes: Set<string>;
+}
+
+function selectionFor(task: ReviewTask, { root, trust }: CriteriaContext) {
+  const paths = new Map<string, (string[] | null)[]>();
+  const selected = new Set<string>();
+  function add({ path, section }: ReviewSource) {
+    selected.add(path);
+    const list = paths.get(path) ?? [];
+    list.push(section ?? null);
+    paths.set(path, list);
+  }
+  if (task.profile) {
+    if (!trust.trusted) throw new Error("Review Profiles require a trusted project. Check /trust.");
+    const profile = readProfile(root, task.profile);
+    const directory = `.pi/supi/reviews/${task.profile}`;
+    selected.add(`${directory}/profile.json`);
+    if (profile.instructions) add({ path: `${directory}/${profile.instructions}` });
+    for (const source of profile.sources) add(source);
+  }
+  for (const source of task.sources ?? []) add(source);
+  return { paths, selected };
+}
+
+function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
+  const { root, embedded, changes } = context;
+  const { paths, selected } = selectionFor(task, context);
+  const files: TaskCriteria["files"] = [];
+  let bytes = 0;
+  for (const [path, selections] of paths) {
+    const content = readCriteriaFile(root, path);
+    if (!content.trim()) throw new Error(`Empty review file: ${path}`);
+    const excerpts = select(path, content.replace(/\r\n?/g, "\n"), selections);
+    if (embedded?.path === path && embedded.content === content) excerpts.length = 0;
+    for (const excerpt of excerpts) bytes += Buffer.byteLength(excerpt);
+    if (bytes > REVIEW_LIMITS.criteriaBytes)
+      throw new Error(
+        `Criteria through ${path} require ${bytes} bytes (limit ${REVIEW_LIMITS.criteriaBytes}). Select smaller sections.`,
+      );
+    files.push({ path, selections, hash: sha256(content), excerpts });
+  }
+  return {
+    files,
+    changed: task.mode === "change" ? [...selected].filter((path) => changes.has(path)) : [],
+  };
+}
+
+/** Freeze every selection before bootstrap and fan-out, failing the batch on the first invalid task. */
+export async function resolveReviewCriteria(input: {
+  root: string;
+  cwd: string;
+  review: ReviewInput;
+  scope: ReviewScope;
+  trust: SupiProjectTrust;
+  snapshot: ReviewSnapshot;
+}) {
+  const selection = await selectReviewInstructionFiles({
+    workspaceCwd: input.root,
+    snapshot: input.snapshot,
+    review: input.review,
+    scope: input.scope,
+    fileNames: resolveInstructionFileNames(input.cwd, input.trust),
+  });
+  if (selection.kind !== "selected") throw new Error(selection.reason);
+  const { instructionFiles } = selection;
+  const criteria = new Map<string, TaskCriteria>();
+  const context = {
+    root: input.root,
+    trust: input.trust,
+    embedded: instructionFiles.root,
+    changes: new Set(input.snapshot.changes.map((change) => change.path)),
+  };
+  for (const task of input.review.tasks) {
+    if (!task.profile && !task.sources) continue;
+    try {
+      criteria.set(task.id, resolveTask(task, context));
+    } catch (error) {
+      throw new Error(
+        `Task ${task.id}${task.profile ? ` (profile ${task.profile})` : ""}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+  }
+  return { criteria, instructionFiles };
+}

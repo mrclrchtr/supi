@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.3.0]
+
+- Reuse project review profiles and select files or Markdown sections for each task. Reviewers receive the actual rules from the frozen target, and change reviews flag modified rule files ([#817](https://github.com/mrclrchtr/supi/issues/817)).
+
 ## [20.0.0]
 
 - **Breaking:** the `review_output` tool is removed. `review_run` and `agent_result` now show a report up to Pi's tool output limit (50 KB or 2,000 lines) instead of 12,000 characters, so all reports measured in past sessions fit in one result. A longer report shows its beginning, and the full report goes to a private temporary file; the result names the file and the line to continue at, and the agent reads the rest with `read`. Reports no longer expire after 30 minutes or on reload, resume, or a branch change. Every request carries about 200 fewer tokens of tool declarations. Migration: codemode scripts that called `tools.review_output` read the named file with `tools.read` instead ([#766](https://github.com/mrclrchtr/supi/issues/766)).

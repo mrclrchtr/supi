@@ -20,7 +20,7 @@ import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
-import { formatTargetDivergence } from "./format.ts";
+import { formatChangedCriteria, formatTargetDivergence } from "./format.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
 import { REVIEW_RUN_TOOL_NAME } from "./spec.ts";
 
@@ -168,7 +168,10 @@ function addPartialTasks(container: Container, details: PartialReviewDetails, th
     );
     const task = details.tasks?.find((candidate) => candidate.id === taskId);
     if (task) {
-      container.addChild(new Text(theme.fg("dim", `${task.mode}: ${task.instructions}`), 1, 0));
+      const description = [task.profile && `profile: ${task.profile}`, task.instructions]
+        .filter(Boolean)
+        .join(" · ");
+      container.addChild(new Text(theme.fg("dim", `${task.mode}: ${description}`), 1, 0));
     }
   }
 }
@@ -275,6 +278,9 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   );
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) container.addChild(new Text(theme.fg("warning", `target: ${divergence}`), 1, 0));
+  for (const notice of formatChangedCriteria(details.results)) {
+    container.addChild(new Text(theme.fg("warning", notice), 1, 0));
+  }
   if (details.cleanupWarning) {
     container.addChild(new Spacer(1));
     container.addChild(

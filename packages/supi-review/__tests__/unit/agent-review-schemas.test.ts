@@ -30,7 +30,7 @@ describe("agent review schemas", () => {
     expect(publishedSchema).not.toContain("findingScope");
   });
 
-  it("guides compact handoffs through existing fields without expanding the wire shape", () => {
+  it("guides compact inline handoffs without advertising unavailable profiles", () => {
     const schema = JSON.parse(JSON.stringify(runReviewSchema));
     expect(Object.keys(schema.properties)).toEqual([
       "target",
@@ -42,6 +42,7 @@ describe("agent review schemas", () => {
     expect(Object.keys(schema.properties.tasks.items.properties)).toEqual([
       "id",
       "instructions",
+      "sources",
       "mode",
     ]);
     const sharedContext = schema.properties.sharedContext.description;

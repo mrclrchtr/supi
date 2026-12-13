@@ -21,7 +21,11 @@ import {
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
-import { parseRunReviewToolInput, type ReviewRunMode } from "./input-schema.ts";
+import {
+  parseRunReviewToolInput,
+  type ReviewRunMode,
+  type runReviewSchema,
+} from "./input-schema.ts";
 import { buildBackgroundStartResult, buildRunResult } from "./result.ts";
 import { prepareReview, type RunReviewInput, runReview } from "./workflow.ts";
 
@@ -49,6 +53,8 @@ function initialReviewProgress(input: ReturnType<typeof parseRunReviewToolInput>
 
 /** Collaborators of the review_run execute function. */
 export interface RunReviewExecuteOptions {
+  /** Validate direct calls against the same profile enum exposed to the provider. */
+  parameters?: typeof runReviewSchema;
   localAuditStore?: LocalReviewAuditStore;
   registry?: AgentRunRegistry;
   /** Current Background Review owner; absent outside a session or without background support. */
@@ -177,7 +183,7 @@ function withIgnoredSettingsNote<T>(
 export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): ToolExecute {
   // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
   return async (callId, params, signal, onUpdate, ctx) => {
-    const input = parseRunReviewToolInput(params);
+    const input = parseRunReviewToolInput(params, options.parameters);
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
     const request = buildReviewRequest(ctx, input, config, { ...options, signal });
     if ((input.mode ?? defaultReviewRunMode(ctx)) === "background") {

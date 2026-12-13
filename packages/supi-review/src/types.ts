@@ -106,10 +106,18 @@ export interface ReviewAuditReference {
 /** Required evidence view and finding policy for one Review Task. */
 export type ReviewMode = "change" | "state";
 
+/** A repository document or exact Markdown heading path in the frozen after state. */
+export interface ReviewSource {
+  path: string;
+  section?: string[];
+}
+
 /** One independent caller-defined review objective. */
 export interface ReviewTask {
   id: string;
-  instructions: string;
+  instructions?: string;
+  profile?: string;
+  sources?: ReviewSource[];
   /** Required evidence view and finding policy. */
   mode: ReviewMode;
 }
@@ -292,6 +300,8 @@ export type ReviewerRunResult = ChildRunOutcome<ReviewSubmission> & {
 };
 
 interface ReviewTaskResultIdentity {
+  /** Changed inputs to this task's criteria, never included for state tasks. */
+  changedCriteriaFiles?: string[];
   taskId: string;
   mode: ReviewMode;
   modelId: string;

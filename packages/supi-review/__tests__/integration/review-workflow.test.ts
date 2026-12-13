@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -100,6 +101,116 @@ describe("runReview exact Review Target workflow", () => {
     for (const release of releasePendingCatalogues) release();
     releasePendingCatalogues = [];
     rmSync(cwd, { recursive: true, force: true });
+  });
+
+  function profile(id: string, manifest: object) {
+    const directory = join(cwd, ".pi", "supi", "reviews", id);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(cwd, ".pi/settings.json"), "{}");
+    writeFileSync(
+      join(directory, "profile.json"),
+      JSON.stringify({ description: id, ...manifest }),
+    );
+    return directory;
+  }
+
+  it("isolates selected criteria and resolves them from the target rather than the caller checkout", async () => {
+    const source = { path: "rules.md", section: ["UI", "Tests"] };
+    profile("ui", { sources: [source] });
+    const dir = profile("standards", { instructions: "INSTRUCTIONS.md" });
+    writeFileSync(join(dir, "INSTRUCTIONS.md"), "Check duplication");
+    writeFileSync(
+      join(cwd, "rules.md"),
+      "# Quality\n## UI\n### Tests\nCheck labels\n\n```\n## Example\n```\n#### Forms\nCheck focus\n## Server\n### Tests\nCheck logging\n",
+    );
+    git(cwd, "add", "-f", ".pi", "rules.md");
+    git(cwd, "commit", "-m", "criteria");
+    writeFileSync(join(cwd, "rules.md"), "# Changed locally");
+    const result = await runReview({
+      cwd,
+      projectTrusted: true,
+      reviewerModel: model,
+      target: { committed: { from: "HEAD~1" } },
+      review: {
+        tasks: [
+          {
+            id: "a",
+            mode: "change",
+            profile: "ui",
+            sources: [{ path: "rules.md", section: ["Forms"] }],
+            instructions: "Focus on forms",
+          },
+          { id: "b", mode: "state", profile: "standards" },
+        ],
+      },
+    });
+    if (result.kind !== "completed") throw new Error(result.reason);
+    expect(formatReviewBatch(result.details)).toContain(".pi/supi/reviews/ui/profile.json");
+    expect(result.details.results[0].changedCriteriaFiles).toContain("rules.md");
+    expect(result.details.results[1].changedCriteriaFiles).toBeUndefined();
+    const [ui, standards] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
+    expect(ui).toContain("Focus on forms");
+    expect(ui).toContain("Check labels");
+    expect(ui.match(/Check focus/g)).toHaveLength(1);
+    expect(ui).not.toContain("Check logging");
+    expect(ui).not.toContain("Check duplication");
+    expect(standards).toContain("Check duplication");
+    expect(standards).not.toContain("Check labels");
+    expect(standards).not.toContain("Changed criteria");
+  });
+
+  it.each([
+    ["missing profile", undefined, /profile.json/],
+    ["untrusted", { instructions: "INSTRUCTIONS.md" }, /trust/],
+    ["missing instructions", { instructions: "INSTRUCTIONS.md" }, /INSTRUCTIONS.md/],
+    [
+      "missing section",
+      { sources: [{ path: "tracked.txt", section: ["Other"] }] },
+      /missing section.*Other/,
+    ],
+    [
+      "ambiguous",
+      { sources: [{ path: "tracked.txt", section: ["Tests"] }] },
+      /ambiguous section.*Tests/,
+    ],
+    ["link", { sources: [{ path: "alias/tracked.txt" }] }, /symlink/],
+    ["policy", { tools: ["bash"] }, /tools/],
+    ["budget", { sources: [{ path: "large.txt" }] }, /100000/],
+  ] as const)("rejects %s before starting any task", async (label, manifest, reason) => {
+    if (manifest) profile("rules", manifest);
+    else {
+      mkdirSync(join(cwd, ".pi"));
+      writeFileSync(join(cwd, ".pi/settings.json"), "{}");
+    }
+    if (label === "link") symlinkSync(cwd, join(cwd, "alias"));
+    if (label === "budget") writeFileSync(join(cwd, "large.txt"), "é".repeat(50001));
+    writeFileSync(join(cwd, "tracked.txt"), "# UI\n## Tests\n# Server\n## Tests\n");
+    const result = await runReview({
+      cwd,
+      target: {},
+      projectTrusted: label !== "untrusted",
+      reviewerModel: model,
+      review: { tasks: [stateTask, { id: "second", mode: "state", profile: "rules" }] },
+    });
+    expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+  });
+
+  it("freezes inline sources before bootstrap and reads new rules on the next review", async () => {
+    const run = () =>
+      runReview({
+        cwd,
+        target: {},
+        reviewerModel: model,
+        bootstrapCommand: "echo bootstrap > tracked.txt",
+        review: { tasks: [{ ...stateTask, sources: [{ path: "tracked.txt" }] }] },
+      });
+    writeFileSync(join(cwd, "tracked.txt"), "Original rule");
+    expect(await run()).toMatchObject({ kind: "completed" });
+    writeFileSync(join(cwd, "tracked.txt"), "Updated rule");
+    expect(await run()).toMatchObject({ kind: "completed" });
+    expect(mocks.runReviewer.mock.calls[0][0].prompt).toContain("Original rule");
+    expect(mocks.runReviewer.mock.calls[1][0].prompt).toContain("Updated rule");
   });
 
   it("captures one auxiliary catalogue per opted-in Review and shares it across Reviewer fanout", async () => {

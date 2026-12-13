@@ -9,18 +9,15 @@ import {
   raceAgentRunStartup,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { runDependencyBootstrap } from "@mrclrchtr/supi-agent-runtime/workspace";
-import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
 import { isRootCommit, resolveReviewSnapshot, summarizeReviewSnapshot } from "../../git.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import { normalizeReviewScope, validateReviewScope } from "../../review-scope.ts";
+import { resolveReviewCriteria } from "../../target/criteria.ts";
 import { reviewTargetEndpoints } from "../../target/input.ts";
-import {
-  type ReviewInstructionFiles,
-  selectReviewInstructionFiles,
-} from "../../target/instruction-files.ts";
+import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
 import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
@@ -220,17 +217,14 @@ function captureReviewerAuxiliaryModels(
  * to {@link executePreparedReview}, which removes the workspace once every task is terminal.
  */
 export interface PreparedReview {
-  /** Execution settings from the original request; `signal` and `onUpdate` are not retained. */
   readonly request: Omit<RunReviewInput, "signal" | "onUpdate">;
-  /** Resolved snapshot, with the after-state title applied for all-state batches. */
   readonly snapshot: ReviewSnapshot;
   readonly review: ReviewInput;
   readonly scope: ReviewScope;
-  /** Frozen workspace and its Review Workspace Receipt. */
   readonly workspace: ReviewWorkspace;
   readonly dependencyBootstrapConfigured: boolean;
-  /** Repository instruction files embedded in every Reviewer Packet of this Review. */
   readonly instructionFiles: ReviewInstructionFiles;
+  readonly criteria?: Awaited<ReturnType<typeof resolveReviewCriteria>>["criteria"];
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
 }
 
@@ -290,6 +284,23 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
   if (materializedWorkspace.kind === "invalid") return materializedWorkspace;
   const { workspace } = materializedWorkspace;
 
+  const trust = supiProjectTrustFor(input.cwd, input.projectTrusted ?? false);
+  let selection: Awaited<ReturnType<typeof resolveReviewCriteria>>;
+  try {
+    selection = await resolveReviewCriteria({
+      root: workspace.cwd,
+      cwd: input.cwd,
+      review,
+      scope,
+      trust,
+      snapshot,
+    });
+  } catch (error) {
+    await workspace.cleanup();
+    input.signal?.throwIfAborted();
+    return { kind: "invalid", reason: error instanceof Error ? error.message : String(error) };
+  }
+
   let dependencyBootstrapConfigured: boolean;
   try {
     dependencyBootstrapConfigured = await bootstrapReviewWorkspace({
@@ -304,25 +315,6 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
     return { kind: "invalid" as const, reason: "Configured Dependency Bootstrap failed." };
   }
 
-  const selection = await selectReviewInstructionFiles({
-    workspaceCwd: workspace.cwd,
-    snapshot,
-    review,
-    scope,
-    fileNames: resolveInstructionFileNames(
-      input.cwd,
-      supiProjectTrustFor(input.cwd, input.projectTrusted ?? false),
-    ),
-  }).catch((error: unknown) => ({
-    kind: "invalid" as const,
-    reason: `Could not read the repository instruction files: ${error instanceof Error ? error.message : String(error)}`,
-  }));
-  if (selection.kind !== "selected") {
-    await workspace.cleanup();
-    input.signal?.throwIfAborted();
-    return { kind: "invalid" as const, reason: selection.reason };
-  }
-
   const { signal: _signal, onUpdate: _onUpdate, ...request } = input;
   return {
     kind: "prepared",
@@ -333,7 +325,7 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
       scope,
       workspace,
       dependencyBootstrapConfigured,
-      instructionFiles: selection.instructionFiles,
+      ...selection,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
     },
   };
@@ -365,6 +357,7 @@ export async function executePreparedReview(
         ? { store: request.auditStore, workspaceReceipt: workspace.receipt }
         : undefined,
       dependencyBootstrapConfigured: prepared.dependencyBootstrapConfigured,
+      criteria: prepared.criteria,
       instructionFiles: prepared.instructionFiles,
       providerAuthority: request.providerAuthority,
       recoveryModel: request.recoveryModel,

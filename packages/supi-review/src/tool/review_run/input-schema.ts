@@ -1,10 +1,11 @@
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec } from "../../types.ts";
-import { reviewInputSchema } from "./schemas.ts";
+import { reviewInputSchemaFor } from "./schemas.ts";
 
 function endpointSchema() {
   return Type.String({
@@ -64,20 +65,24 @@ const targetSchema = Type.Object(
 );
 
 /** Object-rooted provider-compatible schema for caller-defined Review execution. */
-export const runReviewSchema = Type.Object(
-  {
-    target: Type.Optional(targetSchema),
-    paths: Type.Optional(scopePathsSchema),
-    mode: Type.Optional(
-      Type.Enum(["background", "foreground"], {
-        type: "string",
-        description: "foreground waits and returns the report.",
-      }),
-    ),
-    ...reviewInputSchema.properties,
-  },
-  { additionalProperties: false },
-);
+export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
+  return Type.Object(
+    {
+      target: Type.Optional(targetSchema),
+      paths: Type.Optional(scopePathsSchema),
+      mode: Type.Optional(
+        Type.Enum(["background", "foreground"], {
+          type: "string",
+          description: "foreground waits and returns the report.",
+        }),
+      ),
+      ...reviewInputSchemaFor(profiles).properties,
+    },
+    { additionalProperties: false },
+  );
+}
+
+export const runReviewSchema = runReviewSchemaFor([]);
 
 /** Whether `review_run` waits for the report or returns a Background Review handle. */
 export type ReviewRunMode = "background" | "foreground";
@@ -133,7 +138,7 @@ function pathsInsideTargetError(target: unknown): Error | undefined {
     : undefined;
 }
 
-function taskModeError(tasks: unknown): Error | undefined {
+function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error | undefined {
   if (!Array.isArray(tasks)) return undefined;
   for (const task of tasks) {
     if (!isRecord(task)) continue;
@@ -144,11 +149,17 @@ function taskModeError(tasks: unknown): Error | undefined {
       return new Error("Review task Finding Scope is removed; set mode to change or state.");
     }
     if (!("mode" in task)) return new Error("Review task mode is required: change or state.");
+    const profile = schema.properties.tasks.items.properties.profile;
+    if ("profile" in task && (!profile || !Value.Check(profile, task.profile))) {
+      return new Error(
+        "Review profile unavailable. Use a listed profile or inline instructions; reload after adding profiles.",
+      );
+    }
   }
   return undefined;
 }
 
-function invalidInputError(input: unknown): Error {
+function invalidInputError(input: unknown, schema: typeof runReviewSchema): Error {
   if (!isRecord(input)) return new Error("Invalid review execution input.");
   if ("direct" in input) return new Error("Review input must not use the removed direct wrapper.");
   if (
@@ -170,7 +181,7 @@ function invalidInputError(input: unknown): Error {
     oldTargetError(input.target) ??
     pathsInsideTargetError(input.target) ??
     targetShapeError(input.target) ??
-    taskModeError(input.tasks) ??
+    taskInputError(input.tasks, schema) ??
     new Error("Invalid review execution input.")
   );
 }
@@ -180,8 +191,11 @@ function normalizeTarget(target: ReviewTargetSpec | undefined): ReviewTargetSpec
 }
 
 /** Validate and narrow a caller-defined Review request after provider-level JSON parsing. */
-export function parseRunReviewToolInput(input: unknown): RunReviewToolInput {
-  if (!Value.Check(runReviewSchema, input)) throw invalidInputError(input);
+export function parseRunReviewToolInput(
+  input: unknown,
+  schema = runReviewSchema,
+): RunReviewToolInput {
+  if (!Value.Check(schema, input)) throw invalidInputError(input, schema);
   const parsed = input as RawRunReviewInput;
   const { target, paths, mode, ...review } = parsed;
   const normalizedTarget = normalizeTarget(target);

@@ -59,15 +59,19 @@ A bounded parent-facing notice that a requested Reviewer Extension Set capabilit
 _Avoid_: review finding, provider diagnostic, task failure
 
 **Review Task**:
-One independent, caller-defined review objective identified by a stable id, freeform instructions, and required Review Mode. Each task produces its own result and verdict.
+One independent, caller-defined objective with a stable id and a required **Review Mode**. It may select one **Review Profile** and carries its own result and verdict.
 _Avoid_: Reviewer Assignment, Review Track, instruction block
+
+**Review Profile**:
+A named, repository-owned selection of **Review Criteria Sources**, reusable criteria and reporting guidance for a **Review Task**. It cannot change the **Reviewer Protocol** or grant capabilities.
+_Avoid_: Agent Profile, Reviewer Profile
 
 **Review Criteria**:
 Requirements used to evaluate Target Evidence. They come from the Review Task, from sources it names, and from Repository Instruction Files, and they never have authority over the Reviewer Protocol or Review Task.
 _Avoid_: ambient context, task summary
 
 **Review Criteria Source**:
-An authoritative issue, spec, or repository document named in a Review Task, from which Review Criteria derive. A reviewer may retrieve it when the quoted rules are insufficient; unavailable required source content makes Criteria Coverage incomplete.
+An authoritative issue, specification, repository document or document section from which **Review Criteria** derive. A **Review Task** can name it directly or through a **Review Profile**.
 _Avoid_: shared context, Reviewer Packet
 
 **Repository Instruction File**:

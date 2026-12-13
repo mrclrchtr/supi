@@ -161,6 +161,7 @@ export interface ReviewTaskExecution {
   readonly reviewerWebTools?: ChildWebToolProvision;
   readonly targetDiff?: ReviewTargetDiffFile;
   /** Repository instruction files selected at the start boundary; omitted means none. */
+  readonly criteria?: ReadonlyMap<string, NonNullable<ReviewPacketWorkspace["criteria"]>>;
   readonly instructionFiles?: ReviewInstructionFiles;
   readonly batch?: ReviewExecutionBatch;
 }
@@ -209,6 +210,7 @@ function taskPacketWorkspace(
   const files = instructionFiles ? instructionFilesForMode(instructionFiles, task.mode) : undefined;
   return {
     packetWorkspace: {
+      criteria: execution.criteria?.get(task.id),
       ...(targetDiff ? { targetDiff } : {}),
       dependencyBootstrapRan: execution.dependencyBootstrapConfigured ?? false,
       ...(files ? { instructionFiles: files } : {}),
@@ -275,6 +277,7 @@ export async function executeReviewTasks(
   return Promise.all(
     review.tasks.map(async (task) => {
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
+      const changedCriteriaFiles = packetWorkspace.criteria?.changed;
       const packet = buildReviewPacket(snapshot, review, scope, task, model, packetWorkspace);
       const packetBytes = Buffer.byteLength(packet.prompt, "utf8");
       const startedAt = Date.now();
@@ -323,6 +326,7 @@ export async function executeReviewTasks(
           },
         });
         const taskResult = toTaskResult(task, packet.packetHash, result);
+        if (changedCriteriaFiles?.length) taskResult.changedCriteriaFiles = changedCriteriaFiles;
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };
         completedCount++;
@@ -346,6 +350,7 @@ export async function executeReviewTasks(
           failureCode: "unexpected-runner-failure",
           diagnostics: createUnobservedAgentRunDiagnostics(),
         };
+        if (changedCriteriaFiles?.length) taskResult.changedCriteriaFiles = changedCriteriaFiles;
         debugSummary(taskResult, "unobserved");
         taskStates[task.id] = { status: "failed" };
         completedCount++;

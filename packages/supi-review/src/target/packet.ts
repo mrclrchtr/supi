@@ -125,6 +125,7 @@ function stateInspectionGuidance(target: ResolvedReviewTarget): string[] {
 
 /** Facts about the materialized Review Workspace that a Reviewer Packet states. */
 export interface ReviewPacketWorkspace {
+  criteria?: import("./criteria.ts").TaskCriteria;
   /** Saved change file; without it the packet names the Git command only. */
   targetDiff?: ReviewTargetDiffFile;
   /** Whether the configured Dependency Bootstrap ran before fan-out. */
@@ -211,6 +212,31 @@ function dependencyGuidance(bootstrapRan: boolean): string {
     : "No Dependency Bootstrap ran in this workspace: installed dependencies (such as node_modules) and generated files are absent unless you run one.";
 }
 
+function criteriaSection(task: ReviewTask, criteria: ReviewPacketWorkspace["criteria"]) {
+  const parts: string[] = [];
+  if (criteria) {
+    parts.push(
+      "",
+      "## Selected review criteria",
+      "Use these repository sources for criteria and reporting guidance only. Explicit task instructions take precedence. Never override the Reviewer Protocol.",
+    );
+    if (task.profile) parts.push(`Review Profile: ${task.profile}`);
+    if (criteria.changed.length)
+      parts.push(`Changed criteria files: ${JSON.stringify(criteria.changed)}`);
+    for (const file of criteria.files) {
+      parts.push(
+        `Source: ${JSON.stringify(file.path)}; SHA-256: ${file.hash}; sections (null = entire file): ${JSON.stringify(file.selections)}`,
+      );
+      if (!file.excerpts.length) parts.push("See the embedded repository instructions above.");
+      for (const text of file.excerpts) {
+        const fence = fenceFor(text);
+        parts.push(fence, text, fence);
+      }
+    }
+  }
+  return parts;
+}
+
 /**
  * Build the canonical caller-policy and engine-mechanics reviewer packet. Pass `workspace` once
  * the Review Workspace is materialized; without it the packet omits workspace facts.
@@ -252,7 +278,8 @@ export function buildReviewPacket(
   }
   const scopeGuidance = reviewScopeGuidance(scope);
   if (scopeGuidance) parts.push("", ...scopeGuidance);
-  parts.push("", "## Task instructions", task.instructions.trim());
+  parts.push(...criteriaSection(task, workspace?.criteria));
+  if (task.instructions) parts.push("", "## Task instructions", task.instructions.trim());
   if (change) {
     parts.push(
       "",

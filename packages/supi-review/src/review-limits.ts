@@ -2,6 +2,7 @@
 export const REVIEW_LIMITS = {
   taskIdCharacters: 64,
   sharedContextCharacters: 16_000,
+  criteriaBytes: 100_000,
   taskInstructionCharacters: 16_000,
   summaryCharacters: 8_000,
   findingsPerTask: 20,
