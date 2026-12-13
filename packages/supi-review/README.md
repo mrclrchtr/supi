@@ -35,7 +35,7 @@ Ask for a review in normal words, and name the criteria:
 - "Review this branch against issue #287: one task for the spec, one for the standards."
 - "Audit `packages/api` for unchecked error paths."
 
-For a standards and spec review of a branch, install the `code-review` skill (`npx skills add mrclrchtr/supi -a pi --skill code-review`) and ask for a review since a commit or branch.
+Install the `code-review` skill (`npx skills add mrclrchtr/supi -a pi --skill code-review`) and ask for a review since a commit or branch. The skill checks repository standards and, when available, the spec. If the change adds or modifies a status or state field, a call to an external system, or a multi-step write, a separate reviewer checks what happens in each reachable state.
 
 The agent calls `review_run` with a Git target and one to four review tasks. Each task gets its own reviewer session. All tasks of one review inspect the same frozen copy, so later edits in your checkout do not change what they see.
 
