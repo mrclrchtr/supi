@@ -15,7 +15,7 @@ Renovate drives updates: its npm manager reads the SHA specifier in `package.jso
 2. Run `pnpm install`. If a patch no longer applies, fix the affected fragments, run `pnpm skills:patches:compose`, then retry installation.
 3. Use `pnpm skills:patches:split` only to import a complete refreshed combined patch: it deletes and rebuilds the fragment tree.
 4. Run `pnpm skills:sync`, review added, removed, and changed skills, and update affected `.pi/skills/` links manually.
-5. Run `pnpm verify:ai`.
+5. Follow the workspace-wide verification steps in [Commands](../../CLAUDE.md#commands).
 
 For a newly patched upstream skill, add its patch fragment, then run `pnpm skills:patches:compose`, `pnpm install`, and `pnpm skills:sync`.
 
