@@ -32,9 +32,6 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
     maxLength: REVIEW_LIMITS.taskInstructionCharacters,
     pattern: "\\S",
     description:
-      (ids.length
-        ? ""
-        : "Built-in change profiles blocked by unavailable project overrides. Check the manifests and /reload. ") +
       "Review objective and criteria. Repository instruction files are supplied automatically. Use sources for repository rules; quote applicable requirements from external sources with section headings. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
   });
   const reviewTaskSchema = Type.Object(
@@ -73,7 +70,12 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
           "Evidence view: change uses one non-empty before-and-after change; state uses only the frozen after state.",
       }),
     },
-    { additionalProperties: false },
+    {
+      additionalProperties: false,
+      ...(!ids.length && {
+        description: `Built-in change profiles blocked by unavailable project overrides. ${[...new Set(entries.map(({ description }) => description))].join(" ")}`,
+      }),
+    },
   );
 
   return Type.Object(

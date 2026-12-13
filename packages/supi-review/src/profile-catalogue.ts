@@ -37,16 +37,23 @@ export async function discoverReviewProfiles(
       message,
     });
   const profiles: ReviewProfileSummary[] = [];
-  const unavailable = (id: string): ReviewProfileSummary => ({
+  const unavailable = (
+    id: string,
+    description = `Unavailable project override. Check the manifest and the ${MAX_PROFILES}-profile limit, then run /reload.`,
+  ): ReviewProfileSummary => ({
     id,
-    description:
-      "Unavailable project override. Check the manifest and catalogue limit, then reload.",
+    description,
     unavailable: true,
   });
   try {
     if ((await realpath(directory)) !== directory) {
       warn("Ignoring a symlinked Review profile directory.");
-      return packageProfiles.map(({ id }) => unavailable(id));
+      return packageProfiles.map(({ id }) =>
+        unavailable(
+          id,
+          "The .pi/supi/reviews path contains a symlink. Use real directories and run /reload.",
+        ),
+      );
     }
     const entries = await readdir(directory, { withFileTypes: true });
     const ids = entries
@@ -76,7 +83,12 @@ export async function discoverReviewProfiles(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       warn(`Cannot list Review profiles: ${error}`);
-      return packageProfiles.map(({ id }) => unavailable(id));
+      return packageProfiles.map(({ id }) =>
+        unavailable(
+          id,
+          "Cannot list .pi/supi/reviews. Check that it is a readable directory and run /reload.",
+        ),
+      );
     }
   }
   return profiles;

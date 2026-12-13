@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPiMock, getTool, getTools, makeCtx } from "@mrclrchtr/supi-test-utils";
@@ -43,6 +43,35 @@ describe("supi-review extension", () => {
     expect(getTool(pi, "review_run")).toMatchObject({ exposure: "model-only" });
     expect(mocks.syncReviewAgentTools).toHaveBeenCalledWith(pi, "/repo", expect.anything());
   });
+
+  it.for([
+    ["symlink", /symlink/i],
+    ["file", /cannot list/i],
+  ] as const)(
+    "explains a rejected profile directory (%s) before and during dispatch",
+    async ([kind, cause], { onTestFinished }) => {
+      const cwd = mkdtempSync(join(tmpdir(), "review-directory-"));
+      onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+      git(cwd, "init");
+      mkdirSync(join(cwd, ".pi/supi"), { recursive: true });
+      writeFileSync(join(cwd, ".pi/settings.json"), "{}");
+      const directory = join(cwd, ".pi/supi/reviews");
+      if (kind === "symlink") symlinkSync(cwd, directory, "dir");
+      else writeFileSync(directory, "not a directory");
+      const pi = createPiMock();
+      reviewExtension(pi);
+      await pi.emit(
+        "session_start",
+        { type: "session_start", reason: "reload" },
+        makeCtx({ cwd, isProjectTrusted: () => true }),
+      );
+      const tool = getTool(pi, "review_run");
+      expect(JSON.stringify(tool.parameters)).toMatch(cause);
+      await expect(
+        tool.execute("call", { tasks: [{ id: "a", mode: "change", profile: "standards" }] }),
+      ).rejects.toThrow(cause);
+    },
+  );
 
   it("limits both discovery and direct execution to the first 32 valid trusted profiles", async ({
     onTestFinished,

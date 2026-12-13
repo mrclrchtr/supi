@@ -138,6 +138,15 @@ function pathsInsideTargetError(target: unknown): Error | undefined {
     : undefined;
 }
 
+function unavailableProfileError(id: unknown, schema: typeof runReviewSchema) {
+  const task = schema.properties.tasks.items;
+  if (!task.properties.profile && "description" in task && typeof task.description === "string")
+    return new Error(task.description);
+  return new Error(
+    `Review profile ${JSON.stringify(id)} unavailable. Check /trust, the manifest and the ${REVIEW_LIMITS.profileCount}-profile limit. Run /reload after changes or use inline instructions.`,
+  );
+}
+
 function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error | undefined {
   if (!Array.isArray(tasks)) return undefined;
   for (const task of tasks) {
@@ -151,9 +160,7 @@ function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error |
     if (!("mode" in task)) return new Error("Review task mode is required: change or state.");
     const profile = schema.properties.tasks.items.properties.profile;
     if ("profile" in task && (!profile || !Value.Check(profile, task.profile))) {
-      return new Error(
-        `Review profile ${JSON.stringify(task.profile)} unavailable. Check /trust, the manifest and the 32-profile limit. Run /reload after changes or use inline instructions.`,
-      );
+      return unavailableProfileError(task.profile, schema);
     }
   }
   return undefined;
