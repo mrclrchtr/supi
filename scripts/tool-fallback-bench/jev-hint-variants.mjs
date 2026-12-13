@@ -7,6 +7,41 @@
 const PACKAGE = "packages/supi-pi-patches/src/extension.ts";
 
 export const JEV_HINT_VARIANTS = {
+  // Keep the shipped hint and vary only the reference: lookup guidance, then a shorter example and notes.
+  "package-jev-lookup-v1": {
+    extensions: [PACKAGE],
+    sections: {
+      jev_classification: `Use \`api()\` for tools, the codemode docs for other \`models\` APIs. For text classification call Jev once per item with only the excerpt and context that decide the item, never secrets:
+\`\`\`js
+const r = await models.classify(
+  { provider: "openrouter", id: "~typesafe/jev-latest" },
+  { state: { text }, questions: { kind: { type: "choice", instructions: "Full question", criteria: { bug: "…", request: "…", other: "None fits" } } } },
+);
+// r.stopReason === "stop" ? r.answers.kind : count the item as failed; errors resolve, never throw
+\`\`\`
+- Answers: choice → { choice, probabilities, confidence }; bool (criteria { true, false }) → { probability } of true; score (criteria: levels, lowest first) → { score, confidence }, a fractional zero-based level.
+- Ask every question about an item in one call. Question IDs are not sent, so instructions must be complete.
+- At most four calls run at once; Promise.allSettled over all items is fine.
+- Return the failure count with one sample errorMessage and keep confidences; review low-confidence answers yourself.`,
+    },
+  },
+  "package-jev-lookup-v2": {
+    extensions: [PACKAGE],
+    sections: {
+      jev_classification: `Use \`api()\` for tools, the codemode docs for other \`models\` APIs. For text classification call Jev once per item with only relevant context, never secrets:
+\`\`\`js
+const r = await models.classify(
+  { provider: "openrouter", id: "~typesafe/jev-latest" },
+  { state: { text }, questions: { kind: { type: "choice", instructions: "Full question", criteria: { bug: "…", other: "None fits" } } } },
+);
+// r.stopReason === "stop" ? r.answers.kind : count the item as failed; errors resolve, never throw
+\`\`\`
+- choice → { choice, probabilities, confidence }; bool → { probability }; score → { score, confidence }.
+- Group questions per item; include the full question, not just its ID.
+- Use Promise.allSettled across items (four concurrent calls).
+- Report failure count and one errorMessage. Keep confidences and review uncertain answers.`,
+    },
+  },
   // The shipped Jev hint with other reasons: "skimming" instead of "their titles", and speed and
   // reliability instead of the comparison.
   "package-jev-skim-v1": {

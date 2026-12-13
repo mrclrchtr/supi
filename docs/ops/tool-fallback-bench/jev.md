@@ -213,3 +213,29 @@ The reference without the hint's help, 2026-12-03, Pi 1.8.0, Sonnet 5.5 through 
 - F1 on the real issues is 0.02 lower with both short references (−0.02 ± 0.02 and −0.02 ± 0.01 over 4 pairs each), which 4 runs do not resolve. On 43 comments no run of any variant calls Jev (4 runs each, first batch).
 - Decision: the package keeps the full reference. Every sentence removed so far carried a measured behavior, and the 200 to 350 tokens saved sit in the cached prefix, where a request pays a tenth of the input price for them; one classifying run with a shorter reference costs 3 ¢ or 30 seconds more. A skill or a codemode namespace was not measured: both load the text only after a decision the reference itself takes part in, as the runs without it show.
 - A first batch of 36 runs is not counted (3.60 $): it ran without `--extension builtin:codemode`, which `-ne` requires, so no run had `codemode`.
+
+## Tool lookup and the Jev reference (#806)
+
+2026-12-13, Pi 1.9.0, Sonnet 5.5 through `claude-code`, thinking `medium`. Use the command above with `--pi "$PWD/node_modules/.bin/pi"`. The first batch compares `package`, `package-jev-lookup-v1` and `package-jev-lookup-v2` on `tracker-classify-real`, `file-classify-reviews` and `file-classify-reviews-few` with `--repeat 4`. The second repeats only the control and v2 on the first two tasks with `--repeat 8`. The 68 runs cost $5.69, excluding a single setup check. The table shows means per run except for counts.
+
+All three keep the hint on the tool line. v1 replaces the introduction with directions to use `api()` for tools and the docs for other model APIs. v2 also shortens the example, answer shapes and usage notes, saving about 80 tokens against the control.
+
+| Batch | Task | Reference | Jev / runs | F1 | Cost ¢ | Seconds |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 150 issues | package | 4/4 | 0.82 | 9.02 | 24.0 |
+| 1 | 150 issues | v1 | 4/4 | 0.80 | 9.09 | 22.8 |
+| 1 | 150 issues | v2 | 4/4 | 0.82 | 8.58 | 23.1 |
+| 1 | 300 comments | package | 4/4 | 0.41 | 11.58 | 40.8 |
+| 1 | 300 comments | v1 | 4/4 | 0.38 | 10.92 | 51.2 |
+| 1 | 300 comments | v2 | 4/4 | 0.39 | 10.82 | 44.1 |
+| 1 | 43 comments | package | 0/4 | 0.43 | 3.29 | 8.0 |
+| 1 | 43 comments | v1 | 0/4 | 0.43 | 3.22 | 7.6 |
+| 1 | 43 comments | v2 | 0/4 | 0.45 | 3.39 | 9.4 |
+| 2 | 150 issues | package | 8/8 | 0.81 | 7.99 | 24.9 |
+| 2 | 150 issues | v2 | 8/8 | 0.80 | 9.10 | 28.2 |
+| 2 | 300 comments | package | 8/8 | 0.34 | 8.84 | 40.3 |
+| 2 | 300 comments | v2 | 8/8 | 0.38 | 10.25 | 45.7 |
+
+**Decision: keep the shipped prompt.** The new tool description did not prevent the hint from working. v1 repeats Pi's lookup instruction without a measured gain in quality. The small samples do not resolve the F1 differences (one control answer on 300 comments scored zero in batch 2). But v2 omits the required `{ true, false }` criteria for bool questions: nine distinct runs hit that validation error, against none for the other references. Its initial cost savings did not repeat.
+
+Pi's [codemode handler](https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/src/extensions/codemode/index.ts) replaces or deletes its section on each turn. Putting the hint there would depend on extension order. Keep the independent reference: [Pi's lookup](https://github.com/earendil-works/pi/blob/v1.9.0/packages/coding-agent/docs/codemode.md#find-tools) covers tools, not `models.classify`. Model API discovery belongs upstream, not in a SuPi shim. Defer an upstream proposal until there is a use case beyond replacing this reference: the earlier no-reference runs lost classifier calls before a lookup would happen.

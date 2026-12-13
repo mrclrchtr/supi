@@ -1,13 +1,6 @@
-// Jev guidance — tells the model that a question over many texts is a classification for Jev.
-//
-// Pi's codemode description only points to the docs for `models`, so models judge many texts
-// themselves, from their titles when the titles are at hand. One sentence on `codemode`'s line in
-// the tools section that names such a question as a classification makes Sonnet 5.5 classify the
-// full texts with Jev in 31 of 32 runs on real issues, and it stays silent on few texts. The
-// same place with praise for Jev, or with doubt about an unread judgment, reaches 1 to 4 of 16;
-// the long rule this package shipped first 0 of 24 (docs/ops/tool-fallback-bench/jev.md). The
-// patch changes only the system prompt, leaves Pi's codemode rule in place, and never registers
-// `codemode`.
+// Pi's api() describes tools, not models.classify. Keep the hint on the tool line and the
+// reference separate: Pi rebuilds its own codemode section and can overwrite an earlier hook.
+// See docs/ops/tool-fallback-bench/jev.md for the placement and wording decisions.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { declarePromptSection } from "@mrclrchtr/supi-core/context";
@@ -26,7 +19,10 @@ const JEV_MODEL = { provider: "openrouter", id: "~typesafe/jev-latest" } as cons
 /** Name of the system prompt section that carries {@link JEV_REFERENCE}. */
 export const JEV_SECTION = "jev_classification";
 
-/** Short `models.classify` reference; Pi wraps it in `<jev_classification>` at the prompt end. */
+/**
+ * Inline reference for `models.classify`. Keep the bool criteria and concurrency notes:
+ * shorter variants led to invalid questions or sequential classification.
+ */
 export const JEV_REFERENCE = `Reference for \`models.classify\` in codemode scripts. For text classification it replaces the codemode docs; read them for other model APIs.
 
 Jev is a fast, cheap, calibrated classifier. Call it once per item with only the excerpt and context that decide the item, never secrets:

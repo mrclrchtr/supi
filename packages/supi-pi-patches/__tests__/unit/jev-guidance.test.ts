@@ -1,3 +1,8 @@
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import {
@@ -11,7 +16,13 @@ const PI_RULE = "Pi's own codemode rule.";
 const PI_SNIPPET = "Run JavaScript that calls other tools";
 
 /** Start a session and run the hooks once; return the prompt options. */
-async function runTurn(options: { selectedTools: string[]; jev: boolean; registrations?: number }) {
+async function runTurn(options: {
+  selectedTools: string[];
+  jev: boolean;
+  registrations?: number;
+  forceSystemPrompt?: string;
+  hiddenTools?: string[];
+}) {
   const pi = createPiMock();
   for (let index = 0; index < (options.registrations ?? 1); index++) {
     registerJevGuidance(pi);
@@ -26,8 +37,9 @@ async function runTurn(options: { selectedTools: string[]; jev: boolean; registr
   await pi.emit("session_start", { type: "session_start", reason: "startup" }, ctx);
   const systemPromptOptions = {
     selectedTools: options.selectedTools,
-    hiddenTools: [],
-    sections: {} as Record<string, string>,
+    hiddenTools: options.hiddenTools ?? [],
+    forceSystemPrompt: options.forceSystemPrompt,
+    sections: { codemode: "tools.read, tools.bash" },
     toolGuidelines: { codemode: [PI_RULE] },
     toolSnippets: { codemode: PI_SNIPPET } as Record<string, string>,
   };
@@ -40,7 +52,30 @@ describe("registerJevGuidance", () => {
     const options = await runTurn({ selectedTools: ["codemode"], jev: true, registrations: 2 });
     expect(options.toolSnippets.codemode).toBe(`${PI_SNIPPET}. ${JEV_HINT}`);
     expect(options.toolGuidelines.codemode).toEqual([PI_RULE]);
-    expect(options.sections).toEqual({ [JEV_SECTION]: JEV_REFERENCE });
+    expect(options.sections).toEqual({
+      codemode: "tools.read, tools.bash",
+      [JEV_SECTION]: JEV_REFERENCE,
+    });
+  });
+
+  it("warns when a forced prompt omits the reference or a visible hint", async () => {
+    resetDebugRegistry();
+    configureDebugRegistry({ enabled: true });
+    const setup = { selectedTools: ["codemode"], jev: true };
+    const warnings = () =>
+      getDebugEvents({ source: "supi-pi-patches", category: "jev-guidance", level: "warning" })
+        .events;
+    try {
+      await runTurn({ ...setup, forceSystemPrompt: `${JEV_HINT}\n${JEV_REFERENCE}` });
+      await runTurn({ ...setup, forceSystemPrompt: JEV_REFERENCE, hiddenTools: ["codemode"] });
+      expect(warnings()).toHaveLength(0);
+      await runTurn({ ...setup, forceSystemPrompt: JEV_HINT });
+      expect(warnings()).toHaveLength(1);
+      await runTurn({ ...setup, forceSystemPrompt: JEV_REFERENCE });
+      expect(warnings()).toHaveLength(2);
+    } finally {
+      resetDebugRegistry();
+    }
   });
 
   it("leaves the prompt alone without codemode or without Jev credentials", async () => {
@@ -50,7 +85,7 @@ describe("registerJevGuidance", () => {
     ]) {
       const options = await runTurn(setup);
       expect(options.toolSnippets.codemode).toBe(PI_SNIPPET);
-      expect(options.sections).toEqual({});
+      expect(options.sections).toEqual({ codemode: "tools.read, tools.bash" });
     }
   });
 });
