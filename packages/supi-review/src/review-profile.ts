@@ -1,10 +1,11 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { REVIEW_LIMITS } from "./review-limits.ts";
 import { normalizeRepositoryRelativePath } from "./review-path.ts";
 import type { ReviewSource } from "./types.ts";
 
 /** Reject unknown fields rather than silently dropping constraints from a profile. */
-function record(value: unknown, keys: string[], label: string): Record<string, unknown> {
+function strictObject(value: unknown, keys: string[], label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error(`${label} must be an object.`);
   for (const key of Object.keys(value))
@@ -16,8 +17,12 @@ function record(value: unknown, keys: string[], label: string): Record<string, u
 export function parseSources(value: unknown): ReviewSource[] {
   if (!Array.isArray(value) || !value.length) throw new Error("sources must be a non-empty array.");
   return value.map((item, index) => {
-    const { path, section } = record(item, ["path", "section"], `sources[${index}]`);
-    if (typeof path !== "string" || !path.trim() || path.length > 4096)
+    const { path, section } = strictObject(item, ["path", "section"], `sources[${index}]`);
+    if (
+      typeof path !== "string" ||
+      !path.trim() ||
+      path.length > REVIEW_LIMITS.criteriaPathCharacters
+    )
       throw new Error(`Invalid sources[${index}].path.`);
     if (
       section !== undefined &&
@@ -45,7 +50,8 @@ export function readCriteriaFile(root: string, path: string): string {
     if (!stat) throw new Error(`Missing review file: ${path}`);
     if (index < parts.length - 1 ? !stat.isDirectory() : !stat.isFile())
       throw new Error(`Expected regular files and directories without symlinks: ${path}`);
-    if (stat.size > 4_000_000) throw new Error(`Review file exceeds 4 MB: ${path}`);
+    if (stat.size > REVIEW_LIMITS.criteriaFileBytes)
+      throw new Error(`Review file exceeds 4 MB: ${path}`);
   }
   const bytes = readFileSync(absolute);
   if (bytes.includes(0)) throw new Error(`Expected UTF-8 text: ${path}`);
@@ -68,12 +74,16 @@ export function readProfile(root: string, id: string) {
   } catch (cause) {
     throw new Error(`Invalid JSON in ${path}`, { cause });
   }
-  const { description, instructions, sources } = record(
+  const { description, instructions, sources } = strictObject(
     value,
     ["description", "instructions", "sources"],
     path,
   );
-  if (typeof description !== "string" || !description.trim() || description.length > 200)
+  if (
+    typeof description !== "string" ||
+    !description.trim() ||
+    description.length > REVIEW_LIMITS.profileDescriptionCharacters
+  )
     throw new Error(`${path}: description must contain 1–200 characters.`);
   if (instructions !== undefined && instructions !== "INSTRUCTIONS.md")
     throw new Error(`${path}: instructions must name INSTRUCTIONS.md.`);

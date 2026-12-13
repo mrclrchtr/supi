@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { declareSupiProjectResource, type SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import { resolveGitRepositoryRoot } from "./git-command.ts";
+import { REVIEW_LIMITS } from "./review-limits.ts";
 import { readProfile } from "./review-profile.ts";
 
 declareSupiProjectResource("reviews");
@@ -13,7 +14,7 @@ export interface ReviewProfileSummary {
   description: string;
 }
 
-const MAX_PROFILES = 32;
+const MAX_PROFILES = REVIEW_LIMITS.profileCount;
 
 /** Discover the session's choices once. Execution reads the selected manifest from the snapshot. */
 export async function discoverReviewProfiles(

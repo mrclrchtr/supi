@@ -121,7 +121,7 @@ describe("runReview exact Review Target workflow", () => {
     writeFileSync(join(dir, "INSTRUCTIONS.md"), "Check duplication");
     writeFileSync(
       join(cwd, "rules.md"),
-      "# Quality\n## UI\n### Tests\nCheck labels\n\n```\n## Example\n```\n#### Forms\nCheck focus\n## Server\n### Tests\nCheck logging\n",
+      "# Quality\n[doc]: https://example.org/a\n[doc]: https://example.org/b\n\n## UI\n### Tests\nCheck labels\n\n```\n## Example\n```\n#### Forms\nCheck focus\n## Server\n### Tests\nCheck logging\n",
     );
     git(cwd, "add", "-f", ".pi", "rules.md");
     git(cwd, "commit", "-m", "criteria");
@@ -156,7 +156,7 @@ describe("runReview exact Review Target workflow", () => {
     expect(ui).not.toContain("Check duplication");
     expect(standards).toContain("Check duplication");
     expect(standards).not.toContain("Check labels");
-    expect(standards).not.toContain("Changed criteria");
+    expect(standards).not.toContain(".pi/supi/reviews/standards/profile.json");
   });
 
   it.each([

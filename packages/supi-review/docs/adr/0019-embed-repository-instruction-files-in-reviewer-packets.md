@@ -18,6 +18,8 @@ The packet uses a hybrid before the task-specific lines:
 
 The Reviewer Protocol frames instruction files as Review Criteria evidence that cannot override the protocol or the Review Task. Rules addressed to an executing agent, such as landing or running checks, are not Review Criteria.
 
+[ADR 0022](0022-resolve-review-profiles-from-the-frozen-target.md) replaces the requirement to quote repository rules when a task selects them through a Review Profile or structured sources. Automatic Repository Instruction File selection is unchanged.
+
 `criteriaSources` is removed. Callers name issues, specs, ADRs, and other documents in task `instructions` and quote the rules that apply. The authoritative-source rule moves into the Reviewer Protocol and keeps incomplete Criteria Coverage when a named source is unavailable.
 
 ## Considered options

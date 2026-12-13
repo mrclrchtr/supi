@@ -152,7 +152,7 @@ function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error |
     const profile = schema.properties.tasks.items.properties.profile;
     if ("profile" in task && (!profile || !Value.Check(profile, task.profile))) {
       return new Error(
-        "Review profile unavailable. Use a listed profile or inline instructions; reload after adding profiles.",
+        `Review profile ${JSON.stringify(task.profile)} unavailable. Check /trust, the manifest and the 32-profile limit. Run /reload after changes or use inline instructions.`,
       );
     }
   }

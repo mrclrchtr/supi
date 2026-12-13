@@ -125,6 +125,7 @@ function stateInspectionGuidance(target: ResolvedReviewTarget): string[] {
 
 /** Facts about the materialized Review Workspace that a Reviewer Packet states. */
 export interface ReviewPacketWorkspace {
+  /** Private criteria selected for this task before bootstrap. */
   criteria?: import("./criteria.ts").TaskCriteria;
   /** Saved change file; without it the packet names the Git command only. */
   targetDiff?: ReviewTargetDiffFile;

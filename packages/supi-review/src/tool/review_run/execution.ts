@@ -160,8 +160,9 @@ export interface ReviewTaskExecution {
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
   readonly reviewerWebTools?: ChildWebToolProvision;
   readonly targetDiff?: ReviewTargetDiffFile;
-  /** Repository instruction files selected at the start boundary; omitted means none. */
+  /** Criteria frozen before bootstrap, keyed by task ID. */
   readonly criteria?: ReadonlyMap<string, NonNullable<ReviewPacketWorkspace["criteria"]>>;
+  /** Repository instruction files selected at the start boundary; omitted means none. */
   readonly instructionFiles?: ReviewInstructionFiles;
   readonly batch?: ReviewExecutionBatch;
 }
@@ -240,6 +241,8 @@ export async function executeReviewTasks(
   const effectiveThinkingLevel = clampReviewThinkingLevel(model.model, reviewerThinkingLevel);
   const runGroupId = batch?.batchId ?? randomUUID();
   const settle = (taskResult: ReviewTaskResult): ReviewTaskResult => {
+    const changed = execution.criteria?.get(taskResult.taskId)?.changed;
+    if (changed?.length) taskResult.changedCriteriaFiles = changed;
     try {
       batch?.onTaskResult?.(taskResult);
     } catch {
@@ -277,7 +280,6 @@ export async function executeReviewTasks(
   return Promise.all(
     review.tasks.map(async (task) => {
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
-      const changedCriteriaFiles = packetWorkspace.criteria?.changed;
       const packet = buildReviewPacket(snapshot, review, scope, task, model, packetWorkspace);
       const packetBytes = Buffer.byteLength(packet.prompt, "utf8");
       const startedAt = Date.now();
@@ -326,7 +328,6 @@ export async function executeReviewTasks(
           },
         });
         const taskResult = toTaskResult(task, packet.packetHash, result);
-        if (changedCriteriaFiles?.length) taskResult.changedCriteriaFiles = changedCriteriaFiles;
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };
         completedCount++;
@@ -350,7 +351,6 @@ export async function executeReviewTasks(
           failureCode: "unexpected-runner-failure",
           diagnostics: createUnobservedAgentRunDiagnostics(),
         };
-        if (changedCriteriaFiles?.length) taskResult.changedCriteriaFiles = changedCriteriaFiles;
         debugSummary(taskResult, "unobserved");
         taskStates[task.id] = { status: "failed" };
         completedCount++;

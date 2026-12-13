@@ -27,11 +27,14 @@ interface Heading {
 }
 
 /** Index only top-level Markdown headings. A section includes all descendants. */
-function headings(text: string) {
+function indexHeadings(text: string) {
   const stack: Heading[] = [];
   const index: Heading[] = [];
   let offset = 0;
   for (const token of Lexer.lex(text)) {
+    // Marked consumes duplicate link definitions without emitting a token.
+    offset = text.indexOf(token.raw, offset);
+    if (offset < 0) throw new Error("Cannot locate parsed Markdown in the original document.");
     if (token.type === "heading") {
       while (stack.length && stack[stack.length - 1].depth >= token.depth) {
         const previous = stack.pop();
@@ -51,8 +54,8 @@ function headings(text: string) {
   return index;
 }
 
-function select(path: string, text: string, selections: (string[] | null)[]) {
-  const index = selections.some(Boolean) ? headings(text) : [];
+function selectSectionExcerpts(path: string, text: string, selections: (string[] | null)[]) {
+  const index = selections.some(Boolean) ? indexHeadings(text) : [];
   const ranges = selections
     .map((section) => {
       if (!section) return { start: 0, end: text.length };
@@ -114,7 +117,7 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
   for (const [path, selections] of paths) {
     const content = readCriteriaFile(root, path);
     if (!content.trim()) throw new Error(`Empty review file: ${path}`);
-    const excerpts = select(path, content.replace(/\r\n?/g, "\n"), selections);
+    const excerpts = selectSectionExcerpts(path, content.replace(/\r\n?/g, "\n"), selections);
     if (embedded?.path === path && embedded.content === content) excerpts.length = 0;
     for (const excerpt of excerpts) bytes += Buffer.byteLength(excerpt);
     if (bytes > REVIEW_LIMITS.criteriaBytes)
@@ -144,6 +147,11 @@ export async function resolveReviewCriteria(input: {
     review: input.review,
     scope: input.scope,
     fileNames: resolveInstructionFileNames(input.cwd, input.trust),
+  }).catch((cause: unknown) => {
+    throw new Error(
+      `Could not read the repository instruction files: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    );
   });
   if (selection.kind !== "selected") throw new Error(selection.reason);
   const { instructionFiles } = selection;

@@ -217,13 +217,18 @@ function captureReviewerAuxiliaryModels(
  * to {@link executePreparedReview}, which removes the workspace once every task is terminal.
  */
 export interface PreparedReview {
+  /** Execution settings without the original signal and progress callback. */
   readonly request: Omit<RunReviewInput, "signal" | "onUpdate">;
+  /** Resolved snapshot, with the after-state title applied for all-state batches. */
   readonly snapshot: ReviewSnapshot;
   readonly review: ReviewInput;
   readonly scope: ReviewScope;
+  /** Frozen workspace and its Review Workspace Receipt. */
   readonly workspace: ReviewWorkspace;
   readonly dependencyBootstrapConfigured: boolean;
+  /** Repository instruction files shared by the batch. */
   readonly instructionFiles: ReviewInstructionFiles;
+  /** Private criteria frozen for each task before bootstrap. */
   readonly criteria?: Awaited<ReturnType<typeof resolveReviewCriteria>>["criteria"];
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
 }

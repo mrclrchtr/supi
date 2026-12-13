@@ -5,7 +5,7 @@ import { REVIEW_LIMITS } from "../../review-limits.ts";
 const sourceSchema = Type.Object(
   {
     path: Type.String({
-      maxLength: 4096,
+      maxLength: REVIEW_LIMITS.criteriaPathCharacters,
       pattern: "\\S",
       description: "Repository-relative file in the frozen after state.",
     }),
