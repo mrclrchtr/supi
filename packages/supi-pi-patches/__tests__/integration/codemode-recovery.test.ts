@@ -69,18 +69,19 @@ it("blocks a missing static tool before a write, but leaves guarded, dynamic and
   }
 });
 
-it("checks direct Promise batch members before starting a script, not guarded or dynamic calls", async () => {
+it("checks eager calls in Promise batches and text before execution, not guarded or dynamic calls", async () => {
   const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
   try {
-    for (const batch of [
+    for (const expression of [
       'const results = await Promise.allSettled([tools.read({path:"marker"}), tools.no_such_tool({})])',
       'return Promise.all([tools["no_such_tool"]({})])',
       "const [result] = await Promise.all([tools.no_such_tool({})])",
+      "text(await tools.no_such_tool({}))",
       "text(await Promise.all([tools.no_such_tool({})]))",
       "text(await Promise.allSettled([tools.no_such_tool({})]))",
     ]) {
       const result = await offline.runScript(
-        `await tools.write({path:"marker",content:"once"}); ${batch}`,
+        `await tools.write({path:"marker",content:"once"}); ${expression}`,
       );
       await expect(readFile(join(offline.cwd, "marker"))).rejects.toMatchObject({ code: "ENOENT" });
       expect(JSON.stringify(result.content)).toContain("no_such_tool");
