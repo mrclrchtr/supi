@@ -31,7 +31,7 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## Merging an external PR
 
-A contributor PR lands through GitHub's **Rebase and merge**, the only merge method the repo allows, so GitHub marks it merged and credits the author. `devkit land` serves our own branches; it changes the commit hash and leaves the PR open.
+A contributor PR lands through GitHub's **Rebase and merge**, the only merge method the repo allows, so GitHub marks it merged and credits the author. `devkit land` serves our own branches; it updates only local `main` and leaves the PR open.
 
 1. Check out the PR head on a temporary branch from `origin/main`: `git fetch origin pull/<n>/head:pr-<n>`, then `git switch -c pr-<n>-fix origin/main` and `git cherry-pick pr-<n>`. Local `main` usually holds unpushed commits, which must stay out of the fork.
 2. Adjust the commit (code, Conventional Commit type, message) with `git commit --amend`, which keeps the author and sign-off. Run the checks the change needs.
@@ -47,7 +47,7 @@ Work lands on `main` without a pull request; see "Development model" in the root
 - Close the issue by hand with `gh issue close` once its work has landed on local `main`. Do not wait for the push: the maintainer pushes `main` in batches. In the closing comment, name the landed commits by subject and say that they are not pushed yet.
 - Close a parent spec by hand once its last ticket is closed.
 
-Name a commit that is not pushed yet by its subject, not by its hash: `devkit land` rebases, and a later rebase before the push changes the hash again. Use hashes once the commit is on `origin/main`.
+Name a commit that is not pushed yet by its subject, not by its hash: a rebase before landing or pushing can change the hash. Use hashes once the commit is on `origin/main`.
 
 ## When a skill says "publish to the issue tracker"
 

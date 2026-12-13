@@ -2,6 +2,7 @@
 # (https://github.com/mrclrchtr/devkit#configuration).
 
 [land]
+check = "mise exec -- hk check --all --quiet"
 # The claim label of an issue goes once its closing commits land (docs/agents/triage-labels.md).
 remove-labels = ["claimed"]
 

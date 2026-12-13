@@ -192,7 +192,7 @@ Agent Runs of SuPi Agent and SuPi Review apply the same default, also without th
 
 ### Main overlap notice
 
-In a repository that installs [devkit](https://github.com/mrclrchtr/devkit) 1.6.0 or newer as a dependency, the package runs `node_modules/.bin/devkit worktree behind --json` before each prompt. When local `main` has new commits that change files the branch also changes (in its commits or in the working tree), the agent gets a visible message that names the commits and files and asks to rebase onto `main` now. Without it, the agent learns about the conflict only when `devkit land` rebases, after the work is verified. Example:
+In a repository that installs [devkit](https://github.com/mrclrchtr/devkit) 1.6.0 or newer as a dependency, the package runs `node_modules/.bin/devkit worktree behind --json` before each prompt. When local `main` has new commits that change files the branch also changes (in its commits or in the working tree), the agent gets a visible message that names the commits and files and asks to rebase onto `main` now. This lets the agent resolve conflicts before it verifies the work. Example:
 
 ```text
 Local `main` has new commits that change files this branch also changes (2 commits behind `main`):
