@@ -1,6 +1,6 @@
 ---
 name: setup-devkit
-description: "Set up a repository on the devkit standard, or align an existing one with it."
+description: "Set up or update devkit and propose migrations from the release notes."
 disable-model-invocation: true
 compatibility: Requires Git and mise. A repository with package.json uses pnpm, Bun, or npm; one without, such as a Gradle or Maven project, gets Node.js from mise.
 ---
@@ -9,7 +9,7 @@ compatibility: Requires Git and mise. A repository with package.json uses pnpm, 
 
 Bring the repository onto the devkit standard: a new one gets each area's target state; an existing one keeps its own tools and checks and loses only what the standard replaces. Out of scope: glossary and ADR conventions, and shared skills.
 
-devkit's reference has the details, one file per topic. The `docs/reference/` paths below are devkit's, not this repository's: read them under <https://github.com/mrclrchtr/devkit/tree/main>, or under `node_modules/@mrclrchtr/devkit/` once area 3 has installed devkit there. `<pm> exec devkit` below runs the repository's devkit: `pnpm`, `bun`, or `npm` is its package manager; in a repository without `package.json` it stands for `mise exec -- devkit`.
+devkit's reference has the details, one file per topic. The `docs/reference/` paths below are devkit's, not this repository's: read them under <https://github.com/mrclrchtr/devkit/tree/main>, or under `node_modules/@mrclrchtr/devkit/` once area 3 has installed devkit there. `<pm> exec devkit` below runs the repository's devkit: use `pnpm exec devkit`, `bun x --no-install devkit`, or `npm exec -- devkit` to pass options to devkit; in a repository without `package.json` it stands for `mise exec -- devkit`.
 
 ## 1. Survey
 
@@ -19,28 +19,33 @@ Start the survey only when `HEAD` contains the tip of `main` or there is no loca
 
 Read each area's files below and record its state: *matches*, *missing*, or the list of deviations. Record also the repository's start: no Git repository (then there are no tracked files to scan for area 4), a trunk named `main`, or another trunk name; whether `origin` is on GitHub; and whether `package.json` exists.
 
-Done when every area has a state, the start is recorded, every step, hook, rule, and script the standard would remove or replace is named with what it does, and every index-only step and gitleaks finding (area 4) is named. For area 5, record each test or script that reads the local Renovate configuration and the settings it needs.
+Check versions on every run, even for exact pins. Compare the repository's versions (use the lockfile for ranges) with the targets in areas 1, 3 and 4: `hk`, `gitleaks`, `@mrclrchtr/devkit` and the Hook Baseline. Resolve each target once. Treat only older versions as upgrades.
+
+For each upgrade, read the release notes for every version after the current one through the target, including intermediate releases. Use [devkit releases](https://github.com/mrclrchtr/devkit/releases) (`vX.Y.Z` for npm, `pkl-vX.Y.Z` for the Hook Baseline), [hk releases](https://github.com/jdx/hk/releases) and [gitleaks releases](https://github.com/gitleaks/gitleaks/releases). Check breaking changes, deprecations and new requirements against the repository. If a version or release notes cannot be verified, flag the gap and defer the affected upgrade and changes that depend on it.
+
+Done when every version comparison and upgrade impact is recorded, every area has a state, the start is recorded, every step, hook, rule, and script the standard would remove or replace is named with what it does, and every index-only step and gitleaks finding (area 4) is named. For area 5, record each test or script that reads the local Renovate configuration and the settings it needs.
 
 ## 2. Show and ask
 
-Show one table: area, current state, target state, and what is removed or replaced; below it, each gitleaks finding with file, rule, and its release. Then ask the maintainer, one area at a time, before any change that removes or replaces existing behavior; an addition needs no question. Name the replacement each time, as `docs/reference/hook-baseline.md` lists it, and each rule or step of the repository that has none.
+Show one table: area, current state, target state, and what is removed or replaced; below it, each gitleaks finding with file, rule, and its release. Include current → target versions. For each upgrade, link the relevant notes and either propose a migration (affected files, edits and verification) or state why none is needed.
+Then ask the maintainer, one area at a time, before each migration or change that removes or replaces existing behavior. Defer upgrades that require a declined migration. Name the replacement each time, as `docs/reference/hook-baseline.md` lists it, and each rule or step of the repository that has none.
 
 Ask also before any area:
 
 - **Another trunk name.** devkit needs `main`: rename the branch in step 3 (`git branch -m <trunk> main`; the maintainer moves the remote's default branch), or stop and report.
 - **No `package.json`.** Does the repository get one, and with which package manager, or does it stay without, as a Gradle or Maven project does? Areas 2, 3, 4, and 7 follow the answer.
 
-Done when every area with a removal or replacement, and each question above that applies, has an answer.
+Done when every migration, every area with a removal or replacement, and each question above that applies, has an answer.
 
 ## 3. Apply
 
-A directory without a Git repository first gets `git init -b main`; an agreed trunk rename comes first too. Then apply the accepted changes area by area, in the order below: each needs the ones before it. Commit each area on its own, following the repository's commit conventions.
+A directory without a Git repository first gets `git init -b main`; an agreed trunk rename comes first too. Then apply the accepted changes area by area, in the order below: each needs the ones before it. Skip deferred upgrades. For each remaining upgrade, pin the surveyed version, refresh affected lockfiles and apply approved migrations with their upgrades. Commit each area on its own, following the repository's commit conventions.
 
-Done when each area passes its check, or its check cannot run here and is open (step 4).
+Done when each applied pin matches its target and each area and migration passes its checks, or a check cannot run here and is open (step 4).
 
 ## 4. Report
 
-Report per area: changed, kept by the maintainer's answer, or already matching, and the output of each check. Name each check that could not run as open, with what runs it later.
+Report per area: changed, kept by the maintainer's answer, or already matching, and the output of each check. List deferred upgrades and migrations with the reason. Name each check that could not run as open, with what runs it later.
 
 ## Areas
 
@@ -49,7 +54,7 @@ Report per area: changed, kept by the maintainer's answer, or already matching, 
 Target, in the repository's mise configuration (`mise.toml` or `.mise.toml`; a repository without one gets `mise.toml`):
 
 - `[settings] minimum_release_age = "7d"`.
-- `[tools]` pins `hk` and `gitleaks` to exact versions: an existing pin, or what `mise latest <tool>` prints once the release age is set. `hk` needs 2.15.0 or newer: when the existing pin or `mise latest hk` is older, pin `hk = "2.15.0"`. An exact version installs despite `minimum_release_age`. A gitleaks from another source, such as an npm package, moves to mise.
+- `[tools]` pins `hk` and `gitleaks` to exact versions: what `mise latest <tool> --minimum-release-age 7d` prints, with a floor of 2.15.0 for `hk`. Keep newer pins even during cooldown. An exact version installs despite `minimum_release_age`. A gitleaks from another source, such as an npm package, moves to mise.
 - The task that installs the Git hooks:
 
   ```toml
@@ -76,7 +81,7 @@ Keep the repository's other excludes. Check: area 3 installs the current devkit 
 
 ### 3. `@mrclrchtr/devkit`
 
-Target: a devDependency at the exact current version (`npm view @mrclrchtr/devkit version`): `pnpm add -D --save-exact`, `bun add -d --exact`, or `npm install -D --save-exact`.
+Target: a devDependency at the exact current version (`npm view @mrclrchtr/devkit@latest version`). Pass `@mrclrchtr/devkit@<target>` to `pnpm add -D --save-exact`, `bun add -d --exact`, or `npm install -D --save-exact`.
 
 A repository that gets its first `package.json` here pins its runtime and package manager first, in `[tools]` of the mise configuration at what `mise latest <tool>` prints: `node` (22.12.0 or newer) and `pnpm` or `bun`; npm comes with `node`. Then it runs `mise install` and the install command through `mise exec --`. An existing repository keeps how it provides them.
 
@@ -84,14 +89,14 @@ A repository that stays without `package.json` (step 2): `[tools]` in the mise c
 
 `devkit.toml` holds only values that differ from the defaults; `docs/reference/configuration.md` lists the keys. Without such values there is no file.
 
-Check: `<pm> exec devkit` prints the usage with the command list; without `package.json`, `mise exec -- devkit --version` prints the pinned version.
+Check: `<pm> exec devkit --version` prints the pinned version. Use that installation's `--help` and command help for areas 4, 6 and 7: the reference on `main` can be newer. Use only commands and options it lists.
 
 ### 4. `hk.pkl` on the Hook Baseline
 
 Target: a normal hk configuration that imports the Hook Baseline, the released Pkl package `devkit`. The baseline's steps and hooks are in `docs/reference/hook-baseline.md`. Take the highest `pkl-vX.Y.Z` tag by version sort; a repository without `package.json` needs 2.2.0 or newer, so stop and report when the highest is older:
 
 ```sh
-git ls-remote --tags --refs https://github.com/mrclrchtr/devkit.git 'pkl-v*' | sed 's|.*refs/tags/||' | sort -V | tail -1
+git ls-remote --tags --refs https://github.com/mrclrchtr/devkit.git 'pkl-v*' | grep -Eo 'pkl-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1
 ```
 
 ```pkl
@@ -143,10 +148,11 @@ Check, all through `mise exec --`:
 3. With a change staged, `hk run pre-commit` passes.
 4. A message file with `ci!: test` makes `hk run commit-msg <file>` fail; `feat: test` passes.
 5. `hk run pre-push --from-ref HEAD~1 --to-ref HEAD` runs the baseline's `gitleaks` step and passes.
-6. `mise run hooks` installs the Git hooks (hk records them as `hook.hk-*` entries of the Git config, not in `.git/hooks`), including `hook.hk-pre-push`; `git commit --allow-empty -m 'ci!: test'` then fails in the commit-msg hook.
+6. `mise run hooks` installs the Git hooks including pre-push (look for active registrations with `git hook list <event>`, or executable hook files on older Git); `git commit --allow-empty -m 'ci!: test'` then fails in the commit-msg hook.
 7. No step in `steps` reads only the index, except the baseline's `gitleaks`: a passing run does not show a step that checked nothing.
 8. `hk check --all` passes.
 9. With area 4 committed, `hk run pre-commit --check --from-ref HEAD~1 --to-ref HEAD` passes.
+10. When available, `<pm> exec devkit doctor` exits 0. Report warnings separately; resolve an `lsof` warning before removing a worktree in area 6.
 
 ### 5. Renovate
 
@@ -158,11 +164,15 @@ Check: from the repository root, `npx --yes --package renovate -- renovate-confi
 
 ### 6. Agent workflow
 
+When `<pm> exec devkit land --help` names `land.check`, set `check = "mise exec -- hk check --all --quiet"` under `[land]` in `devkit.toml`. Treat a different existing check as a replacement in step 2: preserve its checks in `hk.pkl` or keep the maintainer's chosen command. Older versions require the explicit check below.
+
 Target, in `AGENTS.md` or `CLAUDE.md`, whichever the repository has (`AGENTS.md` when it has neither):
 
 - Work in a Numbered Worktree: `<pm> exec devkit worktree add`; in an existing one, first `git merge --ff-only main`.
 - Before landing, run the code-review skill on the branch against `main`.
-- Land with `<pm> exec devkit land --expect <n> -- "mise exec -- hk check --all --quiet"`: the same check as CI (area 7). A further check of the landing goes into the `check` hook of `hk.pkl`, not onto this command line.
+- When available, use `<pm> exec devkit worktree list` to find checkouts, `<pm> exec devkit status` to inspect the current one and `<pm> exec devkit worktree setup` there to retry a failed install after fixing its cause. If the install failed before linking devkit, stay in the new worktree and run `worktree setup` with the absolute path to the original checkout's `node_modules/.bin/devkit`.
+- Land with `<pm> exec devkit land --expect <n>` when `land.check` is set; otherwise append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
+- For a read-only preview, insert `--dry-run` before `--expect` when supported. `--plan` performs a real rebase.
 
 A worktree or landing script of the repository's own is replaced only after step 2 listed what it does beyond `devkit worktree add`, `devkit worktree remove`, and `devkit land`, and the maintainer agreed; commands it runs in a new or removed worktree map to `setup` and `teardown` in `devkit.toml` (`docs/reference/worktree.md`).
 
@@ -174,6 +184,8 @@ Target: one GitHub Actions job on every pull request and push to `main` runs the
 
 - `mise exec -- <pm> exec devkit commits check --from "$FROM_SHA" --to "$TO_SHA"` (without `package.json`: `mise exec -- devkit commits check ...`), which runs the `commit-msg` hook on every message and the `pre-push` hook (the secret scan) over the range;
 - `mise exec -- hk check --all`.
+
+When `<pm> exec devkit commits check --help` lists `--strict`, add it to the range check for pull requests and pushes with full history. See `docs/reference/commits.md` for missing history and new branches.
 
 Map each existing CI job:
 
