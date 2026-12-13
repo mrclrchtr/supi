@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 
 const workflow = readFileSync(
@@ -21,11 +20,9 @@ const workflow = readFileSync(
 );
 const generateJob = workflow.split("\n  generate:\n")[1].split("\n  commit:\n")[0];
 const commitJob = workflow.split("\n  commit:\n")[1];
-// The config is JSONC; TypeScript's config parser accepts its comments.
-const renovate = ts.parseConfigFileTextToJson(
-  "renovate.jsonc",
-  readFileSync(new URL("../../.github/renovate.jsonc", import.meta.url), "utf8"),
-).config;
+const renovate = JSON.parse(
+  readFileSync(new URL("../../.github/renovate.json", import.meta.url), "utf8"),
+);
 const temporaryRoots = [];
 
 function command(job, name) {
