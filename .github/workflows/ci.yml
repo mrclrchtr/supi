@@ -59,8 +59,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-plan.mjs
 
-  # The checks of `devkit land`: the commits of the range, then `hk check --all`. The job keeps
-  # its name, a required status check.
+  # The checks of `devkit land`: the commits of the range, then `hk check --all`. The required
+  # status check `verify` depends on this job.
   conventional-commits:
     needs: ci-plan
     runs-on: ubuntu-latest
@@ -76,7 +76,7 @@ jobs:
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
-          install_args: node pnpm hk gitleaks jactionlint shellcheck
+          install_args: node pnpm hk gitleaks jactionlint shellcheck opentofu
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
       # The Hook Baseline's commitlint step runs node_modules/.bin/devkit commit-msg.

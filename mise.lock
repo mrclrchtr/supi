@@ -173,6 +173,53 @@ url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz"
 checksum = "sha256:3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c"
 url = "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip"
 
+[[tools.opentofu]]
+version = "1.13.11"
+backend = "aqua:opentofu/opentofu"
+specifiers = ["1.13.11"]
+
+[tools.opentofu."platforms.linux-arm64"]
+checksum = "sha256:f161e2190a1b1c743748bc73acb2a0d9f139e01334d10fbf5213ced0cf7484aa"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813177090"
+
+[tools.opentofu."platforms.linux-arm64-musl"]
+checksum = "sha256:f161e2190a1b1c743748bc73acb2a0d9f139e01334d10fbf5213ced0cf7484aa"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813177090"
+
+[tools.opentofu."platforms.linux-x64"]
+checksum = "sha256:a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813176762"
+
+[tools.opentofu."platforms.linux-x64-musl"]
+checksum = "sha256:a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813176762"
+
+[tools.opentofu."platforms.macos-arm64"]
+checksum = "sha256:c8ee182ccaef2385133724d5267143aa209908f959abfa90be327348f21d9c4e"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813176181"
+
+[tools.opentofu."platforms.macos-x64"]
+checksum = "sha256:d0710fc9792e7a5ff5b4d5e04a60c509c0bcb36cb85dbcb7c762e63a8c64597b"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813176185"
+
+[tools.opentofu."platforms.windows-x64"]
+checksum = "sha256:fdc03676ac0eca055f540a09d219e5bcbf01572cda9aa03649ede388cd8b385d"
+checksum_source = "mise-versions"
+url = "https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/opentofu/opentofu/releases/assets/813177535"
+
 [[tools.pkl]]
 version = "0.33.1"
 backend = "aqua:apple/pkl"

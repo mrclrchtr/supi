@@ -14,6 +14,17 @@ pkl = "0.33.1"
 gitleaks = "8.30.1"
 jactionlint = "v2.7.1"
 shellcheck = "0.12.0"
+opentofu = "1.13.11"
+
+[tasks.terraform-check]
+description = "Check OpenTofu without the production backend or credentials"
+env = { TF_VAR_state_passphrase = "not-a-secret-checks-only" }
+run = [
+  "tofu fmt -check -recursive infra",
+  "tofu -chdir=infra/env/prod init -backend=false -lockfile=readonly -input=false",
+  "tofu -chdir=infra/env/prod validate -no-color",
+  "tofu -chdir=infra/env/prod test -no-color",
+]
 
 [tasks.hooks]
 description = "Install git hooks (via hk, using mise)"

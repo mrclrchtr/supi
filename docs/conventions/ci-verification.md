@@ -43,7 +43,7 @@ The planner also emits `release=true` when tag/release creation is authorized.
 
 ## Release safety and concurrency
 
-- Keep required PR check names `conventional-commits` and `verify` stable. The `jactionlint` step of `hk.pkl` runs [jactionlint](https://github.com/jdx/jactionlint) with ShellCheck, both pinned in `.mise.toml`/`mise.lock` and configured in `.github/jactionlint.yaml`; run it locally with `pnpm workflow:lint`.
+- The [GitHub ruleset](../../infra/README.md) requires only `verify`. Keep that job name stable and update its dependencies and result checks together. The `jactionlint` step of `hk.pkl` runs [jactionlint](https://github.com/jdx/jactionlint) with ShellCheck, both pinned in `.mise.toml`/`mise.lock` and configured in `.github/jactionlint.yaml`; run it locally with `pnpm workflow:lint`.
 - `verify` requires successful planning, the landing checks (`conventional-commits`), workspace checks, and both matrices in both modes. Missing/unknown modes, missing results, cancellations, and skips fail verification.
 - Tagging requires a successful full gate and a Release Commit candidate. Publishing requires that gate plus successful release creation, or an explicitly selected existing tag on a manual retry. Manual verification without inputs never releases.
 - Immediately before tagging, revalidate the candidate's checkout, package versions, Release Commit rules, ancestry on main, and first changelog entry.
@@ -93,6 +93,7 @@ gh workflow run ci.yml --repo mrclrchtr/supi --ref main -f publish_tag=v1.2.3
 
 ## Dependency maintenance
 
+- The `terraform` group updates the OpenTofu CLI and GitHub provider together. Refresh the provider lock with `pnpm terraform:lock` after a pin change.
 - Routine Renovate minor, patch, pin, and digest updates share a group unless a later dedicated-group rule applies. Existing schedules and routine automerge remain enabled.
 - npm major, minor, and patch updates must be at least 7 days old before Renovate proposes them. Strict internal checks and required release timestamps prevent missing metadata from bypassing the cooldown.
 - `.mise.toml` is the single source of the Node.js version for local development and CI: workflows read it through `node-version-file`, and Renovate's `mise` manager updates it. Only the installer job sets an explicit version, the `engines.node` minimum.

@@ -16,6 +16,18 @@
   "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
   "packageRules": [
     {
+      "groupName": "terraform",
+      "separateMajorMinor": false,
+      "matchDepNames": ["opentofu", "opentofu/opentofu"]
+    },
+    {
+      "groupName": "terraform",
+      "separateMajorMinor": false,
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["required_provider"],
+      "matchFileNames": ["infra/env/prod/terraform.tf"]
+    },
+    {
       "description": "Require review for upstream skill synchronization",
       "matchDepNames": ["mattpocock-skills"],
       "minimumReleaseAge": null,
