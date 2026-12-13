@@ -124,6 +124,34 @@ function markdownTable(columns, rows) {
   return [header, rule, ...body].join("\n");
 }
 
+/** Count a cause once per affected run, but every failed attempt within that run. */
+export function renderErrors(records) {
+  const rows = new Map();
+  for (const record of records) {
+    const counts = { ...record.toolErrors };
+    if (record.failure) counts[record.providerFailure ?? "Other run failure"] = 1;
+    for (const [cause, attempts] of Object.entries(counts)) {
+      const key = `${record.variant}\t${cause}`;
+      const row = rows.get(key) ?? { variant: record.variant, cause, runs: 0, attempts: 0 };
+      row.runs++;
+      row.attempts += attempts;
+      rows.set(key, row);
+    }
+  }
+  if (!rows.size) return "";
+  return markdownTable(
+    [
+      ["variant", "Variant"],
+      ["cause", "Error cause"],
+      ["runs", "Affected runs"],
+      ["attempts", "Failed attempts"],
+    ],
+    [...rows.values()].sort(
+      (a, b) => a.variant.localeCompare(b.variant) || a.cause.localeCompare(b.cause),
+    ),
+  );
+}
+
 /** Markdown table of aggregated rows. */
 export function renderTable(rows) {
   return markdownTable(COLUMNS, rows);

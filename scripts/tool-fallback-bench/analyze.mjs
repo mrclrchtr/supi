@@ -243,6 +243,39 @@ function bashUse(calls, files, dir) {
   return use;
 }
 
+/** Match only terminal provider diagnostics, never the contents of a failed tool call. */
+export function providerFailureOf(message = "") {
+  if (/\b(?:429|rate[_ -]?limit(?:ed|ing)?|too many requests)\b/i.test(message))
+    return "Rate limit";
+  if (
+    /\b(?:401|403|unauthorized|forbidden|authentication[_ ](?:error|failed)|(?:invalid|missing|no) api key|invalid_api_key)\b/i.test(
+      message,
+    )
+  )
+    return "Authentication";
+}
+
+/** Stable labels avoid copying arbitrary provider or tool output into reports. */
+function toolErrors(calls) {
+  const counts = {};
+  for (const { name, isError, errorText } of calls) {
+    if (!isError) continue;
+    let cause = `${name} failure`;
+    if (name === "codemode") {
+      const criteria =
+        /models\.classify\(\).*?is a "(bool|score|choice)" question, so criteria must be/.exec(
+          errorText,
+        );
+      const exception = /\b(ReferenceError|TypeError|SyntaxError|RangeError):/.exec(errorText);
+      if (criteria) cause = `Invalid ${criteria[1]} criteria`;
+      else if (exception) cause = `codemode ${exception[1]}`;
+      else if (errorText.includes("models.classify()")) cause = "Classifier failure";
+    }
+    counts[cause] = (counts[cause] ?? 0) + 1;
+  }
+  return counts;
+}
+
 /** Failed calls per tool; a bash call fails on a non-zero exit code, which includes an empty search. */
 function failedCallsByTool(calls) {
   const failed = { total: 0 };
@@ -336,6 +369,9 @@ export function analyzeRun(entries, { dir, files, changedFiles }) {
     ).length,
     editErrors: calls.filter((call) => call.name === "edit" && call.isError).length,
     failedCalls: failedCallsByTool(calls),
+    toolErrors: toolErrors(calls),
+    providerFailure:
+      last?.stopReason === "error" ? providerFailureOf(last.errorMessage) : undefined,
     ...resultCharsOf(entries),
     tokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
     outputTokens: usage.output,

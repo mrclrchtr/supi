@@ -9,6 +9,14 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb --tasks change-escape
 node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb-1 --report /tmp/tfb-2 --control package
 ```
 
+## Failures and resuming a batch
+
+After two runs end with rate-limit or authentication errors, the runner stops taking new jobs and lets active jobs finish. Any technical run failure sets exit code 1. A wrong answer or a failed tool call in a completed run is a measurement, not a reason to stop or retry.
+
+To continue, repeat the original command with the same `--out` directory and add `--resume`. You can lower `--concurrency`. The runner checks the latest batch's configuration in `batch.json`, skips completed runs and gives missing or failed runs fresh fixtures with their original pairing indices. Keep the experiment code and extensions unchanged. Without `--resume`, a new batch starts even in an existing directory. Do not run two writers against the same directory.
+
+`results.jsonl` retains all attempts. Reports use the latest attempt per batch, repetition, task and variant, so costs exclude superseded attempts. The error table groups failures by variant and cause. Two failed calls with the same cause in a single run count as one affected run and two failed attempts, even if the answer was correct. Unrecognized tool errors are grouped by tool.
+
 ## Method
 
 - The fixture is a public repository at a pinned commit (`fixture.mjs`: `yargs/yargs`, 171 files, the largest source file 2444 lines). It is fetched once into a cache; each run gets a fresh copy with a one-commit history, so the agent finds no later commit to read a solution from. A public repository keeps the fixture free of this repository's own texts about tool choice.
@@ -23,7 +31,7 @@ node scripts/tool-fallback-bench/run.mjs --report /tmp/tfb-1 --report /tmp/tfb-2
 - A task is solved when the run changed exactly what the task's reference solution changes (`outcome.mjs`): the same files with the same content, compared against the fixture's commit, never by the tools used. A replacement that matched too much, too little, or nothing fails. A view task must change nothing, and its answer must name the expected facts. Files the agent leaves behind, such as a helper script, are counted and do not fail the task.
 - Analysis (`analyze.mjs`) is deterministic. Viewed files: `read` calls against files that viewer commands (`cat`, `head`, `tail`, `sed -n`, …) print in `bash`, following `cd`, globs, and `for` loops. A changed file counts for `edit`/`write` when a successful call targeted it, otherwise for `bash`. Searches (`rg`, `grep`) are not views. Failed calls include a `bash` call that exits non-zero, such as a search without a match. `--report` measures recorded runs again, so analysis fixes apply to old runs.
 - Result chars are the characters of text that all tool results of a run put into the context; the largest result is reported next to them. They show a flooded context directly, where tokens and cost mix it with caching.
-- The report (`report.mjs`) has two tables: the measures per variant and task, with a 95% Wilson interval for the solved share, and the differences of each variant to the `--control` variant (default `baseline`) as mean ± standard error. Differences are paired by task, batch, and repetition, because cost and seconds are not comparable across batches.
+- The report (`report.mjs`) starts with two tables: the measures per variant and task, with a 95% Wilson interval for the solved share, and the differences of each variant to the `--control` variant (default `baseline`) as mean ± standard error. Differences are paired by task, batch, and repetition, because cost and seconds are not comparable across batches.
 - A task can score its answer against a reference instead of accepting or rejecting it (`score` and `minF1` in `tasks.mjs`), as the `tracker-classify-*` and `file-classify-*` tasks do. The report then adds a third table per task and variant: the runs whose script calls a classifier (`models.classify`), the runs that start with a script, precision, recall, F1 with its range, and the paired F1 difference to the control. The score takes the last line of the answer that names an item, so a remark with one item after the list lowers it.
 
 ## Wording experiments

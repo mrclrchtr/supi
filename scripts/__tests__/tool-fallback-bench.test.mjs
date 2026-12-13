@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,9 +8,9 @@ import {
   classifyBashCommand,
   countListedCommands,
 } from "../tool-fallback-bench/analyze.mjs";
-import { commitBase, createFixture, git } from "../tool-fallback-bench/fixture.mjs";
+import { commitBase, createFixture, FIXTURE, git } from "../tool-fallback-bench/fixture.mjs";
 import { compareWithExpected, expectedChanges } from "../tool-fallback-bench/outcome.mjs";
-import { compareWithControl, scoreRows } from "../tool-fallback-bench/report.mjs";
+import { compareWithControl, renderErrors, scoreRows } from "../tool-fallback-bench/report.mjs";
 
 const DIR = "/tmp/bench/runs/baseline/task/0/repo";
 const FILES = [
@@ -91,6 +92,31 @@ describe("analyzeRun", () => {
     message: { role: "toolResult", toolCallId, isError, content: [{ type: "text", text }] },
   });
 
+  it("counts repeated errors separately from affected runs, even after recovery", () => {
+    const error =
+      'Error: models.classify() context.questions.bug is a "bool" question, so criteria must be { true: string, false: string }';
+    const run = analyzeRun(
+      [
+        assistant(["1", "codemode", {}]),
+        result("1", true, error),
+        assistant(["2", "codemode", {}]),
+        result("2", true, error),
+        assistant(["3", "bash", { command: "false" }]),
+        result("3", true, "HTTP 429"),
+        assistant(),
+      ],
+      { dir: DIR, files: FILES, changedFiles: [] },
+    );
+    expect(run.providerFailure).toBeUndefined();
+    const report = renderErrors([
+      { ...run, variant: "a" },
+      { ...run, variant: "a" },
+      { ...run, variant: "b" },
+    ]);
+    expect(report).toContain("| a | Invalid bool criteria | 2 | 4 |");
+    expect(report).toContain("| b | bash failure | 1 | 1 |");
+  });
+
   it("splits views and changes between Pi's file tools and bash", () => {
     const entries = [
       assistant(
@@ -157,6 +183,70 @@ describe("analyzeRun", () => {
       modelOnlyDirectCalls: 1,
     });
   });
+});
+
+it("stops dispatch on provider errors and resumes only failed and missing jobs", ({
+  onTestFinished,
+}) => {
+  const out = mkdtempSync(join(tmpdir(), "tfb-resume-"));
+  onTestFinished(() => rmSync(out, { recursive: true, force: true }));
+  const template = join(out, FIXTURE.commit);
+  mkdirSync(template);
+  writeFileSync(join(template, "a.txt"), "fixture");
+  commitBase(template);
+  const pi = join(out, "pi.mjs");
+  writeFileSync(
+    pi,
+    `#!/usr/bin/env node
+import { writeFileSync, appendFileSync, readFileSync } from "node:fs";
+if (process.argv.includes("--version")) { console.log("1.0.0"); process.exit(); }
+const log = import.meta.filename + ".calls";
+appendFileSync(log, "x");
+const n = readFileSync(log).length;
+if (n === 3) { console.error("HTTP 401 Unauthorized"); process.exit(1); }
+const message = {role:"assistant", content:[], stopReason:"stop"};
+if (n === 2) Object.assign(message, {stopReason:"error", errorMessage:"upstream response (status 429)"});
+writeFileSync(process.argv[process.argv.indexOf("--session-dir")+1]+"/test.jsonl", JSON.stringify({type:"message", message}));
+`,
+    { mode: 0o755 },
+  );
+  const run = (...args) =>
+    spawnSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "../tool-fallback-bench/run.mjs"),
+        "--model",
+        "fake/test",
+        "--pi",
+        pi,
+        "--fixture-cache",
+        out,
+        "--out",
+        out,
+        "--tasks",
+        "tracker-classify-real",
+        "--variants",
+        "baseline",
+        "--repeat",
+        "4",
+        "--concurrency",
+        "1",
+        ...args,
+      ],
+      { encoding: "utf8" },
+    );
+  const first = run();
+  expect(first.status).toBe(1);
+  expect(first.stderr).toContain("--resume");
+  expect(first.stdout).toContain("Rate limit");
+  expect(first.stdout).toContain("Authentication");
+  expect(readFileSync(`${pi}.calls`, "utf8")).toBe("xxx");
+  expect(run("--resume", "--thinking", "high").status).toBe(1);
+  const resumed = run("--resume");
+  expect(resumed.status, resumed.stderr).toBe(0);
+  expect(resumed.stdout).toContain("| tracker-classify-real | baseline | 4 |");
+  expect(run("--resume").status).toBe(0);
+  expect(readFileSync(`${pi}.calls`, "utf8")).toBe("xxxxxx");
 });
 
 describe("compareWithExpected", () => {
