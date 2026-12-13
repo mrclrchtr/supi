@@ -15,7 +15,7 @@ import { type EmbeddedInstructionFile, selectReviewInstructionFiles } from "./in
 
 /** The resolved heading path can be longer than the caller's unique suffix. */
 interface CriteriaExcerpt {
-  headingPath: string;
+  headingPath: string[];
   text: string;
 }
 
@@ -87,7 +87,7 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
   for (const range of ranges) {
     if (range.end <= end) continue;
     excerpts.push({
-      headingPath: range.path.join(" › "),
+      headingPath: range.path,
       text: text.slice(range.start, range.end),
     });
     end = range.end;
@@ -134,7 +134,9 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
     const excerpts = selectSectionExcerpts(path, content.replace(/\r\n?/g, "\n"), selections);
     if (embedded?.path === path && embedded.content === content) excerpts.length = 0;
     for (const excerpt of excerpts)
-      bytes += Buffer.byteLength(excerpt.text) + Buffer.byteLength(excerpt.headingPath);
+      bytes +=
+        Buffer.byteLength(excerpt.text) +
+        excerpt.headingPath.reduce((sum, heading) => sum + Buffer.byteLength(heading), 0);
     if (bytes > REVIEW_LIMITS.criteriaBytes)
       throw new Error(
         `Criteria through ${path} require ${bytes} bytes (limit ${REVIEW_LIMITS.criteriaBytes}). Select smaller sections.`,

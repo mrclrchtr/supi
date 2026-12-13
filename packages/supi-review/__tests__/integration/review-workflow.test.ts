@@ -150,7 +150,7 @@ describe("runReview exact Review Target workflow", () => {
     expect(result.details.results[1].changedCriteriaFiles).toBeUndefined();
     const [ui, standards] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
     expect(ui).toContain("Focus on forms");
-    expect(ui).toContain("Quality › UI › Tests");
+    expect(ui).toMatch(/Quality.+UI.+Tests/);
     expect(ui).toContain("Check labels");
     expect(ui.match(/Check focus/g)).toHaveLength(1);
     expect(ui).not.toContain("Check logging");

@@ -230,7 +230,7 @@ function criteriaSection(task: ReviewTask, criteria: ReviewPacketWorkspace["crit
     );
     if (!file.excerpts.length) parts.push("See the embedded repository instructions above.");
     for (const { headingPath, text } of file.excerpts) {
-      if (headingPath.length) parts.push(`Section: ${JSON.stringify(headingPath)}`);
+      if (headingPath.length) parts.push(`Section: ${JSON.stringify(headingPath.join(" › "))}`);
       const fence = fenceFor(text);
       parts.push(fence, text, fence);
     }
