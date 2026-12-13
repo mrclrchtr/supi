@@ -32,11 +32,9 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 - Docs target the Pi version declared in dependencies; omit version stamps, retain source references.
 - Add JSDoc for exported APIs, config surfaces, and non-obvious behavior (including complex internals), not trivial private code.
 
-## Package layout convention
+## Package instructions
 
 - Before editing files in `packages/<pkg>/`, read `packages/<pkg>/CLAUDE.md` when it exists: it holds package-specific ownership, changelog, and gotchas.
-- For new packages or structural work, follow `docs/conventions/package-layout.md` for role-specific boundaries, layout, and source/test configs.
-- Before adding a tool or changing its parameters, result shape, or renderer, read `docs/conventions/tool-architecture.md` (per-tool layout, specs, execution, results, rendering). A custom message with `display: true` needs a renderer: see `docs/conventions/tool-rendering.md`.
 
 ## Commands
 
@@ -49,84 +47,32 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 - Include `pnpm test:servers:ai` for changes to `supi-lsp`, the Code Intelligence LSP substrate or a `code_*` `structuredContent` shape. For platform-dependent server behavior (file watching, paths), also run `node scripts/linux-servers-test.mjs -- <vitest filters>` (Docker).
 - Report checks run, failures, and validation skipped.
 
-## Architecture
-
-The root Pi manifest serves development/local/git installs; published runtime packages install independently, without a meta-package. Add installable extensions to root `pi.extensions`, never library-only packages.
-
 ## Packaging conventions
 
-- Published pi-packages export `./extension`; reusable APIs export `./api` (omit when absent). Use explicit subpaths, not package-root (`.`) or cross-package `src/...` imports.
-- Library-only packages expose neither `./extension` nor `pi.extensions` and use normal npm dependency resolution.
-- `pi.extensions` / `pi.prompts` / `pi.skills` / `pi.themes` entries must be **real package-relative paths**, not `exports` aliases.
-- Installable packages list every `@mrclrchtr/supi-*` dependency in both `dependencies` and `bundledDependencies`: [Pi module isolation](https://github.com/earendil-works/pi/blob/main/docs/packages.md) makes transitive npm resolution unreliable.
-- Forward a bundled extension-bearing package through `pi.extensions` via `node_modules/<pkg>/src/extension.ts` only when the consumer depends on its registered extension behavior (tools, commands, hooks); standalone installs load only the top-level package's extension manifest. Consumers that use only its library entry points (`./api`, `./headless`) bundle it without forwarding, so installing them adds no surface the user did not install, and list it as API-only in `scripts/__tests__/bundled-extension-refs.test.mjs`.
-- Runtime dependencies belong in the publishing package; root-only tooling belongs in root `devDependencies`, not `dependencies`.
-- For packing/publishing, see **Publish pipeline** below.
-
-## supi-core entry points
-
-`@mrclrchtr/supi-core` is library-only; `/supi-settings` belongs to `@mrclrchtr/supi-settings`. Prefer domain subpath exports to load only needed dependencies; use `./api` for symbols from 3+ domains.
-
-## Self-registering resources via `resources_discover`
-
-Register prompts, skills, and themes through `resources_discover`, not static `pi.prompts` / `pi.skills` / `pi.themes`, so discovery works standalone and through the workspace root.
-
-Derive `baseDir = dirname(dirname(fileURLToPath(import.meta.url)))`; return `{ skillPaths: [join(baseDir, "skills")], promptPaths: [...] }` from the handler.
-
-`supi-skill-patches` owns upstream sync and compatibility patches. Its generated root `skills/` catalog serves skills.sh; `.claude-plugin/marketplace.json` groups the public catalog. Keep it out of root `pi.skills`; selected `.pi/skills/` entries link to it.
-
-## Settings registry
-
-Register a `SettingsModule` with `registerSettings()` from `@mrclrchtr/supi-core/settings` during the extension factory. Use `defineConfigSettings()` for fixed config sections; catalog-backed/multi-store modules implement the interface directly.
-
-- Modules provide async `read()` and `apply()` and own persistence/refresh; the UI owns pending/error presentation.
-- Preserve explicit versus inherited/default values: Inherit/Reset deletes the scoped key.
-- Apply changes live where possible; a tool toggle follows `docs/conventions/tool-architecture.md` § Setting-gated tools. A field read only at startup sets `requiresReload: true` (or `apply` returns `reloadRequired`) so `/supi-settings` offers the reload; never return an own "/reload" notice.
-
-## Shared gotchas
-
-### Event & session semantics
-- `pi.on("tool_result")` can modify output after execution; `pi.on("tool_call")` can mutate input or block execution, not add result content.
-- Use `session_shutdown` for cleanup, not `session_end`.
-- `session_info_changed` fires on display-name changes via `/name`, RPC, or `pi.setSessionName()`; use it for reactive titles.
-- Use `pi.events` for extension-to-extension communication; prefer `pi.on()` for Pi lifecycle events.
-- `createAgentSession()` children do not bubble `agent_start`/`agent_end` to parent handlers; signal activity through `pi.events`.
-- Emit `supi:working:start` / `supi:working:end` via `pi.events.emit(name, { source: "supi-<pkg>" })` for long-running work; `tab-spinner` listens. Always emit `end`, including on failure, cancel, and timeout. Background language-server work with no caller (the TypeScript project warm-up) is shown in the LSP footer through `ProjectServerInfo`, not through `supi:working`.
-- Agent Runs with the Ambient Capability Policy load discovered extensions in the same process, sharing their module state with the parent. Keep extension state per `pi` (closure or `pi.events`), not module-level; an extension that serves only the user returns early when `isAgentRunChild(pi)` from `@mrclrchtr/supi-core/session` is true.
-- Wrap agent runs whose result the session abandons (such as side branches left with `navigateTree`) in `runSideRun()` from `@mrclrchtr/supi-core/session`; it pairs `supi:side-run:start`/`end` so listeners such as prompt suggestions skip that run.
-
-### UI & rendering
-- `ctx.ui.theme` has no `"info"` color; use `"accent"` / `"dim"` for info-level UI.
-- Pi sets titles on `this.ui.terminal` at startup and `/name`, bypassing `ctx.ui.setTitle`. Recompute with `pi.getSessionName()` and `ctx.cwd` instead of intercepting `setTitle`.
-- `renderShell: "self"` on `pi.registerTool` removes Pi's Box (background/padding); provide framing yourself. Reserve for full-screen control.
-- `ctx.ui.select()` accepts only `string[]`; encode metadata in labels (e.g. `"[id] name"`).
-- `ctx.ui.custom()` reports OSC 7501 program status only with `blocked: { kind, message }` (typed in `ExtensionUIContext`, absent from Pi docs). Pass it for overlays that wait for the user after background work, not for loaders. `select`/`input` default to `"question"`, `confirm` to `"permission"`; override with `blockedKind`.
-
-### Dependencies & tool behavior
-- Pi core peers (`@earendil-works/pi-*`, `typebox`) use `"*"` ranges per Pi package docs; do not tighten them.
-- Import cycles can corrupt TypeBox schemas at module evaluation (`undefined` bindings), producing misleading "must have type 'object'" errors. Inspect the wire payload. `noImportCycles` is enforced; keep spec imports in leaf modules (`input.ts`, shared constants).
-- `createBashTool` applies `commandPrefix` **before** `spawnHook`; hooks needing raw commands must strip the prefix and reapply it to the result.
+- For new packages or structural changes, follow [Package layout](docs/conventions/package-layout.md) for boundaries and source/test configs.
+- Before changing manifests, imports, exports, dependencies, or prompt, skill or theme registration, or packing or publishing, read [Packaging and publishing](docs/conventions/package-layout.md#packaging-and-publishing). Use staging, never direct `pnpm pack`.
 - For dependency changes, run `pnpm install` before editing `.ts` files.
+- For package changelog entries and release checks, follow [Package changelogs](docs/conventions/package-changelogs.md).
 
-### Dev workflow
+## Extension work
+
+- Before changing settings, event handlers, session state, child or side runs, activity indicators, UI, or Bash hooks, read the relevant section of [Extension runtime](docs/conventions/extension-runtime.md).
+- Before adding a tool or changing parameters, results or renderers, read [Tool architecture](docs/conventions/tool-architecture.md). For renderers and visible custom messages or entries, also read [Tool rendering](docs/conventions/tool-rendering.md).
+- Report tool failures by throwing from `execute()` or returning `isError: true` with structured failure data. Error text alone is success; valid zero-result searches are not failures.
+- Import cycles can corrupt TypeBox schemas at module evaluation (`undefined` bindings), producing misleading "must have type 'object'" errors. Inspect the wire payload. `noImportCycles` is enforced; keep spec imports in leaf modules (`input.ts`, shared constants). `noImportCycles` counts `export ... from` re-exports, not `import type`; delete dead type re-exports rather than suppressing.
+
+## Tests
+
+- Before adding, changing, reviewing or removing tests, or changing shared config, public exports, state shapes or behavior-switching environment variables, follow [Testing](docs/conventions/testing.md) for coverage, mocks and verification.
+
+## Local development
+
 - `hk.pkl` builds on the devkit Hook Baseline. The pre-commit hook is read-only: on a Biome or whitespace failure, run `mise exec -- hk fix`, review, and stage. The pre-push hook only scans the pushed commits with gitleaks; CI on `main` is the first full verification. Branch checkouts, merges (including `git pull`), and rebases run `pnpm install --frozen-lockfile`.
 - `.pi/supi/config.json` is tracked. For live settings probes, merge one key into it and restore it with `git checkout -- .pi/supi/config.json`; never overwrite the whole file.
 - Use `pnpm exec jiti .scratch/<name>.mjs` for TS runtime probes. `.scratch/` is gitignored, and scripts outside the worktree resolve Pi packages from a global install instead of the workspace. Node `--experimental-strip-types` breaks on TS parameter properties here.
-- Dependency install scripts use `allowBuilds` in `pnpm-workspace.yaml` (`true` allows, `false` skips); keep `tree-sitter-cli` enabled so its native binary is installed.
 - Use `pnpm typecheck:ai` for project-reference builds, not ad-hoc `tsc --noEmit`.
-- Report tool failures by throwing from `execute()` or returning `isError: true` with structured failure data. Error text alone is success; valid zero-result searches are not failures.
+- Auto-fix unused imports with `pnpm exec biome check --write --unsafe <files>`; cap output with `--max-diagnostics=20` if the full check OOMs.
 - Reproduce provider errors with `pi -p "Say ok" --model openai-codex/<model> --no-session`. Codex uses WebSockets under `transport: auto`; set `"transport": "sse"` in `~/.pi/agent/settings.json` to instrument HTTP.
-
-## Publish pipeline
-
-Use staging, not direct `pnpm pack` (which can emit `../` dependencies). Staging dereferences workspace symlinks, exports npm-compatible manifests (rewrites `workspace:`, strips dev dependencies, preserves bundles), runs `npm pack`, and validates paths/manifests and extraction.
-
-For Extension Package changelog authoring, inclusion, and release-version checks, follow [the package changelog convention](docs/conventions/package-changelogs.md). Package notes are hand-curated; release preparation drafts only the root changelog.
-
-```bash
-node scripts/publish.mjs packages/supi-lsp           # pack + verify
-node scripts/publish.mjs packages/supi-lsp --publish # pack + verify + publish
-```
 
 ## Release & tagging convention
 
@@ -140,22 +86,3 @@ node scripts/publish.mjs packages/supi-lsp --publish # pack + verify + publish
 - GitHub Issues (`gh`) are the tracker; external PRs are not a triage surface. For issue operations and merging an external PR, see `docs/agents/issue-tracker.md`.
 - Use triage vocabulary from `docs/agents/triage-labels.md`.
 - For domain-model changes, follow `docs/agents/domain.md`; `GLOSSARY-MAP.md` links domain contexts and ADRs.
-
-## Testing patterns
-
-- When adding, changing, reviewing, or removing tests, follow [the testing convention](docs/conventions/testing.md) for test admission, coverage value, and the review checkpoint.
-- Keep `vi.mock()` declarations at test-file top level. Use `vi.hoisted()` when mock factories need shared setup; its callback runs before imports and cannot use imported runtime values.
-- Use `createPiMock()` / `makeCtx()` from `@mrclrchtr/supi-test-utils`, not local factories. For extension integration tests, isolate collaborators at stable boundaries and invoke captured handlers directly; keep the behavior under test real.
-- Shared-config changes need regression coverage across `supi-core`, `supi-lsp`, and their settings consumers.
-- For global `defineConfigSettings` tests, pass `homeDir` in options rather than changing `process.env.HOME`.
-- Auto-fix unused imports with `pnpm exec biome check --write --unsafe <files>`; cap output with `--max-diagnostics=20` if the full check OOMs.
-- Prefer `class` for constructor mocks in `vi.mock`. Check hoisting errors' Caused-by chain; prefer static imports when dynamic imports interact with hoisting.
-- `createPiMock` stores handlers as `Map<string, handler[]>` (`handlers.get(event)?.[0]`); use `getHandlerOrThrow(pi, event)` from `@mrclrchtr/supi-test-utils` to avoid CI-blocking `noNonNullAssertedOptionalChain`.
-- Vitest/esbuild strips types. Alongside `pnpm vitest run packages/<pkg>`, run `pnpm exec tsc -b packages/<pkg>/tsconfig.json packages/<pkg>/__tests__/tsconfig.json`.
-- When public exports change, audit downstream mocks for consumers' actual domain entrypoints; missing exports fail at runtime.
-- State-shape changes require updating **every** `createInitialState` mock to match real types.
-- After adding a package, run `pnpm install` to refresh workspace links.
-- Module-level state persists across Vitest tests (cached ES modules); verify behavior rather than constructor counts.
-- `vitest.config.ts` `test.env` blanks host variables that switch product behavior (`HERDR_*`); add new ones there and `vi.stubEnv` them in tests that need them.
-- Vitest `fsModuleCache` (`node_modules/.vitest-cache`) can retain stale evaluations during refactors; delete it when module errors won't reproduce.
-- `noImportCycles` counts `export ... from` re-exports, not `import type`; delete dead type re-exports rather than suppressing.

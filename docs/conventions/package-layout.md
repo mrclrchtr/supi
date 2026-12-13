@@ -34,6 +34,39 @@ Notes:
 - `<main>.ts` is the package centerpiece, usually named after the package or primary tool.
 - `__tests__/unit` and `__tests__/integration` are the default test buckets once a package has more than a trivial number of tests.
 
+## Packaging and publishing
+
+The root Pi manifest serves development/local/git installs; published runtime packages install independently, without a meta-package. Add installable extensions to root `pi.extensions`, never library-only packages.
+
+- Published pi-packages export `./extension`; reusable APIs export `./api` (omit when absent). Use explicit subpaths, not package-root (`.`) or cross-package `src/...` imports.
+- Library-only packages expose neither `./extension` nor `pi.extensions` and use normal npm dependency resolution.
+- `pi.extensions` / `pi.prompts` / `pi.skills` / `pi.themes` entries must be **real package-relative paths**, not `exports` aliases.
+- Installable packages list every `@mrclrchtr/supi-*` dependency in both `dependencies` and `bundledDependencies`: [Pi module isolation](https://github.com/earendil-works/pi/blob/main/docs/packages.md) makes transitive npm resolution unreliable.
+- Forward a bundled extension-bearing package through `pi.extensions` via `node_modules/<pkg>/src/extension.ts` only when the consumer depends on its registered extension behavior (tools, commands, hooks); standalone installs load only the top-level package's extension manifest. Consumers that use only its library entry points (`./api`, `./headless`) bundle it without forwarding, so installing them adds no surface the user did not install, and list it as API-only in `scripts/__tests__/bundled-extension-refs.test.mjs`.
+- Runtime dependencies belong in the publishing package; root-only tooling belongs in root `devDependencies`, not `dependencies`.
+- Pi core peers (`@earendil-works/pi-*`, `typebox`) use `"*"` ranges per Pi package docs; do not tighten them.
+- Dependency install scripts use `allowBuilds` in `pnpm-workspace.yaml` (`true` allows, `false` skips); keep `tree-sitter-cli` enabled so its native binary is installed.
+- After adding a package, run `pnpm install` to refresh workspace links.
+
+`@mrclrchtr/supi-core` is library-only; `/supi-settings` belongs to `@mrclrchtr/supi-settings`. Prefer domain subpath exports to load only needed dependencies; use `./api` for symbols from 3+ domains.
+
+### Resource discovery
+
+Register prompts, skills, and themes through `resources_discover`, not static `pi.prompts` / `pi.skills` / `pi.themes`, so discovery works standalone and through the workspace root.
+
+Derive `baseDir = dirname(dirname(fileURLToPath(import.meta.url)))`; return `{ skillPaths: [join(baseDir, "skills")], promptPaths: [...] }` from the handler.
+
+`supi-skill-patches` owns upstream sync and compatibility patches. Its generated root `skills/` catalog serves skills.sh; `.claude-plugin/marketplace.json` groups the public catalog. Keep it out of root `pi.skills`; selected `.pi/skills/` entries link to it.
+
+### Staging
+
+Use staging, not direct `pnpm pack` (which can emit `../` dependencies). Staging dereferences workspace symlinks, exports npm-compatible manifests (rewrites `workspace:`, strips dev dependencies, preserves bundles), runs `npm pack`, and validates paths/manifests and extraction.
+
+```bash
+node scripts/publish.mjs packages/supi-lsp           # pack + verify
+node scripts/publish.mjs packages/supi-lsp --publish # pack + verify + publish
+```
+
 ## Source layout rules
 
 ### Keep packages flat until they earn structure

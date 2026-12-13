@@ -45,4 +45,22 @@ Make a spill write fail by pointing `TMPDIR` at a path under a missing directory
 - Strengthen or consolidate weak tests when their claimed requirement still needs coverage.
 - Preserve useful contract checks when replacing implementation-detail assertions. Improve the observation boundary rather than dropping the requirement.
 
-Repository-specific test mechanics remain in [the root testing patterns](../../CLAUDE.md#testing-patterns). Package layout is defined in [the package layout convention](package-layout.md#test-layout-rules).
+Package layout is defined in [Test layout rules](package-layout.md#test-layout-rules).
+
+## Package checks and regression coverage
+
+- Vitest/esbuild strips types. Alongside `pnpm vitest run packages/<pkg>`, run `pnpm exec tsc -b packages/<pkg>/tsconfig.json packages/<pkg>/__tests__/tsconfig.json`.
+- Shared-config changes need regression coverage across `supi-core`, `supi-lsp`, and their settings consumers.
+- When public exports change, audit downstream mocks for consumers' actual domain entrypoints; missing exports fail at runtime.
+- State-shape changes require updating **every** `createInitialState` mock to match real types.
+- `vitest.config.ts` `test.env` blanks host variables that switch product behavior (`HERDR_*`); add new ones there and `vi.stubEnv` them in tests that need them.
+
+## Vitest and Pi mocks
+
+- Keep `vi.mock()` declarations at test-file top level. Use `vi.hoisted()` when mock factories need shared setup; its callback runs before imports and cannot use imported runtime values.
+- Use `createPiMock()` / `makeCtx()` from `@mrclrchtr/supi-test-utils`, not local factories. For extension integration tests, isolate collaborators at stable boundaries and invoke captured handlers directly; keep the behavior under test real.
+- For global `defineConfigSettings` tests, pass `homeDir` in options rather than changing `process.env.HOME`.
+- Prefer `class` for constructor mocks in `vi.mock`. Check hoisting errors' Caused-by chain; prefer static imports when dynamic imports interact with hoisting.
+- `createPiMock` stores handlers as `Map<string, handler[]>` (`handlers.get(event)?.[0]`); use `getHandlerOrThrow(pi, event)` from `@mrclrchtr/supi-test-utils` to avoid CI-blocking `noNonNullAssertedOptionalChain`.
+- Module-level state persists across Vitest tests (cached ES modules); verify behavior rather than constructor counts.
+- Vitest `fsModuleCache` (`node_modules/.vitest-cache`) can retain stale evaluations during refactors; delete it when module errors won't reproduce.
