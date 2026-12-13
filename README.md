@@ -73,7 +73,7 @@ The main uses of the Recommended release stack. The [package catalog](#package-c
 ### For you
 
 - **Control over what the model sees and what it costs.** One screen, `/supi-settings`, changes the settings of all SuPi packages and decides for each skill whether Pi can select it; `/supi-context` shows what fills your context window. → [`supi-settings`](packages/supi-settings/README.md), [`supi-skills`](packages/supi-skills/README.md), [`supi-context`](packages/supi-context/README.md)
-- **Less friction in daily work.** Your next prompt shows as ghost text, `codemode` scripts show as short call lists, and a default timeout stops hung `bash` commands. → [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md), [`supi-extras`](packages/supi-extras/README.md)
+- **Less friction in daily work.** Preview your next prompt as ghost text, stash a draft, read `codemode` calls at a glance, and optionally track Codex subscription usage in the footer. → [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md), [`supi-extras`](packages/supi-extras/README.md)
 
 ![Searching and switching scope in /supi-settings](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-settings.gif)
 
@@ -97,7 +97,7 @@ The installer's Recommended selection. Together these packages add about 5,450 t
 | [`supi-web`](packages/supi-web/README.md) | The agent reads public web pages as Markdown, searches the web, and fetches library documentation from Context7 | Agent | ~1,000 tokens |
 | [`supi-ask-user`](packages/supi-ask-user/README.md) | The agent asks you a focused question in a keyboard form instead of guessing | Agent | ~600 tokens |
 | [`supi-pi-patches`](packages/supi-pi-patches/README.md) | Fewer wasted calls and tokens with Pi's built-in `bash` and `codemode`: the right `sed -i` form, fewer failing shell habits, Jev for questions over many texts, and no context flooded by one very long output line | Agent | ~80 tokens while `bash` is active; ~350 more when Jev is available to `codemode` |
-| [`supi-extras`](packages/supi-extras/README.md) | You choose which tools and skills the model sees in a session, read `codemode` scripts as short call lists, stash prompts, copy code blocks, and see Git and session state in the footer; a default `bash` timeout stops hung commands | You | ~20 tokens for the timeout rule |
+| [`supi-extras`](packages/supi-extras/README.md) | Choose which extension tools and skills the model sees, stash drafts, and track Git changes and optional Codex usage in the footer; a default `bash` timeout stops hung commands | You | ~20 tokens while `bash` is active, plus occasional overlap notices |
 | [`supi-context`](packages/supi-context/README.md) | Shows what fills your context window: `/supi-context` attributes tokens to tools, prompt sections, and files | You | None; the opt-in `context_report` tool adds ~200 tokens |
 | [`supi-settings`](packages/supi-settings/README.md) | Change the project and global settings of all SuPi packages in one screen, `/supi-settings`; `/skill:supi-setup` audits your SuPi setup | You | None |
 | [`supi-skills`](packages/supi-skills/README.md) | Choose for each skill whether Pi can select it, only you can start it, or it is off; type `$` to start a skill | You | None; skills you hide from the model leave the prompt |

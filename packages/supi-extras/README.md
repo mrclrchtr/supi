@@ -8,13 +8,13 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-extras)](https://www.npmjs.com/package/@mrclrchtr/supi-extras)
 
-Makes daily work in the [Pi coding agent](https://github.com/earendil-works/pi) faster and safer: you choose which extension tools and skills the model sees in a session, read `codemode` scripts as short call lists, stash prompt drafts, copy code blocks with two clicks, and see Git and session state in the footer. A default `bash` timeout stops hung commands.
+Choose which extension tools and skills the [Pi coding agent](https://github.com/earendil-works/pi) sees, save unfinished prompts, and track Git changes and optional Codex usage in the footer. A default `bash` timeout stops hung commands.
 
 | | |
 |---|---|
-| For | You: commands, shortcuts, the footer, and terminal UI. The agent: one `bash` timeout rule and a notice when local `main` changes its files. |
-| Context cost | ~20 tokens in every request ([details](#context-cost)). `/supi-capabilities` can lower the cost of other packages. |
-| Needs | Nothing. Optional: [`supi-skills`](../supi-skills/README.md) to hide skills per session, [Herdr](https://herdr.dev) for pane status. |
+| For | You: session controls, shortcuts, and terminal displays. The agent gets a `bash` timeout rule and a warning about overlapping changes on local `main`. |
+| Context cost | ~20 tokens per request while `bash` is active, plus occasional overlap notices ([details](#context-cost)). |
+| Needs | Works on its own. Optional: [`supi-settings`](../supi-settings/README.md) for the settings menu, [`supi-skills`](../supi-skills/README.md) for skill controls, Pi's Codex login for quota, Git and local devkit for overlap notices, [Herdr](https://herdr.dev) for pane status. |
 | Status | Recommended release stack |
 
 ![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)
@@ -45,7 +45,7 @@ Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the
 
 `/supi-capabilities` opens a searchable selector. Use it to hide extension tools and skills from the model for the current session, for example to keep `agent_run` out of a short research session. A hidden tool or skill does not use context.
 
-- The selector lists only extension tools that were active at startup. It does not list Pi built-in tools or tools from integrations.
+- The selector lists active extension tools and tools you hid here. It can pick up tools that register later, but it cannot enable a tool that was inactive at startup. Pi's built-in tools and integration tools are not listed.
 - Hidden skills affect only the model's skill catalog. Explicit `/skill:name` commands and `$name` shortcuts stay available. Skill controls need [`supi-skills`](../supi-skills/README.md); tool controls work without it.
 - The session stores your choices. Resume restores them. Fork and `/clone-session` copy them. New sessions use the default profile, if you set one; else they start with no changes.
 - Tree navigation keeps explicit tool choices and does not change other tool choices.
@@ -107,7 +107,7 @@ One `codemode` script can chain many tool calls. While its row is collapsed, the
 - Each nested call has one line with its key argument (for example a path, command, or code-intelligence query), its status, and its duration from 100 ms. A failed call shows its error.
 - Consecutive identical calls merge into one line with a count (`×5`) and their total duration.
 - A status line shows the duration, the call count, failures, and the model cost. The first line of the output closes the row.
-- At most 8 call lines show. Running and failed calls stay visible, the latest other calls fill the rest, and one `… N more calls: bash ×4, read ×4` line stands for the hidden calls.
+- At most 8 call lines show. Running and failed calls take priority, then the latest other calls. When calls are hidden, one line summarizes them, for example `… 5 more calls: bash ×4, read ×1`.
 
 Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script and its output. This also works for tools that wrap `codemode` and keep its `code` input.
 
@@ -132,11 +132,22 @@ The package replaces Pi's default footer with two lines:
 
 - **Path line:** the Git branch with ahead/behind and file counts, for example `main ⇡2 +1 !3 ?1`. Counts refresh after tool runs, at most once per second. The stash count includes only stashes made on the current branch, because all worktrees of a repository share one stash stack. Status from other SuPi packages, such as the LSP status, shows on the right.
 - **Session line:** token totals, cache totals with the cache-hit rate, cost, and context usage. Cache-hit and context values change color at their thresholds; context usage also shows a small bar unless icons are `ascii`. The model and thinking level show on the right.
-- **Codex subscription:** Enable **Footer** → **Codex usage** in `/supi-settings` (off by default). With Pi's `openai-codex` OAuth login, the footer shows the percentage **used** in each available window and the local reset time of the fullest one, for example `5h ▰▰▰▱▱ 62% · 7d ▰▰▱▱▱ 38% · ↻ 18:30`. It queries `https://chatgpt.com/backend-api/wham/usage` at startup, on model selection, and after turns (cached for one minute between turns). If the request fails, the quota disappears.
 - **Issue links:** when the first user message on the current branch of the session names GitHub issues or pull requests, the path line shows them after the session name, for example `• #12 acme/app#5`. It recognizes `github.com` issue and pull request URLs, `owner/repo#12`, and a bare `#12`, which resolves against an `origin` remote on GitHub. Expanded skills and code are ignored. Terminals with hyperlink support link each reference to GitHub.
 - **Landing status** (off by default): on a branch other than the Default Branch, the path line shows whether the branch is Landed, which means that all its commits are on the local `main` (or the branch that `origin/HEAD` names, else `master`). `✓main` means Landed. `→main ⇡3 ⇣17` means that 3 commits are not on `main` yet and `main` has 17 commits that the branch does not have. Only ancestry counts, so squash and cherry-pick integrations stay unlanded. Uncommitted changes do not count. The status is hidden on the Default Branch and on a detached HEAD.
 - Statuses that other extensions set with Pi's `setStatus()` show on a third line.
 - When the window is narrow, the right side of each line becomes shorter first.
+
+#### Codex subscription usage
+
+With Pi's `openai-codex` OAuth login, turn on **Footer** → **Codex usage** in `/supi-settings`. It is off by default. Without the settings menu, set `"footer": { "codexUsage": true }` in your [SuPi config](#settings).
+
+```text
+5h ▰▰▰▱▱ 62% · 7d ▰▰▱▱▱ 38% · ↻ 18:30
+```
+
+The percentages show how much of each limit you have **used**, not how much remains. The time is the local reset of the window closest to its limit (here, the five-hour window). Usage changes to the warning color at 75% and the error color at 90%. A weekly-only plan shows just `7d`.
+
+The footer refreshes when you enable the setting, start a session, select a model, or finish a turn. Turn updates reuse the last result for one minute. Switching away from Codex or turning the setting off clears the display and cancels any pending request.
 
 ### Tab-title spinner
 
@@ -189,7 +200,7 @@ Local `main` has new commits that change files this branch also changes (2 commi
 Rebase onto `main` now (`git rebase main`) before you continue, …
 ```
 
-The package reports each commit and file once and again after a compaction or `/tree` navigation. It stays silent when the branch is behind `main` without overlap, on `main` itself, without a local `main`, and without a repository-local devkit.
+The agent sees up to 10 file names per commit and a count of the rest. A commit appears again if another file overlaps. Starting or resuming a session, compaction, and `/tree` navigation reset the list of reported overlaps. There is no notice on `main`, without a local `main`, or when no files overlap.
 
 ### Headless Git
 
@@ -197,14 +208,14 @@ The package sets `GIT_EDITOR=true` and `GIT_SEQUENCE_EDITOR=true` for Pi and its
 
 ## Settings
 
-Open `/supi-settings` and select a page. Values are stored in `~/.pi/agent/supi/config.json` or in the project's `.pi/supi/config.json`. The settings on these pages only change the display, so project values apply in any project.
+Open `/supi-settings` with [`supi-settings`](../supi-settings/README.md) installed, or edit `~/.pi/agent/supi/config.json` (global) or `.pi/supi/config.json` (project) and run `/reload`. Project values for **Codex usage** require a [trusted project](#profiles) because the setting enables network requests. The other settings in this table, including **Default Timeout**, apply even in untrusted projects.
 
 | Page → setting | Config key | Default | What it does |
 |---|---|---|---|
 | **Footer** → Codex usage | `footer.codexUsage` | `false` | Query ChatGPT for subscription usage and reset time |
 | **Footer** → Icons | `footer.icons` | `auto` | Icon set: `auto`, `nerd`, `unicode`, or `ascii` |
 | **Footer** → Git status | `footer.gitStatus` | `true` | Show ahead/behind, file counts, and branch stashes |
-| **Footer** → Landing status | `footer.landingStatus` | `false` | Show whether the branch is Landed on local `main` |
+| **Footer** → Landing status | `footer.landingStatus` | `false` | Show whether the branch is Landed on the local Default Branch |
 | **Footer** → Issue link | `footer.issueLink` | `true` | Show and link GitHub issues named in the first user message |
 | **Codemode View** → Compact rows | `codemode-view.compact` | `true` | Show collapsed `codemode` rows as a call summary |
 | **Block Menu** → Enabled | `block-menu.enabled` | `true` | Show the Block Menu on code blocks in fullscreen mode |
@@ -217,31 +228,32 @@ Open `/supi-settings` and select a page. Values are stored in `~/.pi/agent/supi/
 
 ## Context cost
 
-The package adds one short rule to the system prompt; everything else is terminal UI. The [root README](../../README.md#context-cost) explains how the estimates are made.
+The footer, including Codex usage, adds no tokens or model calls. Compact rows change only what you see, not the tool results the model receives. See the [root README](../../README.md#context-cost) for the estimation method.
 
 | When | Cost |
 |---|---|
 | Every request | ~20 tokens for the default-timeout rule of `bash`, only while `bash` is active |
-| When used | ~60 tokens plus the commit and file names when local `main` gains commits that overlap the branch ([Main overlap notice](#main-overlap-notice)) |
+| When used | ~60 tokens plus commit IDs, subjects, and file names per [Main overlap notice](#main-overlap-notice) |
 
 To reduce the cost of other packages, hide their tools or skills for one session with `/supi-capabilities`, or save the choice as a profile.
 
 ## Requirements, limits, and privacy
 
-- Commands, shortcuts, the footer, the Block Menu, and compact rows need Pi's interactive terminal UI. The `bash` timeout and Git editor variables also apply in RPC, JSON, and print mode.
+- The capability selector, shortcuts, footer, Block Menu, and compact rows need Pi's interactive terminal UI. The `bash` timeout and Git editor variables also apply in RPC, JSON, and print mode.
 - Prompt drafts are stored as plain text in `~/.pi/agent/supi/prompt-stash.json`. Do not stash secrets.
 - Session capability choices are stored in the session file. Profiles are stored in the SuPi config files.
 - The footer runs local `git` commands in the working directory. Issue links read the `origin` remote; the package sends no network requests for them.
-- Before each prompt, the package runs the repository's own `node_modules/.bin/devkit`, if present, with a 3-second timeout.
+- **Codex usage** sends your Pi OAuth access token and ChatGPT account ID to `https://chatgpt.com/backend-api/wham/usage`, not your prompts or files. It runs only in the TUI with the standard Codex backend and the setting enabled. No separate login is needed.
+- Before each prompt in a Git repository, the package runs the repository's own `node_modules/.bin/devkit` if executable, with a 3-second timeout. This runs local code even if the project has no trusted SuPi settings.
 - In a Herdr TUI pane, the package runs the `herdr` CLI (`HERDR_BIN_PATH`, else `herdr` on `PATH`).
-- The Block Menu changes how Pi draws Markdown, because Pi has no extension hook for rendered code blocks.
 
 ## Troubleshooting
 
+- **No Codex usage:** check that **Footer** → **Codex usage** is on, the project is trusted if you set it there, and you are using Pi's `openai-codex` login. The footer hides unavailable or expired limits and failed requests. It retries on model selection or the next turn after the one-minute cache expires.
 - **Footer icons show as boxes:** set **Footer** → **Icons** to `unicode` or `ascii`.
 - **Warning that the Block Menu is off:** a Pi update changed the parts that the Block Menu uses, so it turned itself off. SuPi shows this warning once per Pi process while the setting is on. Turn off **Block Menu** → **Enabled** to stop the warning, and update SuPi.
 - **Drafts are lost after a restart:** the package could not read or write `~/.pi/agent/supi/prompt-stash.json`, so it kept drafts in memory only. Check the permissions of that file.
 - **Warning about Herdr:** a `herdr` call failed. Pi keeps running and shows one warning per session; [`supi-debug`](../supi-debug/README.md) events show the details.
-- **A tool is missing from `/supi-capabilities`:** the selector lists only extension tools that were active when the session started. It never shows Pi built-in tools or tools from integrations.
+- **A tool is missing from `/supi-capabilities`:** check whether its extension enabled it at startup. The selector cannot turn on a tool that was disabled then. Pi built-ins and integration tools are not listed.
 - **Commands stop too early:** raise **Bash Timeout** → **Default Timeout**. With [`supi-debug`](../supi-debug/README.md), each timeout records a `bash-timeout` event with the timeout, the elapsed time, and the time since the last output. A `bash-timeout-retry` event shows that the model started the same command again, a sign that the timeout was too short.
 - **Warning about `@mrclrchtr/supi-bash-timeout`:** that package is now part of SuPi Extras, and its settings keep working. Run the `pi remove` command in the warning.
