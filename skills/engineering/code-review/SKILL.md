@@ -9,8 +9,6 @@ Review the changes since a fixed point the user supplies:
 - **Spec**: does the code faithfully implement the originating issue / spec?
 - **States**: what happens in each state the change can reach, including those the spec omits?
 
-Run the selected axes in parallel, each in a fresh context. Report their findings separately.
-
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
 ## Process
@@ -32,7 +30,7 @@ Look for the originating spec, in this order:
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
 2. A path the user passed as an argument.
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, record "no spec available".
 
 ### 3. Identify the standards sources
 
@@ -64,26 +62,28 @@ Always run **Standards**. Run **Spec** only when a spec is available.
 
 Decide whether to run **States** before dispatch. Inspect the diff from step 1, including the contents of untracked files. Run States, even without a spec, if the change adds or modifies a status or state field, a call to an external system, or a multi-step write. Otherwise skip it. Changing only how a query filters existing state does not qualify.
 
-If `review_run` is unavailable, start one sub-agent per selected axis in parallel in the foreground. Otherwise call `review_run` directly as a top-level tool, never through Codemode: one Review with one `mode: "change"` task per selected axis (`standards`, `spec`, `states`). Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; name any other standards source or spec in the relevant task's `instructions` and quote the rules or spec lines that apply.
+Run the selected reviewers in parallel, one per axis, each in a fresh context.
+
+If `review_run` is unavailable, use foreground sub-agents. Otherwise call `review_run` directly as a top-level tool, never through Codemode: one Review with one `mode: "change"` task per selected axis (`standards`, `spec`, `states`). Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; name any other standards source or spec in the relevant task's `instructions` and quote the rules or spec lines that apply.
 
 `review_run` runs in one of two modes:
 
 - **Background (default in TUI and RPC):** the call returns a handle once the Review Target is frozen. End your turn there; do not poll. When the Completion Notice arrives, collect the report with `agent_result` and its `batchId`, run Finding Verification as the report's Post-Review Policy directs, then continue with step 5.
 - **Foreground (print and JSON, or `mode: "foreground"`):** the call waits and returns the report directly. Run Finding Verification as its Post-Review Policy directs, then continue with step 5.
 
+Give every selected reviewer both diff commands and the commit list from step 1. With `review_run`, put these in `sharedContext`.
+
 **Standards sub-agent prompt** should include:
 
-- Both diff commands and the commit list.
 - The standards sources from step 3 and the absolute path of this loaded `SKILL.md`, not a path relative to the review workspace. Tell the reviewer to read and apply the entire smell baseline in step 3 and explicitly report any access failure (with `review_run`, mark criteria coverage incomplete). If no path is available, include the full baseline verbatim instead. If the reviewer reports that it could not read the baseline, retry only Standards with the full baseline inline.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces."
 
 **Spec sub-agent prompt** should include:
 
-- Both diff commands and the commit list.
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding."
 
-**States sub-agent prompt** should include both diff commands, the commit list, and this brief in full:
+**States sub-agent prompt** should include this brief in full:
 
 1. **States.** Enumerate the states the change introduces or touches, including after deadlines. Each needs a next step or a deliberate end. For persisted state, trace what the previous implementation could have written. Follow at least one transition across the upgrade, including record reuse where applicable. Can different histories lead to the same current record but require different action?
 2. **Statements.** Check every message a user or operator sees against every state in which it appears. Is it still true after a retry or restart?
