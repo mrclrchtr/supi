@@ -78,6 +78,20 @@ describe("countListedCommands", () => {
 });
 
 describe("analyzeRun", () => {
+  it("does not mistake stack locations for provider status codes", () => {
+    const message = {
+      role: "assistant",
+      stopReason: "error",
+      errorMessage: "at a.js:401:12\nat b.js:429:7",
+    };
+    const run = analyzeRun([{ type: "message", message }], {
+      dir: DIR,
+      files: FILES,
+      changedFiles: [],
+    });
+    expect(run.providerFailure).toBeUndefined();
+  });
+
   const assistant = (...calls) => ({
     type: "message",
     message: {
@@ -241,7 +255,10 @@ writeFileSync(process.argv[process.argv.indexOf("--session-dir")+1]+"/test.jsonl
   expect(first.stdout).toContain("Rate limit");
   expect(first.stdout).toContain("Authentication");
   expect(readFileSync(`${pi}.calls`, "utf8")).toBe("xxx");
-  expect(run("--resume", "--thinking", "high").status).toBe(1);
+  const mismatch = run("--resume", "--thinking", "high");
+  expect(mismatch.status).toBe(1);
+  expect(mismatch.stderr).toContain("Cannot resume: benchmark configuration changed");
+  expect(readFileSync(`${pi}.calls`, "utf8")).toBe("xxx");
   const resumed = run("--resume");
   expect(resumed.status, resumed.stderr).toBe(0);
   expect(resumed.stdout).toContain("| tracker-classify-real | baseline | 4 |");

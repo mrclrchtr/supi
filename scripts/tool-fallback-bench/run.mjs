@@ -293,6 +293,7 @@ function batchStamp(out, tasks, variantIds, pi) {
   });
   const fingerprint = createHash("sha256").update(config).digest("hex");
   if (values.resume) {
+    if (!existsSync(file)) throw new Error(`Cannot resume: no batch.json in ${out}.`);
     const batch = JSON.parse(readFileSync(file, "utf8"));
     if (batch.fingerprint !== fingerprint)
       throw new Error("Cannot resume: benchmark configuration changed.");

@@ -245,10 +245,15 @@ function bashUse(calls, files, dir) {
 
 /** Match only terminal provider diagnostics, never the contents of a failed tool call. */
 export function providerFailureOf(message = "") {
-  if (/\b(?:429|rate[_ -]?limit(?:ed|ing)?|too many requests)\b/i.test(message))
+  const status = /(?:^|\b(?:HTTP(?:\/\d(?:\.\d)?)?|status(?: code)?)[ :=]+)(401|403|429)\b/im.exec(
+    message,
+  )?.[1];
+  if (status === "429" || /\b(?:rate[_ -]?limit(?:ed|ing)?|too many requests)\b/i.test(message))
     return "Rate limit";
   if (
-    /\b(?:401|403|unauthorized|forbidden|authentication[_ ](?:error|failed)|(?:invalid|missing|no) api key|invalid_api_key)\b/i.test(
+    status === "401" ||
+    status === "403" ||
+    /\b(?:unauthorized|forbidden|authentication[_ ](?:error|failed)|(?:invalid|missing|no) api key|invalid_api_key)\b/i.test(
       message,
     )
   )
