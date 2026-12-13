@@ -1,5 +1,23 @@
 # Changelog
 
+## [20.2.0](https://github.com/mrclrchtr/supi/compare/v20.1.0...v20.2.0) (2026-12-13)
+
+SuPi 20.2.0 guards against accidental file truncation, adds optional Codex usage tracking, and makes cache reports more accurate.
+
+### File safety
+
+- To prevent losing the unread part of a file, SuPi blocks `write` when Pi’s continuation note from a shortened `read` appears on a line of its own. The message suggests using `edit` or reading the whole file first. This also protects writes from `codemode`, Agent Runs, and Reviewer Sessions.
+
+### Codex & Cache Forensics
+
+- Enable **Footer → Codex usage** in `/supi-settings` to see the percentage used in each subscription window and the local reset time for the fullest one. This uses your existing Pi Codex login and is off by default.
+- In `cache_forensics` and `/supi-cache-forensics`, `breakdown` now uses the same minimum hit-rate drop as `hotspots`. Cache resets and model switches without a measurable drop no longer inflate cause totals ([#719](https://github.com/mrclrchtr/supi/issues/719)).
+
+### Skills & Pi
+
+- The `grilling` skill now asks the agent to verify every fact before concluding a design discussion.
+- Updated Pi to 1.9.0.
+
 ## [20.1.0](https://github.com/mrclrchtr/supi/compare/v20.0.0...v20.1.0) (2026-12-08)
 
 This release warns the agent early when local `main` overlaps its branch, stops LSP requests a server does not support, and fixes `web_fetch_md` returning only one section of long pages.
