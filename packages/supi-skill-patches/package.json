@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "jiti": "2.7.0",
-    "mattpocock-skills": "github:mattpocock/skills#8497ce434abe59d36dc159ef47d46b4f84912c4f",
+    "mattpocock-skills": "github:mattpocock/skills#7dd7987c1ed67ba8703b93955830fc755546ec21",
     "vitest": "5.1.2"
   }
 }
