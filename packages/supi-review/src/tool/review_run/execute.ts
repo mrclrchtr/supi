@@ -55,6 +55,8 @@ function initialReviewProgress(input: ReturnType<typeof parseRunReviewToolInput>
 export interface RunReviewExecuteOptions {
   /** Validate direct calls against the same profile enum exposed to the provider. */
   parameters?: typeof runReviewSchema;
+  /** IDs admitted from the project, including overrides of packaged methods. */
+  projectProfileIds?: readonly string[];
   localAuditStore?: LocalReviewAuditStore;
   registry?: AgentRunRegistry;
   /** Current Background Review owner; absent outside a session or without background support. */
@@ -163,6 +165,7 @@ function buildReviewRequest(
       : {}),
     bootstrapCommand: config.bootstrapCommand,
     projectTrusted: ctx.isProjectTrusted(),
+    projectProfileIds: options.projectProfileIds,
     ...(auditStore ? { auditStore } : {}),
     ...(registry ? { registry } : {}),
     ...(signal ? { signal } : {}),

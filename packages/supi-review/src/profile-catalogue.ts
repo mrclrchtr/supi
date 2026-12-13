@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { declareSupiProjectResource, type SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import { resolveGitRepositoryRoot } from "./git-command.ts";
+import { packageProfiles } from "./package-profiles.ts";
 import { REVIEW_LIMITS } from "./review-limits.ts";
 import { readProfile } from "./review-profile.ts";
 
@@ -12,6 +13,8 @@ declareSupiProjectResource("reviews");
 export interface ReviewProfileSummary {
   id: string;
   description: string;
+  /** A rejected project override must not expose the package method instead. */
+  unavailable?: boolean;
 }
 
 const MAX_PROFILES = REVIEW_LIMITS.profileCount;
@@ -34,10 +37,16 @@ export async function discoverReviewProfiles(
       message,
     });
   const profiles: ReviewProfileSummary[] = [];
+  const unavailable = (id: string): ReviewProfileSummary => ({
+    id,
+    description:
+      "Unavailable project override. Check the manifest and catalogue limit, then reload.",
+    unavailable: true,
+  });
   try {
     if ((await realpath(directory)) !== directory) {
       warn("Ignoring a symlinked Review profile directory.");
-      return [];
+      return packageProfiles.map(({ id }) => unavailable(id));
     }
     const entries = await readdir(directory, { withFileTypes: true });
     const ids = entries
@@ -56,9 +65,18 @@ export async function discoverReviewProfiles(
         warn(`Ignoring Review profile ${id}: ${error}`);
       }
     }
+    // Even an invalid or over-limit project entry shadows the same package ID.
+    for (const { id } of packageProfiles) {
+      if (
+        entries.some((entry) => entry.name === id) &&
+        !profiles.some((profile) => profile.id === id)
+      )
+        profiles.push(unavailable(id));
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       warn(`Cannot list Review profiles: ${error}`);
+      return packageProfiles.map(({ id }) => unavailable(id));
     }
   }
   return profiles;

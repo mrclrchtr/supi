@@ -63,7 +63,7 @@ One independent, caller-defined objective with a stable id and a required **Revi
 _Avoid_: Reviewer Assignment, Review Track, instruction block
 
 **Review Profile**:
-A named, repository-owned selection of **Review Criteria Sources**, reusable criteria and reporting guidance for a **Review Task**. It cannot change the **Reviewer Protocol** or grant capabilities.
+A named selection of **Review Criteria Sources**, reusable criteria and reporting guidance for a **Review Task**. A project can supply its own profile or override fields of a built-in change profile. Neither can change the **Reviewer Protocol** or grant capabilities.
 _Avoid_: Agent Profile, Reviewer Profile
 
 **Review Criteria**:

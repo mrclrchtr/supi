@@ -64,6 +64,8 @@ export interface RunReviewInput {
   /** Shell command run once before reviewer fan-out. */
   bootstrapCommand?: string;
   projectTrusted?: boolean;
+  /** Project selections must resolve in the frozen target, even on ID collisions. */
+  projectProfileIds?: readonly string[];
   /** Present when local reviewer replay is enabled. */
   auditStore?: LocalReviewAuditStore;
   /** Registry for the Pi runtime that owns the Review request. */
@@ -298,6 +300,7 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
       review,
       scope,
       trust,
+      projectProfileIds: input.projectProfileIds,
       snapshot,
     });
   } catch (error) {

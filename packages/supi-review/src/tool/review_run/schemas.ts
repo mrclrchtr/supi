@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { packageProfiles } from "../../package-profiles.ts";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 
@@ -21,6 +22,13 @@ const sourceSchema = Type.Object(
 
 /** Expose only the session's available profiles, never their instructions or sources. */
 export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) {
+  const builtins = packageProfiles.map(({ id }) => id);
+  const available = new Set(builtins);
+  for (const profile of profiles) {
+    if (profile.unavailable) available.delete(profile.id);
+    else available.add(profile.id);
+  }
+  const ids = [...available];
   const instructions = Type.String({
     maxLength: REVIEW_LIMITS.taskInstructionCharacters,
     pattern: "\\S",
@@ -34,20 +42,18 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
         pattern: "\\S",
         description: "Task id for its result, such as standards or spec.",
       }),
-      instructions: profiles.length ? Type.Optional(instructions) : instructions,
-      ...(profiles.length
+      instructions: ids.length ? Type.Optional(instructions) : instructions,
+      ...(ids.length
         ? {
             profile: Type.Optional(
-              Type.Enum(
-                profiles.map(({ id }) => id),
-                {
-                  type: "string",
-                  description: [
-                    "Use a profile, inline instructions, or both. Explicit instructions take precedence; all sources are required.",
-                    ...profiles.map(({ id, description }) => `${id}: ${description}`),
-                  ].join("\n"),
-                },
-              ),
+              Type.Enum(ids, {
+                type: "string",
+                description: [
+                  "Use a profile, inline instructions, or both. Explicit instructions take precedence; all sources are required.",
+                  `Built-in change profiles: ${builtins.join(", ")}. State tasks require a project profile or inline instructions.`,
+                  ...profiles.map(({ id, description }) => `${id}: ${description}`),
+                ].join("\n"),
+              }),
             ),
           }
         : {}),
@@ -89,7 +95,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
   );
 }
 
-/** Inline-only input before a trusted catalogue is available. */
+/** Package defaults before a trusted project catalogue is available. */
 export const reviewInputSchema = reviewInputSchemaFor([]);
 
 /** TypeBox schema for a single structured finding (provider-visible). */

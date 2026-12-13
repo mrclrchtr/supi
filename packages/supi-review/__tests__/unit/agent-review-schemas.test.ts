@@ -42,6 +42,7 @@ describe("agent review schemas", () => {
     expect(Object.keys(schema.properties.tasks.items.properties)).toEqual([
       "id",
       "instructions",
+      "profile",
       "sources",
       "mode",
     ]);

@@ -1,6 +1,7 @@
 import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
 import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { Lexer } from "marked";
+import { packageProfiles, readPackageInstructions } from "../package-profiles.ts";
 import { REVIEW_LIMITS } from "../review-limits.ts";
 import { readCriteriaFile, readProfile } from "../review-profile.ts";
 import type {
@@ -21,6 +22,7 @@ interface CriteriaExcerpt {
 
 /** Private packet material; never attach rule text to caller-facing review inputs. */
 export interface TaskCriteria {
+  packaged: { path: string; text: string }[];
   files: {
     path: string;
     selections: (string[] | null)[];
@@ -112,13 +114,14 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
 }
 
 interface CriteriaContext {
+  projectProfileIds?: readonly string[];
   root: string;
   trust: SupiProjectTrust;
   embedded?: EmbeddedInstructionFile;
   changes: Set<string>;
 }
 
-function selectionFor(task: ReviewTask, { root, trust }: CriteriaContext) {
+function selectionFor(task: ReviewTask, { root, trust, projectProfileIds }: CriteriaContext) {
   const paths = new Map<string, (string[] | null)[]>();
   const selected = new Set<string>();
   function add({ path, section }: ReviewSource) {
@@ -127,23 +130,34 @@ function selectionFor(task: ReviewTask, { root, trust }: CriteriaContext) {
     list.push(section ?? null);
     paths.set(path, list);
   }
-  if (task.profile) {
+  const builtin = packageProfiles.find(({ id }) => id === task.profile);
+  const project = !builtin || projectProfileIds?.includes(builtin.id);
+  if (builtin && task.mode === "state" && !project)
+    throw new Error("Built-in Review Profiles require change mode.");
+  let method = task.mode === "change" ? builtin : undefined;
+  if (task.profile && project) {
     if (!trust.trusted) throw new Error("Review Profiles require a trusted project. Check /trust.");
     const profile = readProfile(root, task.profile);
     const directory = `.pi/supi/reviews/${task.profile}`;
     selected.add(`${directory}/profile.json`);
-    if (profile.instructions) add({ path: `${directory}/${profile.instructions}` });
+    if (profile.instructions) {
+      method = undefined;
+      add({ path: `${directory}/${profile.instructions}` });
+    }
     for (const source of profile.sources) add(source);
   }
   for (const source of task.sources ?? []) add(source);
-  return { paths, selected };
+  const packaged = method ? readPackageInstructions(method) : [];
+  return { paths, selected, packaged };
 }
 
 function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
   const { root, embedded, changes } = context;
-  const { paths, selected } = selectionFor(task, context);
+  const { paths, selected, packaged } = selectionFor(task, context);
   const files: TaskCriteria["files"] = [];
-  let bytes = 0;
+  let bytes = packaged.reduce((sum, file) => sum + Buffer.byteLength(file.text), 0);
+  if (bytes > REVIEW_LIMITS.criteriaBytes)
+    throw new Error("Packaged criteria exceed the size limit.");
   for (const [path, selections] of paths) {
     const content = readCriteriaFile(root, path);
     if (!content.trim()) throw new Error(`Empty review file: ${path}`);
@@ -161,6 +175,7 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
   }
   return {
     files,
+    packaged,
     changed: task.mode === "change" ? [...selected].filter((path) => changes.has(path)) : [],
   };
 }
@@ -173,6 +188,7 @@ export async function resolveReviewCriteria(input: {
   scope: ReviewScope;
   trust: SupiProjectTrust;
   snapshot: ReviewSnapshot;
+  projectProfileIds?: readonly string[];
 }) {
   const selection = await selectReviewInstructionFiles({
     workspaceCwd: input.root,
@@ -192,6 +208,7 @@ export async function resolveReviewCriteria(input: {
   const context = {
     root: input.root,
     trust: input.trust,
+    projectProfileIds: input.projectProfileIds,
     embedded: instructionFiles.root,
     changes: new Set(input.snapshot.changes.map((change) => change.path)),
   };

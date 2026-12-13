@@ -21,6 +21,11 @@ export function registerReviewRunTool(
     promptGuidelines: [...promptGuidelines],
     renderCall: renderRunCall,
     renderResult: renderRunResult,
-    execute: makeRunReviewExecute({ ...options, parameters: spec.parameters, events: pi.events }),
+    execute: makeRunReviewExecute({
+      ...options,
+      projectProfileIds: profiles.filter((profile) => !profile.unavailable).map(({ id }) => id),
+      parameters: spec.parameters,
+      events: pi.events,
+    }),
   });
 }

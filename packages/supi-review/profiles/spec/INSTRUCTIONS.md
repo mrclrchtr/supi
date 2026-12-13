@@ -1,0 +1,1 @@
+Compare the change with the supplied specification and acceptance criteria. Report missing or partially implemented requirements, incorrect behavior and unrequested behavior (scope creep). Quote the relevant requirement and cite the implementation evidence or the gap for each finding. If the specification is unavailable, report incomplete criteria coverage.

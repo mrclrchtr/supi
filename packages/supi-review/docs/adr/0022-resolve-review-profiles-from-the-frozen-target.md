@@ -6,6 +6,8 @@ status: accepted
 
 Callers repeatedly transcribed the same rules, sometimes omitting criteria. A caller can instead select one repository-owned Review Profile per Review Task. The trusted project's session catalogue admits IDs and supplies short descriptions, not rule text. The Review Engine resolves the selected profile and all structured file or section references from the frozen after state before Dependency Bootstrap or reviewer execution.
 
+[ADR 0023](0023-package-change-review-methods.md) supersedes repository-only ownership for change profiles. Frozen-target resolution still applies to every project field.
+
 ## Consequences
 
 - A new ID needs a catalogue reload. A historical target cannot introduce an unlisted ID. Changes to an admitted profile or its sources apply to the next review of that state without a reload. Missing or ambiguous references fail preparation for the whole Review; there is no fallback to the caller's checkout.

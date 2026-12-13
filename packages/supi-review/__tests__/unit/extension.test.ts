@@ -73,7 +73,12 @@ describe("supi-review extension", () => {
     };
     const tool = await start(true);
     const schema = JSON.parse(JSON.stringify(tool.parameters));
-    expect(schema.properties.tasks.items.properties.profile.enum).toEqual(ids.slice(0, 32));
+    expect(schema.properties.tasks.items.properties.profile.enum).toEqual([
+      "standards",
+      "spec",
+      "states",
+      ...ids.slice(0, 32),
+    ]);
     expect(schema.properties.tasks.items.properties.profile.description).toContain("Check task-31");
     expect(JSON.stringify(schema)).not.toContain("private-rules.md");
     expect(
@@ -89,10 +94,16 @@ describe("supi-review extension", () => {
         ],
       }),
     ).toBe(true);
+    mkdirSync(join(directory, "standards"));
+    const invalidOverride = await start(true);
     const untrusted = await start(false);
-    expect(JSON.stringify(untrusted.parameters)).not.toContain('"profile"');
+    expect(
+      JSON.parse(JSON.stringify(untrusted.parameters)).properties.tasks.items.properties.profile
+        .enum,
+    ).toEqual(["standards", "spec", "states"]);
     for (const [registered, profile] of [
       [tool, "task-32"],
+      [invalidOverride, "standards"],
       [untrusted, "task-00"],
     ] as const) {
       await expect(

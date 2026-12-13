@@ -114,6 +114,84 @@ describe("runReview exact Review Target workflow", () => {
     return directory;
   }
 
+  it("delivers only the selected packaged method in each change packet without project trust", async () => {
+    writeFileSync(join(cwd, "tracked.txt"), "changed");
+    const result = await review(
+      cwd,
+      {},
+      ["standards", "spec", "states"].map((id) => ({
+        id,
+        mode: "change",
+        profile: id,
+      })),
+    );
+    if (result.kind !== "completed") throw new Error(result.reason);
+    const [standards, spec, states] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
+    expect(standards).toMatch(/Package: supi-review\/standards\/.+SHA-256: [a-f0-9]{64}/);
+    expect(standards).toContain("Feature Envy");
+    expect(spec).toContain("scope creep");
+    expect(states).toContain("Partial failure");
+    expect(states).not.toContain("Feature Envy");
+    expect(JSON.stringify(result.details)).not.toContain("Feature Envy");
+  });
+
+  it("inherits package instructions only for change profiles without their own instructions", async () => {
+    profile("standards", { sources: [{ path: "rules.md" }] });
+    const dir = profile("states", { instructions: "INSTRUCTIONS.md" });
+    writeFileSync(join(dir, "INSTRUCTIONS.md"), "Trace cart expiry");
+    writeFileSync(join(cwd, "rules.md"), "Require labels");
+    const result = await runReview({
+      cwd,
+      projectTrusted: true,
+      projectProfileIds: ["standards", "states"],
+      reviewerModel: model,
+      target: {},
+      review: {
+        tasks: [
+          { id: "a", mode: "change", profile: "standards" },
+          { id: "b", mode: "change", profile: "states" },
+          { id: "c", mode: "state", profile: "standards" },
+        ],
+      },
+    });
+    if (result.kind !== "completed") throw new Error(result.reason);
+    const [standards, states, state] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
+    expect(standards).toContain("Feature Envy");
+    expect(standards).toContain("Require labels");
+    expect(states).toContain("Trace cart expiry");
+    expect(states).not.toContain("Package: supi-review/");
+    expect(state).toContain("Require labels");
+    expect(state).not.toContain("Feature Envy");
+  });
+
+  it("never substitutes a package method for a missing admitted project profile", async () => {
+    profile("standards", { sources: [{ path: "rules.md" }] });
+    writeFileSync(join(cwd, "tracked.txt"), "changed");
+    git(cwd, "commit", "-am", "change");
+    const result = await runReview({
+      cwd,
+      projectTrusted: true,
+      projectProfileIds: ["standards"],
+      reviewerModel: model,
+      target: { committed: { from: "HEAD~1" } },
+      review: { tasks: [changeTask, { id: "b", mode: "change", profile: "standards" }] },
+    });
+    expect(result).toMatchObject({
+      kind: "invalid",
+      reason: expect.stringContaining("profile.json"),
+    });
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+  });
+
+  it("rejects a package-only profile in a state task before fan-out", async () => {
+    const result = await review(cwd, {}, [{ id: "a", mode: "state", profile: "states" }]);
+    expect(result).toMatchObject({
+      kind: "invalid",
+      reason: expect.stringContaining("change mode"),
+    });
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+  });
+
   it("isolates selected criteria and resolves them from the target rather than the caller checkout", async () => {
     const source = { path: "rules.md", section: ["UI", "Tests"] };
     profile("ui", { sources: [source] });
@@ -130,6 +208,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       projectTrusted: true,
       reviewerModel: model,
+      projectProfileIds: ["ui", "standards"],
       target: { committed: { from: "HEAD~1" } },
       review: {
         tasks: [
