@@ -1,24 +1,47 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Expression, parse } from "acorn";
+import { type Expression, type MemberExpression, type Pattern, parse } from "acorn";
 import { sourceHint } from "./codemode-recovery.ts";
 
-function inspect(calls: string[], expression: Expression | null | undefined) {
-  const call = expression?.type === "AwaitExpression" ? expression.argument : expression;
-  if (call?.type !== "CallExpression") return;
-  const member = call.callee;
-  if (
-    member.type !== "MemberExpression" ||
-    member.object.type !== "Identifier" ||
-    member.object.name !== "tools"
-  )
-    return;
-  if (!member.computed && member.property.type === "Identifier") calls.push(member.property.name);
+function staticKey(member: MemberExpression) {
+  if (!member.computed && member.property.type === "Identifier") return member.property.name;
   if (
     member.computed &&
     member.property.type === "Literal" &&
     typeof member.property.value === "string"
   )
-    calls.push(member.property.value);
+    return member.property.value;
+  return undefined;
+}
+
+function inspect(calls: string[], expression: Expression | null | undefined) {
+  const call = expression?.type === "AwaitExpression" ? expression.argument : expression;
+  if (call?.type !== "CallExpression") return;
+  const member = call.callee;
+  if (member.type !== "MemberExpression" || member.object.type !== "Identifier") return;
+  const key = staticKey(member);
+  if (key === undefined) return;
+  if (member.object.name === "tools") {
+    calls.push(key);
+    return;
+  }
+  const batch = call.arguments[0];
+  if (
+    member.object.name !== "Promise" ||
+    (key !== "all" && key !== "allSettled") ||
+    batch?.type !== "ArrayExpression"
+  )
+    return;
+  // Array elements run eagerly. Never follow callbacks, spreads or guarded branches.
+  for (const item of batch.elements) {
+    if (item?.type !== "SpreadElement") inspect(calls, item);
+  }
+}
+
+function simpleBinding(id: Pattern) {
+  const bindings = id.type === "ArrayPattern" ? id.elements : [id];
+  return bindings.every(
+    (item) => item === null || (item.type === "Identifier" && item.name !== "tools"),
+  );
 }
 
 function canRedirect(expression: Expression) {
@@ -43,7 +66,7 @@ function directCalls(code: string) {
     switch (statement.type) {
       case "VariableDeclaration":
         for (const { id, init } of statement.declarations) {
-          if (id.type !== "Identifier" || id.name === "tools") return [];
+          if (!simpleBinding(id)) return [];
           inspect(calls, init);
         }
         break;

@@ -2,7 +2,7 @@
 
 ## [20.3.0]
 
-- Codemode scripts can page text with `read_page` and retrieve failed source with `failed_script`. SuPi checks simple tool calls before execution and flags failed calls when Pi prints empty rejection reasons.
+- Codemode scripts can page text with `read_page` and retrieve failed source with `failed_script`. SuPi checks simple tool calls (including direct calls in `Promise.all` and `Promise.allSettled` arrays) before execution and flags failed calls when Pi prints empty rejection reasons.
 
 ## [20.2.0]
 

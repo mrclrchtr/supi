@@ -37,7 +37,7 @@ The prompt text does not change during a session, so the prompt cache keeps work
 ### Codemode recovery
 
 - `read_page` tells the agent where to continue reading a large text file. If one line is too large, it tells the agent to switch to a byte-range reader. Ordinary reads are unchanged.
-- SuPi checks direct tool names before a simple sequence of calls runs. It skips uncertain cases such as conditional branches and MCP tools that may still be connecting.
+- SuPi checks direct tool names before a simple sequence of calls runs, including calls in array literals passed to `Promise.all` or `Promise.allSettled`. It skips uncertain cases such as conditional branches and MCP tools that may still be connecting.
 - `failed_script` retrieves the original script from the current session branch. The agent can check Pi's call statuses and the workspace before resuming. No call is undone or replayed.
 - When Pi prints an empty rejection reason, SuPi identifies failed calls in script order without copying private paths or messages into the output.
 
