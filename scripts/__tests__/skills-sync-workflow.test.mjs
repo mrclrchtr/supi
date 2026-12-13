@@ -204,7 +204,11 @@ describe("skill sync workflow", () => {
     expect(repo.git(["log", "-1", "--format=%s"])).toBe(
       "fix(skills): regenerate the skill catalog",
     );
-    expect(renovate.gitIgnoredAuthors).toContain(repo.git(["log", "-1", "--format=%ae"]));
+    // The devkit preset ignores commits from this author when updating Renovate branches.
+    expect(renovate.extends).toContain("github>mrclrchtr/devkit");
+    expect(repo.git(["log", "-1", "--format=%ae"])).toBe(
+      "41898282+github-actions[bot]@users.noreply.github.com",
+    );
     expect(repo.run(collect).status).toBe(0);
     expect(repo.git(["diff", "--cached", "--name-only"])).toBe("");
   });
