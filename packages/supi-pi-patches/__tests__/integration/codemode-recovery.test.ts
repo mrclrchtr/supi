@@ -76,6 +76,8 @@ it("checks direct Promise batch members before starting a script, not guarded or
       'const results = await Promise.allSettled([tools.read({path:"marker"}), tools.no_such_tool({})])',
       'return Promise.all([tools["no_such_tool"]({})])',
       "const [result] = await Promise.all([tools.no_such_tool({})])",
+      "text(await Promise.all([tools.no_such_tool({})]))",
+      "text(await Promise.allSettled([tools.no_such_tool({})]))",
     ]) {
       const result = await offline.runScript(
         `await tools.write({path:"marker",content:"once"}); ${batch}`,

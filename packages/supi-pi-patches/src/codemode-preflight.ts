@@ -17,6 +17,14 @@ function inspect(calls: string[], expression: Expression | null | undefined) {
   const call = expression?.type === "AwaitExpression" ? expression.argument : expression;
   if (call?.type !== "CallExpression") return;
   const member = call.callee;
+  if (
+    member.type === "Identifier" &&
+    member.name === "text" &&
+    call.arguments[0]?.type === "AwaitExpression"
+  ) {
+    inspect(calls, call.arguments[0]);
+    return;
+  }
   if (member.type !== "MemberExpression" || member.object.type !== "Identifier") return;
   const key = staticKey(member);
   if (key === undefined) return;
