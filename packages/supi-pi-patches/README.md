@@ -2,11 +2,11 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-pi-patches)](https://www.npmjs.com/package/@mrclrchtr/supi-pi-patches)
 
-The [Pi coding agent](https://github.com/earendil-works/pi) wastes fewer calls and tokens with its built-in `bash` and `codemode` tools: it knows which `sed -i` form your system accepts, skips habits that fail, uses the Jev classifier for questions over many texts, no longer floods its context with one very long output line, and cannot write back a file it read only in part.
+The [Pi coding agent](https://github.com/earendil-works/pi) wastes fewer calls and tokens with its built-in `bash` and `codemode` tools: it knows which `sed -i` form your system accepts, skips habits that fail, uses the Jev classifier for questions over many texts, no longer floods its context with one very long output line, and cannot write back a file it read only in part. It also sees nonzero Bash exits and rejected Bash calls even when a `codemode` script succeeds.
 
 | | |
 |---|---|
-| For | The agent: short prompt rules, a limit on `bash` results, and a guard on `write`. You: nothing to operate; no tools, commands, or settings. |
+| For | The agent: short prompt rules, Bash diagnostics in `codemode`, a limit on `bash` results, and a guard on `write`. You: nothing to operate; no tools, commands, or settings. |
 | Context cost | ~80 tokens in every request while `bash` is active; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
 | Needs | Nothing. The Jev guidance needs OpenRouter credentials and Pi's `codemode` tool. |
 | Status | Recommended release stack |
@@ -28,6 +28,7 @@ There is nothing to call. Each patch applies only while its tool is active, and 
 | `sed` flavor | `bash` is active and `sed --version` identifies GNU or BSD sed | A `<shell>` prompt section that names the `sed` flavor. For BSD sed (macOS) it also gives the `sed -i ''` form. The check runs once per Pi process with the shell path and command prefix of your `bash` settings. |
 | Bash habits | `bash` is active | Three `bash` rules: a call starts in the working directory, so no leading `cd`; pick fields of single-line JSON with `jq`, not `head` or `tail`; `rg` skips hidden files unless called with `--hidden`. |
 | Jev guidance | `codemode` is active and `openrouter/~typesafe/jev-latest` has credentials at session start | Two sentences after the `codemode` description: a question about which of many texts are of a kind is a classification to run with Jev on each full text, and Jev is fast and costs almost nothing. A short `<jev_classification>` section shows the `models.classify` call. |
+| Bash diagnostics | A `codemode` script succeeds but a `bash` call exits with a nonzero code or is rejected | The call number across all tools in the script and the exit code or rejection status, without commands or output. Expected results such as `grep` finding no matches are reported without failing the script. |
 | Long line limit | The agent calls `bash` directly | Every result line longer than 2,000 characters is cut and marked with the number of characters left out, plus a note on how to print a part of the line. Pi limits the lines and bytes of an output, but not the length of one line. Calls from a `codemode` script keep their full lines. The transcript shows the cut result. |
 | Truncated write guard | `write` is called, directly or from a `codemode` script | A `write` is blocked when a line of its content is the continuation note of a shortened `read` result, such as `[2212 more lines in file. Use offset=31 to continue.]`. Such content was built from part of a file, and writing it would drop the rest. The reason suggests `edit` or a complete `read`. A note quoted inside other text does not count. |
 
@@ -56,7 +57,7 @@ The package adds short prompt text and makes no model requests. The [root README
 | When | Cost |
 |---|---|
 | Every request | ~80 tokens for the `bash` rules and the `<shell>` section while `bash` is active (~100 with BSD sed). ~350 more for the Jev guidance while `codemode` is active and Jev has OpenRouter credentials. |
-| When used | A `bash` result with cut lines gets a note of about 40 tokens; the limit removes far more than it adds. A blocked `write` returns a reason of about 50 tokens |
+| When used | Bash diagnostics add a heading and up to 10 status lines to a `codemode` result, plus a count of any further entries. A `bash` result with cut lines gets a note of about 40 tokens; the limit removes far more than it adds. A blocked `write` returns a reason of about 50 tokens |
 
 The package has no settings. To drop the cost, uninstall it.
 

@@ -42,7 +42,7 @@ export function registerCodemodeBashDiagnostics(pi: ExtensionAPI): void {
       .slice(0, MAX_DIAGNOSTICS)
       .map(([index, status]) => `- Call #${index}: ${status}`);
     if (calls.size > lines.length) lines.push(`… ${calls.size - lines.length} more`);
-    const text = `\nBash diagnostics:\n${lines.join("\n")}`;
+    const text = `\nBash diagnostics (numbered across all tool calls):\n${lines.join("\n")}`;
     if (event.content.some((block) => block.type === "text" && block.text === text)) return;
     return { content: [...event.content, { type: "text" as const, text }] };
   });
