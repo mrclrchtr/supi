@@ -124,12 +124,8 @@ describe("supiFooter extension", () => {
       vi.restoreAllMocks();
     });
 
-    function setup(enabled = true) {
-      if (enabled)
-        vi.spyOn(footerConfig, "loadFooterConfig").mockReturnValue({
-          ...footerConfig.FOOTER_DEFAULTS,
-          codexUsage: true,
-        });
+    function setup(config = { ...footerConfig.FOOTER_DEFAULTS, codexUsage: true }) {
+      vi.spyOn(footerConfig, "loadFooterConfig").mockReturnValue(config);
       const pi = createPiMock();
       supiFooter(pi);
       let factory!: FooterFactory;
@@ -159,7 +155,7 @@ describe("supiFooter extension", () => {
     it("does not resolve credentials or fetch usage by default, even on model and turn events", async () => {
       const request = vi.fn();
       vi.stubGlobal("fetch", request);
-      const { pi, ctx, getApiKeyAndHeaders } = setup(false);
+      const { pi, ctx, getApiKeyAndHeaders } = setup(footerConfig.FOOTER_DEFAULTS);
       await getHandlerOrThrow(pi, "model_select")({ model: ctx.model }, ctx);
       await getHandlerOrThrow(pi, "turn_end")({}, ctx);
       expect(getApiKeyAndHeaders).not.toHaveBeenCalled();
