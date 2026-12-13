@@ -22,17 +22,19 @@ const sourceSchema = Type.Object(
 
 /** Expose only the session's available profiles, never their instructions or sources. */
 export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) {
-  const builtins = packageProfiles.map(({ id }) => id);
-  const available = new Set(builtins);
-  for (const profile of profiles) {
-    if (profile.unavailable) available.delete(profile.id);
-    else available.add(profile.id);
-  }
-  const ids = [...available];
+  const catalogue = new Map<string, ReviewProfileSummary>(
+    packageProfiles.map((profile) => [profile.id, profile]),
+  );
+  for (const profile of profiles) catalogue.set(profile.id, profile);
+  const entries = [...catalogue.values()];
+  const ids = entries.filter((profile) => !profile.unavailable).map((profile) => profile.id);
   const instructions = Type.String({
     maxLength: REVIEW_LIMITS.taskInstructionCharacters,
     pattern: "\\S",
     description:
+      (ids.length
+        ? ""
+        : "Built-in change profiles blocked by unavailable project overrides. Check the manifests and /reload. ") +
       "Review objective and criteria. Repository instruction files are supplied automatically. Use sources for repository rules; quote applicable requirements from external sources with section headings. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
   });
   const reviewTaskSchema = Type.Object(
@@ -50,8 +52,10 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
                 type: "string",
                 description: [
                   "Use a profile, inline instructions, or both. Explicit instructions take precedence; all sources are required.",
-                  `Built-in change profiles: ${builtins.join(", ")}. State tasks require a project profile or inline instructions.`,
-                  ...profiles.map(({ id, description }) => `${id}: ${description}`),
+                  "Built-in change profiles: " +
+                    packageProfiles.map((p) => p.id).join(", ") +
+                    ". State tasks require a project profile or inline instructions. Reload after adding project overrides.",
+                  ...entries.map(({ id, description }) => `${id}: ${description}`),
                 ].join("\n"),
               }),
             ),

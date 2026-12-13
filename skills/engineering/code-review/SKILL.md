@@ -3,7 +3,7 @@ name: code-review
 description: Review a diff for repository standards, spec compliance and relevant state transitions. Use for branch, PR or work-in-progress reviews, or when asked to "review since X".
 ---
 
-Requires `review_run` with “Built-in change profiles: standards, spec, states” in its `profile` description. If the tool or built-ins are missing, stop. Ask the user to install (`pi install npm:@mrclrchtr/supi-review`) or update SuPi Review, then run `/reload`. Do not substitute other reviewers.
+Requires `review_run` with built-in change profiles. If it reports unavailable project overrides, stop for affected axes and ask the user to correct the profiles and `/reload`. If the tool or built-in support is missing, stop and ask the user to install (`pi install npm:@mrclrchtr/supi-review`) or update SuPi Review, then `/reload`. Do not substitute other reviewers.
 
 Review the changes since a fixed point the user supplies:
 

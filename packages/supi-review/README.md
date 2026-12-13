@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 | | |
 |---|---|
 | For | The agent: 3 tools, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,200 tokens in every request, ~200 of them shared with `supi-agent`. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
+| Context cost | ~1,250 tokens in every request, ~200 of them shared with `supi-agent`. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -95,7 +95,7 @@ Run `/reload`, then ask: “Review my changes against HEAD with standards and st
 }
 ```
 
-- Use lowercase kebab-case IDs starting with a letter (up to 64 characters). The first 32 valid IDs alphabetically and their descriptions (1–200 characters) appear in the tool declaration. Reload for new IDs or descriptions. Only listed IDs can run, even against older commits.
+- Use lowercase kebab-case IDs starting with a letter (up to 64 characters). The first 32 valid IDs alphabetically and their descriptions (1–200 characters) appear in the tool declaration. Run `/reload` after adding or removing a project profile, even when it overrides an existing built-in ID. Until then the previous selection remains in effect. Reload for new descriptions too. Only listed IDs can run, even against older commits.
 - Each review reads selected project profiles and sources from the frozen target, not the live checkout. Rule edits need no reload. Change reviews name modified profile and rule files, even for edits outside the selected section.
 - Tasks can add sources with or without a profile. Explicit instructions take precedence over profile guidance. Use repository-relative UTF-8 files (up to 4 MB each, no symlinks). Omit `section` for the whole file, or give a unique suffix of the heading path. Match spelling, case and inline Markdown exactly, without heading markers. Subsections are included.
 - Missing files, missing or ambiguous headings, and more than 100,000 additional UTF-8 bytes per task stop the entire review before reviewers start. Overlapping selections count once. The private replay includes the selected criteria, with package files identified separately by profile, path and SHA-256. An invalid project override never falls back to the built-in method.
@@ -155,7 +155,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 | When | Cost |
 |---|---|
-| Every request | ~1,200 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,000 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~1,250 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,050 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
 | Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A reviewer that ends without a result can get one or two more turns. |

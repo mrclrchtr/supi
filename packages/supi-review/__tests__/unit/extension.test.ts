@@ -96,6 +96,11 @@ describe("supi-review extension", () => {
     ).toBe(true);
     mkdirSync(join(directory, "standards"));
     const invalidOverride = await start(true);
+    mkdirSync(join(directory, "states"));
+    mkdirSync(join(directory, "spec"));
+    for (const id of ids) rmSync(join(directory, id), { recursive: true });
+    const blocked = await start(true);
+    expect(JSON.stringify(blocked.parameters)).toContain("unavailable project overrides");
     const untrusted = await start(false);
     expect(
       JSON.parse(JSON.stringify(untrusted.parameters)).properties.tasks.items.properties.profile
@@ -104,6 +109,7 @@ describe("supi-review extension", () => {
     for (const [registered, profile] of [
       [tool, "task-32"],
       [invalidOverride, "standards"],
+      [blocked, "states"],
       [untrusted, "task-00"],
     ] as const) {
       await expect(
