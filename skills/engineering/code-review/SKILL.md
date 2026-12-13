@@ -61,7 +61,7 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
 
-Use `review_run` when available: one Review with `standards` and `spec` tasks, both with `mode: "change"`. Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; in each task's `instructions`, name any other standards source or the spec and quote the rules or spec lines that apply.
+If `review_run` is unavailable, use the parallel foreground sub-agents above. Otherwise call `review_run` directly as a top-level tool, never through Codemode: one Review with `standards` and `spec` tasks, both with `mode: "change"`. Pass `git merge-base <fixed-point> HEAD` as `target.workingTree.from`: `review_run` compares two-dot and the working tree target includes staged, unstaged, and untracked files, so this matches the diff from step 1. The Review supplies the repository instruction files for the changed paths; in each task's `instructions`, name any other standards source or the spec and quote the rules or spec lines that apply.
 
 `review_run` runs in one of two modes:
 
@@ -71,7 +71,7 @@ Use `review_run` when available: one Review with `standards` and `spec` tasks, b
 **Standards sub-agent prompt** should include:
 
 - Both diff commands and the commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
+- The standards sources from step 3 and the absolute path of this loaded `SKILL.md`, not a path relative to the review workspace. Tell the reviewer to read and apply the entire smell baseline in step 3 and explicitly report any access failure (with `review_run`, mark criteria coverage incomplete). If no path is available, include the full baseline verbatim instead. If the reviewer reports that it could not read the baseline, retry only Standards with the full baseline inline.
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces."
 
 **Spec sub-agent prompt** should include:

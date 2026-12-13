@@ -191,7 +191,7 @@ overrides:
   '@earendil-works/pi-tui': 1.9.0
 
 patchedDependencies:
-  mattpocock-skills@*: 95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94
+  mattpocock-skills@*: b1cb14cd46777daea26c325893bc40da9c6cd85631f37b40a860aea3e9887a85
 
 importers:
 
@@ -733,7 +733,7 @@ importers:
         version: 2.7.0
       mattpocock-skills:
         specifier: github:mattpocock/skills#7dd7987c1ed67ba8703b93955830fc755546ec21
-        version: https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94)
+        version: https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=b1cb14cd46777daea26c325893bc40da9c6cd85631f37b40a860aea3e9887a85)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
@@ -4234,7 +4234,7 @@ snapshots:
 
   marked@18.0.11: {}
 
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=95b422bcb411810ae50eeb3f4009217780fc654b55560ea59de9fea3e1e9ac94): {}
+  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=b1cb14cd46777daea26c325893bc40da9c6cd85631f37b40a860aea3e9887a85): {}
 
   minimatch@11.0.9:
     dependencies:
