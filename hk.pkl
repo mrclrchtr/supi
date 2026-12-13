@@ -6,7 +6,7 @@
 amends "hk:/Config.pkl"
 
 import "hk:/Builtins.pkl"
-import "package://github.com/mrclrchtr/devkit/releases/download/pkl-v2.3.1/devkit@2.3.1#/hk.pkl" as devkit
+import "package://github.com/mrclrchtr/devkit/releases/download/pkl-v2.3.2/devkit@2.3.2#/hk.pkl" as devkit
 
 env {
   ["NODE_ENV"] = "development"
@@ -31,27 +31,6 @@ exclude =
 
 // Added to the Hook Baseline steps of `pre-commit`, `fix`, and `check`.
 steps = (devkit.steps) {
-  ["check-added-large-files"] {
-    // Generated grammars and the bundled Tooling API; source metadata and pinned SHA-256 checks validate them.
-    // The README media follow; `hk check --all` checks every tracked file, not only added ones.
-    exclude = List(
-      "packages/supi-tree-sitter/resources/grammars/bash/tree-sitter-bash.wasm",
-      "packages/supi-tree-sitter/resources/grammars/c/tree-sitter-c.wasm",
-      "packages/supi-tree-sitter/resources/grammars/cpp/tree-sitter-cpp.wasm",
-      "packages/supi-tree-sitter/resources/grammars/kotlin/tree-sitter-kotlin.wasm",
-      "packages/supi-tree-sitter/resources/grammars/latex/tree-sitter-latex.wasm",
-      "packages/supi-tree-sitter/resources/grammars/ruby/tree-sitter-ruby.wasm",
-      "packages/supi-tree-sitter/resources/grammars/rust/tree-sitter-rust.wasm",
-      "packages/supi-tree-sitter/resources/grammars/typescript/tree-sitter-typescript.wasm",
-      "packages/supi-tree-sitter/resources/grammars/tsx/tree-sitter-tsx.wasm",
-      "packages/supi-tree-sitter/resources/grammars/sql/tree-sitter-sql.wasm",
-      "packages/supi-code-intelligence/gradle-helper/lib/gradle-tooling-api-9.4.0.jar",
-      "packages/supi-code-intelligence/assets/workspace-orientation.png",
-      "packages/supi-prompt-suggestions/assets/demo.gif",
-      "packages/supi-prompt-suggestions/assets/demo.mp4"
-    )
-  }
-
   ["biome"] = (Builtins.biome) {
     prefix = List("pnpm", "-s", "exec")
     // The builtin glob skips module and JSONC variants such as scripts/*.mjs and biome.jsonc.
