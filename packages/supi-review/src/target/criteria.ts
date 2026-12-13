@@ -65,6 +65,18 @@ function indexHeadings(text: string) {
   return index;
 }
 
+/** Show copyable section selectors without flooding the caller with repository text. */
+function matchingPaths(hits: Heading[]): string {
+  const paths: string[] = [];
+  for (const hit of hits.slice(0, 10)) {
+    const selector = JSON.stringify(hit.path);
+    if (selector.length <= 512) paths.push(selector);
+  }
+  const omitted = hits.length - paths.length;
+  if (omitted) paths.push(`(${omitted} matches omitted)`);
+  return `Matching heading paths: ${paths.join("; ")}. Choose a unique path or select the whole file.`;
+}
+
 function selectSectionExcerpts(path: string, text: string, selections: (string[] | null)[]) {
   const index = selections.some(Boolean) ? indexHeadings(text) : [];
   const ranges = selections
@@ -75,9 +87,13 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
           section.length <= h.path.length &&
           section.every((name, i) => name === h.path[h.path.length - section.length + i]),
       );
-      if (hits.length !== 1)
+      if (!hits.length)
         throw new Error(
-          `${path}: ${hits.length ? "ambiguous" : "missing"} section ${JSON.stringify(section)}. Specify a unique heading path.`,
+          `${path}: missing section ${JSON.stringify(section)}. Specify a unique heading path.`,
+        );
+      if (hits.length > 1)
+        throw new Error(
+          `${path}: ambiguous section ${JSON.stringify(section)}. ${matchingPaths(hits)}`,
         );
       return hits[0];
     })

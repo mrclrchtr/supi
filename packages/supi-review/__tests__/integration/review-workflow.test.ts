@@ -172,7 +172,7 @@ describe("runReview exact Review Target workflow", () => {
     [
       "ambiguous",
       { sources: [{ path: "tracked.txt", section: ["Tests"] }] },
-      /ambiguous section.*Tests/,
+      /ambiguous section.*Tests.*\["UI","Tests"\].*\["Server","Tests"\]/s,
     ],
     ["link", { sources: [{ path: "alias/tracked.txt" }] }, /symlink/],
     ["policy", { tools: ["bash"] }, /tools/],
