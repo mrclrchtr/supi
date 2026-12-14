@@ -4,6 +4,17 @@ import { Type } from "typebox";
 /** Short freshness filters accepted by the Brave context service. */
 export const WEB_SEARCH_FRESHNESS_CODES = ["pd", "pw", "pm", "py"] as const;
 
+/** Rolling publication windows for providers without Brave's short codes. */
+export const WEB_SEARCH_FRESHNESS_DAYS: Record<
+  (typeof WEB_SEARCH_FRESHNESS_CODES)[number],
+  number
+> = {
+  pd: 1,
+  pw: 7,
+  pm: 31,
+  py: 365,
+};
+
 /** Highest accepted `maxResults`; the provider returns at most 20 URLs by default. */
 export const WEB_SEARCH_MAX_RESULTS = 20;
 

@@ -19,7 +19,7 @@ type Registrar = (pi: ExtensionAPI, configCwd: string) => void;
 
 const registrars: Record<ChildWebToolName, Registrar> = {
   [WEB_FETCH_MD_TOOL_NAME]: registerWebFetchMdTool,
-  [WEB_SEARCH_TOOL_NAME]: (pi) => registerWebSearchTool(pi),
+  [WEB_SEARCH_TOOL_NAME]: (pi, configCwd) => registerWebSearchTool(pi, { configCwd }),
   [WEB_DOCS_SEARCH_TOOL_NAME]: (pi) => registerWebDocsSearchTool(pi),
   [WEB_DOCS_FETCH_TOOL_NAME]: (pi) => registerWebDocsFetchTool(pi),
 };

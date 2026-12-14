@@ -167,6 +167,34 @@ describe("Web Search settings", () => {
     expect(pi.setActiveTools).not.toHaveBeenCalled();
   });
 
+  it("switches providers live without letting an untrusted project redirect queries", async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
+    const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));
+    tempDirectories.push(homeDir, cwd);
+    vi.stubEnv("PATH", cwd);
+    vi.stubEnv("EXA_API_KEY", "");
+    const pi = createPiMock();
+    pi.setActiveTools(["read"]);
+    registerWebSettings(pi, homeDir);
+    const settings = collectSettings(pi);
+    const select = (scope: "global" | "project", value: string) =>
+      settings.apply({ scope, cwd, fieldKey: "webSearchProvider", action: { kind: "set", value } });
+
+    expect((await select("global", "exa")).notice?.message).toContain("EXA_API_KEY");
+    expect(pi.getActiveTools()).toEqual(["read"]);
+    vi.stubEnv("EXA_API_KEY", "fixture-key");
+    await select("global", "exa");
+    expect(pi.getActiveTools()).toContain("web_search");
+    await select("project", "brave");
+    expect(pi.getActiveTools()).toContain("web_search");
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(false), homeDir).webSearchProvider).toBe("exa");
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).webSearchProvider).toBe(
+      "brave",
+    );
+    await select("global", "brave");
+    expect(pi.getActiveTools()).toEqual(["read"]);
+  });
+
   it("warns when enabling without bx and keeps the preference enabled", async () => {
     const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
     const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));

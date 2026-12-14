@@ -10,6 +10,12 @@ export const WEB_CONFIG_SECTION = "web";
 /** Persisted key for the Web Search tool. */
 export const WEB_SEARCH_ENABLED_KEY = "webSearchEnabled";
 
+/** Choices shared by config validation and the Web settings picker. */
+export const WEB_SEARCH_PROVIDERS = ["brave", "exa"] as const;
+
+/** Search provider chosen by the user or a trusted project. */
+export const WEB_SEARCH_PROVIDER_KEY = "webSearchProvider";
+
 /** Persisted opt-in for external Firecrawl retrieval. */
 export const FIRECRAWL_ENABLED_KEY = "firecrawlEnabled";
 
@@ -17,6 +23,8 @@ export const FIRECRAWL_ENABLED_KEY = "firecrawlEnabled";
 export interface WebConfig extends Record<string, unknown> {
   /** Enable the web_search tool. */
   webSearchEnabled: boolean;
+  /** Only this provider receives search queries. */
+  webSearchProvider: (typeof WEB_SEARCH_PROVIDERS)[number];
   /** Allow explicitly selected Firecrawl fetches; ordinary calls still fetch directly. */
   firecrawlEnabled: boolean;
 }
@@ -24,6 +32,7 @@ export interface WebConfig extends Record<string, unknown> {
 /** Default Web extension configuration. */
 export const WEB_DEFAULTS: WebConfig = {
   webSearchEnabled: true,
+  webSearchProvider: "brave",
   firecrawlEnabled: false,
 };
 
@@ -46,6 +55,9 @@ export function loadWebConfig(cwd: string, trust: SupiProjectTrust, homeDir?: st
       typeof raw.webSearchEnabled === "boolean"
         ? raw.webSearchEnabled
         : WEB_DEFAULTS.webSearchEnabled,
+    webSearchProvider:
+      WEB_SEARCH_PROVIDERS.find((provider) => provider === raw.webSearchProvider) ??
+      WEB_DEFAULTS.webSearchProvider,
     firecrawlEnabled:
       typeof raw.firecrawlEnabled === "boolean"
         ? raw.firecrawlEnabled

@@ -49,7 +49,7 @@ The Recommended release stack loads without setup. These features stay off or do
 |---|---|---|
 | Language servers for your languages on `PATH`, such as `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, or `gopls` ([all routes](packages/supi-code-intelligence/README.md#language-support)). SuPi does not download or install servers, and starts them only in trusted projects. | Definitions, references, implementations, diagnostics, and refactors in Code Intelligence | The features that need no server still work: the workspace overview, outlines, structural search, and syntax inspection |
 | `CONTEXT7_API_KEY` in the shell that starts Pi ([free key](https://context7.com/dashboard), [setup](packages/supi-web/README.md#set-api-keys)) | Current library documentation from Context7 | The two docs tools fail; page fetch still works |
-| The `bx` CLI on `PATH`, configured with a Brave API key ([setup](packages/supi-web/README.md#set-up-web-search)) | Web search | Without `bx`, the agent has no `web_search` tool; without the key, searches fail |
+| Brave (default): `bx` on `PATH` with a Brave API key, or Exa: `EXA_API_KEY` ([setup](packages/supi-web/README.md#set-up-web-search)) | Web search | Missing `bx` for Brave or a missing key for Exa disables `web_search`. Without a Brave key, Brave searches fail |
 | A suggestion model: add models with `/scoped-models`, then select one in `/supi-settings` → **Prompt suggestions** ([setup](packages/supi-prompt-suggestions/README.md#settings)) | Your next prompt as ghost text when an agent run ends | No suggestions |
 
 To check the result:

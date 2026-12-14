@@ -11,11 +11,12 @@ import {
   WEB_CONFIG_SECTION,
   WEB_DEFAULTS,
   WEB_SEARCH_ENABLED_KEY,
+  WEB_SEARCH_PROVIDER_KEY,
+  WEB_SEARCH_PROVIDERS,
 } from "./config.ts";
-import { isBxAvailable } from "./tool/web_search/bx.ts";
 import { syncWebSearchTool } from "./tool/web_search/register.ts";
 
-/** Contribute Web settings; both apply live without /reload. */
+/** Contribute Web settings; changes apply live without /reload. */
 export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
   const fixedSettings = defineConfigSettings({
     id: WEB_CONFIG_SECTION,
@@ -27,7 +28,15 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
         kind: "boolean" as const,
         key: WEB_SEARCH_ENABLED_KEY,
         label: "Web Search tool",
-        description: "Enable the web_search tool when bx is available on PATH",
+        description: "Enable web_search when the selected provider is available",
+      },
+      {
+        kind: "enum" as const,
+        key: WEB_SEARCH_PROVIDER_KEY,
+        label: "Web Search provider",
+        values: [...WEB_SEARCH_PROVIDERS],
+        description:
+          "Send queries to Brave via bx or to Exa using EXA_API_KEY. Searches may consume credits.",
       },
       {
         kind: "boolean" as const,
@@ -59,20 +68,11 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
           },
         };
       }
-      if (request.fieldKey !== WEB_SEARCH_ENABLED_KEY) return result;
-
-      syncWebSearchTool(pi, request.cwd, trust, homeDir);
-      if (loadWebConfig(request.cwd, trust, homeDir).webSearchEnabled && !isBxAvailable()) {
-        return {
-          ...result,
-          notice: {
-            message:
-              "Web Search enabled, but bx is not available on PATH. Install bx, then run /reload to activate web_search.",
-            level: "warning",
-          },
-        };
-      }
-      return result;
+      const warning = await syncWebSearchTool(pi, request.cwd, trust, {
+        homeDir,
+        checkBxKey: request.fieldKey === WEB_SEARCH_PROVIDER_KEY,
+      });
+      return warning ? { ...result, notice: { message: warning, level: "warning" } } : result;
     },
   };
 

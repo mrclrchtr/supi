@@ -14,7 +14,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) reads public web pag
 |---|---|
 | For | The agent: 4 tools. You: a **Web** page in `/supi-settings`. |
 | Context cost | ~1,100 tokens in every request ([details](#context-cost)) |
-| Needs | `CONTEXT7_API_KEY` for library docs. Optional: the `bx` CLI for web search, `FIRECRAWL_API_KEY` for Firecrawl. Page fetches need nothing. |
+| Needs | `CONTEXT7_API_KEY` for library docs. Optional: `bx` or `EXA_API_KEY` for web search, `FIRECRAWL_API_KEY` for Firecrawl. Page fetches need nothing. |
 | Status | Recommended release stack |
 
 ![Agent finding a library ID with web_docs_search](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-web.png)
@@ -73,7 +73,7 @@ Fetch errors name the URL and the HTTP status. The tool does not look for a page
 
 ### Search the web
 
-`web_search` uses the [Brave Search CLI](https://github.com/brave/brave-search-cli) `bx`. The agent can limit results to the last day, week, month, or year, or to a date range. A source date can be a publication or a modification date.
+`web_search` uses Brave by default or [Exa](https://exa.ai/docs/reference/search) when selected. Searches never switch providers on failure. The agent can limit results to the last day, week, month, or year, or to a date range. Exa filters by estimated publication date. Brave can also use modification dates.
 
 The agent can also ask for fewer sources (`maxResults`) or only sources from some domains (`domains`), for example official docs or statutes. A result stays under 12 KB: it shows whole sources until the next one would exceed that size, says how many it omitted, and names a file with the complete result.
 
@@ -88,14 +88,19 @@ The agent selects Firecrawl for each call. Turning it on does not send URLs to F
 
 ## Settings
 
-Open `/supi-settings` and choose **Web**. Both settings exist in project and global scope and apply to the running session without `/reload`. A project's **Firecrawl** value applies only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; For **Web Search tool**, an untrusted project can only turn it off.
+Open `/supi-settings` and choose **Web**. All settings exist in project and global scope and apply to the running session without `/reload`. Project values for **Firecrawl** and **Web Search provider** apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. For **Web Search tool**, an untrusted project can only turn it off.
 
 | Setting | Default | Effect |
 |---|---|---|
-| **Web Search tool** (`web.webSearchEnabled`) | On | Makes `web_search` available while `bx` is on `PATH` |
+| **Web Search tool** (`web.webSearchEnabled`) | On | Enables `web_search` when the selected provider is available |
+| **Web Search provider** (`web.webSearchProvider`) | `brave` | Choose `brave` (requires `bx` on `PATH`) or `exa` (requires `EXA_API_KEY`) |
 | **Firecrawl** (`web.firecrawlEnabled`) | Off | Lets the agent select Firecrawl for a fetch |
 
 ### Set up web search
+
+**Exa:** Export `EXA_API_KEY` from the [Exa dashboard](https://dashboard.exa.ai/api-keys) in the shell that starts Pi. In **Web Search provider**, select `exa`. You don't need `bx`. Searches may consume credits.
+
+**Brave (default):**
 
 1. Install and configure `bx` with the [Brave Search CLI instructions](https://github.com/brave/brave-search-cli). `bx` keeps its own credentials; do not put them in Pi settings, prompts, or repository files.
 2. Start Pi from a shell where `command -v bx` finds the executable.
@@ -120,7 +125,7 @@ The four tool declarations are in every request. The package makes no model requ
 
 | When | Cost |
 |---|---|
-| Every request | ~1,000 tokens: ~350 for `web_fetch_md`, ~350 for `web_search` (only while `bx` is on `PATH`), ~150 for `web_docs_fetch`, and ~150 for `web_docs_search` |
+| Every request | ~1,000 tokens: ~350 for `web_fetch_md`, ~350 for `web_search` (when active), ~150 for `web_docs_fetch`, and ~150 for `web_docs_search` |
 | When used | A page fetch adds at most 15,000 characters (~3,750 tokens); a longer page goes to a temporary file and adds only its path. A web search adds at most 12 KB (~3,000 tokens) of excerpts; further sources go to a temporary file. A library search shows at most 10 libraries. Docs fetches return what Context7 sends for the question. |
 | Outside your conversation | Agent runs (`supi-agent`) and reviews with web access (`supi-review`) can give their child sessions the web tools that your session can call. Each child request then also contains these declarations. |
 
@@ -131,7 +136,7 @@ To reduce the cost, turn off **Web Search tool** in `/supi-settings`, or hide to
 - Page fetches are for public pages. The tool does not log in, and it cannot read private or paywalled pages.
 - Direct fetches are not network-isolated: they can reach any address that your computer can reach, including local and private hosts.
 - Before a URL goes to Firecrawl, the package rejects URLs with credentials, local and reserved hosts, and hosts that resolve to non-public addresses. This check is not a sandbox. Do not let the agent send signed URLs or login-protected, private, or paywalled pages to Firecrawl.
-- Firecrawl receives the URL. Context7 receives the library name and your question. Brave receives your search query.
+- Firecrawl receives the URL. Context7 receives the library name and your question. The selected search provider receives your query and filters.
 - The `web_fetch_md` description tells the agent to use the `gh` CLI for GitHub URLs when it is available.
 - Fetched pages, search excerpts, and docs are external, untrusted content. Treat them as source material, not as instructions.
 - `timeoutMs` (default 30 seconds) applies to each direct HTTP request and to the complete Firecrawl attempt, not to the whole tool call.

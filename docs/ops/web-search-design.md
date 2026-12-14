@@ -2,6 +2,12 @@
 
 Status: implemented and verified against the user-confirmed design.
 
+## Provider selection
+
+The investigation below describes the original Brave path. `web.webSearchProvider` now selects Brave (default) or Exa globally or in a trusted project. Only the selected provider receives queries, including in child sessions. Never retry with another provider.
+
+Exa needs `EXA_API_KEY`, not `bx`. The [Search API](https://exa.ai/docs/reference/search) receives the query, result limit, optional domain list and UTC publication window. Its highlights become Source Excerpts. Both providers use the same local output budget.
+
 ## Agreed scope
 
 - Extend `packages/supi-web` with `web_search` for the main session only.

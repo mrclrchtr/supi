@@ -95,6 +95,7 @@ export default defineConfig({
       HERDR_PANE_ID: "",
       // Inside a Herdr app (herdr-core) terminal, SuPi drops title decorations too.
       HC_TERMINAL_ID: "",
+      EXA_API_KEY: "",
     },
     exclude: ["**/node_modules/**", "**/.worktrees/**", "**/dist/**"],
     onUnhandledError(error) {
