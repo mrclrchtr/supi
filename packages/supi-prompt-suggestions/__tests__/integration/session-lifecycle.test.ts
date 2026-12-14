@@ -147,8 +147,12 @@ describe("SessionLifecycle suggestion notifications", () => {
 
     mainEditor.focused = true;
     embeddedEditor.focused = true;
-    expect(mainEditor.render(80).join("\n")).toContain("main editor suggestion");
-    expect(embeddedEditor.render(80).join("\n")).not.toContain("main editor suggestion");
+    const main = mainEditor.render(80).join("\n");
+    const embedded = embeddedEditor.render(80).join("\n");
+    expect(main).toContain("main editor suggestion");
+    expect(main).toContain("π");
+    expect(embedded).not.toContain("main editor suggestion");
+    expect(embedded).not.toContain("π");
 
     embeddedEditor.handleInput("\u001b[A");
     mainEditor.handleInput("\u001b[A");

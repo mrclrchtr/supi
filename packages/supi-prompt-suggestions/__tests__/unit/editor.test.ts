@@ -59,10 +59,11 @@ describe("GhostTextEditor rendering", () => {
     const editor = makeEditor();
     editor.setText("abc\ndef");
     const lines = editor.render(16);
-    expect(lines[0]).toBe("╭──────────────╮");
-    expect(lines[1]).toBe("│ π abc        │");
-    expect(lines[2]).toMatch(/^│   def/);
-    expect(lines[3]).toBe("╰──────────────╯");
+    expect(lines.every((line) => visibleWidth(line) === 16)).toBe(true);
+    expect(lines[0]).toMatch(/^╭.*╮$/);
+    expect(lines[1]).toMatch(/^│ π abc.*│$/);
+    expect(lines[2]).toMatch(/^│   def.*│$/);
+    expect(lines[3]).toMatch(/^╰.*╯$/);
     editor.handleMouse({
       type: "click",
       button: "left",
@@ -126,6 +127,16 @@ describe("GhostTextEditor rendering", () => {
     expect(
       result.slice(1, -1).every((line) => visibleWidth(line) === 20 && line.endsWith("│")),
     ).toBe(true);
+  });
+
+  it("keeps wrapped ghost rows out of an open autocomplete menu", () => {
+    const editor = makeEditor();
+    editor.focused = true;
+    editor.setSuggestion("first\nsecond");
+    const menu = vi.spyOn(editor, "isShowingAutocomplete").mockReturnValue(true);
+    expect(editor.render(16).join("\n")).not.toContain("first");
+    menu.mockRestore();
+    expect(editor.render(16).join("\n")).toContain("second");
   });
 
   it("renders explicit suggestion line breaks", () => {

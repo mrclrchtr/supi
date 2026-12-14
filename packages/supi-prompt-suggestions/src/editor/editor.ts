@@ -83,7 +83,7 @@ export class GhostTextEditor extends CustomEditor {
   // ── Input handling ──────────────────────────────────────────
 
   override handleInput(data: string): void {
-    if (this.suggestion && !this.isSuppressed) {
+    if (this.suggestion && !this.isSuppressed && !this.isShowingAutocomplete()) {
       // Use Pi's matchesKey (not raw escape sequences) — it handles
       // CSI (\x1b[C), SS3 (\x1bOC), and Kitty keyboard protocol correctly.
       if (matchesKey(data, "right") || matchesKey(data, "tab")) {
@@ -167,7 +167,10 @@ export class GhostTextEditor extends CustomEditor {
 
   private renderInput(width: number): string[] {
     const lines = super.render(width);
-    if (!this.suggestion || this.isSuppressed || !this.focused) return lines;
+    // Extra ghost rows would shift the menu away from Pi's mouse hit targets.
+    if (!this.suggestion || this.isSuppressed || !this.focused || this.isShowingAutocomplete()) {
+      return lines;
+    }
 
     const markerIndex = findCursorMarkerLine(lines);
     if (markerIndex === -1) return lines;
@@ -177,8 +180,7 @@ export class GhostTextEditor extends CustomEditor {
 
     const ghost = `\x1b[2m${this.suggestion}\x1b[0m`;
     const wrapped = wrapTextWithAnsi(`${markerLine.trimEnd()}${ghost}`, width);
-    lines.splice(markerIndex, 1, ...wrapped);
-    return lines;
+    return [...lines.slice(0, markerIndex), ...wrapped, ...lines.slice(markerIndex + 1)];
   }
 }
 
