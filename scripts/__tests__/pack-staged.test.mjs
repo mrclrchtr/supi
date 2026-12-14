@@ -103,6 +103,7 @@ const CORE_EXPORTS = {
   "./evidence-badge": "./src/evidence-badge.ts",
   "./footer-registry": "./src/footer-registry.ts",
   "./git": "./src/git.ts",
+  "./input": "./src/input.ts",
   "./llm": "./src/llm.ts",
   "./model-selection": "./src/model-selection.ts",
   "./package.json": "./package.json",

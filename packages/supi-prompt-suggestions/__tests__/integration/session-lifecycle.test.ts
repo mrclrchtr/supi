@@ -91,7 +91,6 @@ function createEditor(factory: EditorFactory): GhostTextEditor {
 }
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   resetDebugRegistry();
 });
@@ -104,7 +103,6 @@ function treeInvalidations() {
 describe("SessionLifecycle suggestion notifications", () => {
   it("keeps ghost ownership and history on the main editor when a form creates an editor", () => {
     const generator = new ControlledGenerator();
-    vi.stubEnv("HOME", "/fake/empty-home");
     const base = makeCtx();
     const branch = [
       {

@@ -47,6 +47,7 @@ Import from a domain subpath, so your extension loads only what it uses. `@mrclr
 | `./spill` | Write full tool output to a temporary file, or keep its head and name the `read` offset of the rest | `writeSpillFile()`, `truncateHeadToSpill()`, `readContinuation()` |
 | `./bash-timeout` | Give `bash` calls without `timeout` a default timeout | `registerBashTimeoutGuard()`, `loadBashTimeoutConfig()`, `BASH_TIMEOUT_DEFAULTS` |
 | `./retired-packages` | Warn when a retired SuPi package is still installed | `warnRetiredPackages()`, `findRetiredPackageDeclarations()` |
+| `./input` | Share one Pi editor between the optional input frame and prompt suggestions | `InputEditor`, `registerInputFrameTarget()`, `applyInputFrame()` |
 | `./footer-registry` | Show text in the SuPi footer, with a status-line fallback | `footerContributions`, `createFooterStatus()`, `FOOTER_INVALIDATE_EVENT` |
 | `./terminal` | Set terminal titles and signal waiting or done | `formatTitle()`, `signalWaiting()`, `signalDone()`, `signalBell()`, `detectTerminalHost()` |
 | `./status-spinner` | Show an animated status while work runs | `StatusSpinner` |

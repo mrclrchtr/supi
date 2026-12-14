@@ -9,9 +9,8 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { StatusSpinner } from "@mrclrchtr/supi-core/api";
-import { loadSupiConfig, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
-import { PROMPT_SUGGESTIONS_CONFIG } from "./config/config.ts";
+import { seedInputHistory } from "@mrclrchtr/supi-core/input";
 import { type GhostTextCallbacks, GhostTextEditor } from "./editor/editor.ts";
 import { formatSuggestionWarning, type SuggestionWarning } from "./generation/failure.ts";
 import type { GenerationStatus, SuggestionGenerator } from "./generation/generator.ts";
@@ -50,6 +49,7 @@ type SessionBranchEntry = {
  * reused across session restarts.
  */
 export class SessionLifecycle {
+  private inputFrame = false;
   private ghostEditor: GhostTextEditor | null = null;
   private statusSpinner: StatusSpinner | null = null;
   private generationInFlight = false;
@@ -179,6 +179,7 @@ export class SessionLifecycle {
 
   /** Apply presentation changes without resetting suggestions or replacing the editor. */
   setInputFrame(enabled: boolean): void {
+    this.inputFrame = enabled;
     this.ghostEditor?.setInputFrame(enabled);
   }
 
@@ -266,34 +267,7 @@ export class SessionLifecycle {
     this.generator.dismiss();
   }
 
-  /**
-   * Seed the editor's UP-arrow message history from session user messages.
-   *
-   * The Editor base class stores history in-memory via `addToHistory()` when
-   * messages are submitted.  Since `setEditorComponent` replaces the editor
-   * with a fresh instance on every `session_start` (including `/reload`), the
-   * in-memory history is lost.  Reading from `sessionManager.getBranch()`
-   * repopulates it from the current conversation path so history survives
-   * reloads without pulling prompts from abandoned branches.
-   *
-   * Cross-module save/restore (capturing the old editor's history in
-   * `session_shutdown` and restoring in `session_start`) does not work here
-   * because `/reload` creates fresh module instances — the old module's
-   * closure variables are destroyed before the new module can read them.
-   */
-  private seedHistoryFromSession(editor: GhostTextEditor, ctx: ExtensionContext): void {
-    const entries = ctx.sessionManager.getBranch();
-    for (const entry of entries) {
-      if (entry.type !== "message") continue;
-      const msg = (entry as SessionMessageEntry).message;
-      if (msg?.role !== "user") continue;
-      const text = extractTextContent(msg.content).trim();
-      if (text) editor.addToHistory(text);
-    }
-  }
-
   private installEditor(ctx: ExtensionContext): void {
-    const config = loadSupiConfig(PROMPT_SUGGESTIONS_CONFIG, ctx.cwd, supiProjectTrust(ctx));
     let mainEditorPending = true;
     ctx.ui.setEditorComponent((tui, theme, keybindings) => {
       // Pi creates the installed editor when setEditorComponent is called. Later
@@ -301,7 +275,7 @@ export class SessionLifecycle {
       const isMainEditor = mainEditorPending;
       mainEditorPending = false;
       const editor = new GhostTextEditor(tui, theme, keybindings, {
-        inputFrame: isMainEditor && config.inputFrame === true,
+        inputFrame: isMainEditor && this.inputFrame,
         renderPrompt: isMainEditor
           ? () => ctx.ui.theme.bold(ctx.ui.theme.fg("accent", "π"))
           : undefined,
@@ -309,7 +283,7 @@ export class SessionLifecycle {
       });
       if (isMainEditor) {
         this.ghostEditor = editor;
-        this.seedHistoryFromSession(editor, ctx);
+        seedInputHistory(editor, ctx);
       }
       return editor;
     });

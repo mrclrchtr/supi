@@ -10,6 +10,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
+import { registerInputFrameTarget } from "@mrclrchtr/supi-core/input";
 import {
   isAgentRunChild,
   SIDE_RUN_END_EVENT,
@@ -25,10 +26,8 @@ export default function (pi: ExtensionAPI): void {
   const generator = new SuggestionGenerator();
   const session = new SessionLifecycle(generator);
 
-  registerPromptSuggestionsSettings(pi, (change) => {
-    if (change.fieldKey === "inputFrame") session.setInputFrame(change.effectiveValue === true);
-    else session.onSettingsChanged();
-  });
+  registerPromptSuggestionsSettings(pi, () => session.onSettingsChanged());
+  registerInputFrameTarget(pi, (enabled) => session.setInputFrame(enabled));
 
   pi.on("session_start", (_event, ctx) => {
     notifyIgnoredSupiProjectSettings(ctx);

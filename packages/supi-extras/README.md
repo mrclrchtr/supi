@@ -121,6 +121,10 @@ In fullscreen mode (Pi's default `tuiMode`), a fenced code block shows `⋯` at 
 - Regular mode leaves the mouse to the terminal and shows no Block Menu.
 - Only top-level blocks get the menu, not blocks in lists or quotes. A streaming block gets it after its closing fence arrives.
 
+### Input frame
+
+Enable **Input** → **Frame** in `/supi-settings` to add a rounded border and a colored π prompt to the main editor. The switch takes effect immediately. The frame works with or without [Prompt suggestions](../supi-prompt-suggestions/README.md). It does not replace another extension's custom editor.
+
 ### Footer
 
 The package replaces Pi's default footer with two lines:
@@ -212,6 +216,7 @@ Open `/supi-settings` with [`supi-settings`](../supi-settings/README.md) install
 
 | Page → setting | Config key | Default | What it does |
 |---|---|---|---|
+| **Input** → Frame | `input.frame` | `false` | Show a rounded frame and π prompt in the main editor |
 | **Footer** → Codex usage | `footer.codexUsage` | `false` | Query ChatGPT for subscription usage and reset time |
 | **Footer** → Icons | `footer.icons` | `auto` | Icon set: `auto`, `nerd`, `unicode`, or `ascii` |
 | **Footer** → Git status | `footer.gitStatus` | `true` | Show ahead/behind, file counts, and branch stashes |

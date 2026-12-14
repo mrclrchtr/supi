@@ -86,7 +86,6 @@ function setup() {
 
   const ctx = {
     cwd: "/fake/project",
-    isProjectTrusted: () => false,
     mode: "tui",
     ui: {
       setEditorComponent: vi.fn((factory: (...args: unknown[]) => unknown) => {
@@ -150,9 +149,9 @@ describe("supi-prompt-suggestions extension lifecycle", () => {
 
   it("resets generation after settings persistence", () => {
     setup();
-    const afterPersist = mockRegisterSettings.mock.calls[0]?.[1];
+    const afterPersist = mockRegisterSettings.mock.calls[0]?.[1] as () => void;
 
-    afterPersist({ fieldKey: "model" });
+    afterPersist();
 
     expect(mockGeneratorReset).toHaveBeenCalledOnce();
   });

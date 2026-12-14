@@ -7,17 +7,15 @@
  * @module
  */
 
-import { CustomEditor, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
+import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import {
   CURSOR_MARKER,
-  type EditorOptions,
   type EditorTheme,
   matchesKey,
   type TUI,
-  type TuiMouseEvent,
-  visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { InputEditor, type InputEditorOptions } from "@mrclrchtr/supi-core/input";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -27,23 +25,13 @@ export interface GhostTextCallbacks {
   onInput?: () => void;
 }
 
-export interface GhostTextEditorOptions extends EditorOptions {
+export interface GhostTextEditorOptions extends InputEditorOptions {
   callbacks: GhostTextCallbacks;
-  /** Whether to show the frame initially. */
-  inputFrame?: boolean;
-  /** Only the main editor supplies a styled, single-cell prompt. */
-  renderPrompt?: () => string;
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-const LEFT_WIDTH = 4; // "│ π "
-const FRAME_WIDTH = LEFT_WIDTH + 2; // trailing " │"
-
-export class GhostTextEditor extends CustomEditor {
-  private readonly renderPrompt: (() => string) | undefined;
-  private inputFrame: boolean;
-  private bottomBorder = "";
+export class GhostTextEditor extends InputEditor {
   private suggestion: string | null = null;
   private isSuppressed = false;
   private callbacks: GhostTextCallbacks;
@@ -54,21 +42,9 @@ export class GhostTextEditor extends CustomEditor {
     keybindings: KeybindingsManager,
     options: GhostTextEditorOptions,
   ) {
-    const { callbacks, renderPrompt, inputFrame = false, ...editorOptions } = options;
-    const customEditorOptions = {
-      ...editorOptions,
-      embedWorkingStatus: true,
-    };
-    super(tui, theme, keybindings, customEditorOptions);
+    const { callbacks, ...editorOptions } = options;
+    super(tui, theme, keybindings, editorOptions);
     this.callbacks = callbacks;
-    this.renderPrompt = renderPrompt;
-    this.inputFrame = inputFrame;
-  }
-
-  /** Toggle the frame without disturbing the current draft or history. */
-  setInputFrame(enabled: boolean): void {
-    this.inputFrame = enabled;
-    this.tui.requestRender();
   }
 
   // ── Ghost text API ──────────────────────────────────────────
@@ -138,45 +114,8 @@ export class GhostTextEditor extends CustomEditor {
 
   // ── Rendering ───────────────────────────────────────────────
 
-  private isFramed(width: number): boolean {
-    return this.inputFrame && !!this.renderPrompt && width >= FRAME_WIDTH + 4;
-  }
-
-  override handleMouse(event: TuiMouseEvent) {
-    if (!this.isFramed(event.width)) return super.handleMouse(event);
-    return super.handleMouse({
-      ...event,
-      x: event.x - LEFT_WIDTH,
-      width: event.width - FRAME_WIDTH,
-    });
-  }
-
-  /** Pi appends autocomplete rows after this border. Keep them outside the frame. */
-  protected override renderBottomBorder(width: number, hiddenLineCount: number): string {
-    this.bottomBorder = super.renderBottomBorder(width, hiddenLineCount);
-    return this.bottomBorder;
-  }
-
-  override render(width: number): string[] {
-    if (!this.renderPrompt || !this.isFramed(width)) return this.renderInput(width);
-
-    const innerWidth = width - FRAME_WIDTH;
-    const lines = this.renderInput(innerWidth);
-    const bottom = lines.lastIndexOf(this.bottomBorder);
-    const side = this.borderColor("│");
-    const prompt = this.renderPrompt();
-    return lines.map((line, index) => {
-      if (index === 0) return this.borderColor("╭──") + line + this.borderColor("──╮");
-      if (index === bottom) return this.borderColor("╰──") + line + this.borderColor("──╯");
-      if (index > bottom) return " ".repeat(LEFT_WIDTH) + line;
-
-      const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(line)));
-      return `${side} ${index === 1 ? prompt : " "} ${line}${padding} ${side}`;
-    });
-  }
-
-  private renderInput(width: number): string[] {
-    const lines = super.render(width);
+  protected override renderInput(width: number): string[] {
+    const lines = super.renderInput(width);
     // Extra ghost rows would shift the menu away from Pi's mouse hit targets.
     if (!this.suggestion || this.isSuppressed || !this.focused || this.isShowingAutocomplete()) {
       return lines;

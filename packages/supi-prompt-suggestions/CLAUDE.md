@@ -4,10 +4,10 @@
 
 ### Editor replacement on session_start
 
-The extension installs a `GhostTextEditor` (extends `CustomEditor`) via `setEditorComponent` on every
+The extension installs a `GhostTextEditor` (extends `InputEditor` from `supi-core/input`) via `setEditorComponent` on every
 `session_start` (including `/reload`). This creates a fresh editor instance, discarding the previous
 editor's in-memory history. History is re-seeded from the active `sessionManager.getBranch()` — see
-`seedHistoryFromSession`. Recreate the shared `StatusSpinner` with the fresh `ExtensionContext` too.
+`seedInputHistory` in `supi-core/input`. `supi-extras` owns `input.frame`; register the frame target before `session_start` so the two extensions share the editor in either load order. Recreate the shared `StatusSpinner` with the fresh `ExtensionContext` too.
 
 ### Fire-and-forget suggestion generation
 
