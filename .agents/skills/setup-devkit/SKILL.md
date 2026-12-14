@@ -2,7 +2,7 @@
 name: setup-devkit
 description: "Set up or update devkit and propose migrations from the release notes."
 disable-model-invocation: true
-compatibility: Requires Git and mise. A repository with package.json uses pnpm, Bun, or npm; one without, such as a Gradle or Maven project, gets Node.js from mise.
+compatibility: Requires Git with `git hook run` and mise. A repository with package.json uses pnpm, Bun, or npm; one without, such as a Gradle or Maven project, gets Node.js from mise.
 ---
 
 # Set up devkit
@@ -39,7 +39,11 @@ Done when every migration, every area with a removal or replacement, and each qu
 
 ## 3. Apply
 
-A directory without a Git repository first gets `git init -b main`; an agreed trunk rename comes first too. Then apply the accepted changes area by area, in the order below: each needs the ones before it. Skip deferred upgrades. For each remaining upgrade, pin the surveyed version, refresh affected lockfiles and apply approved migrations with their upgrades. Commit each area on its own, following the repository's commit conventions.
+A directory without a Git repository first gets `git init -b main`; an agreed trunk rename comes first too. Apply the accepted changes in order. Skip deferred upgrades and changes that depend on them.
+
+For each area, apply its changes (including the surveyed pins, affected lockfiles and approved migrations), then run its checks. Stage only that area's changes, including lockfile updates from the checks. For checks that read the index, stage the inputs first. Verify the staged diff before committing. Commit each changed area separately, following the repository's commit conventions. Run checks marked **after commit** before starting the next area. Area 3's install verifies area 2; area 7's CI check waits for a pull request.
+
+If a check or commit fails, stop and report the blocker. If an existing hook needs a later area's changes to pass, ask the maintainer to combine the dependent changes in one checked commit rather than bypassing the hook.
 
 Done when each applied pin matches its target and each area and migration passes its checks, or a check cannot run here and is open (step 4).
 
@@ -65,7 +69,7 @@ Target, in the repository's mise configuration (`mise.toml` or `.mise.toml`; a r
 
 The project's other tools stay the repository's choice.
 
-Check: `mise trust && mise install` succeeds (it also updates an existing `mise.lock`), and `mise exec -- hk --version` prints 2.15.0 or newer. Run `mise run hooks` after area 4.
+Check: `mise trust && mise install` succeeds (it also updates an existing `mise.lock`), and `mise exec -- hk --version` prints 2.15.0 or newer. Area 4 installs the hooks before its commit.
 
 ### 2. Package manager cooldown
 
@@ -119,13 +123,19 @@ Moving an existing file onto it:
 - **Own steps stay**, with their comments. Shared pre-commit steps go into `steps`, which hk runs in `pre-commit`, `fix`, and `check`; a step for one hook only goes into that hook's `steps`. hk's top-level settings such as `exclude` and `env` stay.
 - **Baseline steps leave the file**: every step and hook setting that `docs/reference/hook-baseline.md` lists, including the repository's install steps in `post-checkout`, `post-merge`, and `post-rewrite`, whatever their names. A parameter the repository changed stays as an override inside `(devkit.steps) { ... }`, for example `["check-added-large-files"] { exclude = List("fixtures/**") }`; a spread such as `...devkit.steps` followed by the same key fails.
 - **Replaced tools**: `docs/reference/hook-baseline.md` lists what the baseline replaces in an existing repository. Remove them only after the maintainer's yes in step 2, together with their configuration files and dependencies. gitleaks scans the staged content at commit time and, in the baseline's `pre-push` hook, the commits of a push; area 7 runs that hook in CI. A `pre-push` hook of the repository's own goes into the `(devkit.hooks(...))` amend.
-- **gitleaks findings.** gitleaks has more rules than `detect-private-key`, so an existing repository has false positives: test fixtures, placeholders, IDs. Scan the tracked files in the survey; `gitleaks dir .` alone also reads ignored files:
+- **gitleaks findings.** gitleaks has more rules than `detect-private-key`, so an existing repository has false positives: test fixtures, placeholders, IDs. During the survey, if there are tracked files, scan the index in a temporary directory outside the repository so ignored files stay out. Set `version` to the exact gitleaks version the repository will use (keep a newer pin). Run mise there with the explicit version so the scan needs no project pin or prior install:
 
   ```sh
-  tmp=$(mktemp -d) && git checkout-index -a --prefix="$tmp/" && mise exec -- sh -c 'cd "$1" && gitleaks dir . --no-banner --redact -v' _ "$tmp"
+  (
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    git checkout-index -a --prefix="$tmp/index/" &&
+      cd "$tmp" &&
+      mise exec "gitleaks@${version:?set the surveyed version}" -- sh -c 'cd index && gitleaks dir . --no-banner --redact -v'
+  )
   ```
 
-  A real secret is removed and rotated. Release each false positive in `.gitleaks.toml` with `[extend] useDefault = true`: an `[[allowlists]]` entry with `targetRules` set to the rules it reports, or a `gitleaks:allow` comment on the line. Scope `paths` to the file or directory of the finding, not to a parent that also holds the repository's own files. An entry with `paths` and no `targetRules` turns off every rule for those files, including the `private-key` rule that `detect-private-key` applied. The scan reads the index: stage `.gitleaks.toml` before scanning again. Findings in the history need no release, since the baseline scans only new commits.
+  If the version is unknown or the scan cannot run, report the gap and defer the hook migration. A real secret is removed and rotated. Release each false positive in `.gitleaks.toml` with `[extend] useDefault = true`: an `[[allowlists]]` entry with `targetRules` set to the rules it reports, or a `gitleaks:allow` comment on the line. Scope `paths` to the file or directory of the finding, not to a parent that also holds the repository's own files. An entry with `paths` and no `targetRules` turns off every rule for those files, including the `private-key` rule that `detect-private-key` applied. The scan reads the index: stage `.gitleaks.toml` before scanning again. Findings in the history need no release, since the baseline scans only new commits.
 - **Index-only steps.** A step that reads only the index (`git diff --cached`, a `--staged` flag, `git.staged_files`) checks nothing, or fails, in `hk check --all` and in `devkit land`'s range run, where nothing is staged. Ask the maintainer in step 2 which way it goes:
   - its tool runs on `{{files}}` in `steps`: every run checks the right files, but a commit checks their working-tree version, not the staged one. If the tool rejects unsupported files when named explicitly, as some formatters do, set `glob` to match only the file types it handles;
   - a script of the repository's own reads `HK_FROM_REF`: empty, it reads the index; set, it reads `git diff "$HK_FROM_REF...$HK_TO_REF"`, since hk selects the files from the merge base;
@@ -141,18 +151,24 @@ Moving an existing file onto it:
   | `package-lock.json` | `npm ci` |
   | none, without `package.json` | `devkit.hooks(null)`: no install hooks |
 
-Check, all through `mise exec --`:
+Run hk through `mise exec --`. Before the area 4 commit:
 
 1. `hk validate --deny-warnings` exits 0.
 2. `hk run pre-commit --all --plan` lists the repository's own steps and the baseline's, and none of the removed ones.
 3. With a change staged, `hk run pre-commit` passes.
-4. A message file with `ci!: test` makes `hk run commit-msg <file>` fail; `feat: test` passes.
-5. `hk run pre-push --from-ref HEAD~1 --to-ref HEAD` runs the baseline's `gitleaks` step and passes.
-6. `mise run hooks` installs the Git hooks including pre-push (look for active registrations with `git hook list <event>`, or executable hook files on older Git); `git commit --allow-empty -m 'ci!: test'` then fails in the commit-msg hook.
-7. No step in `steps` reads only the index, except the baseline's `gitleaks`: a passing run does not show a step that checked nothing.
-8. `hk check --all` passes.
-9. With area 4 committed, `hk run pre-commit --check --from-ref HEAD~1 --to-ref HEAD` passes.
-10. When available, `<pm> exec devkit doctor` exits 0. Report warnings separately; resolve an `lsof` warning before removing a worktree in area 6.
+4. No step in `steps` reads only the index, except the baseline's `gitleaks`: a passing run does not show a step that checked nothing.
+5. `hk check --all` passes.
+6. `mise run hooks` installs the Git hooks including pre-push (look for active registrations with `git hook list <event>`, or executable hook files on older Git).
+7. Use a temporary message file for both probes. Require a nonzero exit and the named diagnostic for each rejection: a repository hook can fail before commitlint runs.
+   - **Baseline rule:** `<pm> exec devkit commit-msg <file>` rejects `ci!: test` with `breaking-type-enum`.
+   - **Installed hook:** `git hook run commit-msg -- <file>` rejects `not a conventional commit` with commitlint's `type-empty` diagnostic and accepts `feat: test`.
+   Delete the file even if a probe fails.
+8. When available, `<pm> exec devkit doctor` exits 0. Report warnings separately; resolve an `lsof` warning before removing a worktree in area 6.
+
+**After commit** (or immediately if area 4 needs no commit), run both range checks. If `HEAD` has no parent, retry after the next commit; report both as open if there is still no parent at the end of setup.
+
+- `hk run pre-push --from-ref HEAD~1 --to-ref HEAD` runs the baseline's `gitleaks` step and passes.
+- `hk run pre-commit --check --from-ref HEAD~1 --to-ref HEAD` passes.
 
 ### 5. Renovate
 
@@ -171,12 +187,14 @@ Target, in `AGENTS.md` or `CLAUDE.md`, whichever the repository has (`AGENTS.md`
 - Work in a Numbered Worktree: `<pm> exec devkit worktree add`; in an existing one, first `git merge --ff-only main`.
 - Before landing, run the code-review skill on the branch against `main`.
 - When available, use `<pm> exec devkit worktree list` to find checkouts, `<pm> exec devkit status` to inspect the current one and `<pm> exec devkit worktree setup` there to retry a failed install after fixing its cause. If the install failed before linking devkit, stay in the new worktree and run `worktree setup` with the absolute path to the original checkout's `node_modules/.bin/devkit`.
-- Land with `<pm> exec devkit land --expect <n>` when `land.check` is set; otherwise append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
-- For a read-only preview, insert `--dry-run` before `--expect` when supported. `--plan` performs a real rebase.
+- Land with `<pm> exec devkit land`. When its help lists `--no-rebase`, land rebases automatically: put all checks a rebase invalidates inside land or pass `--no-rebase` to preserve prior verification. Add `--expect <n>` for multiple intended commits (on older versions, always). Without `land.check`, append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
+- For a read-only preview, add `--dry-run` when supported. `--plan` can perform a real rebase.
 
 A worktree or landing script of the repository's own is replaced only after step 2 listed what it does beyond `devkit worktree add`, `devkit worktree remove`, and `devkit land`, and the maintainer agreed; commands it runs in a new or removed worktree map to `setup` and `teardown` in `devkit.toml` (`docs/reference/worktree.md`).
 
-Check: `<pm> exec devkit worktree add` creates `<repository>-wtN` with the dependencies installed, if any; remove it with `<pm> exec devkit worktree remove <N>` from the main checkout.
+**After commit** (or immediately if area 6 needs no commit), run `<pm> exec devkit worktree add --base HEAD` from the setup checkout. Verify that `<repository>-wtN` starts at the setup commit and has its dependencies installed, if any. If `--base` is unavailable, use plain `worktree add` when `HEAD` matches `main`; otherwise defer the check until landing.
+
+Remove only the worktree this check created, from the main checkout with `<pm> exec devkit worktree remove <N>`. If `main` lacks the setup commit, leave cleanup open until it contains that commit. Report the path, number and remaining command; never use `--force` for this check.
 
 ### 7. CI
 

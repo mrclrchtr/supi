@@ -22,8 +22,8 @@
       "sourceType": "github"
     },
     "setup-devkit": {
-      "commit": "9d0ba2ac6361a82c131ef501a01f097f1b5766e6",
-      "computedHash": "63336b689f5c0a86884c715b3fa701181dbbc3bf8c0c9c1fdd0d71542644e292",
+      "commit": "b415ee9770f476c30e12d1a67bcfe7efe1f5844e",
+      "computedHash": "c460dafe255574d128adffbc8334d484336b283e0db0fc2364a5f5b3c9aec11f",
       "skillPath": "skills/setup-devkit/SKILL.md",
       "source": "mrclrchtr/devkit",
       "sourceType": "github"
