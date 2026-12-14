@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 
 export interface FakeBx {
   directory: string;
@@ -82,11 +83,12 @@ export function readFakeBxArgs(fake: FakeBx): string[] {
 
 /** Write a project-scoped Web Search setting for extension tests. */
 export function writeWebSearchSetting(cwd: string, enabled: boolean): void {
+  markSupiProjectTrusted(cwd);
   const configDir = join(cwd, ".pi", "supi");
   mkdirSync(configDir, { recursive: true });
   writeFileSync(
     join(configDir, "config.json"),
-    JSON.stringify({ web: { webSearchEnabled: enabled } }),
+    JSON.stringify({ web: { webSearchEnabled: enabled, webSearchProvider: "brave" } }),
     "utf8",
   );
 }

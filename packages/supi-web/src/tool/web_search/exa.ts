@@ -1,3 +1,4 @@
+import { getDebugRegistryConfig, recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import {
   WEB_SEARCH_FRESHNESS_DAYS as DAYS,
   isValidIsoDate,
@@ -41,7 +42,9 @@ async function requestSearch(
 ): Promise<unknown> {
   const timeout = AbortSignal.timeout(30_000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const dates = publicationWindow(input.freshness);
   let response: Response;
+  let payload: unknown;
   try {
     requestSignal.throwIfAborted();
     response = await fetch("https://api.exa.ai/search", {
@@ -53,13 +56,28 @@ async function requestSearch(
         query: input.query,
         numResults: input.maxResults ?? WEB_SEARCH_MAX_RESULTS,
         includeDomains: input.domains,
-        ...publicationWindow(input.freshness),
+        ...dates,
         contents: { highlights: true },
       }),
     });
-    if (response.ok) return await response.json();
+    if (response.ok) {
+      payload = await response.json();
+      requestSignal.throwIfAborted();
+    }
   } catch (error) {
     throw requestFailure(error, timeout, signal);
+  }
+  const headerId = diagnosticId(response.headers.get("x-request-id"));
+  if (response.ok) {
+    if (isRecord(payload)) checkWarnings(payload, headerId, input, dates);
+    return payload;
+  }
+  // A slow or malformed diagnostic body must not replace the known HTTP status.
+  if (getDebugRegistryConfig().enabled) {
+    const body: unknown = await response.json().catch(() => undefined);
+    reportHttpError(response.status, body, headerId);
+  } else {
+    void response.body?.cancel().catch(() => undefined);
   }
   const hints: Record<number, string> = {
     401: "Check EXA_API_KEY.",
@@ -68,6 +86,70 @@ async function requestSearch(
   };
   const hint = response.status >= 500 ? "Try again later." : hints[response.status];
   throw new Error(`Exa web search failed (HTTP ${response.status}).${hint ? ` ${hint}` : ""}`);
+}
+
+/** Only retain bounded machine identifiers, never provider messages or response bodies. */
+function diagnosticId(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value)
+    ? value
+    : undefined;
+}
+
+function reportHttpError(status: number, payload: unknown, headerId?: string): void {
+  const body = isRecord(payload) ? payload : {};
+  const error = isRecord(body.error) ? body.error : body;
+  recordDebugEvent({
+    source: "supi-web",
+    category: "exa",
+    level: "error",
+    message: "Exa search request failed",
+    data: {
+      status,
+      requestId: diagnosticId(body.requestId) ?? diagnosticId(error.requestId) ?? headerId,
+      code: diagnosticId(error.code),
+      type: diagnosticId(error.type),
+      tag: diagnosticId(body.tag),
+    },
+  });
+}
+
+function parseWarning(value: unknown) {
+  if (!isRecord(value) || typeof value.path !== "string") return;
+  const code = diagnosticId(value.code);
+  if (!code) return;
+  return { code, field: diagnosticId(value.path.match(/^\/([^/]+)/)?.[1]) };
+}
+
+/** Exa can return HTTP 200 even when it ignored a filter. Only fail for filters we sent. */
+function checkWarnings(
+  payload: Record<string, unknown>,
+  headerId: string | undefined,
+  input: ValidWebSearchInput,
+  dates: ReturnType<typeof publicationWindow>,
+): void {
+  if (!Array.isArray(payload.warnings)) return;
+  const requestId = diagnosticId(payload.requestId) ?? headerId;
+  const ignored = new Set<string>();
+  for (const warning of payload.warnings) {
+    const parsed = parseWarning(warning);
+    if (!parsed) continue;
+    const { code, field } = parsed;
+    recordDebugEvent({
+      source: "supi-web",
+      category: "exa",
+      level: "warning",
+      message: "Exa search returned a warning",
+      data: { requestId, code, field },
+    });
+    if (code !== "IGNORED_FIELD" || !field) continue;
+    if (field === "includeDomains" && input.domains) ignored.add("domains");
+    if (Object.hasOwn(dates, field)) ignored.add("freshness");
+  }
+  if (ignored.size) {
+    throw new Error(
+      `Exa ignored these search filters: ${[...ignored].join(", ")}. Retry without them only if broader results are acceptable.`,
+    );
+  }
 }
 
 /** Don't expose response fragments from JSON errors or transport details to the model. */
