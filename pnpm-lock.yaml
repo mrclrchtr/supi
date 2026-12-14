@@ -607,7 +607,7 @@ importers:
         specifier: workspace:*
         version: link:../supi-core
       acorn:
-        specifier: ^8.15.0
+        specifier: 8.19.0
         version: 8.19.0
       typebox:
         specifier: '*'
@@ -697,8 +697,8 @@ importers:
         specifier: workspace:*
         version: link:../supi-core
       marked:
-        specifier: 18.0.11
-        version: 18.0.11
+        specifier: 18.4.0
+        version: 18.4.0
       typebox:
         specifier: '*'
         version: 1.4.7
@@ -2228,6 +2228,11 @@ packages:
 
   marked@18.0.11:
     resolution: {integrity: sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
+  marked@18.4.0:
+    resolution: {integrity: sha512-evbvoaiBPFO2lk2kSkIbrwjPMuX/HjKyefPdZbtwccsJWY91xlLF/SzB5hRsAOwStztmKC09i+IGsUcTYMt//A==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -4249,6 +4254,8 @@ snapshots:
       marked: 18.0.11
 
   marked@18.0.11: {}
+
+  marked@18.4.0: {}
 
   mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=913fe2eb6ba3aec45d85a478a2e12ccd4f8a5fa465074a16cbd54af0039945a3): {}
 

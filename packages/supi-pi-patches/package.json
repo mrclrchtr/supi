@@ -32,7 +32,7 @@
   ],
   "dependencies": {
     "@mrclrchtr/supi-core": "workspace:*",
-    "acorn": "^8.15.0"
+    "acorn": "8.19.0"
   },
   "bundledDependencies": [
     "@mrclrchtr/supi-core"
