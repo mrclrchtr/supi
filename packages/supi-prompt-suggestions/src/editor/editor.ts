@@ -29,6 +29,8 @@ export interface GhostTextCallbacks {
 
 export interface GhostTextEditorOptions extends EditorOptions {
   callbacks: GhostTextCallbacks;
+  /** Whether to show the frame initially. */
+  inputFrame?: boolean;
   /** Only the main editor supplies a styled, single-cell prompt. */
   renderPrompt?: () => string;
 }
@@ -40,6 +42,7 @@ const FRAME_WIDTH = LEFT_WIDTH + 2; // trailing " │"
 
 export class GhostTextEditor extends CustomEditor {
   private readonly renderPrompt: (() => string) | undefined;
+  private inputFrame: boolean;
   private bottomBorder = "";
   private suggestion: string | null = null;
   private isSuppressed = false;
@@ -51,7 +54,7 @@ export class GhostTextEditor extends CustomEditor {
     keybindings: KeybindingsManager,
     options: GhostTextEditorOptions,
   ) {
-    const { callbacks, renderPrompt, ...editorOptions } = options;
+    const { callbacks, renderPrompt, inputFrame = false, ...editorOptions } = options;
     const customEditorOptions = {
       ...editorOptions,
       embedWorkingStatus: true,
@@ -59,6 +62,13 @@ export class GhostTextEditor extends CustomEditor {
     super(tui, theme, keybindings, customEditorOptions);
     this.callbacks = callbacks;
     this.renderPrompt = renderPrompt;
+    this.inputFrame = inputFrame;
+  }
+
+  /** Toggle the frame without disturbing the current draft or history. */
+  setInputFrame(enabled: boolean): void {
+    this.inputFrame = enabled;
+    this.tui.requestRender();
   }
 
   // ── Ghost text API ──────────────────────────────────────────
@@ -129,7 +139,7 @@ export class GhostTextEditor extends CustomEditor {
   // ── Rendering ───────────────────────────────────────────────
 
   private isFramed(width: number): boolean {
-    return !!this.renderPrompt && width >= FRAME_WIDTH + 4;
+    return this.inputFrame && !!this.renderPrompt && width >= FRAME_WIDTH + 4;
   }
 
   override handleMouse(event: TuiMouseEvent) {

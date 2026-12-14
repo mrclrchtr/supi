@@ -48,6 +48,7 @@ function makeEditor(
   const { tui, theme, keybindings } = makeStubs(matches);
   return new GhostTextEditor(tui as never, theme as never, keybindings as never, {
     callbacks,
+    inputFrame: true,
     renderPrompt: () => "π",
   });
 }
@@ -62,7 +63,7 @@ describe("GhostTextEditor rendering", () => {
     expect(lines.every((line) => visibleWidth(line) === 16)).toBe(true);
     expect(lines[0]).toMatch(/^╭.*╮$/);
     expect(lines[1]).toMatch(/^│ π abc.*│$/);
-    expect(lines[2]).toMatch(/^│   def.*│$/);
+    expect(lines[2]).toMatch(/^│ {3}def.*│$/);
     expect(lines[3]).toMatch(/^╰.*╯$/);
     editor.handleMouse({
       type: "click",

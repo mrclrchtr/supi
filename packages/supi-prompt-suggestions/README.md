@@ -61,20 +61,22 @@ Open `/supi-settings` → **Prompt suggestions**.
 | Setting | Config key | Default | Effect |
 |---|---|---|---|
 | **Suggestion model** | `promptSuggestions.model` | `disabled` | The model that writes suggestions, as `provider/model-id`, or `disabled` |
+| **Input frame** | `promptSuggestions.inputFrame` | `false` | Show a rounded border and a colored π prompt in the main editor, even with suggestions disabled |
 
 The picker lists the models in Pi's `enabledModels` setting, which `/scoped-models` saves. When that list is empty, you can only select `disabled`. Pick a cheap, fast model.
 
-Without `supi-settings`, set the key in your SuPi config: `~/.pi/agent/supi/config.json` for all projects, or `.pi/supi/config.json` for one project. A project value overrides the global value in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`.
+Without `supi-settings`, set the keys in your SuPi config: `~/.pi/agent/supi/config.json` for all projects, or `.pi/supi/config.json` for one project. The frame can be set in any project. A project model overrides the global model only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`.
 
 ```json
 {
   "promptSuggestions": {
-    "model": "<provider>/<model-id>"
+    "model": "<provider>/<model-id>",
+    "inputFrame": true
   }
 }
 ```
 
-The next suggestion uses the changed value; no `/reload` is necessary.
+The frame changes immediately. The next suggestion uses the selected model. Neither change needs `/reload`.
 
 ## Context cost
 

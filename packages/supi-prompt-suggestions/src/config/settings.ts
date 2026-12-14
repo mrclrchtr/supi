@@ -1,8 +1,7 @@
 /**
  * Settings registration for supi-prompt-suggestions.
  *
- * Registers a `promptSuggestions` section with a single `model` picker
- * that shows `disabled` first, then the scoped model set.
+ * Registers the suggestion model picker and optional input frame.
  *
  * @module
  */
@@ -33,6 +32,12 @@ export function registerPromptSuggestionsSettings(
           key: "model",
           label: "Suggestion model",
           description: "Model used for ghost-text suggestions. Select 'disabled' to turn off.",
+        },
+        {
+          kind: "boolean",
+          key: "inputFrame",
+          label: "Input frame",
+          description: "Show a rounded frame and colored π prompt, even with suggestions disabled.",
         },
       ],
       afterPersist,

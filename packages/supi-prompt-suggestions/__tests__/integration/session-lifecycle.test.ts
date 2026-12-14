@@ -91,6 +91,7 @@ function createEditor(factory: EditorFactory): GhostTextEditor {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   resetDebugRegistry();
 });
@@ -103,6 +104,7 @@ function treeInvalidations() {
 describe("SessionLifecycle suggestion notifications", () => {
   it("keeps ghost ownership and history on the main editor when a form creates an editor", () => {
     const generator = new ControlledGenerator();
+    vi.stubEnv("HOME", "/fake/empty-home");
     const base = makeCtx();
     const branch = [
       {
@@ -147,12 +149,20 @@ describe("SessionLifecycle suggestion notifications", () => {
 
     mainEditor.focused = true;
     embeddedEditor.focused = true;
+    expect(mainEditor.render(80).join("\n")).not.toContain("π");
+    lifecycle.setInputFrame(true);
     const main = mainEditor.render(80).join("\n");
     const embedded = embeddedEditor.render(80).join("\n");
     expect(main).toContain("main editor suggestion");
     expect(main).toContain("π");
     expect(embedded).not.toContain("main editor suggestion");
     expect(embedded).not.toContain("π");
+
+    mainEditor.setText("unfinished draft");
+    lifecycle.setInputFrame(false);
+    expect(mainEditor.getText()).toBe("unfinished draft");
+    expect(mainEditor.render(80).join("\n")).not.toContain("π");
+    mainEditor.setText("");
 
     embeddedEditor.handleInput("\u001b[A");
     mainEditor.handleInput("\u001b[A");

@@ -21,7 +21,6 @@ describe("registerPromptSuggestionsSettings", () => {
     expect(settingsMocks.register).toHaveBeenCalledOnce();
     const options = settingsMocks.define.mock.calls[0][0];
 
-    expect(options.fields).toHaveLength(1);
     expect(options.fields[0]).toMatchObject({
       kind: "modelPicker",
       key: "model",

@@ -9,7 +9,9 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { StatusSpinner } from "@mrclrchtr/supi-core/api";
+import { loadSupiConfig, supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
+import { PROMPT_SUGGESTIONS_CONFIG } from "./config/config.ts";
 import { type GhostTextCallbacks, GhostTextEditor } from "./editor/editor.ts";
 import { formatSuggestionWarning, type SuggestionWarning } from "./generation/failure.ts";
 import type { GenerationStatus, SuggestionGenerator } from "./generation/generator.ts";
@@ -175,7 +177,12 @@ export class SessionLifecycle {
     this.ghostEditor?.clearGhost();
   }
 
-  /** Invalidate generation and warning state after settings persistence. */
+  /** Apply presentation changes without resetting suggestions or replacing the editor. */
+  setInputFrame(enabled: boolean): void {
+    this.ghostEditor?.setInputFrame(enabled);
+  }
+
+  /** Invalidate generation and warning state after model settings persistence. */
   onSettingsChanged(): void {
     this.lifecycleId++;
     this.statusSpinner?.stop();
@@ -286,6 +293,7 @@ export class SessionLifecycle {
   }
 
   private installEditor(ctx: ExtensionContext): void {
+    const config = loadSupiConfig(PROMPT_SUGGESTIONS_CONFIG, ctx.cwd, supiProjectTrust(ctx));
     let mainEditorPending = true;
     ctx.ui.setEditorComponent((tui, theme, keybindings) => {
       // Pi creates the installed editor when setEditorComponent is called. Later
@@ -293,6 +301,7 @@ export class SessionLifecycle {
       const isMainEditor = mainEditorPending;
       mainEditorPending = false;
       const editor = new GhostTextEditor(tui, theme, keybindings, {
+        inputFrame: isMainEditor && config.inputFrame === true,
         renderPrompt: isMainEditor
           ? () => ctx.ui.theme.bold(ctx.ui.theme.fg("accent", "π"))
           : undefined,

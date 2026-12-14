@@ -25,7 +25,10 @@ export default function (pi: ExtensionAPI): void {
   const generator = new SuggestionGenerator();
   const session = new SessionLifecycle(generator);
 
-  registerPromptSuggestionsSettings(pi, () => session.onSettingsChanged());
+  registerPromptSuggestionsSettings(pi, (change) => {
+    if (change.fieldKey === "inputFrame") session.setInputFrame(change.effectiveValue === true);
+    else session.onSettingsChanged();
+  });
 
   pi.on("session_start", (_event, ctx) => {
     notifyIgnoredSupiProjectSettings(ctx);
