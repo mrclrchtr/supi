@@ -29,7 +29,7 @@ The Pi packages and `typebox` are optional peer dependencies. A Pi extension alr
 
 ## Entry points
 
-Import from a domain subpath, so your extension loads only what it uses. `@mrclrchtr/supi-core/api` re-exports all domains except `git`; use it when you need symbols from three or more domains. The package root (`@mrclrchtr/supi-core`) is not exported.
+Import from a domain subpath, so your extension loads only what it uses. `@mrclrchtr/supi-core/api` re-exports all domains except `git` and `input` (import the Pi editor explicitly); use it when you need symbols from three or more domains. The package root (`@mrclrchtr/supi-core`) is not exported.
 
 | Subpath | Use it to | Main exports |
 |---|---|---|

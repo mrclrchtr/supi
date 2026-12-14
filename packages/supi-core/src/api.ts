@@ -2,7 +2,7 @@
 // Provides XML context tag wrapping, unified config, prompt-surface resolution,
 // and shared settings, reporting, and session utilities.
 //
-// Convenience barrel — re-exports all domain entry points.
+// Convenience barrel — excludes git and input to avoid loading Git and Pi editor dependencies.
 // For lighter imports, use one of the domain subpaths directly
 // (e.g. @mrclrchtr/supi-core/config, @mrclrchtr/supi-core/context).
 

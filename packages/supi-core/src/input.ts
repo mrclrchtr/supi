@@ -1,6 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type GhostTextCallbacks, GhostTextEditor } from "./input-editor.ts";
 
+export type { GhostTextCallbacks } from "./input-editor.ts";
+
 const INPUT_EVENT = "supi:input:owner";
 
 /** Register the frame preference and return a live switch that preserves the current draft. */

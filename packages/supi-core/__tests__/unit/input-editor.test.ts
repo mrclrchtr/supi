@@ -140,6 +140,17 @@ describe("GhostTextEditor rendering", () => {
     expect(editor.render(16).join("\n")).toContain("second");
   });
 
+  it.each(["\t", "\x1b[C", "\x1b"])("leaves %j to an open autocomplete menu", (key) => {
+    const callbacks = makeCallbacks();
+    const editor = makeEditor(callbacks);
+    editor.setSuggestion("next");
+    vi.spyOn(editor, "isShowingAutocomplete").mockReturnValue(true);
+    editor.handleInput(key);
+    expect(callbacks.onAccept).not.toHaveBeenCalled();
+    expect(callbacks.onDismiss).not.toHaveBeenCalled();
+    expect(editor.hasSuggestion()).toBe(true);
+  });
+
   it("renders explicit suggestion line breaks", () => {
     const editor = makeEditor();
     editor.focused = true;

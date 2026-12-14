@@ -13,13 +13,11 @@ it("opts into a standalone frame and respects an existing editor on startup", as
   onTestFinished,
 }) => {
   const cwd = mkdtempSync(join(tmpdir(), "supi-input-"));
-  vi.stubEnv("HOME", cwd);
   onTestFinished(() => {
-    vi.unstubAllEnvs();
     rmSync(cwd, { recursive: true, force: true });
   });
   const pi = createPiMock();
-  input(pi);
+  input(pi, cwd);
   let settings: SettingsModule | undefined;
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, {
     add(module: SettingsModule) {
@@ -51,6 +49,13 @@ it("opts into a standalone frame and respects an existing editor on startup", as
     });
   await toggle(true);
   if (!editor) throw new Error("Missing standalone editor");
+  expect(editor.render(40).join("\n")).toContain("π");
+  await module.apply({
+    scope: "global",
+    cwd,
+    fieldKey: "frame",
+    action: { kind: "set", value: "off" },
+  });
   expect(editor.render(40).join("\n")).toContain("π");
   editor.setText("draft");
   await toggle(false);

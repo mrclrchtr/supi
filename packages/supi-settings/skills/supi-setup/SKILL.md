@@ -104,6 +104,7 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 | `context` | `supi-context` |
 | `debug` | `supi-debug` |
 | `footer` | `supi-extras` |
+| `input` | `supi-extras` |
 | `insights` | `supi-insights` |
 | `plan-critique` | `supi-agent` |
 | `promptImprover` | `supi-prompt-improver` |
