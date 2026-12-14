@@ -1,3 +1,4 @@
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
@@ -6,41 +7,8 @@ const mockRegisterSettings = vi.hoisted(() => vi.fn());
 const mockGeneratorStart = vi.hoisted(() => vi.fn());
 const mockGeneratorDismiss = vi.hoisted(() => vi.fn());
 const mockGeneratorReset = vi.hoisted(() => vi.fn());
-const mockEditorSetSuggestion = vi.hoisted(() => vi.fn());
-const mockEditorClearGhost = vi.hoisted(() => vi.fn());
-const mockEditorAddToHistory = vi.hoisted(() => vi.fn());
-const mockEditorInstances = vi.hoisted(
-  () =>
-    [] as Array<{
-      callbacks?: {
-        onInput?: () => void;
-      };
-    }>,
-);
 const mockSpinnerStart = vi.hoisted(() => vi.fn());
 const mockSpinnerStop = vi.hoisted(() => vi.fn());
-
-const mockGhostTextEditor = vi.hoisted(
-  () =>
-    class {
-      callbacks?: {
-        onInput?: () => void;
-      };
-      setSuggestion = mockEditorSetSuggestion;
-      clearGhost = mockEditorClearGhost;
-      addToHistory = mockEditorAddToHistory;
-
-      constructor(
-        _tui?: unknown,
-        _theme?: unknown,
-        _keybindings?: unknown,
-        options?: { callbacks?: { onInput?: () => void } },
-      ) {
-        this.callbacks = options?.callbacks;
-        mockEditorInstances.push(this);
-      }
-    },
-);
 
 const mockSuggestionGenerator = vi.hoisted(
   () =>
@@ -63,10 +31,6 @@ vi.mock("../../src/config/settings.ts", () => ({
   registerPromptSuggestionsSettings: mockRegisterSettings,
 }));
 
-vi.mock("../../src/editor/editor.ts", () => ({
-  GhostTextEditor: mockGhostTextEditor,
-}));
-
 vi.mock("../../src/generation/generator.ts", () => ({
   SuggestionGenerator: mockSuggestionGenerator,
 }));
@@ -81,15 +45,22 @@ import extension from "../../src/extension.ts";
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function setup() {
-  let editorFactory: ((...args: unknown[]) => unknown) | null = null;
+  type Factory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
+  let editor: ReturnType<Factory>;
   const pi = createPiMock();
 
   const ctx = {
     cwd: "/fake/project",
     mode: "tui",
     ui: {
-      setEditorComponent: vi.fn((factory: (...args: unknown[]) => unknown) => {
-        editorFactory = factory;
+      getEditorComponent: () => undefined,
+      setEditorComponent: vi.fn((factory: Factory) => {
+        editor = factory(
+          { terminal: { rows: 40 }, requestRender: vi.fn() } as never,
+          { borderColor: (text: string) => text } as never,
+          { matches: () => false, getKeys: () => [] } as never,
+        );
+        Object.assign(editor, { focused: true });
       }),
       getEditorText: vi.fn(() => ""),
       setStatus: vi.fn(),
@@ -101,7 +72,7 @@ function setup() {
 
   extension(pi);
 
-  return { handlers: pi.handlers, ctx, editorFactory };
+  return { handlers: pi.handlers, ctx, getEditor: () => editor };
 }
 
 function getHandler(
@@ -112,7 +83,9 @@ function getHandler(
   if (!list || list.length === 0) {
     throw new Error(`No handler registered for event "${event}"`);
   }
-  return list[0];
+  return (...args) => {
+    for (const handler of list) handler(...args);
+  };
 }
 
 function setLastAssistant(
@@ -137,7 +110,6 @@ function setLastAssistant(
 describe("supi-prompt-suggestions extension lifecycle", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEditorInstances.length = 0;
   });
 
   // ── Handler registration ──────────────────────────────────
@@ -185,26 +157,6 @@ describe("supi-prompt-suggestions extension lifecycle", () => {
     handler({}, ctx);
 
     expect(ctx.ui.setEditorComponent).toHaveBeenCalled();
-  });
-
-  it("seeds editor history from session entries on session_start", () => {
-    const { handlers, ctx } = setup();
-    const userMessage = { type: "text", text: "previous user message" };
-    (ctx.sessionManager.getBranch as ReturnType<typeof vi.fn>).mockReturnValue([
-      {
-        type: "message",
-        message: { role: "user", content: [userMessage] },
-      },
-    ]);
-
-    const handler = getHandler(handlers, "session_start");
-    handler({}, ctx);
-
-    // Call the editor factory to trigger the GhostTextEditor constructor
-    const factoryFn = (ctx.ui.setEditorComponent as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    factoryFn();
-
-    expect(mockEditorAddToHistory).toHaveBeenCalledWith("previous user message");
   });
 
   it("does not install editor outside TUI mode", () => {
@@ -280,12 +232,9 @@ describe("supi-prompt-suggestions extension lifecycle", () => {
   });
 
   it("aborts in-flight generation when the user types before a suggestion is ready", () => {
-    const { handlers, ctx } = setup();
+    const { handlers, ctx, getEditor } = setup();
     const startHandler = getHandler(handlers, "session_start");
     startHandler({}, ctx);
-
-    const factoryFn = (ctx.ui.setEditorComponent as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    factoryFn();
 
     setLastAssistant(ctx, "The bug is in the parser module.");
     const settledHandler = getHandler(handlers, "agent_settled");
@@ -298,7 +247,7 @@ describe("supi-prompt-suggestions extension lifecycle", () => {
     mockGeneratorDismiss.mockClear();
     mockSpinnerStop.mockClear();
 
-    mockEditorInstances[0]?.callbacks?.onInput?.();
+    getEditor().handleInput("x");
 
     expect(mockGeneratorDismiss).toHaveBeenCalled();
     expect(mockSpinnerStop).toHaveBeenCalled();
@@ -307,19 +256,19 @@ describe("supi-prompt-suggestions extension lifecycle", () => {
   // ── agent_start → clear ghost ─────────────────────────────
 
   it("dismisses generator and clears ghost on agent_start", () => {
-    const { handlers, ctx } = setup();
+    const { handlers, ctx, getEditor } = setup();
     const startHandler = getHandler(handlers, "session_start");
     startHandler({}, ctx);
 
-    // Set up an editor so clearGhost can work
-    const factoryFn = (ctx.ui.setEditorComponent as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    factoryFn();
-
+    setLastAssistant(ctx, "Done");
+    getHandler(handlers, "agent_settled")({}, ctx);
+    mockGeneratorStart.mock.calls[0][2].onStatus({ kind: "ready", suggestion: "next step" });
+    expect(getEditor().render(80).join("")).toContain("next step");
     const agentStartHandler = getHandler(handlers, "agent_start");
     agentStartHandler({}, ctx);
 
     expect(mockGeneratorDismiss).toHaveBeenCalled();
-    expect(mockEditorClearGhost).toHaveBeenCalled();
+    expect(getEditor().render(80).join("")).not.toContain("next step");
     expect(mockSpinnerStop).toHaveBeenCalled();
   });
 
@@ -330,14 +279,10 @@ describe("supi-prompt-suggestions extension lifecycle", () => {
     const startHandler = getHandler(handlers, "session_start");
     startHandler({}, ctx);
 
-    const factoryFn = (ctx.ui.setEditorComponent as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    factoryFn();
-
     const shutdownHandler = getHandler(handlers, "session_shutdown");
     shutdownHandler();
 
     expect(mockGeneratorReset).toHaveBeenCalled();
-    expect(mockEditorClearGhost).toHaveBeenCalled();
     expect(mockSpinnerStop).toHaveBeenCalled();
   });
 });

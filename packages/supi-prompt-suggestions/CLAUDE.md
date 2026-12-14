@@ -2,12 +2,11 @@
 
 ## Package-specific gotchas
 
-### Editor replacement on session_start
+### Shared editor
 
-The extension installs a `GhostTextEditor` (extends `InputEditor` from `supi-core/input`) via `setEditorComponent` on every
-`session_start` (including `/reload`). This creates a fresh editor instance, discarding the previous
-editor's in-memory history. History is re-seeded from the active `sessionManager.getBranch()` — see
-`seedInputHistory` in `supi-core/input`. `supi-extras` owns `input.frame`; register the frame target before `session_start` so the two extensions share the editor in either load order. Recreate the shared `StatusSpinner` with the fresh `ExtensionContext` too.
+Register suggestions through `supi-core/input` during extension load. That module owns the Pi
+editor, frame, history seeding, and ghost text. Recreate the shared `StatusSpinner` with the
+fresh `ExtensionContext` on each `session_start`.
 
 ### Fire-and-forget suggestion generation
 
@@ -15,7 +14,7 @@ editor's in-memory history. History is re-seeded from the active `sessionManager
 class manages concurrency with an internal abort controller and generation ID. Calling `start` or
 `dismiss` cancels any in-flight generation. Generation is TUI-only; print, JSON, and RPC modes do
 not install the ghost editor or make background suggestion model calls. `extension.ts` creates one
-`SuggestionGenerator` and one `SessionLifecycle`; the latter owns the ghost editor, spinner, and
+`SuggestionGenerator` and one `SessionLifecycle`; the latter owns the spinner and
 session orchestration. Keep ownership explicit rather than using module-level wrappers. The
 generator emits one bounded warning for the first failure of each model/session stream, then
 suppresses repeated failures until success, a settings change, or a new session. It emits no warning
@@ -59,16 +58,6 @@ The settings module uses `defineConfigSettings` and `registerSettings` from `sup
 `modelPicker` field. Selecting `disabled` persists `model: "disabled"` explicitly so project scope
 can override a globally enabled suggestion model; only the Inherit/Reset actions delete scoped
 config keys.
-
-### Ghost text rendering
-
-The ghost text is injected into the editor's rendered output by post-processing the cursor line after
-`super.render()`. It uses the dim ANSI escape (`\x1b[2m`) directly rather than going through the
-theme system because the ghost text needs independent color control outside the editor theme.
-
-Ghost text uses Pi TUI's `wrapTextWithAnsi()` to wrap the full suggestion. Because ghost text is
-visible only when the editor is empty, the extension appends it to the rendered cursor line. It uses
-the public `CURSOR_MARKER` to find that line and does not parse the cursor's internal ANSI encoding.
 
 ### Suggestion acceptance
 

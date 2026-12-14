@@ -1,123 +1,105 @@
-import {
-  CustomEditor,
-  type ExtensionAPI,
-  type ExtensionContext,
-  type KeybindingsManager,
-} from "@earendil-works/pi-coding-agent";
-import {
-  type EditorOptions,
-  type EditorTheme,
-  type TUI,
-  type TuiMouseEvent,
-  visibleWidth,
-} from "@earendil-works/pi-tui";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type GhostTextCallbacks, GhostTextEditor } from "./input-editor.ts";
 
-const INPUT_FRAME_EVENT = "supi:input:frame";
+const INPUT_EVENT = "supi:input:owner";
 
-/** Register the main editor owner before session_start, independent of extension load order. */
-export function registerInputFrameTarget(
+/** Register the frame preference and return a live switch that preserves the current draft. */
+export function registerInputFrame(
   pi: ExtensionAPI,
-  apply: (enabled: boolean) => void,
-): void {
-  pi.events.on(INPUT_FRAME_EVENT, (request) => {
-    if (typeof request === "function") request(apply);
+  read: (ctx: ExtensionContext) => boolean,
+): (enabled: boolean) => void {
+  const owner = inputOwner(pi);
+  owner.readFrame = read;
+  return (enabled) => owner.setFrame(enabled);
+}
+
+/** Deliver suggestions to the main editor only, including after a session switch. */
+export function registerInputSuggestions(pi: ExtensionAPI, callbacks: GhostTextCallbacks) {
+  const owner = inputOwner(pi);
+  owner.callbacks = callbacks;
+  return {
+    setSuggestion: (text: string) => owner.editor?.setSuggestion(text),
+    clearGhost: () => owner.editor?.clearGhost(),
+    hasSuggestion: () => owner.editor?.hasSuggestion() ?? false,
+  };
+}
+
+/**
+ * Pi dispatches bus listeners synchronously. Discover the owner during extension load,
+ * even when each extension bundles its own copy of core. Pi disposes listeners on reload.
+ */
+function inputOwner(pi: ExtensionAPI): InputOwner {
+  let existing: InputOwner | undefined;
+  pi.events.emit(INPUT_EVENT, (owner: InputOwner) => {
+    existing = owner;
   });
-}
+  if (existing) return existing;
 
-/** Pi dispatches event listeners synchronously. An existing editor takes priority over a standalone frame. */
-export function applyInputFrame(pi: ExtensionAPI, enabled: boolean): boolean {
-  let handled = false;
-  pi.events.emit(INPUT_FRAME_EVENT, (apply: (enabled: boolean) => void) => {
-    handled = true;
-    apply(enabled);
+  const owner = new InputOwner();
+  pi.events.on(INPUT_EVENT, (receive) => {
+    if (typeof receive === "function") receive(owner);
   });
-  return handled;
+  pi.on("session_start", (_event, ctx) => owner.start(ctx));
+  pi.on("session_shutdown", () => owner.stop());
+  return owner;
 }
 
-/** Appearance shared by the standalone editor and the suggestion editor. */
-export interface InputEditorOptions extends EditorOptions {
-  /** Whether to show the frame initially. */
-  inputFrame?: boolean;
-  /** Only the main editor supplies a styled, single-cell prompt. */
-  renderPrompt?: () => string;
-}
+class InputOwner {
+  readFrame?: (ctx: ExtensionContext) => boolean;
+  callbacks?: GhostTextCallbacks;
+  editor?: GhostTextEditor;
+  private context?: ExtensionContext;
+  private factory?: ReturnType<ExtensionContext["ui"]["getEditorComponent"]>;
 
-const LEFT_WIDTH = 4; // "│ π "
-const FRAME_WIDTH = LEFT_WIDTH + 2; // trailing " │"
+  start(ctx: ExtensionContext): void {
+    this.stop();
+    if (ctx.mode !== "tui") return;
+    this.context = ctx;
+    this.setFrame(this.readFrame?.(ctx) ?? false);
+  }
 
-/** Pi editor with optional frame around the editable lines, but not the completion menu. */
-export class InputEditor extends CustomEditor {
-  private readonly renderPrompt: (() => string) | undefined;
-  private inputFrame: boolean;
-  private bottomBorder = "";
+  stop(): void {
+    this.context = undefined;
+    this.editor = undefined;
+  }
 
-  constructor(
-    tui: TUI,
-    theme: EditorTheme,
-    keybindings: KeybindingsManager,
-    options: InputEditorOptions,
-  ) {
-    const { renderPrompt, inputFrame = false, ...editorOptions } = options;
-    const customEditorOptions = {
-      ...editorOptions,
-      embedWorkingStatus: true,
+  setFrame(enabled: boolean): void {
+    const ctx = this.context;
+    if (!ctx) return;
+    if (this.editor) {
+      this.editor.setInputFrame(enabled);
+      return;
+    }
+    // A cosmetic frame alone must not replace another extension's editor.
+    if (!this.callbacks) {
+      const current = ctx.ui.getEditorComponent();
+      if (current && current !== this.factory) return;
+      if (!enabled) {
+        if (current) ctx.ui.setEditorComponent(undefined);
+        return;
+      }
+    }
+
+    // Pi invokes the factory synchronously for the main editor, then reuses it for forms.
+    let main = true;
+    this.factory = (tui, theme, keybindings) => {
+      if (!main) return new GhostTextEditor(tui, theme, keybindings, {});
+      main = false;
+      const editor = new GhostTextEditor(tui, theme, keybindings, {
+        inputFrame: enabled,
+        renderPrompt: () => ctx.ui.theme.bold(ctx.ui.theme.fg("accent", "π")),
+        callbacks: this.callbacks,
+      });
+      seedInputHistory(editor, ctx);
+      this.editor = editor;
+      return editor;
     };
-    super(tui, theme, keybindings, customEditorOptions);
-    this.renderPrompt = renderPrompt;
-    this.inputFrame = inputFrame;
-  }
-
-  /** Toggle the frame without disturbing the current draft or history. */
-  setInputFrame(enabled: boolean): void {
-    this.inputFrame = enabled;
-    this.tui.requestRender();
-  }
-
-  private isFramed(width: number): boolean {
-    return this.inputFrame && !!this.renderPrompt && width >= FRAME_WIDTH + 4;
-  }
-
-  override handleMouse(event: TuiMouseEvent) {
-    if (!this.isFramed(event.width)) return super.handleMouse(event);
-    return super.handleMouse({
-      ...event,
-      x: event.x - LEFT_WIDTH,
-      width: event.width - FRAME_WIDTH,
-    });
-  }
-
-  /** Pi appends autocomplete rows after this border. Keep them outside the frame. */
-  protected override renderBottomBorder(width: number, hiddenLineCount: number): string {
-    this.bottomBorder = super.renderBottomBorder(width, hiddenLineCount);
-    return this.bottomBorder;
-  }
-
-  override render(width: number): string[] {
-    if (!this.renderPrompt || !this.isFramed(width)) return this.renderInput(width);
-
-    const innerWidth = width - FRAME_WIDTH;
-    const lines = this.renderInput(innerWidth);
-    const bottom = lines.lastIndexOf(this.bottomBorder);
-    const side = this.borderColor("│");
-    const prompt = this.renderPrompt();
-    return lines.map((line, index) => {
-      if (index === 0) return this.borderColor("╭──") + line + this.borderColor("──╮");
-      if (index === bottom) return this.borderColor("╰──") + line + this.borderColor("──╯");
-      if (index > bottom) return " ".repeat(LEFT_WIDTH) + line;
-
-      const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(line)));
-      return `${side} ${index === 1 ? prompt : " "} ${line}${padding} ${side}`;
-    });
-  }
-
-  /** Subclasses can decorate the inner rows before the frame is added. */
-  protected renderInput(width: number): string[] {
-    return super.render(width);
+    ctx.ui.setEditorComponent(this.factory);
   }
 }
 
 /** Restore user prompt history when replacing Pi's editor with a fresh instance. */
-export function seedInputHistory(editor: InputEditor, ctx: ExtensionContext): void {
+function seedInputHistory(editor: GhostTextEditor, ctx: ExtensionContext): void {
   for (const entry of ctx.sessionManager.getBranch()) {
     if (entry.type !== "message" || entry.message.role !== "user") continue;
     const content = entry.message.content;

@@ -92,7 +92,7 @@ To remove the cost, set **Suggestion model** to `disabled`.
 - The suggestion model gets only fixed instructions and the last 8,000 characters of the agent's last message. It does not get the rest of the conversation, tool results, file contents, or project or session metadata.
 - Pi sends the request with the authentication and provider settings of the selected model; the package does not read or copy credentials.
 - The request carries an opaque provider-routing ID, derived from the Pi session, the provider, and the model. It is not part of the prompt.
-- The package replaces Pi's editor with its own editor. Another extension that also replaces the editor can conflict with it: depending on the load order, one of the two editors is lost. Your `↑` prompt history stays available after `/reload`.
+- The package shares one Pi editor with the optional [input frame](../supi-extras/README.md#input-frame). Another extension that also replaces the editor can conflict with it: depending on the load order, one of the two editors is lost. Your `↑` prompt history stays available after `/reload`.
 
 ## Troubleshooting
 

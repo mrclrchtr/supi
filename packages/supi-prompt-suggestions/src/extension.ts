@@ -2,7 +2,7 @@
  * supi-prompt-suggestions Pi extension entrypoint.
  *
  * Registers settings and wires session event handlers to a
- * {@link SessionLifecycle} instance that owns the ghost editor,
+ * {@link SessionLifecycle} instance that owns the
  * status spinner, and suggestion generator lifecycle.
  *
  * @module
@@ -10,7 +10,6 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
-import { registerInputFrameTarget } from "@mrclrchtr/supi-core/input";
 import {
   isAgentRunChild,
   SIDE_RUN_END_EVENT,
@@ -24,10 +23,9 @@ export default function (pi: ExtensionAPI): void {
   // User-facing only: an Agent Run child that loads the session's extensions skips it.
   if (isAgentRunChild(pi)) return;
   const generator = new SuggestionGenerator();
-  const session = new SessionLifecycle(generator);
+  const session = new SessionLifecycle(generator, pi);
 
   registerPromptSuggestionsSettings(pi, () => session.onSettingsChanged());
-  registerInputFrameTarget(pi, (enabled) => session.setInputFrame(enabled));
 
   pi.on("session_start", (_event, ctx) => {
     notifyIgnoredSupiProjectSettings(ctx);

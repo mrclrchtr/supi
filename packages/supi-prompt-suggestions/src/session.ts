@@ -1,24 +1,18 @@
 /**
  * Session lifecycle management for supi-prompt-suggestions.
  *
- * Owns the ghost editor wrapper, status spinner, and suggestion generator
+ * Owns the status spinner, and suggestion generator
  * orchestration across the session lifecycle.
  *
  * @module
  */
 
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { StatusSpinner } from "@mrclrchtr/supi-core/api";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
-import { seedInputHistory } from "@mrclrchtr/supi-core/input";
-import { type GhostTextCallbacks, GhostTextEditor } from "./editor/editor.ts";
+import { registerInputSuggestions } from "@mrclrchtr/supi-core/input";
 import { formatSuggestionWarning, type SuggestionWarning } from "./generation/failure.ts";
 import type { GenerationStatus, SuggestionGenerator } from "./generation/generator.ts";
-
-const EMBEDDED_EDITOR_CALLBACKS: GhostTextCallbacks = {
-  onAccept: () => {},
-  onDismiss: () => {},
-};
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -44,35 +38,37 @@ type SessionBranchEntry = {
 /**
  * Manages the prompt-suggestions extension lifecycle across session events.
  *
- * Owns the ghost editor, status spinner, and wires suggestion generation
+ * Owns the status spinner and wires suggestion generation
  * results to the UI.  Instances are created once per extension load and
  * reused across session restarts.
  */
 export class SessionLifecycle {
-  private inputFrame = false;
-  private ghostEditor: GhostTextEditor | null = null;
+  private readonly suggestions;
   private statusSpinner: StatusSpinner | null = null;
   private generationInFlight = false;
   private lifecycleId = 0;
   /** Active side runs (`supi:side-run:*`); their results are not suggested from. */
   private activeSideRuns = 0;
 
-  constructor(private generator: SuggestionGenerator) {}
+  constructor(
+    private generator: SuggestionGenerator,
+    pi: ExtensionAPI,
+  ) {
+    this.suggestions = registerInputSuggestions(pi, this.buildCallbacks());
+  }
 
   // ── Session events ──────────────────────────────────────────────
 
-  /** Install the ghost editor wrapper, seed UP-arrow history, and recreate the spinner. */
+  /** Recreate the spinner. */
   onStart(ctx: ExtensionContext): void {
     this.lifecycleId++;
     this.activeSideRuns = 0;
     this.generator.reset();
     this.statusSpinner?.stop();
     this.statusSpinner = null;
-    this.ghostEditor = null;
     if (ctx.mode !== "tui") return;
 
     this.statusSpinner = new StatusSpinner(ctx, "supi-prompt-suggestions");
-    this.installEditor(ctx);
   }
 
   /** Extract the last settled assistant message and fire suggestion generation. */
@@ -144,7 +140,7 @@ export class SessionLifecycle {
    */
   onTreeNavigated(ctx: ExtensionContext): void {
     const pending = this.generationInFlight;
-    const shown = this.ghostEditor?.hasSuggestion() ?? false;
+    const shown = this.suggestions.hasSuggestion();
     this.invalidateSuggestion();
     if (!pending && !shown) return;
     recordDebugEvent({
@@ -174,13 +170,7 @@ export class SessionLifecycle {
     this.statusSpinner?.stop();
     this.generationInFlight = false;
     this.generator.reset();
-    this.ghostEditor?.clearGhost();
-  }
-
-  /** Apply presentation changes without resetting suggestions or replacing the editor. */
-  setInputFrame(enabled: boolean): void {
-    this.inputFrame = enabled;
-    this.ghostEditor?.setInputFrame(enabled);
+    this.suggestions.clearGhost();
   }
 
   /** Invalidate generation and warning state after model settings persistence. */
@@ -189,7 +179,7 @@ export class SessionLifecycle {
     this.statusSpinner?.stop();
     this.generationInFlight = false;
     this.generator.reset();
-    this.ghostEditor?.clearGhost();
+    this.suggestions.clearGhost();
   }
 
   // ── Private helpers ──────────────────────────────────────────────
@@ -199,7 +189,7 @@ export class SessionLifecycle {
     this.statusSpinner?.stop();
     this.generationInFlight = false;
     this.generator.dismiss();
-    this.ghostEditor?.clearGhost();
+    this.suggestions.clearGhost();
   }
 
   private handleStatus(status: GenerationStatus, ctx: ExtensionContext): void {
@@ -212,7 +202,7 @@ export class SessionLifecycle {
         this.generationInFlight = false;
         this.statusSpinner?.stop();
         if (ctx.ui.getEditorText() === "") {
-          this.ghostEditor?.setSuggestion(status.suggestion);
+          this.suggestions.setSuggestion(status.suggestion);
         } else {
           recordDebugEvent({
             source: "prompt-suggestions",
@@ -244,7 +234,7 @@ export class SessionLifecycle {
     if (ctx.hasUI) ctx.ui.notify(formatSuggestionWarning(warning), "warning");
   }
 
-  private buildCallbacks(): GhostTextCallbacks {
+  private buildCallbacks() {
     return {
       onAccept: (_suggestion: string) => {
         // The editor keeps the accepted suggestion suppressed for restore-on-empty.
@@ -254,7 +244,7 @@ export class SessionLifecycle {
         this.statusSpinner?.stop();
         this.generationInFlight = false;
         this.generator.dismiss();
-        this.ghostEditor?.clearGhost();
+        this.suggestions.clearGhost();
       },
       onInput: () => this.abortPendingGeneration(),
     };
@@ -265,28 +255,6 @@ export class SessionLifecycle {
     this.statusSpinner?.stop();
     this.generationInFlight = false;
     this.generator.dismiss();
-  }
-
-  private installEditor(ctx: ExtensionContext): void {
-    let mainEditorPending = true;
-    ctx.ui.setEditorComponent((tui, theme, keybindings) => {
-      // Pi creates the installed editor when setEditorComponent is called. Later
-      // factory calls can create embedded editors for forms, so they do not own suggestions.
-      const isMainEditor = mainEditorPending;
-      mainEditorPending = false;
-      const editor = new GhostTextEditor(tui, theme, keybindings, {
-        inputFrame: isMainEditor && this.inputFrame,
-        renderPrompt: isMainEditor
-          ? () => ctx.ui.theme.bold(ctx.ui.theme.fg("accent", "π"))
-          : undefined,
-        callbacks: isMainEditor ? this.buildCallbacks() : EMBEDDED_EDITOR_CALLBACKS,
-      });
-      if (isMainEditor) {
-        this.ghostEditor = editor;
-        seedInputHistory(editor, ctx);
-      }
-      return editor;
-    });
   }
 }
 

@@ -1,6 +1,6 @@
 import { CURSOR_MARKER, visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
-import { GhostTextEditor } from "../../src/editor/editor.ts";
+import { GhostTextEditor } from "../../src/input-editor.ts";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

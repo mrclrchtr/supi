@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { registerInputFrameTarget } from "@mrclrchtr/supi-core/input";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { expect, it, vi } from "vitest";
@@ -10,7 +9,7 @@ import input from "../../src/input.ts";
 
 type Factory = NonNullable<ReturnType<ExtensionContext["ui"]["getEditorComponent"]>>;
 
-it("opts into a standalone frame and delegates to a registered editor on startup", async ({
+it("opts into a standalone frame and respects an existing editor on startup", async ({
   onTestFinished,
 }) => {
   const cwd = mkdtempSync(join(tmpdir(), "supi-input-"));
@@ -60,12 +59,16 @@ it("opts into a standalone frame and delegates to a registered editor on startup
 
   await toggle(true);
   await pi.emit("session_shutdown", {}, ctx);
-  const target = vi.fn();
-  registerInputFrameTarget(pi, target);
+  Object.assign(ctx.ui, { getEditorComponent: () => setEditorComponent.mock.calls[0][0] });
+  await pi.emit("session_start", {}, ctx);
+  expect(setEditorComponent).toHaveBeenCalledTimes(2);
+  expect(editor.render(40).join("\n")).toContain("π");
+  expect(editor.getText()).toBe("");
+
+  await pi.emit("session_shutdown", {}, ctx);
+  Object.assign(ctx.ui, { getEditorComponent: () => () => editor });
   setEditorComponent.mockClear();
   await pi.emit("session_start", {}, ctx);
-  expect(target).toHaveBeenCalledWith(true);
   await toggle(false);
-  expect(target).toHaveBeenLastCalledWith(false);
   expect(setEditorComponent).not.toHaveBeenCalled();
 });

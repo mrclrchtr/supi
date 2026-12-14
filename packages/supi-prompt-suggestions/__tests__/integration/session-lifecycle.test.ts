@@ -4,9 +4,9 @@ import {
   getDebugEvents,
   resetDebugRegistry,
 } from "@mrclrchtr/supi-core/debug";
-import { makeCtx } from "@mrclrchtr/supi-test-utils";
+import { registerInputFrame } from "@mrclrchtr/supi-core/input";
+import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GhostTextEditor } from "../../src/editor/editor.ts";
 import { createSuggestionWarning } from "../../src/generation/failure.ts";
 import type {
   GenerationStatus,
@@ -37,6 +37,7 @@ function makeFixture() {
     mode: "tui",
     ui: {
       ...baseContext.ui,
+      getEditorComponent: () => undefined,
       setEditorComponent: vi.fn((factory: EditorFactory | undefined) => {
         editorFactory = factory;
       }),
@@ -55,11 +56,13 @@ function makeFixture() {
       getSessionId: () => "pi-session",
     },
   }) as unknown as ExtensionContext;
-  const lifecycle = new SessionLifecycle(generator as unknown as SuggestionGenerator);
+  const pi = createPiMock();
+  const lifecycle = new SessionLifecycle(generator as unknown as SuggestionGenerator, pi);
+  for (const handler of pi.getHandlers("session_start")) handler({}, ctx);
   lifecycle.onStart(ctx);
   if (!editorFactory) throw new Error("Missing custom editor factory");
   const editor = createEditor(editorFactory);
-  editor.focused = true;
+
   lifecycle.onAgentSettled(ctx);
   if (!generator.callbacks) throw new Error("Missing generator callbacks");
   return { ctx, editor, generator, lifecycle, callbacks: generator.callbacks };
@@ -70,7 +73,7 @@ function emit(callbacks: SuggestionCallbacks, status: GenerationStatus): void {
 }
 
 /** Create an editor through the installed factory with minimal TUI collaborators. */
-function createEditor(factory: EditorFactory): GhostTextEditor {
+function createEditor(factory: EditorFactory) {
   const tui = { terminal: { rows: 40 }, requestRender: vi.fn() };
   const editorTheme = {
     borderColor: (text: string) => text,
@@ -87,7 +90,9 @@ function createEditor(factory: EditorFactory): GhostTextEditor {
     },
   };
   const keybindings = { matches: () => false, getKeys: () => [] };
-  return factory(tui as never, editorTheme as never, keybindings as never) as GhostTextEditor;
+  return Object.assign(factory(tui as never, editorTheme as never, keybindings as never), {
+    focused: true,
+  });
 }
 
 afterEach(() => {
@@ -101,72 +106,86 @@ function treeInvalidations() {
 }
 
 describe("SessionLifecycle suggestion notifications", () => {
-  it("keeps ghost ownership and history on the main editor when a form creates an editor", () => {
-    const generator = new ControlledGenerator();
-    const base = makeCtx();
-    const branch = [
-      {
-        type: "message",
-        message: {
-          role: "user",
-          content: [{ type: "text", text: "seeded editor history" }],
+  it.each(["frame", "suggestions"])(
+    "shares one main editor with %s registered first",
+    async (first) => {
+      const extras = createPiMock();
+      const suggestions = createPiMock();
+      suggestions.events = extras.events;
+      const frame = () => registerInputFrame(extras, () => false);
+      let setFrame = first === "frame" ? frame() : undefined;
+      const generator = new ControlledGenerator();
+      const base = makeCtx();
+      const branch = [
+        {
+          type: "message",
+          message: {
+            role: "user",
+            content: [{ type: "text", text: "seeded editor history" }],
+          },
         },
-      },
-      {
-        type: "message",
-        message: {
-          role: "assistant",
-          stopReason: "stop",
-          content: [{ type: "text", text: "assistant answer" }],
+        {
+          type: "message",
+          message: {
+            role: "assistant",
+            stopReason: "stop",
+            content: [{ type: "text", text: "assistant answer" }],
+          },
         },
-      },
-    ];
-    let editorFactory: EditorFactory | undefined;
-    const ctx = makeCtx({
-      hasUI: true,
-      mode: "tui",
-      ui: {
-        ...base.ui,
-        setEditorComponent: (factory: EditorFactory | undefined) => {
-          editorFactory = factory;
+      ];
+      let editorFactory: EditorFactory | undefined;
+      const ctx = makeCtx({
+        hasUI: true,
+        mode: "tui",
+        ui: {
+          ...base.ui,
+          getEditorComponent: () => undefined,
+          setEditorComponent: vi.fn((factory: EditorFactory | undefined) => {
+            editorFactory = factory;
+          }),
         },
-      },
-      sessionManager: {
-        getBranch: () => branch,
-        getSessionId: () => "pi-session",
-      },
-    }) as unknown as ExtensionContext;
-    const lifecycle = new SessionLifecycle(generator as unknown as SuggestionGenerator);
-    lifecycle.onStart(ctx);
-    if (!editorFactory) throw new Error("Missing custom editor factory");
+        sessionManager: {
+          getBranch: () => branch,
+          getSessionId: () => "pi-session",
+        },
+      }) as unknown as ExtensionContext;
+      const lifecycle = new SessionLifecycle(
+        generator as unknown as SuggestionGenerator,
+        suggestions,
+      );
+      setFrame ??= frame();
+      lifecycle.onStart(ctx);
+      await extras.emit("session_start", {}, ctx);
+      await suggestions.emit("session_start", {}, ctx);
+      expect(ctx.ui.setEditorComponent).toHaveBeenCalledOnce();
+      if (!editorFactory) throw new Error("Missing custom editor factory");
 
-    const mainEditor = createEditor(editorFactory);
-    const embeddedEditor = createEditor(editorFactory);
-    lifecycle.onAgentSettled(ctx);
-    generator.callbacks?.onStatus({ kind: "ready", suggestion: "main editor suggestion" });
+      const mainEditor = createEditor(editorFactory);
+      const embeddedEditor = createEditor(editorFactory);
+      lifecycle.onAgentSettled(ctx);
+      generator.callbacks?.onStatus({ kind: "ready", suggestion: "main editor suggestion" });
 
-    mainEditor.focused = true;
-    embeddedEditor.focused = true;
-    expect(mainEditor.render(80).join("\n")).not.toContain("π");
-    lifecycle.setInputFrame(true);
-    const main = mainEditor.render(80).join("\n");
-    const embedded = embeddedEditor.render(80).join("\n");
-    expect(main).toContain("main editor suggestion");
-    expect(main).toContain("π");
-    expect(embedded).not.toContain("main editor suggestion");
-    expect(embedded).not.toContain("π");
+      expect(mainEditor.render(80).join("\n")).not.toContain("π");
+      setFrame(true);
+      const main = mainEditor.render(80).join("\n");
+      const embedded = embeddedEditor.render(80).join("\n");
+      expect(main).toContain("main editor suggestion");
+      expect(main).toContain("π");
+      expect(embedded).not.toContain("main editor suggestion");
+      expect(embedded).not.toContain("π");
 
-    mainEditor.setText("unfinished draft");
-    lifecycle.setInputFrame(false);
-    expect(mainEditor.getText()).toBe("unfinished draft");
-    expect(mainEditor.render(80).join("\n")).not.toContain("π");
-    mainEditor.setText("");
+      mainEditor.setText("unfinished draft");
+      setFrame(false);
+      expect(mainEditor.getText()).toBe("unfinished draft");
+      expect(mainEditor.render(80).join("\n")).not.toContain("π");
+      mainEditor.setText("");
 
-    embeddedEditor.handleInput("\u001b[A");
-    mainEditor.handleInput("\u001b[A");
-    expect(embeddedEditor.getText()).toBe("");
-    expect(mainEditor.getText()).toBe("seeded editor history");
-  });
+      embeddedEditor.handleInput("\u001b[A");
+      mainEditor.handleInput("\u001b[A");
+      expect(embeddedEditor.getText()).toBe("");
+      expect(mainEditor.getText()).toBe("seeded editor history");
+    },
+  );
 
   it("renders one bounded warning and clears the spinner", () => {
     const { ctx, callbacks } = makeFixture();

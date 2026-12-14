@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { makeCtx } from "@mrclrchtr/supi-test-utils";
+import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSuggestionWarning, formatSuggestionWarning } from "../../src/generation/failure.ts";
 import { type GenerationStatus, SuggestionGenerator } from "../../src/generation/generator.ts";
@@ -184,7 +184,7 @@ describe("SuggestionGenerator warning policy", () => {
       const { ctx } = makeFixture(
         Promise.resolve(makeResponse({ content: [], stopReason: "error", errorMessage })),
       );
-      const lifecycle = new SessionLifecycle(new SuggestionGenerator());
+      const lifecycle = new SessionLifecycle(new SuggestionGenerator(), createPiMock());
       lifecycle.onStart(ctx);
       lifecycle.onAgentSettled(ctx);
 
@@ -255,7 +255,7 @@ describe("SuggestionGenerator warning policy", () => {
     const { ctx, complete } = makeFixture(
       makeResponse({ stopReason: "error", errorMessage: "provider failure" }),
     );
-    const lifecycle = new SessionLifecycle(new SuggestionGenerator());
+    const lifecycle = new SessionLifecycle(new SuggestionGenerator(), createPiMock());
     lifecycle.onStart(ctx);
     lifecycle.onAgentSettled(ctx);
     await vi.waitFor(() => expect(ctx.ui.notify).toHaveBeenCalledOnce());
