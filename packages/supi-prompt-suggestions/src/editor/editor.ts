@@ -14,6 +14,8 @@ import {
   type EditorTheme,
   matchesKey,
   type TUI,
+  type TuiMouseEvent,
+  visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 
@@ -27,11 +29,18 @@ export interface GhostTextCallbacks {
 
 export interface GhostTextEditorOptions extends EditorOptions {
   callbacks: GhostTextCallbacks;
+  /** Only the main editor supplies a styled, single-cell prompt. */
+  renderPrompt?: () => string;
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
 
+const LEFT_WIDTH = 4; // "│ π "
+const FRAME_WIDTH = LEFT_WIDTH + 2; // trailing " │"
+
 export class GhostTextEditor extends CustomEditor {
+  private readonly renderPrompt: (() => string) | undefined;
+  private bottomBorder = "";
   private suggestion: string | null = null;
   private isSuppressed = false;
   private callbacks: GhostTextCallbacks;
@@ -42,13 +51,14 @@ export class GhostTextEditor extends CustomEditor {
     keybindings: KeybindingsManager,
     options: GhostTextEditorOptions,
   ) {
-    const { callbacks, ...editorOptions } = options;
+    const { callbacks, renderPrompt, ...editorOptions } = options;
     const customEditorOptions = {
       ...editorOptions,
       embedWorkingStatus: true,
     };
     super(tui, theme, keybindings, customEditorOptions);
     this.callbacks = callbacks;
+    this.renderPrompt = renderPrompt;
   }
 
   // ── Ghost text API ──────────────────────────────────────────
@@ -118,7 +128,44 @@ export class GhostTextEditor extends CustomEditor {
 
   // ── Rendering ───────────────────────────────────────────────
 
+  private isFramed(width: number): boolean {
+    return !!this.renderPrompt && width >= FRAME_WIDTH + 4;
+  }
+
+  override handleMouse(event: TuiMouseEvent) {
+    if (!this.isFramed(event.width)) return super.handleMouse(event);
+    return super.handleMouse({
+      ...event,
+      x: event.x - LEFT_WIDTH,
+      width: event.width - FRAME_WIDTH,
+    });
+  }
+
+  /** Pi appends autocomplete rows after this border. Keep them outside the frame. */
+  protected override renderBottomBorder(width: number, hiddenLineCount: number): string {
+    this.bottomBorder = super.renderBottomBorder(width, hiddenLineCount);
+    return this.bottomBorder;
+  }
+
   override render(width: number): string[] {
+    if (!this.renderPrompt || !this.isFramed(width)) return this.renderInput(width);
+
+    const innerWidth = width - FRAME_WIDTH;
+    const lines = this.renderInput(innerWidth);
+    const bottom = lines.lastIndexOf(this.bottomBorder);
+    const side = this.borderColor("│");
+    const prompt = this.renderPrompt();
+    return lines.map((line, index) => {
+      if (index === 0) return this.borderColor("╭──") + line + this.borderColor("──╮");
+      if (index === bottom) return this.borderColor("╰──") + line + this.borderColor("──╯");
+      if (index > bottom) return " ".repeat(LEFT_WIDTH) + line;
+
+      const padding = " ".repeat(Math.max(0, innerWidth - visibleWidth(line)));
+      return `${side} ${index === 1 ? prompt : " "} ${line}${padding} ${side}`;
+    });
+  }
+
+  private renderInput(width: number): string[] {
     const lines = super.render(width);
     if (!this.suggestion || this.isSuppressed || !this.focused) return lines;
 

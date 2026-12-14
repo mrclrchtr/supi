@@ -21,7 +21,7 @@ function makeStubs(matches: (data: string, action: string) => boolean = () => fa
       requestRender: vi.fn(),
     },
     theme: {
-      borderColor: (s: string) => `─${s}─`,
+      borderColor: (s: string) => s,
       selectList: {
         selectedPrefix: (s: string) => s,
         selectedText: (s: string) => s,
@@ -46,13 +46,41 @@ function makeEditor(
   matches?: (data: string, action: string) => boolean,
 ) {
   const { tui, theme, keybindings } = makeStubs(matches);
-  return new GhostTextEditor(tui as never, theme as never, keybindings as never, { callbacks });
+  return new GhostTextEditor(tui as never, theme as never, keybindings as never, {
+    callbacks,
+    renderPrompt: () => "π",
+  });
 }
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
 describe("GhostTextEditor rendering", () => {
-  it("passes through inner render when no suggestion", () => {
+  it("aligns multiline input and mouse clicks inside the frame", () => {
+    const editor = makeEditor();
+    editor.setText("abc\ndef");
+    const lines = editor.render(16);
+    expect(lines[0]).toBe("╭──────────────╮");
+    expect(lines[1]).toBe("│ π abc        │");
+    expect(lines[2]).toMatch(/^│   def/);
+    expect(lines[3]).toBe("╰──────────────╯");
+    editor.handleMouse({
+      type: "click",
+      button: "left",
+      x: 5,
+      y: 1,
+      screenX: 5,
+      screenY: 1,
+      width: 16,
+      height: 4,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
+    editor.insertTextAtCursor("!");
+    expect(editor.getText()).toBe("a!bc\ndef");
+  });
+
+  it("renders without ghost text when no suggestion", () => {
     const editor = makeEditor();
 
     const result = editor.render(80);
@@ -95,7 +123,9 @@ describe("GhostTextEditor rendering", () => {
       expect(result.some((line) => line.includes(word))).toBe(true);
     }
     expect(result.some((line) => line.includes("…"))).toBe(false);
-    expect(result.slice(1, -1).every((line) => visibleWidth(line) <= 20)).toBe(true);
+    expect(
+      result.slice(1, -1).every((line) => visibleWidth(line) === 20 && line.endsWith("│")),
+    ).toBe(true);
   });
 
   it("renders explicit suggestion line breaks", () => {

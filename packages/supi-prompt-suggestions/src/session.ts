@@ -293,6 +293,9 @@ export class SessionLifecycle {
       const isMainEditor = mainEditorPending;
       mainEditorPending = false;
       const editor = new GhostTextEditor(tui, theme, keybindings, {
+        renderPrompt: isMainEditor
+          ? () => ctx.ui.theme.bold(ctx.ui.theme.fg("accent", "π"))
+          : undefined,
         callbacks: isMainEditor ? this.buildCallbacks() : EMBEDDED_EDITOR_CALLBACKS,
       });
       if (isMainEditor) {
