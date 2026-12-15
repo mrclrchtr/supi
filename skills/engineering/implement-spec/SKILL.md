@@ -16,10 +16,10 @@ Delegate all hands-on work, including debugging, to subagents, each started with
 
 Communication to and from subagents should be sparse. Communicate primarily through **context pointers**: to the spec, tickets, research notes, and previous commits. Don't duplicate information already available via pointers.
 
-Before dispatching, follow the repository's pointers for delegation, integration, verification, landing, and issue closure. Resolve once for the run:
+Before dispatching, follow the repository's workflow pointers to resolve these questions once for the run:
 
-- which checkout each package needs and who owns any required services;
-- who integrates changes and how;
+- which checkout each delegated package needs and who owns any required services;
+- who integrates and lands changes, and how;
 - which decisions require confirmation;
 - who runs final verification and how work is closed.
 
@@ -33,7 +33,7 @@ Run **implementer subagents** with `agent_run`, in the background where possible
 
 2. (optional) Use an **exploration subagent** to conduct any exploration required by the tickets - relevant codebase files or external documentation. Ensure the exploration subagent can save files - it should save its markdown notes in a directory outside the repo, accessible by all future subagents. This lets **implementer subagents** focus on implementation rather than exploration.
 
-3. Prepare the integration branch. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first integration in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
+3. Create the integration branch or confirm that the intended branch already exists. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first integration in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
 
 4. Use a fresh **implementer subagent** for each ticket or package in the checkout selected for its work. By default, use a new worktree (`new.worktree`) based on the integration branch. Each implementer subagent:
    - uses `read` to load the `tdd` skill's `SKILL.md` and follows it to build the ticket or package;
