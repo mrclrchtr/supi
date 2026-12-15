@@ -7,12 +7,14 @@ import { validateReleaseIdentity } from "../release-validation.mjs";
 import { createReleaseFixture } from "./helpers/release-fixture.mjs";
 
 let fixture;
-beforeEach(() => {
-  fixture = createReleaseFixture();
-});
-afterEach(() => {
-  fixture.cleanup();
-});
+function useReleaseFixture() {
+  beforeEach(() => {
+    fixture = createReleaseFixture();
+  });
+  afterEach(() => {
+    fixture.cleanup();
+  });
+}
 
 function expectBlocked(result, fields) {
   expect(result.status, result.stderr).toBe(1);
@@ -20,7 +22,7 @@ function expectBlocked(result, fields) {
   expect(fixture.events()).toEqual([]);
 }
 
-describe("release identity validation", () => {
+describe("release identity syntax", () => {
   it.each([
     ["RELEASE_SHA", undefined],
     ["RELEASE_SHA", ""],
@@ -36,11 +38,15 @@ describe("release identity validation", () => {
     ["RELEASE_VERSION", "6.3.1 "],
     ["RELEASE_VERSION", "6.3.1\n"],
   ])("rejects invalid %s value %j", (field, value) => {
-    const identity = { RELEASE_SHA: fixture.sha, RELEASE_VERSION: "6.3.1", [field]: value };
+    const identity = { RELEASE_SHA: "a".repeat(40), RELEASE_VERSION: "6.3.1", [field]: value };
     expect(() => validateReleaseIdentity(identity.RELEASE_SHA, identity.RELEASE_VERSION)).toThrow(
       new RegExp(`^${field}: expected .+; actual `),
     );
   });
+});
+
+describe("release identity validation", () => {
+  useReleaseFixture();
 
   it("rejects an invalid release identity before npm access", () => {
     expectBlocked(fixture.run({ RELEASE_VERSION: "v6.3.1" }), [
@@ -66,8 +72,8 @@ describe("release identity validation", () => {
     ["packages/z-core/package.json", { private: "false" }, "private"],
   ])("rejects invalid %s data before the first npm command", (path, fields, field) => {
     fixture.updateJson(path, fields);
+    // Validate the checkout files against the unchanged release HEAD, as for malformed JSON.
     const result = fixture.run({
-      RELEASE_SHA: fixture.commit(),
       TEST_NPM_EXISTING: JSON.stringify([
         "@mrclrchtr/test-app@6.3.1",
         "@mrclrchtr/test-core@6.3.0",
@@ -108,7 +114,7 @@ describe("release identity validation", () => {
     fixture.updateJson("packages/a-app/package.json", { pi: { extensions: ["./extension.ts"] } });
     if (content !== undefined)
       writeFileSync(join(fixture.cwd, "packages/a-app/CHANGELOG.md"), content);
-    expectBlocked(fixture.run({ RELEASE_SHA: fixture.commit() }), ["CHANGELOG.md", error]);
+    expectBlocked(fixture.run(), ["CHANGELOG.md", error]);
   });
 
   it("accepts older package notes when an unchanged package advances with the release", () => {
@@ -131,6 +137,8 @@ describe("release identity validation", () => {
 });
 
 describe("direct publication", () => {
+  useReleaseFixture();
+
   it("allows future notes for development packing but blocks publishing until corrected", {
     timeout: 15_000,
   }, () => {
@@ -167,6 +175,8 @@ describe("direct publication", () => {
 
 // These cases create and verify real archives across several subprocesses.
 describe("release publication", { timeout: 15_000 }, () => {
+  useReleaseFixture();
+
   it("checks all versions again when publication starts after validation", () => {
     const validation = fixture.run({}, { validateOnly: true });
     expect(validation.status, validation.stderr).toBe(0);

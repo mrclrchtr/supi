@@ -163,7 +163,18 @@ describe("release preparation", { timeout: 20_000 }, () => {
 
   it("refuses to stack a new version above a pending untagged section", () => {
     change("packages/a-app/feature.txt", "feat(app): add a feature");
-    expect(prepare().status).toBe(0);
+    // Seed the pending release directly; the re-preparation test covers the full round trip.
+    for (const path of [
+      "package.json",
+      "packages/a-app/package.json",
+      "packages/z-core/package.json",
+    ]) {
+      repo.updateJson(path, { version: "6.4.0" });
+    }
+    writeFileSync(
+      join(repo.cwd, "CHANGELOG.md"),
+      "# Changelog\n\n## [6.4.0](https://example.test/compare/v6.3.1...v6.4.0)\n\n* Pending\n\n## 6.3.1\n\n* Previous\n",
+    );
     repo.git(["commit", "-qam", "chore: release 6.4.0"]);
     syncOrigin();
     const result = prepare("--version", "7.0.0");
