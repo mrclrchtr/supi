@@ -58,6 +58,7 @@ const initializeRepository = useRepositoryTemplate((cwd) => {
   writeFileSync(join(cwd, "tracked.txt"), "base\n");
   git(cwd, "add", ".");
   git(cwd, "commit", "-m", "base");
+  return git(cwd, "rev-parse", "HEAD");
 });
 
 const model = { canonicalId: "provider/reviewer", model: {} } as ReviewModelSelection;
@@ -87,10 +88,11 @@ function review(
 
 describe("runReview exact Review Target workflow", () => {
   let cwd: string;
+  let initialCommit: string;
 
   beforeEach(() => {
     cwd = mkdtempSync(join(tmpdir(), "supi-review-workflow-"));
-    initializeRepository(cwd);
+    initialCommit = initializeRepository(cwd);
     mocks.runReviewer.mockReset();
     successfulReviewer();
   });
@@ -486,8 +488,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("resolves branch, hash, ~, ^, and peeled tags to exact endpoint commits", async () => {
-    const base = git(cwd, "rev-parse", "HEAD");
-    git(cwd, "branch", "review-base", base);
+    const base = initialCommit;
     git(cwd, "tag", "-a", "annotated-base", "-m", "base tag", base);
     writeFileSync(join(cwd, "tracked.txt"), "tip\n");
     git(cwd, "commit", "-am", "tip");
@@ -495,29 +496,28 @@ describe("runReview exact Review Target workflow", () => {
     git(cwd, "branch", "review-tip", tip);
     git(cwd, "tag", "light-tip", tip);
 
-    for (const target of [
-      { committed: { from: base.slice(0, 12), to: "review-tip" } },
-      { committed: { from: "HEAD^", to: "light-tip" } },
-      { committed: { from: "HEAD~1", to: "HEAD" } },
-      { committed: { from: "annotated-base", to: tip } },
-      { committed: { from: base } },
+    const expected = { fromCommit: base, toCommit: tip, includeUncommittedChanges: false };
+    for (const committed of [
+      { from: "HEAD^", to: "light-tip" },
+      { from: "HEAD~1", to: "HEAD" },
+      { from: "annotated-base", to: tip },
+      { from: base },
     ]) {
-      const outcome = await review(cwd, target, [changeTask]);
-      expect(outcome.kind).toBe("completed");
-      if (outcome.kind !== "completed") continue;
-      expect(outcome.details.snapshot.target).toEqual({
-        fromCommit: base,
-        toCommit: tip,
-        includeUncommittedChanges: false,
-      });
-      expect(outcome.details.workspaceReceipt).toMatchObject({
-        fromCommit: base,
-        toCommit: tip,
-        includeUncommittedChanges: false,
-        expectedWorkspaceHead: tip,
-        observedWorkspaceHead: tip,
-      });
+      const snapshot = await resolveReviewSnapshot(cwd, { committed });
+      expect(snapshot.target).toEqual(expected);
     }
+
+    // Materialize the resolved pair once, with HEAD elsewhere so a fallback cannot pass.
+    git(cwd, "commit", "--allow-empty", "-m", "advance HEAD");
+    const target = { committed: { from: base.slice(0, 12), to: "review-tip" } };
+    const outcome = await review(cwd, target, [changeTask]);
+    if (outcome.kind !== "completed") throw new Error(outcome.reason);
+    expect(outcome.details.snapshot.target).toEqual(expected);
+    expect(outcome.details.workspaceReceipt).toMatchObject({
+      ...expected,
+      expectedWorkspaceHead: tip,
+      observedWorkspaceHead: tip,
+    });
   });
 
   it("rejects blank, range, tree, and blob endpoint syntax", async () => {
@@ -753,7 +753,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("warns the Reviewer and the caller when from is not an ancestor of the after commit", async () => {
-    const base = git(cwd, "rev-parse", "HEAD");
+    const base = initialCommit;
     const mainBranch = git(cwd, "branch", "--show-current");
     git(cwd, "checkout", "-q", "-b", "feature");
     writeFileSync(join(cwd, "feature.txt"), "feature work\n");
@@ -807,7 +807,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("uses an after-state title for an all-state current filesystem batch", async () => {
-    const head = git(cwd, "rev-parse", "HEAD");
+    const head = initialCommit;
     writeFileSync(join(cwd, "tracked.txt"), "filesystem state\n");
     const updateTitles: string[] = [];
     let packet = "";
@@ -840,7 +840,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("allows state Review Mode at a root commit but rejects root as a committed change after endpoint", async () => {
-    const root = git(cwd, "rev-parse", "HEAD");
+    const root = initialCommit;
     const state = await review(cwd, { committed: { to: root } }, [stateTask]);
     expect(state.kind).toBe("completed");
     if (state.kind === "completed") {
@@ -865,7 +865,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("accepts a root commit as an explicit change before endpoint", async () => {
-    const root = git(cwd, "rev-parse", "HEAD");
+    const root = initialCommit;
     writeFileSync(join(cwd, "tracked.txt"), "later\n");
     git(cwd, "commit", "-am", "later");
     const later = git(cwd, "rev-parse", "HEAD");
@@ -890,7 +890,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("uses divergent exact commits from a caller subdirectory", async () => {
-    const base = git(cwd, "rev-parse", "HEAD");
+    const base = initialCommit;
     git(cwd, "checkout", "-b", "left");
     writeFileSync(join(cwd, "tracked.txt"), "left\n");
     git(cwd, "commit", "-am", "left");
@@ -1008,7 +1008,7 @@ describe("runReview exact Review Target workflow", () => {
   });
 
   it("runs mixed modes in one non-empty workspace with mode-specific packets", async () => {
-    const base = git(cwd, "rev-parse", "HEAD");
+    const base = initialCommit;
     writeFileSync(join(cwd, "tracked.txt"), "changed\n");
     const packets: Record<string, string> = {};
     const workspaces = new Set<string>();

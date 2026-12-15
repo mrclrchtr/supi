@@ -25,8 +25,8 @@ afterEach(async () => {
 
 const copyRepository = repositoryTemplate();
 
-/** Make the parent cwd the main worktree of a repository with linked worktrees `a` to `c`. */
-function repository(parent: string): Record<"a" | "b" | "c", string> {
+/** Create each linked worktree only on first access; some tests need just the main worktree. */
+function repository(parent: string) {
   copyRepository(parent);
   // The harness removes the parent directory on close, so keep the worktrees inside it.
   const worktree = (name: string) => {
@@ -34,7 +34,18 @@ function repository(parent: string): Record<"a" | "b" | "c", string> {
     git(parent, "worktree", "add", "-q", "-b", name, path);
     return realpathSync(path);
   };
-  return { a: worktree("a"), b: worktree("b"), c: worktree("c") };
+  let a: string | undefined;
+  let b: string | undefined;
+  return {
+    get a() {
+      a ??= worktree("a");
+      return a;
+    },
+    get b() {
+      b ??= worktree("b");
+      return b;
+    },
+  };
 }
 
 const writer = (id: string, cwd?: string) => ({
