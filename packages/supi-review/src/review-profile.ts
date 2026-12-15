@@ -94,10 +94,12 @@ function readReviewFile(root: string, path: string, dependencies?: Set<string>):
       pending.push(...linkParts(absolute, path, ++links).reverse());
       continue;
     }
-    if (pending.length ? !stat.isDirectory() : !stat.isFile())
-      throw new Error(`Expected regular files and directories without symlinks: ${path}`);
+    if (stat.isSymbolicLink()) throw new Error(`Forbidden review symlink: ${path}`);
+    if (pending.length && !stat.isDirectory())
+      throw new Error(`Expected review directory: ${path}`);
     resolved.push(part);
     if (!pending.length) {
+      if (!stat.isFile()) throw new Error(`Expected regular review file: ${path}`);
       dependencies?.add(resolved.join("/"));
       return readText(absolute, path);
     }

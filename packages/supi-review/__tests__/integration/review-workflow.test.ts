@@ -314,7 +314,7 @@ describe("runReview exact Review Target workflow", () => {
       { sources: [{ path: "tracked.txt", section: ["Tests"] }] },
       /ambiguous section.*Tests.*\["UI","Tests"\].*\["Server","Tests"\]/s,
     ],
-    ["link", { sources: [{ path: "alias/tracked.txt" }] }, /symlink/],
+    ["link", { sources: [{ path: "alias/tracked.txt" }] }, /Invalid review symlink/],
     ["policy", { tools: ["bash"] }, /tools/],
     ["budget", { sources: [{ path: "large.txt" }] }, /100000/],
   ] as const)("rejects %s before starting any task", async (label, manifest, reason) => {
