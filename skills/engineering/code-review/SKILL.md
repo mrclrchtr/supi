@@ -48,6 +48,8 @@ Call `review_run` directly as a top-level tool, never through Codemode. Run one 
 
 Set `target.workingTree.from` to the SHA from `git merge-base <fixed-point> HEAD`. The two-dot comparison then covers the same staged, unstaged and untracked changes as step 1. Put both diff commands and the commit list in `sharedContext`.
 
+For repeat reviews, include prior findings, fixes and deliberately accepted trade-offs with their rationale in `sharedContext`. Verify fixes and revisit accepted trade-offs only when new evidence warrants it.
+
 The Review supplies repository instruction files for changed paths. Add the applicable standards from step 3 to Standards and the spec from step 2 to Spec:
 
 - For repository documents, use `sources` with paths relative to the frozen after state, e.g. `[{"path":"docs/standards.md","section":["Frontend","Tests"]}]`.
