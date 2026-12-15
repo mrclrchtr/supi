@@ -125,7 +125,7 @@ export interface CustomField extends BaseField {
   kind: "custom";
   /**
    * Return the display value and its source for the given scope.
-   * Called on every scope toggle and after persistence.
+   * After persistence, resolve the project view with applicable overrides, even for global edits.
    */
   resolve: (
     scope: SettingsScope,
@@ -334,7 +334,8 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
   const trust = settingsTrust(ctx, cwd, options);
 
   if (field.kind === "custom") {
-    const resolved = field.resolve(scope, cwd, ctx);
+    // The edit scope identifies the write; the project view includes all applicable layers.
+    const resolved = field.resolve("project", cwd, ctx);
     effectiveValue = resolved.editValue ?? resolved.displayValue;
     effectiveSource = resolved.source;
   } else {
@@ -346,7 +347,7 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
       scope: "global",
       homeDir: options.homeDir,
     });
-    const resolved = resolveValue(field.key, options.defaults, projectRaw, globalRaw, scope);
+    const resolved = resolveValue(field.key, options.defaults, projectRaw, globalRaw, "project");
     effectiveValue = resolved.value;
     effectiveSource = resolved.source;
   }

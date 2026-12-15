@@ -16,9 +16,11 @@ const inputConfig = defineSupiConfigSection({
 
 /** Contribute the frame preference without taking over Pi's editor. */
 export default function input(pi: ExtensionAPI, homeDir?: string): void {
-  const readFrame = ({ cwd }: { cwd: string }) =>
-    loadSupiConfig(inputConfig, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir }).frame === true;
-  const setFrame = registerInputFrame(pi, readFrame);
+  const setFrame = registerInputFrame(
+    pi,
+    ({ cwd }) =>
+      loadSupiConfig(inputConfig, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir }).frame === true,
+  );
 
   registerSettings(
     pi,
@@ -36,7 +38,7 @@ export default function input(pi: ExtensionAPI, homeDir?: string): void {
           description: "Show a rounded frame and colored π prompt in the main editor.",
         },
       ],
-      afterPersist: (change) => setFrame(readFrame(change)),
+      afterPersist: ({ effectiveValue }) => setFrame(effectiveValue === true),
     }),
   );
 }

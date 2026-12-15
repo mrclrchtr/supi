@@ -323,7 +323,57 @@ describe("defineConfigSettings", () => {
     }
   });
 
-  it("reports custom-field afterPersist changes", async () => {
+  it("reports the applicable project override after global writes without changing global rows", async () => {
+    const homeDir = fs.realpathSync(makeTempDir());
+    try {
+      const cwd = path.join(homeDir, "repo");
+      fs.mkdirSync(cwd);
+      const changes: unknown[] = [];
+      const module = defineConfigSettings({
+        homeDir,
+        id: "effective-test",
+        label: "Effective test",
+        section: "effective-test",
+        defaults: { command: "default" },
+        fields: [{ kind: "string", key: "command", label: "Command" }],
+        afterPersist: (change) => changes.push(change),
+      });
+      const ctx = makeCtx({ cwd, isProjectTrusted: () => true }) as never;
+      const request = { cwd, ctx, fieldKey: "command" };
+      await module.apply({
+        ...request,
+        scope: "project",
+        action: { kind: "set", value: "local" },
+      });
+      await module.apply({
+        ...request,
+        scope: "global",
+        action: { kind: "set", value: "first" },
+      });
+      expect(changes.at(-1)).toMatchObject({ effectiveValue: "first", effectiveSource: "global" });
+
+      markSupiProjectTrusted(cwd);
+      await module.apply({
+        ...request,
+        scope: "global",
+        action: { kind: "set", value: "second" },
+      });
+      expect(changes.at(-1)).toMatchObject({
+        scope: "global",
+        storedValue: "second",
+        effectiveValue: "local",
+        effectiveSource: "project",
+      });
+      const global = await module.read({ cwd, ctx, scope: "global" });
+      expect(global.rows[0]).toMatchObject({ source: "global", displayValue: "second (global)" });
+      await module.apply({ ...request, scope: "global", action: { kind: "unset" } });
+      expect(changes.at(-1)).toMatchObject({ effectiveValue: "local", effectiveSource: "project" });
+    } finally {
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports the custom field's effective project value after a global write", async () => {
     const changes: unknown[] = [];
     const pi = createPiMock();
     registerSettings(
@@ -338,7 +388,10 @@ describe("defineConfigSettings", () => {
             kind: "custom",
             key: "nested",
             label: "Nested",
-            resolve: () => ({ displayValue: "saved", source: "project" }),
+            resolve: (scope) => ({
+              displayValue: scope === "project" ? "override" : "saved",
+              source: scope,
+            }),
             persist: () => {},
           },
         ],
@@ -347,7 +400,7 @@ describe("defineConfigSettings", () => {
     );
 
     await collectOnlyModule(pi).apply({
-      scope: "project",
+      scope: "global",
       cwd: "/repo",
       fieldKey: "nested",
       action: { kind: "set", value: "saved" },
@@ -357,7 +410,7 @@ describe("defineConfigSettings", () => {
       expect.objectContaining({
         action: "set",
         storedValue: "saved",
-        effectiveValue: "saved",
+        effectiveValue: "override",
         effectiveSource: "project",
       }),
     ]);
