@@ -4,7 +4,6 @@ import {
   getDebugEvents,
   resetDebugRegistry,
 } from "@mrclrchtr/supi-core/debug";
-import { registerInputFrame } from "@mrclrchtr/supi-core/input";
 import { createPiMock, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSuggestionWarning } from "../../src/generation/failure.ts";
@@ -109,6 +108,9 @@ describe("SessionLifecycle suggestion notifications", () => {
   it.each(["frame", "suggestions"])(
     "shares one main editor with %s registered first",
     async (first) => {
+      // Extras bundles a different copy of core than the statically imported SessionLifecycle.
+      vi.resetModules();
+      const { registerInputFrame } = await import("@mrclrchtr/supi-core/input");
       const extras = createPiMock();
       const suggestions = createPiMock();
       suggestions.events = extras.events;
@@ -184,6 +186,12 @@ describe("SessionLifecycle suggestion notifications", () => {
       mainEditor.handleInput("\u001b[A");
       expect(embeddedEditor.getText()).toBe("");
       expect(mainEditor.getText()).toBe("seeded editor history");
+
+      mainEditor.setText("");
+      expect(mainEditor.render(80).join("")).toContain("main editor suggestion");
+      await extras.emit("session_shutdown", {}, ctx);
+      await suggestions.emit("session_shutdown", {}, ctx);
+      expect(mainEditor.render(80).join("")).not.toContain("main editor suggestion");
     },
   );
 

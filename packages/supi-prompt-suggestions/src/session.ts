@@ -170,7 +170,6 @@ export class SessionLifecycle {
     this.statusSpinner?.stop();
     this.generationInFlight = false;
     this.generator.reset();
-    this.suggestions.clearGhost();
   }
 
   /** Invalidate generation and warning state after model settings persistence. */

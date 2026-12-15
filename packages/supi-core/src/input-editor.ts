@@ -65,6 +65,7 @@ export class GhostTextEditor extends CustomEditor {
     return this.inputFrame && !!this.renderPrompt && width >= FRAME_WIDTH + 4;
   }
 
+  /** Translate to Pi’s inner columns: the left border, spaces and single-cell π occupy four cells. */
   override handleMouse(event: TuiMouseEvent) {
     if (!this.isFramed(event.width)) return super.handleMouse(event);
     return super.handleMouse({
@@ -80,6 +81,7 @@ export class GhostTextEditor extends CustomEditor {
     return this.bottomBorder;
   }
 
+  /** Extend Pi's existing borders with corners; rows after the bottom border belong to autocomplete. */
   override render(width: number): string[] {
     if (!this.renderPrompt || !this.isFramed(width)) return this.renderInput(width);
 

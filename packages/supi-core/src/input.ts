@@ -61,6 +61,7 @@ class InputOwner {
   }
 
   stop(): void {
+    this.editor?.clearGhost();
     this.context = undefined;
     this.editor = undefined;
   }
