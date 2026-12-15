@@ -152,17 +152,14 @@ describe("Background Review through registered tools", () => {
 
   it("surfaces a pending Review call failure while waiting for Reviewers", async () => {
     const current = await startHarness();
-    const startupError = new Error("Could not create the Review Workspace.", {
-      cause: new Error("fatal: could not add worktree"),
+    const running = current.invoke("review_run", {
+      mode: "foreground",
+      target: { committed: { from: "missing", to: "HEAD" } },
+      tasks: [task("alpha")],
     });
-
-    const failure = await waitForReviewers(current, 1, Promise.reject(startupError)).then(
-      () => undefined,
-      (error: unknown) => error,
+    await expect(waitForReviewers(current, 1, running)).rejects.toThrow(
+      "Review Target from does not resolve",
     );
-
-    expect(failure).toBe(startupError);
-    expect((failure as Error).cause).toBe(startupError.cause);
     expect(current.children).toHaveLength(0);
   });
 

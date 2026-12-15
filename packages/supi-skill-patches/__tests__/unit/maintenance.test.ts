@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizePatchText,
   validatePatchBundle,
-  writeCombinedPatch,
+  writePatchBundle,
 } from "../../src/patch-bundle.ts";
 import { validateSkillMirror } from "../../src/skill-mirror.ts";
 
@@ -44,7 +44,7 @@ describe("skill patch maintenance", () => {
 
     expect(validatePatchBundle(root)).toEqual([expect.stringContaining("a.patch")]);
     expect(readFileSync(dirty, "utf8")).toBe("+a \n");
-    writeCombinedPatch(root);
+    writePatchBundle(root);
     expect(readFileSync(dirty, "utf8")).toBe("+a\n");
     expect(validatePatchBundle(root)).toEqual([]);
     for (const path of [clean, combined]) expect(statSync(path).mtimeMs).toBe(1_000_000);

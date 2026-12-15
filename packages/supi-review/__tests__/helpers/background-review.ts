@@ -118,22 +118,22 @@ export async function submitReview(
 }
 
 /**
- * Wait for `count` streaming Reviewer Sessions. Rejections of a pending Review call fail this
+ * Wait for `count` streaming Reviewer Sessions. Rejections of a foreground Review call fail this
  * wait with the original error (including its cause chain) instead of surfacing later as an
  * unhandled rejection.
  */
 export async function waitForReviewers(
   current: BackgroundHarness,
   count: number,
-  pending?: Promise<unknown>,
+  foreground?: Promise<unknown>,
 ) {
   const reviewers = vi.waitFor(() =>
     expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(count),
   );
-  if (!pending) return reviewers;
+  if (!foreground) return reviewers;
   await Promise.race([
     reviewers,
-    pending.then(() => {
+    foreground.then(() => {
       throw new Error("Review completed before its Reviewer Sessions started.");
     }),
   ]);

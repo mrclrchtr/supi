@@ -32,7 +32,7 @@ function composePatch(root: string) {
 }
 
 /** Normalize changed fragments and update the pnpm patch, removing it if no fragments exist. */
-export function writeCombinedPatch(root = patchRoot): void {
+export function writePatchBundle(root = patchRoot): void {
   const { changes, patch } = composePatch(root);
   for (const { path, text } of changes) writeFileSync(path, text);
   const target = join(root, "combined.patch");

@@ -1,11 +1,11 @@
-import { splitCombinedPatch, validatePatchBundle, writeCombinedPatch } from "./patch-bundle.ts";
+import { splitCombinedPatch, validatePatchBundle, writePatchBundle } from "./patch-bundle.ts";
 import { syncSkillMirror, validateSkillMirror } from "./skill-mirror.ts";
 
 const command = process.argv[2];
 
 switch (command) {
   case "compose":
-    writeCombinedPatch();
+    writePatchBundle();
     break;
   case "split":
     splitCombinedPatch();

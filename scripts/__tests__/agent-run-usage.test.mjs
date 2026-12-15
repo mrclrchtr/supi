@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeReviewReplays,
@@ -41,6 +45,53 @@ const criticCheckpoint = (id, entries, timestamp = "2026-12-01T10:00:00Z") => ({
   data: { version: 1, checkpointId: id, parentCheckpointId: null, entries, leafId: null },
 });
 
+describe("usage CLI", () => {
+  it("reports only saved calls in the window and omits command arguments", ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), "agent-usage-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const output = join(dir, "report.json");
+    const rows = ["2025-01-01", "2025-01-02", "2025-01-03"].map((day) =>
+      criticCheckpoint(
+        day,
+        [assistant(call(day, "bash", { command: "pnpm test private-name" }))],
+        day,
+      ),
+    );
+    writeFileSync(join(dir, "session.jsonl"), rows.map((row) => JSON.stringify(row)).join("\n"));
+    const result = spawnSync(
+      process.execPath,
+      [
+        "scripts/agent-run-usage.mjs",
+        "--sessions-dir",
+        dir,
+        "--audits-dir",
+        dir,
+        "--since",
+        "2025-01-02",
+        "--until",
+        "2025-01-03",
+        "--output",
+        output,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    const json = readFileSync(output, "utf8");
+    expect(JSON.parse(json).planCritic.summary.calls.test).toBe(1);
+    expect(json + result.stdout).not.toContain("private-name");
+  });
+
+  it("rejects invalid dates before scanning", () => {
+    const result = spawnSync(
+      process.execPath,
+      ["scripts/agent-run-usage.mjs", "--since", "not-a-date"],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Invalid --since");
+  });
+});
+
 describe("session usage", () => {
   it("deduplicates Agent Run checkpoints across agent_run, agent_result, and sessions", () => {
     const generalEntries = [
@@ -69,6 +120,7 @@ describe("session usage", () => {
     const result = analyzeSessions([
       [
         user("run pnpm test"),
+        toolResult("agent_result", { kind: "review-batch", tasks: [taskRun] }),
         toolResult("agent_run", { batchId: "b1", tasks: [taskRun] }),
         toolResult("agent_result", { batchId: "b1", tasks: [duplicateTask] }),
         toolResult("agent_result", {

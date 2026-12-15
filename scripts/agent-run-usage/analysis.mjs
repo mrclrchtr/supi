@@ -122,18 +122,12 @@ function taskKey(batchId, taskId) {
     : undefined;
 }
 
-function validAgentCheckpoint(checkpoint) {
+function validCheckpoint(checkpoint) {
   if (typeof checkpoint !== "object" || checkpoint === null) return false;
   if (typeof checkpoint.checkpointId !== "string" || checkpoint.checkpointId.length === 0) {
     return false;
   }
   return Array.isArray(checkpoint.entries) && checkpoint.entries.length > 0;
-}
-
-function validCriticCheckpoint(data) {
-  if (typeof data !== "object" || data === null) return false;
-  if (typeof data.checkpointId !== "string" || data.checkpointId.length === 0) return false;
-  return Array.isArray(data.entries) && data.entries.length > 0;
 }
 
 function createSessionContext() {
@@ -172,7 +166,7 @@ function processCriticEntry(entry, context, sourceIndex, window) {
   }
   context.criticCoverage.checkpointEntries++;
   const data = entry.data;
-  if (!validCriticCheckpoint(data)) {
+  if (!validCheckpoint(data)) {
     context.criticCoverage.invalidCheckpoints++;
     return;
   }
@@ -188,7 +182,7 @@ function processCriticEntry(entry, context, sourceIndex, window) {
 function processCheckpointTask(task, details, context, sourceIndex) {
   context.agentCoverage.checkpointOccurrences++;
   const checkpoint = task.checkpoint;
-  if (!validAgentCheckpoint(checkpoint)) {
+  if (!validCheckpoint(checkpoint)) {
     context.agentCoverage.invalidCheckpoints++;
     return;
   }
@@ -230,7 +224,7 @@ function processAgentTask(task, details, context, sourceIndex) {
 
 function processAgentResult(entry, context, sourceIndex, window) {
   const details = entry.message.details;
-  if (!details || !Array.isArray(details.tasks) || details.kind === "review") return;
+  if (!details || !Array.isArray(details.tasks) || details.kind === "review-batch") return;
   const time = entryTime(entry);
   if (!inWindow(time, window.since, window.until)) {
     if (time === undefined && details.tasks.some((task) => task?.profileId || task?.checkpoint)) {
@@ -254,11 +248,6 @@ function processEntry(entry, context, sourceIndex, window) {
   processAgentResult(entry, context, sourceIndex, window);
 }
 
-/**
- * Analyze saved session entry lists: deduplicated Agent Run task checkpoints
- * from `agent_run`/`agent_result` results, and Plan Critic checkpoints from
- * custom entries, reported separately.
- */
 function resolveTerminalRows(context) {
   for (const row of context.terminalRows) {
     if (row.key && context.checkpointTaskKeys.has(row.key)) {
@@ -269,6 +258,11 @@ function resolveTerminalRows(context) {
   }
 }
 
+/**
+ * Analyze saved session entry lists: deduplicated Agent Run task checkpoints
+ * from `agent_run`/`agent_result` results, and Plan Critic checkpoints from
+ * custom entries, reported separately.
+ */
 export function analyzeSessions(sessions, { since, until } = {}) {
   const context = createSessionContext();
   const window = { since, until };
