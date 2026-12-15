@@ -63,6 +63,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [Declaration size breakdown](../scripts/declaration-size.mjs) — codemode declaration characters of one exported output schema per property path, including candidate schemas; use it to choose which unions to merge.
 - [Code tool usage report](ops/code-tool-usage.md) — session-log report of `code_*` result status, size, and the agent's next call, with interpretation limits.
 - [Agent Run routing report](ops/agent-run-routing.md) — session-log export and Jev classification of which profile the parent picks for which kind of Delegation Task, with the baseline before the `explore`/`general` roles.
+- [Agent Run usage report](ops/agent-run-usage.md) — session-log report of deduplicated Agent Run and Plan Critic checkpoints plus local reviewer replays: tool counts, heuristic test/typecheck/build calls per profile, repeated commands, and coverage limits.
 - [Code Orientation directory navigation](ops/code-orientation-directory-navigation.md) — inline entry points and direct files: evidence, change, benchmark results, and expected session effects to re-evaluate.
 
 ## Package design references

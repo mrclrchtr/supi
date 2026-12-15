@@ -85,10 +85,11 @@ function joinResults(tasks, text) {
   }
 }
 
-function readEntries(file) {
+/** Read JSONL session entries, skipping partially written lines. An optional line filter avoids parsing unrelated lines. */
+export function readEntries(file, lineFilter) {
   const entries = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line) continue;
+    if (!line || (lineFilter && !lineFilter(line))) continue;
     try {
       entries.push(JSON.parse(line));
     } catch {
@@ -98,7 +99,16 @@ function readEntries(file) {
   return entries;
 }
 
-function timestamp(value, flag) {
+/** Session JSONL files, optionally only those modified at or after `since` (epoch ms). */
+export function sessionFiles(sessionsDir, since) {
+  return readdirSync(sessionsDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => !since || statSync(file).mtimeMs >= since);
+}
+
+/** Parse a date, ISO timestamp, or relative `<days>d` value into epoch milliseconds. */
+export function parseTime(value, flag) {
   if (!value) return undefined;
   const days = /^(\d+)d$/.exec(value);
   const time = days ? Date.now() - Number(days[1]) * 86_400_000 : Date.parse(value);
@@ -131,12 +141,9 @@ function main() {
       process.env.PI_CODING_AGENT_SESSION_DIR ??
       join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "sessions"),
   );
-  const since = timestamp(values.since, "--since");
-  const until = timestamp(values.until, "--until");
-  const files = readdirSync(sessionsDir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
-    .map((entry) => join(entry.parentPath, entry.name))
-    .filter((file) => !since || statSync(file).mtimeMs >= since);
+  const since = parseTime(values.since, "--since");
+  const until = parseTime(values.until, "--until");
+  const files = sessionFiles(sessionsDir, since);
   const tasks = [];
   let sessionsWithTasks = 0;
   for (const file of files) {
