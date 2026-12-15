@@ -114,7 +114,20 @@ jobs:
       - name: Run hk checks
         env:
           MISE_EXEC_AUTO_INSTALL: "false"
+          SUPI_VITEST_REPORT: ${{ runner.temp }}/vitest-results.json
         run: mise exec -- hk check --all
+      - name: Upload Vitest results
+        if: ${{ !cancelled() }}
+        # Timings are diagnostic; artifact service failures must not block verification.
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-results
+          overwrite: true
+          path: ${{ runner.temp }}/vitest-results.json
+          # Earlier checks can fail before the test step starts.
+          if-no-files-found: ignore
+          retention-days: 14
 
   workspace-checks:
     needs: ci-plan

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
  */
 
 /** Read the cumulative CPU time counters, summed over all cores, in milliseconds. */
-function readCounters() {
+export function readCounters() {
   let busy = 0;
   let idle = 0;
   const cores = cpus();

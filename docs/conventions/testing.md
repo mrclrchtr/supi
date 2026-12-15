@@ -33,7 +33,17 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 
 - Test pure validation and parsing tables of a script CLI through the exported function. Keep one spawned-CLI case per failure route to cover the wiring.
 - Build expensive fixtures (Git checkouts, packed tarballs) at most once per test file and treat them as read-only; give each test its own copy or scratch directory. Examples: the templates in `scripts/__tests__/helpers/release-fixture.mjs` and `packWorkspacePackage` in `scripts/__tests__/pack-staged.test.mjs`.
-- CI uploads per-file and per-test durations of the `tests` job as the `vitest-results` artifact (`gh run download <run-id> -n vitest-results`). Compare it before and after runtime changes.
+- Wait for a bounded, observable completion signal rather than spawning a process on each poll. Then verify the result through the real interface. For example, `worktree-delegation.test.ts` waits for lock files to disappear and checks Git's worktree inventory once.
+- Exercise equivalent inputs at the cheapest boundary that distinguishes them. Keep a representative end-to-end case for the wiring. For example, `review-workflow.test.ts` resolves Git revision spellings through the real resolver and checks out the resolved pair once, with HEAD elsewhere.
+
+## Profiling test cost
+
+- `pnpm test:profile worktree-delegation` runs matching files from the landing suite (no `servers`) three times sequentially with one worker. Omit the filter for the whole suite. Set `--runs N` and `--workers N` to change the sample count and worker budget. Requires macOS or Linux with `/usr/bin/time`.
+- `pnpm test:profile --compare main worktree-delegation` measures the same selection in the clean, installed local main checkout and this worktree. Each pair reverses the order. The profiler rejects changes to HEAD, Git status or the set of measured files and passing cases. Keep both checkouts stable: editing an already modified file may not change its status. Avoid concurrent tests.
+- `--processes` counts Git starts through PATH and Node processes that inherit NODE_OPTIONS (including Vitest, excluding worker threads). The probes add overhead. Compare like with like.
+- Compare CPU time (user + system) separately from elapsed time. Busy cores measure the whole host. File times span the first test start to the last finish, excluding initial imports and suite setup. A range wider than half the median is marked `wide`; repeat under comparable load before attributing a small change to the code.
+- The printed directory under `.scratch/` holds raw samples and summaries in `current.json` and, for comparisons, `main.json`. The test rows follow Octalog's `test:benchmark:compare` format with no artificial load. Identical titles within a file are paired by occurrence.
+- In CI the `conventional-commits` job saves the landing suite's Vitest JSON from `hk check --all` for 14 days. Download it with `gh run download <run-id> -n vitest-results`. Inspect `testResults[].assertionResults[].duration` for individual test times in milliseconds.
 
 ## Spill-file tests
 

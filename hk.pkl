@@ -69,7 +69,10 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
       ["test"] {
         // Waits for the other steps, so Vitest does not share the CPU with tsc.
         exclusive = true
-        check = "pnpm -s test:ai"
+        // The CI job collects timings from this same run, alongside the agent reporter.
+        check = if (read?("env:SUPI_VITEST_REPORT") != null)
+          #"pnpm -s test:ai --reporter=json --outputFile.json="$SUPI_VITEST_REPORT""#
+        else "pnpm -s test:ai"
       }
     }
   }
