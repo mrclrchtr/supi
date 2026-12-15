@@ -102,6 +102,10 @@ _Avoid_: effective level, review strategy, reasoning transcript
 The Review Thinking Level that a selected model can use after capability limits are applied. It may be lower than the Requested Review Thinking Level and is the level used by Pi. New Local Reviewer Replays record both levels; older v1 records may not have the requested level.
 _Avoid_: configured level, review effort, reasoning transcript
 
+**Finding Assessment**:
+The containing Agent's judgment of a single finding at decision time, separating correctness against **Target Evidence** from current relevance to the live checkout. It can leave correctness unverified when no **Finding Verification** took place and is independent of the **Task Verdict** and the decision to fix.
+_Avoid_: acceptance, rejection, reviewer rating
+
 **Finding Verification**:
 The containing Agent's independent confirmation or refutation of each reported finding against Target Evidence before any mutation. It concludes by presenting the verified findings and asking the user what to do next.
 _Avoid_: Reviewer Session, review rerun, fixing
