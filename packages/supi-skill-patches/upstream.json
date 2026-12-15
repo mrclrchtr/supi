@@ -1,6 +1,6 @@
 {
   "repository": "mattpocock/skills",
-  "commit": "7dd7987c1ed67ba8703b93955830fc755546ec21",
+  "commit": "665a2d04a818b88e57e5f535f958794134857c25",
   "includedGroups": {
     "engineering": true,
     "productivity": true
@@ -43,8 +43,7 @@
     "misc": [
       "git-guardrails-claude-code",
       "migrate-to-shoehorn",
-      "scaffold-exercises",
-      "setup-pre-commit"
+      "scaffold-exercises"
     ],
     "productivity": [
       "grill-me",
