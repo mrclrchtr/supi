@@ -79,6 +79,13 @@ interface BackgroundReviewStart {
   readonly indicator?: ReviewIndicator;
 }
 
+/** Preserve an original startup failure as cause without changing the sanitized error message. */
+function reviewFailureError(outcome: { reason: string; cause?: unknown }): Error {
+  return outcome.cause === undefined
+    ? new Error(outcome.reason)
+    : new Error(outcome.reason, { cause: outcome.cause });
+}
+
 /**
  * Start a Background Review: run the start boundary in the call, then hand the Reviewer Sessions
  * to the session as one Run Batch and return its handle. Setup failures fail the call and leave
@@ -92,7 +99,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
   const launchId = owner.findLaunch(callId, ctx);
   if (!launchId) throw new Error("The background launch is not on the active branch.");
   const prepared = await prepareReview(start.request);
-  if (prepared.kind !== "prepared") throw new Error(prepared.reason);
+  if (prepared.kind !== "prepared") throw reviewFailureError(prepared);
   let handle: ReviewBatchHandle | undefined;
   try {
     await owner.start({
@@ -213,7 +220,7 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
     });
     try {
       const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
-      if (outcome.kind !== "completed") throw new Error(outcome.reason);
+      if (outcome.kind !== "completed") throw reviewFailureError(outcome);
       return withIgnoredSettingsNote(
         buildRunResult(outcome, config.postReviewPolicy, ctx.cwd),
         ignoredProjectKeys,

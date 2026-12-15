@@ -88,7 +88,7 @@ function workspaceFailureReason(error: unknown): string {
 
 type MaterializedReviewWorkspace =
   | { kind: "ready"; workspace: ReviewWorkspace }
-  | { kind: "invalid"; reason: string };
+  | { kind: "invalid"; reason: string; cause?: unknown };
 
 /** Materialize the frozen after state and validate its batch Review Scope before fan-out. */
 async function materializeReviewWorkspaceWithScope(
@@ -101,7 +101,7 @@ async function materializeReviewWorkspaceWithScope(
     workspace = await materializeReviewWorkspace(snapshot, signal);
   } catch (error) {
     signal?.throwIfAborted();
-    return { kind: "invalid", reason: workspaceFailureReason(error) };
+    return { kind: "invalid", reason: workspaceFailureReason(error), cause: error };
   }
   try {
     await validateReviewScope(snapshot, workspace.cwd, scope, signal);
@@ -239,7 +239,7 @@ export interface PreparedReview {
 export type PrepareReviewOutcome =
   | { kind: "prepared"; review: PreparedReview }
   | { kind: "no-target"; reason: string }
-  | { kind: "invalid"; reason: string };
+  | { kind: "invalid"; reason: string; cause?: unknown };
 
 /** Cancellation and progress for executing one prepared Review. */
 export interface ExecutePreparedReviewControl {

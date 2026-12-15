@@ -122,6 +122,34 @@ describe("agent review tool usage", () => {
     mocks.runReview.mockResolvedValue({ kind: "completed", details });
   });
 
+  it("keeps the sanitized workspace failure while attaching the startup error as cause", async () => {
+    const startupError = new Error("fatal: could not add worktree");
+    mocks.runReview.mockResolvedValueOnce({
+      kind: "invalid",
+      reason: "Could not create the Review Workspace.",
+      cause: startupError,
+    });
+    const pi = createPiMock();
+    registerReviewRunTool(pi);
+
+    const error = await getTool(pi, "review_run")
+      .execute(
+        "call",
+        { mode: "foreground", tasks: [{ id: "spec", instructions: "Review.", mode: "change" }] },
+        undefined,
+        undefined,
+        reviewContext(),
+      )
+      .then(
+        () => undefined,
+        (failure: unknown) => failure,
+      );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("Could not create the Review Workspace.");
+    expect((error as Error).cause).toBe(startupError);
+  });
+
   it("does not start status UI when the execution context has no UI", async () => {
     const pi = createPiMock();
     registerReviewRunTool(pi);

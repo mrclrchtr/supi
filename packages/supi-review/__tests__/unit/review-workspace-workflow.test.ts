@@ -72,4 +72,25 @@ describe("runReview Review Workspace boundary", () => {
     expect(mocks.runReviewer).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/frozen" }));
     expect(mocks.cleanup).toHaveBeenCalledOnce();
   });
+
+  it("sanitizes the workspace startup reason while retaining the original error as cause", async () => {
+    mocks.resolveReviewSnapshot.mockResolvedValue(snapshot);
+    const startupError = new Error("fatal: could not create worktree /private/secret");
+    mocks.materialize.mockRejectedValueOnce(startupError);
+
+    const outcome = await runReview({
+      cwd: "/source",
+      target: {},
+      reviewerModel: model,
+      review: {
+        tasks: [{ id: "standards", instructions: "Check standards.", mode: "change" }],
+      },
+    });
+
+    expect(outcome.kind).toBe("invalid");
+    if (outcome.kind !== "invalid") return;
+    expect(outcome.reason).toBe("Could not create the Review Workspace.");
+    expect(outcome.reason).not.toContain(startupError.message);
+    expect(outcome.cause).toBe(startupError);
+  });
 });

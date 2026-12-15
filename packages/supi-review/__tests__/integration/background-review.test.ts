@@ -138,7 +138,7 @@ describe("Background Review through registered tools", () => {
         returned = true;
         return result;
       });
-    await waitForReviewers(current, 1);
+    await waitForReviewers(current, 1, running);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(returned).toBe(false);
     await submitReview(sdk, current, "alpha", [finding]);
@@ -148,6 +148,22 @@ describe("Background Review through registered tools", () => {
     expect(text(result)).not.toContain("live checkout may differ");
     expect(result.usage?.totalTokens).toBe(15);
     expect(current.pi.messages).toHaveLength(0);
+  });
+
+  it("surfaces a pending Review call failure while waiting for Reviewers", async () => {
+    const current = await startHarness();
+    const startupError = new Error("Could not create the Review Workspace.", {
+      cause: new Error("fatal: could not add worktree"),
+    });
+
+    const failure = await waitForReviewers(current, 1, Promise.reject(startupError)).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBe(startupError);
+    expect((failure as Error).cause).toBe(startupError.cause);
+    expect(current.children).toHaveLength(0);
   });
 
   it.each(["tui", "rpc"] as const)(
@@ -170,7 +186,7 @@ describe("Background Review through registered tools", () => {
       const current = await startHarness();
       Object.assign(current.ctx, { mode });
       const running = current.invoke("review_run", { tasks: [task("alpha")] });
-      await waitForReviewers(current, 1);
+      await waitForReviewers(current, 1, running);
       await submitReview(sdk, current, "alpha", [finding]);
       const result = await running;
       expect(text(result)).toContain("Verdict: ISSUES");
