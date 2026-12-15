@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import agentExtension from "@mrclrchtr/supi-agent/extension";
 import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getTool } from "@mrclrchtr/supi-test-utils";
@@ -124,14 +125,76 @@ describe("collecting a Background Review", () => {
     expect(tokens[2]).toBe(0);
   });
 
+  it("accepts a fallback verdict only after fresh inspection of the frozen change", async () => {
+    harness = await reviewHarness(sdk, { recoveryModel: "test/fallback", auditEnabled: true });
+    const current = harness;
+    writeFileSync(
+      join(current.ctx.cwd, ".pi/settings.json"),
+      JSON.stringify({ enabledModels: ["test/fallback"] }),
+    );
+    if (!current.ctx.model) throw new Error("Missing test model");
+    const fallback = { ...current.ctx.model, id: "fallback" };
+    current.ctx.modelRegistry.getAvailable = () => [fallback];
+    const started = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("blind"), task("inspected")],
+    });
+    await waitForReviewers(current, 2);
+    for (const id of ["blind", "inspected"]) {
+      const child = current.child(id);
+      child.failProvider("Unavailable");
+      await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
+      expect(child.session.setModel).toHaveBeenCalledWith(fallback);
+      expect(child.session.setActiveToolsByName).toHaveBeenLastCalledWith(
+        expect.arrayContaining(["read", "submit_review"]),
+      );
+      if (id === "inspected") {
+        child.session.messages.push(
+          {
+            role: "assistant",
+            content: [
+              { type: "toolCall", id: "r", name: "read", arguments: { path: "../target.diff" } },
+            ],
+          },
+          {
+            role: "toolResult",
+            toolName: "read",
+            toolCallId: "r",
+            isError: false,
+            content: [{ type: "text", text: "@@ -1 +1 @@\n-base\n+frozen" }],
+          },
+        );
+      }
+      await submitReview(sdk, current, id);
+    }
+    const collected = await current.invoke("agent_result", {
+      batchId: (started.details as { batchId: string }).batchId,
+      wait: true,
+    });
+    expect(text(collected)).toMatch(/## blind\n[^#]*Status: failed/);
+    expect(text(collected)).toMatch(/## inspected\n[^#]*Verdict: PASS/);
+    const directory = join(current.agentDir, "supi-review", "audits");
+    const audits = readdirSync(directory).filter((name) => name.endsWith(".json"));
+    expect(audits).toHaveLength(2);
+    for (const name of audits) {
+      const { trace } = JSON.parse(readFileSync(join(directory, name), "utf8"));
+      expect(trace.timeline).toContainEqual(
+        expect.objectContaining({ type: "inspection_retry_start", modelId: "test/fallback" }),
+      );
+      expect(trace.timeline).not.toContainEqual(
+        expect.objectContaining({ type: "recovery_turn_start" }),
+      );
+    }
+  });
+
   it("reports failed and stopped tasks beside completed ones with Usage counted once", async () => {
     const { current, batchId } = await start(["alpha", "beta", "gamma"]);
     await submitReview(sdk, current, "alpha", [finding]);
     const beta = current.child("beta");
     beta.fail();
-    // Usable history starts one Submission Recovery turn; its failure keeps the original one.
-    await vi.waitFor(() => expect(beta.session.prompt).toHaveBeenCalledTimes(2));
-    beta.fail();
+    // Without Target Evidence or a fallback, beta must finish without retrying.
+    await vi.waitFor(() => expect(beta.runtime.dispose).toHaveBeenCalled());
+    expect(beta.session.prompt).toHaveBeenCalledTimes(1);
     const gamma = current.child("gamma");
     gamma.bill("Inspecting.");
     const registry = getAgentRunRegistry(current.pi);
@@ -154,8 +217,7 @@ describe("collecting a Background Review", () => {
         { taskId: "gamma", status: "canceled" },
       ],
     });
-    // alpha 15, beta 15 for its turn plus 15 for recovery, gamma 15 before its stop.
-    expect(collected.usage?.totalTokens).toBe(60);
+    expect(collected.usage?.totalTokens).toBe(45);
     const repeated = await current.invoke("agent_result", { batchId });
     expect(repeated.usage).toBeUndefined();
   });

@@ -307,5 +307,32 @@ export function buildReviewPacket(
       : stateInspectionGuidance(snapshot.target)),
   );
   const prompt = parts.join("\n");
-  return { prompt, packetHash: sha256(prompt), taskId: task.id };
+  return {
+    prompt,
+    packetHash: sha256(prompt),
+    taskId: task.id,
+    packetContainsTarget: embedsTarget(workspace, snapshot, scope, change),
+  };
+}
+
+/** Full after-side files suffice for additions, never for a missing before side. */
+function embedsTarget(
+  workspace: ReviewPacketWorkspace | undefined,
+  snapshot: ReviewSnapshot,
+  scope: ReviewScope,
+  change: boolean,
+): boolean {
+  const embedded = new Set<string>();
+  const root = workspace?.instructionFiles?.root;
+  if (root?.content.trim()) embedded.add(root.path);
+  for (const file of workspace?.criteria?.files ?? []) {
+    if (file.excerpts.some((excerpt) => !excerpt.headingPath.length && excerpt.text.trim()))
+      embedded.add(file.path);
+  }
+  if (change)
+    return (
+      snapshot.changes.length > 0 &&
+      snapshot.changes.every((file) => file.status === "A" && embedded.has(file.path))
+    );
+  return !!scope.paths?.length && scope.paths.every((path) => embedded.has(path));
 }

@@ -57,7 +57,7 @@ export interface RunReviewInput {
   reviewerCodemodeEnabled?: boolean;
   /** Reviewer Web Access snapshot captured in the containing session; omitted means none. */
   reviewerWebTools?: ChildWebToolProvision;
-  /** Optional explicit second model for Submission Recovery. */
+  /** Optional explicit second model for fresh inspection or Submission Recovery. */
   recoveryModel?: ReviewModelSelection;
   /** Requested recovery model id when configuration did not resolve. */
   recoveryModelId?: string;

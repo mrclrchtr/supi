@@ -71,7 +71,7 @@ export function resolveAgentReviewModel(
   };
 }
 
-/** Resolve one explicit configured Submission Recovery model when it is available. */
+/** Resolve one explicit configured recovery model when it is available. */
 export function resolveRecoveryReviewModel(
   ctx: Pick<ExtensionContext, "cwd" | "modelRegistry" | "model">,
   configuredModelId: string,

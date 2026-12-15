@@ -206,9 +206,8 @@ export async function runReviewer(invocation: ReviewerInvocation): Promise<Revie
   );
   let session: AgentRunSessionView | undefined;
   const recovery = new ReviewRecoveryPolicy({
-    originalModel: invocation.model,
-    ...(invocation.recoveryModel ? { recoveryModel: invocation.recoveryModel } : {}),
-    ...(invocation.recoveryModelId ? { recoveryModelId: invocation.recoveryModelId } : {}),
+    invocation,
+    requestedThinkingLevel,
     submission: holder,
     terminal: recoveryTerminal,
     trace: () => observation.trace,
@@ -267,9 +266,9 @@ export async function runReviewer(invocation: ReviewerInvocation): Promise<Revie
     outcome.kind === "canceled" || outcome.kind === "timeout" ? undefined : recovery.result();
   const result: ReviewerRunResult = {
     ...outcome,
-    modelId: invocation.model.canonicalId,
+    modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,
     requestedThinkingLevel,
-    effectiveThinkingLevel,
+    effectiveThinkingLevel: recovery.inspector?.thinkingLevel ?? effectiveThinkingLevel,
     ...observedResultFields(observation),
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };

@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.0.0]
+
+- A failed reviewer can no longer pass a review from a file list alone ([#823](https://github.com/mrclrchtr/supi/issues/823)). **Migration:** Set `review.recoveryModel` to `disabled` before upgrading unless you allow that model to inspect the repository with all reviewer tools, including `bash`, and incur the cost of a new inspection.
+
 ## [20.3.0]
 
 - `review_run` reports workspace startup failures while you wait for reviewers and preserves Markdown section boundaries after repeated definitions.

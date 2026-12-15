@@ -35,7 +35,7 @@ export interface ReviewConfig extends Record<string, unknown> {
   agentModel: string;
   /** Configured Reviewer thinking level; validated when Reviewer Sessions start. */
   reviewerThinkingLevel: string;
-  /** Explicit canonical Submission Recovery model id, or `disabled`. */
+  /** Explicit canonical fallback inspection and submission model id, or `disabled`. */
   recoveryModel: string;
   /** Record every reviewer's local replay and enable replay retrieval. */
   auditEnabled: boolean;
@@ -256,7 +256,7 @@ export function registerReviewSettings(
           key: "recoveryModel",
           label: "Recovery model",
           description:
-            "Optional explicit model for the final same-session Submission Recovery Turn.",
+            "Retries an early failure with full reviewer tools or submits a review after inspection.",
           includeDisabled: true,
         },
         {

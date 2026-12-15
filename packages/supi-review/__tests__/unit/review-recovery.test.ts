@@ -10,6 +10,7 @@ vi.mock("../../src/tool/review_run/child-session.ts", () => ({
 
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { ReviewAuditTraceCollector } from "../../src/audit/review-audit.ts";
+import { buildReviewPacket } from "../../src/target/packet.ts";
 import { redactDeclineSecrets } from "../../src/tool/review_run/recovery.ts";
 import { runReviewer } from "../../src/tool/review_run/runner.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
@@ -61,17 +62,31 @@ function view(messages: unknown[]): AgentRunSessionView {
   };
 }
 
+function inspection(path = "a.ts") {
+  return [
+    {
+      role: "assistant",
+      content: [{ type: "toolCall", id: "r", name: "read", arguments: { path } }],
+    },
+    {
+      role: "toolResult",
+      toolCallId: "r",
+      toolName: "read",
+      isError: false,
+      content: [{ type: "text", text: "export const value = 2;" }],
+    },
+  ];
+}
+
 describe("Reviewer Submission Recovery", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("turns off opted-in codemode for submission recovery and leaves only terminal tools", async () => {
     const authorizedAuxiliaryModels = { classifiers: [], images: [] } as const;
     mocks.runIsolatedChild.mockImplementation(async (config) => {
-      config.onSessionCreated?.(
-        view([{ role: "assistant", content: [{ type: "text", text: "inspection complete" }] }]),
-      );
+      config.onSessionCreated?.(view(inspection()));
       const step = await config.continuation.resolveNext({
-        session: view([{ role: "assistant", content: [] }]),
+        session: view(inspection()),
         initialFailureCode: "missing-completion",
         nextTurn: 1,
       });
@@ -116,9 +131,9 @@ describe("Reviewer Submission Recovery", () => {
 
   it("uses an explicit cross-provider model once after the original recovery turn", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
-      config.onSessionCreated?.(view([{ role: "toolResult", toolName: "read", content: [] }]));
+      config.onSessionCreated?.(view(inspection()));
       const first = await config.continuation.resolveNext({
-        session: view([{ role: "toolResult", toolName: "read", content: [] }]),
+        session: view(inspection()),
         initialFailureCode: "unexpected-runner-failure",
         nextTurn: 1,
       });
@@ -130,7 +145,7 @@ describe("Reviewer Submission Recovery", () => {
         promptAccepted: true,
       });
       const second = await config.continuation.resolveNext({
-        session: view([{ role: "toolResult", toolName: "read", content: [] }]),
+        session: view(inspection()),
         initialFailureCode: "unexpected-runner-failure",
         nextTurn: 2,
         previousTurn: {
@@ -177,7 +192,7 @@ describe("Reviewer Submission Recovery", () => {
 
   it("does not give the original model a second recovery turn", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
-      const retained = view([{ role: "assistant", content: [] }]);
+      const retained = view(inspection());
       await config.continuation.resolveNext({
         session: retained,
         initialFailureCode: "missing-completion",
@@ -203,7 +218,7 @@ describe("Reviewer Submission Recovery", () => {
 
   it("stops the chain after a decline even when a recovery model is configured", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
-      const retained = view([{ role: "assistant", content: [] }]);
+      const retained = view(inspection());
       await config.continuation.resolveNext({
         session: retained,
         initialFailureCode: "missing-completion",
@@ -234,9 +249,9 @@ describe("Reviewer Submission Recovery", () => {
 
   it("redacts and bounds a decline while retaining the original failure", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
-      config.onSessionCreated?.(view([{ role: "assistant", content: [] }]));
+      config.onSessionCreated?.(view(inspection()));
       await config.continuation.resolveNext({
-        session: view([{ role: "assistant", content: [] }]),
+        session: view(inspection()),
         initialFailureCode: "missing-completion",
         nextTurn: 1,
       });
@@ -283,7 +298,7 @@ describe("Reviewer Submission Recovery", () => {
   it("omits recovery provenance when cancellation wins after step selection", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
       await config.continuation.resolveNext({
-        session: view([{ role: "assistant", content: [] }]),
+        session: view(inspection()),
         initialFailureCode: "missing-completion",
         nextTurn: 1,
       });
@@ -298,12 +313,62 @@ describe("Reviewer Submission Recovery", () => {
     await expect(runReviewer(invocation)).resolves.not.toHaveProperty("submissionRecovery");
   });
 
-  it("does not recover without retained assistant or tool evidence", async () => {
+  it.each(["CLAUDE.md", "other.md"])(
+    "counts an embedded new file only when it is the target (%s)",
+    async (path) => {
+      const target = { ...snapshot, changes: [{ path, status: "A", additions: 1, deletions: 0 }] };
+      const packet = buildReviewPacket(
+        target,
+        { tasks: [invocation.task] },
+        {},
+        invocation.task,
+        originalModel,
+        {
+          dependencyBootstrapRan: false,
+          instructionFiles: {
+            root: {
+              path: "CLAUDE.md",
+              content: "Use English.",
+              lines: 1,
+              bytes: 12,
+              sha256: "d".repeat(64),
+            },
+            indexed: [],
+            deleted: [],
+          },
+        },
+      );
+      mocks.runIsolatedChild.mockImplementation(async (config) => {
+        const session = view([
+          { role: "user", content: [{ type: "text", text: config.prompt }] },
+          { role: "assistant", stopReason: "error", content: [] },
+        ]);
+        const step = await config.continuation.resolveNext({
+          session,
+          initialFailureCode: "unexpected-runner-failure",
+          nextTurn: 1,
+        });
+        expect(step?.activeTools).toEqual(
+          path === "CLAUDE.md" ? ["submit_review", "decline_review_recovery"] : undefined,
+        );
+        return { kind: "failed", failureCode: "unexpected-runner-failure", diagnostics };
+      });
+      await runReviewer({ ...invocation, ...packet, snapshot: target });
+    },
+  );
+
+  it("does not recover after an early failure with no resolved fallback", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
       config.onSessionCreated?.(view([{ role: "user", content: "packet" }]));
       const step = await config.continuation.resolveNext({
-        session: view([]),
-        initialFailureCode: "missing-completion",
+        session: view([
+          ...inspection("CLAUDE.md"),
+          ...inspection().map((message) =>
+            message.role === "toolResult" ? { ...message, isError: true } : message,
+          ),
+          { role: "assistant", stopReason: "error", content: [] },
+        ]),
+        initialFailureCode: "unexpected-runner-failure",
         nextTurn: 1,
       });
       expect(step).toBeUndefined();
@@ -338,9 +403,9 @@ describe("Reviewer Submission Recovery", () => {
   it("reports exhausted recovery and exact per-turn usage deltas", async () => {
     const firstUsage = usage(2);
     mocks.runIsolatedChild.mockImplementation(async (config) => {
-      config.onSessionCreated?.(view([{ role: "assistant", content: [] }]));
+      config.onSessionCreated?.(view(inspection()));
       await config.continuation.resolveNext({
-        session: view([{ role: "assistant", content: [] }]),
+        session: view(inspection()),
         initialFailureCode: "unexpected-runner-failure",
         nextTurn: 1,
       });

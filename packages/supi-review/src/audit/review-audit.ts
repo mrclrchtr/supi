@@ -26,6 +26,8 @@ export interface ReviewAuditTimelineEntry {
     | "turn_end"
     | "tool_start"
     | "tool_end"
+    | "inspection_retry_start"
+    | "inspection_retry_end"
     | "recovery_turn_start"
     | "recovery_turn_end"
     | "model_switch_succeeded"

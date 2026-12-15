@@ -7,26 +7,27 @@ import type {
 import { redactDebugData } from "@mrclrchtr/supi-core/debug";
 import type { ReviewAuditTraceCollector } from "../../audit/review-audit.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
+import { clampReviewThinkingLevel, type ReviewThinkingLevel } from "../../thinking.ts";
 import type {
-  ReviewModelSelection,
+  ReviewerInvocation,
   ReviewSubmission,
   SubmissionRecovery,
   SubmissionRecoveryAttempt,
 } from "../../types.ts";
 import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
+import { hasTargetEvidence } from "./inspection.ts";
 
 const RECOVERY_TOOLS = ["submit_review", "decline_review_recovery"] as const;
 const RECOVERY_PROMPT = [
-  "Inspection is complete.",
+  "Only submit if retained Target Evidence supports the review. Otherwise decline.",
   "Use only the retained Reviewer Session history. Do not inspect more Target Evidence.",
   "Call submit_review with the final structured review, or call decline_review_recovery with a reason.",
   "You must call exactly one of these terminal tools.",
 ].join(" ");
 
 interface ReviewRecoveryPolicyOptions {
-  originalModel: ReviewModelSelection;
-  recoveryModel?: ReviewModelSelection;
-  recoveryModelId?: string;
+  invocation: ReviewerInvocation;
+  requestedThinkingLevel: ReviewThinkingLevel;
   submission: { value?: ReviewSubmission };
   terminal: ReviewRecoveryTerminalState;
   trace?: () => ReviewAuditTraceCollector | undefined;
@@ -37,10 +38,15 @@ export class ReviewRecoveryPolicy {
   readonly continuation: AgentRunContinuation;
   readonly #attempts: SubmissionRecoveryAttempt[] = [];
 
+  #retry?: { modelId: string; thinkingLevel: ReviewThinkingLevel };
+  /** Attribute a fresh inspection only once the fallback prompt was accepted. */
+  inspector?: { modelId: string; thinkingLevel: ReviewThinkingLevel };
+
   constructor(private readonly options: ReviewRecoveryPolicyOptions) {
-    const secondModelId = options.recoveryModel?.canonicalId ?? options.recoveryModelId;
+    const { invocation } = options;
+    const secondModelId = invocation.recoveryModel?.canonicalId ?? invocation.recoveryModelId;
     const hasDistinctSecondModel =
-      secondModelId !== undefined && secondModelId !== options.originalModel.canonicalId;
+      secondModelId !== undefined && secondModelId !== invocation.model.canonicalId;
     this.continuation = {
       maxTurns: hasDistinctSecondModel ? 2 : 1,
       resolveNext: (context) => this.#resolveNext(context),
@@ -66,11 +72,45 @@ export class ReviewRecoveryPolicy {
   }
 
   #resolveNext(context: AgentRunContinuationContext) {
-    if (
-      this.options.terminal.choice !== undefined ||
-      !hasUsableReviewHistory(context.session.messages)
-    ) {
-      return undefined;
+    const { invocation, terminal } = this.options;
+    if (terminal.choice !== undefined || this.#retry) return undefined;
+    if (!hasTargetEvidence(invocation, context.session.messages)) {
+      const fallback = invocation.recoveryModel;
+      if (
+        context.nextTurn !== 1 ||
+        context.initialFailureCode !== "unexpected-runner-failure" ||
+        !fallback ||
+        fallback.canonicalId === invocation.model.canonicalId
+      )
+        return undefined;
+      this.#retry = {
+        modelId: fallback.canonicalId,
+        thinkingLevel: clampReviewThinkingLevel(
+          fallback.model,
+          this.options.requestedThinkingLevel,
+        ),
+      };
+      terminal.canSubmit = (callId) => {
+        const messages = context.session.messages;
+        // A read requested alongside submit_review cannot have informed that submission.
+        const submission = messages.findIndex(
+          (message) =>
+            message.role === "assistant" &&
+            Array.isArray(message.content) &&
+            message.content.some((block) => block?.type === "toolCall" && block.id === callId),
+        );
+        return hasTargetEvidence(
+          invocation,
+          submission < 0 ? messages : messages.slice(0, submission),
+        );
+      };
+      return {
+        prompt:
+          "Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, use read on the saved target diff or a target file.",
+        activeTools: context.session.getActiveToolNames(),
+        thinkingLevel: this.#retry.thinkingLevel,
+        model: { modelId: fallback.canonicalId, value: fallback.model },
+      };
     }
     if (context.nextTurn === 1) {
       return {
@@ -80,9 +120,8 @@ export class ReviewRecoveryPolicy {
       };
     }
     if (context.nextTurn !== 2) return undefined;
-    const requestedModelId =
-      this.options.recoveryModel?.canonicalId ?? this.options.recoveryModelId;
-    if (!requestedModelId || requestedModelId === this.options.originalModel.canonicalId) {
+    const requestedModelId = invocation.recoveryModel?.canonicalId ?? invocation.recoveryModelId;
+    if (!requestedModelId || requestedModelId === invocation.model.canonicalId) {
       return undefined;
     }
     return {
@@ -91,7 +130,7 @@ export class ReviewRecoveryPolicy {
       thinkingLevel: "low" as const,
       model: {
         modelId: requestedModelId,
-        ...(this.options.recoveryModel ? { value: this.options.recoveryModel.model } : {}),
+        ...(invocation.recoveryModel ? { value: invocation.recoveryModel.model } : {}),
       },
     };
   }
@@ -100,7 +139,10 @@ export class ReviewRecoveryPolicy {
     const trace = this.options.trace?.();
     if (!trace) return;
     if (event.type === "turn-start") {
-      trace.markRecovery({ type: "recovery_turn_start", modelId: event.modelId });
+      trace.markRecovery({
+        type: this.#retry ? "inspection_retry_start" : "recovery_turn_start",
+        modelId: event.modelId,
+      });
       return;
     }
     if (event.type === "model-switch") {
@@ -111,7 +153,7 @@ export class ReviewRecoveryPolicy {
       return;
     }
     trace.markRecovery({
-      type: "recovery_turn_end",
+      type: this.#retry ? "inspection_retry_end" : "recovery_turn_end",
       modelId: event.modelId,
       outcome: this.#terminalOutcome(event.outcome),
     });
@@ -132,6 +174,10 @@ export class ReviewRecoveryPolicy {
   }
 
   #observeTurn(turn: AgentRunContinuationTurn): void {
+    if (this.#retry) {
+      if (turn.promptAccepted) this.inspector = this.#retry;
+      return;
+    }
     const outcome = this.#terminalOutcome(turn.outcome);
     this.#attempts.push({
       modelId: turn.modelId,
@@ -139,24 +185,6 @@ export class ReviewRecoveryPolicy {
       ...(turn.usage ? { usage: turn.usage } : {}),
     });
   }
-}
-
-/** Retained history is usable when it contains an assistant message or any tool call or result. */
-export function hasUsableReviewHistory(messages: readonly unknown[]): boolean {
-  return messages.some((message) => {
-    if (!message || typeof message !== "object") return false;
-    const candidate = message as { role?: unknown; content?: unknown };
-    if (candidate.role === "assistant" || candidate.role === "toolResult") return true;
-    return (
-      Array.isArray(candidate.content) &&
-      candidate.content.some(
-        (block) =>
-          block !== null &&
-          typeof block === "object" &&
-          (block as { type?: unknown }).type === "toolCall",
-      )
-    );
-  });
 }
 
 /** Normalize, bound, and redact a parent-facing recovery decline reason. */

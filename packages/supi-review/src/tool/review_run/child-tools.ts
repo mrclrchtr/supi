@@ -55,6 +55,8 @@ export const REVIEW_CHILD_TOOL_SPECS = {
 export interface ReviewRecoveryTerminalState {
   choice?: "submitted" | "declined" | "conflict";
   reason?: string;
+  /** Reject an inspection retry that skipped the target. */
+  canSubmit?: (callId: string) => boolean;
 }
 
 /** Build the fixed structured delivery tool retained for one Reviewer Session. */
@@ -63,9 +65,9 @@ export function createReviewSubmissionTool(
   recovery?: ReviewRecoveryTerminalState,
 ) {
   const spec = REVIEW_CHILD_TOOL_SPECS.submitReview;
-  return defineTool({
+  return defineTool<typeof spec.parameters, ReviewSubmission | { reason: string }>({
     ...spec,
-    execute: async (_id, args) => {
+    execute: async (id, args) => {
       if (!Value.Check(spec.parameters, args)) throw new Error("Invalid review submission.");
       const { verdict: _, ...normalized } = normalizeReviewSubmission(
         args as Parameters<typeof normalizeReviewSubmission>[0],
@@ -73,6 +75,16 @@ export function createReviewSubmissionTool(
       if (recovery?.choice === "declined" || recovery?.choice === "conflict") {
         recovery.choice = "conflict";
         throw new Error("Submission Recovery already has a terminal choice.");
+      }
+      if (recovery?.canSubmit && !recovery.canSubmit(id)) {
+        return {
+          content: [
+            { type: "text" as const, text: "No Target Evidence inspected. Review failed." },
+          ],
+          details: { reason: "missing-target-evidence" },
+          isError: true,
+          terminate: true,
+        };
       }
       if (recovery) recovery.choice = "submitted";
       submission.value = normalized;

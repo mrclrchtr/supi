@@ -139,7 +139,7 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 | Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `/agents` and `/supi-agent-cleanup` stay. |
 | Reviewer model | `agentModel` | current session model | Model for all reviewers of a review |
 | Reviewer thinking level | `reviewerThinkingLevel` | `max` | Reasoning level of reviewers, limited to what the model supports |
-| Recovery model | `recoveryModel` | disabled | Optional second model that gets one more turn when a reviewer ends without a result. The reviewer model always gets the first retry. |
+| Recovery model | `recoveryModel` | disabled | If the provider fails before inspection, a different model can inspect the same frozen files once with the reviewer’s tools. Without evidence, the task fails. After inspection, the reviewer retries submission first, then this model can submit from the same history. |
 | Reviewer codemode | `reviewerCodemodeEnabled` | off | Lets reviewers use Pi codemode scripts and the classifier and image models of the session |
 | Reviewer web access | `reviewerWebEnabled` | off | Gives reviewers the web tools that your session has from [`supi-web`](../supi-web/README.md). Web content can explain criteria, but every finding must rest on code. |
 | Bootstrap command | `bootstrapCommand` | empty | Shell command that runs once in the review copy before reviewers start, for example `pnpm install --frozen-lockfile`. When empty, a reviewer can install dependencies when needed. |
@@ -158,7 +158,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 | Every request | ~1,250 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,050 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
-| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A reviewer that ends without a result can get one or two more turns. |
+| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A failed reviewer can retry submission up to twice or start one new inspection with the recovery model. A new inspection can cost as much as another review. |
 
 To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
 
@@ -172,7 +172,7 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 
 ## Privacy and security
 
-- Reviewers send repository content to the reviewer model's provider, like the main agent does.
+- Reviewers send repository content to the reviewer model's provider and, on retry, to the configured recovery model's provider. The recovery model can use the same inspection tools, including `bash`.
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.
 - In a project that you have not trusted, its `.pi/supi/config.json` cannot set the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, or **After review**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
 - With **Reviewer codemode**, auxiliary model calls can send repository content to other providers and cost money. With **Reviewer web access**, search queries and URLs go to external services.

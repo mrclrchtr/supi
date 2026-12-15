@@ -249,6 +249,10 @@ export interface ReviewerAuditRequest {
 
 export interface ReviewerInvocation {
   prompt: string;
+  /** The retained packet itself includes the complete selected target content. */
+  packetContainsTarget?: boolean;
+  /** Workspace-relative saved patch, absent for state reviews. */
+  targetDiffPath?: string;
   /** Enable codemode scripting during Reviewer investigation, never during recovery. */
   reviewerCodemodeEnabled?: boolean;
   /** Frozen classifier/image authorization shared across Reviewer siblings in this Review. */
@@ -261,7 +265,7 @@ export interface ReviewerInvocation {
   packetHash: string;
   task: ReviewTask;
   model: ReviewModelSelection;
-  /** Optional explicit second model for Submission Recovery. */
+  /** Optional explicit second model for fresh inspection or Submission Recovery. */
   recoveryModel?: ReviewModelSelection;
   /** Requested recovery model id when configuration did not resolve. */
   recoveryModelId?: string;
@@ -385,6 +389,8 @@ export interface ReviewReportReference {
 
 export interface ReviewPacket {
   prompt: string;
+  /** True only when the packet embeds the selected target files in full. */
+  packetContainsTarget: boolean;
   /** SHA-256 of prompt encoded as UTF-8, used to verify adapter parity. */
   packetHash: string;
   taskId: string;

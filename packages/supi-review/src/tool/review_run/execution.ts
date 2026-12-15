@@ -310,6 +310,8 @@ export async function executeReviewTasks(
           ...reviewerOptions,
           task,
           prompt: packet.prompt,
+          packetContainsTarget: packet.packetContainsTarget,
+          targetDiffPath: task.mode === "change" ? packetWorkspace.targetDiff?.path : undefined,
           packetHash: packet.packetHash,
           ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
           ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),

@@ -34,6 +34,8 @@ Reviewer resource loading goes through the runtime's `createIsolatedAgentResourc
 
 ## Submission Recovery
 
+Require retained Target Evidence, not just tool calls or a change inventory. On an early provider failure without evidence, a distinct configured `review.recoveryModel` may inspect once with the original tools and criteria. Reject submission without evidence and record this inspection separately from Submission Recovery.
+
 After an accepted Reviewer Packet settles with usable history but no valid structured submission, Agent Run can perform one low-thinking same-session turn on the original model and one optional turn on `review.recoveryModel`. Recovery uses exactly `submit_review` and `decline_review_recovery`; codemode is inactive even when Reviewer investigation opted in, and only those two terminal tools are active. It must not start after creation, readiness, preflight, cancellation, or timeout failure. Declined or exhausted recovery keeps the original failure and has no Task Verdict.
 
 ## Result grammar
