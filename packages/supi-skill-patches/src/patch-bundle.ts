@@ -15,26 +15,32 @@ export function normalizePatchText(text: string): string {
   return `${lines.map((line) => line.replace(/[ \t]+$/u, "")).join("\n")}\n`;
 }
 
-/** Compose the deterministic pnpm patch from its per-file fragments. */
-export function composePatch(): string {
-  const files = existsSync(filesRoot)
-    ? walkFiles(filesRoot).filter((path) => path.endsWith(".patch"))
-    : [];
-  // Normalize each fragment so the combined patch is canonical: the repo's
-  // whitespace hook strips trailing whitespace at commit time, and the lockfile
-  // records a hash of the checked-in patch. A non-canonical fragment would
-  // otherwise flip that hash on every edit.
-  return files.map((path) => normalizePatchText(readFileSync(path, "utf8"))).join("");
+/** Keep validation read-only and use the same canonical bytes for fragments and pnpm's hash. */
+function composePatch(root: string) {
+  const directory = join(root, "files");
+  const files = existsSync(directory) ? walkFiles(directory) : [];
+  const changes: { path: string; text: string }[] = [];
+  let patch = "";
+  for (const path of files) {
+    if (!path.endsWith(".patch")) continue;
+    const source = readFileSync(path, "utf8");
+    const text = normalizePatchText(source);
+    if (source !== text) changes.push({ path, text });
+    patch += text;
+  }
+  return { changes, patch };
 }
 
-/** Write the combined patch consumed by pnpm, or remove it when no fragments exist. */
-export function writeCombinedPatch(): void {
-  const patch = composePatch();
+/** Normalize changed fragments and update the pnpm patch, removing it if no fragments exist. */
+export function writeCombinedPatch(root = patchRoot): void {
+  const { changes, patch } = composePatch(root);
+  for (const { path, text } of changes) writeFileSync(path, text);
+  const target = join(root, "combined.patch");
   if (patch.length === 0) {
-    rmSync(combinedPath, { force: true });
-    return;
+    rmSync(target, { force: true });
+  } else if (!existsSync(target) || readFileSync(target, "utf8") !== patch) {
+    writeFileSync(target, patch);
   }
-  writeFileSync(combinedPath, patch);
 }
 
 function fragmentPath(chunk: string): string {
@@ -68,20 +74,15 @@ export function splitCombinedPatch(): void {
 }
 
 /** Return errors when the checked-in pnpm patch differs from its fragments. */
-export function validatePatchBundle(): string[] {
+export function validatePatchBundle(root = patchRoot): string[] {
   const errors: string[] = [];
-  const fragmentFiles = existsSync(filesRoot)
-    ? walkFiles(filesRoot).filter((path) => path.endsWith(".patch"))
-    : [];
-  for (const path of fragmentFiles) {
-    if (normalizePatchText(readFileSync(path, "utf8")) === readFileSync(path, "utf8")) {
-      continue;
-    }
+  const { changes, patch: expected } = composePatch(root);
+  for (const { path } of changes) {
     errors.push(
       `Patch fragment has trailing whitespace: ${relative(packageRoot, path).split(sep).join("/")} — run pnpm skills:patches:compose after editing fragments.`,
     );
   }
-  const expected = composePatch();
+  const combinedPath = join(root, "combined.patch");
   if (!existsSync(combinedPath)) {
     return expected.length === 0
       ? errors

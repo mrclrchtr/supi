@@ -1,5 +1,20 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { normalizePatchText, validatePatchBundle } from "../../src/patch-bundle.ts";
+import {
+  normalizePatchText,
+  validatePatchBundle,
+  writeCombinedPatch,
+} from "../../src/patch-bundle.ts";
 import { validateSkillMirror } from "../../src/skill-mirror.ts";
 
 describe("skill patch maintenance", () => {
@@ -12,6 +27,29 @@ describe("skill patch maintenance", () => {
       normalizePatchText(" a \nb \n"),
     );
   });
+
+  it("repairs dirty fragments without rewriting canonical files or changing the patch hash", ({
+    onTestFinished,
+  }) => {
+    const root = mkdtempSync(join(tmpdir(), "skill-patches-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, "files"));
+    const dirty = join(root, "files", "a.patch");
+    const clean = join(root, "files", "b.patch");
+    const combined = join(root, "combined.patch");
+    writeFileSync(dirty, "+a \n");
+    writeFileSync(clean, "+b\n");
+    writeFileSync(combined, "+a\n+b\n");
+    for (const path of [clean, combined]) utimesSync(path, 1000, 1000);
+
+    expect(validatePatchBundle(root)).toEqual([expect.stringContaining("a.patch")]);
+    expect(readFileSync(dirty, "utf8")).toBe("+a \n");
+    writeCombinedPatch(root);
+    expect(readFileSync(dirty, "utf8")).toBe("+a\n");
+    expect(validatePatchBundle(root)).toEqual([]);
+    for (const path of [clean, combined]) expect(statSync(path).mtimeMs).toBe(1_000_000);
+  });
+
   it("keeps the combined pnpm patch equal to its per-file fragments", () => {
     expect(validatePatchBundle()).toEqual([]);
   });
