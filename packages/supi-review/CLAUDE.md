@@ -52,7 +52,7 @@ Review child setup is a thin adapter over `@mrclrchtr/supi-agent-runtime`. Keep 
 
 Use the agreed seams:
 
-1. `runReview` with real temporary Git repositories and a fake Reviewer Session boundary
+1. `runReview` with real temporary Git repositories and a fake Reviewer Session boundary. For recovery, model switching, and background collection, start with `__tests__/helpers/background-review.ts` and `__tests__/integration/background-review-collection.test.ts`.
 2. Review Workspace materialization/cleanup against real Git
 3. Headless Code Intelligence registration and Workspace provider-host leases
 4. Review Workspace markers recognized by the runtime Agent Workspace inventory and cleanup
