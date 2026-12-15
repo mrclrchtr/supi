@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.3.0]
+
+- The `general` and `full` prompts now leave verification to the task and project instructions. Both still ask agents to report checks run and skipped.
+- `explore` no longer assumes that sources are exempt from a length limit. If you want a separate source list outside the limit, say so in the task.
+
 ## [20.0.0]
 
 - When a task's final report exceeds 16,000 bytes, `agent_run` and `agent_result` save the complete report to a private temporary file, cut the shown part at a line boundary, and end it with `[Showing lines 1-N of M. Full output: <file>. Use read with offset=N+1 to continue.]`. The agent reads only the rest with `read` instead of asking the Agent Run to send it again. If it cannot be written, the notice names no file and `supi-debug` records a warning ([#763](https://github.com/mrclrchtr/supi/issues/763)).
