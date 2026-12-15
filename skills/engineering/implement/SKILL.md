@@ -10,7 +10,7 @@ If the user passes a ticket reference, fetch it (and its spec, if any) from the 
 
 Use `read` to load the `tdd` skill's `SKILL.md` and follow it where possible, at pre-agreed seams.
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Use the smallest check that validates each change. Keep tests focused during development and run broader checks once at the end, following project instructions.
 
 Once done, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit your work to the current branch.
 

@@ -8,7 +8,8 @@ diff --git a/skills/engineering/implement/SKILL.md b/skills/engineering/implemen
 -Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 +Use `read` to load the `tdd` skill's `SKILL.md` and follow it where possible, at pre-agreed seams.
 
- Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
++Use the smallest check that validates each change. Keep tests focused during development and run broader checks once at the end, following project instructions.
 
 -Once done, commit your work to the current branch.
 +Once done, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit your work to the current branch.
