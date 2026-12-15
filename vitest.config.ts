@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "vitest/config";
 
@@ -77,6 +77,8 @@ export default defineConfig({
     testTimeout: 5000,
     hookTimeout: 5000,
     fsModuleCache: true,
+    // Leave CPU headroom for other worktrees during local land checks.
+    maxWorkers: !process.env.CI && availableParallelism() > 8 ? 8 : undefined,
     env: {
       TMPDIR: testTmpDir,
       TMP: testTmpDir,
