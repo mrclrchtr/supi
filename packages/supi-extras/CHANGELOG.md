@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.3.0]
+
+- Enable **Input → Frame** in `/supi-settings` for a rounded border and a colored π prompt. The frame switches live, respects project overrides and works with or without prompt suggestions.
+
 ## [20.2.0]
 
 - Enable **Footer** → **Codex usage** in `/supi-settings` (off by default) to show Codex subscription usage and the reset time of the fullest window using your existing Pi login.

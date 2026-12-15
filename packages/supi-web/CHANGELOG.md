@@ -1,5 +1,10 @@
 # Changelog
 
+## [20.3.0]
+
+- For Exa web search without `bx`, export `EXA_API_KEY` and set `web.webSearchProvider` to `exa`. Brave remains the default. Searches never switch providers on failure.
+- `web_search` reports an error if Exa ignores a requested filter instead of returning unfiltered results.
+
 ## [20.1.0]
 
 - `web_fetch_md` no longer returns one section of a long page as if it were the whole page. Pages that put each section in its own container, such as the AWS sub-processor list and the AWS Customer Agreement, came back with a single section. When the extracted article holds less than half of the text of the page's `<main>` element, the whole main element is converted instead. A page without one keeps the article. In both cases the result starts with a notice that names the characters kept ([#795](https://github.com/mrclrchtr/supi/issues/795)).

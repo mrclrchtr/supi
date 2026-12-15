@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.3.0]
+
+- The `supi-setup` skill now identifies `supi-extras` as the package that provides the `input` settings.
+
 ## [20.0.0]
 
 - The `supi-setup` skill checks the new SQL route: it proposes the Postgres Language Server for PostgreSQL projects and reports an `lsp.servers.sql` override that still names `sql-language-server` without its arguments ([#780](https://github.com/mrclrchtr/supi/issues/780)).

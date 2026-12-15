@@ -2,6 +2,8 @@
 
 ## [20.3.0]
 
+- Successful Codemode scripts now report nonzero Bash exits and rejected Bash calls by call number across all tools, without revealing commands or output ([#816](https://github.com/mrclrchtr/supi/issues/816)).
+
 - Codemode scripts can page text with `read_page` and retrieve failed source with `failed_script`. SuPi checks simple tool calls (including direct calls in `Promise.all` and `Promise.allSettled` arrays) before execution and flags failed calls when Pi prints empty rejection reasons.
 
 ## [20.2.0]

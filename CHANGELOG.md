@@ -1,5 +1,36 @@
 # Changelog
 
+## [20.3.0](https://github.com/mrclrchtr/supi/compare/v20.2.0...v20.3.0) (2026-12-15)
+
+SuPi 20.3.0 adds reusable review profiles, recovery tools for Codemode scripts, an optional input frame and Exa web search.
+
+### Code review
+
+- Run change reviews with the built-in `standards`, `spec` and `states` profiles, or add project profiles that reuse or replace their instructions ([#817](https://github.com/mrclrchtr/supi/issues/817), [#826](https://github.com/mrclrchtr/supi/issues/826)).
+- Select whole files or Markdown sections as review criteria. Reviewers see full heading paths and changes to rule files. Relative symlinks, including skill aliases, work within the frozen snapshot ([#835](https://github.com/mrclrchtr/supi/issues/835)).
+- `review_run` lists matching paths for ambiguous headings and reports inaccessible profile directories and workspace startup failures.
+- The `code-review` skill checks reachable states when workflows change, explains skipped checks and carries earlier decisions into repeat reviews ([#746](https://github.com/mrclrchtr/supi/issues/746), [#827](https://github.com/mrclrchtr/supi/issues/827)).
+
+### Codemode
+
+- Page through large text files with `read_page` and retrieve the source of a failed script with `failed_script`.
+- SuPi checks tool names before running simple scripts and direct calls in Promise batches. Successful scripts now identify rejected Bash calls and nonzero exits by call number without exposing commands or output ([#816](https://github.com/mrclrchtr/supi/issues/816)).
+
+### Editor
+
+- Enable **Input → Frame** in `/supi-settings` for a rounded border and a colored π prompt. The frame switches live, respects project overrides and works without prompt suggestions.
+- Ghost text no longer overlaps autocomplete menus or lingers after the editor is released.
+
+### Agents & skills
+
+- Agent profiles leave search, verification and citation preferences to the task. The implementation skills coordinate focused checks and run broader checks once on the integrated changes.
+- Architecture reports use the project's domain terms alongside the vocabulary from `codebase-design`.
+
+### Web & dependencies
+
+- Set `web.webSearchProvider` to `exa` and export `EXA_API_KEY` to search without `bx`. Brave remains the default. If Exa ignores a requested filter, the search fails instead of returning unfiltered results.
+- Updated `unpdf` to v3 for PDF extraction and `marked` to 18.4.1 for Markdown parsing.
+
 ## [20.2.0](https://github.com/mrclrchtr/supi/compare/v20.1.0...v20.2.0) (2026-12-13)
 
 SuPi 20.2.0 guards against accidental file truncation, adds optional Codex usage tracking, and makes cache reports more accurate.

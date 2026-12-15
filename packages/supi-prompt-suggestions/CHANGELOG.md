@@ -1,5 +1,9 @@
 # Changelog
 
+## [20.3.0]
+
+- Ghost text stays clear of autocomplete menus and disappears when the shared editor is released.
+
 ## [20.0.0]
 
 - **Breaking:** a project's `promptSuggestions.model` applies only in a trusted project. A project counts as trusted when Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`; Pi trusts a project with only `.pi/supi/` without asking. Otherwise your global model applies and Pi warns once per session. To keep project values in your own repository, run `/trust` in it once, then `/reload` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
