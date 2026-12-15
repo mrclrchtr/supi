@@ -2,6 +2,7 @@
 
 ## [20.3.0]
 
+- `review_run` now follows relative symlinks in criteria sources, including skill aliases, within the frozen snapshot ([#835](https://github.com/mrclrchtr/supi/issues/835)).
 - When the review profile directory is symlinked or cannot be listed, `review_run` now identifies the directory problem instead of pointing to the profile manifests.
 - Change reviews now include `standards`, `spec` and `states` profiles without project setup. A same-name project profile inherits the method unless it supplies its own instructions ([#826](https://github.com/mrclrchtr/supi/issues/826)).
 - Ambiguous Markdown section errors now list matching heading paths you can use in `section`.

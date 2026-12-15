@@ -3,7 +3,7 @@ import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { Lexer } from "marked";
 import { packageProfiles, readPackageInstructions } from "../package-profiles.ts";
 import { REVIEW_LIMITS } from "../review-limits.ts";
-import { readCriteriaFile, readProfile } from "../review-profile.ts";
+import { readFrozenCriteriaFile, readProfile } from "../review-profile.ts";
 import type {
   ReviewInput,
   ReviewScope,
@@ -125,7 +125,6 @@ function selectionFor(task: ReviewTask, { root, trust, projectProfileIds }: Crit
   const paths = new Map<string, (string[] | null)[]>();
   const selected = new Set<string>();
   function add({ path, section }: ReviewSource) {
-    selected.add(path);
     const list = paths.get(path) ?? [];
     list.push(section ?? null);
     paths.set(path, list);
@@ -159,7 +158,8 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
   if (bytes > REVIEW_LIMITS.criteriaBytes)
     throw new Error("Packaged criteria exceed the size limit.");
   for (const [path, selections] of paths) {
-    const content = readCriteriaFile(root, path);
+    const { content, dependencies } = readFrozenCriteriaFile(root, path);
+    for (const dependency of dependencies) selected.add(dependency);
     if (!content.trim()) throw new Error(`Empty review file: ${path}`);
     const excerpts = selectSectionExcerpts(path, content.replace(/\r\n?/g, "\n"), selections);
     if (embedded?.path === path && embedded.content === content) excerpts.length = 0;

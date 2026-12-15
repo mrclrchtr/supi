@@ -239,6 +239,67 @@ describe("runReview exact Review Target workflow", () => {
     expect(standards).not.toContain(".pi/supi/reviews/standards/profile.json");
   });
 
+  it("selects the same frozen section through a skill alias and its direct path", async () => {
+    const skill = ".agents/skills/code-review";
+    const alias = ".pi/skills/code-review";
+    const direct = `${skill}/rules.md`;
+    mkdirSync(join(cwd, skill), { recursive: true });
+    mkdirSync(join(cwd, ".pi/skills"), { recursive: true });
+    symlinkSync(`../../${skill}`, join(cwd, alias));
+    symlinkSync("rules.md", join(cwd, skill, "SKILL.md"));
+    const section = ["3. Identify the standards sources"];
+    writeFileSync(join(cwd, direct), `## ${section[0]}\nFrozen rule\n## Other\nExcluded rule`);
+    git(cwd, "add", "-f", ".pi", ".agents");
+    git(cwd, "commit", "-m", "freeze skill");
+    unlinkSync(join(cwd, alias));
+    writeFileSync(join(cwd, direct), `## ${section[0]}\nLive rule`);
+
+    const result = await review(cwd, { committed: { from: "HEAD~1" } }, [
+      { ...changeTask, id: "alias", sources: [{ path: `${alias}/SKILL.md`, section }] },
+      { ...stateTask, id: "direct", sources: [{ path: direct, section }] },
+    ]);
+    if (result.kind !== "completed") throw new Error(result.reason);
+    expect(result.details.results[0].changedCriteriaFiles).toEqual(
+      expect.arrayContaining([alias, `${skill}/SKILL.md`, direct]),
+    );
+    expect(mocks.runReviewer).toHaveBeenCalledTimes(2);
+    for (const [{ prompt }] of mocks.runReviewer.mock.calls) {
+      expect(prompt).toContain("Frozen rule");
+      expect(prompt).not.toMatch(/Live rule|Excluded rule/);
+    }
+  });
+
+  it.each([
+    ["escape/../tracked.txt", /Escaping review symlink/],
+    [".git/../tracked.txt", /Forbidden review source/],
+    ["alias", /Too many review symlinks/],
+    ["missing", /Missing review file/],
+    [".", /Expected regular review file/],
+  ] as const)("rejects unsafe or invalid frozen link target %s", async (target, reason) => {
+    symlinkSync("..", join(cwd, "escape"));
+    symlinkSync(target, join(cwd, "alias"));
+    const result = await review(cwd, {}, [{ ...stateTask, sources: [{ path: "alias" }] }]);
+    expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+  });
+
+  it("keeps relative symlinks forbidden for profile manifests", async () => {
+    const dir = profile("rules", { sources: [{ path: "tracked.txt" }] });
+    const manifest = join(dir, "profile.json");
+    writeFileSync(join(dir, "real.json"), readFileSync(manifest));
+    unlinkSync(manifest);
+    symlinkSync("real.json", manifest);
+    const result = await runReview({
+      cwd,
+      projectTrusted: true,
+      reviewerModel: model,
+      target: {},
+      review: { tasks: [{ ...stateTask, profile: "rules" }] },
+    });
+    expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(/symlink/) });
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["missing profile", undefined, /profile.json/],
     ["untrusted", { instructions: "INSTRUCTIONS.md" }, /trust/],

@@ -1,5 +1,5 @@
-import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { join, sep, win32 } from "node:path";
 import { REVIEW_LIMITS } from "./review-limits.ts";
 import { normalizeRepositoryRelativePath } from "./review-path.ts";
 import type { ReviewSource } from "./types.ts";
@@ -40,19 +40,71 @@ export function parseSources(value: unknown): ReviewSource[] {
 
 /** Only regular UTF-8 files inside the workspace; never follow even intermediate links. */
 export function readCriteriaFile(root: string, path: string): string {
-  let absolute = root;
-  const parts = normalizeRepositoryRelativePath(path).split("/");
-  for (const [index, part] of parts.entries()) {
-    if (/^\.git$/i.test(part) || part.includes(":"))
-      throw new Error(`Forbidden review source: ${path}`);
-    absolute = join(absolute, part);
-    const stat = lstatSync(absolute, { throwIfNoEntry: false });
-    if (!stat) throw new Error(`Missing review file: ${path}`);
-    if (index < parts.length - 1 ? !stat.isDirectory() : !stat.isFile())
-      throw new Error(`Expected regular files and directories without symlinks: ${path}`);
-    if (stat.size > REVIEW_LIMITS.criteriaFileBytes)
-      throw new Error(`Review file exceeds 4 MB: ${path}`);
+  return readReviewFile(root, path);
+}
+
+/** Only frozen criteria may traverse links. Track each link and the file for change reporting. */
+export function readFrozenCriteriaFile(root: string, path: string) {
+  const dependencies = new Set<string>();
+  const content = readReviewFile(root, path, dependencies);
+  return { content, dependencies };
+}
+
+function linkParts(absolute: string, path: string, links: number) {
+  if (links > 40) throw new Error(`Too many review symlinks: ${path}`);
+  const target = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    readlinkSync(absolute, { encoding: "buffer" }),
+  );
+  if (win32.isAbsolute(target) || (sep === "/" && target.includes("\\")))
+    throw new Error(`Invalid review symlink: ${path}`);
+  return target.split(/[\\/]/);
+}
+
+function reviewEntry(root: string, path: string, resolved: string[], part: string) {
+  if (/^\.git$/i.test(part) || part.includes(":"))
+    throw new Error(`Forbidden review source: ${path}`);
+  const absolute = join(root, ...resolved, part);
+  const stat = lstatSync(absolute, { throwIfNoEntry: false });
+  if (!stat) throw new Error(`Missing review file: ${path}`);
+  if (stat.size > REVIEW_LIMITS.criteriaFileBytes)
+    throw new Error(`Review file exceeds 4 MB: ${path}`);
+  return { absolute, stat };
+}
+
+/** Interpret ".." only after checking every preceding component, including nested links. */
+function nextPart(pending: string[], resolved: string[], path: string) {
+  while (pending.length) {
+    const part = pending.pop();
+    if (!part || part === ".") continue;
+    if (part !== "..") return part;
+    if (!resolved.pop()) throw new Error(`Escaping review symlink: ${path}`);
   }
+  throw new Error(`Expected regular review file: ${path}`);
+}
+
+function readReviewFile(root: string, path: string, dependencies?: Set<string>): string {
+  const resolved: string[] = [];
+  const pending = normalizeRepositoryRelativePath(path).split("/").reverse();
+  let links = 0;
+  for (;;) {
+    const part = nextPart(pending, resolved, path);
+    const { absolute, stat } = reviewEntry(root, path, resolved, part);
+    if (dependencies && stat.isSymbolicLink()) {
+      dependencies.add([...resolved, part].join("/"));
+      pending.push(...linkParts(absolute, path, ++links).reverse());
+      continue;
+    }
+    if (pending.length ? !stat.isDirectory() : !stat.isFile())
+      throw new Error(`Expected regular files and directories without symlinks: ${path}`);
+    resolved.push(part);
+    if (!pending.length) {
+      dependencies?.add(resolved.join("/"));
+      return readText(absolute, path);
+    }
+  }
+}
+
+function readText(absolute: string, path: string): string {
   const bytes = readFileSync(absolute);
   if (bytes.includes(0)) throw new Error(`Expected UTF-8 text: ${path}`);
   try {
