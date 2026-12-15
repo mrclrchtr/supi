@@ -262,7 +262,20 @@ writeFileSync(process.argv[process.argv.indexOf("--session-dir")+1]+"/test.jsonl
   const resumed = run("--resume");
   expect(resumed.status, resumed.stderr).toBe(0);
   expect(resumed.stdout).toContain("| tracker-classify-real | baseline | 4 |");
-  expect(run("--resume").status).toBe(0);
+  expect(resumed.stdout).not.toContain("Rate limit");
+
+  // A later invocation must re-measure old sessions without dispatching completed jobs again.
+  const firstRecord = JSON.parse(readFileSync(join(out, "results.jsonl"), "utf8").split("\n")[0]);
+  writeFileSync(
+    firstRecord.session,
+    JSON.stringify({
+      type: "message",
+      message: { role: "assistant", content: [], stopReason: "error", errorMessage: "HTTP 429" },
+    }),
+  );
+  const complete = run("--resume");
+  expect(complete.status, complete.stderr).toBe(0);
+  expect(complete.stdout).toContain("Rate limit");
   expect(readFileSync(`${pi}.calls`, "utf8")).toBe("xxxxxx");
 });
 

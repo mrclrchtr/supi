@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { configureDebugRegistry, subscribeDebugPersistence } from "@mrclrchtr/supi-core/debug";
 import { deadPid, git, lockReasons, repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
@@ -48,6 +48,20 @@ function repository(parent: string) {
   };
 }
 
+/** Wait on the fixture's lock files during asynchronous disposal, then verify once through Git. */
+async function waitForUnlock(cwd: string, remaining = 0) {
+  const admin = join(cwd, ".git", "worktrees");
+  if (existsSync(admin)) {
+    const markers = readdirSync(admin).map((id) => join(admin, id, "locked"));
+    await vi.waitFor(() => expect(markers.filter(existsSync)).toHaveLength(remaining), {
+      timeout: 5000,
+    });
+  }
+  const locks = lockReasons(cwd);
+  expect(locks.size).toBe(remaining);
+  return locks;
+}
+
 const writer = (id: string, cwd?: string) => ({
   id,
   new: { profile: "general", ...(cwd ? { cwd } : {}) },
@@ -80,7 +94,7 @@ describe("isolated writers under Worktree Claims", () => {
     const text = JSON.stringify(result.content);
     expect(text).toContain(`Working directory: ${wt.a}`);
     expect(text).toContain(`Working directory: ${wt.b}`);
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await waitForUnlock(h.ctx.cwd);
     expect(existsSync(wt.a) && existsSync(wt.b)).toBe(true);
   });
 
@@ -281,7 +295,7 @@ describe("lease lifetime", () => {
       release();
     }
     await h.invoke("agent_result", { batchId: start.details.batchId, wait: true });
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await waitForUnlock(h.ctx.cwd);
     expect(existsSync(wt.a)).toBe(true);
   });
 
@@ -290,8 +304,9 @@ describe("lease lifetime", () => {
     await h.invoke("agent_run", { tasks: [writer("fast", wt.a), writer("slow", wt.b)] });
     await vi.waitFor(() => expect(streaming()).toHaveLength(2));
     h.child("fast").finish("Fast done.");
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).has(wt.a)).toBe(false));
-    expect(lockReasons(h.ctx.cwd).get(wt.b)).toMatch(/^supi-agent:delegation:/);
+    const held = await waitForUnlock(h.ctx.cwd, 1);
+    expect(held.has(wt.a)).toBe(false);
+    expect(held.get(wt.b)).toMatch(/^supi-agent:delegation:/);
 
     const next = await h.invoke("agent_run", { tasks: [writer("next", wt.a)] });
     expect(next.details).toMatchObject({ mode: "background" });
@@ -377,7 +392,7 @@ describe("lease lifetime", () => {
     await h.invoke("agent_run", { tasks: [writer("failing", wt.a)] });
     await vi.waitFor(() => expect(streaming()).toHaveLength(1));
     h.child("failing").fail();
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await waitForUnlock(h.ctx.cwd);
     expect(existsSync(wt.a)).toBe(true);
   });
 
@@ -390,8 +405,7 @@ describe("lease lifetime", () => {
     await vi.waitFor(() => expect(streaming()).toHaveLength(1));
     await vi.advanceTimersByTimeAsync(60_001);
     vi.useRealTimers();
-    const cwd = harness.ctx.cwd;
-    await vi.waitFor(() => expect(lockReasons(cwd).size).toBe(0));
+    await waitForUnlock(harness.ctx.cwd);
     expect(existsSync(wt.a)).toBe(true);
   });
 
@@ -414,8 +428,7 @@ describe("Delegation Follow-Ups under Worktree Claims", () => {
     await vi.waitFor(() => expect(streaming()).toHaveLength(1));
     h.child(id).finish(`${id} done.`);
     const result = await running;
-    // The lease is released once the run has disposed its resources.
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await waitForUnlock(h.ctx.cwd);
     return (result.details as { tasks: Array<{ conversationId: string }> }).tasks[0]
       ?.conversationId as string;
   }
@@ -445,7 +458,7 @@ describe("Delegation Follow-Ups under Worktree Claims", () => {
         wait: true,
       });
       expect(JSON.stringify(result.content)).toContain(`Working directory: ${wt.a}`);
-      await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+      await waitForUnlock(h.ctx.cwd);
     },
   );
 
@@ -461,7 +474,7 @@ describe("Delegation Follow-Ups under Worktree Claims", () => {
 
     h.child("holder").finish("Holder done.");
     await h.invoke("agent_result", { batchId: holder.details.batchId, wait: true });
-    await vi.waitFor(() => expect(lockReasons(h.ctx.cwd).size).toBe(0));
+    await waitForUnlock(h.ctx.cwd);
     await h.invoke("agent_run", { tasks: [followUp("again", conversationId)] });
     await vi.waitFor(() => expect(streaming()).toHaveLength(1));
     expect(lockReasons(h.ctx.cwd).get(wt.a)).toMatch(/^supi-agent:delegation:/);

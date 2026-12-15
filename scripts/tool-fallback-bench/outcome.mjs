@@ -28,6 +28,8 @@ export function changesOf(dir) {
 
 /** Changes of the task's reference solution, applied to a copy of the template. */
 export function expectedChanges(task, template) {
+  // A read-only task without setup has no reference edits to apply or validate.
+  if (!task.setup && !task.solve) return new Map();
   const dir = mkdtempSync(join(tmpdir(), "tool-fallback-bench-expected-"));
   try {
     createFixture(dir, template, task.setup);
@@ -45,10 +47,11 @@ export function expectedChanges(task, template) {
  * are reported and do not fail the task.
  * @param {string} dir Repository of the run.
  * @param {Map<string, string | null>} expected From `expectedChanges`.
+ * @param {string[]} [files] Base files of this run, shared with session analysis.
  */
-export function compareWithExpected(dir, expected) {
+export function compareWithExpected(dir, expected, files = baseFiles(dir)) {
   const actual = changesOf(dir);
-  const base = new Set(baseFiles(dir));
+  const base = new Set(files);
   const judged = (path) => base.has(path) || expected.has(path);
   const problems = [];
   for (const [path, content] of expected) {

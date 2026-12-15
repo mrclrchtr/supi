@@ -242,8 +242,9 @@ function measure(record) {
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   const task = TASKS.find((candidate) => candidate.id === taskId);
-  const { changedFiles, strayFiles, problems } = compareWithExpected(dir, expectedOf(task));
-  const { answer, ...metrics } = analyzeRun(entries, { dir, files: baseFiles(dir), changedFiles });
+  const files = baseFiles(dir);
+  const { changedFiles, strayFiles, problems } = compareWithExpected(dir, expectedOf(task), files);
+  const { answer, ...metrics } = analyzeRun(entries, { dir, files, changedFiles });
   if (metrics.stopReason !== "stop") {
     return {
       ...base,
@@ -305,13 +306,18 @@ function batchStamp(out, tasks, variantIds, pi) {
 }
 
 /**
- * Recorded runs of the selected tasks, measured again when their session still exists. Runs of
- * tasks that no longer exist are skipped.
+ * Re-measure older sessions for the selected tasks, but reuse the results just written by
+ * this dispatch. A retry has a fresh session path even when it reuses the same pairing index.
  */
-function readRecords(dir, taskIds) {
+function readRecords(dir, taskIds, measured = new Set()) {
   return [...latestRuns(dir).values()]
     .filter((record) => taskIds.has(record.task))
-    .map((record) => (record.session && existsSync(record.session) ? measure(record) : record));
+    .map((record) => {
+      if (!record.session || measured.has(record.session) || !existsSync(record.session)) {
+        return record;
+      }
+      return measure(record);
+    });
 }
 
 /**
@@ -379,12 +385,13 @@ async function main() {
   const pi = checkedPiVersion();
   const queue = pendingJobs(tasks, variantIds, out, pi);
   console.error(`${queue.length} runs → ${out}`);
-  await dispatch(queue, out);
-  console.log(report(readRecords(out, new Set(TASKS.map((task) => task.id)))));
+  const measured = await dispatch(queue, out);
+  console.log(report(readRecords(out, new Set(TASKS.map((task) => task.id)), measured)));
 }
 
 async function dispatch(queue, out) {
   const results = join(out, "results.jsonl");
+  const measured = new Set();
   let finished = 0;
   let providerFailures = 0;
   let failures = 0;
@@ -392,6 +399,7 @@ async function dispatch(queue, out) {
     while (queue.length && providerFailures < 2) {
       const record = await runOne(queue.shift());
       appendFileSync(results, `${JSON.stringify(record)}\n`);
+      if (record.session) measured.add(record.session);
       if (record.failure) failures++;
       if (record.providerFailure && ++providerFailures === 2) {
         console.error("Repeated provider failures; stopping dispatch and waiting for active runs.");
@@ -410,6 +418,7 @@ async function dispatch(queue, out) {
       `${failures} failed, ${queue.length} not started. Repeat the command with --out ${out} and --resume.`,
     );
   }
+  return measured;
 }
 
 await main();
