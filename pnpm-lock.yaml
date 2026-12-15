@@ -191,7 +191,7 @@ overrides:
   '@earendil-works/pi-tui': 1.9.0
 
 patchedDependencies:
-  mattpocock-skills@*: ebc76a9651d43a0071d0c83cfe76ffc88e8ce24722b112f3d23cffc4244051e3
+  mattpocock-skills@*: 34c9ac23af71b7a425a06507cfaa08f0fc186bb025e791e95102e06a7be65159
 
 importers:
 
@@ -741,8 +741,8 @@ importers:
         specifier: 2.7.0
         version: 2.7.0
       mattpocock-skills:
-        specifier: github:mattpocock/skills#7dd7987c1ed67ba8703b93955830fc755546ec21
-        version: https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=ebc76a9651d43a0071d0c83cfe76ffc88e8ce24722b112f3d23cffc4244051e3)
+        specifier: github:mattpocock/skills#665a2d04a818b88e57e5f535f958794134857c25
+        version: https://codeload.github.com/mattpocock/skills/tar.gz/665a2d04a818b88e57e5f535f958794134857c25(patch_hash=34c9ac23af71b7a425a06507cfaa08f0fc186bb025e791e95102e06a7be65159)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
@@ -2236,8 +2236,8 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21:
-    resolution: {gitHosted: true, integrity: sha512-6PHEUNlOXEVHgKYGQIgOGL6efgl7uMD3qR055wSz3nb+4qk2cxoA9Q/ihgusrzBNPd7heOt6hCKUNtkXw1vrCg==, tarball: https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21}
+  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/665a2d04a818b88e57e5f535f958794134857c25:
+    resolution: {gitHosted: true, integrity: sha512-/QMAqFZGfsuXZG3nfhlu09Ho+BigO7X75YdwRNWniVoty9Vkp3J3ky7h2vTkvvnAZlDa06do/W8s1FH84va3qA==, tarball: https://codeload.github.com/mattpocock/skills/tar.gz/665a2d04a818b88e57e5f535f958794134857c25}
     version: 1.3.2
 
   minimatch@11.0.9:
@@ -4257,7 +4257,7 @@ snapshots:
 
   marked@18.4.0: {}
 
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/7dd7987c1ed67ba8703b93955830fc755546ec21(patch_hash=ebc76a9651d43a0071d0c83cfe76ffc88e8ce24722b112f3d23cffc4244051e3): {}
+  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/665a2d04a818b88e57e5f535f958794134857c25(patch_hash=34c9ac23af71b7a425a06507cfaa08f0fc186bb025e791e95102e06a7be65159): {}
 
   minimatch@11.0.9:
     dependencies:
