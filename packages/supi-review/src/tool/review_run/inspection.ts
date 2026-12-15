@@ -1,31 +1,55 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
+import { literalPathspec, runGit } from "../../git-command.ts";
+import { normalizeReviewPathArgument } from "../../review-path.ts";
 import type { ReviewerInvocation } from "../../types.ts";
 
 type Message = AgentRunSessionView["messages"][number];
-type Inspection = "read" | "patch" | "bash";
-
-function targetRead(invocation: ReviewerInvocation, path: unknown): Inspection | undefined {
-  if (typeof path !== "string") return undefined;
-  const file = relative(invocation.cwd, resolve(invocation.cwd, path)).split(sep).join("/");
-  if (invocation.task.mode === "change") {
-    if (file === invocation.targetDiffPath) return "patch";
-    return invocation.snapshot.changes.some((change) => change.path === file) ? "read" : undefined;
-  }
-  if (!file || isAbsolute(file) || /^(?:\.\.|\.git)(?:\/|$)/.test(file)) return undefined;
-  return "read";
+interface Inspection {
+  tool: "read" | "grep" | "bash";
+  patch: boolean;
+  file?: string;
 }
 
-/** Recognize the packet's exact diff command, not arbitrary shell output or --stat. */
-function targetDiff(invocation: ReviewerInvocation, command: unknown): boolean {
-  if (invocation.task.mode !== "change") return false;
-  const target = invocation.snapshot.target;
-  return (
-    command ===
-    (target.includeUncommittedChanges
-      ? "git diff HEAD"
-      : `git diff ${target.fromCommit} ${target.toCommit}`)
-  );
+/** Reject special Pi paths we cannot attribute to the workspace. */
+function targetRead(
+  invocation: ReviewerInvocation,
+  tool: "read" | "grep",
+  path: unknown,
+): Inspection | undefined {
+  if (typeof path !== "string") return undefined;
+  const argument = normalizeReviewPathArgument(path);
+  if (/^(?:~|file:)/.test(argument)) return undefined;
+  const file = relative(invocation.cwd, resolve(invocation.cwd, argument)).split(sep).join("/");
+  if (invocation.task.mode === "change") {
+    if (file === invocation.targetDiffPath) return { tool, patch: true };
+    if (!invocation.snapshot.changes.some((change) => change.path === file)) return undefined;
+  }
+  if (!file || isAbsolute(file) || /^(?:\.\.|\.git)(?:\/|$)/.test(file)) return undefined;
+  return { tool, patch: false, file };
+}
+
+/** Accept the packet's Git commands, never shell pipelines or inventory flags. */
+function targetCommand(invocation: ReviewerInvocation, command: unknown): Inspection | undefined {
+  if (invocation.task.mode !== "change" || typeof command !== "string") return undefined;
+  const { target, changes } = invocation.snapshot;
+  const diff = target.includeUncommittedChanges
+    ? "git diff HEAD"
+    : `git diff ${target.fromCommit} ${target.toCommit}`;
+  if (
+    command === diff ||
+    (command.startsWith(`${diff} -- `) && /^[\w./-]+$/.test(command.slice(diff.length + 4)))
+  )
+    return { tool: "bash", patch: true };
+  const show = `git show ${target.fromCommit}:`;
+  if (!command.startsWith(show)) return undefined;
+  const file = command.slice(show.length);
+  if (
+    /^[\w./-]+$/.test(file) &&
+    changes.some((change) => (change.previousPath ?? change.path) === file)
+  )
+    return { tool: "bash", patch: false };
+  return undefined;
 }
 
 function recordCalls(
@@ -37,24 +61,55 @@ function recordCalls(
   for (const block of message.content) {
     if (block?.type !== "toolCall" || typeof block.id !== "string") continue;
     calls.delete(block.id);
-    if (block.name === "read") {
-      const kind = targetRead(invocation, block.arguments?.path);
-      if (kind) calls.set(block.id, kind);
-    } else if (block.name === "bash" && targetDiff(invocation, block.arguments?.command)) {
-      calls.set(block.id, "bash");
-    }
+    let inspection: Inspection | undefined;
+    if (block.name === "read" || block.name === "grep")
+      inspection = targetRead(invocation, block.name, block.arguments?.path);
+    else if (block.name === "bash")
+      inspection = targetCommand(invocation, block.arguments?.command);
+    if (inspection) calls.set(block.id, inspection);
   }
 }
 
-function delivered(message: Message, kind: Inspection | undefined): boolean {
-  if (!kind || message.isError !== false || !Array.isArray(message.content)) return false;
-  if (message.toolName !== (kind === "bash" ? "bash" : "read")) return false;
+function delivered(message: Message, inspection: Inspection): boolean {
+  if (
+    message.isError !== false ||
+    !Array.isArray(message.content) ||
+    message.toolName !== inspection.tool
+  )
+    return false;
   return message.content.some((block) => {
-    if (block?.type !== "text" || typeof block.text !== "string" || !block.text.trim())
+    if (block?.type !== "text" || typeof block.text !== "string") return false;
+    const text = block.text.trim();
+    if (
+      !text ||
+      /^(?:Read image file \[|\[Line \d+ is .* exceeds |\[\d+ more lines in file\.)/.test(text)
+    )
       return false;
-    // A patch header alone can repeat the inventory without showing a change.
-    return kind === "read" || /^[+-](?!\+\+ |-- )./m.test(block.text);
+    if (inspection.tool === "grep")
+      return inspection.patch ? /:\d+: [+-](?!\+\+ |-- )./m.test(text) : /:\d+: \S/m.test(text);
+    return !inspection.patch || /^[+-](?!\+\+ |-- )./m.test(text);
   });
+}
+
+/** The frozen index includes staged filesystem additions but not bootstrap output or symlink destinations. */
+async function includesRegularFile(
+  invocation: ReviewerInvocation,
+  files: Set<string>,
+): Promise<boolean> {
+  if (!files.size) return false;
+  try {
+    const entries = await runGit(
+      invocation.cwd,
+      literalPathspec(["ls-files", "--stage", "-z", "--", ...files]),
+      undefined,
+      invocation.signal,
+    );
+    return entries
+      .split("\0")
+      .some((entry) => entry.startsWith("100") && files.has(entry.slice(entry.indexOf("\t") + 1)));
+  } catch {
+    return false;
+  }
 }
 
 function retainedPacket(content: unknown, prompt: string): boolean {
@@ -66,11 +121,12 @@ function retainedPacket(content: unknown, prompt: string): boolean {
 }
 
 /** Inspect retained, provider-visible results. Neither a request nor an error proves delivery. */
-export function hasTargetEvidence(
+export async function hasTargetEvidence(
   invocation: ReviewerInvocation,
   messages: AgentRunSessionView["messages"],
-): boolean {
+): Promise<boolean> {
   const calls = new Map<string, Inspection>();
+  const files = new Set<string>();
   for (const message of messages) {
     if (
       message.role === "user" &&
@@ -79,12 +135,11 @@ export function hasTargetEvidence(
     )
       return true;
     if (message.role === "assistant") recordCalls(invocation, message, calls);
-    if (
-      message.role === "toolResult" &&
-      typeof message.toolCallId === "string" &&
-      delivered(message, calls.get(message.toolCallId))
-    )
-      return true;
+    if (message.role !== "toolResult" || typeof message.toolCallId !== "string") continue;
+    const inspection = calls.get(message.toolCallId);
+    if (!inspection || !delivered(message, inspection)) continue;
+    if (!inspection.file) return true;
+    files.add(inspection.file);
   }
-  return false;
+  return includesRegularFile(invocation, files);
 }

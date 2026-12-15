@@ -135,36 +135,49 @@ describe("collecting a Background Review", () => {
     if (!current.ctx.model) throw new Error("Missing test model");
     const fallback = { ...current.ctx.model, id: "fallback" };
     current.ctx.modelRegistry.getAvailable = () => [fallback];
-    const started = await current.invoke("review_run", {
-      mode: "background",
-      tasks: [task("blind"), task("inspected")],
-    });
-    await waitForReviewers(current, 2);
-    for (const id of ["blind", "inspected"]) {
+    const tasks = [
+      task("blind"),
+      task("inspected"),
+      task("outside", "state"),
+      task("tracked", "state"),
+    ];
+    const started = await current.invoke("review_run", { mode: "background", tasks });
+    await waitForReviewers(current, tasks.length);
+    for (const { id } of tasks) {
       const child = current.child(id);
-      child.failProvider("Unavailable");
+      if (id === "tracked") child.finish("No report");
+      else child.failProvider("Unavailable");
       await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
       expect(child.session.setModel).toHaveBeenCalledWith(fallback);
       expect(child.session.setActiveToolsByName).toHaveBeenLastCalledWith(
         expect.arrayContaining(["read", "submit_review"]),
       );
-      if (id === "inspected") {
+      function read(path: string, text: string, parallel = false) {
         child.session.messages.push(
           {
             role: "assistant",
             content: [
-              { type: "toolCall", id: "r", name: "read", arguments: { path: "../target.diff" } },
+              { type: "toolCall", id: path, name: "read", arguments: { path } },
+              ...(parallel ? [{ type: "toolCall", id: "submit", name: "submit_review" }] : []),
             ],
           },
           {
             role: "toolResult",
             toolName: "read",
-            toolCallId: "r",
+            toolCallId: path,
             isError: false,
-            content: [{ type: "text", text: "@@ -1 +1 @@\n-base\n+frozen" }],
+            content: [{ type: "text", text }],
           },
         );
       }
+      if (id === "inspected") read("../target.diff", "@@ -1 +1 @@\n-base\n+frozen");
+      if (id === "outside") {
+        read("~/other.txt", "Not the workspace");
+        read("node_modules/generated.txt", "Not in the index");
+        read("tracked.txt", "[Line 1 is 200KB, exceeds 50KB limit. Use bash: ...]");
+        read("@tracked.txt", "frozen", true);
+      }
+      if (id === "tracked") read("@tracked.txt", "frozen");
       await submitReview(sdk, current, id);
     }
     const collected = await current.invoke("agent_result", {
@@ -173,9 +186,11 @@ describe("collecting a Background Review", () => {
     });
     expect(text(collected)).toMatch(/## blind\n[^#]*Status: failed/);
     expect(text(collected)).toMatch(/## inspected\n[^#]*Verdict: PASS/);
+    expect(text(collected)).toMatch(/## outside\n[^#]*Status: failed/);
+    expect(text(collected)).toMatch(/## tracked\n[^#]*Verdict: PASS/);
     const directory = join(current.agentDir, "supi-review", "audits");
     const audits = readdirSync(directory).filter((name) => name.endsWith(".json"));
-    expect(audits).toHaveLength(2);
+    expect(audits).toHaveLength(tasks.length);
     for (const name of audits) {
       const { trace } = JSON.parse(readFileSync(join(directory, name), "utf8"));
       expect(trace.timeline).toContainEqual(

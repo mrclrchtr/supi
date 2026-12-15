@@ -42,6 +42,7 @@ const invocation = {
   snapshot,
   task: { id: "spec", instructions: "Review.", mode: "change" as const },
   prompt: "exact packet bytes",
+  targetDiffPath: "../target.diff",
   packetHash: "c".repeat(64),
   model: originalModel,
 };
@@ -62,7 +63,7 @@ function view(messages: unknown[]): AgentRunSessionView {
   };
 }
 
-function inspection(path = "a.ts") {
+function inspection(path = "../target.diff") {
   return [
     {
       role: "assistant",
@@ -73,7 +74,7 @@ function inspection(path = "a.ts") {
       toolCallId: "r",
       toolName: "read",
       isError: false,
-      content: [{ type: "text", text: "export const value = 2;" }],
+      content: [{ type: "text", text: "+export const value = 2;" }],
     },
   ];
 }
@@ -313,47 +314,83 @@ describe("Reviewer Submission Recovery", () => {
     await expect(runReviewer(invocation)).resolves.not.toHaveProperty("submissionRecovery");
   });
 
-  it.each(["CLAUDE.md", "other.md"])(
-    "counts an embedded new file only when it is the target (%s)",
-    async (path) => {
-      const target = { ...snapshot, changes: [{ path, status: "A", additions: 1, deletions: 0 }] };
-      const packet = buildReviewPacket(
-        target,
-        { tasks: [invocation.task] },
-        {},
-        invocation.task,
-        originalModel,
-        {
-          dependencyBootstrapRan: false,
-          instructionFiles: {
-            root: {
-              path: "CLAUDE.md",
-              content: "Use English.",
-              lines: 1,
-              bytes: 12,
-              sha256: "d".repeat(64),
-            },
-            indexed: [],
-            deleted: [],
+  it.each([
+    ["change", "CLAUDE.md"],
+    ["change", "other.md"],
+    ["state", "CLAUDE.md"],
+    ["state", "other.md"],
+  ] as const)("counts an embedded file only when it is the target (%s, %s)", async (mode, path) => {
+    const task = { ...invocation.task, mode };
+    const target = { ...snapshot, changes: [{ path, status: "A", additions: 1, deletions: 0 }] };
+    const packet = buildReviewPacket(
+      target,
+      { tasks: [task] },
+      { paths: [path] },
+      task,
+      originalModel,
+      {
+        dependencyBootstrapRan: false,
+        instructionFiles: {
+          root: {
+            path: "CLAUDE.md",
+            content: "Use English.",
+            lines: 1,
+            bytes: 12,
+            sha256: "d".repeat(64),
           },
+          indexed: [],
+          deleted: [],
         },
+      },
+    );
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      const session = view([
+        { role: "user", content: [{ type: "text", text: config.prompt }] },
+        { role: "assistant", stopReason: "error", content: [] },
+      ]);
+      const step = await config.continuation.resolveNext({
+        session,
+        initialFailureCode: "unexpected-runner-failure",
+        nextTurn: 1,
+      });
+      expect(step?.activeTools).toEqual(
+        path === "CLAUDE.md" ? ["submit_review", "decline_review_recovery"] : undefined,
       );
+      return { kind: "failed", failureCode: "unexpected-runner-failure", diagnostics };
+    });
+    await runReviewer({ ...invocation, ...packet, task, snapshot: target });
+  });
+
+  it.each([
+    ["git diff HEAD -- a.ts", "@@ -1 +1 @@\n-old\n+new", true],
+    ["git diff HEAD", "--- a/a.ts\n+++ b/a.ts", false],
+    ["git diff HEAD --stat", " a.ts | 1 +", false],
+  ] as const)(
+    "checks the returned patch before recovering from %s",
+    async (command, text, eligible) => {
       mocks.runIsolatedChild.mockImplementation(async (config) => {
         const session = view([
-          { role: "user", content: [{ type: "text", text: config.prompt }] },
-          { role: "assistant", stopReason: "error", content: [] },
+          {
+            role: "assistant",
+            content: [{ type: "toolCall", id: "b", name: "bash", arguments: { command } }],
+          },
+          {
+            role: "toolResult",
+            toolCallId: "b",
+            toolName: "bash",
+            isError: false,
+            content: [{ type: "text", text }],
+          },
         ]);
         const step = await config.continuation.resolveNext({
           session,
           initialFailureCode: "unexpected-runner-failure",
           nextTurn: 1,
         });
-        expect(step?.activeTools).toEqual(
-          path === "CLAUDE.md" ? ["submit_review", "decline_review_recovery"] : undefined,
-        );
+        expect(Boolean(step)).toBe(eligible);
         return { kind: "failed", failureCode: "unexpected-runner-failure", diagnostics };
       });
-      await runReviewer({ ...invocation, ...packet, snapshot: target });
+      await runReviewer(invocation);
     },
   );
 
@@ -375,7 +412,9 @@ describe("Reviewer Submission Recovery", () => {
       return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
     });
 
-    await expect(runReviewer(invocation)).resolves.not.toHaveProperty("submissionRecovery");
+    await expect(
+      runReviewer({ ...invocation, recoveryModelId: "unavailable/model" }),
+    ).resolves.not.toHaveProperty("submissionRecovery");
   });
 
   it("adds recovery and model-switch host markers to one audit trace", async () => {

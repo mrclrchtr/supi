@@ -14,7 +14,7 @@ Status: implemented. The sections below record the approved contract and impleme
 | Settings inheritance | Do not inherit parent codemode settings |
 | Auxiliary models | All parent classifier/image models available at invocation startup |
 | Model catalogue lifetime | One snapshot per top-level invocation, shared by its children |
-| Review phases | Reviewer investigation only; exclude submission recovery |
+| Review phases | Reviewer investigation, including a fresh fallback inspection; exclude submission recovery |
 | Cost controls | Existing Pi/runtime controls and reported Usage; no new spending cap |
 
 Opt-in authorizes auxiliary provider requests, transmission of supplied model inputs (which may include repository evidence), and their costs. It does not grant additional tool permissions. Parent model availability does not guarantee provider entitlement or successful execution.

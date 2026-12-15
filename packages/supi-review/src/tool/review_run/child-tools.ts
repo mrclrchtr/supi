@@ -56,7 +56,7 @@ export interface ReviewRecoveryTerminalState {
   choice?: "submitted" | "declined" | "conflict";
   reason?: string;
   /** Reject an inspection retry that skipped the target. */
-  canSubmit?: (callId: string) => boolean;
+  canSubmit?: (callId: string) => Promise<boolean>;
 }
 
 /** Build the fixed structured delivery tool retained for one Reviewer Session. */
@@ -76,7 +76,8 @@ export function createReviewSubmissionTool(
         recovery.choice = "conflict";
         throw new Error("Submission Recovery already has a terminal choice.");
       }
-      if (recovery?.canSubmit && !recovery.canSubmit(id)) {
+      if (recovery?.canSubmit && !(await recovery.canSubmit(id))) {
+        recovery.choice = "conflict";
         return {
           content: [
             { type: "text" as const, text: "No Target Evidence inspected. Review failed." },

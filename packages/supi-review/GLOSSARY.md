@@ -139,7 +139,7 @@ The Review Engine-derived result for one completed Review Task: `issues` when an
 _Avoid_: reviewer verdict, run-level verdict, proof of correctness
 
 **Recoverable Submission Failure**:
-A failure after a Reviewer Session was accepted and retained usable history but did not produce a valid structured submission. History must retain Target Evidence from a successful inspection or a Reviewer Packet that embeds the target itself. Without it, an early provider failure can trigger one fresh inspection by a distinct configured recovery model instead. Session creation, preflight rejection, caller cancellation, and timeout are terminal outcomes outside this category.
+A failure after a Reviewer Session was accepted and retained usable history but did not produce a valid structured submission. History must retain Target Evidence from a successful inspection or a Reviewer Packet that embeds the target itself. Without it, an early failure can trigger one fresh inspection by a distinct configured recovery model instead. Session creation, preflight rejection, caller cancellation, and timeout are terminal outcomes outside this category.
 _Avoid_: partial review, failed verdict, any child failure
 
 **Submission Recovery Turn**:

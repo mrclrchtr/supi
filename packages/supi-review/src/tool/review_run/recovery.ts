@@ -38,9 +38,12 @@ export class ReviewRecoveryPolicy {
   readonly continuation: AgentRunContinuation;
   readonly #attempts: SubmissionRecoveryAttempt[] = [];
 
-  #retry?: { modelId: string; thinkingLevel: ReviewThinkingLevel };
+  #retry?: { modelId: string; thinkingLevel: ReviewThinkingLevel; accepted: boolean };
+
   /** Attribute a fresh inspection only once the fallback prompt was accepted. */
-  inspector?: { modelId: string; thinkingLevel: ReviewThinkingLevel };
+  get inspector() {
+    return this.#retry?.accepted ? this.#retry : undefined;
+  }
 
   constructor(private readonly options: ReviewRecoveryPolicyOptions) {
     const { invocation } = options;
@@ -71,19 +74,20 @@ export class ReviewRecoveryPolicy {
     };
   }
 
-  #resolveNext(context: AgentRunContinuationContext) {
+  async #resolveNext(context: AgentRunContinuationContext) {
     const { invocation, terminal } = this.options;
-    if (terminal.choice !== undefined || this.#retry) return undefined;
-    if (!hasTargetEvidence(invocation, context.session.messages)) {
+    if (terminal.choice !== undefined) return undefined;
+    if (!(await hasTargetEvidence(invocation, context.session.messages))) {
       const fallback = invocation.recoveryModel;
       if (
         context.nextTurn !== 1 ||
-        context.initialFailureCode !== "unexpected-runner-failure" ||
+        this.#retry ||
         !fallback ||
         fallback.canonicalId === invocation.model.canonicalId
       )
         return undefined;
       this.#retry = {
+        accepted: false,
         modelId: fallback.canonicalId,
         thinkingLevel: clampReviewThinkingLevel(
           fallback.model,
@@ -112,7 +116,7 @@ export class ReviewRecoveryPolicy {
         model: { modelId: fallback.canonicalId, value: fallback.model },
       };
     }
-    if (context.nextTurn === 1) {
+    if (context.nextTurn === 1 || this.inspector) {
       return {
         prompt: RECOVERY_PROMPT,
         activeTools: RECOVERY_TOOLS,
@@ -140,7 +144,7 @@ export class ReviewRecoveryPolicy {
     if (!trace) return;
     if (event.type === "turn-start") {
       trace.markRecovery({
-        type: this.#retry ? "inspection_retry_start" : "recovery_turn_start",
+        type: this.#retry && event.turn === 1 ? "inspection_retry_start" : "recovery_turn_start",
         modelId: event.modelId,
       });
       return;
@@ -153,7 +157,7 @@ export class ReviewRecoveryPolicy {
       return;
     }
     trace.markRecovery({
-      type: this.#retry ? "inspection_retry_end" : "recovery_turn_end",
+      type: this.#retry && event.turn === 1 ? "inspection_retry_end" : "recovery_turn_end",
       modelId: event.modelId,
       outcome: this.#terminalOutcome(event.outcome),
     });
@@ -174,8 +178,9 @@ export class ReviewRecoveryPolicy {
   }
 
   #observeTurn(turn: AgentRunContinuationTurn): void {
-    if (this.#retry) {
-      if (turn.promptAccepted) this.inspector = this.#retry;
+    if (this.#retry && turn.turn === 1) {
+      this.#retry.accepted = turn.promptAccepted;
+      delete this.options.terminal.canSubmit;
       return;
     }
     const outcome = this.#terminalOutcome(turn.outcome);
