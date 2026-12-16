@@ -1,3 +1,9 @@
+<div align="center">
+  <a href="https://github.com/mrclrchtr/supi/tree/main/packages/supi-installer">
+    <img src="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-installer/assets/social-preview.png" alt="SuPi Installer" width="100%">
+  </a>
+</div>
+
 # @mrclrchtr/supi-installer — Choose SuPi Packages for Pi
 
 Run one `npx` command to choose which SuPi packages Pi installs for a project and for all your projects. You select them in a terminal checklist, review the exact changes, and confirm; the installer then runs `pi install` and `pi remove` for you.

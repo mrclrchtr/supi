@@ -58,7 +58,8 @@
   "pi": {
     "extensions": [
       "./src/extension.ts"
-    ]
+    ],
+    "image": "https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-pi-patches/assets/social-preview.png"
   },
   "main": "src/api.ts",
   "exports": {

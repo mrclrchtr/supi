@@ -5,8 +5,6 @@
  *
  * Requires Inkscape and ImageMagick.
  *
- * Packages without an entry in SOCIAL_BADGES get no preview and are skipped.
- *
  * Usage:
  *   node scripts/generate-social-previews.mjs                  # all packages and the root preview
  *   node scripts/generate-social-previews.mjs supi-consulting  # only the named package directories
@@ -31,81 +29,101 @@ const SPECIAL_NAMES = {
   lsp: "LSP",
   "tree-sitter": "Tree-sitter",
 };
-// Real registered surfaces (tools, commands, skills, exports) — verified against src/.
+const PACKAGE_KINDS = {
+  installer: "SUPI CLI",
+  "skill-patches": "SUPI MAINTENANCE",
+  "test-utils": "SUPI TEST LIBRARY",
+};
 const SOCIAL_BADGES = {
-  agent: ["./api", "AgentProfile", "ProfileCatalogue"],
-  "agent-runtime": ["./api", "startAgentRun()", "AgentRunHandle"],
-  "ask-user": ["ask_user", "choice forms", "text forms"],
-  "code-intelligence": ["code_resolve", "code_graph", "code_refactor_plan"],
-  "code-runtime": ["./api", "CodeQueryResult", "workspace registry"],
-  consulting: ["consulting_run", "Antigravity", "second opinions"],
-  context: ["/supi-context", "context_report"],
-  core: ["./api", "./settings", "./report"],
-  debug: ["/supi-debug", "debug", "cache_forensics"],
-  extras: ["/supi-stash", "/clone-session", "shortcuts"],
-  insights: ["/supi-insights", "shareable HTML"],
-  lsp: ["./api", "server lifecycle", "diagnostics"],
-  "prompt-improver": ["/supi-improve", "approved drafts", "/supi-settings"],
-  "prompt-suggestions": ["ghost text", "/supi-settings"],
-  review: ["review_run", "review_audit"],
-  settings: ["/supi-settings", "project/global"],
-  skills: ["model-invocation-disabled", "$skill-name shortcut"],
-  // biome-ignore lint/security/noSecrets: public test-util API names, not secrets
-  "test-utils": ["createPiMock()", "makeCtx()", "getHandlerOrThrow()"],
-  "tree-sitter": ["./api", "AST queries", "bundled parsers"],
-  web: ["web_fetch_md", "web_docs_search", "web_docs_fetch"],
+  agent: ["Parallel Tasks", "Background Runs", "Plan Critique"],
+  "agent-runtime": ["Child Sessions", "Run Batches", "Run Viewer"],
+  "ask-user": ["Choice Forms", "Text Answers", "Comments"],
+  "code-intelligence": ["Symbol Search", "Diagnostics", "Refactoring"],
+  "code-runtime": ["Code Facts", "Capabilities", "Workspaces"],
+  consulting: ["Antigravity", "Web Research", "Sources"],
+  context: ["Token Usage", "Tool Costs", "Free Space"],
+  core: ["Configuration", "Settings Pages", "Debug Events"],
+  debug: ["Event Logs", "Cache Analysis", "Feedback"],
+  extras: ["Prompt Stash", "Git Status", "Codex Usage"],
+  insights: ["Session History", "Cost Analysis", "HTML Reports"],
+  installer: ["Package Picker", "Project & Global", "Preview"],
+  lsp: ["Definitions", "References", "Diagnostics"],
+  "pi-patches": ["Bash Guidance", "Codemode", "Jev Classifier"],
+  "prompt-improver": ["Model Choice", "Clarifications", "Draft Review"],
+  "prompt-suggestions": ["Ghost Text", "One-Key Accept", "Editing"],
+  review: ["Parallel Reviews", "Custom Criteria", "Follow-ups"],
+  settings: ["Quick Search", "Project & Global", "Setup Audit"],
+  "skill-patches": ["Upstream Skills", "Local Patches", "Validation"],
+  skills: ["Skill Search", "Model Access", "Shortcuts"],
+  "test-utils": ["Mock Pi API", "Render Checks", "Offline Tests"],
+  "tree-sitter": ["File Outlines", "Call Sites", "AST Queries"],
+  web: ["Web Search", "Markdown", "Library Docs"],
 };
 const ROOT_BADGES = [
   ["Code Intelligence", "Agent Delegation", "Code Review"],
   ["Web & Docs", "Context & Costs", "Quality of Life"],
 ];
 const SOCIAL_TAGLINES = {
-  agent: ["Discovers explicit Agent Profiles and builds", "bounded child-session resource policy."],
-  "agent-runtime": [
-    "Owns one in-memory Agent Run from session",
-    "creation through bounded teardown.",
+  agent: [
+    "Delegate work to agents with their own context.",
+    "Bring just their reports back to your session.",
   ],
-  "ask-user": ["Blocking choice & text forms let the agent", "ask you instead of guessing."],
+  "agent-runtime": ["Start, monitor, and stop child sessions", "from your Pi extension."],
+  "ask-user": [
+    "Let Pi ask instead of guessing. Review your",
+    "answers before the agent continues.",
+  ],
   "code-intelligence": [
-    "Model-callable LSP + AST tools: orient,",
-    "inspect, graph, diagnose, and refactor.",
+    "Follow symbols across files and preview",
+    "refactors before applying them.",
   ],
   "code-runtime": [
-    "Shared workspace & capability contracts",
-    "behind the code-intelligence stack.",
+    "Share code analysis results across tools",
+    "and track what each workspace supports.",
   ],
-  consulting: ["Asks an external agent on another model for", "a second opinion or web research."],
-  context: ["Live context-window pressure for the agent,", "token-use reports for you."],
-  core: ["Config, settings registry, and report", "helpers shared by every SuPi package."],
-  debug: ["Captures SuPi debug events and renders them", "inline, filterable by source and level."],
-  extras: ["Session comforts: prompt stash, tab spinner,", "shortcuts, clone, titles, git safety."],
-  insights: ["Historical session reports — usage, cost,", "cache health — shareable as HTML."],
-  lsp: ["Language-server lifecycle, live diagnostics,", "and semantic ops for code intelligence."],
+  consulting: ["Ask another model to check an approach", "or research a question on the web."],
+  context: ["See what fills your context window and how", "much room is left before compaction."],
+  core: ["Build Pi extensions with the same settings", "and session helpers that SuPi uses."],
+  debug: ["Trace unexpected behavior in Pi and find", "where prompt cache hit rates dropped."],
+  extras: [
+    "Save unfinished prompts, control which tools",
+    "Pi sees, and track usage in the footer.",
+  ],
+  insights: ["Explore past sessions across projects to see", "where you spend time and money."],
+  installer: ["Choose SuPi packages in your terminal.", "Review each change before you confirm."],
+  lsp: ["Connect language servers to your workspace", "for code navigation and rename previews."],
+  "pi-patches": ["Help Pi avoid repeated mistakes with its", "built-in bash and codemode tools."],
   "prompt-improver": [
-    "Turns rough drafts into clearer prompts, with",
-    "clarifying questions and your approval.",
+    "Turn a rough draft into a clearer request.",
+    "Review the rewrite before you send it.",
   ],
   "prompt-suggestions": [
-    "Ghost-text next-prompt suggestions you can",
-    "edit before sending. Optional.",
+    "Get a suggested reply after each agent run.",
+    "Accept it with one key or write your own.",
   ],
-  review: ["Runs independent inspection-only reviewers", "against one exact frozen Review Target."],
-  settings: ["One searchable /supi-settings overlay for", "project & global SuPi configuration."],
-  skills: [
-    "Keep skills available for explicit commands,",
-    "but omit them from the model catalog by scope.",
+  review: [
+    "Have independent reviewers check the same",
+    "snapshot of your changes against your rules.",
   ],
-  "test-utils": ["Shared pi mocks and test helpers used by", "every SuPi package's test suite."],
-  "tree-sitter": ["Structural AST search, outlines, and calls —", "no language server required."],
+  settings: ["Find and change SuPi settings in one place", "without editing JSON files."],
+  "skill-patches": [
+    "Keep upstream skills compatible with SuPi",
+    "and check the generated skill catalog.",
+  ],
+  skills: ["Choose which skills Pi can use on its own", "and which only you can start."],
+  "test-utils": [
+    "Test extension tools and handlers with mocks",
+    "or run them in a real Pi session offline.",
+  ],
+  "tree-sitter": ["Explore code structure and find calls", "without running a language server."],
   web: [
-    "Public pages as clean Markdown, plus focused",
-    "Context7 docs, sized for context windows.",
+    "Give Pi current documentation and web pages",
+    "without pasting them into the conversation.",
   ],
 };
-const TAGLINE_MAX_CHARS = 58;
+const TAGLINE_MAX_CHARS = 54;
 const BADGE_COLORS = ["#8aadf4", "#a6da95", "#c6a0f6"];
 const BADGE_GAP = 14;
-const BADGE_MAX_WIDTH = 660;
 const BADGE_X = 506;
 
 function escapeXml(value) {
@@ -120,36 +138,6 @@ function displayName(shortName) {
       .map((part) => `${part[0].toUpperCase()}${part.slice(1)}`)
       .join(" ")
   );
-}
-
-function badgeWidth(label) {
-  // +64: 43px left (dot + gap) and ~21px right padding, so the label reads centered despite the dot.
-  return label.length * 10 + 64;
-}
-
-function badgesSvg(badges) {
-  const totalWidth =
-    badges.reduce((width, badge) => width + badgeWidth(badge), 0) + BADGE_GAP * (badges.length - 1);
-  assert.ok(
-    totalWidth <= BADGE_MAX_WIDTH,
-    `Badges exceed ${BADGE_MAX_WIDTH}px: ${badges.join(", ")}`,
-  );
-
-  let x = BADGE_X;
-  const rendered = badges.map((badge, index) => {
-    const width = badgeWidth(badge);
-    const svg = `    <g>
-      <rect x="${x}" y="402" width="${width}" height="48" rx="24" fill="#363a4f" stroke="#494d64"/>
-      <circle cx="${x + 26}" cy="426" r="5" fill="${BADGE_COLORS[index]}"/>
-      <text x="${x + 43}" y="432" fill="#cad3f5">${escapeXml(badge)}</text>
-    </g>`;
-    x += width + BADGE_GAP;
-    return svg;
-  });
-
-  return `<g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="16" font-weight="600">
-${rendered.join("\n")}
-  </g>`;
 }
 
 function taglineSvg(tagline) {
@@ -209,17 +197,20 @@ function renderSvg({ badges, description, display, kind, packageName, tagline })
     title: `SuPi ${escapeXml(display)}`,
     desc: escapeXml(description),
     content: `${kindSvg(kind)}
-  <text x="506" y="228" fill="#cad3f5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="62" font-weight="750">${escapeXml(display)}</text>
+  <text x="506" y="228" fill="#cad3f5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="${display.length > 16 ? 54 : 62}" font-weight="750">${escapeXml(display)}</text>
   <text x="508" y="278" fill="#8aadf4" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="20" font-weight="650">${escapeXml(packageName)}</text>
 
 ${taglineSvg(tagline)}
 
-${badgesSvg(badges)}`,
+  <g fill="#cad3f5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif">
+${featureRowSvg(badges, 402)}
+  </g>`,
   });
 }
 
 function featureRowSvg(features, y) {
   const widths = [224, 220, 188];
+  assert.equal(features.length, widths.length);
   let x = BADGE_X;
   return features
     .map((feature, index) => {
@@ -272,8 +263,6 @@ function rasterizeSvg(svg, output) {
 }
 
 function main() {
-  assert.equal(badgeWidth("LSP + AST"), 154);
-
   const selectedDirs = process.argv.slice(2);
   const packageDirs = readdirSync(PACKAGES_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && entry.name.startsWith("supi-"))
@@ -293,11 +282,7 @@ function main() {
     const shortName = packageJson.name.replace(/^@mrclrchtr\/supi-/, "");
     const output = resolve(packageRoot, "assets", "social-preview.png");
     const badges = SOCIAL_BADGES[shortName];
-    if (!badges) {
-      assert.ok(selectedDirs.length === 0, `Missing social badges: ${packageJson.name}`);
-      console.log(`  ${packageDir}: skipped, no social badges`);
-      continue;
-    }
+    assert.ok(badges, `Missing social badges: ${packageJson.name}`);
     const tagline = SOCIAL_TAGLINES[shortName];
     assert.ok(tagline, `Missing social tagline: ${packageJson.name}`);
     for (const line of tagline) {
@@ -310,7 +295,9 @@ function main() {
       badges,
       description: packageJson.description,
       display: displayName(shortName),
-      kind: packageJson.pi?.extensions?.length ? "PI EXTENSION" : "SUPI LIBRARY",
+      kind:
+        PACKAGE_KINDS[shortName] ??
+        (packageJson.pi?.extensions?.length ? "PI EXTENSION" : "SUPI LIBRARY"),
       packageName: packageJson.name,
       tagline,
     });

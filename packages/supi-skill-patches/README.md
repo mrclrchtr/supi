@@ -1,3 +1,9 @@
+<div align="center">
+  <a href="https://github.com/mrclrchtr/supi/tree/main/packages/supi-skill-patches">
+    <img src="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-skill-patches/assets/social-preview.png" alt="SuPi Skill Patches" width="100%">
+  </a>
+</div>
+
 # supi-skill-patches — Maintenance workspace for the SuPi skills catalog
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)

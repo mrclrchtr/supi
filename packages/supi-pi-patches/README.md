@@ -1,3 +1,9 @@
+<div align="center">
+  <a href="https://github.com/mrclrchtr/supi/tree/main/packages/supi-pi-patches">
+    <img src="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-pi-patches/assets/social-preview.png" alt="SuPi Pi Patches" width="100%">
+  </a>
+</div>
+
 # @mrclrchtr/supi-pi-patches — Fixes for Pi's Built-in Tools
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-pi-patches)](https://www.npmjs.com/package/@mrclrchtr/supi-pi-patches)

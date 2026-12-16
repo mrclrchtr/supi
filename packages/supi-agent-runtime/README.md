@@ -1,3 +1,9 @@
+<div align="center">
+  <a href="https://github.com/mrclrchtr/supi/tree/main/packages/supi-agent-runtime">
+    <img src="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-agent-runtime/assets/social-preview.png" alt="SuPi Agent Runtime" width="100%">
+  </a>
+</div>
+
 # @mrclrchtr/supi-agent-runtime — Agent Run lifecycle for SuPi extensions
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers)
