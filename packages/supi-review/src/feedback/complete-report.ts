@@ -1,3 +1,4 @@
+import { isReviewPilotEntry } from "../pilot/report-records.ts";
 import { type FindingReference, findingReferenceKey } from "./records.ts";
 
 interface ReviewBatchLike {
@@ -21,7 +22,13 @@ export interface CompleteReviewReport {
 export type ReviewReportResolution =
   | { kind: "complete"; report: CompleteReviewReport }
   | { kind: "incomplete" }
-  | { kind: "missing" };
+  | { kind: "missing" }
+  | { kind: "unowned" };
+
+/** Whether the branch carries a valid pilot anchor of the referenced Review. */
+export function branchHasReviewAnchor(branch: readonly unknown[], executionId: string): boolean {
+  return branch.some((entry) => isReviewPilotEntry(entry, executionId));
+}
 
 interface CollectedReports {
   readonly complete: Map<string, CompleteReviewReport>;
@@ -102,8 +109,9 @@ function foreignFindingKeys(state: CollectedReports, executionId: string): Set<s
 
 /**
  * Resolve the complete available report for one Review from the owning session branch. Only a
- * Foreground report or a complete collected Background report counts; a partial collection or an
- * uncollected Background Review leaves no complete report.
+ * Foreground report or a complete collected Background report counts on a branch that also
+ * carries the Review's pilot anchor; a partial collection or an uncollected Background Review
+ * leaves no complete report, and a complete report without the anchor is unowned.
  */
 export function resolveReviewReport(
   branch: readonly unknown[],
@@ -113,6 +121,7 @@ export function resolveReviewReport(
   const report = state.complete.get(executionId);
   if (!report)
     return state.incomplete.has(executionId) ? { kind: "incomplete" } : { kind: "missing" };
+  if (!branchHasReviewAnchor(branch, executionId)) return { kind: "unowned" };
   return {
     kind: "complete",
     report: { ...report, otherFindingKeys: foreignFindingKeys(state, executionId) },

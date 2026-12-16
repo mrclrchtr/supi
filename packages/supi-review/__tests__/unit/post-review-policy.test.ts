@@ -199,6 +199,14 @@ describe("post-review policy", () => {
     expect(buildPostReviewInstruction("verify", makeDetails(), output)).not.toContain(
       "review_feedback",
     );
+    for (const policy of ["ask", "verify", "verify-and-fix", "fix"] as const) {
+      const unavailable = buildPostReviewInstruction(policy, measured, output, {
+        feedbackAvailable: false,
+      });
+      expect(unavailable).toContain("The configured Post-Review Policy");
+      expect(unavailable).not.toContain("review_feedback");
+      expect(unavailable).not.toContain("review-execution");
+    }
   });
 
   it("keeps the applicability gate for every policy that can result in fixes", () => {

@@ -1,204 +1,22 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { afterEach, describe, expect, it } from "vitest";
-import {
-  REVIEW_FEEDBACK_ENTRY_TYPE,
-  type ReviewFeedbackRecord,
-  type ReviewFindingAssessment,
-} from "../../src/feedback/records.ts";
-import type {
-  ReviewPilotCompletionRecord,
-  ReviewPilotRecoveryObservation,
-  ReviewPilotStartRecord,
-  ReviewPilotTaskObservation,
-} from "../../src/pilot/records.ts";
+import { describe, expect, it } from "vitest";
+import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../../src/feedback/records.ts";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import { analyzeReviewPilotSessions } from "../../src/pilot/report-metrics.ts";
-import type { ReviewThinkingLevel } from "../../src/thinking.ts";
-import type { ReviewMode } from "../../src/types.ts";
-import { pilotEntry, savedReviewRecords } from "../helpers/review-pilot.ts";
-
-type FindingSpec = {
-  blocksAcceptance?: boolean;
-  impact?: "low" | "medium" | "high";
-  effort?: "small" | "medium" | "large";
-  confidence?: number;
-};
-
-function expectedVerdict(
-  blocking: number,
-  criteriaCoverage: "complete" | "incomplete",
-  total: number,
-): ReviewPilotTaskObservation["verdict"] {
-  if (blocking > 0) return "issues";
-  if (criteriaCoverage === "incomplete" && total > 0) return "incomplete";
-  return total > 0 ? "pass_with_findings" : "pass";
-}
-
-function findingsOf(specs: readonly FindingSpec[]) {
-  const findings = specs.map((finding, position) => ({
-    position,
-    blocksAcceptance: finding.blocksAcceptance ?? false,
-    impact: finding.impact ?? "low",
-    effort: finding.effort ?? "small",
-    confidence: finding.confidence ?? 0.8,
-  }));
-  const byImpact = { low: 0, medium: 0, high: 0 };
-  let blocking = 0;
-  for (const finding of findings) {
-    byImpact[finding.impact]++;
-    if (finding.blocksAcceptance) blocking++;
-  }
-  return {
-    findings,
-    findingCounts: {
-      total: findings.length,
-      blocking,
-      nonBlocking: findings.length - blocking,
-      byImpact,
-    },
-    blocking,
-  };
-}
-
-function taskObservation(spec: {
-  taskId: string;
-  profile: string | null;
-  mode?: ReviewMode;
-  findings?: readonly FindingSpec[];
-  criteriaCoverage?: "complete" | "incomplete";
-  modelId?: string;
-  requestedThinkingLevel?: ReviewThinkingLevel;
-  effectiveThinkingLevel?: ModelThinkingLevel;
-  recovery?: ReviewPilotRecoveryObservation;
-}): ReviewPilotTaskObservation {
-  const { findings, findingCounts, blocking } = findingsOf(spec.findings ?? []);
-  const criteriaCoverage = spec.criteriaCoverage ?? "complete";
-  return {
-    taskId: spec.taskId,
-    mode: spec.mode ?? "change",
-    profile: spec.profile,
-    status: "completed",
-    durationMs: 1_000,
-    modelId: spec.modelId ?? "test/model",
-    requestedThinkingLevel: spec.requestedThinkingLevel ?? "max",
-    effectiveThinkingLevel: spec.effectiveThinkingLevel ?? "high",
-    verdict: expectedVerdict(blocking, criteriaCoverage, findings.length),
-    criteriaCoverage,
-    findingCounts,
-    findings,
-    ...(spec.recovery ? { recovery: spec.recovery } : {}),
-  };
-}
-
-function reviewRecords(options: {
-  executionId: string;
-  startedAt: string;
-  durationMs?: number;
-  projectKey?: string;
-  delivery?: "foreground" | "background";
-  changeSize?: { files: number; additions: number; deletions: number };
-  reviewer?: {
-    modelId?: string;
-    requestedThinkingLevel?: ReviewThinkingLevel;
-    effectiveThinkingLevel?: ModelThinkingLevel;
-  };
-  tasks: readonly ReviewPilotTaskObservation[];
-}): [ReviewPilotStartRecord, ReviewPilotCompletionRecord] {
-  return savedReviewRecords({
-    executionId: options.executionId,
-    startedAt: options.startedAt,
-    durationMs: options.durationMs ?? 5_000,
-    ...(options.projectKey ? { projectKey: options.projectKey } : {}),
-    ...(options.delivery ? { delivery: options.delivery } : {}),
-    ...(options.changeSize ? { changeSize: options.changeSize } : {}),
-    reviewer: {
-      modelId: options.reviewer?.modelId ?? "test/model",
-      requestedThinkingLevel: options.reviewer?.requestedThinkingLevel ?? "max",
-      effectiveThinkingLevel: options.reviewer?.effectiveThinkingLevel ?? "high",
-    },
-    tasks: options.tasks,
-  });
-}
-
-function assessment(
-  taskId: string,
-  findingPosition: number,
-  correctness: ReviewFindingAssessment["correctness"],
-  relevance: ReviewFindingAssessment["relevance"],
-): ReviewFindingAssessment {
-  return { taskId, findingPosition, correctness, relevance };
-}
-
-function withDuplicate(
-  finding: ReviewFindingAssessment,
-  duplicateOf: NonNullable<ReviewFindingAssessment["duplicateOf"]>,
-): ReviewFindingAssessment {
-  return { ...finding, duplicateOf };
-}
-
-function feedbackRecord(
-  executionId: string,
-  recordedAt: string,
-  assessments: readonly ReviewFindingAssessment[],
-  assessingModelId?: string,
-): ReviewFeedbackRecord {
-  return {
-    version: 1,
-    kind: "review-feedback",
-    executionId,
-    recordedAt,
-    ...(assessingModelId ? { assessingModelId } : {}),
-    assessments: [...assessments],
-  };
-}
-
-let feedbackEntryId = 0;
-
-function feedbackEntry(
-  record: ReviewFeedbackRecord,
-  options: { id?: string; parentId?: string | null } = {},
-): unknown {
-  return {
-    type: "custom",
-    id: options.id ?? `feedback-${++feedbackEntryId}`,
-    parentId: options.parentId ?? null,
-    timestamp: record.recordedAt,
-    customType: REVIEW_FEEDBACK_ENTRY_TYPE,
-    data: record,
-  };
-}
-
-function historyEntry(
-  record: ReviewPilotStartRecord | ReviewPilotCompletionRecord | ReviewFeedbackRecord,
-  id: string,
-  parentId: string | null,
-): unknown {
-  if (record.kind === "review-feedback") return feedbackEntry(record, { id, parentId });
-  return { ...(pilotEntry(record) as Record<string, unknown>), id, parentId };
-}
-
-function writeSessionFile(dir: string, relativePath: string, entries: readonly unknown[]): string {
-  const file = join(dir, relativePath);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n"));
-  return file;
-}
+import {
+  findingAssessment as assessment,
+  feedbackEntry,
+  reviewFeedbackRecord as feedbackRecord,
+  pilotHistoryEntry as historyEntry,
+  pilotEntry,
+  pilotReviewRecords as reviewRecords,
+  pilotTaskObservation as taskObservation,
+  temporaryDirectories,
+  withDuplicateOf as withDuplicate,
+  writeSessionEntries as writeSessionFile,
+} from "../helpers/review-pilot.ts";
 
 describe("Review pilot saved assessment report", () => {
-  const cleanup: string[] = [];
-
-  afterEach(() => {
-    for (const dir of cleanup.splice(0)) rmSync(dir, { recursive: true, force: true });
-  });
-
-  function tempDir(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
-    cleanup.push(dir);
-    return dir;
-  }
+  const tempDir = temporaryDirectories();
 
   it("joins assessments per finding into totals, comparison groups and internal handoff data", () => {
     const sessionsDir = tempDir("supi-review-assessments-");
@@ -677,6 +495,7 @@ describe("Review pilot saved assessment report", () => {
       records: 8,
       invalidRecords: 0,
       duplicatesSkipped: 6,
+      divergentFeedbackHistories: 1,
     });
     expect(report.tasks.assessments).toEqual({
       reported: 2,
@@ -689,7 +508,7 @@ describe("Review pilot saved assessment report", () => {
       decisiveCoverage: { numerator: 2, denominator: 2, rate: 1 },
       confirmationRate: { numerator: 1, denominator: 2, rate: 1 / 2 },
     });
-    expect(report.tasks.context.assessingModels).toEqual({ "judge/a": 1, "judge/fork": 1 });
+    expect(report.tasks.context.assessingModels).toEqual({ "judge/a": 1, "judge/b": 1 });
 
     const analysis = analyzeReviewPilotSessions(
       [
@@ -703,18 +522,145 @@ describe("Review pilot saved assessment report", () => {
     expect(analysis.joinedReviews).toHaveLength(1);
     expect(analysis.joinedReviews[0]?.findings.map((finding) => finding.assessment)).toEqual([
       {
+        correctness: "refuted",
+        relevance: "relevant",
+        assessingModelId: "judge/b",
+      },
+      {
         correctness: "confirmed",
         relevance: "relevant",
         assessingModelId: "judge/a",
       },
-      {
-        correctness: "refuted",
-        relevance: "relevant",
-        assessingModelId: "judge/fork",
-      },
     ]);
     expect(JSON.stringify(report)).not.toContain("ghost");
     expect(JSON.stringify(report)).not.toContain("judge/c");
+    expect(JSON.stringify(report)).not.toContain("judge/fork");
+  });
+
+  it("applies descendant corrections in branch order despite non-monotonic timestamps and collapses copies", () => {
+    const sessionsDir = tempDir("supi-review-assessments-");
+    const [start, completion] = reviewRecords({
+      executionId: "exec-order",
+      startedAt: "2026-12-03T12:00:00.000Z",
+      projectKey: "project-order",
+      tasks: [
+        taskObservation({
+          taskId: "alpha",
+          profile: "standards",
+          findings: [{ impact: "low" }, { impact: "low" }],
+        }),
+      ],
+    });
+    const stale = feedbackRecord(
+      "exec-order",
+      "2026-12-03T12:10:00.000Z",
+      [
+        assessment("alpha", 0, "confirmed", "relevant"),
+        assessment("alpha", 1, "uncertain", "unknown"),
+      ],
+      "judge/a",
+    );
+    const correction = feedbackRecord(
+      "exec-order",
+      "2026-12-03T12:01:00.000Z",
+      [assessment("alpha", 0, "refuted", "relevant")],
+      "judge/b",
+    );
+    const entries = [
+      pilotEntry(start),
+      pilotEntry(completion),
+      feedbackEntry(stale),
+      feedbackEntry(correction),
+    ];
+    writeSessionFile(sessionsDir, "order/session.jsonl", entries);
+    writeSessionFile(sessionsDir, "order-copy/session.jsonl", entries);
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.coverage).toMatchObject({ records: 4, divergentFeedbackHistories: 0 });
+    expect(report.tasks.assessments).toEqual({
+      reported: 2,
+      confirmed: 0,
+      refuted: 1,
+      uncertain: 1,
+      unverified: 0,
+      missing: 0,
+      coverage: { numerator: 2, denominator: 2, rate: 1 },
+      decisiveCoverage: { numerator: 1, denominator: 2, rate: 1 / 2 },
+      confirmationRate: { numerator: 0, denominator: 1, rate: 0 },
+    });
+    expect(report.tasks.context.assessingModels).toEqual({ "judge/a": 1, "judge/b": 1 });
+  });
+
+  it("selects the longest competing feedback history and reports divergence without merging siblings", () => {
+    const sessionsDir = tempDir("supi-review-assessments-");
+    const [start, completion] = reviewRecords({
+      executionId: "exec-sibling",
+      startedAt: "2026-12-03T13:00:00.000Z",
+      projectKey: "project-sibling",
+      tasks: [
+        taskObservation({
+          taskId: "beta",
+          profile: "standards",
+          findings: [{ impact: "low" }, { impact: "medium" }],
+        }),
+      ],
+    });
+    const short = feedbackRecord(
+      "exec-sibling",
+      "2026-12-03T14:00:00.000Z",
+      [
+        assessment("beta", 0, "confirmed", "relevant"),
+        assessment("beta", 1, "confirmed", "relevant"),
+      ],
+      "judge/short",
+    );
+    const longFirst = feedbackRecord(
+      "exec-sibling",
+      "2026-12-03T13:20:00.000Z",
+      [
+        assessment("beta", 0, "confirmed", "relevant"),
+        assessment("beta", 1, "uncertain", "unknown"),
+      ],
+      "judge/long-a",
+    );
+    const longSecond = feedbackRecord(
+      "exec-sibling",
+      "2026-12-03T13:21:00.000Z",
+      [assessment("beta", 1, "refuted", "relevant")],
+      "judge/long-b",
+    );
+    writeSessionFile(sessionsDir, "short/session.jsonl", [
+      pilotEntry(start),
+      pilotEntry(completion),
+      feedbackEntry(short),
+    ]);
+    writeSessionFile(sessionsDir, "long/session.jsonl", [
+      pilotEntry(start),
+      pilotEntry(completion),
+      feedbackEntry(longFirst),
+      feedbackEntry(longSecond),
+    ]);
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.coverage).toMatchObject({ divergentFeedbackHistories: 1 });
+    expect(report.tasks.assessments).toEqual({
+      reported: 2,
+      confirmed: 1,
+      refuted: 1,
+      uncertain: 0,
+      unverified: 0,
+      missing: 0,
+      coverage: { numerator: 2, denominator: 2, rate: 1 },
+      decisiveCoverage: { numerator: 2, denominator: 2, rate: 1 },
+      confirmationRate: { numerator: 1, denominator: 2, rate: 1 / 2 },
+    });
+    expect(report.tasks.context.assessingModels).toEqual({
+      "judge/long-a": 1,
+      "judge/long-b": 1,
+    });
+    expect(JSON.stringify(report)).not.toContain("judge/short");
   });
 
   it("keeps unrelated session branches and histories isolated from the owning Review", () => {
@@ -782,6 +728,7 @@ describe("Review pilot saved assessment report", () => {
       confirmationRate: { numerator: 0, denominator: 1, rate: 0 },
     });
     expect(report.tasks.context.assessingModels).toEqual({ "judge/b": 1 });
+    expect(report.coverage.divergentFeedbackHistories).toBe(1);
     const analysis = analyzeReviewPilotSessions([entries], {});
     expect(analysis.joinedReviews[0]?.findings).toMatchObject([
       { findingPosition: 0 },
@@ -964,6 +911,415 @@ describe("Review pilot saved assessment report", () => {
       confirmed: 1,
       refuted: 1,
       confirmationRate: { numerator: 1, denominator: 2, rate: 1 / 2 },
+    });
+  });
+
+  it("counts one distinct relevant problem across linked duplicate tasks and clean complete Reviews", () => {
+    const sessionsDir = tempDir("supi-review-usefulness-");
+    const [workedStart, workedCompletion] = reviewRecords({
+      executionId: "exec-worked-yield",
+      startedAt: "2026-12-10T10:00:00.000Z",
+      projectKey: "project-worked-yield",
+      tasks: [
+        taskObservation({
+          taskId: "standards",
+          profile: "standards",
+          findings: [{ blocksAcceptance: true, impact: "high" }, { impact: "low" }],
+        }),
+        taskObservation({
+          taskId: "states",
+          profile: "states",
+          findings: [{ blocksAcceptance: true, impact: "high" }],
+        }),
+      ],
+    });
+    const [cleanStart, cleanCompletion] = reviewRecords({
+      executionId: "exec-clean-yield",
+      startedAt: "2026-12-10T11:00:00.000Z",
+      projectKey: "project-clean-yield",
+      tasks: [taskObservation({ taskId: "clean", profile: "standards" })],
+    });
+    const feedback = feedbackRecord(
+      "exec-worked-yield",
+      "2026-12-10T10:05:00.000Z",
+      [
+        assessment("standards", 0, "confirmed", "relevant"),
+        assessment("standards", 1, "refuted", "relevant"),
+        withDuplicate(assessment("states", 0, "confirmed", "relevant"), {
+          taskId: "standards",
+          findingPosition: 0,
+        }),
+      ],
+      "judge/a",
+    );
+    writeSessionFile(sessionsDir, "yield/session.jsonl", [
+      pilotEntry(workedStart),
+      pilotEntry(workedCompletion),
+      pilotEntry(cleanStart),
+      pilotEntry(cleanCompletion),
+      feedbackEntry(feedback),
+    ]);
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.tasks.assessments).toMatchObject({
+      reported: 3,
+      confirmed: 2,
+      refuted: 1,
+      uncertain: 0,
+      unverified: 0,
+      missing: 0,
+      coverage: { numerator: 3, denominator: 3, rate: 1 },
+      decisiveCoverage: { numerator: 3, denominator: 3, rate: 1 },
+      confirmationRate: { numerator: 2, denominator: 3, rate: 2 / 3 },
+    });
+    expect(report.tasks.usefulness).toEqual({
+      hits: 1,
+      reviews: 2,
+      perReviewYield: { numerator: 1, denominator: 2, rate: 1 / 2 },
+      excludedReviews: {
+        missingCompletion: 0,
+        incompleteResults: 0,
+        unassessed: 0,
+        partiallyAssessed: 0,
+        unknownUsefulness: 0,
+      },
+    });
+    const standards = report.tasks.comparisons.find(
+      (group) => group.comparison.profile === "standards",
+    );
+    const states = report.tasks.comparisons.find((group) => group.comparison.profile === "states");
+    expect(standards?.usefulness).toEqual({
+      hits: 1,
+      reviews: 2,
+      perReviewYield: { numerator: 1, denominator: 2, rate: 1 / 2 },
+    });
+    expect(states?.usefulness).toEqual({
+      hits: 1,
+      reviews: 1,
+      perReviewYield: { numerator: 1, denominator: 1, rate: 1 },
+    });
+  });
+
+  it("excludes incomplete, missing and partially assessed Reviews from yield without changing confirmation", () => {
+    const sessionsDir = tempDir("supi-review-usefulness-");
+    const [hitStart, hitCompletion] = reviewRecords({
+      executionId: "exec-yield-hit",
+      startedAt: "2026-12-11T10:00:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        taskObservation({
+          taskId: "hit",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [resolvedStart, resolvedCompletion] = reviewRecords({
+      executionId: "exec-yield-resolved",
+      startedAt: "2026-12-11T10:10:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        taskObservation({
+          taskId: "resolved",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [unassessedStart, unassessedCompletion] = reviewRecords({
+      executionId: "exec-yield-unassessed",
+      startedAt: "2026-12-11T10:20:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        taskObservation({
+          taskId: "unassessed",
+          profile: "standards",
+          findings: [{ impact: "low" }, { impact: "low" }],
+        }),
+      ],
+    });
+    const [partialStart, partialCompletion] = reviewRecords({
+      executionId: "exec-yield-partial",
+      startedAt: "2026-12-11T10:30:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        taskObservation({
+          taskId: "partial",
+          profile: "standards",
+          findings: [{ impact: "low" }, { impact: "low" }],
+        }),
+      ],
+    });
+    const [incompleteStart, incompleteCompletion] = reviewRecords({
+      executionId: "exec-yield-incomplete",
+      startedAt: "2026-12-11T10:40:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        taskObservation({
+          taskId: "incomplete",
+          profile: "standards",
+          criteriaCoverage: "incomplete",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [missingStart] = reviewRecords({
+      executionId: "exec-yield-missing-completion",
+      startedAt: "2026-12-11T10:50:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        taskObservation({
+          taskId: "missing",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [legacyStart, legacyCompletion] = reviewRecords({
+      executionId: "exec-yield-legacy",
+      startedAt: "2026-12-11T11:00:00.000Z",
+      projectKey: "project-yield",
+      tasks: [
+        {
+          taskId: "legacy",
+          mode: "change",
+          profile: "standards",
+          status: "completed",
+          modelId: "test/model",
+          requestedThinkingLevel: "max",
+          effectiveThinkingLevel: "high",
+          verdict: "pass",
+          criteriaCoverage: "complete",
+        },
+      ],
+    });
+    writeSessionFile(sessionsDir, "yield/session.jsonl", [
+      pilotEntry(hitStart),
+      pilotEntry(hitCompletion),
+      pilotEntry(resolvedStart),
+      pilotEntry(resolvedCompletion),
+      pilotEntry(unassessedStart),
+      pilotEntry(unassessedCompletion),
+      pilotEntry(partialStart),
+      pilotEntry(partialCompletion),
+      pilotEntry(incompleteStart),
+      pilotEntry(incompleteCompletion),
+      pilotEntry(missingStart),
+      pilotEntry(legacyStart),
+      pilotEntry(legacyCompletion),
+      feedbackEntry(
+        feedbackRecord("exec-yield-hit", "2026-12-11T10:01:00.000Z", [
+          assessment("hit", 0, "confirmed", "relevant"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-yield-resolved", "2026-12-11T10:11:00.000Z", [
+          assessment("resolved", 0, "confirmed", "no-longer-applicable"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-yield-partial", "2026-12-11T10:31:00.000Z", [
+          assessment("partial", 0, "confirmed", "relevant"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-yield-incomplete", "2026-12-11T10:41:00.000Z", [
+          assessment("incomplete", 0, "confirmed", "relevant"),
+        ]),
+      ),
+    ]);
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.tasks.assessments).toEqual({
+      reported: 7,
+      confirmed: 4,
+      refuted: 0,
+      uncertain: 0,
+      unverified: 0,
+      missing: 3,
+      coverage: { numerator: 4, denominator: 7, rate: 4 / 7 },
+      decisiveCoverage: { numerator: 4, denominator: 7, rate: 4 / 7 },
+      confirmationRate: { numerator: 4, denominator: 4, rate: 1 },
+    });
+    expect(report.tasks.usefulness).toEqual({
+      hits: 1,
+      reviews: 2,
+      perReviewYield: { numerator: 1, denominator: 2, rate: 1 / 2 },
+      excludedReviews: {
+        missingCompletion: 1,
+        incompleteResults: 2,
+        unassessed: 1,
+        partiallyAssessed: 1,
+        unknownUsefulness: 0,
+      },
+    });
+    expect(report.tasks.comparisons[0]?.usefulness).toEqual({
+      hits: 1,
+      reviews: 2,
+      perReviewYield: { numerator: 1, denominator: 2, rate: 1 / 2 },
+    });
+  });
+
+  it("treats unknown relevance and inconclusive assessments as unknown usefulness and applies corrections", () => {
+    const sessionsDir = tempDir("supi-review-usefulness-");
+    const [unknownStart, unknownCompletion] = reviewRecords({
+      executionId: "exec-unknown-relevance",
+      startedAt: "2026-12-12T10:00:00.000Z",
+      projectKey: "project-unknown",
+      tasks: [
+        taskObservation({
+          taskId: "unknown-rel",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [unverifiedStart, unverifiedCompletion] = reviewRecords({
+      executionId: "exec-unverified-yield",
+      startedAt: "2026-12-12T10:10:00.000Z",
+      projectKey: "project-unknown",
+      tasks: [
+        taskObservation({
+          taskId: "unverified",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [uncertainStart, uncertainCompletion] = reviewRecords({
+      executionId: "exec-uncertain-yield",
+      startedAt: "2026-12-12T10:20:00.000Z",
+      projectKey: "project-unknown",
+      tasks: [
+        taskObservation({
+          taskId: "uncertain",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const [correctedStart, correctedCompletion] = reviewRecords({
+      executionId: "exec-corrected-yield",
+      startedAt: "2026-12-12T10:30:00.000Z",
+      projectKey: "project-unknown",
+      tasks: [
+        taskObservation({
+          taskId: "corrected",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    writeSessionFile(sessionsDir, "yield/session.jsonl", [
+      pilotEntry(unknownStart),
+      pilotEntry(unknownCompletion),
+      pilotEntry(unverifiedStart),
+      pilotEntry(unverifiedCompletion),
+      pilotEntry(uncertainStart),
+      pilotEntry(uncertainCompletion),
+      pilotEntry(correctedStart),
+      pilotEntry(correctedCompletion),
+      feedbackEntry(
+        feedbackRecord("exec-unknown-relevance", "2026-12-12T10:01:00.000Z", [
+          assessment("unknown-rel", 0, "confirmed", "unknown"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-unverified-yield", "2026-12-12T10:11:00.000Z", [
+          assessment("unverified", 0, "unverified", "unknown"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-uncertain-yield", "2026-12-12T10:21:00.000Z", [
+          assessment("uncertain", 0, "uncertain", "relevant"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-corrected-yield", "2026-12-12T10:31:00.000Z", [
+          assessment("corrected", 0, "confirmed", "relevant"),
+        ]),
+      ),
+      feedbackEntry(
+        feedbackRecord("exec-corrected-yield", "2026-12-12T10:32:00.000Z", [
+          assessment("corrected", 0, "refuted", "unknown"),
+        ]),
+      ),
+    ]);
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.tasks.assessments).toEqual({
+      reported: 4,
+      confirmed: 1,
+      refuted: 1,
+      uncertain: 1,
+      unverified: 1,
+      missing: 0,
+      coverage: { numerator: 4, denominator: 4, rate: 1 },
+      decisiveCoverage: { numerator: 2, denominator: 4, rate: 1 / 2 },
+      confirmationRate: { numerator: 1, denominator: 2, rate: 1 / 2 },
+    });
+    expect(report.tasks.usefulness).toEqual({
+      hits: 0,
+      reviews: 1,
+      perReviewYield: { numerator: 0, denominator: 1, rate: 0 },
+      excludedReviews: {
+        missingCompletion: 0,
+        incompleteResults: 0,
+        unassessed: 0,
+        partiallyAssessed: 0,
+        unknownUsefulness: 3,
+      },
+    });
+    expect(report.tasks.comparisons[0]?.usefulness).toEqual({
+      hits: 0,
+      reviews: 1,
+      perReviewYield: { numerator: 0, denominator: 1, rate: 0 },
+    });
+  });
+
+  it("applies a long linear correction chain without building competing prefix histories", () => {
+    const sessionsDir = tempDir("supi-review-assessments-");
+    const [start, completion] = reviewRecords({
+      executionId: "exec-chain",
+      startedAt: "2026-12-05T10:00:00.000Z",
+      projectKey: "project-chain",
+      tasks: [
+        taskObservation({
+          taskId: "gamma",
+          profile: "standards",
+          findings: [{ impact: "low" }],
+        }),
+      ],
+    });
+    const count = 400;
+    const base = Date.parse("2026-12-05T10:01:00.000Z");
+    const records = Array.from({ length: count }, (_, index) =>
+      feedbackEntry(
+        feedbackRecord(
+          "exec-chain",
+          new Date(base + (count - index) * 1_000).toISOString(),
+          [assessment("gamma", 0, index === count - 1 ? "refuted" : "confirmed", "relevant")],
+          `judge/${index}`,
+        ),
+      ),
+    );
+    writeSessionFile(sessionsDir, "chain/session.jsonl", [
+      pilotEntry(start),
+      pilotEntry(completion),
+      ...records,
+    ]);
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.coverage.divergentFeedbackHistories).toBe(0);
+    expect(report.tasks.assessments).toMatchObject({
+      reported: 1,
+      confirmed: 0,
+      refuted: 1,
+      missing: 0,
     });
   });
 });

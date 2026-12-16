@@ -1,26 +1,34 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   completedRunResult,
+  feedbackEntry,
+  findingAssessment,
   pilotEntry,
   reviewerModel,
+  reviewFeedbackRecord,
   savedReviewRecords,
+  temporaryDirectories,
+  writeSessionEntries as writeSessionFile,
+  zeroAssessmentMetrics as zeroAssessments,
+  zeroExcludedReviews,
+  zeroUsefulnessMetrics as zeroUsefulness,
 } from "../helpers/review-pilot.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
+import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../../src/feedback/records.ts";
 import {
   REVIEW_PILOT_ENTRY_TYPE,
   type ReviewPilotCompletionRecord,
   type ReviewPilotStartRecord,
   type ReviewPilotTaskObservation,
 } from "../../src/pilot/records.ts";
-import { readReviewPilotReport } from "../../src/pilot/report.ts";
+import { readReviewPilotEntries, readReviewPilotReport } from "../../src/pilot/report.ts";
 import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
 
@@ -29,18 +37,6 @@ vi.setConfig({ testTimeout: 20_000 });
 const initializeRepository = repositoryTemplate();
 
 let nextEntryId = 0;
-
-const zeroAssessments = {
-  reported: 0,
-  confirmed: 0,
-  refuted: 0,
-  uncertain: 0,
-  unverified: 0,
-  missing: 0,
-  coverage: { numerator: 0, denominator: 0, rate: null },
-  decisiveCoverage: { numerator: 0, denominator: 0, rate: null },
-  confirmationRate: { numerator: 0, denominator: 0, rate: null },
-};
 
 function rawPilotEntry(data: unknown): unknown {
   return {
@@ -89,25 +85,8 @@ function taskObservation(observation: ReviewPilotTaskObservation): ReviewPilotTa
   return observation;
 }
 
-function writeSessionFile(dir: string, relativePath: string, entries: unknown[]): string {
-  const file = join(dir, relativePath);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n"));
-  return file;
-}
-
 describe("Review pilot baseline report", () => {
-  const cleanup: string[] = [];
-
-  afterEach(() => {
-    for (const dir of cleanup.splice(0)) rmSync(dir, { recursive: true, force: true });
-  });
-
-  function tempDir(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
-    cleanup.push(dir);
-    return dir;
-  }
+  const tempDir = temporaryDirectories();
 
   it("reports zero denominators and ignores legacy sessions without pilot records", () => {
     const sessionsDir = tempDir("supi-review-report-");
@@ -147,6 +126,7 @@ describe("Review pilot baseline report", () => {
         duplicatesSkipped: 0,
         outsideWindow: 0,
         completionsWithoutStart: 0,
+        divergentFeedbackHistories: 0,
       },
       reviews: {
         starts: 0,
@@ -171,6 +151,7 @@ describe("Review pilot baseline report", () => {
         failureRate: { numerator: 0, denominator: 0, rate: null },
         runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
         assessments: zeroAssessments,
+        usefulness: { ...zeroUsefulness, excludedReviews: zeroExcludedReviews },
         context: {
           requestedThinkingLevels: {},
           projects: {},
@@ -180,8 +161,61 @@ describe("Review pilot baseline report", () => {
         },
         comparisons: [],
       },
+      limits: expect.any(Array),
     });
+    expect(report.limits.join(" ")).toMatch(/recall/i);
+    expect(report.limits.join(" ")).toMatch(/accuracy/i);
+    expect(report.limits.join(" ")).toMatch(/controlled comparison/i);
+    expect(report.limits.join(" ")).toMatch(/divergent feedback histories/i);
     expect(JSON.stringify(report)).not.toContain("SECRET");
+  });
+
+  it("retains only branch topology and relevant pilot or feedback data from saved sessions", () => {
+    const sessionsDir = tempDir("supi-review-retain-");
+    const [start] = reviewRecords("exec-retain", "2026-12-01T10:00:00.000Z");
+    const feedback = reviewFeedbackRecord("exec-retain", "2026-12-01T10:01:00.000Z", [
+      findingAssessment("state", 0, "confirmed", "relevant"),
+    ]);
+    const file = writeSessionFile(sessionsDir, "retain/session.jsonl", [
+      {
+        type: "message",
+        id: "m1",
+        parentId: null,
+        timestamp: "2026-12-01T09:59:00.000Z",
+        message: {
+          role: "user",
+          content: "SECRET INSTRUCTION",
+          attachments: [{ type: "file", data: "SECRET ATTACHMENT" }],
+        },
+      },
+      { ...(pilotEntry(start) as Record<string, unknown>), id: "pilot-start", parentId: "m1" },
+      {
+        ...(feedbackEntry(feedback) as Record<string, unknown>),
+        id: "feedback-1",
+        parentId: "pilot-start",
+      },
+    ]);
+
+    const retained = readReviewPilotEntries(file);
+    const serialized = JSON.stringify(retained);
+    expect(serialized).not.toContain("SECRET");
+    expect(serialized).not.toContain("attachments");
+    expect(retained).toHaveLength(3);
+    expect(retained[0]).toEqual({ id: "m1", parentId: null });
+    expect(retained[1]).toMatchObject({
+      id: "pilot-start",
+      parentId: "m1",
+      type: "custom",
+      customType: REVIEW_PILOT_ENTRY_TYPE,
+      data: start,
+    });
+    expect(retained[2]).toMatchObject({
+      id: "feedback-1",
+      parentId: "pilot-start",
+      type: "custom",
+      customType: REVIEW_FEEDBACK_ENTRY_TYPE,
+      data: feedback,
+    });
   });
 
   it("reports a saved-session example with independently calculated metrics and comparison groups", () => {
@@ -420,6 +454,7 @@ describe("Review pilot baseline report", () => {
       duplicatesSkipped: 0,
       outsideWindow: 0,
       completionsWithoutStart: 0,
+      divergentFeedbackHistories: 0,
     });
     expect(report.reviews).toEqual({
       starts: 4,
@@ -470,6 +505,14 @@ describe("Review pilot baseline report", () => {
       failureRate: { numerator: 1, denominator: 8, rate: 0.125 },
       runtimeMs: { samples: 7, medianMs: 18_000, p90Ms: 55_000 },
       assessments: zeroAssessments,
+      usefulness: {
+        ...zeroUsefulness,
+        excludedReviews: {
+          ...zeroExcludedReviews,
+          missingCompletion: 1,
+          incompleteResults: 3,
+        },
+      },
       context: {
         requestedThinkingLevels: { high: 5, max: 3 },
         projects: { "project-alpha": 2 },
@@ -492,6 +535,7 @@ describe("Review pilot baseline report", () => {
           failureRate: { numerator: 0, denominator: 2, rate: 0 },
           runtimeMs: { samples: 2, medianMs: 16_000, p90Ms: 20_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { max: 2 },
             projects: { "project-alpha": 1 },
@@ -514,6 +558,7 @@ describe("Review pilot baseline report", () => {
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 18_000, p90Ms: 18_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-alpha": 1 },
@@ -536,6 +581,7 @@ describe("Review pilot baseline report", () => {
           failureRate: { numerator: 1, denominator: 3, rate: 1 / 3 },
           runtimeMs: { samples: 3, medianMs: 20_000, p90Ms: 55_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { high: 3 },
             projects: { "project-alpha": 1 },
@@ -558,6 +604,7 @@ describe("Review pilot baseline report", () => {
           failureRate: { numerator: 0, denominator: 2, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 5_000, p90Ms: 5_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { high: 2 },
             projects: { "project-alpha": 1 },
@@ -666,6 +713,7 @@ describe("Review pilot baseline report", () => {
       duplicatesSkipped: 2,
       outsideWindow: 4,
       completionsWithoutStart: 1,
+      divergentFeedbackHistories: 0,
     });
     expect(report.reviews).toEqual({
       starts: 2,
@@ -700,6 +748,10 @@ describe("Review pilot baseline report", () => {
       failureRate: { numerator: 0, denominator: 2, rate: 0 },
       runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 3_000 },
       assessments: zeroAssessments,
+      usefulness: {
+        ...zeroUsefulness,
+        excludedReviews: { ...zeroExcludedReviews, incompleteResults: 3 },
+      },
       context: {
         requestedThinkingLevels: { medium: 2 },
         projects: { "project-window": 2 },
@@ -722,6 +774,7 @@ describe("Review pilot baseline report", () => {
           failureRate: { numerator: 0, denominator: 2, rate: 0 },
           runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 3_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { medium: 2 },
             projects: { "project-window": 2 },
@@ -920,6 +973,7 @@ describe("Review pilot baseline report", () => {
       duplicatesSkipped: 0,
       outsideWindow: 0,
       completionsWithoutStart: 0,
+      divergentFeedbackHistories: 0,
     });
     expect(report.reviews).toEqual({
       starts: 1,
@@ -988,6 +1042,7 @@ describe("Review pilot baseline report", () => {
         decisiveCoverage: { numerator: 0, denominator: 1, rate: 0 },
         confirmationRate: { numerator: 0, denominator: 0, rate: null },
       },
+      usefulness: zeroUsefulness,
       context: {
         requestedThinkingLevels: { max: 1 },
         projects: { [projectKey]: 1 },
@@ -1010,6 +1065,7 @@ describe("Review pilot baseline report", () => {
       failureRate: { numerator: 0, denominator: 1, rate: 0 },
       runtimeMs: { samples: 1, medianMs: 18_000, p90Ms: 18_000 },
       assessments: zeroAssessments,
+      usefulness: zeroUsefulness,
       context: {
         requestedThinkingLevels: { max: 1 },
         projects: { [projectKey]: 1 },

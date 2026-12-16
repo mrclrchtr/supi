@@ -64,15 +64,25 @@ export function reviewBatchProgress(
  * keeps its head and spills the complete text, as in a Foreground Review. `cwd` is the session
  * working directory, recorded with a failed spill write.
  */
+/** Collection options that depend on the active session branch. */
+export interface CollectReviewBatchOptions {
+  /** Whether the active branch owns the measured Review for feedback; defaults to available. */
+  readonly feedbackAvailable?: boolean;
+}
+
 export function collectReviewBatch(
   batch: ReviewRunBatch,
   cwd: string,
+  options: CollectReviewBatchOptions = {},
 ): AgentToolResult<Record<string, unknown>> {
   const { handle } = batch;
   const outcome = handle.outcome();
   if (outcome) {
     const result = buildRunResult(outcome, batch.data.postReviewPolicy, cwd, {
       reviewedStateNote: REVIEWED_STATE_NOTE,
+      ...(options.feedbackAvailable === undefined
+        ? {}
+        : { feedbackAvailable: options.feedbackAvailable }),
     });
     return {
       content: result.content,

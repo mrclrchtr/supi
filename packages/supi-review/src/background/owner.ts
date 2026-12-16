@@ -1,6 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Box } from "@earendil-works/pi-tui";
 import { type RunBatchOwner, registerRunBatchOwner } from "@mrclrchtr/supi-agent-runtime/api";
+import { branchHasReviewAnchor } from "../feedback/complete-report.ts";
+import { readActiveBranch } from "../session-boundary.ts";
 import { cancelReviewBatch } from "../tool/agent_cancel/result.ts";
 import {
   buildReviewCompletionNotice,
@@ -34,7 +36,13 @@ export function registerReviewBatchOwner(pi: ExtensionAPI): () => ReviewBatchOwn
         noticeGranularity: "batch",
         buildNotice: buildReviewCompletionNotice,
         collection: {
-          collect: (_callId, batch, ctx) => collectReviewBatch(batch, ctx.cwd),
+          collect: (_callId, batch, ctx) => {
+            const executionId = batch.handle.outcome()?.details.executionId;
+            const feedbackAvailable =
+              executionId === undefined ||
+              branchHasReviewAnchor(readActiveBranch(ctx), executionId);
+            return collectReviewBatch(batch, ctx.cwd, { feedbackAvailable });
+          },
           cancel: (batch, { requested }, ctx) =>
             cancelReviewBatch(
               batch,

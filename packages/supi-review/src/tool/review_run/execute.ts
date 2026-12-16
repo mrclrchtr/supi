@@ -12,6 +12,7 @@ import {
   type ReviewConfig,
   resolveReviewConfig,
 } from "../../config.ts";
+import { branchHasReviewAnchor } from "../../feedback/complete-report.ts";
 import type { ReviewIndicator } from "../../indicator/review-indicator.ts";
 import {
   CURRENT_SESSION_REVIEW_MODEL,
@@ -19,6 +20,7 @@ import {
   resolveRecoveryReviewModel,
 } from "../../model.ts";
 import type { ReviewPilotOptions } from "../../pilot/measure.ts";
+import { readActiveBranch } from "../../session-boundary.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
@@ -227,8 +229,11 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
     try {
       const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
       if (outcome.kind !== "completed") throw reviewFailureError(outcome);
+      const executionId = outcome.details.executionId;
+      const feedbackAvailable =
+        executionId === undefined || branchHasReviewAnchor(readActiveBranch(ctx), executionId);
       return withIgnoredSettingsNote(
-        buildRunResult(outcome, config.postReviewPolicy, ctx.cwd),
+        buildRunResult(outcome, config.postReviewPolicy, ctx.cwd, { feedbackAvailable }),
         ignoredProjectKeys,
       );
     } finally {

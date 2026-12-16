@@ -124,3 +124,14 @@ export function taskComparisonKey(task: ReviewPilotTaskObservation): ReviewPilot
     recovery: recoveryGrouping(task),
   };
 }
+
+/** Stable map key for one comparison key. */
+export function comparisonId(key: ReviewPilotComparisonKey): string {
+  return JSON.stringify([
+    key.modelId,
+    key.effectiveThinkingLevel,
+    key.profile,
+    key.mode,
+    key.recovery,
+  ]);
+}

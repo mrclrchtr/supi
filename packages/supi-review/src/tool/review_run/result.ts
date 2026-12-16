@@ -24,6 +24,12 @@ export type CompletedReviewOutcome = Extract<
 
 export type ReviewRunResultDetails = ReviewBatchDetails & { output: ReviewReportReference };
 
+/** Presentation and feedback options of one assembled Review result. */
+export interface ReviewRunResultOptions extends ReviewBatchFormatOptions {
+  /** Whether the containing session branch owns the measured Review for feedback. */
+  readonly feedbackAvailable?: boolean;
+}
+
 /**
  * Bound the full batch report, spilling a long one, and assemble the model-facing result.
  * `cwd` is the session working directory, recorded with a failed spill write.
@@ -32,15 +38,14 @@ export function buildRunResult(
   outcome: CompletedReviewOutcome,
   postReviewPolicy: PostReviewPolicy,
   cwd: string,
-  format: ReviewBatchFormatOptions = {},
+  format: ReviewRunResultOptions = {},
 ): AgentToolResult<ReviewRunResultDetails> {
-  const output = createReviewReport(formatReviewBatch(outcome.details, format), cwd);
-  const text = withPostReviewInstruction(
-    output.text,
-    postReviewPolicy,
-    outcome.details,
-    output.reference,
-  );
+  const { feedbackAvailable, ...formatOptions } = format;
+  const output = createReviewReport(formatReviewBatch(outcome.details, formatOptions), cwd);
+  const text = withPostReviewInstruction(output.text, postReviewPolicy, outcome.details, {
+    output: output.reference,
+    ...(feedbackAvailable === undefined ? {} : { feedbackAvailable }),
+  });
   return {
     content: [{ type: "text", text }],
     details: { ...outcome.details, output: output.reference },

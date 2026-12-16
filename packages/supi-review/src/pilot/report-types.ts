@@ -130,6 +130,44 @@ export interface ReviewPilotFindingAssessmentMetrics {
   readonly confirmationRate: ReviewPilotRate;
 }
 
+/** Reviews excluded from the per-Review yield denominator, counted once in the first reason. */
+export interface ReviewPilotExcludedReviews {
+  /** Recorded starts without a completion observation. */
+  readonly missingCompletion: number;
+  /** Completion status, task status, Criteria Coverage or finding results incomplete. */
+  readonly incompleteResults: number;
+  /** Complete results with findings but no recorded Finding Assessment for any finding. */
+  readonly unassessed: number;
+  /** Complete results where some findings are assessed and at least one finding has no assessment. */
+  readonly partiallyAssessed: number;
+  /**
+   * Complete results where every finding is assessed, but at least one usefulness is unknown:
+   * uncertain or unverified correctness, or confirmed with unknown relevance.
+   */
+  readonly unknownUsefulness: number;
+}
+
+/**
+ * Observed distinct relevant problems and per-Review yield in one scope. Only complete Reviews with
+ * known usefulness for every finding contribute, including clean complete Reviews with zero hits.
+ */
+export interface ReviewPilotUsefulnessMetrics {
+  /**
+   * Confirmed, currently relevant problems, counted once per linked duplicate group per Review;
+   * a duplicate group shared across comparison groups counts in each one holding a useful finding.
+   */
+  readonly hits: number;
+  /** Eligible Reviews in scope, including clean complete Reviews; the yield denominator. */
+  readonly reviews: number;
+  /** Observed relevant hits per eligible Review; unavailable when no Review is eligible. */
+  readonly perReviewYield: ReviewPilotRate;
+}
+
+/** Whole-report usefulness with the Reviews excluded from the per-Review yield denominator. */
+export interface ReviewPilotUsefulnessSummary extends ReviewPilotUsefulnessMetrics {
+  readonly excludedReviews: ReviewPilotExcludedReviews;
+}
+
 /** Task metrics across groups and within one comparison group. */
 export interface ReviewPilotTaskMetrics {
   readonly total: number;
@@ -148,6 +186,7 @@ export interface ReviewPilotTaskMetrics {
 export interface ReviewPilotComparisonGroup extends ReviewPilotTaskMetrics {
   readonly comparison: ReviewPilotComparisonKey;
   readonly assessments: ReviewPilotFindingAssessmentMetrics;
+  readonly usefulness: ReviewPilotUsefulnessMetrics;
   readonly context: ReviewPilotComparisonContext;
 }
 
@@ -188,9 +227,10 @@ export interface ReviewPilotRecoverySummary {
   readonly byStartingModel: ReviewPilotRecoveryStartingModel[];
 }
 
-/** Task metrics across all groups plus the total assessment metrics and comparison groups. */
+/** Task metrics across all groups plus assessment, usefulness and comparison groups. */
 export interface ReviewPilotTasksSection extends ReviewPilotTaskMetrics {
   readonly assessments: ReviewPilotFindingAssessmentMetrics;
+  readonly usefulness: ReviewPilotUsefulnessSummary;
   /** Comparison context of all contributing tasks, each Review counted once. */
   readonly context: ReviewPilotComparisonContext;
   readonly comparisons: ReviewPilotComparisonGroup[];
@@ -205,6 +245,12 @@ export interface ReviewPilotReportCoverage {
   readonly outsideWindow: number;
   /** Completion observations without a recorded start observation. */
   readonly completionsWithoutStart: number;
+  /**
+   * Selected Reviews whose saved feedback forms more than one maximal, non-prefix history after
+   * copies collapse. One history is selected deterministically among those with a valid assessment
+   * (longest, then latest tip `recordedAt`, then canonical key); sibling judgments are never merged.
+   */
+  readonly divergentFeedbackHistories: number;
 }
 
 /** Coverage of the scanned local session files. */
@@ -232,4 +278,6 @@ export interface ReviewPilotReport {
   readonly reviews: ReviewPilotReviewSummary;
   readonly recovery: ReviewPilotRecoverySummary;
   readonly tasks: ReviewPilotTasksSection;
+  /** Fixed observational limits: no recall, objective accuracy or controlled comparison. */
+  readonly limits: readonly string[];
 }

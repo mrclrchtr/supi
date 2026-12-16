@@ -7,6 +7,7 @@ import type {
 import {
   addTaskMetrics,
   compareText,
+  comparisonId,
   emptyTaskMetrics,
   finalizeTaskMetrics,
   rate,
@@ -50,6 +51,11 @@ import type {
   ReviewPilotReviewSummary,
   ReviewPilotTasksSection,
 } from "./report-types.ts";
+import {
+  emptyUsefulnessMetrics,
+  type ReviewPilotUsefulnessResult,
+  summarizeReviewPilotUsefulness,
+} from "./report-usefulness.ts";
 
 interface ComparisonAccumulator extends TaskMetricsAccumulator, ContextAccumulator {
   comparison: ReviewPilotComparisonKey;
@@ -86,17 +92,8 @@ interface CollectionState {
     duplicatesSkipped: number;
     outsideWindow: number;
     completionsWithoutStart: number;
+    divergentFeedbackHistories: number;
   };
-}
-
-function comparisonId(key: ReviewPilotComparisonKey): string {
-  return JSON.stringify([
-    key.modelId,
-    key.effectiveThinkingLevel,
-    key.profile,
-    key.mode,
-    key.recovery,
-  ]);
 }
 
 function compareProfiles(left: string | null, right: string | null): number {
@@ -142,11 +139,14 @@ function compareComparisonGroups(
 
 function finalizeComparisons(
   groups: ReadonlyMap<string, ComparisonAccumulator>,
+  usefulness: ReviewPilotUsefulnessResult,
 ): ReviewPilotComparisonGroup[] {
   return [...groups.values()].sort(compareComparisonGroups).map((group) => ({
     comparison: group.comparison,
     ...finalizeTaskMetrics(group),
     assessments: finalizeAssessmentMetrics(group.assessments),
+    usefulness:
+      usefulness.byComparison.get(comparisonId(group.comparison)) ?? emptyUsefulnessMetrics(),
     context: comparisonContext(group),
   }));
 }
@@ -155,6 +155,7 @@ function summarizeTasks(
   completions: ReadonlyMap<string, ReviewPilotCompletionRecord>,
   recovery: RecoveryAccumulator,
   joinedReviews: readonly ReviewPilotJoinedReview[],
+  usefulness: ReviewPilotUsefulnessResult,
 ): ReviewPilotTasksSection {
   const metrics = emptyTaskMetrics();
   const context = emptyContext();
@@ -182,8 +183,9 @@ function summarizeTasks(
   return {
     ...finalizeTaskMetrics(metrics),
     assessments: finalizeAssessmentMetrics(assessments),
+    usefulness: usefulness.total,
     context: comparisonContext(context),
-    comparisons: finalizeComparisons(groups),
+    comparisons: finalizeComparisons(groups, usefulness),
   } satisfies ReviewPilotTasksSection;
 }
 
@@ -329,6 +331,7 @@ export function analyzeReviewPilotSessions(
       duplicatesSkipped: 0,
       outsideWindow: 0,
       completionsWithoutStart: 0,
+      divergentFeedbackHistories: 0,
     },
   };
   const sourcesWithRecords = collectRecords(sessions, window, state);
@@ -336,14 +339,21 @@ export function analyzeReviewPilotSessions(
     state.starts,
     state.completions,
   );
-  const joinedReviews = joinReviewPilotAssessments({
+  const joined = joinReviewPilotAssessments({
     completions: state.completions,
     feedback: state.feedback,
     anchors: state.anchors,
     sessions,
   });
+  const joinedReviews = joined.reviews;
+  state.coverage.divergentFeedbackHistories = joined.divergentFeedbackHistories;
+  const usefulness = summarizeReviewPilotUsefulness({
+    starts: state.starts,
+    completions: state.completions,
+    joinedReviews,
+  });
   const recovery = emptyRecovery();
-  const tasks = summarizeTasks(state.completions, recovery, joinedReviews);
+  const tasks = summarizeTasks(state.completions, recovery, joinedReviews, usefulness);
   return {
     sessionsWithRecords: sourcesWithRecords.size,
     coverage: state.coverage,

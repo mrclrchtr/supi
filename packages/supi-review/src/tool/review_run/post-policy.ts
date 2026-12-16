@@ -54,15 +54,22 @@ function feedbackLines(policy: PostReviewPolicy, executionId: string): string[] 
   ];
 }
 
+/** Options that refine the model-facing post-review protocol. */
+export interface ReviewInstructionOptions {
+  /** Whether the containing session branch owns the measured Review; defaults to available. */
+  readonly feedbackAvailable?: boolean;
+}
+
 /**
  * Build the model-facing containing-Agent protocol for a review that returned findings. A measured,
  * complete Review additionally requests one combined Finding Assessment submission, except under
- * the report-only policy.
+ * the report-only policy or when the owning branch cannot accept feedback.
  */
 export function buildPostReviewInstruction(
   policy: PostReviewPolicy,
   details: ReviewBatchDetails,
   output: ReviewReportReference,
+  options: ReviewInstructionOptions = {},
 ): string | undefined {
   const findings = findingCount(details);
   if (findings === 0) return undefined;
@@ -86,7 +93,9 @@ export function buildPostReviewInstruction(
   const executionId = details.executionId;
   lines.push(
     ...policyInstructions(policy),
-    ...(executionId && policy !== "report" ? feedbackLines(policy, executionId) : []),
+    ...(executionId && policy !== "report" && options.feedbackAvailable !== false
+      ? feedbackLines(policy, executionId)
+      : []),
     "Whenever this flow results in fixes, the applicability gate comes first: fix only findings that are current, non-duplicate, compatible with other findings, and actionable against the live checkout.",
     "After non-trivial edits, run an existing targeted check when available; report what ran or why it was skipped.",
   );
@@ -101,8 +110,15 @@ export function withPostReviewInstruction(
   text: string,
   policy: PostReviewPolicy,
   details: ReviewBatchDetails,
-  output: ReviewReportReference,
+  input: {
+    readonly output: ReviewReportReference;
+    readonly feedbackAvailable?: boolean;
+  },
 ): string {
-  const instruction = buildPostReviewInstruction(policy, details, output);
+  const instruction = buildPostReviewInstruction(policy, details, input.output, {
+    ...(input.feedbackAvailable === undefined
+      ? {}
+      : { feedbackAvailable: input.feedbackAvailable }),
+  });
   return instruction ? `${text}\n\n${instruction}` : text;
 }

@@ -38,12 +38,19 @@ function readSessionId(
   }
 }
 
-function readBranch(
-  current: () => Pick<ExtensionContext, "sessionManager"> | undefined,
+/** Read the active branch of one Pi context, or an empty list when it is unavailable. */
+export function readActiveBranch(
+  ctx: Pick<ExtensionContext, "sessionManager"> | undefined,
 ): readonly unknown[] {
   try {
-    return current()?.sessionManager.getBranch() ?? [];
+    return ctx?.sessionManager.getBranch() ?? [];
   } catch {
     return [];
   }
+}
+
+function readBranch(
+  current: () => Pick<ExtensionContext, "sessionManager"> | undefined,
+): readonly unknown[] {
+  return readActiveBranch(current());
 }

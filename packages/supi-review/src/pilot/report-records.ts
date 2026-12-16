@@ -381,3 +381,11 @@ export function parsePilotRecord(data: unknown): ReviewPilotRecord | undefined {
   if (isCompletionRecord(data)) return data;
   return undefined;
 }
+
+/** Whether one session entry is a valid persisted pilot observation of the given Review. */
+export function isReviewPilotEntry(entry: unknown, executionId: string): boolean {
+  const payload = pilotEntryData(entry);
+  if (!payload) return false;
+  const record = parsePilotRecord(payload.data);
+  return record !== undefined && record.executionId === executionId;
+}

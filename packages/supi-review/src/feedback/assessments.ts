@@ -1,5 +1,6 @@
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import { type CompleteReviewReport, resolveReviewReport } from "./complete-report.ts";
+import { DUPLICATE_LINK_REJECTION_REASONS, duplicateLinkRejection } from "./duplicate-links.ts";
 import { feedbackEntryData, parseReviewFeedbackRecord } from "./record-validation.ts";
 import {
   type FindingReference,
@@ -17,7 +18,7 @@ export const REVIEW_FEEDBACK_REJECTION_FIELDS = ["finding", "duplicateOf"] as co
 export type ReviewFeedbackRejectionField = (typeof REVIEW_FEEDBACK_REJECTION_FIELDS)[number];
 
 /** Reasons a submitted assessment reference can be rejected. */
-export const REVIEW_FEEDBACK_REJECTION_REASONS = ["unknown", "foreign", "self", "cycle"] as const;
+export const REVIEW_FEEDBACK_REJECTION_REASONS = DUPLICATE_LINK_REJECTION_REASONS;
 /** Why one submitted assessment reference was rejected. */
 export type ReviewFeedbackRejectionReason = (typeof REVIEW_FEEDBACK_REJECTION_REASONS)[number];
 
@@ -116,23 +117,6 @@ function sameAssessment(
   return sameFindingReference(previous.duplicateOf, next.duplicateOf);
 }
 
-function duplicateCycle(
-  effective: ReadonlyMap<string, ReviewFindingAssessment>,
-  key: string,
-  targetKey: string,
-): boolean {
-  let current: string | undefined = targetKey;
-  const visited = new Set<string>();
-  while (current !== undefined) {
-    if (current === key) return true;
-    if (visited.has(current)) return false;
-    visited.add(current);
-    const duplicateOf: FindingReference | undefined = effective.get(current)?.duplicateOf;
-    current = duplicateOf ? findingReferenceKey(duplicateOf) : undefined;
-  }
-  return false;
-}
-
 function invalidAssessment(
   report: CompleteReviewReport,
   effective: ReadonlyMap<string, ReviewFindingAssessment>,
@@ -152,21 +136,14 @@ function invalidAssessment(
   }
   const duplicateOf = assessment.duplicateOf;
   if (!duplicateOf) return undefined;
-  const duplicateKey = findingReferenceKey(duplicateOf);
-  if (!report.findingKeys.has(duplicateKey)) {
-    return {
-      ...reference,
-      field: "duplicateOf",
-      reason: report.otherFindingKeys.has(duplicateKey) ? "foreign" : "unknown",
-    };
-  }
-  if (sameFindingReference(duplicateOf, reference)) {
-    return { ...reference, field: "duplicateOf", reason: "self" };
-  }
-  if (duplicateCycle(effective, key, duplicateKey)) {
-    return { ...reference, field: "duplicateOf", reason: "cycle" };
-  }
-  return undefined;
+  const reason = duplicateLinkRejection({
+    findingKeys: report.findingKeys,
+    otherFindingKeys: report.otherFindingKeys,
+    effective,
+    reference,
+    duplicateOf,
+  });
+  return reason ? { ...reference, field: "duplicateOf", reason } : undefined;
 }
 
 function branchHasRecord(branch: readonly unknown[], record: ReviewFeedbackRecord): boolean {
@@ -250,7 +227,11 @@ export function recordReviewFeedback(submission: ReviewFeedbackSubmission): Revi
   if (resolution.kind !== "complete") {
     return unavailable(
       submission,
-      resolution.kind === "incomplete" ? "report-incomplete" : "report-not-found",
+      resolution.kind === "incomplete"
+        ? "report-incomplete"
+        : resolution.kind === "unowned"
+          ? "ownership-changed"
+          : "report-not-found",
     );
   }
   const { report } = resolution;

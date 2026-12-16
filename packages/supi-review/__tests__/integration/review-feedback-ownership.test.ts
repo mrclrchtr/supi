@@ -1,6 +1,8 @@
+import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import { executeReviewFeedback } from "../../src/tool/review_feedback/execute.ts";
 import { buildRunResult } from "../../src/tool/review_run/result.ts";
@@ -148,6 +150,64 @@ describe("review_feedback ownership and delivery", () => {
     const entries = feedbackEntries(manager);
     expect(entries).toHaveLength(2);
     expect(entries[1]).not.toHaveProperty("assessingModelId");
+  });
+
+  it("rejects feedback on a foreign branch and omits the unavailable feedback request", async () => {
+    harness = await reviewHarness(sdk, {}, { pilot: {}, persistentParent: true });
+    const current = harness;
+    const manager = current.manager;
+    const cwd = current.ctx.cwd;
+    const started = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha")],
+    });
+    const details = started.details as { batchId: string; executionId?: string };
+    const executionId = details.executionId;
+    if (typeof executionId !== "string") throw new Error("Missing Review identity.");
+    const launchId = manager
+      .getBranch()
+      .find((entry) => entry.type === "message" && entry.message.role === "assistant")?.id;
+    if (!launchId) throw new Error("Missing launch entry.");
+    await waitForReviewers(current, 1);
+    await submitReview(sdk, current, "alpha", [numberedFinding(0)]);
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    const owningLeaf = manager.getLeafId();
+    if (!owningLeaf) throw new Error("Missing owning branch leaf.");
+
+    manager.branch(launchId);
+    const foreignCollection = await current.invoke("agent_result", { batchId: details.batchId });
+    expect(foreignCollection.details).toMatchObject({ complete: true, executionId });
+    expect(text(foreignCollection)).toContain(`Review ID: ${executionId}`);
+    expect(text(foreignCollection)).toContain("The configured Post-Review Policy is `verify`");
+    expect(text(foreignCollection)).not.toContain("review_feedback");
+    const rejected = await submitFeedback(current, {
+      executionId,
+      assessments: [
+        { taskId: "alpha", findingPosition: 0, correctness: "confirmed", relevance: "relevant" },
+      ],
+    });
+    expect(rejected.isError).toBe(true);
+    expect(expectStructuredOutput(rejected)).toMatchObject({
+      outcome: "unavailable",
+      unavailableReason: "ownership-changed",
+    });
+    expect(feedbackEntries(manager)).toEqual([]);
+
+    manager.branch(owningLeaf);
+    const ownedCollection = await current.invoke("agent_result", { batchId: details.batchId });
+    expect(text(ownedCollection)).toContain("review_feedback");
+    const recorded = await submitFeedback(current, {
+      executionId,
+      assessments: [
+        { taskId: "alpha", findingPosition: 0, correctness: "confirmed", relevance: "relevant" },
+      ],
+    });
+    expect(recorded.isError).toBeUndefined();
+    expect(feedbackEntries(manager)).toHaveLength(1);
+
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.tasks.assessments).toMatchObject({ reported: 1, confirmed: 1, missing: 0 });
+    expect(report.tasks.usefulness).toMatchObject({ hits: 1, reviews: 1 });
   });
 
   it("accepts feedback only once the complete Background report is available", async () => {

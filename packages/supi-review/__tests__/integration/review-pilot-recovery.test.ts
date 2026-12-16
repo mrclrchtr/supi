@@ -26,6 +26,8 @@ import {
   reviewerProviderAuthority,
   savedReviewRecords,
   writePilotSessionFile,
+  zeroAssessmentMetrics as zeroAssessments,
+  zeroUsefulnessMetrics as zeroUsefulness,
 } from "../helpers/review-pilot.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -38,17 +40,6 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const initializeRepository = repositoryTemplate();
 
-const zeroAssessments = {
-  reported: 0,
-  confirmed: 0,
-  refuted: 0,
-  uncertain: 0,
-  unverified: 0,
-  missing: 0,
-  coverage: { numerator: 0, denominator: 0, rate: null },
-  decisiveCoverage: { numerator: 0, denominator: 0, rate: null },
-  confirmationRate: { numerator: 0, denominator: 0, rate: null },
-};
 type ControlledChild = ReturnType<typeof controlledSession>;
 
 const savedReviewer = {
@@ -1134,6 +1125,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       duplicatesSkipped: 0,
       outsideWindow: 0,
       completionsWithoutStart: 0,
+      divergentFeedbackHistories: 0,
     });
     expect(report.recovery).toEqual({
       tasks: 6,
@@ -1200,6 +1192,16 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       failureRate: { numerator: 1, denominator: 6, rate: 1 / 6 },
       runtimeMs: { samples: 6, medianMs: 3_500, p90Ms: 6_000 },
       assessments: zeroAssessments,
+      usefulness: {
+        ...zeroUsefulness,
+        excludedReviews: {
+          missingCompletion: 0,
+          incompleteResults: 6,
+          unassessed: 0,
+          partiallyAssessed: 0,
+          unknownUsefulness: 0,
+        },
+      },
       context: {
         requestedThinkingLevels: { max: 5, medium: 1 },
         projects: {
@@ -1229,6 +1231,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 5_000, p90Ms: 5_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-fresh": 1 },
@@ -1251,6 +1254,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 1_000, p90Ms: 1_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { medium: 1 },
             projects: { "project-quiet": 1 },
@@ -1273,6 +1277,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           failureRate: { numerator: 1, denominator: 3, rate: 1 / 3 },
           runtimeMs: { samples: 3, medianMs: 4_000, p90Ms: 6_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { max: 3 },
             projects: {
@@ -1299,6 +1304,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 2_000, p90Ms: 2_000 },
           assessments: zeroAssessments,
+          usefulness: zeroUsefulness,
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-clean": 1 },
