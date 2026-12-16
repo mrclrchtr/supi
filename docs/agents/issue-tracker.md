@@ -7,13 +7,15 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all op
 - **Create an issue**: `gh issue create --title "..." --body-file - <<'EOF'`, with the body on the following lines and a closing `EOF` line. Pass every multi-line or Markdown text through `--body-file -` and a quoted heredoc: agent shell tools on macOS run `/bin/bash` 3.2, which fails on an apostrophe in a heredoc inside `--body "$(cat <<'EOF' … )"`.
 - **Read an issue**: `gh issue view <number> --json number,title,state,body,labels,comments --jq '.number, .title, .state, .labels[].name, .body, (.comments[] | .author.login, .body)'`. Print fields separately so long-line limits do not hide comments. Without a TTY, `--comments` prints only the comments, and nothing for an issue without comments.
 - **List issues**: `gh issue list --state open --json number,title,labels --jq '.[] | [.number, .title, (.labels | map(.name) | join(", "))] | @tsv'` with appropriate `--label` and `--state` filters. Read individual issues for bodies and comments.
+- **Before claiming**: `gh api repos/<owner>/<repo>/issues/<n> --jq '{labels: [.labels[].name], openBlockers: .issue_dependencies_summary.blocked_by}'`. Proceed only if `claimed` is absent and `openBlockers` is `0`.
+- **Claim an issue**: `gh issue edit <n> --add-label claimed --add-assignee @me`.
 - **Comment on an issue**: `gh issue comment <number> --body-file - <<'EOF'`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."` for a one-line comment; `gh issue close` has no `--body-file`, so post a longer comment with `gh issue comment` first.
 - **Link a sub-issue**: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`
-- **Add a blocking edge**: `gh api --method POST repos/<owner>/<repo>/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker-db-id>`. Read the open blockers from `issue_dependencies_summary.blocked_by`.
+- **Add a blocking edge**: `gh api --method POST repos/<owner>/<repo>/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
 
-Both `gh api` calls take the issue's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`), not the `#number` or `node_id`.
+Both `gh api --method POST` calls take the issue's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`), not the `#number` or `node_id`.
 
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
 
@@ -63,7 +65,7 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see Conventions). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies** — the canonical, UI-visible representation. Add an edge with the blocking-edge command in Conventions. GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only — the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me` — the session's first write.
+- **Blocking**: GitHub's **native issue dependencies** — the canonical, UI-visible representation. See **Add a blocking edge** and **Before claiming** in Conventions. Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
+- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker or an assignee; first in map order wins.
+- **Claim**: check for open blockers as above, even for a named ticket. For Wayfinder, assignment alone claims the ticket: `gh issue edit <n> --add-assignee @me` — the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
