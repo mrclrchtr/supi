@@ -4,9 +4,12 @@ import { literalPathspec, runGit } from "../../git-command.ts";
 import { normalizeReviewPathArgument } from "../../review-path.ts";
 import type { ReviewerInvocation } from "../../types.ts";
 
+/** Shared concise guidance for current Target Evidence accepted during investigation. */
+export const CURRENT_TARGET_EVIDENCE_GUIDANCE =
+  "Current Target Evidence requires a native read of an indexed regular file (a changed target file in change mode; any file in the frozen after state in state mode) or a native grep on such a file with a matching line attributed to it; in change mode, a native read or grep of the saved target diff with a +/- hunk (headers alone do not suffice) or the packet's named Git diff or git show command also counts. Symlinks, bootstrap outputs, tool metadata, shell output such as sed or git status, and restored history do not count.";
+
 /** Safe parent-facing reason when a Reviewer Session terminates for missing Target Evidence. */
-export const MISSING_TARGET_EVIDENCE_FAILURE_REASON =
-  "Reviewer Session produced no current Target Evidence. A follow-up submission requires native read of a current target file or, in change mode, the saved target diff's patch hunks (headers alone do not suffice), or a native grep on a current target path with a matching line attributed to that file.";
+export const MISSING_TARGET_EVIDENCE_FAILURE_REASON = `Reviewer Session produced no current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`;
 
 type Message = AgentRunSessionView["messages"][number];
 interface Inspection {

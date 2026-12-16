@@ -20,7 +20,11 @@ import type {
   SubmissionRecoveryAttempt,
 } from "../../types.ts";
 import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
-import { hasEvidenceBeforeSubmission, hasTargetEvidence } from "./inspection.ts";
+import {
+  CURRENT_TARGET_EVIDENCE_GUIDANCE,
+  hasEvidenceBeforeSubmission,
+  hasTargetEvidence,
+} from "./inspection.ts";
 
 const RECOVERY_TOOLS = ["submit_review", "decline_review_recovery"] as const;
 const RECOVERY_PROMPT = [
@@ -162,8 +166,7 @@ export class ReviewRecoveryPolicy {
         modelId: fallback.canonicalId,
       };
       return {
-        prompt:
-          "Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, use native read on a current target file or, in change mode, on the saved target diff's patch hunks (headers alone do not suffice), or a native grep on a current target path with a matching line attributed to that file.",
+        prompt: `Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, establish current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`,
         activeTools: context.session.getActiveToolNames(),
         thinkingLevel: this.#retry.thinkingLevel,
         model: { modelId: fallback.canonicalId, value: fallback.model },

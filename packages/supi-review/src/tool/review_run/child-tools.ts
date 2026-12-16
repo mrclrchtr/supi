@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
 import type { ReviewSubmission } from "../../types.ts";
+import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 import { normalizeDeclineReason } from "./recovery.ts";
 import { reviewFollowUpSubmissionSchema, reviewSubmissionSchema } from "./schemas.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
@@ -53,8 +54,7 @@ export const REVIEW_CHILD_TOOL_SPECS = {
 } as const;
 
 /** Safe correction guidance for a normal direct follow-up submission without current evidence. */
-const MISSING_TARGET_EVIDENCE_CORRECTION =
-  "No current Target Evidence inspected. Before calling submit_review again, use native read on a current target file (in change mode, a changed target file or the saved target diff's patch hunks; headers alone do not suffice) or a native grep on a current target path with a matching line attributed to that file. Files unchanged from an earlier round count when inspected now. Tool metadata, shell output such as sed or git status, and restored history do not count.";
+const MISSING_TARGET_EVIDENCE_CORRECTION = `No current Target Evidence inspected. Before calling submit_review again, establish current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE} Files unchanged from an earlier round count when inspected now.`;
 
 /** Shared terminal state for the mutually exclusive recovery tools. */
 export interface ReviewRecoveryTerminalState {

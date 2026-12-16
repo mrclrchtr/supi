@@ -239,6 +239,24 @@ describe("collecting a Background Review", () => {
     expect(repeated.usage).toBeUndefined();
   });
 
+  it("reports a neutral evidence reason when a fresh Reviewer fails without evidence", async () => {
+    const { current, batchId } = await start(["alpha"]);
+    const alpha = current.child("alpha");
+    alpha.finish("No report");
+    await vi.waitFor(() => expect(alpha.runtime.dispose).toHaveBeenCalled());
+    expect(alpha.session.prompt).toHaveBeenCalledTimes(1);
+
+    const collected = await current.invoke("agent_result", { batchId, wait: true });
+    const report = text(collected);
+    expect(report).toContain("Status: failed (missing-structured-output)");
+    expect(report).toMatch(/Reason: .*Target Evidence/i);
+    const failureReason = (collected.details as { results?: Array<{ failureReason?: string }> })
+      .results?.[0]?.failureReason;
+    expect(failureReason).toMatch(/Target Evidence/i);
+    expect(failureReason).toMatch(/indexed regular file/i);
+    expect(failureReason).not.toMatch(/follow-up/i);
+  });
+
   it("runs two Reviews in separate workspaces with separate notices and collections", async () => {
     const { current, batchId: first } = await start(["alpha"]);
     const second = await current.invoke("review_run", {

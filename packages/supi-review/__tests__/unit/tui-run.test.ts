@@ -360,6 +360,33 @@ describe("review_run TUI", () => {
     expect(collapsed).not.toContain("[F1]");
   });
 
+  it("hides invalid finding references in the expanded view", () => {
+    const result: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      findings: [finding("First issue", { blocksAcceptance: true }), finding("Second issue")],
+      findingCounts: {
+        total: 2,
+        blocking: 1,
+        nonBlocking: 1,
+        byImpact: { low: 0, medium: 2, high: 0 },
+      },
+      summary: "Two findings.",
+      findingReferences: ["X1", "X2"],
+    };
+    const expanded = renderRunResult(
+      { content: [], details: { ...details, results: [result] } },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    expect(expanded).toContain("First issue");
+    expect(expanded).toContain("Second issue");
+    expect(expanded).not.toContain("[X1]");
+    expect(expanded).not.toContain("[X2]");
+  });
+
   it("shows a failed task's actionable failure reason in the expanded view", () => {
     const failureReason = "Reviewer Session produced no current Target Evidence.";
     const failed = {

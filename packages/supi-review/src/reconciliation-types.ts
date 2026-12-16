@@ -78,3 +78,54 @@ export interface ReviewObligation {
 export interface ReviewReconciliationContext {
   readonly targets: readonly ReviewPredecessorFinding[];
 }
+
+/** Collect reference strings from stored predecessor entries without throwing on malformed data. */
+function predecessorReferences(entries: unknown): string[] {
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry: unknown) =>
+    typeof entry === "object" &&
+    entry !== null &&
+    "reference" in entry &&
+    typeof entry.reference === "string"
+      ? [entry.reference]
+      : [],
+  );
+}
+
+/** Validation result for stable finding references. */
+export type FindingReferencesValidation =
+  | { readonly references: string[] }
+  | { readonly error: "invalid" | "reused" };
+
+/**
+ * Validate stable finding references against the finding count and predecessor references:
+ * well-formed, unique, strictly ascending, and not reused from obligations or reconciliation.
+ */
+export function validateFindingReferences(
+  value: unknown,
+  findingCount: number,
+  followUp: {
+    readonly reconciliation?: readonly ReviewFindingReconciliation[];
+    readonly obligations?: readonly ReviewObligation[];
+  } = {},
+): FindingReferencesValidation {
+  if (!Array.isArray(value) || !value.every(isFindingReference)) {
+    return { error: "invalid" };
+  }
+  const references = [...(value as string[])];
+  if (references.length !== findingCount || new Set(references).size !== references.length) {
+    return { error: "invalid" };
+  }
+  const numbers = references.map((reference) => findingReferenceNumber(reference) as number);
+  if (numbers.some((number, index) => index > 0 && number <= numbers[index - 1])) {
+    return { error: "invalid" };
+  }
+  const unavailable = new Set([
+    ...predecessorReferences(followUp.obligations),
+    ...predecessorReferences(followUp.reconciliation),
+  ]);
+  if (references.some((reference) => unavailable.has(reference))) {
+    return { error: "reused" };
+  }
+  return { references };
+}

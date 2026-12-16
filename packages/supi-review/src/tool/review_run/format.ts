@@ -1,8 +1,9 @@
 import { formatCriteriaChange } from "../../criteria-change-format.ts";
-import type {
-  ReviewFindingDispositionKind,
-  ReviewFindingReconciliation,
-  ReviewObligation,
+import {
+  type ReviewFindingDispositionKind,
+  type ReviewFindingReconciliation,
+  type ReviewObligation,
+  validateFindingReferences,
 } from "../../reconciliation-types.ts";
 import type {
   FindingCounts,
@@ -115,13 +116,17 @@ export interface ReconciliationEntryFacts {
 }
 
 /**
- * Stable per-task F# references from one completed result, when they align with its findings.
- * Never derives references from position; absent or mismatched data shows none.
+ * Validated stable per-task F# references from one completed result, when they align with its
+ * findings and predecessor references. Never derives references from position; absent or invalid
+ * data shows none.
  */
 export function findingReferences(result: ReviewTaskResult): readonly string[] | undefined {
   if (result.status !== "completed") return undefined;
-  const references = result.findingReferences;
-  return references && references.length === result.findings.length ? references : undefined;
+  const validation = validateFindingReferences(result.findingReferences, result.findings.length, {
+    reconciliation: result.reconciliation,
+    obligations: result.obligations,
+  });
+  return "references" in validation ? validation.references : undefined;
 }
 
 function reconciliationEntryFacts(

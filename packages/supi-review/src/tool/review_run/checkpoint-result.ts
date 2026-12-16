@@ -1,8 +1,8 @@
 import {
   findingReferenceNumber,
-  isFindingReference,
   type ReviewFindingReconciliation,
   type ReviewObligation,
+  validateFindingReferences,
 } from "../../reconciliation-types.ts";
 import type { CriteriaCoverage, ReviewFinding, TaskVerdict } from "../../types.ts";
 import { stableJson } from "./checkpoint.ts";
@@ -38,7 +38,7 @@ export function canonicalResult(result: ValidatedTaskResult): string {
   });
 }
 
-function validateFindingReferences(
+function validatedFindingReferences(
   value: unknown,
   findingCount: number,
   followUp: {
@@ -46,25 +46,15 @@ function validateFindingReferences(
     readonly obligations: ReviewObligation[];
   },
 ): string[] {
-  if (!Array.isArray(value) || !value.every(isFindingReference)) {
-    throw new Error("Saved Review finding references are invalid.");
+  const validation = validateFindingReferences(value, findingCount, followUp);
+  if ("error" in validation) {
+    throw new Error(
+      validation.error === "reused"
+        ? "Saved Review finding references reuse a predecessor reference."
+        : "Saved Review finding references are invalid.",
+    );
   }
-  const references = [...(value as string[])];
-  if (references.length !== findingCount || new Set(references).size !== references.length) {
-    throw new Error("Saved Review finding references are invalid.");
-  }
-  const numbers = references.map((reference) => findingReferenceNumber(reference) as number);
-  if (numbers.some((number, index) => index > 0 && number <= numbers[index - 1])) {
-    throw new Error("Saved Review finding references are invalid.");
-  }
-  const unavailable = new Set([
-    ...followUp.obligations.map((obligation) => obligation.reference),
-    ...(followUp.reconciliation ?? []).map((entry) => entry.reference),
-  ]);
-  if (references.some((reference) => unavailable.has(reference))) {
-    throw new Error("Saved Review finding references reuse a predecessor reference.");
-  }
-  return references;
+  return validation.references;
 }
 
 function validateNextFindingNumber(
@@ -137,7 +127,7 @@ export function validateCheckpointResult(
       return { error: "Saved Review checkpoint result is inconsistent." };
     }
     const findingReferences = requireFindingReferences
-      ? validateFindingReferences(raw.findingReferences, normalized.findings.length, followUp)
+      ? validatedFindingReferences(raw.findingReferences, normalized.findings.length, followUp)
       : undefined;
     const nextFindingNumber =
       findingReferences === undefined

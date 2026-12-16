@@ -131,6 +131,65 @@ describe("formatReviewBatch", () => {
     expect(formatReviewBatch({ ...details, results: [inconsistent] })).not.toContain("[F1]");
   });
 
+  it("hides invalid finding references and open links from damaged results", () => {
+    const base: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      verdict: "issues",
+      findingCounts: {
+        total: 1,
+        blocking: 1,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 1 },
+      },
+      summary: "Second review.",
+      findings: [finding("New regression", { blocksAcceptance: true })],
+      ...followUpReconciliation(),
+    };
+    for (const findingReferences of [["not-a-reference"], ["F1"], ["F5", "F6"]]) {
+      const output = formatReviewBatch({
+        ...details,
+        results: [{ ...base, findingReferences }],
+      });
+      expect(output).toContain("New regression");
+      expect(containingLine(output, "Moved issue")).toContain("current finding 1");
+      for (const reference of findingReferences) {
+        expect(output).not.toContain(`[${reference}]`);
+      }
+    }
+
+    const twoFindings = [
+      finding("First issue", { blocksAcceptance: true }),
+      finding("Second issue"),
+    ];
+    for (const findingReferences of [
+      ["F1", "F1"],
+      ["F2", "F1"],
+    ]) {
+      const output = formatReviewBatch({
+        ...details,
+        results: [
+          {
+            ...base,
+            findings: twoFindings,
+            reconciliation: [],
+            obligations: [],
+            findingCounts: {
+              total: 2,
+              blocking: 1,
+              nonBlocking: 1,
+              byImpact: { low: 0, medium: 2, high: 0 },
+            },
+            findingReferences,
+          },
+        ],
+      });
+      expect(output).toContain("First issue");
+      expect(output).toContain("Second issue");
+      expect(output).not.toContain("[F1]");
+      expect(output).not.toContain("[F2]");
+    }
+  });
+
   it("matches checkpoint F# numbering and open links while keeping history separate", () => {
     const result: ReviewTaskResult = {
       ...completedResult(details.results[0]),

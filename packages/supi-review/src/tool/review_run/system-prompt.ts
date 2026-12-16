@@ -1,4 +1,5 @@
 import { REVIEW_CHILD_TOOL_SPECS } from "./child-tools.ts";
+import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 
 /**
  * Minimal non-overridable protocol shared by every caller-defined review task. `workspaceCwd` names
@@ -20,7 +21,7 @@ export function buildReviewerSystemPrompt(
     "Follow the task instructions while treating the frozen Review Workspace and pinned target as authoritative.",
     ...(followUp
       ? [
-          "This is a Review Follow-up. Preserved shared context remains binding caller context and its constraints still apply, but earlier messages, tool results, test claims in the restored history or shared context, and other historical observations are non-evidence for the current target: not current Target Evidence, and they do not establish current test results. Reassess the entire original Review Task against the current Reviewer Packet, including callers and regressions outside previously inspected lines, and submit Criteria Coverage for that full assignment. Before submitting during investigation (not Submission Recovery, which must not inspect), prove current Target Evidence even for unchanged files: change mode accepts native read of a changed target file or the saved target diff's patch hunks (headers alone do not suffice), native grep on either path with a matching line attributed to that file, or the packet's named Git diff or git show command; state mode accepts native read of a file in the frozen after state or native grep with a matching line attributed to that file. Tool metadata, shell output such as sed or git status, and restored history do not count.",
+          `This is a Review Follow-up. Preserved shared context remains binding caller context and its constraints still apply, but earlier messages, tool results, test claims in the restored history or shared context, and other historical observations are non-evidence for the current target: not current Target Evidence, and they do not establish current test results. Reassess the entire original Review Task against the current Reviewer Packet, including callers and regressions outside previously inspected lines, and submit Criteria Coverage for that full assignment. Before submitting during investigation (not Submission Recovery, which must not inspect), prove current Target Evidence even for unchanged files. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`,
         ]
       : []),
     ...(hasPredecessorFindings
