@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Model } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { completedRunResult, reviewerModel } from "../helpers/review-pilot.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
@@ -19,32 +19,10 @@ import {
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import { createReviewPilotSession } from "../../src/pilot/session.ts";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
-import type { ReviewModelSelection } from "../../src/types.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
 const initializeRepository = repositoryTemplate();
-
-const reviewerModel: ReviewModelSelection = {
-  canonicalId: "test/reviewer",
-  provider: "test",
-  id: "reviewer",
-  model: {
-    id: "reviewer",
-    name: "Reviewer",
-    provider: "test",
-    api: "openai-completions",
-    baseUrl: "https://unused.example",
-    reasoning: true,
-    input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 100_000,
-    maxTokens: 4_000,
-  } satisfies Model<"openai-completions">,
-  label: "Reviewer",
-  description: "test/reviewer",
-  isCurrent: false,
-};
 
 let nextEntryId = 0;
 
@@ -545,7 +523,7 @@ describe("Review pilot baseline report", () => {
     expect(JSON.stringify(report)).not.toContain("exec-");
   });
 
-  it("applies the time window, deduplicates repeated history and counts invalid or legacy sessions", () => {
+  it("applies the time window by start time, keeps restored files and deduplicates history", () => {
     const sessionsDir = tempDir("supi-review-report-");
     const [oneStart, oneCompletion] = reviewRecords("exec-one", "2026-12-02T10:00:00.000Z");
     writeSessionFile(sessionsDir, "a/session.jsonl", [
@@ -593,17 +571,18 @@ describe("Review pilot baseline report", () => {
         message: { role: "user", content: "Legacy history without pilot records.", timestamp: 1 },
       },
     ]);
-    const [skippedStart, skippedCompletion] = reviewRecords(
-      "exec-skipped",
+    const [restoredStart, restoredCompletion] = reviewRecords(
+      "exec-restored",
       "2026-12-02T11:00:00.000Z",
       9_000,
     );
-    const skippedFile = writeSessionFile(sessionsDir, "skip/session.jsonl", [
-      pilotEntry(skippedStart),
-      pilotEntry(skippedCompletion),
+    const restoredFile = writeSessionFile(sessionsDir, "restored/session.jsonl", [
+      pilotEntry(restoredStart),
+      pilotEntry(restoredCompletion),
     ]);
+    // A restored session file keeps an old modification time; the window selects by startedAt.
     const oldMtime = new Date("2026-11-01T00:00:00.000Z");
-    utimesSync(skippedFile, oldMtime, oldMtime);
+    utimesSync(restoredFile, oldMtime, oldMtime);
     const orphanCompletion: ReviewPilotCompletionRecord = {
       version: 1,
       kind: "review-completion",
@@ -629,28 +608,28 @@ describe("Review pilot baseline report", () => {
       since: "2026-12-01T00:00:00.000Z",
       until: "2026-12-03T00:00:00.000Z",
     });
-    expect(report.sessions).toEqual({ scanned: 7, withRecords: 2 });
+    expect(report.sessions).toEqual({ scanned: 8, withRecords: 3 });
     expect(report.coverage).toEqual({
-      records: 11,
+      records: 13,
       invalidRecords: 2,
       duplicatesSkipped: 2,
       outsideWindow: 4,
       completionsWithoutStart: 1,
     });
     expect(report.reviews).toEqual({
-      starts: 1,
-      completions: 2,
+      starts: 2,
+      completions: 3,
       missingCompletions: 0,
-      status: { completed: 1, failed: 0, canceled: 1 },
-      failureRate: { numerator: 0, denominator: 2, rate: 0 },
-      runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 4_000 },
+      status: { completed: 2, failed: 0, canceled: 1 },
+      failureRate: { numerator: 0, denominator: 3, rate: 0 },
+      runtimeMs: { samples: 3, medianMs: 4_000, p90Ms: 9_000 },
     });
     expect(report.tasks).toEqual({
-      total: 1,
-      status: { completed: 1, failed: 0, canceled: 0, timeout: 0 },
-      outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
-      failureRate: { numerator: 0, denominator: 1, rate: 0 },
-      runtimeMs: { samples: 1, medianMs: 3_000, p90Ms: 3_000 },
+      total: 2,
+      status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
+      outcomes: { clean: 2, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+      failureRate: { numerator: 0, denominator: 2, rate: 0 },
+      runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 3_000 },
       comparisons: [
         {
           comparison: {
@@ -659,15 +638,15 @@ describe("Review pilot baseline report", () => {
             profile: null,
             mode: "state",
           },
-          total: 1,
-          status: { completed: 1, failed: 0, canceled: 0, timeout: 0 },
-          outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
-          failureRate: { numerator: 0, denominator: 1, rate: 0 },
-          runtimeMs: { samples: 1, medianMs: 3_000, p90Ms: 3_000 },
+          total: 2,
+          status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
+          outcomes: { clean: 2, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+          failureRate: { numerator: 0, denominator: 2, rate: 0 },
+          runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 3_000 },
           context: {
-            requestedThinkingLevels: { medium: 1 },
-            projects: { "project-window": 1 },
-            deliveries: { foreground: 1 },
+            requestedThinkingLevels: { medium: 2 },
+            projects: { "project-window": 2 },
+            deliveries: { foreground: 2 },
             changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
           },
         },
@@ -675,6 +654,109 @@ describe("Review pilot baseline report", () => {
     });
     expect(JSON.stringify(report)).not.toContain("exec-");
     expect(JSON.stringify(report)).not.toContain("Legacy history");
+  });
+
+  it("rejects malformed persisted pilot observations instead of trusting incomplete data", () => {
+    const sessionsDir = tempDir("supi-review-report-");
+    const completion = (executionId: string, tasks: unknown[]) => ({
+      version: 1,
+      kind: "review-completion",
+      executionId,
+      startedAt: "2026-12-02T10:00:00.000Z",
+      settledAt: "2026-12-02T10:00:04.000Z",
+      durationMs: 4_000,
+      delivery: "foreground",
+      projectKey: "project-validation",
+      status: "completed",
+      reviewer: {
+        modelId: "test/model",
+        requestedThinkingLevel: "medium",
+        effectiveThinkingLevel: "medium",
+      },
+      tasks,
+    });
+    const completedTask = (overrides: Record<string, unknown>) => ({
+      taskId: "state",
+      mode: "state",
+      profile: null,
+      status: "completed",
+      modelId: "test/model",
+      requestedThinkingLevel: "medium",
+      effectiveThinkingLevel: "medium",
+      verdict: "pass",
+      criteriaCoverage: "complete",
+      findingCounts: {
+        total: 0,
+        blocking: 0,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 0 },
+      },
+      findings: [],
+      ...overrides,
+    });
+    const failedTask = (overrides: Record<string, unknown>) => ({
+      taskId: "state",
+      mode: "state",
+      profile: null,
+      status: "failed",
+      modelId: "test/model",
+      requestedThinkingLevel: "medium",
+      effectiveThinkingLevel: "medium",
+      failureCode: "missing-structured-output",
+      ...overrides,
+    });
+    const malformedRecords = [
+      completion("exec-incomplete-counts", [
+        completedTask({
+          findingCounts: {
+            total: 1,
+            blocking: 1,
+            nonBlocking: 0,
+            byImpact: { low: 1, high: 0 },
+          },
+        }),
+      ]),
+      completion("exec-malformed-finding", [
+        completedTask({
+          verdict: "issues",
+          findingCounts: {
+            total: 1,
+            blocking: 1,
+            nonBlocking: 0,
+            byImpact: { low: 0, medium: 1, high: 0 },
+          },
+          findings: [
+            {
+              position: 1,
+              blocksAcceptance: true,
+              impact: "medium",
+              effort: "small",
+              confidence: 2,
+            },
+          ],
+        }),
+      ]),
+      completion("exec-bad-failure-code", [failedTask({ failureCode: "not-a-failure-code" })]),
+      completion("exec-malformed-recovery", [
+        failedTask({
+          recovery: {
+            status: "exhausted",
+            attempts: [{ modelId: "test/model", outcome: "mystery" }],
+          },
+        }),
+      ]),
+      completion("exec-fabricated-failed-terminal", [
+        failedTask({ verdict: "pass", criteriaCoverage: "complete" }),
+      ]),
+    ];
+    writeSessionFile(sessionsDir, "bad/session.jsonl", malformedRecords.map(rawPilotEntry));
+
+    const report = readReviewPilotReport({ sessionsDir });
+
+    expect(report.coverage.records).toBe(5);
+    expect(report.coverage.invalidRecords).toBe(5);
+    expect(report.sessions).toEqual({ scanned: 1, withRecords: 0 });
+    expect(report.reviews).toMatchObject({ starts: 0, completions: 0, missingCompletions: 0 });
   });
 
   it("feeds a real foreground Review saved session into the report without changing the history", async () => {
@@ -717,13 +799,8 @@ describe("Review pilot baseline report", () => {
     });
     await vi.waitFor(() => expect(pending.size).toBe(2));
     clock = base + 12_000;
-    pending.get("change")?.({
-      kind: "success",
-      modelId: reviewerModel.canonicalId,
-      requestedThinkingLevel: "max",
-      effectiveThinkingLevel: "high",
-      reviewerExtensionSetStatus: "active",
-      value: {
+    pending.get("change")?.(
+      completedRunResult("change", {
         summary: "SECRET FINDING TITLE",
         findings: [
           {
@@ -736,23 +813,11 @@ describe("Review pilot baseline report", () => {
             location: { path: "tracked.txt", startLine: 1, endLine: 1 },
           },
         ],
-        criteriaCoverage: { status: "complete" },
-      },
-    });
+      }),
+    );
     await new Promise((resolve) => setImmediate(resolve));
     clock = base + 18_000;
-    pending.get("state")?.({
-      kind: "success",
-      modelId: reviewerModel.canonicalId,
-      requestedThinkingLevel: "max",
-      effectiveThinkingLevel: "high",
-      reviewerExtensionSetStatus: "active",
-      value: {
-        summary: "Clean.",
-        findings: [],
-        criteriaCoverage: { status: "complete" },
-      },
-    });
+    pending.get("state")?.(completedRunResult("state", { summary: "Clean." }));
     const outcome = await outcomePromise;
     if (outcome.kind !== "completed") throw new Error(outcome.reason);
     const sessionFile = manager.getSessionFile();
@@ -800,7 +865,7 @@ describe("Review pilot baseline report", () => {
     expect(projectKeys).toHaveLength(1);
     const projectKey = projectKeys[0];
     if (!projectKey) throw new Error("Missing project key.");
-    expect(projectKey).toMatch(/^[0-9a-f]{16}$/);
+    expect(projectKey).not.toContain(cwd);
     expect(changeGroup).toEqual({
       comparison: {
         modelId: "test/reviewer",

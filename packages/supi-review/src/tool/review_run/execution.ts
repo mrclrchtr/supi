@@ -223,6 +223,21 @@ function taskPacketWorkspace(
   };
 }
 
+function settleReviewTask(
+  execution: ReviewTaskExecution,
+  taskResult: ReviewTaskResult,
+): ReviewTaskResult {
+  const changed = execution.criteria?.get(taskResult.taskId)?.changed;
+  if (changed?.length) taskResult.changedCriteriaFiles = changed;
+  try {
+    execution.batch?.onTaskResult?.(taskResult);
+  } catch {
+    // Result observers cannot change review execution semantics.
+  }
+  execution.pilot?.taskObserved(taskResult);
+  return taskResult;
+}
+
 /** Run all caller-defined tasks concurrently against one already-frozen Review Workspace. */
 export async function executeReviewTasks(
   execution: ReviewTaskExecution,
@@ -243,16 +258,6 @@ export async function executeReviewTasks(
   const totalCount = review.tasks.length;
   const effectiveThinkingLevel = clampReviewThinkingLevel(model.model, reviewerThinkingLevel);
   const runGroupId = batch?.batchId ?? randomUUID();
-  const settle = (taskResult: ReviewTaskResult): ReviewTaskResult => {
-    const changed = execution.criteria?.get(taskResult.taskId)?.changed;
-    if (changed?.length) taskResult.changedCriteriaFiles = changed;
-    try {
-      batch?.onTaskResult?.(taskResult);
-    } catch {
-      // Result observers cannot change review execution semantics.
-    }
-    return taskResult;
-  };
   // Partial tool output is replaced repeatedly; retain the review context and task state for expanded views.
   const presentation = {
     targetTitle: snapshot.title,
@@ -345,7 +350,7 @@ export async function executeReviewTasks(
           ],
           details: progressDetails(),
         });
-        return settle(taskResult);
+        return settleReviewTask(execution, taskResult);
       } catch {
         const taskResult: ReviewTaskResult = {
           status: "failed",
@@ -367,7 +372,7 @@ export async function executeReviewTasks(
           ],
           details: progressDetails(),
         });
-        return settle(taskResult);
+        return settleReviewTask(execution, taskResult);
       }
     }),
   );

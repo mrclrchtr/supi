@@ -112,7 +112,9 @@ export interface ReviewPilotCompletionRecord {
   projectKey: string;
   /**
    * `completed` means task execution settled and each executed task has its own terminal
-   * observation; `failed` or `canceled` means the Review ended before task execution.
+   * observation; `failed` or `canceled` means task execution did not settle. A completion with
+   * observed terminal tasks or a reviewer effective thinking level records interrupted execution;
+   * one with empty tasks and no effective level ended before task execution.
    */
   status: "completed" | "failed" | "canceled";
   /** Canonical change size when a change task applies; omitted for state-only Reviews. */
@@ -123,6 +125,6 @@ export interface ReviewPilotCompletionRecord {
     /** Present when Reviewer Sessions executed; omitted for pre-execution endings. */
     effectiveThinkingLevel?: ModelThinkingLevel;
   };
-  /** Only tasks that executed; empty for failures before task execution. */
+  /** Terminal task observations that were observed; empty when no task settled. */
   tasks: ReviewPilotTaskObservation[];
 }

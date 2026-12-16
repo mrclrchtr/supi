@@ -1,14 +1,13 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REVIEW_PILOT_ENTRY_TYPE } from "./records.ts";
 import { analyzeReviewPilotSessions } from "./report-metrics.ts";
 import type { ReviewPilotReport, ReviewPilotReportOptions } from "./report-types.ts";
 
-function sessionFiles(sessionsDir: string, since: number | undefined): string[] {
+function sessionFiles(sessionsDir: string): string[] {
   return readdirSync(sessionsDir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
     .map((entry) => join(entry.parentPath, entry.name))
-    .filter((file) => since === undefined || statSync(file).mtimeMs >= since)
     .sort();
 }
 
@@ -27,12 +26,12 @@ function readPilotEntries(file: string): unknown[] {
 
 /**
  * Read the internal read-only baseline report over saved local session files. The time window
- * selects Reviews by their observed start time; records are validated, then filtered by the
- * window, then deduplicated by execution identity across all scanned files in that order. Output
- * is aggregate and evidence-free.
+ * selects Reviews by their observed start time; file modification times do not exclude restored
+ * session files. Records are validated, then filtered by the window, then deduplicated by execution
+ * identity across all scanned files in that order. Output is aggregate and evidence-free.
  */
 export function readReviewPilotReport(options: ReviewPilotReportOptions): ReviewPilotReport {
-  const files = sessionFiles(options.sessionsDir, options.since);
+  const files = sessionFiles(options.sessionsDir);
   const sessions = files.map(readPilotEntries);
   const analyzed = analyzeReviewPilotSessions(sessions, options);
   return {

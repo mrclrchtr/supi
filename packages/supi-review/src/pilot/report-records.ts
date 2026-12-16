@@ -1,12 +1,15 @@
 import { REVIEW_THINKING_LEVELS } from "../thinking.ts";
-import type { ReviewMode } from "../types.ts";
+import type { FindingCounts, ReviewMode, TaskVerdict } from "../types.ts";
 import {
   REVIEW_PILOT_ENTRY_TYPE,
   REVIEW_PILOT_RECORD_VERSION,
   type ReviewPilotCompletionRecord,
   type ReviewPilotDelivery,
+  type ReviewPilotFindingObservation,
   type ReviewPilotRecord,
+  type ReviewPilotRecoveryObservation,
   type ReviewPilotStartRecord,
+  type ReviewPilotTaskIdentity,
   type ReviewPilotTaskObservation,
 } from "./records.ts";
 
@@ -24,6 +27,10 @@ function isTimestamp(value: unknown): value is string {
 
 function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isThinkingLevel(value: unknown): boolean {
@@ -46,7 +53,7 @@ function isTaskStatus(value: unknown): value is ReviewPilotTaskObservation["stat
   return value === "completed" || value === "failed" || value === "canceled" || value === "timeout";
 }
 
-function isTaskVerdict(value: unknown): boolean {
+function isTaskVerdict(value: unknown): value is TaskVerdict {
   return (
     value === "pass" ||
     value === "pass_with_findings" ||
@@ -55,16 +62,33 @@ function isTaskVerdict(value: unknown): boolean {
   );
 }
 
-function isCriteriaCoverageStatus(value: unknown): boolean {
+function isCriteriaCoverageStatus(value: unknown): value is "complete" | "incomplete" {
   return value === "complete" || value === "incomplete";
+}
+
+function isFindingImpact(value: unknown): boolean {
+  return value === "low" || value === "medium" || value === "high";
+}
+
+function isFindingEffort(value: unknown): boolean {
+  return value === "small" || value === "medium" || value === "large";
+}
+
+function isFailureCode(value: unknown): boolean {
+  return (
+    value === "session-creation-failed" ||
+    value === "prompt-rejected" ||
+    value === "missing-structured-output" ||
+    value === "unexpected-runner-failure"
+  );
 }
 
 function isDiffStats(value: unknown): boolean {
   return (
     isObject(value) &&
-    isNonNegativeNumber(value.files) &&
-    isNonNegativeNumber(value.additions) &&
-    isNonNegativeNumber(value.deletions)
+    isNonNegativeInteger(value.files) &&
+    isNonNegativeInteger(value.additions) &&
+    isNonNegativeInteger(value.deletions)
   );
 }
 
@@ -72,7 +96,7 @@ function isProfile(value: unknown): boolean {
   return value === null || typeof value === "string";
 }
 
-function isTaskIdentity(value: unknown): boolean {
+function isTaskIdentity(value: unknown): value is ReviewPilotTaskIdentity {
   return (
     isObject(value) &&
     isNonEmptyString(value.taskId) &&
@@ -81,9 +105,141 @@ function isTaskIdentity(value: unknown): boolean {
   );
 }
 
-function isTaskObservation(value: unknown): value is ReviewPilotTaskObservation {
+function isTaskIdentityList(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const taskIds: string[] = [];
+  for (const task of value) {
+    if (!isTaskIdentity(task)) return false;
+    taskIds.push(task.taskId);
+  }
+  return new Set(taskIds).size === taskIds.length;
+}
+
+function isFindingObservation(value: unknown): value is ReviewPilotFindingObservation {
+  return (
+    isObject(value) &&
+    isNonNegativeInteger(value.position) &&
+    typeof value.blocksAcceptance === "boolean" &&
+    isFindingImpact(value.impact) &&
+    isFindingEffort(value.effort) &&
+    typeof value.confidence === "number" &&
+    Number.isFinite(value.confidence) &&
+    value.confidence >= 0 &&
+    value.confidence <= 1
+  );
+}
+
+function isFindingCounts(value: unknown): value is FindingCounts {
+  if (!isObject(value) || !isObject(value.byImpact)) return false;
+  const { total, blocking, nonBlocking, byImpact } = value;
   if (
-    !isObject(value) ||
+    !isNonNegativeInteger(total) ||
+    !isNonNegativeInteger(blocking) ||
+    !isNonNegativeInteger(nonBlocking)
+  ) {
+    return false;
+  }
+  if (
+    !isNonNegativeInteger(byImpact.low) ||
+    !isNonNegativeInteger(byImpact.medium) ||
+    !isNonNegativeInteger(byImpact.high)
+  ) {
+    return false;
+  }
+  return (
+    blocking + nonBlocking === total && byImpact.low + byImpact.medium + byImpact.high === total
+  );
+}
+
+function findingCountsMatchFindings(
+  counts: FindingCounts,
+  findings: readonly ReviewPilotFindingObservation[],
+): boolean {
+  let blocking = 0;
+  const byImpact = { low: 0, medium: 0, high: 0 };
+  for (const finding of findings) {
+    if (finding.blocksAcceptance) blocking++;
+    byImpact[finding.impact]++;
+  }
+  return (
+    counts.total === findings.length &&
+    counts.blocking === blocking &&
+    counts.nonBlocking === findings.length - blocking &&
+    counts.byImpact.low === byImpact.low &&
+    counts.byImpact.medium === byImpact.medium &&
+    counts.byImpact.high === byImpact.high
+  );
+}
+
+function expectedVerdict(counts: FindingCounts, coverage: "complete" | "incomplete"): TaskVerdict {
+  if (counts.blocking > 0) return "issues";
+  if (coverage === "incomplete" && counts.total > 0) return "incomplete";
+  return counts.total > 0 ? "pass_with_findings" : "pass";
+}
+
+function isRecoveryOutcome(value: unknown): boolean {
+  return (
+    value === "submitted" ||
+    value === "declined" ||
+    value === "no-terminal-output" ||
+    value === "model-switch-failed" ||
+    value === "provider-failed"
+  );
+}
+
+function isRecovery(value: unknown): value is ReviewPilotRecoveryObservation {
+  if (!isObject(value)) return false;
+  if (value.status !== "succeeded" && value.status !== "declined" && value.status !== "exhausted") {
+    return false;
+  }
+  if (!Array.isArray(value.attempts) || value.attempts.length === 0) return false;
+  return value.attempts.every(
+    (attempt) =>
+      isObject(attempt) && isNonEmptyString(attempt.modelId) && isRecoveryOutcome(attempt.outcome),
+  );
+}
+
+function hasCompletedFindingData(
+  findingCounts: unknown,
+  findings: unknown,
+  verdict: TaskVerdict,
+  criteriaCoverage: "complete" | "incomplete",
+): boolean {
+  if ((findingCounts === undefined) !== (findings === undefined)) return false;
+  if (findingCounts === undefined || findings === undefined) return true;
+  if (!isFindingCounts(findingCounts)) return false;
+  if (!Array.isArray(findings) || !findings.every(isFindingObservation)) return false;
+  if (!findings.every((finding, index) => finding.position === index)) return false;
+  return (
+    findingCountsMatchFindings(findingCounts, findings) &&
+    verdict === expectedVerdict(findingCounts, criteriaCoverage)
+  );
+}
+
+function isCompletedTaskObservation(value: Record<string, unknown>): boolean {
+  if (value.failureCode !== undefined) return false;
+  const verdict = value.verdict;
+  const criteriaCoverage = value.criteriaCoverage;
+  if (!isTaskVerdict(verdict) || !isCriteriaCoverageStatus(criteriaCoverage)) return false;
+  return hasCompletedFindingData(value.findingCounts, value.findings, verdict, criteriaCoverage);
+}
+
+function isIncompleteTaskObservation(value: Record<string, unknown>): boolean {
+  if (
+    value.verdict !== undefined ||
+    value.criteriaCoverage !== undefined ||
+    value.findingCounts !== undefined ||
+    value.findings !== undefined
+  ) {
+    return false;
+  }
+  if (value.status === "failed") return value.failureCode !== undefined;
+  return value.failureCode === undefined && value.recovery === undefined;
+}
+
+function isTaskObservation(value: unknown): value is ReviewPilotTaskObservation {
+  if (!isObject(value)) return false;
+  if (
     !isNonEmptyString(value.taskId) ||
     !isReviewMode(value.mode) ||
     !isProfile(value.profile) ||
@@ -95,8 +251,21 @@ function isTaskObservation(value: unknown): value is ReviewPilotTaskObservation 
     return false;
   }
   if (value.durationMs !== undefined && !isNonNegativeNumber(value.durationMs)) return false;
-  if (value.status !== "completed") return true;
-  return isTaskVerdict(value.verdict) && isCriteriaCoverageStatus(value.criteriaCoverage);
+  if (value.failureCode !== undefined && !isFailureCode(value.failureCode)) return false;
+  if (value.recovery !== undefined && !isRecovery(value.recovery)) return false;
+  return value.status === "completed"
+    ? isCompletedTaskObservation(value)
+    : isIncompleteTaskObservation(value);
+}
+
+function isTaskObservationList(value: unknown): value is ReviewPilotTaskObservation[] {
+  if (!Array.isArray(value)) return false;
+  const taskIds: string[] = [];
+  for (const task of value) {
+    if (!isTaskObservation(task)) return false;
+    taskIds.push(task.taskId);
+  }
+  return new Set(taskIds).size === taskIds.length;
 }
 
 function isReviewerIdentity(value: unknown): boolean {
@@ -105,6 +274,20 @@ function isReviewerIdentity(value: unknown): boolean {
     isNonEmptyString(value.modelId) &&
     isThinkingLevel(value.requestedThinkingLevel)
   );
+}
+
+function isCompletionReviewer(value: unknown, requireEffective: boolean): boolean {
+  if (!isObject(value)) return false;
+  if (!isNonEmptyString(value.modelId) || !isThinkingLevel(value.requestedThinkingLevel)) {
+    return false;
+  }
+  if (
+    value.effectiveThinkingLevel !== undefined &&
+    !isThinkingLevel(value.effectiveThinkingLevel)
+  ) {
+    return false;
+  }
+  return !requireEffective || value.effectiveThinkingLevel !== undefined;
 }
 
 function isStartRecord(value: unknown): value is ReviewPilotStartRecord {
@@ -121,7 +304,7 @@ function isStartRecord(value: unknown): value is ReviewPilotStartRecord {
     return false;
   }
   if (!isReviewerIdentity(value.reviewer)) return false;
-  return Array.isArray(value.tasks) && value.tasks.every(isTaskIdentity);
+  return isTaskIdentityList(value.tasks);
 }
 
 function isCompletionRecord(value: unknown): value is ReviewPilotCompletionRecord {
@@ -141,14 +324,12 @@ function isCompletionRecord(value: unknown): value is ReviewPilotCompletionRecor
     return false;
   }
   if (value.changeSize !== undefined && !isDiffStats(value.changeSize)) return false;
-  if (!isObject(value.reviewer) || !isReviewerIdentity(value.reviewer)) return false;
-  if (
-    value.reviewer.effectiveThinkingLevel !== undefined &&
-    !isThinkingLevel(value.reviewer.effectiveThinkingLevel)
-  ) {
-    return false;
-  }
-  return Array.isArray(value.tasks) && value.tasks.every(isTaskObservation);
+  if (!isTaskObservationList(value.tasks)) return false;
+  if (value.status === "completed" && value.tasks.length === 0) return false;
+  return isCompletionReviewer(
+    value.reviewer,
+    value.status === "completed" || value.tasks.length > 0,
+  );
 }
 
 /**

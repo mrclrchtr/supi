@@ -51,12 +51,16 @@ export interface ReviewPilotSettlement {
 export interface ReviewPilotRun {
   /** Record one Review Task's execution start. */
   taskStarted(taskId: string): void;
-  /** Record one Review Task's terminal settlement. */
+  /** Record one Review Task's execution end. */
   taskSettled(taskId: string): void;
+  /** Retain one observed terminal task result for an interrupted-execution completion. */
+  taskObserved(result: ReviewTaskResult): void;
   /** Persist the single completion observation after task execution produced results. */
   settleReview(settlement: ReviewPilotSettlement): void;
   /** Persist a completion for a Review that ended before task execution. */
   settleBeforeTaskExecution(status: "failed" | "canceled"): void;
+  /** Persist an interrupted completion with observed terminal tasks and execution metadata. */
+  settleInterrupted(status: "failed" | "canceled"): void;
 }
 
 /** Opaque local project grouping key derived from the checkout working directory. */
@@ -157,8 +161,8 @@ export async function measurePilotTask<T>(
 }
 
 /**
- * Run the task fan-out of a prepared Review. An unexpected execution error settles the pilot
- * observation before the original error continues to the caller.
+ * Run the task fan-out of a prepared Review. An unexpected execution error settles an interrupted
+ * completion with observed terminal tasks before the original error continues to the caller.
  */
 export async function executeMeasuredReviewTasks<T>(
   pilot: ReviewPilotRun | undefined,
@@ -167,7 +171,7 @@ export async function executeMeasuredReviewTasks<T>(
   try {
     return await execute();
   } catch (error) {
-    pilot?.settleBeforeTaskExecution(isCancellationError(error) ? "canceled" : "failed");
+    pilot?.settleInterrupted(isCancellationError(error) ? "canceled" : "failed");
     throw error;
   }
 }
@@ -231,12 +235,30 @@ function createPilotRun(
 
   const taskStarts = new Map<string, number>();
   const taskEnds = new Map<string, number>();
+  const observedResults = new Map<string, ReviewTaskResult>();
   let settled = false;
+
+  const buildTaskObservations = (
+    results: readonly ReviewTaskResult[],
+  ): ReviewPilotTaskObservation[] => {
+    const resultById = new Map(results.map((result) => [result.taskId, result]));
+    return review.tasks.flatMap((task) => {
+      const result = resultById.get(task.id);
+      if (!result) return [];
+      const started = taskStarts.get(task.id);
+      const ended = taskEnds.get(task.id);
+      const elapsed =
+        started === undefined || ended === undefined
+          ? undefined
+          : completedDuration(started, ended);
+      return [taskObservation(task, result, elapsed)];
+    });
+  };
 
   const finish = (
     status: ReviewPilotCompletionRecord["status"],
     tasks: ReviewPilotTaskObservation[],
-    changeSize?: DiffStats,
+    options: { executed: boolean; changeSize?: DiffStats },
   ) => {
     if (settled) return;
     settled = true;
@@ -252,11 +274,11 @@ function createPilotRun(
         delivery,
         projectKey,
         status,
-        ...(changeSize ? { changeSize } : {}),
+        ...(options.changeSize ? { changeSize: options.changeSize } : {}),
         reviewer: {
           modelId: input.reviewerModel.canonicalId,
           requestedThinkingLevel,
-          ...(status === "completed" ? { effectiveThinkingLevel } : {}),
+          ...(options.executed ? { effectiveThinkingLevel } : {}),
         },
         tasks,
       };
@@ -281,30 +303,35 @@ function createPilotRun(
         // Measurement failures never block Review execution.
       }
     },
+    taskObserved: (result) => {
+      try {
+        observedResults.set(result.taskId, result);
+      } catch {
+        // Measurement failures never block Review execution.
+      }
+    },
     settleReview: ({ snapshot, results }) => {
       try {
-        const resultById = new Map(results.map((result) => [result.taskId, result]));
-        const tasks = review.tasks.flatMap((task) => {
-          const result = resultById.get(task.id);
-          if (!result) return [];
-          const started = taskStarts.get(task.id);
-          const ended = taskEnds.get(task.id);
-          const elapsed =
-            started === undefined || ended === undefined
-              ? undefined
-              : completedDuration(started, ended);
-          return [taskObservation(task, result, elapsed)];
-        });
+        const tasks = buildTaskObservations(results);
         const changeSize = review.tasks.some((task) => task.mode === "change")
           ? snapshot.stats
           : undefined;
-        finish("completed", tasks, changeSize);
+        finish("completed", tasks, { executed: true, ...(changeSize ? { changeSize } : {}) });
       } catch {
         // Measurement failures leave the start as a visible gap and never affect the Review.
       }
     },
     settleBeforeTaskExecution: (status) => {
-      finish(status, []);
+      finish(status, [], { executed: false });
+    },
+    settleInterrupted: (status) => {
+      try {
+        finish(status, buildTaskObservations([...observedResults.values()]), {
+          executed: taskStarts.size > 0,
+        });
+      } catch {
+        // Measurement failures leave the start as a visible gap and never affect the Review.
+      }
     },
   };
 }

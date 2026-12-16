@@ -133,13 +133,27 @@ export interface ReviewPilotReportCoverage {
   readonly completionsWithoutStart: number;
 }
 
+/** Coverage of the scanned local session files. */
+export interface ReviewPilotSessionCoverage {
+  /**
+   * Number of `.jsonl` session files found under the session directory, including files without
+   * records.
+   */
+  readonly scanned: number;
+  /**
+   * Number of scanned files that contributed at least one counted pilot record to the report. A
+   * file whose pilot entries are all invalid, outside the time window, or duplicates does not count.
+   */
+  readonly withRecords: number;
+}
+
 /**
  * Read-only aggregate baseline report over saved local Review pilot observations. Whole-Review
  * metrics stay separate from task metrics; comparison groups carry the task breakdown and context.
  */
 export interface ReviewPilotReport {
   readonly scope: { readonly since: string | null; readonly until: string | null };
-  readonly sessions: { readonly scanned: number; readonly withRecords: number };
+  readonly sessions: ReviewPilotSessionCoverage;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
   readonly tasks: ReviewPilotTasksSection;

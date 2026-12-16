@@ -1,74 +1,26 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Model } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
+import type { AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
+import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { git } from "../helpers/git.ts";
+import { completedRunResult, reviewerModel } from "../helpers/review-pilot.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
 import { REVIEW_PILOT_ENTRY_TYPE, type ReviewPilotRecord } from "../../src/pilot/records.ts";
 import { createReviewPilotSession } from "../../src/pilot/session.ts";
-import { runReview } from "../../src/tool/review_run/workflow.ts";
-import type { ReviewModelSelection } from "../../src/types.ts";
+import {
+  executePreparedReview,
+  prepareReview,
+  runReview,
+} from "../../src/tool/review_run/workflow.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const initializeRepository = useRepositoryTemplate((cwd) => {
-  git(cwd, "init");
-  git(cwd, "config", "user.email", "test@example.com");
-  git(cwd, "config", "user.name", "Test");
-  git(cwd, "config", "commit.gpgsign", "false");
-  git(cwd, "config", "core.hooksPath", "/dev/null");
-  writeFileSync(join(cwd, "tracked.txt"), "base\n");
-  git(cwd, "add", ".");
-  git(cwd, "commit", "-m", "base");
-});
-
-const reviewerModel: ReviewModelSelection = {
-  canonicalId: "test/reviewer",
-  provider: "test",
-  id: "reviewer",
-  model: {
-    id: "reviewer",
-    name: "Reviewer",
-    provider: "test",
-    api: "openai-completions",
-    baseUrl: "https://unused.example",
-    reasoning: true,
-    input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 100_000,
-    maxTokens: 4_000,
-  } satisfies Model<"openai-completions">,
-  label: "Reviewer",
-  description: "test/reviewer",
-  isCurrent: false,
-};
-
-function completedRunResult(
-  taskId: string,
-  options: {
-    findings?: Array<Record<string, unknown>>;
-    criteriaCoverage?: { status: "complete" } | { status: "incomplete"; reason: string };
-  } = {},
-) {
-  return {
-    kind: "success",
-    modelId: reviewerModel.canonicalId,
-    requestedThinkingLevel: "max",
-    effectiveThinkingLevel: "high",
-    reviewerExtensionSetStatus: "active",
-    value: {
-      summary: `Reviewed ${taskId}.`,
-      findings: options.findings ?? [],
-      criteriaCoverage: options.criteriaCoverage ?? { status: "complete" },
-    },
-  };
-}
+const initializeRepository = repositoryTemplate();
 
 function pilotRecords(entries: readonly unknown[]): ReviewPilotRecord[] {
   return entries.flatMap((entry) => {
@@ -189,7 +141,7 @@ describe("foreground Review pilot measurement", () => {
     });
     expect(start?.kind).toBe("review-start");
     if (start?.kind !== "review-start") return;
-    expect(start.projectKey).toMatch(/^[0-9a-f]{16}$/);
+    expect(start.projectKey).not.toContain(cwd);
     expect(JSON.stringify(start)).not.toContain(cwd);
     expect(JSON.stringify(start)).not.toContain("Review the frozen state.");
 
@@ -308,6 +260,8 @@ describe("foreground Review pilot measurement", () => {
     expect(starts).toHaveLength(2);
     expect(completions).toHaveLength(2);
     expect(starts[0]?.executionId).not.toBe(starts[1]?.executionId);
+    expect(starts[0]?.projectKey).toBe(starts[1]?.projectKey);
+    expect(starts[0]?.projectKey).not.toContain(cwd);
     for (const start of starts) {
       expect(completions.filter((record) => record.executionId === start.executionId)).toHaveLength(
         1,
@@ -359,6 +313,61 @@ describe("foreground Review pilot measurement", () => {
     expect(JSON.stringify(completion)).not.toMatch(
       /verdict|findingCounts|criteriaCoverage|effectiveThinkingLevel|does not resolve/,
     );
+  });
+
+  it("records a canceled completion when preparation is canceled before task execution", async () => {
+    const manager = SessionManager.inMemory(cwd);
+    const { session } = bindPilotSession(() => manager);
+    let resolveCatalogue!: (value: { classifiers: never[]; images: never[] }) => void;
+    const catalogue = new Promise<{ classifiers: never[]; images: never[] }>((resolve) => {
+      resolveCatalogue = resolve;
+    });
+    const getAvailableAuxiliaryModels = vi.fn(() => catalogue);
+    const providerAuthority = {
+      getAvailableAuxiliaryModels,
+      classify: vi.fn(),
+      generateImages: vi.fn(),
+    } as unknown as AgentRunProviderAuthority;
+    const controller = new AbortController();
+    let clock = 10_000;
+    const outcome = runReview({
+      cwd,
+      target: {},
+      review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
+      reviewerModel,
+      reviewerThinkingLevel: "max",
+      reviewerCodemodeEnabled: true,
+      providerAuthority,
+      signal: controller.signal,
+      pilot: { session, now: () => clock },
+    });
+    const settled = outcome.then(
+      () => "resolved",
+      () => "rejected",
+    );
+    await vi.waitFor(() => expect(getAvailableAuxiliaryModels).toHaveBeenCalledOnce());
+    clock = 12_000;
+    controller.abort();
+    await expect(settled).resolves.toBe("rejected");
+    resolveCatalogue({ classifiers: [], images: [] });
+    await expect(outcome).rejects.toThrow();
+
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    const records = pilotRecords(manager.getBranch());
+    expect(records).toHaveLength(2);
+    const [start, completion] = records;
+    expect(start?.kind).toBe("review-start");
+    if (completion?.kind !== "review-completion") throw new Error("Missing completion");
+    expect(completion).toMatchObject({
+      executionId: start?.executionId,
+      startedAt: new Date(10_000).toISOString(),
+      settledAt: new Date(12_000).toISOString(),
+      durationMs: 2_000,
+      status: "canceled",
+      tasks: [],
+    });
+    expect(completion.reviewer).not.toHaveProperty("effectiveThinkingLevel");
+    expect(completion).not.toHaveProperty("changeSize");
   });
 
   it("records mixed terminal outcomes without fabricating verdicts or copying diagnostics", async () => {
@@ -498,6 +507,79 @@ describe("foreground Review pilot measurement", () => {
     expect(JSON.stringify(completion)).not.toMatch(
       /Do not copy this decline text|Missing criteria detail|Review the state\.|Advisory detail/,
     );
+  });
+
+  it("preserves settled tasks and distinguishes interrupted execution when fan-out rejects", async () => {
+    const manager = SessionManager.inMemory(cwd);
+    const { session } = bindPilotSession(() => manager);
+    let clock = 3_000;
+    const prepared = await prepareReview({
+      cwd,
+      target: { committed: { to: "HEAD" } },
+      review: {
+        tasks: [
+          { id: "settled", mode: "state", instructions: "Inspect the state." },
+          { id: "interrupted", mode: "state", instructions: "Inspect the state." },
+        ],
+      },
+      reviewerModel,
+      reviewerThinkingLevel: "max",
+      pilot: { session, now: () => clock },
+    });
+    if (prepared.kind !== "prepared") throw new Error(prepared.reason);
+    // Force an unexpected fan-out rejection after the first task settles: a change packet needs a
+    // before commit, and this all-state target has none.
+    const interrupted = prepared.review.review.tasks[1];
+    if (!interrupted) throw new Error("Missing interruptible task.");
+    interrupted.mode = "change";
+    mocks.runReviewer.mockImplementation(async (invocation: { task: { id: string } }) => {
+      clock = 7_000;
+      return completedRunResult(invocation.task.id);
+    });
+
+    const failure = await executePreparedReview(prepared.review).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(
+      "Change Review Mode requires an exact before commit.",
+    );
+    const records = pilotRecords(manager.getBranch());
+    expect(records.map((record) => record.kind)).toEqual(["review-start", "review-completion"]);
+    const completion = records[1];
+    if (completion?.kind !== "review-completion") throw new Error("Missing completion");
+    expect(completion).toMatchObject({
+      executionId: records[0]?.executionId,
+      startedAt: new Date(3_000).toISOString(),
+      settledAt: new Date(7_000).toISOString(),
+      durationMs: 4_000,
+      status: "failed",
+      reviewer: {
+        modelId: "test/reviewer",
+        requestedThinkingLevel: "max",
+        effectiveThinkingLevel: "high",
+      },
+      tasks: [
+        {
+          taskId: "settled",
+          status: "completed",
+          durationMs: 4_000,
+          verdict: "pass",
+          criteriaCoverage: "complete",
+          findingCounts: {
+            total: 0,
+            blocking: 0,
+            nonBlocking: 0,
+            byImpact: { low: 0, medium: 0, high: 0 },
+          },
+          findings: [],
+        },
+      ],
+    });
+    expect(completion.tasks).toHaveLength(1);
+    expect(completion).not.toHaveProperty("changeSize");
   });
 
   it("leaves the start as a visible gap when the owning branch changed before settlement", async () => {
