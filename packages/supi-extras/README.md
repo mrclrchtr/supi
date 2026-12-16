@@ -115,7 +115,10 @@ Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script a
 
 ### Open images in macOS Preview
 
-In fullscreen mode on macOS, click an inline image in a `read` result to open it in Preview. This requires a terminal that displays images with the Kitty graphics protocol. Preview opens the current file on disk, not a copy from the conversation.
+In fullscreen mode on macOS, click any inline image in a tool result to open it in Preview. Your terminal must support the Kitty graphics protocol. Pi disables the iTerm2 image protocol in fullscreen mode. If a result contains several images, only the one you click opens.
+
+- For a single `read` image, Preview opens the current file on disk.
+- For other results, including `codemode`, Pi saves the selected image (PNG, JPEG, GIF, WebP, or BMP) in a private temporary directory. Pi removes these copies when you switch sessions, reload, or quit normally. Save a separate copy if you want to keep edits.
 
 ![Clicking the SuPi banner in a read result opens it in macOS Preview](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-image-preview.gif)
 
