@@ -1,5 +1,6 @@
 node_modules/
 .scratch/
+/input/
 .idea
 .DS_Store
 .worktrees
