@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI except for [publishing approved sub-issues in a batch](#publish-approved-sub-issues-in-a-batch).
 
 ## Conventions
 
@@ -54,6 +54,12 @@ Name a commit that is not pushed yet by its subject, not by its hash: a rebase b
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue.
+
+### Publish approved sub-issues in a batch
+
+For multiple approved sub-issues under one existing parent, get the batch format with `pnpm exec devkit github issues publish --schema`. Run `pnpm exec devkit github issues publish batch.json --dry-run` and verify the repository, parent and dependencies before publishing without `--dry-run`.
+
+After a partial failure, keep the batch and state files. Follow the [recovery instructions](https://github.com/mrclrchtr/devkit/blob/main/docs/reference/github.md#devkit-github-issues-publish) before using `--resume`.
 
 ## When a skill says "fetch the relevant ticket"
 
