@@ -51,6 +51,8 @@ async function collectTools() {
   add("supi-review", "review_run", m.reviewRunSpec);
   m = await import(`${PACKAGES}/supi-review/src/tool/review_audit/spec.ts`);
   add("supi-review", "review_audit", m.reviewAuditSpec);
+  m = await import(`${PACKAGES}/supi-review/src/tool/review_feedback/spec.ts`);
+  add("supi-review", "review_feedback", m.reviewFeedbackSpec);
   m = await import(`${PACKAGES}/supi-review/src/tool/review_run/child-tools.ts`);
   for (const spec of Object.values(m.REVIEW_CHILD_TOOL_SPECS)) add("supi-review", spec.name, spec);
   m = await import(`${PACKAGES}/supi-code-intelligence/src/tool/specs.ts`);

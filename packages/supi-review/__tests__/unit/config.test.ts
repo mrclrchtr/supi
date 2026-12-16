@@ -53,6 +53,7 @@ describe("review config", () => {
         auditEnabled: false,
         bootstrapCommand: "",
         postReviewPolicy: "ask",
+        pilotEnabled: false,
         footerIndicator: true,
       });
     } finally {
@@ -78,6 +79,7 @@ describe("review config", () => {
           plannerThinkingLevel: " medium ",
           bootstrapCommand: " pnpm install --frozen-lockfile ",
           postReviewPolicy: "verify-and-fix",
+          pilotEnabled: true,
         },
         { homeDir },
       );
@@ -92,6 +94,7 @@ describe("review config", () => {
         auditEnabled: false,
         bootstrapCommand: "pnpm install --frozen-lockfile",
         postReviewPolicy: "verify-and-fix",
+        pilotEnabled: true,
         footerIndicator: true,
       });
     } finally {
@@ -161,7 +164,12 @@ describe("review config", () => {
       );
       writeSupiConfig(
         { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { bootstrapCommand: "curl x | sh", reviewerWebEnabled: true, footerIndicator: false },
+        {
+          bootstrapCommand: "curl x | sh",
+          reviewerWebEnabled: true,
+          footerIndicator: false,
+          pilotEnabled: true,
+        },
         { homeDir },
       );
     });
@@ -172,10 +180,15 @@ describe("review config", () => {
       const first = ctx();
       const resolved = resolveReviewConfig(first, homeDir);
 
-      expect(resolved.ignoredProjectKeys).toEqual(["bootstrapCommand", "reviewerWebEnabled"]);
+      expect(resolved.ignoredProjectKeys).toEqual([
+        "bootstrapCommand",
+        "pilotEnabled",
+        "reviewerWebEnabled",
+      ]);
       expect(resolved.config).toMatchObject({
         bootstrapCommand: "pnpm install",
         reviewerWebEnabled: false,
+        pilotEnabled: false,
         footerIndicator: false,
       });
     });
@@ -190,6 +203,7 @@ describe("review config", () => {
       expect(resolved.config).toMatchObject({
         bootstrapCommand: "curl x | sh",
         reviewerWebEnabled: true,
+        pilotEnabled: true,
       });
       expect(trusted.ui.notify).not.toHaveBeenCalled();
     });
@@ -223,6 +237,7 @@ describe("review config", () => {
             key: "postReviewPolicy",
             values: ["ask", "verify", "verify-and-fix", "fix", "report"],
           }),
+          expect.objectContaining({ kind: "boolean", key: "pilotEnabled" }),
           expect.objectContaining({ kind: "boolean", key: "auditEnabled" }),
           expect.objectContaining({ kind: "boolean", key: "footerIndicator" }),
         ],
@@ -304,6 +319,58 @@ describe("review config", () => {
       expect(getToolActivation("review_audit")).toEqual({
         active: false,
         causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "global" }],
+      });
+    } finally {
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([true, false])(
+    "activates review_feedback with Agent tools and the pilot setting (%s)",
+    (expected) => {
+      const homeDir = makeTempDir();
+      const cwd = path.join(homeDir, "repo");
+      try {
+        const pi = createPiMock();
+        writeSupiConfig(
+          { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+          { pilotEnabled: expected },
+          { homeDir },
+        );
+
+        syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(true), homeDir);
+        expect(getToolActivation("review_feedback")).toEqual({
+          active: expected,
+          causes: [
+            { owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" },
+            {
+              owner: "supi-review",
+              setting: "review.pilotEnabled",
+              scope: "project",
+            },
+          ],
+        });
+      } finally {
+        fs.rmSync(homeDir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("keeps review_feedback inactive and names only Agent tools when they are off", () => {
+    const homeDir = makeTempDir();
+    const cwd = path.join(homeDir, "repo");
+    try {
+      const pi = createPiMock();
+      writeSupiConfig(
+        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+        { agentToolEnabled: false, pilotEnabled: true },
+        { homeDir },
+      );
+
+      syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false), homeDir);
+      expect(getToolActivation("review_feedback")).toEqual({
+        active: false,
+        causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "project" }],
       });
     } finally {
       fs.rmSync(homeDir, { recursive: true, force: true });

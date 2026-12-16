@@ -12,7 +12,7 @@ import {
   type ReviewConfig,
   resolveReviewConfig,
 } from "../../config.ts";
-import { branchHasReviewAnchor } from "../../feedback/complete-report.ts";
+import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator } from "../../indicator/review-indicator.ts";
 import {
   CURRENT_SESSION_REVIEW_MODEL,
@@ -20,7 +20,6 @@ import {
   resolveRecoveryReviewModel,
 } from "../../model.ts";
 import type { ReviewPilotOptions } from "../../pilot/measure.ts";
-import { readActiveBranch } from "../../session-boundary.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
@@ -67,8 +66,8 @@ export interface RunReviewExecuteOptions {
   /** Footer Review Indicator of the session. */
   indicator?: ReviewIndicator;
   events?: Pick<ExtensionAPI["events"], "on" | "emit">;
-  /** Internal pilot measurement opt-in; receives the calling context without a delivery. */
-  pilot?: (ctx: ToolContext) => ReviewPilotOptions | undefined;
+  /** Session boundary for the local pilot measurement; active only while `review.pilotEnabled` is on. */
+  pilot?: ReviewPilotOptions;
 }
 
 type ToolExecute = NonNullable<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>;
@@ -159,7 +158,7 @@ function buildReviewRequest(
   const reviewerModel = resolveReviewerModel(ctx, config.agentModel);
   const auditStore = config.auditEnabled ? localAuditStore : undefined;
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
-  const pilot = options.pilot?.(ctx);
+  const pilot = config.pilotEnabled ? options.pilot : undefined;
   return {
     cwd: ctx.cwd,
     providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
@@ -230,8 +229,7 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
       const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
       if (outcome.kind !== "completed") throw reviewFailureError(outcome);
       const executionId = outcome.details.executionId;
-      const feedbackAvailable =
-        executionId === undefined || branchHasReviewAnchor(readActiveBranch(ctx), executionId);
+      const feedbackAvailable = reviewFeedbackAvailable(ctx, executionId);
       return withIgnoredSettingsNote(
         buildRunResult(outcome, config.postReviewPolicy, ctx.cwd, { feedbackAvailable }),
         ignoredProjectKeys,

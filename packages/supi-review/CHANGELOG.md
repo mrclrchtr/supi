@@ -3,6 +3,7 @@
 ## [21.0.0]
 
 - A failed reviewer can no longer pass a review from a file list alone ([#823](https://github.com/mrclrchtr/supi/issues/823)). **Migration:** Set `review.recoveryModel` to `disabled` before upgrading unless you allow that model to inspect the repository with all reviewer tools, including `bash`, and incur the cost of a new inspection.
+- Turn on **Review → Review pilot** (`review.pilotEnabled`, off by default, trusted projects only, needs **Agent tools**) to measure Reviews locally and let the agent record Finding Assessments with one combined `review_feedback` call after a complete Review. The opt-in tool adds about 450 tokens per request while the pilot is on. Run `node scripts/review-pilot-report.mjs` from a repository checkout to compare reviewer models by effective thinking level, profile and mode; no replay or Debug consent is required, and ordinary Review behavior is unchanged while the setting is off ([#860](https://github.com/mrclrchtr/supi/issues/860)).
 
 ## [20.3.0]
 

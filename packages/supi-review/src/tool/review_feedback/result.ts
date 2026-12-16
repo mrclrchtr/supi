@@ -24,6 +24,8 @@ function unavailableMessage(outcome: ReviewFeedbackOutcome): string {
       return "Review feedback was not recorded: the owning session or branch changed.";
     case "persistence-failed":
       return "Review feedback was not recorded because session storage is unavailable.";
+    case "feedback-disabled":
+      return "Review feedback was not recorded: Review feedback is disabled because the Review pilot or Agent tools setting is off.";
     default:
       return `Review feedback was not recorded: no complete Review report for ${outcome.executionId} is available on this session branch.`;
   }

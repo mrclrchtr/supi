@@ -17,4 +17,10 @@ export const reviewFeedbackSpec = {
   },
   parameters: reviewFeedbackParameters,
   outputSchema: reviewFeedbackOutputSchema,
+  // Record Finding Assessments only through direct model calls, never codemode scripts.
+  exposure: "model-only",
+  // Sequential calls keep repeated submissions idempotent and corrections in order.
+  executionMode: "sequential",
+  // Opt-in through the Review setting `pilotEnabled`; see `syncReviewAgentTools()`.
+  defaultActive: false,
 } as const;

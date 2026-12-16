@@ -144,7 +144,7 @@ describe("review_feedback ownership and delivery", () => {
       },
       undefined,
       undefined,
-      undefined,
+      { ...current.ctx, model: undefined },
     );
     expect(withoutModel.isError).toBeUndefined();
     const entries = feedbackEntries(manager);

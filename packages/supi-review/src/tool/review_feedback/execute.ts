@@ -1,11 +1,12 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Value } from "typebox/value";
 import { recordReviewFeedback } from "../../feedback/assessments.ts";
+import { reviewFeedbackEnabled } from "../../feedback/availability.ts";
 import type { PiSessionBoundary } from "../../session-boundary.ts";
 import { type ReviewFeedbackParams, reviewFeedbackParameters } from "./input.ts";
 import { buildReviewFeedbackResult } from "./result.ts";
 
-type FeedbackToolContext = Pick<ExtensionContext, "model">;
+type FeedbackToolContext = Pick<ExtensionContext, "model" | "cwd" | "isProjectTrusted">;
 
 function assessingModelId(ctx?: FeedbackToolContext): string | undefined {
   const model = ctx?.model;
@@ -34,6 +35,7 @@ export function executeReviewFeedback(session: PiSessionBoundary) {
       session,
       executionId: params.executionId,
       assessments: params.assessments,
+      feedbackEnabled: reviewFeedbackEnabled(ctx),
       ...(modelId ? { assessingModelId: modelId } : {}),
     });
     return buildReviewFeedbackResult(outcome);

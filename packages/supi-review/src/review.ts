@@ -1,4 +1,8 @@
-import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
+import {
+  type ExtensionAPI,
+  type ExtensionContext,
+  getAgentDir,
+} from "@earendil-works/pi-coding-agent";
 import {
   registerAgentCleanupCommand,
   registerAgentsCommand,
@@ -18,14 +22,15 @@ import {
 } from "./config.ts";
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
 import { discoverReviewProfiles } from "./profile-catalogue.ts";
+import { createPiSessionBoundary } from "./session-boundary.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
-import type { RunReviewExecuteOptions } from "./tool/review_run/execute.ts";
+import { registerReviewFeedbackTool } from "./tool/review_feedback/register.ts";
 import { registerReviewRunTool } from "./tool/review_run/register.ts";
 
 /** Internal testable options of the Review extension; omitted in ordinary registration. */
 export interface ReviewExtensionOptions {
-  /** Internal pilot measurement opt-in; omitted until the pilot is activated. */
-  readonly pilot?: RunReviewExecuteOptions["pilot"];
+  /** Internal test clock for pilot measurement; omitted in ordinary registration. */
+  readonly pilotClock?: () => number;
 }
 
 /** Register the agent-owned Review surfaces. */
@@ -36,6 +41,14 @@ export default function reviewExtension(
   const auditStore = new LocalReviewAuditStore({
     agentDir: process.env.PI_CODING_AGENT_DIR || getAgentDir(),
   });
+  let activeContext: Pick<ExtensionContext, "sessionManager"> | undefined;
+  pi.on("session_start", (_event, ctx) => {
+    activeContext = ctx;
+  });
+  pi.on("session_shutdown", () => {
+    activeContext = undefined;
+  });
+  const pilotSession = createPiSessionBoundary(pi, () => activeContext);
   const registry = registerAgentsCommand(pi);
   // Background Reviews are owned by the containing session; collection uses agent_result.
   const batchOwner = registerReviewBatchOwner(pi);
@@ -62,6 +75,7 @@ export default function reviewExtension(
     indicator.setEnabled(config.footerIndicator);
   });
   registerReviewAuditTool(pi, auditStore);
+  registerReviewFeedbackTool(pi, pilotSession);
   pi.on("session_start", async (_event, ctx) => {
     notifyIgnoredSupiProjectSettings(ctx);
     const trust = supiProjectTrust(ctx);
@@ -73,7 +87,10 @@ export default function reviewExtension(
         registry,
         batchOwner,
         indicator,
-        ...(options.pilot ? { pilot: options.pilot } : {}),
+        pilot: {
+          session: pilotSession,
+          ...(options.pilotClock ? { now: options.pilotClock } : {}),
+        },
       },
       profiles,
     );

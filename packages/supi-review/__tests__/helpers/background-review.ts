@@ -13,7 +13,6 @@ import {
 } from "@mrclrchtr/supi-test-utils/background";
 import { expect, vi } from "vitest";
 import reviewExtension from "../../src/review.ts";
-import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import { git } from "./git.ts";
 
 /** Initialize the parent directory as a Git repository with an uncommitted change. */
@@ -90,43 +89,31 @@ export function reviewHarness(
   review: Record<string, unknown> = {},
   extras: ReviewHarnessExtras = {},
 ): Promise<BackgroundHarness> {
+  const pilot = extras.pilot;
+  const reviewConfig =
+    pilot && review.pilotEnabled === undefined ? { ...review, pilotEnabled: true } : review;
   return backgroundHarness({
     sdk,
     extension: (pi) => {
-      let active: Pick<ExtensionContext, "sessionManager"> | undefined;
+      let active: ExtensionContext | undefined;
       pi.on("session_start", (_event, ctx) => {
         active = ctx;
       });
       pi.on("session_shutdown", () => {
         active = undefined;
       });
-      const pilot = extras.pilot;
-      const session = createPiSessionBoundary(
-        {
-          appendEntry: (customType, data) => {
-            if (!active) throw new Error("The session is unavailable.");
-            (active.sessionManager as SessionManager).appendCustomEntry(customType, data);
-          },
-        },
-        () => active,
-      );
-      reviewExtension(
-        pi,
-        pilot
-          ? {
-              pilot: () => ({
-                session,
-                ...(pilot.now ? { now: pilot.now } : {}),
-              }),
-            }
-          : undefined,
-      );
+      // Bridge Pi's custom-entry append to the owning session manager of the test harness.
+      pi.appendEntry = ((customType: string, data: unknown) => {
+        if (!active) throw new Error("The session is unavailable.");
+        (active.sessionManager as SessionManager).appendCustomEntry(customType, data);
+      }) as ExtensionAPI["appendEntry"];
+      reviewExtension(pi, pilot?.now ? { pilotClock: pilot.now } : undefined);
       for (const extension of extras.extensions ?? []) extension(pi);
     },
     childPrompt: (id) => `Review ${id} carefully.`,
     ...(extras.persistentParent ? { persistentParent: true } : {}),
     projectTrusted: true,
-    prepare: ({ directory }) => prepareRepository(directory, review, extras.config),
+    prepare: ({ directory }) => prepareRepository(directory, reviewConfig, extras.config),
   });
 }
 

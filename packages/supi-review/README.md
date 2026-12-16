@@ -12,8 +12,8 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 
 | | |
 |---|---|
-| For | The agent: 3 tools, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,250 tokens in every request, ~200 of them shared with `supi-agent`. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
+| For | The agent: 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
+| Context cost | ~1,250 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -130,6 +130,23 @@ Reviewers have `read`, `bash`, `grep`, `find`, `ls`, and the Code Intelligence i
 
 To give reviewers more facts, name the source in the task, for example an issue, spec, or ADR, and quote the rules that apply. When you already know test results, put them in the shared context with the commit that they apply to. Reviewers treat them as your claims, not as verified results.
 
+### Review pilot
+
+**Review pilot** is an off-by-default local measurement of your Reviews. Turn it on in [Settings](#settings) (`review.pilotEnabled`). It needs **Agent tools**, and a project value applies only in a trusted project. Turn it off to stop new measurements and feedback requests; records already saved stay in your local session files.
+
+With the pilot on, each Foreground and Background Review is measured at start and at settlement. A complete report shows a `Review ID` and, when it has findings, asks the agent to record one combined batch of Finding Assessments with `review_feedback` after its normal post-review decisions, normally before fixes. With **After review** `ask`, the request comes after you choose a verify or fix action; with `report`, the report stays terminal and no feedback is requested. A partial or uncollected Background report gets no feedback request, and Reviewer Sessions never get `review_feedback`.
+
+`review_feedback` records two independent judgments for each finding: correctness against the reviewed target (`confirmed`, `refuted`, `uncertain`, `unverified`) and current relevance to the live checkout (`relevant`, `no-longer-applicable`, `unknown`). A duplicate link points to another finding of the same Review, including in another task. Feedback never changes a Task Verdict, a finding or code, never forces extra verification, and never blocks edits or landing. Valid entries stay recorded when another entry is invalid; repeated identical submissions change nothing, and a later correction replaces the earlier assessment. Feedback is unavailable after the owning session or branch changes or while Agent tools or **Review pilot** are off.
+
+In a SuPi repository checkout, run the read-only report:
+
+```bash
+node scripts/review-pilot-report.mjs --since 7d
+node scripts/review-pilot-report.mjs --help
+```
+
+The report needs no **Debug** or **Local reviewer replay** setting. See [Review pilot report](../../docs/ops/review-pilot-report.md) for stored data, comparison groups, denominators, missing data, recovery, runtime and limits. The containing Agent's judgments are not ground truth, and the report cannot measure unreported defects.
+
 ## Settings
 
 Open `/supi-settings` and select **Review**. The settings are in the `review` section of `~/.pi/agent/supi/config.json` (all projects) or `.pi/supi/config.json` (one project). Most project values apply only in a trusted project; see [Privacy and security](#privacy-and-security).
@@ -144,6 +161,7 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 | Reviewer web access | `reviewerWebEnabled` | off | Gives reviewers the web tools that your session has from [`supi-web`](../supi-web/README.md). Web content can explain criteria, but every finding must rest on code. |
 | Bootstrap command | `bootstrapCommand` | empty | Shell command that runs once in the review copy before reviewers start, for example `pnpm install --frozen-lockfile`. When empty, a reviewer can install dependencies when needed. |
 | After review | `postReviewPolicy` | `ask` | What the agent does when a review has findings: `ask`, `verify` (then ask), `verify-and-fix`, `fix`, or `report` |
+| Review pilot | `pilotEnabled` | off | Measures each Review locally and lets the agent record Finding Assessments with `review_feedback` after a complete Review (needs **Agent tools**) |
 | Local reviewer replay | `auditEnabled` | off | Saves every reviewer conversation for seven days and gives the agent `review_audit` to read them (needs **Agent tools**) |
 | Footer indicator | `footerIndicator` | on | Shows the review entry in the footer |
 
@@ -156,7 +174,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 | When | Cost |
 |---|---|
 | Every request | ~1,250 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,050 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
-| Opt-in | ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
+| Opt-in | ~450 tokens for `review_feedback`, after you turn on **Review pilot**; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
 | Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A failed reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
 
@@ -174,9 +192,10 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 
 - Reviewers send repository content to the reviewer model's provider and, on retry, to the configured recovery model's provider. The recovery model can use the same inspection tools, including `bash`.
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.
-- In a project that you have not trusted, its `.pi/supi/config.json` cannot set the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, or **After review**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
+- In a project that you have not trusted, its `.pi/supi/config.json` cannot set the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, **After review**, or **Review pilot**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
 - With **Reviewer codemode**, auxiliary model calls can send repository content to other providers and cost money. With **Reviewer web access**, search queries and URLs go to external services.
 - **Local reviewer replay** saves reviewer messages, tool calls, and tool output under `~/.pi/agent/supi-review/audits/`, readable only by your user. Each replay is deleted after seven days.
+- **Review pilot** appends compact entries to your local Pi session files: Review and task IDs, delivery, reviewer and assessing model IDs, thinking levels, status, verdict and Criteria Coverage values, timings, change size, finding counts and metadata, recovery attempts, and the enumerated Finding Assessments. Project grouping uses an opaque key, not a path. It stores no finding text, source code, prompts, tool arguments or transcripts, and the report prints aggregates only. It needs no **Local reviewer replay** or **Debug** setting and sends nothing to any service.
 
 ## Troubleshooting
 

@@ -16,6 +16,7 @@ import {
   type ReviewThinkingLevel,
 } from "./thinking.ts";
 import { REVIEW_AUDIT_TOOL_NAME } from "./tool/review_audit/spec.ts";
+import { REVIEW_FEEDBACK_TOOL_NAME } from "./tool/review_feedback/spec.ts";
 import { REVIEW_RUN_TOOL_NAME } from "./tool/review_run/spec.ts";
 
 /** Supported containing-Agent behaviors after a review returns findings. */
@@ -43,6 +44,8 @@ export interface ReviewConfig extends Record<string, unknown> {
   bootstrapCommand: string;
   /** Default containing-Agent behavior after a review returns findings. */
   postReviewPolicy: PostReviewPolicy;
+  /** Measure Reviews locally and expose Finding Assessments through review_feedback. */
+  pilotEnabled: boolean;
   /** Show the Review Indicator in the footer. */
   footerIndicator: boolean;
 }
@@ -60,6 +63,7 @@ export const REVIEW_DEFAULTS: ReviewConfig = {
   auditEnabled: false,
   bootstrapCommand: "",
   postReviewPolicy: "ask",
+  pilotEnabled: false,
   footerIndicator: true,
 };
 
@@ -81,7 +85,7 @@ export const REVIEW_CONFIG = defineSupiConfigSection({
 /** Review settings that control tool availability and display. */
 export type ReviewAvailabilityConfig = Pick<
   ReviewConfig,
-  "agentToolEnabled" | "auditEnabled" | "footerIndicator"
+  "agentToolEnabled" | "auditEnabled" | "pilotEnabled" | "footerIndicator"
 >;
 
 /** Options for {@link loadReviewConfig}. */
@@ -122,6 +126,7 @@ export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions):
     auditEnabled: readBoolean(raw.auditEnabled, REVIEW_DEFAULTS.auditEnabled),
     bootstrapCommand: readCommand(raw.bootstrapCommand),
     postReviewPolicy: readPostReviewPolicy(raw.postReviewPolicy),
+    pilotEnabled: readBoolean(raw.pilotEnabled, REVIEW_DEFAULTS.pilotEnabled),
     footerIndicator: readBoolean(raw.footerIndicator, REVIEW_DEFAULTS.footerIndicator),
   };
 }
@@ -132,11 +137,11 @@ export function loadReviewAvailabilityConfig(
   trust: SupiProjectTrust,
   homeDir?: string,
 ): ReviewAvailabilityConfig {
-  const { agentToolEnabled, auditEnabled, footerIndicator } = loadReviewConfig(cwd, {
+  const { agentToolEnabled, auditEnabled, pilotEnabled, footerIndicator } = loadReviewConfig(cwd, {
     trust,
     homeDir,
   });
-  return { agentToolEnabled, auditEnabled, footerIndicator };
+  return { agentToolEnabled, auditEnabled, pilotEnabled, footerIndicator };
 }
 
 /** Effective review configuration of one session context. */
@@ -189,6 +194,15 @@ export function syncReviewAgentTools(
     config.agentToolEnabled && config.auditEnabled,
     config.agentToolEnabled
       ? [setting("agentToolEnabled"), setting("auditEnabled")]
+      : setting("agentToolEnabled"),
+  );
+  // review_feedback follows Agent tools and the local pilot setting.
+  setToolsActive(
+    pi,
+    [REVIEW_FEEDBACK_TOOL_NAME],
+    config.agentToolEnabled && config.pilotEnabled,
+    config.agentToolEnabled
+      ? [setting("agentToolEnabled"), setting("pilotEnabled")]
       : setting("agentToolEnabled"),
   );
   return config;
@@ -272,6 +286,13 @@ export function registerReviewSettings(
           label: "After review",
           description: "Default Agent behavior when a completed review returns findings.",
           values: [...POST_REVIEW_POLICIES],
+        },
+        {
+          kind: "boolean",
+          key: "pilotEnabled",
+          label: "Review pilot",
+          description:
+            "Measure Reviews locally and let the agent record Finding Assessments with review_feedback after a complete Review. Needs Agent tools; adds no extra runs or replay consent.",
         },
         {
           kind: "boolean" as const,

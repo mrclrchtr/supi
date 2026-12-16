@@ -34,6 +34,7 @@ export const REVIEW_FEEDBACK_UNAVAILABLE_REASONS = [
   "report-incomplete",
   "ownership-changed",
   "persistence-failed",
+  "feedback-disabled",
 ] as const;
 /** Why a submission could not record assessments at all. */
 export type ReviewFeedbackUnavailableReason = (typeof REVIEW_FEEDBACK_UNAVAILABLE_REASONS)[number];
@@ -60,6 +61,8 @@ export interface ReviewFeedbackSubmission {
   readonly session: PiSessionBoundary;
   readonly executionId: string;
   readonly assessments: readonly ReviewFindingAssessment[];
+  /** Whether the live Review settings permit Feedback at submission time. */
+  readonly feedbackEnabled?: boolean;
   readonly assessingModelId?: string;
 }
 
@@ -220,6 +223,7 @@ function persistAssessments(
  * session branch and persist the accepted assessments as one compact custom entry.
  */
 export function recordReviewFeedback(submission: ReviewFeedbackSubmission): ReviewFeedbackOutcome {
+  if (submission.feedbackEnabled === false) return unavailable(submission, "feedback-disabled");
   const ownerSessionId = submission.session.sessionId();
   if (!ownerSessionId) return unavailable(submission, "ownership-changed");
   const branch = submission.session.branch();

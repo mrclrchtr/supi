@@ -186,7 +186,7 @@ Pi passes both fields through `pi.getAllTools()` and does not enforce them ([Too
 
 - Each package keeps one `ToolNamespace` constant in `src/tool/namespace.ts`, and its `register.ts` files attach it. Every tool of the package shares that object.
 - `description` is one sentence and appears in the listing. `instructions` load only through `api(name)` (when the namespace is short) and `describeNamespace()`, so they hold ordering hints (resolve → graph/inspect, plan → apply) and never safety-critical rules. Those rules stay in each tool's own description.
-- Model-only tools (`agent_*`, `ask_user`, `review_run`, `consulting_run`) have no namespace. Codemode never lists them, so a namespace would only group them in `getAllTools()`.
+- Model-only tools (`agent_*`, `ask_user`, `review_run`, `review_feedback`, `consulting_run`) have no namespace. Codemode never lists them, so a namespace would only group them in `getAllTools()`.
 
 | Namespace | Package | Tools |
 | --- | --- | --- |
@@ -218,6 +218,7 @@ Audit the effects, not the name:
 | `read_page` | ✓ | – | ✓ | – | Delegates text reads to the session's `read` tool. |
 | `failed_script` | ✓ | – | ✓ | – | Reads only failed script source on the current session branch. |
 | `review_audit` | ✓ | – | ✓ | – | Reads replays. A read prunes only expired SuPi-owned replay files. |
+| `review_feedback` | – | – | ✓ | – | Records Finding Assessments as custom session entries; never changes findings, Task Verdicts, or code, and identical retries add nothing. |
 | `review_run` | – | ✓ | – | ✓ | Starts model-backed Reviewer Sessions, optionally with Web tools, and may store replays; in TUI and RPC they run in the background by default. Reviewers get `bash`; inspection-only is a protocol, not access control. |
 | `submit_review`, `decline_review_recovery` | – | – | – | – | Child-only. Each records one in-memory result and ends its child session; a second call conflicts or overwrites. |
 | `agent_run` | – | ✓ | – | ✓ | Starts child sessions. Depending on the profile, they get shell, edit, and Web tools. |

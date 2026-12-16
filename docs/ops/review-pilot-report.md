@@ -1,0 +1,75 @@
+# Review pilot report
+
+`scripts/review-pilot-report.mjs` compares reviewer models from opt-in Review pilot measurements and Finding Assessments in saved local Pi session files. It is part of the SuPi repository, not the installed package. It is read-only and aggregate, and needs neither **Debug** nor **Local reviewer replay**. Enable the pilot with **Review pilot** as described in the [supi-review README](../../packages/supi-review/README.md#review-pilot).
+
+## Usage
+
+```bash
+node scripts/review-pilot-report.mjs
+node scripts/review-pilot-report.mjs --since 7d --output /tmp/review-pilot.json
+node scripts/review-pilot-report.mjs --sessions-dir /path/to/sessions --since 2026-12-01 --until 2026-12-08
+node scripts/review-pilot-report.mjs --help
+```
+
+- `--sessions-dir <path>`: session storage; default `PI_CODING_AGENT_SESSION_DIR`, then `<PI_CODING_AGENT_DIR or ~/.pi/agent>/sessions`.
+- `--since <date|Nd>` / `--until <date>`: select Reviews by observed start time; `--since` is inclusive, `--until` is exclusive, and `Nd` means N days before now.
+- `--output <path>`: also write the complete JSON report.
+
+The console and JSON reports contain only aggregate counts, model IDs, profile names, opaque project keys and the fixed limits below. They never print finding text, prompts, absolute paths or conversation text. The script scans saved `.jsonl` session files recursively; file modification times do not exclude restored session files.
+
+## Stored data and sources
+
+The pilot appends compact custom entries to the owning Pi session branch: `supi-review-pilot` with kinds `review-start` at the observed start and `review-completion` at settlement, and `supi-review-feedback` for recorded assessments. Settlement happens when every task is terminal, independently of collecting a Background Review. Collecting a Background Review again writes no new completion, and identical feedback retries write no new entry. The entries contain no finding text, source code, repository paths, prompts, tool arguments or transcripts; the local project key is a short hash of the checkout path.
+
+The report reads only branch links (`id`, `parentId`) and these entry types from each scanned session file. Records are validated, filtered by Review start time, then deduplicated by Review ID across all scanned files. Coverage counts invalid records, duplicates skipped, records outside the window, completions without a recorded start, and divergent feedback histories. A recorded start without a completion counts as missing completion; the report never infers a failed Review or a duration.
+
+## Session branches and feedback divergence
+
+`review_feedback` accepts only a complete Review report on the owning session branch while Agent tools and the Review pilot are on. Otherwise it returns `unavailable`: disabled settings give `feedback-disabled`, a partial Background collection gives `report-incomplete`, a branch without a complete report for the Review gives `report-not-found`, and a report without the Review's pilot anchor or a changed owning session gives `ownership-changed`. A Background collection on such a branch still shows the report but omits the feedback request.
+
+The report follows session tree links. Copied feedback records collapse, a history that is a prefix of a longer history does not compete with it, and unrelated branches stay isolated. When a Review has more than one unrelated maximal feedback history, the Review counts in `divergentFeedbackHistories` and its histories are never merged: the longest history with a valid assessment applies (ties: latest tip `recordedAt`, then canonical key). Corrections apply in branch order, and saved assessments with unknown findings or invalid duplicate links are skipped during the join.
+
+## Metrics and denominators
+
+| Metric | Definition |
+| --- | --- |
+| Review failure rate | Failed completions divided by all observed completions, including canceled Reviews |
+| Task failure rate | Failed Tasks divided by all observed Tasks, including canceled and timed-out Tasks |
+| Task outcomes | `clean`: completed with complete Criteria Coverage and `pass` verdict; `findings`: completed with complete Criteria Coverage and findings; `incomplete`: completed with incomplete Criteria Coverage or verdict; `failed`, `canceled`, `timeout` |
+| Task runtime | Observed time from task start to terminal outcome, including recovery. Unobserved durations stay outside the sample. Each timing reports its sample count and median; P90 is the nearest-rank sample (`ceil(0.9 × n)`) |
+| Review runtime | Whole-Review wall time from observed start through preparation to result availability, counted once per Review. It excludes collection delay, feedback and later fixes |
+| Recovery incidence | Tasks with at least one recovery attempt divided by observed tasks, reported overall and per starting reviewer model. Attempt counts by kind (`fresh-inspection` or `submission-recovery`), model and outcome are separate from task counts. A recovered task's runtime includes recovery once |
+| Comparison groups | Reviewer model (the resulting model after a fresh-inspection fallback), effective thinking level, Review Profile (`(custom)` when none), Review Mode and recovery (`none` or `attempted`). Requested thinking levels, projects, deliveries, change sizes and assessing models stay as context beside each group |
+
+Assessment counts cover original findings of completed Review Tasks in scope:
+
+| Field | Definition |
+| --- | --- |
+| `reported` | Original findings of completed Review Tasks in scope |
+| `confirmed`, `refuted`, `uncertain`, `unverified` | Recorded correctness of each assessed finding |
+| `missing` | Findings without a recorded assessment; not a fifth judgment |
+| `coverage` | Findings with a recorded assessment divided by `reported` |
+| `decisive` | `confirmed` and `refuted` findings divided by `reported` |
+| `confirmation rate` | `confirmed` divided by `confirmed` and `refuted` findings |
+
+A zero denominator prints `unavailable (0/0)`, never 0% or 100%.
+
+Observed usefulness counts distinct relevant problems:
+
+- `hits` counts confirmed, currently relevant problems once per linked duplicate group within a Review, including duplicate links across Review Tasks. A duplicate group counts in every comparison group that holds one of its confirmed, currently relevant findings.
+- Per-Review yield uses only eligible Reviews as its denominator: the Review completed, has at least one task, every task completed with complete Criteria Coverage and recorded findings, and every finding has known usefulness. A clean complete Review contributes zero hits. Usefulness is known for `refuted` and for `confirmed` with `relevant` or `no-longer-applicable`; it is unknown for `uncertain`, `unverified` and `confirmed` with `unknown` relevance.
+- Reviews excluded from the yield denominator are counted once under the first applicable reason: `missingCompletion` (recorded start without completion), `incompleteResults` (completion, task status, Criteria Coverage or findings incomplete), `unassessed` (findings but no assessment), `partiallyAssessed` (some findings unassessed), `unknownUsefulness` (all findings assessed, at least one usefulness unknown).
+- A comparison group's yield divides its hits by eligible Reviews that include tasks in that group.
+
+Example: Standards and States each confirm the same relevant defect, and Standards also reports a refuted finding. With all three assessed, the confirmation rate is 2/3 and the Review has one distinct relevant problem. A second complete, clean Review makes the yield one problem over two Reviews without changing 2/3. An unassessed Review with findings lowers assessment coverage, not the confirmation rate.
+
+## Interpretation limits
+
+The report prints these limits with every result:
+
+- No recall: defects the Reviewers did not report are not observed.
+- No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth. The Agent may have written the code and may be biased.
+- No controlled comparison: projects, profiles, modes, thinking levels, change sizes and verification policies differ between Reviews.
+- Divergent feedback histories are never merged (see [Session branches and feedback divergence](#session-branches-and-feedback-divergence)).
+
+Missing completions, missing assessments, task failures and unknown relevance remain visible gaps; they are not zero latency, clean passes or negative judgments. The report does not rank models on one score or run additional reviewers.
