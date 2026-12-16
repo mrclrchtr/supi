@@ -171,6 +171,8 @@ describe("semantic queries after source changes outside the write tools", () => 
         );
         expect(references).toContain(testCase.consumer);
       },
+      // Allow cold startup (30s), baseline diagnostics (10s) and both strict freshness checks.
+      60_000,
     );
   }
 });

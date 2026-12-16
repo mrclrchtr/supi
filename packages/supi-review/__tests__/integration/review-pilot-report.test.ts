@@ -9,6 +9,7 @@ import {
   findingAssessment,
   pilotEntry,
   reviewerModel,
+  reviewerStartup,
   reviewFeedbackRecord,
   savedReviewRecords,
   temporaryDirectories,
@@ -962,7 +963,7 @@ describe("Review pilot baseline report", () => {
       reviewerThinkingLevel: "max",
       pilot: { session, now: () => clock },
     });
-    await vi.waitFor(() => expect(pending.size).toBe(2));
+    await vi.waitFor(() => expect(pending.size).toBe(2), reviewerStartup);
     clock = base + 12_000;
     pending.get("change")?.(
       completedRunResult("change", {

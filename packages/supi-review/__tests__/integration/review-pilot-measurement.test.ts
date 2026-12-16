@@ -10,6 +10,7 @@ import {
   flushTasks,
   pilotRecords,
   reviewerModel,
+  reviewerStartup,
 } from "../helpers/review-pilot.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
@@ -83,7 +84,7 @@ describe("foreground Review pilot measurement", () => {
       reviewerThinkingLevel: "max",
       pilot: { session, now: () => clock },
     });
-    await vi.waitFor(() => expect(pending.size).toBe(2));
+    await vi.waitFor(() => expect(pending.size).toBe(2), reviewerStartup);
     clock = 30_000;
     pending.get("alpha")?.({
       ...completedRunResult("alpha", {
@@ -395,7 +396,7 @@ describe("foreground Review pilot measurement", () => {
       reviewerThinkingLevel: "max",
       pilot: { session, now: () => clock },
     });
-    await vi.waitFor(() => expect(pending.size).toBe(4));
+    await vi.waitFor(() => expect(pending.size).toBe(4), reviewerStartup);
     clock = 20_000;
     pending.get("done")?.(
       completedRunResult("done", {
@@ -617,7 +618,7 @@ describe("foreground Review pilot measurement", () => {
       reviewerThinkingLevel: "max",
       pilot: { session, now: () => 1_000 },
     });
-    await vi.waitFor(() => expect(pending.size).toBe(1));
+    await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
     expect(pilotRecords(manager.getBranch()).map((record) => record.kind)).toEqual([
       "review-start",
     ]);
@@ -654,7 +655,7 @@ describe("foreground Review pilot measurement", () => {
       reviewerThinkingLevel: "max",
       pilot: { session, now: () => 1_000 },
     });
-    await vi.waitFor(() => expect(pending.size).toBe(1));
+    await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
     current = SessionManager.inMemory(cwd);
     pending.get("alpha")?.(completedRunResult("alpha"));
     const outcome = await outcomePromise;
@@ -831,7 +832,7 @@ describe("foreground Review pilot measurement", () => {
         },
       },
     });
-    await vi.waitFor(() => expect(pending.size).toBe(1));
+    await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
     failure = new Error("Review settings are unreadable.");
     pending.get("alpha")?.(completedRunResult("alpha"));
     const outcome = await outcomePromise;

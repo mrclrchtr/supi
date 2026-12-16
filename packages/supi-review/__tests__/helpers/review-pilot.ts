@@ -21,6 +21,9 @@ import type { ReviewThinkingLevel } from "../../src/thinking.ts";
 import { normalizeReviewSubmission } from "../../src/tool/review_run/submission.ts";
 import type { ReviewMode, ReviewModelSelection } from "../../src/types.ts";
 
+/** Reviewer startup includes Git snapshot preparation, which can exceed one second under load. */
+export const reviewerStartup = { timeout: 5_000 };
+
 /** Pilot records persisted in session branch or entry lists, in order. */
 export function pilotRecords(entries: readonly unknown[]): ReviewPilotRecord[] {
   return entries.flatMap((entry) => {
