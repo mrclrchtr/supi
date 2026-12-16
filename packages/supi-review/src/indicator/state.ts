@@ -1,6 +1,6 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { FooterColor, FooterRenderContext } from "@mrclrchtr/supi-core/footer-registry";
-import { isReviewBatchResultDetails, reviewBatchToolResult } from "../tool/review-tool-result.ts";
+import { isReviewBatchResultDetails, reviewBatchToolResult } from "../review-session-entry.ts";
 import type { ReviewTaskResult, TaskVerdict } from "../types.ts";
 
 /** Task Verdict counts of one Review; only verdicts that occurred are present. */

@@ -1,5 +1,5 @@
 import { isReviewPilotEntry } from "../pilot/report-records.ts";
-import { reviewBatchToolResult } from "../tool/review-tool-result.ts";
+import { reviewBatchToolResult } from "../review-session-entry.ts";
 import { type FindingReference, findingReferenceKey } from "./records.ts";
 
 interface ReviewReportEntry {
