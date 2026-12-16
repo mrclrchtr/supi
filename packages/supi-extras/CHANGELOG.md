@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.0.0]
+
+- On macOS, click an inline `read` image in fullscreen Pi to open the current file in Preview. No temporary copy is created.
+
 ## [20.3.0]
 
 - Enable **Input → Frame** in `/supi-settings` for a rounded border and a colored π prompt. The frame switches live, respects project overrides and works with or without prompt suggestions.

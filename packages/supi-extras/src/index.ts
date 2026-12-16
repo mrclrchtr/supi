@@ -7,6 +7,7 @@ import codemodeCompact from "./codemode-compact.ts";
 import copyPrompt from "./copy-prompt.ts";
 import gitEditor from "./git-editor.ts";
 import herdr from "./herdr.ts";
+import imagePreview from "./image-preview.ts";
 import input from "./input.ts";
 import promptStash from "./prompt-stash.ts";
 import retiredPackages from "./retired-packages.ts";
@@ -32,5 +33,6 @@ export default function (pi: Parameters<typeof tabSpinner>[0]) {
   retiredPackages(pi);
   codemodeCompact(pi);
   blockMenu(pi);
+  imagePreview(pi);
   worktreeOverlap(pi);
 }
