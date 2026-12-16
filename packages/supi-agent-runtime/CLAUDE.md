@@ -17,6 +17,7 @@
 - Keep normal diagnostics bounded and free of conversation, tool arguments/results, and raw errors.
 - Usage aggregation must include nested tool and summary calls.
 - Keep the package library-only. It may provide `registerAgentsCommand()` for extension callers, but it must not add a Pi extension entry.
+- For `/agents` UI changes, start in `src/ui/agents-run-list.ts` for list rows and previews or `src/ui/agents-run-viewer-render.ts` for the conversation and details headers. Agents and Reviews share both renderers.
 - Keep Agent Profile pages optional and caller-owned. Do not move profile policy or Review audit into the runtime.
 - Background Run Batches hold no admission, Profile, conversation, or checkpoint policy. Owners reconcile their own claims through `RunBatchOwnerOptions.reconcile`. Test them through an artificial owner (`__tests__/helpers/run-batch-owner.ts`).
 - `/supi-agent-cleanup` is registered once per Pi runtime by the first owner that calls `registerAgentCleanupCommand()`, like `/agents`. It never touches a worktree whose owner is active or unknown; for an absent owner it removes disposable workspaces and only unlocks every other (non-disposable) worktree, including caller-provided and runtime-created kept worktrees.
