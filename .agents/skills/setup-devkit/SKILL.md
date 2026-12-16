@@ -17,13 +17,17 @@ devkit's reference has the details, one file per topic. The `docs/reference/` pa
 
 Start the survey only when `HEAD` contains the tip of `main` or there is no local `main` branch.
 
-Read each area's files below and record its state: *matches*, *missing*, or the list of deviations. Record also the repository's start: no Git repository (then there are no tracked files to scan for area 4), a trunk named `main`, or another trunk name; whether `origin` is on GitHub; and whether `package.json` exists.
+If devkit is already installed, check its `doctor --help` without fetching or installing it. When it lists `--standard`, run `<pm> exec devkit doctor --standard` once. Reuse its version targets and findings for areas 1–6, keeping newer pins. Read the report even on exit 0: verify unavailable evidence (`?`) and fill gaps manually. If the command is absent or fails, survey manually as below. In either case, inspect custom behavior, release notes and migration impact yourself; hook registration alone does not prove what runs.
+
+For each remaining check, select the relevant keys or sections first (for example, just `[install]` in `bunfig.toml`). Use an available parser or read the range between section headings. Expand only to resolve a question, following references into scripts and shared configuration. If output is truncated, narrow the query and recover the missing evidence.
+
+Record each area's state: *matches*, *missing*, or the list of deviations. Record also the repository's start: no Git repository (then there are no tracked files to scan for area 4), a trunk named `main`, or another trunk name; whether `origin` is on GitHub; and whether `package.json` exists.
 
 Check versions on every run, even for exact pins. Compare the repository's versions (use the lockfile for ranges) with the targets in areas 1, 3 and 4: `hk`, `gitleaks`, `@mrclrchtr/devkit` and the Hook Baseline. Resolve each target once. Treat only older versions as upgrades.
 
 For each upgrade, read the release notes for every version after the current one through the target, including intermediate releases. Use [devkit releases](https://github.com/mrclrchtr/devkit/releases) (`vX.Y.Z` for npm, `pkl-vX.Y.Z` for the Hook Baseline), [hk releases](https://github.com/jdx/hk/releases) and [gitleaks releases](https://github.com/gitleaks/gitleaks/releases). Check breaking changes, deprecations and new requirements against the repository. If a version or release notes cannot be verified, flag the gap and defer the affected upgrade and changes that depend on it.
 
-Done when every version comparison and upgrade impact is recorded, every area has a state, the start is recorded, every step, hook, rule, and script the standard would remove or replace is named with what it does, and every index-only step and gitleaks finding (area 4) is named. For area 5, record each test or script that reads the local Renovate configuration and the settings it needs.
+Done when every version comparison and upgrade impact is recorded, every area has a state, the start is recorded, every step, hook, rule, and script the standard would remove or replace is named with what it does, and every index-only step and gitleaks finding (area 4) is named. For area 5, record each test or script that reads the local Renovate configuration and the settings it needs. For area 7, account for every job, including why each exception stays.
 
 ## 2. Show and ask
 
@@ -122,6 +126,9 @@ Moving an existing file onto it:
 - **hk's URIs.** `hk:/Config.pkl` and `hk:/Builtins.pkl` replace the `package://github.com/jdx/hk/...` URLs; the module needs the same URIs.
 - **Own steps stay**, with their comments. Shared pre-commit steps go into `steps`, which hk runs in `pre-commit`, `fix`, and `check`; a step for one hook only goes into that hook's `steps`. hk's top-level settings such as `exclude` and `env` stay.
 - **Baseline steps leave the file**: every step and hook setting that `docs/reference/hook-baseline.md` lists, including the repository's install steps in `post-checkout`, `post-merge`, and `post-rewrite`, whatever their names. A parameter the repository changed stays as an override inside `(devkit.steps) { ... }`, for example `["check-added-large-files"] { exclude = List("fixtures/**") }`; a spread such as `...devkit.steps` followed by the same key fails.
+- **Suspected redundant overrides.** During the survey, compare the effective step with and without the override in a temporary Git repository outside the checkout. In a subshell, clear Git's local variables (`unset $(git rev-parse --local-env-vars)`) before initializing the fixture. Use the same representative tracked file, exact hk pin and proposed Hook Baseline in both cases. Keep other local settings identical and clean up on exit.
+
+  For example, in the fixture's `hk.pkl`, bind `local s = devkit.steps["trailing-whitespace"]` and add a probe step to `steps`: `["check=\(s.check) diff=\(s.check_diff) fix=\(s.fix)"] = s`. Inside the fixture, run `mise exec hk@<pin> -- hk run pre-commit --all --plan --json` with the surveyed pin and select just the probe name. Repeat with the local amendment applied to `s`. The plan alone shows selection, not commands. Compare filters and conditions too. Keep overrides that differ or cannot be verified.
 - **Replaced tools**: `docs/reference/hook-baseline.md` lists what the baseline replaces in an existing repository. Remove them only after the maintainer's yes in step 2, together with their configuration files and dependencies. gitleaks scans the staged content at commit time and, in the baseline's `pre-push` hook, the commits of a push; area 7 runs that hook in CI. A `pre-push` hook of the repository's own goes into the `(devkit.hooks(...))` amend.
 - **gitleaks findings.** gitleaks has more rules than `detect-private-key`, so an existing repository has false positives: test fixtures, placeholders, IDs. During the survey, if there are tracked files, scan the index in a temporary directory outside the repository so ignored files stay out. Set `version` to the exact gitleaks version the repository will use (keep a newer pin). Run mise there with the explicit version so the scan needs no project pin or prior install:
 
@@ -136,7 +143,8 @@ Moving an existing file onto it:
   ```
 
   If the version is unknown or the scan cannot run, report the gap and defer the hook migration. A real secret is removed and rotated. Release each false positive in `.gitleaks.toml` with `[extend] useDefault = true`: an `[[allowlists]]` entry with `targetRules` set to the rules it reports, or a `gitleaks:allow` comment on the line. Scope `paths` to the file or directory of the finding, not to a parent that also holds the repository's own files. An entry with `paths` and no `targetRules` turns off every rule for those files, including the `private-key` rule that `detect-private-key` applied. The scan reads the index: stage `.gitleaks.toml` before scanning again. Findings in the history need no release, since the baseline scans only new commits.
-- **Index-only steps.** A step that reads only the index (`git diff --cached`, a `--staged` flag, `git.staged_files`) checks nothing, or fails, in `hk check --all` and in `devkit land`'s range run, where nothing is staged. Ask the maintainer in step 2 which way it goes:
+- **Local check cache.** Survey each repository check for [hk result caching](https://hk.jdx.dev/configuration.html). Set `cache = true` for deterministic checks that can safely skip execution. For a check that reads only `{{files}}`, hk keys those files automatically. Otherwise set `cache_inputs` to repository-relative globs covering **all** inputs, including source, tests, fixtures, configuration, tool pins and lockfiles. These globs replace the file list and exclude ignored files. Keep independent checks separate. Leave checks uncached if they depend on untracked state such as a service, need to produce artifacts, or their inputs are uncertain. Report which steps reuse results and why the others run every time.
+- **Index-only steps.** During the survey, trace each local step through the commands and scripts it calls. A step that reads only the index (`git diff --cached`, a `--staged` flag, `git.staged_files`) checks nothing, or fails, in `hk check --all` and in `devkit land`'s range run, where nothing is staged. Ask the maintainer in step 2 which way it goes:
   - its tool runs on `{{files}}` in `steps`: every run checks the right files, but a commit checks their working-tree version, not the staged one. If the tool rejects unsupported files when named explicitly, as some formatters do, set `glob` to match only the file types it handles;
   - a script of the repository's own reads `HK_FROM_REF`: empty, it reads the index; set, it reads `git diff "$HK_FROM_REF...$HK_TO_REF"`, since hk selects the files from the merge base;
   - it moves into the `pre-commit` hook's own `steps` with `step_condition = "from_ref == ''"`: land and CI skip it.
@@ -157,7 +165,7 @@ Run hk through `mise exec --`. Before the area 4 commit:
 2. `hk run pre-commit --all --plan` lists the repository's own steps and the baseline's, and none of the removed ones.
 3. With a change staged, `hk run pre-commit` passes.
 4. No step in `steps` reads only the index, except the baseline's `gitleaks`: a passing run does not show a step that checked nothing.
-5. `hk check --all` passes.
+5. `hk check --all` passes. For newly cached checks, repeat it unchanged and confirm hk reports `passed before, unchanged` for each one.
 6. `mise run hooks` installs the Git hooks including pre-push (look for active registrations with `git hook list <event>`, or executable hook files on older Git).
 7. Use a temporary message file for both probes. Require a nonzero exit and the named diagnostic for each rejection: a repository hook can fail before commitlint runs.
    - **Baseline rule:** `<pm> exec devkit commit-msg <file>` rejects `ci!: test` with `breaking-type-enum`.
@@ -174,7 +182,7 @@ Run hk through `mise exec --`. Before the area 4 commit:
 
 Target: `renovate.json` or `renovate.jsonc` in `.github/` extends `github>mrclrchtr/devkit`. Keep either file in place. Move a configuration from another location (such as a root `.renovaterc`) into `.github/` as `renovate.json`, or `renovate.jsonc` for comments.
 
-During the survey, find tests and scripts that read the local configuration (for example, `rg --hidden -l -g '!.git' 'renovate\.json'` or `git grep --untracked -l 'renovate\.json'`; also search for the current filename if different). Keep each setting they read locally, even if the preset supplies it. For the rest, compare with <https://raw.githubusercontent.com/mrclrchtr/devkit/main/default.json>: remove only settings, rules, and custom managers the preset already contains with the same effect.
+During the survey, find tests and scripts that read the local configuration (for example, `rg --hidden -l -g '!.git' 'renovate\.json'` or `git grep --untracked -l 'renovate\.json'`; also search for the current filename if different). Keep each setting they read locally, even if the preset supplies it. For the rest, parse the local JSON or JSONC and <https://raw.githubusercontent.com/mrclrchtr/devkit/main/default.json>. Compare settings, custom managers and package rules by field, ignoring object key order but preserving array order. Report differences by entry and field. Check the effect of preset expansion and local overrides: multiple rules can match and later rules can override earlier ones. Remove an entry only if the preset replaces it without changing behavior.
 
 Check: from the repository root, `npx --yes --package renovate -- renovate-config-validator --strict` passes. Without a filename the validator checks repository rather than global configuration.
 
@@ -190,7 +198,13 @@ Target, in `AGENTS.md` or `CLAUDE.md`, whichever the repository has (`AGENTS.md`
 - Land with `<pm> exec devkit land`. When its help lists `--no-rebase`, land rebases automatically: put all checks a rebase invalidates inside land or pass `--no-rebase` to preserve prior verification. Add `--expect <n>` for multiple intended commits (on older versions, always). Without `land.check`, append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
 - For a read-only preview, add `--dry-run` when supported. `--plan` can perform a real rebase.
 
+For GitHub Issues, when `<pm> exec devkit github issues publish --help` lists `--schema`, add the following guidance to the repository's issue tracker instructions (usually `docs/agents/issue-tracker.md`), or to the agent file above if there are none. Use the repository's actual command and make this batch workflow an exception to any `gh`-only rule. Preserve approval and target checks.
+
+> To publish multiple approved sub-issues under one existing parent, get the format with `<pm> exec devkit github issues publish --schema`. Check the target and dependencies with `<pm> exec devkit github issues publish batch.json --dry-run`, then publish without `--dry-run`. After a partial failure, keep the batch and state files and follow the [recovery instructions](https://github.com/mrclrchtr/devkit/blob/main/docs/reference/github.md#devkit-github-issues-publish) before using `--resume`.
+
 A worktree or landing script of the repository's own is replaced only after step 2 listed what it does beyond `devkit worktree add`, `devkit worktree remove`, and `devkit land`, and the maintainer agreed; commands it runs in a new or removed worktree map to `setup` and `teardown` in `devkit.toml` (`docs/reference/worktree.md`).
+
+**On a devkit upgrade**, if the repository keeps a `devkit land` wrapper, run “Test a land wrapper” in `docs/reference/land.md` against the upgraded installation. Require a passing preview before landing and include its output in step 4.
 
 **After commit** (or immediately if area 6 needs no commit), run `<pm> exec devkit worktree add --base HEAD` from the setup checkout. Verify that `<repository>-wtN` starts at the setup commit and has its dependencies installed, if any. If `--base` is unavailable, use plain `worktree add` when `HEAD` matches `main`; otherwise defer the check until landing.
 
@@ -201,9 +215,11 @@ Remove only the worktree this check created, from the main checkout with `<pm> e
 Target: one GitHub Actions job on every pull request and push to `main` runs the landing's checks, as in `docs/reference/ci.md`: checkout with `fetch-depth: 0`, mise, the frozen install (none without `package.json`), then
 
 - `mise exec -- <pm> exec devkit commits check --from "$FROM_SHA" --to "$TO_SHA"` (without `package.json`: `mise exec -- devkit commits check ...`), which runs the `commit-msg` hook on every message and the `pre-push` hook (the secret scan) over the range;
-- `mise exec -- hk check --all`.
+- `mise exec -- hk check --all` with `HK_CACHE: "0"` in that step's `env` so CI verifies the tree independently of local result caching.
 
 When `<pm> exec devkit commits check --help` lists `--strict`, add it to the range check for pull requests and pushes with full history. See `docs/reference/commits.md` for missing history and new branches.
+
+During the survey, first list each workflow's triggers and filters, then each job's ID and name, `needs`, job and step `if` conditions, check commands and `uses` references. Note runners, matrices, environments, containers and services by name. Open individual job bodies, called workflows, actions and scripts only to resolve gaps. Before proposing a removal, check which jobs need it, which workflows call it and which rulesets require its status.
 
 Map each existing CI job:
 
