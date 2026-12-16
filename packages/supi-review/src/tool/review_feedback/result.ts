@@ -1,14 +1,10 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { ReviewFeedbackOutcome } from "../../feedback/assessments.ts";
-import { type FindingReference, findingLabel } from "../../feedback/records.ts";
+import { findingLabel, referenceList } from "../../feedback/records.ts";
 import type { ReviewFeedbackOutput } from "./structured.ts";
 
 /** Durable UI/state details of one review_feedback result. */
 export type ReviewFeedbackDetails = ReviewFeedbackOutput & { kind: "review-feedback" };
-
-function referenceList(references: readonly FindingReference[]): string {
-  return references.map(findingLabel).join(", ");
-}
 
 function rejectionList(outcome: ReviewFeedbackOutcome): string {
   return outcome.rejected

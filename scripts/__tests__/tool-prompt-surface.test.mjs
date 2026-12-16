@@ -33,7 +33,7 @@ async function collectPromptSurfaces() {
     add(name, surface);
   }
 
-  for (const name of ["review_run", "review_audit"]) {
+  for (const name of ["review_run", "review_audit", "review_feedback"]) {
     module = await import(`${PACKAGES}/supi-review/src/tool/${name}/guidance.ts`);
     add(name, module);
   }

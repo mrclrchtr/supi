@@ -32,6 +32,11 @@ export interface ReviewPilotOptions {
   readonly now?: () => number;
   /** Delivery mode; defaults to foreground until background measurement opts in. */
   readonly delivery?: ReviewPilotDelivery;
+  /**
+   * Live availability of the opt-in setting, resolved at each write; false or a throwing check
+   * writes nothing. Defaults to available.
+   */
+  readonly available?: () => boolean;
 }
 
 /** Inputs needed to start measuring one Review. */
@@ -112,6 +117,15 @@ function completedDuration(startedAt: number, settledAt: number): number {
   return Math.max(0, settledAt - startedAt);
 }
 
+/** Whether the live setting permits measurement writes now; a failing check fails closed. */
+function pilotAvailable(options: ReviewPilotOptions): boolean {
+  try {
+    return options.available?.() ?? true;
+  } catch {
+    return false;
+  }
+}
+
 function isCancellationError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
@@ -175,6 +189,7 @@ export function beginReviewPilot(
   options: ReviewPilotOptions,
   input: ReviewPilotInput,
 ): ReviewPilotRun | undefined {
+  if (!pilotAvailable(options)) return undefined;
   let review: ReviewInput;
   try {
     review = normalizeReviewInput(input.review);
@@ -250,11 +265,12 @@ function createPilotRun(
   const finish = (
     status: ReviewPilotCompletionRecord["status"],
     tasks: ReviewPilotTaskObservation[],
-    options: { executed: boolean; changeSize?: DiffStats },
+    settlement: { executed: boolean; changeSize?: DiffStats },
   ) => {
     if (settled) return;
     settled = true;
     try {
+      if (!pilotAvailable(options)) return;
       const settledAtMs = now();
       const completion: ReviewPilotCompletionRecord = {
         version: REVIEW_PILOT_RECORD_VERSION,
@@ -266,11 +282,11 @@ function createPilotRun(
         delivery,
         projectKey,
         status,
-        ...(options.changeSize ? { changeSize: options.changeSize } : {}),
+        ...(settlement.changeSize ? { changeSize: settlement.changeSize } : {}),
         reviewer: {
           modelId: input.reviewerModel.canonicalId,
           requestedThinkingLevel,
-          ...(options.executed ? { effectiveThinkingLevel } : {}),
+          ...(settlement.executed ? { effectiveThinkingLevel } : {}),
         },
         tasks,
       };

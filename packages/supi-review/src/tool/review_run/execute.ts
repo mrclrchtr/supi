@@ -158,7 +158,13 @@ function buildReviewRequest(
   const reviewerModel = resolveReviewerModel(ctx, config.agentModel);
   const auditStore = config.auditEnabled ? localAuditStore : undefined;
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
-  const pilot = config.pilotEnabled ? options.pilot : undefined;
+  const pilot =
+    config.pilotEnabled && options.pilot
+      ? {
+          ...options.pilot,
+          available: () => resolveReviewConfig(ctx).config.pilotEnabled,
+        }
+      : undefined;
   return {
     cwd: ctx.cwd,
     providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),

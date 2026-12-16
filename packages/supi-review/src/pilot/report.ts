@@ -56,13 +56,46 @@ function retainSessionEntry(entry: unknown): RetainedSessionEntry | undefined {
   return retained;
 }
 
+function isRelevantRetainedEntry(entry: RetainedSessionEntry): boolean {
+  return entry.type === "custom";
+}
+
 /**
- * Read one saved session JSONL file, retaining only branch topology (`id`, `parentId`) and the
- * payloads of pilot and feedback custom entries; messages, attachments and other transcripts are
- * never retained across files.
+ * Keep relevant pilot or feedback records and only their branch-link ancestors, dropping
+ * unrelated session topology such as legacy transcripts.
+ */
+function retainRelevantTopology(entries: readonly RetainedSessionEntry[]): RetainedSessionEntry[] {
+  const relevant: number[] = [];
+  entries.forEach((entry, index) => {
+    if (isRelevantRetainedEntry(entry)) relevant.push(index);
+  });
+  if (relevant.length === 0) return [];
+
+  const indexById = new Map<string, number>();
+  entries.forEach((entry, index) => {
+    if (entry.id !== undefined) indexById.set(entry.id, index);
+  });
+  const keep = new Set<number>();
+  while (relevant.length > 0) {
+    const index = relevant.pop();
+    if (index === undefined || keep.has(index)) continue;
+    keep.add(index);
+    const parentId = entries[index]?.parentId;
+    if (typeof parentId === "string") {
+      const parent = indexById.get(parentId);
+      if (parent !== undefined) relevant.push(parent);
+    }
+  }
+  return entries.filter((_, index) => keep.has(index));
+}
+
+/**
+ * Read one saved session JSONL file, retaining relevant pilot and feedback records plus the
+ * branch topology links that connect them; messages, attachments, unrelated entries and other
+ * transcripts are never retained across files.
  */
 export function readReviewPilotEntries(file: string): unknown[] {
-  const entries: unknown[] = [];
+  const entries: RetainedSessionEntry[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     try {
@@ -72,7 +105,7 @@ export function readReviewPilotEntries(file: string): unknown[] {
       // Partially written trailing lines are skipped.
     }
   }
-  return entries;
+  return retainRelevantTopology(entries);
 }
 
 /**

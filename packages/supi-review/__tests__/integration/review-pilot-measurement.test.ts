@@ -732,4 +732,116 @@ describe("foreground Review pilot measurement", () => {
     expect(outcome.kind).toBe("completed");
     expect(appendEntry).not.toHaveBeenCalled();
   });
+
+  it("writes no measurements when the live pilot setting is disabled at start", async () => {
+    resolveWithCompleted();
+    const manager = SessionManager.inMemory(cwd);
+    const { session, appendEntry } = bindPilotSession(() => manager);
+    const outcome = await runReview({
+      cwd,
+      target: {},
+      review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
+      reviewerModel,
+      reviewerThinkingLevel: "max",
+      pilot: { session, now: () => 1_000, available: () => false },
+    });
+
+    expect(outcome.kind).toBe("completed");
+    if (outcome.kind !== "completed") return;
+    expect(outcome.details.executionId).toBeUndefined();
+    expect(appendEntry).not.toHaveBeenCalled();
+  });
+
+  it("leaves the start gap when preparation fails after the live pilot setting is disabled", async () => {
+    const manager = SessionManager.inMemory(cwd);
+    const { session, appendEntry } = bindPilotSession(() => manager);
+    let available = true;
+    const outcomePromise = runReview({
+      cwd,
+      target: { committed: { from: "missing", to: "HEAD" } },
+      review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
+      reviewerModel,
+      reviewerThinkingLevel: "max",
+      pilot: { session, now: () => 1_000, available: () => available },
+    });
+    available = false;
+    const outcome = await outcomePromise;
+
+    expect(outcome).toMatchObject({ kind: "no-target" });
+    expect(pilotRecords(manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    expect(appendEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the start gap when task fan-out fails after the live pilot setting is disabled", async () => {
+    const manager = SessionManager.inMemory(cwd);
+    const { session, appendEntry } = bindPilotSession(() => manager);
+    let available = true;
+    const prepared = await prepareReview({
+      cwd,
+      target: { committed: { to: "HEAD" } },
+      review: {
+        tasks: [
+          { id: "settled", mode: "state", instructions: "Inspect the state." },
+          { id: "interrupted", mode: "state", instructions: "Inspect the state." },
+        ],
+      },
+      reviewerModel,
+      reviewerThinkingLevel: "max",
+      pilot: { session, now: () => 1_000, available: () => available },
+    });
+    if (prepared.kind !== "prepared") throw new Error(prepared.reason);
+    const interrupted = prepared.review.review.tasks[1];
+    if (!interrupted) throw new Error("Missing interruptible task.");
+    interrupted.mode = "change";
+    resolveWithCompleted();
+    available = false;
+
+    await expect(executePreparedReview(prepared.review)).rejects.toThrow(/before commit/);
+    expect(pilotRecords(manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    expect(appendEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("isolates a failing live pilot availability check at settlement", async () => {
+    const manager = SessionManager.inMemory(cwd);
+    const { session, appendEntry } = bindPilotSession(() => manager);
+    const pending = new Map<string, (result: unknown) => void>();
+    mocks.runReviewer.mockImplementation(
+      (invocation: { task: { id: string } }) =>
+        new Promise((resolve) => {
+          pending.set(invocation.task.id, resolve);
+        }),
+    );
+    let failure: Error | undefined;
+    const outcomePromise = runReview({
+      cwd,
+      target: {},
+      review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
+      reviewerModel,
+      reviewerThinkingLevel: "max",
+      pilot: {
+        session,
+        now: () => 1_000,
+        available: () => {
+          if (failure) throw failure;
+          return true;
+        },
+      },
+    });
+    await vi.waitFor(() => expect(pending.size).toBe(1));
+    failure = new Error("Review settings are unreadable.");
+    pending.get("alpha")?.(completedRunResult("alpha"));
+    const outcome = await outcomePromise;
+
+    expect(outcome.kind).toBe("completed");
+    if (outcome.kind !== "completed") return;
+    expect(outcome.details.results[0]).toMatchObject({ taskId: "alpha", status: "completed" });
+    expect(pilotRecords(manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    expect(appendEntry).toHaveBeenCalledTimes(1);
+  });
 });

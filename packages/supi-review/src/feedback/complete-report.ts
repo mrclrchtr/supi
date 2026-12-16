@@ -1,11 +1,12 @@
 import { isReviewPilotEntry } from "../pilot/report-records.ts";
+import { reviewBatchToolResult } from "../tool/review-tool-result.ts";
 import { type FindingReference, findingReferenceKey } from "./records.ts";
 
-interface ReviewBatchLike {
-  kind: "review-batch";
-  executionId: string;
-  complete?: unknown;
-  results: unknown;
+interface ReviewReportEntry {
+  readonly toolName: "review_run" | "agent_result";
+  readonly executionId: string;
+  readonly results: readonly unknown[];
+  readonly complete: unknown;
 }
 
 /** Findings of one complete Review report on the owning session branch. */
@@ -39,16 +40,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isReviewBatchDetails(value: unknown): value is ReviewBatchLike {
-  return (
-    isObject(value) &&
-    value.kind === "review-batch" &&
-    typeof value.executionId === "string" &&
-    value.executionId.length > 0 &&
-    Array.isArray(value.results)
-  );
-}
-
 function reportFindings(results: readonly unknown[]): FindingReference[] {
   const findings: FindingReference[] = [];
   for (const result of results) {
@@ -61,23 +52,20 @@ function reportFindings(results: readonly unknown[]): FindingReference[] {
   return findings;
 }
 
-function reportEntry(entry: unknown): { toolName: string; details: ReviewBatchLike } | undefined {
-  if (!isObject(entry) || entry.type !== "message") return undefined;
-  const message = entry.message;
-  if (!isObject(message) || message.role !== "toolResult" || message.isError === true) {
-    return undefined;
-  }
-  if (typeof message.toolName !== "string") return undefined;
-  if (message.toolName !== "review_run" && message.toolName !== "agent_result") return undefined;
-  if (!isReviewBatchDetails(message.details)) return undefined;
-  return { toolName: message.toolName, details: message.details };
+function reportEntry(entry: unknown): ReviewReportEntry | undefined {
+  const result = reviewBatchToolResult(entry);
+  if (!result || result.isError) return undefined;
+  if (result.toolName !== "review_run" && result.toolName !== "agent_result") return undefined;
+  const { executionId, complete, results } = result.details;
+  if (typeof executionId !== "string" || executionId.length === 0) return undefined;
+  return { toolName: result.toolName, executionId, results, complete };
 }
 
-function storeCompleteReport(state: CollectedReports, details: ReviewBatchLike): void {
-  if (state.complete.has(details.executionId)) return;
-  const findings = reportFindings(details.results as readonly unknown[]);
-  state.complete.set(details.executionId, {
-    executionId: details.executionId,
+function storeCompleteReport(state: CollectedReports, report: ReviewReportEntry): void {
+  if (state.complete.has(report.executionId)) return;
+  const findings = reportFindings(report.results);
+  state.complete.set(report.executionId, {
+    executionId: report.executionId,
     findings,
     findingKeys: new Set(findings.map(findingReferenceKey)),
     otherFindingKeys: new Set(),
@@ -89,10 +77,10 @@ function collectReports(branch: readonly unknown[]): CollectedReports {
   for (const entry of branch) {
     const report = reportEntry(entry);
     if (!report) continue;
-    if (report.toolName === "review_run" || report.details.complete === true) {
-      storeCompleteReport(state, report.details);
+    if (report.toolName === "review_run" || report.complete === true) {
+      storeCompleteReport(state, report);
     } else {
-      state.incomplete.add(report.details.executionId);
+      state.incomplete.add(report.executionId);
     }
   }
   return state;

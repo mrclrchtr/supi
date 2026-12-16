@@ -194,12 +194,20 @@ describe("Review pilot baseline report", () => {
         id: "feedback-1",
         parentId: "pilot-start",
       },
+      {
+        type: "message",
+        id: "unrelated",
+        parentId: "m1",
+        timestamp: "2026-12-01T10:02:00.000Z",
+        message: { role: "assistant", content: "SECRET UNRELATED" },
+      },
     ]);
 
     const retained = readReviewPilotEntries(file);
     const serialized = JSON.stringify(retained);
     expect(serialized).not.toContain("SECRET");
     expect(serialized).not.toContain("attachments");
+    expect(serialized).not.toContain("unrelated");
     expect(retained).toHaveLength(3);
     expect(retained[0]).toEqual({ id: "m1", parentId: null });
     expect(retained[1]).toMatchObject({
@@ -216,6 +224,30 @@ describe("Review pilot baseline report", () => {
       customType: REVIEW_FEEDBACK_ENTRY_TYPE,
       data: feedback,
     });
+  });
+
+  it("retains no topology from a legacy session without pilot or feedback records", () => {
+    const sessionsDir = tempDir("supi-review-retain-legacy-");
+    const file = writeSessionFile(sessionsDir, "legacy/session.jsonl", [
+      { type: "session", version: 3, id: "legacy", timestamp: "2026-11-20T10:00:00.000Z" },
+      {
+        type: "message",
+        id: "m1",
+        parentId: null,
+        timestamp: "2026-11-20T10:00:01.000Z",
+        message: { role: "user", content: "Legacy history.", timestamp: 1 },
+      },
+      {
+        type: "custom",
+        id: "c1",
+        parentId: "m1",
+        timestamp: "2026-11-20T10:00:02.000Z",
+        customType: "other-extension",
+        data: { text: "Unrelated custom entry." },
+      },
+    ]);
+
+    expect(readReviewPilotEntries(file)).toEqual([]);
   });
 
   it("reports a saved-session example with independently calculated metrics and comparison groups", () => {

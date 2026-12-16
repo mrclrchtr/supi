@@ -132,7 +132,7 @@ To give reviewers more facts, name the source in the task, for example an issue,
 
 ### Review pilot
 
-**Review pilot** is an off-by-default local measurement of your Reviews. Turn it on in [Settings](#settings) (`review.pilotEnabled`). It needs **Agent tools**, and a project value applies only in a trusted project. Turn it off to stop new measurements and feedback requests; records already saved stay in your local session files.
+**Review pilot** is an off-by-default local measurement of your Reviews. Turn it on in [Settings](#settings) (`review.pilotEnabled`). It needs **Agent tools**, and a project value applies only in a trusted project. Turn it off to stop new measurements and feedback requests; records already saved stay in your local session files. Turning it off while a Review is running stops that Review's completion record, and its saved start stays as a missing completion in the report.
 
 With the pilot on, each Foreground and Background Review is measured at start and at settlement. A complete report shows a `Review ID` and, when it has findings, asks the agent to record one combined batch of Finding Assessments with `review_feedback` after its normal post-review decisions, normally before fixes. With **After review** `ask`, the request comes after you choose a verify or fix action; with `report`, the report stays terminal and no feedback is requested. A partial or uncollected Background report gets no feedback request, and Reviewer Sessions never get `review_feedback`.
 

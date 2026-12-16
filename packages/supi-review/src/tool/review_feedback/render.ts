@@ -2,17 +2,13 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
-import { type FindingReference, findingLabel } from "../../feedback/records.ts";
+import { findingLabel, referenceList } from "../../feedback/records.ts";
 import { renderError, renderPartial, renderReviewToolCall } from "../../tui/common.ts";
 import type { ReviewFeedbackDetails } from "./result.ts";
 import { REVIEW_FEEDBACK_TOOL_NAME } from "./spec.ts";
 
 function assessmentCount(value: unknown): number | undefined {
   return Array.isArray(value) ? value.length : undefined;
-}
-
-function referenceList(references: readonly FindingReference[]): string {
-  return references.map(findingLabel).join(", ");
 }
 
 export function renderFeedbackCall(args: unknown, theme: Theme): Text {

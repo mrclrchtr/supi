@@ -1,5 +1,6 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { FooterColor, FooterRenderContext } from "@mrclrchtr/supi-core/footer-registry";
+import { isReviewBatchResultDetails, reviewBatchToolResult } from "../tool/review-tool-result.ts";
 import type { ReviewTaskResult, TaskVerdict } from "../types.ts";
 
 /** Task Verdict counts of one Review; only verdicts that occurred are present. */
@@ -32,27 +33,15 @@ const PLAIN: FooterRenderContext = { style: (_color, text) => text, glyphMode: "
  * is not Review details or no task produced a Task Verdict.
  */
 export function reviewVerdictCounts(details: unknown): ReviewVerdictCounts | undefined {
-  if (!isReviewBatchDetails(details)) return undefined;
+  if (!isReviewBatchResultDetails(details)) return undefined;
   const counts: ReviewVerdictCounts = {};
   let any = false;
-  for (const result of details.results) {
+  for (const result of details.results as readonly ReviewTaskResult[]) {
     if (result.status !== "completed") continue;
     counts[result.verdict] = (counts[result.verdict] ?? 0) + 1;
     any = true;
   }
   return any ? counts : undefined;
-}
-
-/** Review details shape shared by review_run and agent_result results. */
-function isReviewBatchDetails(
-  details: unknown,
-): details is { kind: "review-batch"; results: ReviewTaskResult[] } {
-  return (
-    typeof details === "object" &&
-    details !== null &&
-    (details as { kind?: unknown }).kind === "review-batch" &&
-    Array.isArray((details as { results?: unknown }).results)
-  );
 }
 
 /** Review results of the active branch that the Review Indicator reads. */
@@ -77,10 +66,10 @@ export function readReviewToolResult(
   toolName: string,
   details: unknown,
 ): StoredReviewResult | undefined {
-  if (!isReviewBatchDetails(details)) return undefined;
+  if (!isReviewBatchResultDetails(details)) return undefined;
   if (toolName === "review_run") return { counts: reviewVerdictCounts(details) };
   if (toolName !== "agent_result") return undefined;
-  const { complete, batchId } = details as { complete?: unknown; batchId?: unknown };
+  const { complete, batchId } = details;
   if (complete !== true || typeof batchId !== "string") return undefined;
   return { counts: reviewVerdictCounts(details), collectedBatchId: batchId };
 }
@@ -98,8 +87,9 @@ export function summarizeReviewBranch(branch: readonly SessionEntry[]): ReviewBr
 }
 
 function readEntry(entry: SessionEntry): StoredReviewResult | undefined {
-  if (entry.type !== "message" || entry.message.role !== "toolResult") return undefined;
-  return readReviewToolResult(entry.message.toolName, entry.message.details);
+  const result = reviewBatchToolResult(entry);
+  if (!result) return undefined;
+  return readReviewToolResult(result.toolName, result.details);
 }
 
 /**

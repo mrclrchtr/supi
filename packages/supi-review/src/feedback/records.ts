@@ -53,3 +53,8 @@ export function sameFindingReference(left: FindingReference, right: FindingRefer
 export function findingLabel(reference: FindingReference): string {
   return `${reference.taskId}#${reference.findingPosition}`;
 }
+
+/** Comma-separated labels of finding references in order. */
+export function referenceList(references: readonly FindingReference[]): string {
+  return references.map(findingLabel).join(", ");
+}

@@ -470,6 +470,54 @@ describe("opt-in Review pilot activation", () => {
       unavailableReason: "feedback-disabled",
     });
     expect(feedbackEntries(current.manager)).toEqual([]);
+    expect(pilotRecords(current.manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    expect(
+      readReviewPilotReport({ sessionsDir: join(current.ctx.cwd, "sessions") }).reviews,
+    ).toMatchObject({ starts: 1, completions: 0, missingCompletions: 1 });
+  });
+
+  it("leaves only the start gap when the pilot is disabled during a running Background Review", async () => {
+    let clock = 10_000;
+    harness = await reviewHarness(
+      sdk,
+      { pilotEnabled: true, auditEnabled: false },
+      { persistentParent: true, pilot: { now: () => clock } },
+    );
+    const current = harness;
+    const started = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha")],
+    });
+    const { batchId, executionId } = started.details as {
+      batchId: string;
+      executionId?: string;
+    };
+    expect(executionId).toMatch(reviewIdPattern);
+    await waitForReviewers(current, 1);
+
+    await setPilot(current, "off");
+    expect(current.pi.getActiveTools()).not.toContain("review_feedback");
+    clock = 15_000;
+    await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    await flushTasks();
+
+    expect(pilotRecords(current.manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    expect(
+      readReviewPilotReport({ sessionsDir: join(current.ctx.cwd, "sessions") }).reviews,
+    ).toMatchObject({ starts: 1, completions: 0, missingCompletions: 1 });
+
+    const collected = await current.invoke("agent_result", { batchId });
+    expect(collected.details).toMatchObject({ batchId, complete: true, executionId });
+    expect(text(collected)).toContain("Review ID:");
+    expect(text(collected)).not.toContain("review_feedback");
+    const repeated = await current.invoke("agent_result", { batchId });
+    expect(text(repeated)).not.toContain("review_feedback");
+    expect(pilotRecords(current.manager.getBranch())).toHaveLength(1);
   });
 
   it("stops feedback instructions and refuses feedback on a late Background collection after disabling Agent tools", async () => {
