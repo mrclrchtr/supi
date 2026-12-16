@@ -214,8 +214,8 @@ importers:
         specifier: 1.9.0
         version: 1.9.0
       '@mrclrchtr/devkit':
-        specifier: 3.0.0
-        version: 3.0.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
+        specifier: 3.1.0
+        version: 3.1.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
       '@mrclrchtr/supi-test-utils':
         specifier: workspace:*
         version: link:packages/supi-test-utils
@@ -1257,8 +1257,8 @@ packages:
     resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
     engines: {node: '>=14.0.0'}
 
-  '@mrclrchtr/devkit@3.0.0':
-    resolution: {integrity: sha512-OJI1JjT6rdbwJa5YhXHMtvjw24lnj7GuxqdsXeHUP7N8JfFZcd//v+bQFPneOmzotk2YiYKhcMqFb8vf+sOYgw==}
+  '@mrclrchtr/devkit@3.1.0':
+    resolution: {integrity: sha512-/YWU5jut0nrG1I8dEdWUDuOV7zYtqPPg0d5jp5VOOXhEC8lfDOSUvaVxkD/oHdyrTxBFPKBE+kGjYasOgx1S2w==}
     engines: {node: '>=22.12'}
     hasBin: true
 
@@ -2122,6 +2122,9 @@ packages:
     resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
     engines: {node: '>=6'}
     hasBin: true
+
+  jsonc-parser@3.3.1:
+    resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
 
   jwa@2.0.1:
     resolution: {integrity: sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==}
@@ -3435,11 +3438,15 @@ snapshots:
 
   '@mozilla/readability@0.6.0': {}
 
-  '@mrclrchtr/devkit@3.0.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)':
+  '@mrclrchtr/devkit@3.1.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)':
     dependencies:
       '@commitlint/cli': 21.3.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
       '@commitlint/config-conventional': 21.3.0
+      ajv: 8.20.0
+      jsonc-parser: 3.3.1
+      semver: 7.8.6
       smol-toml: 1.9.1
+      yaml: 2.9.1
     transitivePeerDependencies:
       - conventional-commits-filter
       - conventional-commits-parser
@@ -4176,6 +4183,8 @@ snapshots:
   json-schema-traverse@1.0.0: {}
 
   json5@2.2.3: {}
+
+  jsonc-parser@3.3.1: {}
 
   jwa@2.0.1:
     dependencies:
