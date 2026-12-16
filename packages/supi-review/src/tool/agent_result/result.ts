@@ -1,8 +1,9 @@
-import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { ReviewTaskResult } from "../../types.ts";
+import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { formatReviewBatch } from "../review_run/format.ts";
 import { buildRunResult } from "../review_run/result.ts";
 import { createReviewReport } from "../review-report.ts";
@@ -22,7 +23,7 @@ export function buildReviewCompletionNotice(
   tasks: readonly ReviewTaskResult[],
 ): CompletionNotice {
   return {
-    content: `Background Review ${batchId} finished: ${tasks.map((task) => `${JSON.stringify(task.taskId)} ${task.status}`).join(", ")}. Collect the report with agent_result.`,
+    content: `Background Review ${batchId} finished: ${tasks.map((task) => `${JSON.stringify(task.taskId)} ${task.status}`).join(", ")}. Collect the report with ${AGENT_RESULT_TOOL_NAME}.`,
     display: true,
     details: {
       batchId,
@@ -57,6 +58,12 @@ export function reviewBatchProgress(
   };
 }
 
+/** Raw collection context for prepared background checkpoints. */
+export interface ReviewCollectionContext {
+  readonly callId: string;
+  readonly branch: readonly SessionEntry[];
+}
+
 /**
  * Assemble one Background Review collection. A complete Review returns the Foreground Review
  * report, with the reviewed-state note and the Post-Review Policy. Before completion, the result
@@ -64,8 +71,8 @@ export function reviewBatchProgress(
  * keeps its head and spills the complete text, as in a Foreground Review. `cwd` is the session
  * working directory, recorded with a failed spill write.
  */
-/** Collection options that depend on the active session branch. */
-export interface CollectReviewBatchOptions {
+/** Collection options for prepared background checkpoints and branch-dependent feedback. */
+export interface CollectReviewBatchOptions extends Partial<ReviewCollectionContext> {
   /** Whether the active branch owns the measured Review for feedback; defaults to available. */
   readonly feedbackAvailable?: boolean;
 }
@@ -78,11 +85,16 @@ export function collectReviewBatch(
   const { handle } = batch;
   const outcome = handle.outcome();
   if (outcome) {
+    const prepared =
+      options.callId !== undefined && options.branch !== undefined
+        ? batch.data.prepareCollection?.(options.callId, outcome, options.branch)
+        : undefined;
     const result = buildRunResult(outcome, batch.data.postReviewPolicy, cwd, {
       reviewedStateNote: REVIEWED_STATE_NOTE,
       ...(options.feedbackAvailable === undefined
         ? {}
         : { feedbackAvailable: options.feedbackAvailable }),
+      ...(prepared ? { storedResults: prepared } : {}),
     });
     return {
       content: result.content,

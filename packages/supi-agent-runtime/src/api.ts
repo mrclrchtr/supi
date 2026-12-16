@@ -24,7 +24,8 @@ export type {
   RunBatchUsageReceipt,
   StartRunBatchOptions,
 } from "./background/types.ts";
-export { cloneAgentRunContext } from "./context.ts";
+export type { AgentRunContextDelta } from "./context.ts";
+export { cloneAgentRunContext, contextDelta, extendContext } from "./context.ts";
 export { createDebugAgentRunRetrospective } from "./debug-retrospective.ts";
 export type { AgentRunDiagnosticErrorRow } from "./diagnostics.ts";
 export {

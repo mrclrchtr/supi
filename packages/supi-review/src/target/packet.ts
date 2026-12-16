@@ -1,3 +1,6 @@
+import { formatCriteriaChange } from "../criteria-change-format.ts";
+import type { ReviewCriteriaChange } from "../criteria-types.ts";
+import type { ReviewPredecessorFinding } from "../reconciliation-types.ts";
 import type {
   ResolvedReviewTarget,
   ReviewInput,
@@ -13,7 +16,7 @@ import { sha256 } from "./hash.ts";
 import type { IndexedInstructionFile, ReviewInstructionFiles } from "./instruction-files.ts";
 
 /** Protocol version included in every canonical reviewer packet for future evolution. */
-export const REVIEW_PACKET_PROTOCOL_VERSION = "10";
+export const REVIEW_PACKET_PROTOCOL_VERSION = "11";
 
 function targetIdentity(target: ResolvedReviewTarget, mode: ReviewTask["mode"]): string {
   return [
@@ -127,12 +130,18 @@ function stateInspectionGuidance(target: ResolvedReviewTarget): string[] {
 export interface ReviewPacketWorkspace {
   /** Private criteria selected for this task before bootstrap. */
   criteria?: import("./criteria.ts").TaskCriteria;
+  /** Differences from the predecessor checkpoint; an empty list means compared and unchanged. */
+  criteriaChanges?: readonly ReviewCriteriaChange[];
   /** Saved change file; without it the packet names the Git command only. */
   targetDiff?: ReviewTargetDiffFile;
   /** Whether the configured Dependency Bootstrap ran before fan-out. */
   dependencyBootstrapRan: boolean;
   /** Repository instruction files selected once for the Review; omitted means none were selected. */
   instructionFiles?: ReviewInstructionFiles;
+  /** Predecessor findings and carried obligations to reconcile in a Review Follow-up. */
+  reconciliationTargets?: readonly ReviewPredecessorFinding[];
+  /** Shared context was preserved from an earlier Review Task and is historical context. */
+  sharedContextPreserved?: boolean;
 }
 
 /** A Markdown fence longer than every backtick run in `content`, so the file cannot close it. */
@@ -213,8 +222,51 @@ function dependencyGuidance(bootstrapRan: boolean): string {
     : "No Dependency Bootstrap ran in this workspace: installed dependencies (such as node_modules) and generated files are absent unless you run one.";
 }
 
-function criteriaSection(task: ReviewTask, criteria: ReviewPacketWorkspace["criteria"]) {
+function reconciliationSection(targets: readonly ReviewPredecessorFinding[]): string[] {
+  if (targets.length === 0) return [];
+  const parts = [
+    "",
+    "## Predecessor findings to reconcile",
+    "Reconcile each reference below exactly once in the submission reconciliation field. References are stable identifiers independent of file paths and line numbers. Use disposition open with currentFinding set to the 1-based position in findings, resolved with verified fix evidence, not_applicable with the reason it no longer applies, or unverified with the evidence gap. Do not add historical entries to findings or count them as current findings.",
+  ];
+  for (const target of targets) {
+    const { finding } = target;
+    parts.push(
+      `- ${target.reference}${target.carried ? ` (carried unverified obligation${target.previousExplanation ? `; previous evidence gap: ${target.previousExplanation}` : ""})` : ""}: ${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
+      ...(finding.location
+        ? [
+            `  Location: ${finding.location.path}:${finding.location.startLine}-${finding.location.endLine}`,
+          ]
+        : []),
+      `  ${finding.description}`,
+    );
+  }
+  return parts;
+}
+
+function criteriaChangeSection(changes: readonly ReviewCriteriaChange[]): string[] {
+  if (changes.length === 0) {
+    return [
+      "",
+      "## Review Criteria changes",
+      "The Review Criteria and applicable Repository Instruction Files are unchanged from the previous Review Task. Current criteria in this packet govern the entire Review Follow-up.",
+    ];
+  }
+  return [
+    "",
+    "## Review Criteria changes",
+    "The Review Criteria changed since the previous Review Task. These differences are context only: the current criteria and Repository Instruction Files in this packet govern the entire Review Follow-up, not historical text.",
+    ...changes.map((change) => `- ${formatCriteriaChange(change, { detail: true })}.`),
+  ];
+}
+
+function criteriaSection(
+  task: ReviewTask,
+  criteria: ReviewPacketWorkspace["criteria"],
+  criteriaChanges: readonly ReviewCriteriaChange[] | undefined,
+) {
   const parts: string[] = [];
+  if (criteriaChanges !== undefined) parts.push(...criteriaChangeSection(criteriaChanges));
   if (!criteria) return parts;
   parts.push(
     "",
@@ -279,12 +331,22 @@ export function buildReviewPacket(
     );
   }
   if (review.sharedContext?.trim()) {
-    parts.push("", "## Shared context", review.sharedContext.trim());
+    if (workspace?.sharedContextPreserved) {
+      parts.push(
+        "",
+        "## Shared context (preserved from the original Review Task)",
+        "Its binding constraints still apply. Old test claims, reported checks, and other historical observations describe an earlier revision and are not current Target Evidence; verify them against the frozen target instead of treating them as current results.",
+        review.sharedContext.trim(),
+      );
+    } else {
+      parts.push("", "## Shared context", review.sharedContext.trim());
+    }
   }
   const scopeGuidance = reviewScopeGuidance(scope);
   if (scopeGuidance) parts.push("", ...scopeGuidance);
-  parts.push(...criteriaSection(task, workspace?.criteria));
+  parts.push(...criteriaSection(task, workspace?.criteria, workspace?.criteriaChanges));
   if (task.instructions) parts.push("", "## Task instructions", task.instructions.trim());
+  parts.push(...reconciliationSection(workspace?.reconciliationTargets ?? []));
   if (change) {
     parts.push(
       "",

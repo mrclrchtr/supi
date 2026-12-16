@@ -1,0 +1,116 @@
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
+import type { ReviewCriteriaIdentity } from "../../criteria-types.ts";
+import type {
+  ReviewFindingReconciliation,
+  ReviewObligation,
+  ReviewPredecessorFinding,
+} from "../../reconciliation-types.ts";
+import type {
+  CriteriaCoverage,
+  ResolvedReviewTarget,
+  ReviewFinding,
+  ReviewScope,
+  ReviewTargetSpec,
+  ReviewTask,
+  ReviewTaskResult,
+  TaskVerdict,
+} from "../../types.ts";
+
+/** Durable original assignment retained across Review Follow-ups. */
+export interface ReviewTaskAssignment {
+  readonly task: ReviewTask;
+  readonly sharedContext?: string;
+  readonly scope: ReviewScope;
+  readonly repositoryRoot: string;
+  readonly requestedTarget: ReviewTargetSpec;
+  readonly resolvedTarget: ResolvedReviewTarget;
+  /** SHA-256 digest of the resolved task criteria and repository instruction files. */
+  readonly criteriaDigest: string;
+}
+
+/** Result fields retained from a completed Review Task for later reconciliation. */
+export interface ReviewCheckpointResult {
+  readonly verdict: TaskVerdict;
+  readonly summary: string;
+  readonly findings: ReviewFinding[];
+  readonly criteriaCoverage: CriteriaCoverage;
+  /** Stable finding references parallel to findings, independent of path and line. */
+  readonly findingReferences: string[];
+  /** First finding reference number available to the next follow-up after this round. */
+  readonly nextFindingNumber: number;
+  /** Unverified obligations carried into the next follow-up round. */
+  readonly obligations: ReviewObligation[];
+  /** Separate reconciliation submitted by a follow-up; absent on fresh Reviews. */
+  readonly reconciliation?: ReviewFindingReconciliation[];
+}
+
+/**
+ * Saved Reviewer Session context and durable assignment for one completed Review Task.
+ * Stored only in parent tool-result details, never in model-facing result content.
+ */
+export interface ReviewCheckpoint {
+  readonly version: 2;
+  readonly checkpointId: string;
+  readonly conversationId: string;
+  readonly taskId: string;
+  readonly parentCheckpointId: string | null;
+  readonly entries: readonly SessionEntry[];
+  readonly leafId: string | null;
+  readonly runStatus: "completed";
+  readonly assignment: ReviewTaskAssignment;
+  /** Durable identity of the Review Criteria resolved for this checkpoint. */
+  readonly criteriaIdentity: ReviewCriteriaIdentity;
+  readonly result: ReviewCheckpointResult;
+}
+
+/** Follow-up state passed to one Review Task's Reviewer Session. */
+export interface ReviewTaskContinuation {
+  readonly conversationId: string;
+  readonly parentCheckpointId: string;
+  readonly baseContext: AgentRunContext;
+  readonly assignment: ReviewTaskAssignment;
+  /** Direct predecessor findings and carried obligations that require reconciliation. */
+  readonly reconciliationTargets: readonly ReviewPredecessorFinding[];
+  /** Durable criteria identity of the direct predecessor checkpoint. */
+  readonly criteriaIdentity: ReviewCriteriaIdentity;
+  /** First finding reference number allocated to the next round of this task. */
+  readonly nextFindingNumber: number;
+}
+
+/** Workflow state of a Review Follow-up; never serialized in results. */
+export interface ReviewRunContinuation {
+  readonly tasks: ReadonlyMap<string, ReviewTaskContinuation>;
+  readonly repositoryRoot: string;
+}
+
+/** Facts captured while preparing a Review for checkpoint assembly. */
+export interface ReviewPreparedCapture {
+  readonly repositoryRoot: string;
+  readonly requestedTarget: ReviewTargetSpec;
+  readonly resolvedTarget: ResolvedReviewTarget;
+  readonly criteriaDigests: ReadonlyMap<string, string>;
+  readonly criteriaIdentities: ReadonlyMap<string, ReviewCriteriaIdentity>;
+}
+
+/** Private capture sink; never part of model-facing data or stored result details. */
+export interface ReviewRunCapture {
+  prepared?: ReviewPreparedCapture;
+  taskContexts?: Map<string, AgentRunContext | undefined>;
+}
+
+/** Plan for attaching one task's stored checkpoint to its completed result. */
+export interface ReviewCheckpointPlan {
+  readonly taskId: string;
+  readonly conversationId: string;
+  readonly parentCheckpointId: string | null;
+  readonly baseContext?: AgentRunContext;
+  readonly assignment: ReviewTaskAssignment;
+  /** First finding reference number allocated to this round's current findings. */
+  readonly nextFindingNumber: number;
+}
+
+/** Stored Review task result with private checkpoint data outside model content. */
+export type ReviewStoredTaskResult = ReviewTaskResult & {
+  checkpoint?: ReviewCheckpoint;
+};

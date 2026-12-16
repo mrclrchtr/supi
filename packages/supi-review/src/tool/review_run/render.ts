@@ -16,29 +16,31 @@ import type {
   ReviewScope,
   ReviewTaskResult,
 } from "../../types.ts";
+import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
 import { formatChangedCriteria, formatTargetDivergence } from "./format.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
-import { REVIEW_RUN_TOOL_NAME } from "./spec.ts";
+
+function countLabel(count: number, singular: string): string {
+  return count > 0 ? ` · ${count} ${singular}${count === 1 ? "" : "s"}` : "";
+}
 
 function formatTaskCollapsed(result: ReviewTaskResult, theme: Theme): string {
-  const warnings = result.capabilityWarnings?.length ?? 0;
-  const warningLabel =
-    warnings > 0 ? ` · ${warnings} capability warning${warnings === 1 ? "" : "s"}` : "";
+  const warningLabel = countLabel(result.capabilityWarnings?.length ?? 0, "capability warning");
+  const criteriaLabel = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
   if (result.status === "completed") {
-    const findings = result.findings.length;
-    const findingLabel = findings > 0 ? ` · ${findings} finding${findings === 1 ? "" : "s"}` : "";
-    return `${result.taskId}: ${formatVerdictBadge(result.verdict, theme)}${theme.fg("dim", ` · ${result.mode}${findingLabel}${warningLabel}`)}`;
+    const findingLabel = countLabel(result.findings.length, "finding");
+    return `${result.taskId}: ${formatVerdictBadge(result.verdict, theme)}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${findingLabel}${warningLabel}`)}`;
   }
   const label = formatStatusLabel(
     result.status,
     result.status === "failed" ? result.failureCode : undefined,
     result.status === "timeout" ? result.timeoutMs : undefined,
   );
-  return `${result.taskId}: ${theme.fg("warning", label)}${theme.fg("dim", ` · ${result.mode}${warningLabel}`)}`;
+  return `${result.taskId}: ${theme.fg("warning", label)}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${warningLabel}`)}`;
 }
 
 function formatScopeCount(scope: ReviewScope | undefined): string {
@@ -237,7 +239,12 @@ function renderBackgroundStart(
   const lines = [`${theme.fg("warning", "● Background Review started")} ${tasks}`];
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
   if (expanded)
-    lines.push(theme.fg("dim", `Batch ${details.batchId} · results collected with agent_result`));
+    lines.push(
+      theme.fg(
+        "dim",
+        `Batch ${details.batchId} · results collected with ${AGENT_RESULT_TOOL_NAME}`,
+      ),
+    );
   return new Text(lines.join("\n"), 0, 0);
 }
 

@@ -1,0 +1,116 @@
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
+import type { ReviewAdvanceClaim, ReviewFollowUpClaims } from "./follow-up.ts";
+import {
+  assembleReviewStoredResults,
+  type CompletedReviewOutcome,
+  type ReviewCheckpointAssembly,
+  withoutReviewCheckpoint,
+} from "./result.ts";
+
+function deliveryResult(
+  input: {
+    readonly followUpClaims: ReviewFollowUpClaims;
+    readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
+  },
+  target: {
+    readonly collectionCallId: string;
+    readonly branch: readonly SessionEntry[];
+    readonly included: ReadonlySet<string>;
+  },
+  result: ReviewStoredTaskResult,
+): ReviewStoredTaskResult {
+  if (result.checkpointUnavailable) {
+    const claim = input.claimsByTask.get(result.taskId);
+    if (claim) {
+      claim.release();
+      input.claimsByTask.delete(result.taskId);
+    }
+    return result;
+  }
+  const checkpoint = result.checkpoint;
+  if (!checkpoint) return result;
+  if (!target.included.has(checkpoint.checkpointId)) return withoutReviewCheckpoint(result);
+  deliverBackgroundCheckpoint(
+    input,
+    {
+      taskId: result.taskId,
+      ...(result.conversationId ? { conversationId: result.conversationId } : {}),
+      checkpointId: checkpoint.checkpointId,
+    },
+    target.collectionCallId,
+    target.branch,
+  );
+  return result;
+}
+
+/** Prepare one background collection's stable results and checkpoint payload selections. */
+export function prepareBackgroundCollection(input: {
+  readonly assembly: ReviewCheckpointAssembly;
+  readonly followUpClaims: ReviewFollowUpClaims;
+  readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
+}) {
+  /** Per-batch cache keeps repeated collections on the same records without module state. */
+  let cached:
+    | {
+        readonly outcome: CompletedReviewOutcome;
+        readonly results: readonly ReviewStoredTaskResult[];
+      }
+    | undefined;
+  return (
+    collectionCallId: string,
+    completed: CompletedReviewOutcome,
+    branch: readonly SessionEntry[],
+  ): readonly ReviewStoredTaskResult[] => {
+    let results: readonly ReviewStoredTaskResult[];
+    if (cached?.outcome === completed) {
+      results = cached.results;
+    } else {
+      results = assembleReviewStoredResults(completed, input.assembly);
+      cached = { outcome: completed, results };
+    }
+    const included = input.followUpClaims.prepareCheckpointDeliveries({
+      callId: collectionCallId,
+      checkpointIds: results.flatMap((result) =>
+        result.checkpoint ? [result.checkpoint.checkpointId] : [],
+      ),
+      branch,
+    });
+    const target = { collectionCallId, branch, included };
+    return results.map((result) => deliveryResult(input, target, result));
+  };
+}
+
+function deliverBackgroundCheckpoint(
+  input: {
+    readonly followUpClaims: ReviewFollowUpClaims;
+    readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
+  },
+  target: {
+    readonly taskId: string;
+    readonly conversationId?: string;
+    readonly checkpointId: string;
+  },
+  collectionCallId: string,
+  branch: readonly SessionEntry[],
+): void {
+  const existing = input.claimsByTask.get(target.taskId);
+  if (existing) {
+    existing.checkpointDelivered(target.checkpointId);
+    return;
+  }
+  if (!target.conversationId) return;
+  try {
+    const created = input.followUpClaims.begin({
+      conversationId: target.conversationId,
+      callId: collectionCallId,
+      branch,
+      mode: "background",
+    });
+    created.taskSettled("completed");
+    created.checkpointDelivered(target.checkpointId);
+    input.claimsByTask.set(target.taskId, created);
+  } catch {
+    // Existing claims from an earlier collection of this task keep their own state.
+  }
+}

@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import {
-  type AgentRunAuxiliaryModelSnapshot,
-  type AgentRunProviderAuthority,
-  type AgentRunRegistry,
-  createUnobservedAgentRunDiagnostics,
+import type {
+  AgentRunAuxiliaryModelSnapshot,
+  AgentRunContext,
+  AgentRunProviderAuthority,
+  AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
+import type { ReviewCriteriaChange } from "../../criteria-types.ts";
 import { measurePilotTask, type ReviewPilotRun } from "../../pilot/measure.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
+import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewTargetDiffFile } from "../../target/diff.ts";
 import {
@@ -23,6 +25,7 @@ import {
 import type {
   ReviewerAuditRequest,
   ReviewerExtensionSetStatus,
+  ReviewerInvocation,
   ReviewInput,
   ReviewModelSelection,
   ReviewProgress,
@@ -34,7 +37,8 @@ import type {
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
-import { normalizeReviewSubmission } from "./submission.ts";
+import { applyTaskCriteriaChanges } from "./task-criteria.ts";
+import { reconciliationInput, toTaskResult, unexpectedTaskResult } from "./task-result.ts";
 
 /** One task's compact state while a review batch is still running. */
 export interface ReviewExecutionPartialTaskState {
@@ -72,54 +76,6 @@ export type ReviewExecutionUpdate = (result: {
   content: Array<{ type: "text"; text: string }>;
   details: ReviewExecutionProgressDetails;
 }) => void;
-
-function toTaskResult(
-  task: ReviewTask,
-  packetHash: string,
-  result: Awaited<ReturnType<typeof runReviewer>>,
-): ReviewTaskResult {
-  const identity = {
-    taskId: task.id,
-    mode: task.mode,
-    packetHash,
-    modelId: result.modelId,
-    requestedThinkingLevel: result.requestedThinkingLevel,
-    effectiveThinkingLevel: result.effectiveThinkingLevel,
-    ...(result.usage ? { usage: result.usage } : {}),
-    ...(result.capabilityWarnings ? { capabilityWarnings: result.capabilityWarnings } : {}),
-    ...(result.submissionRecovery ? { submissionRecovery: result.submissionRecovery } : {}),
-    ...(result.audit ? { audit: result.audit } : {}),
-  };
-  if (result.kind === "success") {
-    const normalized = normalizeReviewSubmission(result.value);
-    return {
-      status: "completed",
-      ...identity,
-      verdict: normalized.verdict,
-      findingCounts: normalized.findingCounts,
-      summary: normalized.summary,
-      findings: normalized.findings,
-      criteriaCoverage: normalized.criteriaCoverage,
-    };
-  }
-  if (result.kind === "failed") {
-    return {
-      status: "failed",
-      ...identity,
-      failureCode: result.failureCode,
-      ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
-    };
-  }
-  if (result.kind === "canceled") {
-    return { status: "canceled", ...identity, diagnostics: result.diagnostics };
-  }
-  return {
-    status: "timeout",
-    ...identity,
-    timeoutMs: result.timeoutMs,
-    diagnostics: result.diagnostics,
-  };
-}
 
 /** The caller-owned registry run key of one task, when the caller supplied one. */
 function runKeyFor(batch: ReviewExecutionBatch | undefined, taskId: string): { runKey?: string } {
@@ -164,11 +120,21 @@ export interface ReviewTaskExecution {
   readonly targetDiff?: ReviewTargetDiffFile;
   /** Criteria frozen before bootstrap, keyed by task ID. */
   readonly criteria?: ReadonlyMap<string, NonNullable<ReviewPacketWorkspace["criteria"]>>;
+  /** Criteria differences from the previous follow-up checkpoint, keyed by task ID. */
+  readonly criteriaChanges?: ReadonlyMap<string, readonly ReviewCriteriaChange[]>;
   /** Repository instruction files selected at the start boundary; omitted means none. */
   readonly instructionFiles?: ReviewInstructionFiles;
   readonly batch?: ReviewExecutionBatch;
   /** Opt-in pilot measurement of each task's execution interval. */
   readonly pilot?: ReviewPilotRun;
+  /** Restored Reviewer Session context per follow-up task; omitted for fresh tasks. */
+  readonly taskContexts?: ReadonlyMap<string, AgentRunContext>;
+  /** Predecessor reconciliation context per follow-up task; omitted for fresh tasks. */
+  readonly taskReconciliation?: ReadonlyMap<string, ReviewReconciliationContext>;
+  /** Batch shared context was preserved from an earlier Review Task. */
+  readonly sharedContextPreserved?: boolean;
+  /** Private capture of each finalized Reviewer Session context; never serialized. */
+  readonly onTaskContext?: (taskId: string, context: AgentRunContext | undefined) => void;
 }
 
 /** Reviewer Session options shared by every task of one fan-out. */
@@ -213,14 +179,62 @@ function taskPacketWorkspace(
 ): { packetWorkspace: ReviewPacketWorkspace; indexedInstructionPaths: string[] } {
   const { targetDiff, instructionFiles } = execution;
   const files = instructionFiles ? instructionFilesForMode(instructionFiles, task.mode) : undefined;
+  const reconciliation = execution.taskReconciliation?.get(task.id);
+  const criteriaChanges = execution.criteriaChanges?.get(task.id);
   return {
     packetWorkspace: {
       criteria: execution.criteria?.get(task.id),
       ...(targetDiff ? { targetDiff } : {}),
       dependencyBootstrapRan: execution.dependencyBootstrapConfigured ?? false,
       ...(files ? { instructionFiles: files } : {}),
+      ...(reconciliation?.targets.length ? { reconciliationTargets: reconciliation.targets } : {}),
+      ...(criteriaChanges !== undefined ? { criteriaChanges } : {}),
+      ...(execution.sharedContextPreserved ? { sharedContextPreserved: true } : {}),
     },
     indexedInstructionPaths: files?.indexed.map((file) => file.path) ?? [],
+  };
+}
+
+function taskInvocation(input: {
+  readonly execution: ReviewTaskExecution;
+  readonly reviewerOptions: ReturnType<typeof sharedReviewerOptions>;
+  readonly task: ReviewTask;
+  readonly packet: ReturnType<typeof buildReviewPacket>;
+  readonly packetWorkspace: ReviewPacketWorkspace;
+  readonly batch?: ReviewExecutionBatch;
+  readonly restoredContext?: AgentRunContext;
+  readonly reconciliation?: ReviewReconciliationContext;
+  readonly knownInstructionPaths: readonly string[];
+  readonly indexedInstructionPaths: readonly string[];
+  readonly onProgress: (progress: ReviewProgress) => void;
+}): ReviewerInvocation {
+  const {
+    execution,
+    reviewerOptions,
+    task,
+    packet,
+    packetWorkspace,
+    batch,
+    restoredContext,
+    reconciliation,
+    knownInstructionPaths,
+    indexedInstructionPaths,
+    onProgress,
+  } = input;
+  return {
+    ...reviewerOptions,
+    task,
+    prompt: packet.prompt,
+    ...(restoredContext ? { context: restoredContext } : {}),
+    ...reconciliationInput(reconciliation),
+    ...(execution.onTaskContext ? { captureContext: true } : {}),
+    packetContainsTarget: packet.packetContainsTarget,
+    targetDiffPath: task.mode === "change" ? packetWorkspace.targetDiff?.path : undefined,
+    packetHash: packet.packetHash,
+    ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
+    ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
+    ...runKeyFor(batch, task.id),
+    onProgress,
   };
 }
 
@@ -229,8 +243,7 @@ function settleReviewTask(
   taskResult: ReviewTaskResult,
   recovery?: ReviewPilotRecoveryObservation,
 ): ReviewTaskResult {
-  const changed = execution.criteria?.get(taskResult.taskId)?.changed;
-  if (changed?.length) taskResult.changedCriteriaFiles = changed;
+  applyTaskCriteriaChanges(execution, taskResult);
   try {
     execution.batch?.onTaskResult?.(taskResult);
   } catch {
@@ -286,7 +299,6 @@ export async function executeReviewTasks(
   const reviewerOptions = sharedReviewerOptions(execution, reviewerThinkingLevel, runGroupId);
   // Only the embedded root file is known; headless Orientation still delivers indexed files.
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
-
   return Promise.all(
     review.tasks.map(async (task) => {
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
@@ -315,37 +327,42 @@ export async function executeReviewTasks(
         content: [{ type: "text", text: `Task ${task.id} started` }],
         details: progressDetails(),
       });
+      const restoredContext = execution.taskContexts?.get(task.id);
+      const reconciliation = execution.taskReconciliation?.get(task.id);
       const pilotRecovery: ReviewerRecoveryObservation | undefined = execution.pilot
         ? {}
         : undefined;
-      try {
-        const result = await measurePilotTask(execution.pilot, task.id, () => {
-          const invocation = {
-            ...reviewerOptions,
-            task,
-            prompt: packet.prompt,
-            packetContainsTarget: packet.packetContainsTarget,
-            targetDiffPath: task.mode === "change" ? packetWorkspace.targetDiff?.path : undefined,
-            packetHash: packet.packetHash,
-            ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
-            ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
-            ...runKeyFor(batch, task.id),
-            onProgress: (progress: ReviewProgress) => {
-              taskStates[task.id] = { status: "running", progress };
-              emitUpdate(onUpdate, {
-                content: [
-                  {
-                    type: "text",
-                    text: `Task ${task.id}: ${progress.turns} turns, ${progress.toolUses} tool uses${progress.tokens ? `, ${progress.tokens.total} tokens` : ""}`,
-                  },
-                ],
-                details: progressDetails(),
-              });
+      const onProgress = (progress: ReviewProgress) => {
+        taskStates[task.id] = { status: "running", progress };
+        emitUpdate(onUpdate, {
+          content: [
+            {
+              type: "text",
+              text: `Task ${task.id}: ${progress.turns} turns, ${progress.toolUses} tool uses${progress.tokens ? `, ${progress.tokens.total} tokens` : ""}`,
             },
-          };
-          return pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation);
+          ],
+          details: progressDetails(),
         });
-        const taskResult = toTaskResult(task, packet.packetHash, result);
+      };
+      const invocation = taskInvocation({
+        execution,
+        reviewerOptions,
+        task,
+        packet,
+        packetWorkspace,
+        ...(batch ? { batch } : {}),
+        ...(restoredContext ? { restoredContext } : {}),
+        ...(reconciliation ? { reconciliation } : {}),
+        knownInstructionPaths,
+        indexedInstructionPaths,
+        onProgress,
+      });
+      try {
+        const result = await measurePilotTask(execution.pilot, task.id, () =>
+          pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation),
+        );
+        execution.onTaskContext?.(task.id, result.context);
+        const taskResult = toTaskResult(task, packet.packetHash, result, reconciliation);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };
         completedCount++;
@@ -358,17 +375,14 @@ export async function executeReviewTasks(
         });
         return settleReviewTask(execution, taskResult, pilotRecovery?.recovery);
       } catch {
-        const taskResult: ReviewTaskResult = {
-          status: "failed",
-          taskId: task.id,
-          mode: task.mode,
+        execution.onTaskContext?.(task.id, undefined);
+        const taskResult = unexpectedTaskResult({
+          task,
           packetHash: packet.packetHash,
           modelId: model.canonicalId,
           requestedThinkingLevel: reviewerThinkingLevel,
           effectiveThinkingLevel,
-          failureCode: "unexpected-runner-failure",
-          diagnostics: createUnobservedAgentRunDiagnostics(),
-        };
+        });
         debugSummary(taskResult, "unobserved");
         taskStates[task.id] = { status: "failed" };
         completedCount++;

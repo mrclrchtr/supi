@@ -15,10 +15,26 @@ vi.mock("../../src/tool/review_run/child-resources.ts", () => ({
   createIsolatedChildResources: mocks.createResources,
 }));
 
-import { AgentRunRegistry, type AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
+import {
+  type AgentRunContext,
+  AgentRunRegistry,
+  type AgentRunSessionView,
+} from "@mrclrchtr/supi-agent-runtime/api";
 import { runIsolatedChild } from "../../src/tool/review_run/child-session.ts";
 
 const diagnostics = { lifecycleTrace: { entries: [], droppedCount: 0 }, turns: 1, toolUses: 1 };
+const savedContext: AgentRunContext = {
+  entries: [
+    {
+      type: "message",
+      id: "prior",
+      parentId: null,
+      timestamp: "2026-01-01T00:00:00.000Z",
+      message: { role: "user", content: "prior reviewer packet", timestamp: 1 },
+    },
+  ],
+  leafId: "prior",
+};
 let registry: AgentRunRegistry;
 const config = {
   cwd: "/repo",
@@ -83,8 +99,8 @@ describe("runIsolatedChild", () => {
         { kind: "failed", failureCode: "session-creation-failed" },
       ],
       [
-        { kind: "failed", failureCode: "session-not-ready", diagnostics },
-        { kind: "failed", failureCode: "session-creation-failed" },
+        { kind: "failed", failureCode: "session-not-ready", diagnostics, context: savedContext },
+        { kind: "failed", failureCode: "session-creation-failed", context: savedContext },
       ],
       [
         { kind: "failed", failureCode: "missing-completion", diagnostics },
@@ -116,6 +132,42 @@ describe("runIsolatedChild", () => {
       mocks.startAgentRun.mockReturnValueOnce(handle(runtimeOutcome));
       await expect(runIsolatedChild(config)).resolves.toEqual(reviewOutcome);
     }
+  });
+
+  it("restores prior reviewer context and returns the captured pre-retrospective outcome", async () => {
+    const restored = savedContext;
+    const captured: AgentRunContext = {
+      entries: [
+        ...restored.entries,
+        {
+          type: "message",
+          id: "new",
+          parentId: "prior",
+          timestamp: "2026-01-01T00:00:01.000Z",
+          message: { role: "user", content: "current reviewer packet", timestamp: 2 },
+        },
+      ],
+      leafId: "new",
+    };
+    mocks.startAgentRun.mockReturnValue({
+      ...handle({ kind: "success", value: "done" }),
+      taskResult: Promise.resolve({ kind: "success", value: "done", context: captured }),
+      result: new Promise(() => {}),
+    });
+
+    await expect(
+      runIsolatedChild({ ...config, context: restored, captureContext: true }),
+    ).resolves.toEqual({
+      kind: "success",
+      value: "done",
+      context: captured,
+    });
+    expect(mocks.startAgentRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inputs: expect.objectContaining({ context: restored }),
+        captureContext: true,
+      }),
+    );
   });
 
   it("forwards only active work progress and shares one concrete agent directory", async () => {
@@ -155,6 +207,7 @@ describe("runIsolatedChild", () => {
     const resourceAgentDir = mocks.createResources.mock.calls[0]?.[2];
     const runtimeAgentDir = mocks.startAgentRun.mock.calls[0]?.[0].inputs.agentDir;
     expect(runtimeAgentDir).toBe(resourceAgentDir);
+    expect(mocks.startAgentRun.mock.calls[0]?.[0]).not.toHaveProperty("captureContext");
   });
 
   it("withholds auxiliary model authorization unless the child explicitly loads codemode", async () => {

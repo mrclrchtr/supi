@@ -8,7 +8,9 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatEvidenceBadge } from "@mrclrchtr/supi-core/evidence-badge";
+import type { ReviewFindingReconciliation } from "../reconciliation-types.ts";
 import { getChildDiagnosticErrorRows } from "../tool/review_run/child-failures.ts";
+import { formatCheckpointUnavailable, REVIEW_FOLLOW_UP_HINT } from "../tool/review_run/format.ts";
 import { formatReviewUsage } from "../tool/usage-format.ts";
 import type {
   ChildFailureDiagnostics,
@@ -226,6 +228,70 @@ function appendCriteriaCoverage(
   );
 }
 
+function reconciliationLine(
+  entry: ReviewFindingReconciliation,
+  findings: readonly ReviewFinding[],
+  theme: Theme,
+): string {
+  const linked =
+    entry.disposition === "open" && entry.currentFinding !== undefined
+      ? findings[entry.currentFinding - 1]
+      : undefined;
+  const link =
+    entry.disposition === "open" && entry.currentFinding !== undefined
+      ? ` → current finding ${entry.currentFinding}${linked ? ` (${linked.title})` : ""}`
+      : "";
+  const obligation = entry.disposition === "unverified" ? " (carried obligation)" : "";
+  const dispositionColor =
+    entry.disposition === "resolved"
+      ? "success"
+      : entry.disposition === "not_applicable"
+        ? "muted"
+        : "warning";
+  return `${theme.fg("accent", entry.reference)} ${theme.fg(dispositionColor, entry.disposition)}${theme.fg("warning", obligation)}: ${theme.fg("muted", entry.finding.title)}${link}`;
+}
+
+function appendReconciliation(
+  container: Container,
+  result: ReviewTaskResult & { status: "completed" },
+  theme: Theme,
+): void {
+  const reconciliation = result.reconciliation ?? [];
+  const obligations = result.obligations ?? [];
+  if (reconciliation.length === 0 && obligations.length === 0) return;
+  container.addChild(new Spacer(1));
+  container.addChild(new Text(theme.fg("accent", theme.bold("Predecessor reconciliation")), 1, 0));
+  if (reconciliation.length === 0) {
+    for (const obligation of obligations) {
+      container.addChild(
+        new Text(
+          `${theme.fg("accent", obligation.reference)} ${theme.fg("warning", "unverified")}${theme.fg("warning", " (carried obligation)")}: ${theme.fg("muted", obligation.finding.title)}`,
+          1,
+          0,
+        ),
+      );
+      container.addChild(new Text(theme.fg("dim", `  ${obligation.explanation}`), 1, 0));
+    }
+    return;
+  }
+  for (const entry of reconciliation) {
+    container.addChild(new Text(reconciliationLine(entry, result.findings, theme), 1, 0));
+    container.addChild(new Text(theme.fg("dim", `  ${entry.explanation}`), 1, 0));
+  }
+}
+
+function appendFindings(
+  container: Container,
+  result: ReviewTaskResult & { status: "completed" },
+  theme: Theme,
+): void {
+  if (result.findings.length === 0) return;
+  container.addChild(new Spacer(1));
+  for (const finding of result.findings) {
+    renderFinding(container, finding, theme);
+  }
+}
+
 /** Build an expanded-view section for a single review task result. */
 export function buildTaskSection(
   container: Container,
@@ -270,6 +336,27 @@ export function buildTaskSection(
   if (result.audit) {
     container.addChild(new Text(theme.fg("dim", `local replay: ${result.audit.artifactId}`), 1, 0));
   }
+  if (result.conversationId) {
+    container.addChild(
+      new Text(
+        theme.fg("dim", `conversation: ${result.conversationId} · ${REVIEW_FOLLOW_UP_HINT}`),
+        1,
+        0,
+      ),
+    );
+  }
+  if (result.checkpointUnavailable) {
+    container.addChild(
+      new Text(
+        theme.fg(
+          "dim",
+          `continuation unavailable: ${formatCheckpointUnavailable(result.checkpointUnavailable)}`,
+        ),
+        1,
+        0,
+      ),
+    );
+  }
   appendCapabilityWarnings(container, result, theme);
   appendSubmissionRecovery(container, result, theme);
 
@@ -286,10 +373,6 @@ export function buildTaskSection(
     container.addChild(new Text(theme.fg("muted", result.summary), 1, 0));
   }
 
-  if (result.findings.length === 0) return;
-
-  container.addChild(new Spacer(1));
-  for (const finding of result.findings) {
-    renderFinding(container, finding, theme);
-  }
+  appendFindings(container, result, theme);
+  appendReconciliation(container, result, theme);
 }

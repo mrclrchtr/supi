@@ -1,6 +1,7 @@
 import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
 import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { Lexer } from "marked";
+import type { ReviewProfileIdentity } from "../criteria-types.ts";
 import { packageProfiles, readPackageInstructions } from "../package-profiles.ts";
 import { REVIEW_LIMITS } from "../review-limits.ts";
 import { readFrozenCriteriaFile, readProfile } from "../review-profile.ts";
@@ -22,6 +23,8 @@ interface CriteriaExcerpt {
 
 /** Private packet material; never attach rule text to caller-facing review inputs. */
 export interface TaskCriteria {
+  /** Selected profile identity, including whether a project override resolved it. */
+  profile?: ReviewProfileIdentity;
   packaged: { path: string; text: string }[];
   files: {
     path: string;
@@ -115,44 +118,80 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
 
 interface CriteriaContext {
   projectProfileIds?: readonly string[];
+  requiredProjectProfileIds?: readonly string[];
   root: string;
   trust: SupiProjectTrust;
   embedded?: EmbeddedInstructionFile;
   changes: Set<string>;
 }
 
-function selectionFor(task: ReviewTask, { root, trust, projectProfileIds }: CriteriaContext) {
+function addSource(paths: Map<string, (string[] | null)[]>, { path, section }: ReviewSource): void {
+  const list = paths.get(path) ?? [];
+  list.push(section ?? null);
+  paths.set(path, list);
+}
+
+function requireAdmittedProjectProfile(task: ReviewTask, context: CriteriaContext): void {
+  if (!task.profile || !context.requiredProjectProfileIds?.includes(task.profile)) return;
+  if (context.projectProfileIds?.includes(task.profile)) return;
+  throw new Error(
+    `Review Profile ${JSON.stringify(task.profile)} requires its project profile override from the original Review Task, but the current session does not admit it. Start a fresh review instead of substituting packaged defaults.`,
+  );
+}
+
+function resolveSelectedProfile(options: {
+  task: ReviewTask;
+  context: CriteriaContext;
+  builtin: (typeof packageProfiles)[number] | undefined;
+  project: boolean;
+  paths: Map<string, (string[] | null)[]>;
+  selected: Set<string>;
+}): {
+  method: (typeof packageProfiles)[number] | undefined;
+  manifest?: { path: string; sha256: string };
+} {
+  const { task, context, builtin, project, paths, selected } = options;
+  let method = task.mode === "change" ? builtin : undefined;
+  if (!task.profile || !project) return { method };
+  if (!context.trust.trusted) {
+    throw new Error("Review Profiles require a trusted project. Check /trust.");
+  }
+  const profile = readProfile(context.root, task.profile);
+  const directory = `.pi/supi/reviews/${task.profile}`;
+  const manifest = { path: `${directory}/profile.json`, sha256: profile.sha256 };
+  selected.add(manifest.path);
+  if (profile.instructions) {
+    method = undefined;
+    addSource(paths, { path: `${directory}/${profile.instructions}` });
+  }
+  for (const source of profile.sources) addSource(paths, source);
+  return { method, manifest };
+}
+
+function selectionFor(task: ReviewTask, context: CriteriaContext) {
   const paths = new Map<string, (string[] | null)[]>();
   const selected = new Set<string>();
-  function add({ path, section }: ReviewSource) {
-    const list = paths.get(path) ?? [];
-    list.push(section ?? null);
-    paths.set(path, list);
-  }
+  requireAdmittedProjectProfile(task, context);
   const builtin = packageProfiles.find(({ id }) => id === task.profile);
-  const project = !builtin || projectProfileIds?.includes(builtin.id);
+  const project = !builtin || Boolean(context.projectProfileIds?.includes(builtin.id));
   if (builtin && task.mode === "state" && !project)
     throw new Error("Built-in Review Profiles require change mode.");
-  let method = task.mode === "change" ? builtin : undefined;
-  if (task.profile && project) {
-    if (!trust.trusted) throw new Error("Review Profiles require a trusted project. Check /trust.");
-    const profile = readProfile(root, task.profile);
-    const directory = `.pi/supi/reviews/${task.profile}`;
-    selected.add(`${directory}/profile.json`);
-    if (profile.instructions) {
-      method = undefined;
-      add({ path: `${directory}/${profile.instructions}` });
-    }
-    for (const source of profile.sources) add(source);
-  }
-  for (const source of task.sources ?? []) add(source);
-  const packaged = method ? readPackageInstructions(method) : [];
-  return { paths, selected, packaged };
+  const resolved = resolveSelectedProfile({ task, context, builtin, project, paths, selected });
+  for (const source of task.sources ?? []) addSource(paths, source);
+  const packaged = resolved.method ? readPackageInstructions(resolved.method) : [];
+  const profile: ReviewProfileIdentity | undefined = task.profile
+    ? {
+        id: task.profile,
+        origin: project ? "project" : "package",
+        ...(resolved.manifest ? { manifest: resolved.manifest } : {}),
+      }
+    : undefined;
+  return { paths, selected, packaged, ...(profile ? { profile } : {}) };
 }
 
 function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
   const { root, embedded, changes } = context;
-  const { paths, selected, packaged } = selectionFor(task, context);
+  const { paths, selected, packaged, profile } = selectionFor(task, context);
   const files: TaskCriteria["files"] = [];
   let bytes = packaged.reduce((sum, file) => sum + Buffer.byteLength(file.text), 0);
   if (bytes > REVIEW_LIMITS.criteriaBytes)
@@ -174,6 +213,7 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
     files.push({ path, selections, hash: sha256(content), excerpts });
   }
   return {
+    ...(profile ? { profile } : {}),
     files,
     packaged,
     changed: task.mode === "change" ? [...selected].filter((path) => changes.has(path)) : [],
@@ -189,6 +229,8 @@ export async function resolveReviewCriteria(input: {
   trust: SupiProjectTrust;
   snapshot: ReviewSnapshot;
   projectProfileIds?: readonly string[];
+  /** Profiles originally resolved as project overrides that must not fall back to package defaults. */
+  requiredProjectProfileIds?: readonly string[];
 }) {
   const selection = await selectReviewInstructionFiles({
     workspaceCwd: input.root,
@@ -205,10 +247,11 @@ export async function resolveReviewCriteria(input: {
   if (selection.kind !== "selected") throw new Error(selection.reason);
   const { instructionFiles } = selection;
   const criteria = new Map<string, TaskCriteria>();
-  const context = {
+  const context: CriteriaContext = {
     root: input.root,
     trust: input.trust,
     projectProfileIds: input.projectProfileIds,
+    requiredProjectProfileIds: input.requiredProjectProfileIds,
     embedded: instructionFiles.root,
     changes: new Set(input.snapshot.changes.map((change) => change.path)),
   };

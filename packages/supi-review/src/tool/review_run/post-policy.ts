@@ -49,7 +49,7 @@ function feedbackLines(policy: PostReviewPolicy, executionId: string): string[] 
       : "Leave correctness unverified when you did not check it.";
   return [
     timing,
-    `Pass executionId ${JSON.stringify(executionId)} and only findings from completed tasks, using the finding references shown in the report. Keep correctness against the reviewed target separate from current relevance to the live checkout. ${verification}`,
+    `Pass executionId ${JSON.stringify(executionId)} and assess only current findings from completed tasks, using their [taskId#position] references in the report; never use predecessor reconciliation F# references. Keep correctness against the reviewed target separate from current relevance to the live checkout. ${verification}`,
     "Do not inspect, verify, or hunt for duplicates only to record feedback. Do not open a separate feedback-only turn. Feedback is not authorization to fix, respect a direct user disposition, and missing or failed feedback must not block edits or landing.",
   ];
 }
@@ -99,6 +99,17 @@ export function buildPostReviewInstruction(
     "Whenever this flow results in fixes, the applicability gate comes first: fix only findings that are current, non-duplicate, compatible with other findings, and actionable against the live checkout.",
     "After non-trivial edits, run an existing targeted check when available; report what ran or why it was skipped.",
   );
+  if (
+    details.results.some(
+      (result) =>
+        result.status === "completed" &&
+        ((result.reconciliation?.length ?? 0) > 0 || (result.obligations?.length ?? 0) > 0),
+    )
+  ) {
+    lines.push(
+      "Predecessor reconciliation entries are historical, not additional current findings; do not count them as current findings and do not fix them automatically.",
+    );
+  }
   return wrapExtensionContext("supi-review", lines.join("\n"), {
     kind: "post-review-policy",
     policy,

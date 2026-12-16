@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
-import { contextDelta, extendContext } from "../agent-run-context.ts";
+import {
+  type AgentRunContext,
+  contextDelta,
+  extendContext,
+} from "@mrclrchtr/supi-agent-runtime/api";
 
 /** Custom entry type of a Plan Critic Checkpoint in the containing session. */
 export const PLAN_CRITIC_CHECKPOINT_TYPE = "supi-plan-critic-checkpoint";

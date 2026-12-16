@@ -63,6 +63,21 @@ async function resolveEndpoint(
   throw new Error(`Review Target ${name} does not resolve to one commit in this repository.`);
 }
 
+/** Resolve one Review Target endpoint syntax to one exact full commit id. */
+export async function resolveReviewTargetEndpoint(
+  cwd: string,
+  endpoint: string,
+  name: "from" | "to",
+  signal?: AbortSignal,
+): Promise<string> {
+  const normalized = normalizedEndpoint(endpoint, name);
+  if (!normalized) throw new Error(`Review Target ${name} must not be blank.`);
+  const commit = await resolveEndpoint(cwd, normalized, name, signal);
+  if (!commit)
+    throw new Error(`Review Target ${name} does not resolve to one commit in this repository.`);
+  return commit;
+}
+
 async function capturedHead(cwd: string, signal?: AbortSignal): Promise<string> {
   const head = (
     await gitAllowExit(

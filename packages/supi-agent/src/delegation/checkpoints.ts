@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
-import { contextDelta, extendContext } from "../agent-run-context.ts";
+import {
+  type AgentRunContext,
+  contextDelta,
+  extendContext,
+} from "@mrclrchtr/supi-agent-runtime/api";
 
 const CHECKPOINT_VERSION = 1;
 const CHECKPOINT_TOOL_NAMES = new Set(["agent_run", "agent_result"]);

@@ -2,6 +2,7 @@ import type { clampThinkingLevel, Model } from "@earendil-works/pi-ai";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   type AgentRunAuxiliaryModelSnapshot,
+  type AgentRunContext,
   type AgentRunContinuation,
   type AgentRunDisplayMetadata,
   type AgentRunDisplayResult,
@@ -24,6 +25,10 @@ import { createIsolatedChildResources } from "./child-resources.ts";
 export interface IsolatedRunConfig<T> {
   cwd: string;
   providerAuthority?: AgentRunProviderAuthority;
+  /** Optional native Pi context restored before the Reviewer Session starts. */
+  context?: AgentRunContext;
+  /** Retain the final native context for a checkpoint consumer. */
+  captureContext?: boolean;
   protocolPrompt: string;
   // biome-ignore lint/suspicious/noExplicitAny: Model<any> is Pi's canonical type
   model: Model<any>;
@@ -90,6 +95,18 @@ function toReviewProgress(progress: AgentRunProgress): ReviewProgress {
   };
 }
 
+function contextInput(context: AgentRunContext | undefined): { context?: AgentRunContext } {
+  return context ? { context } : {};
+}
+
+function captureContextInput(captureContext: boolean | undefined): { captureContext?: boolean } {
+  return captureContext ? { captureContext: true } : {};
+}
+
+function outcomeContext<T>(outcome: AgentRunOutcome<T>): { context?: AgentRunContext } {
+  return outcome.context ? { context: outcome.context } : {};
+}
+
 /** Map neutral Agent Run failures back to review's stable ChildRunOutcome vocabulary. */
 function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
   if (outcome.kind === "success") return outcome;
@@ -103,6 +120,7 @@ function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
       kind: "failed",
       failureCode: "session-creation-failed",
       ...(outcome.usage ? { usage: outcome.usage } : {}),
+      ...outcomeContext(outcome),
     };
   }
   if (
@@ -118,6 +136,7 @@ function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
           : outcome.failureCode,
       diagnostics: outcome.diagnostics,
       ...(outcome.usage ? { usage: outcome.usage } : {}),
+      ...outcomeContext(outcome),
     };
   }
   return {
@@ -125,6 +144,7 @@ function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
     failureCode: "missing-structured-output",
     diagnostics: outcome.diagnostics,
     ...(outcome.usage ? { usage: outcome.usage } : {}),
+    ...outcomeContext(outcome),
   };
 }
 
@@ -155,6 +175,7 @@ export async function runIsolatedChild<T>(
       cwd: config.cwd,
       model: config.model,
       providerAuthority: config.providerAuthority,
+      ...contextInput(config.context),
       thinkingLevel: config.thinkingLevel,
       tools: [...config.tools],
       ...(config.initialActiveTools ? { initialActiveTools: [...config.initialActiveTools] } : {}),
@@ -177,6 +198,7 @@ export async function runIsolatedChild<T>(
     ...(config.continuation ? { continuation: config.continuation } : {}),
     observer: config.onSessionCreated,
     ...(config.retrospective ? { retrospective: config.retrospective } : {}),
+    ...captureContextInput(config.captureContext),
   };
   const registeredRun = config.runDisplay
     ? startRegisteredAgentRun<T>({

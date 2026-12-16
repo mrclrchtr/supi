@@ -23,7 +23,7 @@ A Review takes minutes and held the parent turn open for its whole duration. In 
 - Results are collected with `agent_result` and stopped with `agent_cancel`, under [runtime ADR 0014](../../../supi-agent-runtime/docs/adr/0014-own-background-run-batches-and-result-collection.md). Review formats its own collected result.
 - A Background Review sends one Completion Notice when every Review Task is terminal. A collection before that shows intermediate task state without the Post-Review Policy.
 - Parent abort, leaving the launch branch, reload, and session shutdown stop a Background Review. It does not survive a restart.
-- The Review Workspace is removed when every task is terminal, in both modes.
+- The Review Workspace is removed when every task is terminal, in both modes. A Review Follow-up freezes a new Review Target in a new disposable Review Workspace and never keeps an old one.
 - An uncollected result stays available until the containing session ends. A long report is spilled to a temporary file at collection (ADR 0021).
 - Reviewer Usage reaches the parent's totals only at the first stored collection.
 - Several Reviews can be active at once, each with its own Review Workspace and up to four Reviewer Sessions. Only the user, through `/agents`, bounds an Agent that starts many.

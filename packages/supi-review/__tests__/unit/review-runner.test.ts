@@ -8,7 +8,11 @@ vi.mock("../../src/tool/review_run/child-session.ts", () => ({
   runIsolatedChild: mocks.runIsolatedChild,
 }));
 
-import type { AgentRunRegistry, AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
+import type {
+  AgentRunContext,
+  AgentRunRegistry,
+  AgentRunSessionView,
+} from "@mrclrchtr/supi-agent-runtime/api";
 import { runReviewer } from "../../src/tool/review_run/runner.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
 
@@ -91,11 +95,45 @@ describe("runReviewer", () => {
     expect(protocol).toMatch(/avoid rereading evidence.*specific question/i);
     expect(protocol).toMatch(/navigation hints, not proof of coverage/i);
     expect(protocol).toMatch(/reported checks.*caller claims.*not independently verified/i);
+    expect(protocol).toMatch(/old test claims.*not.*current Target Evidence/i);
     expect(protocol).toMatch(/revision.*pending or unchecked/i);
     expect(protocol).toContain("Do not run tests, builds, linters");
     // Providers may name the parent worktree as the cwd; the protocol names the workspace explicitly.
     expect(protocol).toContain(
       "frozen Review Workspace at /repo. This overrides any other working directory",
+    );
+  });
+
+  it("restores prior reviewer context and returns captured reviewer context", async () => {
+    const restored: AgentRunContext = {
+      entries: [
+        {
+          type: "message",
+          id: "prior",
+          parentId: null,
+          timestamp: "2026-01-01T00:00:00.000Z",
+          message: { role: "user", content: "prior packet", timestamp: 1 },
+        },
+      ],
+      leafId: "prior",
+    };
+    mocks.runIsolatedChild.mockResolvedValueOnce({
+      kind: "success",
+      value: { summary: "Done", findings: [], criteriaCoverage: { status: "complete" } },
+      context: restored,
+    });
+
+    await expect(
+      runReviewer({ ...invocation, context: restored, captureContext: true }),
+    ).resolves.toMatchObject({
+      kind: "success",
+      context: restored,
+    });
+    expect(mocks.runIsolatedChild).toHaveBeenCalledWith(
+      expect.objectContaining({ context: restored, captureContext: true }),
+    );
+    expect(mocks.runIsolatedChild.mock.calls[0]?.[0].protocolPrompt).toMatch(
+      /This is a Review Follow-up[\s\S]*test claims in the restored history or shared context[\s\S]*not current Target Evidence/i,
     );
   });
 
@@ -265,6 +303,7 @@ describe("runReviewer", () => {
     expect(mocks.runIsolatedChild.mock.calls[0]?.[0]).not.toHaveProperty(
       "authorizedAuxiliaryModels",
     );
+    expect(mocks.runIsolatedChild.mock.calls[0]?.[0]).not.toHaveProperty("captureContext");
   });
 
   it("reports a missing opted-in codemode capability without turning it into a finding", async () => {

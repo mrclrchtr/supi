@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
-import type { ReviewBatchDetails } from "../../src/types.ts";
+import type { ReviewBatchDetails, ReviewTaskResult } from "../../src/types.ts";
+import {
+  completedResult,
+  containingLine,
+  finding,
+  followUpReconciliation,
+} from "../helpers/review-fixtures.ts";
 
 const details: ReviewBatchDetails = {
   kind: "review-batch",
@@ -47,14 +53,12 @@ const details: ReviewBatchDetails = {
       summary: "Found one.",
       criteriaCoverage: { status: "complete" },
       findings: [
-        {
-          title: "Bug",
+        finding("Bug", {
           description: "Broken.",
           blocksAcceptance: true,
           impact: "high",
-          effort: "small",
           confidence: 1,
-        },
+        }),
       ],
     },
   ],
@@ -92,6 +96,43 @@ describe("formatReviewBatch", () => {
     expect(formatReviewBatch(details)).not.toContain("[task#0]");
   });
 
+  it("reports follow-up Review Criteria changes ahead of task findings", () => {
+    const output = formatReviewBatch({
+      ...details,
+      results: [
+        {
+          ...details.results[0],
+          criteriaChanges: [
+            {
+              kind: "profile-origin",
+              profile: "standards",
+              previous: "package",
+              current: "project",
+            },
+            { kind: "packaged-criteria", path: "profiles/change.md", status: "removed" },
+            {
+              kind: "criteria-file",
+              path: "rules.md",
+              status: "changed",
+              previousSelections: [["UI"]],
+              currentSelections: [["Forms"]],
+            },
+            { kind: "instruction-file", path: "CLAUDE.md", status: "added" },
+          ],
+        },
+      ],
+    });
+
+    expect(containingLine(output, 'Review Profile "standards"')).toMatch(/package.*project/);
+    expect(containingLine(output, 'Packaged criteria "profiles/change.md"')).toContain("removed");
+    const source = containingLine(output, 'Review Criteria source "rules.md"');
+    expect(source).toContain("changed");
+    expect(source).toContain("UI");
+    expect(source).toContain("Forms");
+    expect(containingLine(output, 'Repository instruction file "CLAUDE.md"')).toContain("added");
+    expect(output.indexOf('Review Criteria source "rules.md"')).toBeLessThan(output.indexOf("Bug"));
+  });
+
   it("uses an after-state title for an all-state filesystem Review", () => {
     const output = formatReviewBatch({
       ...details,
@@ -102,5 +143,78 @@ describe("formatReviewBatch", () => {
 
     expect(output).toContain("Target: Current filesystem");
     expect(output).not.toContain("Target: Filesystem changes");
+  });
+
+  it("presents predecessor reconciliation and obligations separately from current findings", () => {
+    const followUpResult: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      verdict: "issues",
+      findingCounts: {
+        total: 1,
+        blocking: 1,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 1 },
+      },
+      summary: "Second review.",
+      findings: [finding("New regression", { blocksAcceptance: true })],
+      conversationId: "review-abc",
+      ...followUpReconciliation(),
+    };
+    const output = formatReviewBatch({ ...details, results: [followUpResult] });
+
+    expect(output.match(/^Findings:/gm)).toHaveLength(1);
+    expect(output).toContain("Findings: 1 total · 1 blocking");
+    expect(output).toContain("Current findings:");
+    expect(output).toContain("New regression");
+    expect(output).toContain("Predecessor reconciliation:");
+    expect(output.indexOf("Current findings:")).toBeLessThan(
+      output.indexOf("Predecessor reconciliation:"),
+    );
+    const openLine = containingLine(output, "F1", "Moved issue");
+    expect(openLine).toContain("open");
+    expect(openLine).toContain("current finding 1");
+    expect(openLine).toContain("New regression");
+    expect(output).toContain("Still missing after the move.");
+    expect(containingLine(output, "F2", "Old issue")).toContain("resolved");
+    expect(output).toContain("Verified the fix.");
+    expect(containingLine(output, "F3", "Removed issue")).toContain("not_applicable");
+    expect(output).toContain("The flagged code was removed.");
+    const unverifiedLine = containingLine(output, "F4", "Unverified issue");
+    expect(unverifiedLine).toContain("unverified");
+    expect(unverifiedLine).toContain("carried obligation");
+    expect(output).toContain("The generated artifact is unavailable.");
+    expect(output).not.toContain("Findings: 4 total");
+    const conversationLine = containingLine(output, "Conversation", "review-abc");
+    expect(conversationLine).toContain("review_run");
+    expect(conversationLine).toContain("Review Follow-up");
+  });
+
+  it("explains carried obligations without current findings and how to follow up", () => {
+    const followUpResult: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      verdict: "incomplete",
+      findingCounts: {
+        total: 0,
+        blocking: 0,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 0 },
+      },
+      summary: "Obligations only.",
+      findings: [],
+      conversationId: "review-xyz",
+      obligations: followUpReconciliation().obligations,
+    };
+    const output = formatReviewBatch({ ...details, results: [followUpResult] });
+
+    expect(output).toContain("Verdict: INCOMPLETE");
+    expect(output).not.toContain("Current findings:");
+    expect(output).toContain("Predecessor reconciliation:");
+    const obligationLine = containingLine(output, "F4", "Unverified issue");
+    expect(obligationLine).toContain("unverified");
+    expect(obligationLine).toContain("carried obligation");
+    expect(output).toContain("The generated artifact is unavailable.");
+    const conversationLine = containingLine(output, "Conversation", "review-xyz");
+    expect(conversationLine).toContain("review_run");
+    expect(conversationLine).toContain("Review Follow-up");
   });
 });

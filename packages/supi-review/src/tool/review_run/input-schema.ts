@@ -1,10 +1,10 @@
-import { Type } from "typebox";
+import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
-import type { ReviewInput, ReviewScope, ReviewTargetSpec } from "../../types.ts";
+import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
 import { reviewInputSchemaFor } from "./schemas.ts";
 
 function endpointSchema() {
@@ -51,6 +51,9 @@ const committedTargetSchema = Type.Object(
   },
 );
 
+const targetDescription =
+  "Omit for the current filesystem, or select workingTree or committed. Endpoints are commits, not ranges. from is compared two-dot: for branch work pass the merge base, not the base branch tip. A Review Follow-up keeps the original change before commit; a different base needs a fresh review. All-state batches omit from.";
+
 const targetSchema = Type.Object(
   {
     workingTree: Type.Optional(workingTreeTargetSchema),
@@ -59,8 +62,7 @@ const targetSchema = Type.Object(
   {
     maxProperties: 1,
     additionalProperties: false,
-    description:
-      "Omit for the current filesystem, or select workingTree or committed. Endpoints are commits, not ranges. from is compared two-dot: for branch work pass the merge base, not the base branch tip. All-state batches omit from.",
+    description: targetDescription,
   },
 );
 
@@ -93,12 +95,27 @@ interface RawRunReviewInput extends ReviewInput {
   mode?: ReviewRunMode;
 }
 
-export interface RunReviewToolInput {
-  target: ReviewTargetSpec;
-  scope: ReviewScope;
-  review: ReviewInput;
-  /** Requested mode; omitted means background in TUI and RPC mode, foreground otherwise. */
-  mode?: ReviewRunMode;
+export interface FollowUpTaskSelection {
+  readonly kind: "follow-up";
+  readonly conversationId: string;
+}
+
+export interface FreshTaskSelection {
+  readonly kind: "fresh";
+  readonly task: ReviewTask;
+}
+
+export type RunReviewTaskSelection = FreshTaskSelection | FollowUpTaskSelection;
+
+/** Validated Review request before branch-dependent task selection resolution. */
+export interface ParsedRunReviewInput {
+  readonly target: ReviewTargetSpec;
+  readonly scope: ReviewScope;
+  readonly scopeProvided: boolean;
+  readonly mode?: ReviewRunMode;
+  readonly sharedContext?: string;
+  readonly sharedContextProvided: boolean;
+  readonly tasks: readonly RunReviewTaskSelection[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -138,30 +155,66 @@ function pathsInsideTargetError(target: unknown): Error | undefined {
     : undefined;
 }
 
+interface TaskItemSchema {
+  readonly properties?: Record<string, unknown>;
+  readonly description?: unknown;
+  readonly anyOf?: readonly TaskItemSchema[];
+}
+
+function freshTaskSchema(schema: typeof runReviewSchema): TaskItemSchema | undefined {
+  const item = schema.properties.tasks.items as unknown as TaskItemSchema;
+  return item.anyOf?.find((candidate) => candidate.properties && "mode" in candidate.properties);
+}
+
+function taskProfileSchema(schema: typeof runReviewSchema): TSchema | undefined {
+  return freshTaskSchema(schema)?.properties?.profile as TSchema | undefined;
+}
+
 function unavailableProfileError(id: unknown, schema: typeof runReviewSchema) {
-  const task = schema.properties.tasks.items;
-  if (!task.properties.profile && "description" in task && typeof task.description === "string")
+  const task = freshTaskSchema(schema);
+  if (!task?.properties?.profile && typeof task?.description === "string")
     return new Error(task.description);
   return new Error(
     `Review profile ${JSON.stringify(id)} unavailable. Check /trust, the manifest and the ${REVIEW_LIMITS.profileCount}-profile limit. Run /reload after changes or use inline instructions.`,
   );
 }
 
+function isFollowUpTask(task: Record<string, unknown>): boolean {
+  return Object.hasOwn(task, "continue") && task.continue !== undefined && task.continue !== null;
+}
+
 function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error | undefined {
   if (!Array.isArray(tasks)) return undefined;
   for (const task of tasks) {
     if (!isRecord(task)) continue;
-    if ("findingScope" in task) {
-      return new Error("Review task findingScope is removed; set mode to change or state.");
-    }
-    if ("criteriaOnly" in task || "scope" in task) {
-      return new Error("Review task Finding Scope is removed; set mode to change or state.");
-    }
-    if (!("mode" in task)) return new Error("Review task mode is required: change or state.");
-    const profile = schema.properties.tasks.items.properties.profile;
-    if ("profile" in task && (!profile || !Value.Check(profile, task.profile))) {
-      return unavailableProfileError(task.profile, schema);
-    }
+    const error = singleTaskInputError(task, schema);
+    if (error) return error;
+  }
+  return undefined;
+}
+
+function singleTaskInputError(
+  task: Record<string, unknown>,
+  schema: typeof runReviewSchema,
+): Error | undefined {
+  if ("findingScope" in task) {
+    return new Error("Review task findingScope is removed; set mode to change or state.");
+  }
+  if ("criteriaOnly" in task || "scope" in task) {
+    return new Error("Review task Finding Scope is removed; set mode to change or state.");
+  }
+  const isFollowUp = isFollowUpTask(task);
+  if (!("mode" in task) && !isFollowUp) {
+    return new Error("Review task mode is required: change or state.");
+  }
+  const profile = taskProfileSchema(schema);
+  if (
+    !isFollowUp &&
+    "profile" in task &&
+    task.profile !== undefined &&
+    (!profile || !Value.Check(profile, task.profile))
+  ) {
+    return unavailableProfileError(task.profile, schema);
   }
   return undefined;
 }
@@ -197,23 +250,57 @@ function normalizeTarget(target: ReviewTargetSpec | undefined): ReviewTargetSpec
   return normalizeReviewTarget(target);
 }
 
-/** Validate and narrow a caller-defined Review request after provider-level JSON parsing. */
+function visibleConversationId(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("Review Follow-up conversationId must contain visible text.");
+  }
+  return value.trim();
+}
+
+function parseTaskSelection(task: Record<string, unknown>): RunReviewTaskSelection {
+  if (!isFollowUpTask(task)) {
+    if (!("mode" in task) || task.mode === undefined) {
+      throw new Error("Review task mode is required: change or state.");
+    }
+    return { kind: "fresh", task: task as unknown as ReviewTask };
+  }
+  const continueInput = isRecord(task.continue) ? task.continue : undefined;
+  if (typeof continueInput?.conversationId !== "string") {
+    throw new Error("Review Follow-up continue selector is invalid.");
+  }
+  return { kind: "follow-up", conversationId: visibleConversationId(continueInput.conversationId) };
+}
+
+/** Validate and narrow one caller-defined Review request after provider-level JSON parsing. */
 export function parseRunReviewToolInput(
   input: unknown,
-  schema = runReviewSchema,
-): RunReviewToolInput {
+  schema: typeof runReviewSchema = runReviewSchema,
+): ParsedRunReviewInput {
   if (!Value.Check(schema, input)) throw invalidInputError(input, schema);
+  if (!isRecord(input)) throw new Error("Invalid review execution input.");
   const parsed = input as RawRunReviewInput;
-  const { target, paths, mode, ...review } = parsed;
-  const normalizedTarget = normalizeTarget(target);
-  const scope = normalizeReviewScope(paths ? { paths } : undefined);
-  const endpoints = reviewTargetEndpoints(normalizedTarget);
-  const change = review.tasks.some((task) => task.mode === "change");
-  if (!change && endpoints.from !== undefined) {
-    throw new Error("Review Targets for all-state tasks must not set from.");
+  const rawTasks = Array.isArray(parsed.tasks) ? (parsed.tasks as unknown[]) : [];
+  const tasks = rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
+  const normalizedTarget = normalizeTarget(parsed.target);
+  const scopeProvided = parsed.paths !== undefined;
+  const scope = normalizeReviewScope(parsed.paths ? { paths: parsed.paths } : undefined);
+  if (!tasks.some((task) => task.kind === "follow-up")) {
+    const endpoints = reviewTargetEndpoints(normalizedTarget);
+    const change = tasks.some((task) => task.kind === "fresh" && task.task.mode === "change");
+    if (!change && endpoints.from !== undefined) {
+      throw new Error("Review Targets for all-state tasks must not set from.");
+    }
+    if (endpoints.kind === "committed" && change && endpoints.from === undefined) {
+      throw new Error("A committed change Review Target requires an explicit from endpoint.");
+    }
   }
-  if (endpoints.kind === "committed" && change && endpoints.from === undefined) {
-    throw new Error("A committed change Review Target requires an explicit from endpoint.");
-  }
-  return { target: normalizedTarget, scope, review, ...(mode ? { mode } : {}) };
+  return {
+    target: normalizedTarget,
+    scope,
+    scopeProvided,
+    ...(parsed.mode ? { mode: parsed.mode } : {}),
+    ...(parsed.sharedContext !== undefined ? { sharedContext: parsed.sharedContext } : {}),
+    sharedContextProvided: parsed.sharedContext !== undefined,
+    tasks,
+  };
 }

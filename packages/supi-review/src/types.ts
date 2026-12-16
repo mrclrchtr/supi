@@ -1,12 +1,20 @@
+// biome-ignore lint/style/noExcessiveLinesPerFile: shared review type surface stays auditable in one module.
 import type { ModelThinkingLevel, Usage } from "@earendil-works/pi-ai";
 import type {
   AgentRunAuxiliaryModelSnapshot,
+  AgentRunContext,
   AgentRunDiagnostics,
   AgentRunProviderAuthority,
   AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
+import type { ReviewCriteriaChange } from "./criteria-types.ts";
+import type {
+  ReviewFindingReconciliation,
+  ReviewObligation,
+  ReviewReconciliationContext,
+} from "./reconciliation-types.ts";
 import type { ReviewThinkingLevel } from "./thinking.ts";
 import type { InstructionFileUsage } from "./tool/review_run/instruction-usage.ts";
 import type { ReviewWorkspaceCleanupWarning } from "./workspace/review-workspace.ts";
@@ -176,6 +184,8 @@ export interface ReviewSubmission {
 export interface NormalizedReviewSubmission extends ReviewSubmission {
   verdict: TaskVerdict;
   findingCounts: FindingCounts;
+  reconciliation?: ReviewFindingReconciliation[];
+  obligations?: ReviewObligation[];
 }
 
 /** Provenance for one finite same-session Submission Recovery chain. */
@@ -216,11 +226,12 @@ export type ChildFailedResult =
     };
 
 /** Typed result of running one isolated child session. */
-export type ChildRunOutcome<T> =
+export type ChildRunOutcome<T> = (
   | { kind: "success"; value: T; usage?: Usage }
   | ({ kind: "failed"; usage?: Usage } & ChildFailedResult)
   | { kind: "canceled"; diagnostics: ChildFailureDiagnostics; usage?: Usage }
-  | { kind: "timeout"; timeoutMs: number; diagnostics: ChildFailureDiagnostics; usage?: Usage };
+  | { kind: "timeout"; timeoutMs: number; diagnostics: ChildFailureDiagnostics; usage?: Usage }
+) & { context?: AgentRunContext };
 
 export interface ReviewProgress {
   turns: number;
@@ -249,6 +260,12 @@ export interface ReviewerAuditRequest {
 
 export interface ReviewerInvocation {
   prompt: string;
+  /** Optional restored reviewer context for a follow-up; omitted for a fresh Reviewer Session. */
+  context?: AgentRunContext;
+  /** Predecessor findings and carried obligations for a follow-up Reviewer Session. */
+  reconciliation?: ReviewReconciliationContext;
+  /** Capture the final Reviewer Session context for a checkpoint consumer. */
+  captureContext?: boolean;
   /** The retained packet itself includes the complete selected target content. */
   packetContainsTarget?: boolean;
   /** Workspace-relative saved patch, absent for state reviews. */
@@ -303,10 +320,19 @@ export type ReviewerRunResult = ChildRunOutcome<ReviewSubmission> & {
   instructionFileUsage?: InstructionFileUsage;
 };
 
+/** Why a completed Review Task has no continuation checkpoint. */
+export type ReviewCheckpointUnavailableReason = "missing-context" | "empty-delta";
+
 interface ReviewTaskResultIdentity {
   /** Changed inputs to this task's criteria, never included for state tasks. */
   changedCriteriaFiles?: string[];
+  /** Current-review criteria differences from the previous follow-up checkpoint. */
+  criteriaChanges?: ReviewCriteriaChange[];
   taskId: string;
+  /** Stable reference for continuing this completed task as a Review Follow-up. */
+  conversationId?: string;
+  /** Present when the completed report is preserved without a usable continuation checkpoint. */
+  checkpointUnavailable?: ReviewCheckpointUnavailableReason;
   mode: ReviewMode;
   modelId: string;
   /** Requested Reviewer Thinking Level for this task. */
@@ -334,6 +360,8 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
         summary: string;
         findings: ReviewFinding[];
         criteriaCoverage: CriteriaCoverage;
+        reconciliation?: ReviewFindingReconciliation[];
+        obligations?: ReviewObligation[];
       }
     | {
         status: "failed";

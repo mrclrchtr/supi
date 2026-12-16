@@ -35,10 +35,14 @@ export function registerReviewBatchOwner(pi: ExtensionAPI): () => ReviewBatchOwn
         noticeGranularity: "batch",
         buildNotice: buildReviewCompletionNotice,
         collection: {
-          collect: (_callId, batch, ctx) => {
+          collect: (callId, batch, ctx) => {
             const executionId = batch.handle.outcome()?.details.executionId;
             const feedbackAvailable = reviewFeedbackAvailable(ctx, executionId);
-            return collectReviewBatch(batch, ctx.cwd, { feedbackAvailable });
+            return collectReviewBatch(batch, ctx.cwd, {
+              callId,
+              branch: ctx.sessionManager.getBranch(),
+              feedbackAvailable,
+            });
           },
           cancel: (batch, { requested }, ctx) =>
             cancelReviewBatch(

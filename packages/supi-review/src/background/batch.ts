@@ -1,6 +1,8 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { type RunBatch, readResultCollection } from "@mrclrchtr/supi-agent-runtime/api";
 import type { PostReviewPolicy } from "../config.ts";
+import type { ReviewStoredTaskResult } from "../tool/review_run/checkpoint-types.ts";
+import type { CompletedReviewOutcome } from "../tool/review_run/result.ts";
 import type { ReviewBatchHandle } from "./handle.ts";
 
 /** Custom message type of Background Review Completion Notices. */
@@ -10,6 +12,15 @@ export const REVIEW_COMPLETION_MESSAGE_TYPE = "supi-review-completion";
 export interface ReviewBatchData {
   /** Post-Review Policy configured when the Review started; applied to the complete report. */
   readonly postReviewPolicy: PostReviewPolicy;
+  /**
+   * Background collection hook: assemble stable task checkpoints and select the checkpoint
+   * payloads for one collection call. Optional for tests and older bundled runtime batches.
+   */
+  readonly prepareCollection?: (
+    callId: string,
+    outcome: CompletedReviewOutcome,
+    branch: readonly SessionEntry[],
+  ) => readonly ReviewStoredTaskResult[];
 }
 
 /** One session-owned Background Review. */

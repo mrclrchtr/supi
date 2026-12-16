@@ -104,15 +104,38 @@ describe("supi-review extension", () => {
       await pi.emit("session_start", { type: "session_start", reason: "reload" }, ctx);
       return getTool(pi, "review_run");
     };
+    const freshTask = (parameters: unknown) => {
+      const item = (
+        parameters as {
+          properties: {
+            tasks: {
+              items: {
+                properties?: { profile?: { enum?: string[]; description?: string } };
+                anyOf?: Array<{
+                  properties?: { profile?: { enum?: string[]; description?: string } };
+                }>;
+              };
+            };
+          };
+        }
+      ).properties.tasks.items;
+      return (
+        item.properties
+          ? item
+          : item.anyOf?.find(
+              (candidate) => candidate.properties && "profile" in candidate.properties,
+            )
+      ) as { properties: { profile: { enum?: string[]; description?: string } } };
+    };
     const tool = await start(true);
     const schema = JSON.parse(JSON.stringify(tool.parameters));
-    expect(schema.properties.tasks.items.properties.profile.enum).toEqual([
+    expect(freshTask(schema).properties.profile.enum).toEqual([
       "standards",
       "spec",
       "states",
       ...ids.slice(0, 32),
     ]);
-    expect(schema.properties.tasks.items.properties.profile.description).toContain("Check task-31");
+    expect(freshTask(schema).properties.profile.description).toContain("Check task-31");
     expect(JSON.stringify(schema)).not.toContain("private-rules.md");
     expect(
       Value.Check(schema, {
@@ -136,8 +159,7 @@ describe("supi-review extension", () => {
     expect(JSON.stringify(blocked.parameters)).toContain("unavailable project overrides");
     const untrusted = await start(false);
     expect(
-      JSON.parse(JSON.stringify(untrusted.parameters)).properties.tasks.items.properties.profile
-        .enum,
+      freshTask(JSON.parse(JSON.stringify(untrusted.parameters))).properties.profile.enum,
     ).toEqual(["standards", "spec", "states"]);
     for (const [registered, profile] of [
       [tool, "task-32"],

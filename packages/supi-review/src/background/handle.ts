@@ -30,7 +30,7 @@ export interface StartReviewBatchOptions {
   /** Stops the Reviewer Sessions, like {@link ReviewBatchHandle.stop}; the session close signal. */
   readonly signal?: AbortSignal;
   /** Called with the batch ID each time a Review Task reaches its result. */
-  onTaskResult(batchId: string): void;
+  onTaskResult(batchId: string, taskResult: ReviewTaskResult): void;
 }
 
 /**
@@ -57,7 +57,7 @@ export function startReviewBatch(
       runKeys,
       onTaskResult: (taskResult) => {
         finished.set(taskResult.taskId, taskResult);
-        options.onTaskResult(batchId);
+        options.onTaskResult(batchId, taskResult);
       },
     },
   }).then((completed) => {
@@ -66,13 +66,14 @@ export function startReviewBatch(
   });
   let stopping: Promise<void> | undefined;
   const results = () => tasks.flatMap((task) => finished.get(task.taskId) ?? []);
+  const partialBase = reviewBatchDetails(prepared, []);
   return {
     batchId,
     runKeys,
     tasks,
     result,
     outcome: () => outcome,
-    partialDetails: () => reviewBatchDetails(prepared, results()),
+    partialDetails: () => ({ ...partialBase, results: results() }),
     snapshot: () => ({ results: results() }),
     stop: () => {
       if (!stopping) {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type {
+  ReviewFindingReconciliation,
+  ReviewObligation,
+} from "../../src/reconciliation-types.ts";
 import { buildPostReviewInstruction } from "../../src/tool/review_run/post-policy.ts";
 import type { ReviewBatchDetails, ReviewReportReference } from "../../src/types.ts";
+import { finding } from "../helpers/review-fixtures.ts";
 
 const output: ReviewReportReference = {
   truncated: true,
@@ -31,14 +36,12 @@ function makeDetails(options: { findings?: boolean; partial?: boolean } = {}): R
       criteriaCoverage: { status: "complete" },
       findings: hasFindings
         ? [
-            {
-              title: "Missing guard",
+            finding("Missing guard", {
               description: "The change accepts invalid input.",
               blocksAcceptance: true,
               impact: "high",
-              effort: "small",
               confidence: 0.7,
-            },
+            }),
           ]
         : [],
     },
@@ -85,6 +88,33 @@ function makeDetails(options: { findings?: boolean; partial?: boolean } = {}): R
   };
 }
 
+const carriedObligation: ReviewObligation = {
+  reference: "F1",
+  finding: finding("Historical issue"),
+  explanation: "The evidence gap remains.",
+};
+const historicalReconciliation: ReviewFindingReconciliation = {
+  reference: "F1",
+  disposition: "unverified",
+  explanation: "The evidence gap remains.",
+  finding: carriedObligation.finding,
+};
+
+function withFollowUpData(details: ReviewBatchDetails): ReviewBatchDetails {
+  const [result] = details.results;
+  if (result?.status !== "completed") throw new Error("Missing completed result.");
+  return {
+    ...details,
+    results: [
+      {
+        ...result,
+        obligations: [carriedObligation],
+        reconciliation: [historicalReconciliation],
+      },
+    ],
+  };
+}
+
 describe("post-review policy", () => {
   const sharedTail = [
     "Whenever this flow results in fixes, the applicability gate comes first: fix only findings that are current, non-duplicate, compatible with other findings, and actionable against the live checkout.",
@@ -95,6 +125,30 @@ describe("post-review policy", () => {
     expect(buildPostReviewInstruction("ask", makeDetails({ findings: false }), output)).toBe(
       undefined,
     );
+  });
+
+  it("does not trigger for carried obligations with zero current findings", () => {
+    const details = withFollowUpData(makeDetails({ findings: false }));
+    const [result] = details.results;
+    if (result?.status !== "completed") throw new Error("Missing completed result.");
+    const obligationsOnly: ReviewBatchDetails = {
+      ...details,
+      results: [{ ...result, verdict: "incomplete" }],
+    };
+    for (const policy of ["ask", "verify", "verify-and-fix", "fix", "report"] as const) {
+      expect(buildPostReviewInstruction(policy, obligationsOnly, output)).toBeUndefined();
+    }
+  });
+
+  it("counts only current findings and keeps historical reconciliation out of automatic fixes", () => {
+    const instruction =
+      buildPostReviewInstruction("fix", withFollowUpData(makeDetails()), output) ?? "";
+    expect(instruction).toContain("reported 1 finding");
+    expect(instruction).not.toContain("reported 2 findings");
+    expect(instruction).not.toContain("reported 3 findings");
+    expect(instruction).toContain("historical");
+    expect(instruction).toContain("not additional current findings");
+    expect(instruction).toContain("do not fix them automatically");
   });
 
   it("keeps findings from completed tasks actionable in a partial batch", () => {

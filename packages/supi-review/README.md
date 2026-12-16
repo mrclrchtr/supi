@@ -8,12 +8,12 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-review)](https://www.npmjs.com/package/@mrclrchtr/supi-review)
 
-The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four independent reviewers that inspect one frozen copy of your Git changes against criteria you name, such as your coding standards or an issue. Each reviewer returns its own findings and verdict, while you and the agent continue to work.
+The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four independent reviewers that inspect one frozen copy of your Git changes against criteria you name, such as your coding standards or an issue. Each reviewer returns its own findings and verdict, while you and the agent continue to work. You can continue one completed reviewer on a new frozen copy to check fixes; fresh reviews remain the default.
 
 | | |
 |---|---|
 | For | The agent: 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,250 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
+| Context cost | ~1,450 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -119,6 +119,16 @@ A report longer than Pi's tool output limit (50 KB or 2,000 lines) shows its beg
 
 When a review has findings, the agent asks you what to verify or fix. Change this with **After review** (see [Settings](#settings)). A direct instruction from you always has priority.
 
+### Review follow-ups
+
+A completed task result includes a conversation reference (`conversationId`) when its Reviewer Session captured usable context for a checkpoint. To have the same reviewer check revised work, ask the agent to follow up on that reviewer, or pass `tasks: [{ continue: { conversationId } }]` to `review_run` with a new target. Fresh reviews stay the default: use a fresh review for independent judgment, a different comparison base or changed task inputs, and follow up only to have the same reviewer recheck earlier findings. Failed, canceled and timed-out tasks have no conversation reference. A completed task whose Reviewer Session captured no usable context keeps its report and verdict without a conversation reference.
+
+- **Selection and scope.** A follow-up keeps the original task id, mode, instructions, profile, sources, scope, shared context and repository; `continue` tasks accept no other task fields. A Review can mix follow-ups with fresh tasks. A fresh sibling on the same target inherits only the batch scope and shared context, never another reviewer's history. Follow-ups in one Review must agree on repository, scope and shared context, and change follow-ups share one pinned before commit.
+- **Targets and criteria.** The Review freezes a new target, then reads the current profile contents, criteria sources and repository instruction files. For a `change` follow-up, omit `from` from the target or supply a ref that still resolves to the original before commit; a different or unavailable base needs a fresh review, and an empty change fails. A `state` follow-up stays state-only and rejects `from`. Changed, added or removed criteria and instruction files appear in the packet and report for both modes; missing or unusable required inputs fail and keep the earlier conversation usable.
+- **Reconciliation and verdict.** The reviewer reconciles every direct predecessor finding and carried unverified obligation by stable reference (`F1`, …) with one explained disposition: `open` (linked to a current finding), `resolved`, `not_applicable`, or `unverified`. Earlier entries are not current findings and do not change finding counts. For a follow-up, incomplete Criteria Coverage or a carried unverified obligation gives `incomplete` even with zero current findings, unless a current blocking finding gives `issues`.
+- **Collection and history.** In the background, collect a completed Review with `agent_result` before you continue one of its tasks. Repeated collection returns the same report without advancing the conversation again; a failed, canceled or timed-out follow-up keeps the previous conversation usable. A completed follow-up that captured no usable context still reports its verdict and findings without a conversation reference, releases its predecessor for a retry, and leaves siblings unaffected. A pending background follow-up blocks another advance only on the branch where it launched; returning to that branch blocks again until collection. The latest conversation on the active session branch can continue after you reopen the session and follows Pi's branches, forks and clones; a reference that is off-branch or whose saved data is missing or damaged fails instead of starting a fresh reviewer.
+- **Evidence.** Earlier messages, tool results and reported test claims are history, not current Target Evidence. The reviewer inspects the new frozen target for the whole assignment, including callers and regressions outside the earlier fix. The Post-Review Policy still applies: verify current findings against your live checkout.
+
 ### See progress
 
 - **Footer.** One entry shows the running reviews (`⠋ review 1/3`), a finished background review that the agent did not collect yet (`review ready`), or the verdict counts of the latest review (`review ✗1 ?1 ⚠1 ✓2`: issues, incomplete, pass with findings, pass). Without the SuPi footer, Pi's status line shows the same text.
@@ -162,7 +172,7 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 | Bootstrap command | `bootstrapCommand` | empty | Shell command that runs once in the review copy before reviewers start, for example `pnpm install --frozen-lockfile`. When empty, a reviewer can install dependencies when needed. |
 | After review | `postReviewPolicy` | `ask` | What the agent does when a review has findings: `ask`, `verify` (then ask), `verify-and-fix`, `fix`, or `report` |
 | Review pilot | `pilotEnabled` | off | Measures each Review locally and lets the agent record Finding Assessments with `review_feedback` after a complete Review (needs **Agent tools**) |
-| Local reviewer replay | `auditEnabled` | off | Saves every reviewer conversation for seven days and gives the agent `review_audit` to read them (needs **Agent tools**) |
+| Local reviewer replay | `auditEnabled` | off | Saves a private seven-day replay of every task's messages and tool output and gives the agent `review_audit` to read it (needs **Agent tools**). Review follow-ups use your session file instead. |
 | Footer indicator | `footerIndicator` | on | Shows the review entry in the footer |
 
 Changes apply at once. **Reviewer thinking level** accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; an invalid value stops the review with an error.
@@ -173,10 +183,10 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 | When | Cost |
 |---|---|
-| Every request | ~1,250 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,050 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~1,450 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,200 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback`, after you turn on **Review pilot**; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
-| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A failed reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
+| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
 
 To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
 
@@ -187,6 +197,7 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 - Each review creates a temporary Git worktree and removes it when the review ends. The worktree uses disk space for one checkout of the repository.
 - A root `CLAUDE.md` or `AGENTS.md` larger than 100,000 bytes stops the review before it starts. Other instruction file names come from the Code Intelligence setting `instructionFileNames`; a project value of this setting applies only in trusted projects.
 - There is no limit on concurrent reviews. Each has its own worktree and up to four reviewer sessions.
+- Saved reviewer conversations are stored in your session file, so the file becomes larger. A conversation off the active branch, or with missing or damaged saved data, cannot continue; SuPi does not start a fresh reviewer in its place.
 
 ## Privacy and security
 
@@ -194,7 +205,8 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.
 - In a project that you have not trusted, its `.pi/supi/config.json` cannot set the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, **After review**, or **Review pilot**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
 - With **Reviewer codemode**, auxiliary model calls can send repository content to other providers and cost money. With **Reviewer web access**, search queries and URLs go to external services.
-- **Local reviewer replay** saves reviewer messages, tool calls, and tool output under `~/.pi/agent/supi-review/audits/`, readable only by your user. Each replay is deleted after seven days.
+- **Saved reviewer conversations.** Each successfully completed task stores its reviewer conversation in private tool-result details in your Pi session file for Review follow-ups. The details are not part of the model-facing result, but the session file, copies and exports include them, follow your session's retention, and can contain repository source text, tool output and thinking content when the provider returns it. SuPi does not expire them separately. Continuing a reviewer sends that saved history to the reviewer model's provider again, under the current reviewer settings and project trust; an untrusted project or a missing or no longer admitted required profile fails instead of falling back. A saved conversation does not restore old tool access.
+- **Local reviewer replay** saves reviewer messages, tool calls, and tool output under `~/.pi/agent/supi-review/audits/`, readable only by your user. Each replay is deleted after seven days. It is separate from saved reviewer conversations and omits thinking blocks and thought signatures.
 - **Review pilot** appends compact entries to your local Pi session files: Review and task IDs, delivery, reviewer and assessing model IDs, thinking levels, status, verdict and Criteria Coverage values, timings, change size, finding counts and metadata, recovery attempts, and the enumerated Finding Assessments. Project grouping uses an opaque key, not a path. It stores no finding text, source code, prompts, tool arguments or transcripts, and the report prints aggregates only. It needs no **Local reviewer replay** or **Debug** setting and sends nothing to any service.
 
 ## Troubleshooting
@@ -203,3 +215,4 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 - **Reviewers search for missing dependencies.** Set **Bootstrap command** to your install command.
 - **A branch review shows unrelated reversed changes.** The start point is the tip of the base branch; use the merge base.
 - **The agent cannot see the rest of a report.** The report file is gone when your operating system has cleared its temporary directory, or it could not be written; the result then says so. Run the review again.
+- **A Review Follow-up is rejected.** Collect a completed background Review with `agent_result` first, stay on the session branch where the earlier task was saved, and keep the original scope, shared context and change base. A different base needs a fresh review. A completed task without a conversation reference cannot continue because its Reviewer Session captured no usable context; start a fresh review.

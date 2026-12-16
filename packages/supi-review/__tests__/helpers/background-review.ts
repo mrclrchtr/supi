@@ -79,8 +79,10 @@ export interface ReviewHarnessExtras {
   readonly config?: Record<string, unknown>;
   /** Opt the Review extension's internal pilot measurement into this harness. */
   readonly pilot?: ReviewHarnessPilot;
-  /** Persist the parent session to disk so the local report can read pilot records. */
+  /** Persist the parent session to disk so reopenParent restores it from JSONL or the local report reads pilot records. */
   readonly persistentParent?: boolean;
+  /** Prepare repository files before the extension's first session_start. */
+  readonly beforeStart?: (directory: string) => void;
 }
 
 /** A background harness around the real Review extension and a real Git repository. */
@@ -94,6 +96,7 @@ export function reviewHarness(
     pilot && review.pilotEnabled === undefined ? { ...review, pilotEnabled: true } : review;
   return backgroundHarness({
     sdk,
+    ...(extras.persistentParent ? { persistentParent: true } : {}),
     extension: (pi) => {
       let active: ExtensionContext | undefined;
       pi.on("session_start", (_event, ctx) => {
@@ -111,20 +114,29 @@ export function reviewHarness(
       for (const extension of extras.extensions ?? []) extension(pi);
     },
     childPrompt: (id) => `Review ${id} carefully.`,
-    ...(extras.persistentParent ? { persistentParent: true } : {}),
     projectTrusted: true,
-    prepare: ({ directory }) => prepareRepository(directory, reviewConfig, extras.config),
+    prepare: ({ directory }) => {
+      prepareRepository(directory, reviewConfig, extras.config);
+      extras.beforeStart?.(directory);
+    },
   });
 }
 
 /** The SDK inputs of one controlled Reviewer Session. */
-export function reviewerInputs(sdk: ControlledSdk, current: BackgroundHarness, id: string) {
-  const child = current.child(id);
+export function reviewerInputsForChild(
+  sdk: ControlledSdk,
+  child: BackgroundHarness["children"][number],
+) {
   const call = sdk.createAgentSession.mock.calls.find(
     ([inputs]) => inputs.sessionManager === child.session.sessionManager,
   );
-  if (!call) throw new Error(`Missing SDK inputs for ${id}.`);
+  if (!call) throw new Error("Missing SDK inputs for Reviewer child.");
   return { child, inputs: call[0] as { cwd: string; customTools: ToolDefinition[] } };
+}
+
+/** The SDK inputs of one controlled Reviewer Session, found by first-prompt text. */
+export function reviewerInputs(sdk: ControlledSdk, current: BackgroundHarness, id: string) {
+  return reviewerInputsForChild(sdk, current.child(id));
 }
 
 /** Submit a structured review through the child's real submit tool, then end its prompt. */

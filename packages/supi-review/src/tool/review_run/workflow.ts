@@ -1,28 +1,22 @@
 import type {
   AgentRunAuxiliaryModelSnapshot,
+  AgentRunContext,
   AgentRunProviderAuthority,
   AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import {
-  captureAgentRunAuxiliaryModels,
-  combineAgentRunUsage,
-  raceAgentRunStartup,
-} from "@mrclrchtr/supi-agent-runtime/api";
-import { runDependencyBootstrap } from "@mrclrchtr/supi-agent-runtime/workspace";
+import { combineAgentRunUsage, raceAgentRunStartup } from "@mrclrchtr/supi-agent-runtime/api";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
-import { isRootCommit, resolveReviewSnapshot, summarizeReviewSnapshot } from "../../git.ts";
+import type { ReviewCriteriaChange } from "../../criteria-types.ts";
+import { summarizeReviewSnapshot } from "../../git.ts";
 import {
   executeMeasuredReviewTasks,
   prepareReviewWithPilot,
   type ReviewPilotOptions,
   type ReviewPilotRun,
 } from "../../pilot/measure.ts";
-import { normalizeReviewInput } from "../../review-input.ts";
-import { normalizeReviewScope } from "../../review-scope.ts";
-import { resolveReviewCriteria } from "../../target/criteria.ts";
-import { reviewTargetEndpoints } from "../../target/input.ts";
+import type { resolveReviewCriteria } from "../../target/criteria.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
 import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
@@ -32,16 +26,24 @@ import type {
   ReviewScope,
   ReviewSnapshot,
   ReviewTargetSpec,
-  ReviewTask,
   ReviewTaskResult,
 } from "../../types.ts";
 import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
+import type { ReviewRunCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
 import {
   executeReviewTasks,
   type ReviewExecutionBatch,
   type ReviewExecutionUpdate,
 } from "./execution.ts";
-import { materializeReviewWorkspaceWithScope } from "./workspace-preparation.ts";
+import { resolvePreparedCriteria } from "./workflow-continuation.ts";
+import {
+  bootstrapReviewWorkspace,
+  captureReviewerAuxiliaryModels,
+  materializeReviewWorkspaceWithScope,
+  resolveReviewInput,
+  reviewModeSnapshot,
+  targetRuleError,
+} from "./workflow-target.ts";
 
 /** Tool update callback signature shared across workflow adapters. */
 type OnUpdate = ReviewExecutionUpdate;
@@ -78,105 +80,10 @@ export interface RunReviewInput {
   pilot?: ReviewPilotOptions;
   signal?: AbortSignal;
   onUpdate?: OnUpdate;
-}
-
-/** Translate a resolveReviewSnapshot error to a no-target reason. */
-function snapshotErrorReason(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return "Could not resolve the Review Target.";
-}
-interface DependencyBootstrapInput {
-  cwd: string;
-  command?: string;
-  signal?: AbortSignal;
-  onUpdate?: OnUpdate;
-}
-
-/** Run the configured command once before reviewers share the workspace. */
-async function bootstrapReviewWorkspace(input: DependencyBootstrapInput): Promise<boolean> {
-  const command = input.command?.trim();
-  if (!command) return false;
-  input.onUpdate?.({
-    content: [{ type: "text", text: "Bootstrapping dependencies…" }],
-    details: {},
-  });
-  await runDependencyBootstrap(input.cwd, command, input.signal);
-  return true;
-}
-
-function hasChangeTask(tasks: ReviewTask[]): boolean {
-  return tasks.some((task) => task.mode === "change");
-}
-
-/** Use an after-state title when every task audits the current filesystem state. */
-function reviewModeSnapshot(snapshot: ReviewSnapshot, review: ReviewInput): ReviewSnapshot {
-  if (!hasChangeTask(review.tasks) && snapshot.target.includeUncommittedChanges) {
-    return { ...snapshot, title: "Current filesystem" };
-  }
-  return snapshot;
-}
-
-async function targetRuleError(
-  snapshot: ReviewSnapshot,
-  review: ReviewInput,
-  signal?: AbortSignal,
-): Promise<string | undefined> {
-  const change = hasChangeTask(review.tasks);
-  const requestedTarget = reviewTargetEndpoints(snapshot.requestedTarget);
-  if (!change && requestedTarget.from !== undefined) {
-    return "Review Targets for all-state tasks must not set from.";
-  }
-  if (!snapshot.target.includeUncommittedChanges && change && requestedTarget.from === undefined) {
-    return "A committed change Review Target requires an explicit from endpoint.";
-  }
-  if (!snapshot.target.includeUncommittedChanges && change) {
-    const root = await isRootCommit(snapshot.repositoryRoot, snapshot.target.toCommit, signal);
-    if (root) return "A committed change Review Target cannot use a root commit as to.";
-  }
-  if (change && snapshot.changes.length === 0) return emptyChangeError(snapshot.target);
-  return undefined;
-}
-
-/**
- * Explain an empty change and the usual cause: the Review freezes the session's working
- * directory, so work in another Git worktree only appears as a committed target.
- */
-function emptyChangeError(target: ReviewSnapshot["target"]): string {
-  const from = target.fromCommit?.slice(0, 12) ?? "(none)";
-  const to = target.includeUncommittedChanges
-    ? "the session's working tree"
-    : target.toCommit.slice(0, 12);
-  return [
-    `Every change Review Task requires a non-empty canonical change; ${from} → ${to} has none.`,
-    "A Review freezes the session's working directory. For work in another Git worktree, commit it there and pass target committed: { from: <base commit>, to: <branch> }.",
-  ].join(" ");
-}
-
-type ResolvedReviewInput =
-  | { kind: "ready"; snapshot: ReviewSnapshot; review: ReviewInput; scope: ReviewScope }
-  | { kind: "no-target"; reason: string }
-  | { kind: "invalid"; reason: string };
-
-/** Normalize Review input and resolve its Review Target. */
-async function resolveReviewInput(input: RunReviewInput): Promise<ResolvedReviewInput> {
-  try {
-    const review = normalizeReviewInput(input.review);
-    const scope = normalizeReviewScope(input.scope);
-    // Materialization later verifies this exact snapshot.
-    const snapshot = await resolveReviewSnapshot(input.cwd, input.target, input.signal);
-    return { kind: "ready", snapshot, review, scope };
-  } catch (error) {
-    input.signal?.throwIfAborted();
-    return { kind: "no-target", reason: snapshotErrorReason(error) };
-  }
-}
-
-function captureReviewerAuxiliaryModels(
-  enabled: boolean | undefined,
-  providerAuthority?: AgentRunProviderAuthority,
-): Promise<AgentRunAuxiliaryModelSnapshot | undefined> {
-  if (!enabled || !providerAuthority) return Promise.resolve(undefined);
-  return captureAgentRunAuxiliaryModels(providerAuthority);
+  /** Review Follow-up state; absent for fresh Reviews. */
+  continuation?: ReviewRunContinuation;
+  /** Private capture sink for checkpoint assembly; never serialized. */
+  capture?: ReviewRunCapture;
 }
 
 /**
@@ -198,6 +105,8 @@ export interface PreparedReview {
   readonly instructionFiles: ReviewInstructionFiles;
   /** Private criteria frozen for each task before bootstrap. */
   readonly criteria?: Awaited<ReturnType<typeof resolveReviewCriteria>>["criteria"];
+  /** Structured criteria differences against the predecessor checkpoint, for follow-ups. */
+  readonly criteriaChanges?: ReadonlyMap<string, readonly ReviewCriteriaChange[]>;
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
   /** Opt-in pilot measurement of this Review; absent when not opted in. */
   readonly pilot?: ReviewPilotRun;
@@ -267,22 +176,20 @@ async function prepareReviewCore(
   const { workspace } = materializedWorkspace;
 
   const trust = supiProjectTrustFor(input.cwd, input.projectTrusted ?? false);
-  let selection: Awaited<ReturnType<typeof resolveReviewCriteria>>;
-  try {
-    selection = await resolveReviewCriteria({
-      root: workspace.cwd,
-      cwd: input.cwd,
-      review,
-      scope,
-      trust,
-      projectProfileIds: input.projectProfileIds,
-      snapshot,
-    });
-  } catch (error) {
-    await workspace.cleanup();
-    input.signal?.throwIfAborted();
-    return { kind: "invalid", reason: error instanceof Error ? error.message : String(error) };
-  }
+  const preparedCriteria = await resolvePreparedCriteria({
+    workspace,
+    cwd: input.cwd,
+    review,
+    scope,
+    trust,
+    projectProfileIds: input.projectProfileIds,
+    snapshot,
+    ...(input.continuation ? { continuation: input.continuation } : {}),
+    ...(input.capture ? { capture: true } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
+  });
+  if (preparedCriteria.kind === "invalid") return preparedCriteria;
+  const { selection, criteriaDigests, criteriaIdentities, criteriaChanges } = preparedCriteria;
 
   let dependencyBootstrapConfigured: boolean;
   try {
@@ -298,6 +205,16 @@ async function prepareReviewCore(
     return { kind: "invalid" as const, reason: "Configured Dependency Bootstrap failed." };
   }
 
+  if (input.capture) {
+    input.capture.prepared = {
+      repositoryRoot: snapshot.repositoryRoot,
+      requestedTarget: snapshot.requestedTarget,
+      resolvedTarget: snapshot.target,
+      criteriaDigests,
+      criteriaIdentities,
+    };
+  }
+
   const { signal: _signal, onUpdate: _onUpdate, pilot: _pilot, ...request } = input;
   return {
     kind: "prepared",
@@ -309,6 +226,7 @@ async function prepareReviewCore(
       workspace,
       dependencyBootstrapConfigured,
       ...selection,
+      ...(criteriaChanges ? { criteriaChanges } : {}),
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
       ...(pilot ? { pilot } : {}),
     },
@@ -343,6 +261,7 @@ export async function executePreparedReview(
           : undefined,
         dependencyBootstrapConfigured: prepared.dependencyBootstrapConfigured,
         criteria: prepared.criteria,
+        criteriaChanges: prepared.criteriaChanges,
         instructionFiles: prepared.instructionFiles,
         providerAuthority: request.providerAuthority,
         recoveryModel: request.recoveryModel,
@@ -354,6 +273,32 @@ export async function executePreparedReview(
         targetDiff: workspace.targetDiff,
         batch: control.batch,
         pilot,
+        ...(request.continuation
+          ? {
+              sharedContextPreserved: true,
+              taskContexts: new Map(
+                [...request.continuation.tasks].map(([taskId, continuation]) => [
+                  taskId,
+                  continuation.baseContext,
+                ]),
+              ),
+              taskReconciliation: new Map(
+                [...request.continuation.tasks].map(([taskId, continuation]) => [
+                  taskId,
+                  { targets: continuation.reconciliationTargets },
+                ]),
+              ),
+            }
+          : {}),
+        ...(request.capture
+          ? {
+              onTaskContext: (taskId: string, context: AgentRunContext | undefined) => {
+                if (!request.capture) return;
+                request.capture.taskContexts ??= new Map();
+                request.capture.taskContexts.set(taskId, context);
+              },
+            }
+          : {}),
       }),
     );
   } finally {

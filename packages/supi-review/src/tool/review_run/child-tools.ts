@@ -1,9 +1,10 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
 import type { ReviewSubmission } from "../../types.ts";
 import { normalizeDeclineReason } from "./recovery.ts";
-import { reviewSubmissionSchema } from "./schemas.ts";
+import { reviewFollowUpSubmissionSchema, reviewSubmissionSchema } from "./schemas.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 
 const declineReviewRecoverySchema = Type.Object(
@@ -57,27 +58,54 @@ export interface ReviewRecoveryTerminalState {
   reason?: string;
   /** Reject an inspection retry that skipped the target. */
   canSubmit?: (callId: string) => Promise<boolean>;
+  /** Persistent evidence requirement for a follow-up Reviewer Session. */
+  requiresCurrentEvidence?: (callId: string) => Promise<boolean>;
+}
+
+type RecoverySubmissionCheck = "ok" | "conflict" | "missing-target-evidence";
+
+async function checkRecoverySubmission(
+  id: string,
+  recovery: ReviewRecoveryTerminalState | undefined,
+): Promise<RecoverySubmissionCheck> {
+  if (!recovery) return "ok";
+  if (recovery.choice === "declined" || recovery.choice === "conflict") return "conflict";
+  const hasCurrentEvidence = !recovery.requiresCurrentEvidence
+    ? true
+    : await recovery.requiresCurrentEvidence(id);
+  const retryAllowsSubmit = !recovery.canSubmit ? true : await recovery.canSubmit(id);
+  return hasCurrentEvidence && retryAllowsSubmit ? "ok" : "missing-target-evidence";
+}
+
+function normalizationOptions(options: { readonly reconciliation?: ReviewReconciliationContext }) {
+  return options.reconciliation ? { reconciliation: options.reconciliation } : {};
 }
 
 /** Build the fixed structured delivery tool retained for one Reviewer Session. */
 export function createReviewSubmissionTool(
   submission: { value?: ReviewSubmission },
   recovery?: ReviewRecoveryTerminalState,
+  options: { readonly reconciliation?: ReviewReconciliationContext } = {},
 ) {
   const spec = REVIEW_CHILD_TOOL_SPECS.submitReview;
-  return defineTool<typeof spec.parameters, ReviewSubmission | { reason: string }>({
+  const parameters = options.reconciliation ? reviewFollowUpSubmissionSchema : spec.parameters;
+  const normalizeOptions = normalizationOptions(options);
+  return defineTool<typeof parameters, ReviewSubmission | { reason: string }>({
     ...spec,
+    parameters,
     execute: async (id, args) => {
-      if (!Value.Check(spec.parameters, args)) throw new Error("Invalid review submission.");
+      if (!Value.Check(parameters, args)) throw new Error("Invalid review submission.");
       const { verdict: _, ...normalized } = normalizeReviewSubmission(
         args as Parameters<typeof normalizeReviewSubmission>[0],
+        normalizeOptions,
       );
-      if (recovery?.choice === "declined" || recovery?.choice === "conflict") {
-        recovery.choice = "conflict";
+      const check = await checkRecoverySubmission(id, recovery);
+      if (check === "conflict") {
+        if (recovery) recovery.choice = "conflict";
         throw new Error("Submission Recovery already has a terminal choice.");
       }
-      if (recovery?.canSubmit && !(await recovery.canSubmit(id))) {
-        recovery.choice = "conflict";
+      if (check === "missing-target-evidence") {
+        if (recovery) recovery.choice = "conflict";
         return {
           content: [
             { type: "text" as const, text: "No Target Evidence inspected. Review failed." },

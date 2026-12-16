@@ -20,7 +20,7 @@ import type {
   SubmissionRecoveryAttempt,
 } from "../../types.ts";
 import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
-import { hasTargetEvidence } from "./inspection.ts";
+import { hasEvidenceBeforeSubmission, hasTargetEvidence } from "./inspection.ts";
 
 const RECOVERY_TOOLS = ["submit_review", "decline_review_recovery"] as const;
 const RECOVERY_PROMPT = [
@@ -151,20 +151,8 @@ export class ReviewRecoveryPolicy {
           this.options.requestedThinkingLevel,
         ),
       };
-      terminal.canSubmit = (callId) => {
-        const messages = context.session.messages;
-        // A read requested alongside submit_review cannot have informed that submission.
-        const submission = messages.findIndex(
-          (message) =>
-            message.role === "assistant" &&
-            Array.isArray(message.content) &&
-            message.content.some((block) => block?.type === "toolCall" && block.id === callId),
-        );
-        return hasTargetEvidence(
-          invocation,
-          submission < 0 ? messages : messages.slice(0, submission),
-        );
-      };
+      terminal.canSubmit = (callId) =>
+        hasEvidenceBeforeSubmission(invocation, context.session.messages, callId);
       this.#pendingAttempt = {
         turn: context.nextTurn,
         kind: "fresh-inspection",

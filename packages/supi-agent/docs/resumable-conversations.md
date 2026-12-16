@@ -147,7 +147,7 @@ agent_run({
 - Count all newly billed work in the new Agent Run, including nested tool work, compaction, failures, and cancellation.
 - Preserve stored-result receipt rules for parent accounting. Checkpoint persistence and Usage persistence are separate facts when a result hook changes output.
 - Keep full child history outside the parent model context and normal diagnostics. Do not increase model-facing output bounds.
-- Reviewer Runs and finite internal runtime continuations retain their existing policy. They do not gain durable conversations through this change.
+- Reviewer Runs and finite internal runtime continuations keep their own caller-owned policies; Review Follow-ups are defined by `supi-review`.
 
 ## Out of scope
 

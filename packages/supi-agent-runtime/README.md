@@ -27,7 +27,7 @@ The package has no Pi extension entry and no package root export.
 
 | Subpath | Use it to | Main exports |
 |---|---|---|
-| `./api` | Start and observe Agent Runs, build isolated child resources, register the shared `/agents` and `/supi-agent-cleanup` commands, and own background Run Batches | `startAgentRun()`, `startRegisteredAgentRun()`, `createIsolatedAgentResources()`, `createAgentRunProviderAuthority()`, `captureAgentRunAuxiliaryModels()`, `cloneAgentRunContext()`, `createDebugAgentRunRetrospective()`, `registerAgentsCommand()`, `registerAgentCleanupCommand()`, `registerRunBatchOwner()`, `readResultCollection()`, `combineAgentRunUsage()`, `withCancellableLoader()` |
+| `./api` | Start and observe Agent Runs, build isolated child resources, register the shared `/agents` and `/supi-agent-cleanup` commands, and own background Run Batches | `startAgentRun()`, `startRegisteredAgentRun()`, `createIsolatedAgentResources()`, `createAgentRunProviderAuthority()`, `captureAgentRunAuxiliaryModels()`, `cloneAgentRunContext()`, `contextDelta()`, `extendContext()`, `createDebugAgentRunRetrospective()`, `registerAgentsCommand()`, `registerAgentCleanupCommand()`, `registerRunBatchOwner()`, `readResultCollection()`, `combineAgentRunUsage()`, `withCancellableLoader()` |
 | `./workspace` | Create, lease, list, and remove Git worktrees for Agent Runs | `resolveWorktreeRoot()`, `createDisposableWorkspace()`, `createLinkedWorktree()`, `acquireWorktreeLease()`, `listAgentWorkspaces()`, `removeAgentWorkspace()`, `runDependencyBootstrap()` |
 
 The JSDoc in [`src/api.ts`](src/api.ts), [`src/workspace.ts`](src/workspace.ts), and the modules they re-export is the reference. The [ADRs](docs/adr/) record why the runtime owns session mechanics and callers own resource, completion, and evidence policy.
@@ -120,12 +120,12 @@ Omit `authorizedAuxiliaryModels` for children that did not opt in; their auxilia
 
 Callers can set `captureContext: true` on a run to receive finalized native Pi entries and their active leaf in `outcome.context`. Pass that plain data as `inputs.context` on a later run. Each run creates and disposes its own session; the runtime does not keep an idle worker or persist the context itself.
 
-- `cloneAgentRunContext()` copies and validates context before admission. Invalid entry payloads, ancestry, and references are rejected rather than replaced with fresh context.
+- `cloneAgentRunContext()` copies and validates context before admission. Invalid entry payloads, ancestry, and references are rejected rather than replaced with fresh context. `contextDelta()` extracts entries a run added over its restored base, and `extendContext()` rebuilds that validated context after a saved delta.
 - Current caller-owned model, tools, prompt, and resource policy apply to the new run. Saved history does not grant permissions.
 - Native compaction and context-edit entries remain part of the restored history. Run Usage excludes imported history and includes only newly billed work.
 - Capture is opt-in and can be absent when no valid context is available. Failure, cancellation, and timeout can return valid captured context; no interrupted action is replayed automatically.
 - Context can contain source text, tool data, and other sensitive content. Known assistant transport diagnostics are omitted; arbitrary conversation content is not redacted.
-- Callers own storage, retention, branch selection, and result delivery. `supi-agent` stores checkpoints in parent task results. Reviewer Runs retain their existing policy.
+- Callers own storage, retention, branch selection, and result delivery. `supi-agent` and `supi-review` store checkpoints in parent task results.
 
 ### Finite continuation
 

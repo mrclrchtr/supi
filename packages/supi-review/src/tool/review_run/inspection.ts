@@ -120,6 +120,56 @@ function retainedPacket(content: unknown, prompt: string): boolean {
   );
 }
 
+/** Locate the current Reviewer Packet even when compaction retained or summarized history. */
+function currentPacketIndex(prompt: string, messages: AgentRunSessionView["messages"]): number {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message?.role === "user" && retainedPacket(message.content, prompt)) return index;
+  }
+  return -1;
+}
+
+/**
+ * Messages at or after the current Reviewer Packet are current-run evidence only. The runtime
+ * appends the current packet after restored history, so the last matching packet belongs to this
+ * run even when a restored packet has identical content. Compaction keeps a contiguous suffix, so
+ * a compaction that removed the packet also removed all earlier history before it; without a
+ * packet or a compaction summary, fail closed instead of counting restored history.
+ */
+function currentRunMessages(
+  invocation: ReviewerInvocation,
+  messages: AgentRunSessionView["messages"],
+): AgentRunSessionView["messages"] {
+  if (!invocation.context) return messages;
+  const packet = currentPacketIndex(invocation.prompt, messages);
+  if (packet >= 0) return messages.slice(packet);
+  return messages.some((message) => message.role === "compactionSummary") ? messages : [];
+}
+
+/** Whether retained messages before a submission call prove current Target Evidence. */
+export async function hasEvidenceBeforeSubmission(
+  invocation: ReviewerInvocation,
+  messages: AgentRunSessionView["messages"],
+  callId: string,
+): Promise<boolean> {
+  // A restored history can reuse a tool-call id; the latest matching call is this submission.
+  let submission = -1;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (
+      message?.role === "assistant" &&
+      Array.isArray(message.content) &&
+      message.content.some(
+        (block) => block?.type === "toolCall" && (block as { id?: string }).id === callId,
+      )
+    ) {
+      submission = index;
+      break;
+    }
+  }
+  return hasTargetEvidence(invocation, submission < 0 ? messages : messages.slice(0, submission));
+}
+
 /** Inspect retained, provider-visible results. Neither a request nor an error proves delivery. */
 export async function hasTargetEvidence(
   invocation: ReviewerInvocation,
@@ -127,7 +177,7 @@ export async function hasTargetEvidence(
 ): Promise<boolean> {
   const calls = new Map<string, Inspection>();
   const files = new Set<string>();
-  for (const message of messages) {
+  for (const message of currentRunMessages(invocation, messages)) {
     if (
       message.role === "user" &&
       invocation.packetContainsTarget &&

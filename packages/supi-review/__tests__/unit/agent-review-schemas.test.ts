@@ -8,6 +8,21 @@ import { reviewInputSchema, reviewSubmissionSchema } from "../../src/tool/review
 
 const tasks = [{ id: "spec", instructions: "Check the spec.", mode: "change" }];
 
+interface TaskItemSchema {
+  readonly properties?: Record<string, { description?: string; enum?: string[] }>;
+  readonly anyOf?: readonly TaskItemSchema[];
+}
+
+function freshTaskSchema(schema: unknown): TaskItemSchema {
+  const item = (schema as { properties: { tasks: { items: TaskItemSchema } } }).properties.tasks
+    .items;
+  const fresh = item.properties
+    ? item
+    : item.anyOf?.find((candidate) => candidate.properties && "mode" in candidate.properties);
+  if (!fresh?.properties) throw new Error("Missing fresh Review Task schema.");
+  return fresh;
+}
+
 describe("agent review schemas", () => {
   it("publishes explicit working-tree and committed target sources", () => {
     const publishedSchema = JSON.stringify(runReviewSchema);
@@ -30,6 +45,32 @@ describe("agent review schemas", () => {
     expect(publishedSchema).not.toContain("findingScope");
   });
 
+  it("publishes Review Follow-up selection and pinned-base guidance in the default schema", () => {
+    const schema = JSON.stringify(runReviewSchema);
+
+    expect(schema).toContain("Review Follow-up");
+    expect(schema).toContain(
+      "A Review Follow-up keeps the original change before commit; a different base needs a fresh review.",
+    );
+    expect(schema).toContain('"continue"');
+    expect(schema).toContain('"conversationId"');
+    expect(
+      Value.Check(runReviewSchema, { tasks: [{ continue: { conversationId: "review-1" } }] }),
+    ).toBe(true);
+    expect(
+      Value.Check(runReviewSchema, {
+        tasks: [
+          {
+            id: "state",
+            mode: "state",
+            instructions: "Review.",
+            continue: { conversationId: "review-1" },
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
+
   it("guides compact inline handoffs without advertising unavailable profiles", () => {
     const schema = JSON.parse(JSON.stringify(runReviewSchema));
     expect(Object.keys(schema.properties)).toEqual([
@@ -39,7 +80,7 @@ describe("agent review schemas", () => {
       "sharedContext",
       "tasks",
     ]);
-    expect(Object.keys(schema.properties.tasks.items.properties)).toEqual([
+    expect(Object.keys(freshTaskSchema(schema).properties ?? {})).toEqual([
       "id",
       "instructions",
       "profile",
@@ -50,7 +91,7 @@ describe("agent review schemas", () => {
     expect(sharedContext).toMatch(/batch-wide.*exclude task-specific/i);
     expect(sharedContext).toMatch(/completed, pending, or not checked.*revision/i);
     expect(sharedContext).toMatch(/omit full logs/i);
-    const instructions = schema.properties.tasks.items.properties.instructions.description;
+    const instructions = freshTaskSchema(schema).properties?.instructions.description;
     expect(instructions).toMatch(/known requirement-to-source\/test locations/i);
     expect(instructions).toMatch(/navigation hints, not proof of coverage/i);
     expect(instructions).toMatch(/omit unknown mappings/i);
@@ -72,16 +113,15 @@ describe("agent review schemas", () => {
   });
 
   it("accepts omitted and empty targets as the current filesystem", () => {
-    expect(parseRunReviewToolInput({ tasks })).toEqual({
+    const parsed = {
       target: {},
       scope: {},
-      review: { tasks },
-    });
-    expect(parseRunReviewToolInput({ target: {}, tasks })).toEqual({
-      target: {},
-      scope: {},
-      review: { tasks },
-    });
+      scopeProvided: false,
+      sharedContextProvided: false,
+      tasks: [{ kind: "fresh", task: tasks[0] }],
+    };
+    expect(parseRunReviewToolInput({ tasks })).toEqual(parsed);
+    expect(parseRunReviewToolInput({ target: {}, tasks })).toEqual(parsed);
   });
 
   it("preserves the explicit committed target source for later endpoint resolution", () => {
@@ -94,8 +134,26 @@ describe("agent review schemas", () => {
     ).toEqual({
       target: { committed: { from: "topic~1", to: "release" } },
       scope: {},
-      review: { sharedContext: "Issue #287.", tasks },
+      scopeProvided: false,
+      sharedContext: "Issue #287.",
+      sharedContextProvided: true,
+      tasks: [{ kind: "fresh", task: tasks[0] }],
     });
+  });
+
+  it("parses saved Review Follow-up selectors without fresh task fields", () => {
+    expect(
+      parseRunReviewToolInput({ tasks: [{ continue: { conversationId: " review-1 " } }] }),
+    ).toEqual({
+      target: {},
+      scope: {},
+      scopeProvided: false,
+      sharedContextProvided: false,
+      tasks: [{ kind: "follow-up", conversationId: "review-1" }],
+    });
+    expect(() => parseRunReviewToolInput({ tasks: [{ continue: {} }] })).toThrow(
+      "Invalid review execution input.",
+    );
   });
 
   it("keeps target source objects mutually exclusive and closed", () => {

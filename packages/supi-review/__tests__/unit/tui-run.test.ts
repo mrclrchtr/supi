@@ -2,6 +2,12 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { renderRunCall, renderRunResult } from "../../src/tool/review_run/render.ts";
 import type { ReviewBatchDetails } from "../../src/types.ts";
+import {
+  completedResult,
+  containingLine,
+  finding,
+  followUpReconciliation,
+} from "../helpers/review-fixtures.ts";
 
 const theme = {
   fg: (_color: string, text: string) => text,
@@ -114,6 +120,78 @@ describe("review_run TUI", () => {
     expect(output).toContain("workspace: verified · from");
   });
 
+  it("shows criteria changes in the expanded TUI and counts them when collapsed", () => {
+    const changed: ReviewBatchDetails = {
+      ...details,
+      results: [
+        {
+          ...details.results[0],
+          criteriaChanges: [
+            {
+              kind: "profile-origin",
+              profile: "standards",
+              previous: "package",
+              current: "project",
+            },
+            {
+              kind: "criteria-file",
+              path: "rules.md",
+              status: "changed",
+              previousSelections: [null],
+              currentSelections: [["Forms"]],
+            },
+            { kind: "instruction-file", path: "CLAUDE.md", status: "removed" },
+          ],
+        },
+      ],
+    };
+    const expanded = renderRunResult(
+      { content: [], details: changed },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    expect(expanded).toContain('Review Profile "standards" origin changed: package → project');
+    expect(expanded).toContain('Review Criteria source "rules.md" changed');
+    expect(expanded).toContain("Forms");
+    expect(expanded).toContain('Repository instruction file "CLAUDE.md" removed');
+
+    const collapsed = renderRunResult(
+      { content: [], details: changed },
+      { expanded: false, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+    expect(collapsed).toContain("3 criteria changes");
+    expect(collapsed).not.toContain("rules.md");
+  });
+
+  it("shows a completed task's conversation reference and how to continue in the expanded view", () => {
+    const followUpDetails: ReviewBatchDetails = {
+      ...details,
+      results: [
+        {
+          ...completedResult(details.results[0]),
+          conversationId: "review-abc",
+        },
+      ],
+    };
+    const expanded = renderRunResult(
+      { content: [], details: followUpDetails },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    expect(expanded).toContain("state (state)");
+    const conversationLine = containingLine(expanded, "review-abc", "review_run");
+    expect(conversationLine).toMatch(/continue/i);
+  });
+
   it("shows when the effective thinking level was clamped", () => {
     const output = renderRunResult(
       {
@@ -165,5 +243,63 @@ describe("review_run TUI", () => {
     expect(output).toContain("frozen after state");
     expect(output).not.toContain("Filesystem changes");
     expect(output).not.toContain("+2 / -1");
+  });
+
+  it("shows predecessor reconciliation and obligations separately from current findings", () => {
+    const followUpDetails: ReviewBatchDetails = {
+      ...details,
+      results: [
+        {
+          ...completedResult(details.results[0]),
+          verdict: "incomplete",
+          findingCounts: {
+            total: 1,
+            blocking: 0,
+            nonBlocking: 1,
+            byImpact: { low: 0, medium: 1, high: 0 },
+          },
+          summary: "Follow-up review.",
+          findings: [finding("New regression")],
+          ...followUpReconciliation(),
+        },
+      ],
+    };
+    const output = renderRunResult(
+      { content: [], details: followUpDetails },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    expect(output).toContain("1 finding");
+    expect(output).not.toContain("5 findings");
+    expect(output).toContain("Predecessor reconciliation");
+    const openLine = containingLine(output, "F1", "Moved issue");
+    expect(openLine).toContain("open");
+    expect(openLine).toContain("current finding 1");
+    expect(openLine).toContain("New regression");
+    expect(output).toContain("Still missing after the move.");
+    expect(containingLine(output, "F2", "Old issue")).toContain("resolved");
+    expect(output).toContain("Verified the fix.");
+    expect(containingLine(output, "F3", "Removed issue")).toContain("not_applicable");
+    expect(output).toContain("The flagged code was removed.");
+    const unverifiedLine = containingLine(output, "F4", "Unverified issue");
+    expect(unverifiedLine).toContain("unverified");
+    expect(unverifiedLine).toContain("carried obligation");
+    expect(output).toContain("The generated artifact is unavailable.");
+
+    const collapsed = renderRunResult(
+      { content: [], details: followUpDetails },
+      { expanded: false, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+    expect(collapsed).toContain("INCOMPLETE");
+    expect(collapsed).toContain("1 finding");
+    expect(collapsed).not.toContain("5 findings");
+    expect(collapsed).not.toContain("Predecessor reconciliation");
+    expect(collapsed).not.toContain("Moved issue");
   });
 });

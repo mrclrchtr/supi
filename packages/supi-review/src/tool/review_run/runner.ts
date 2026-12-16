@@ -18,7 +18,12 @@ import type {
   ReviewSubmission,
 } from "../../types.ts";
 import { runIsolatedChild } from "./child-session.ts";
-import { createReviewRecoveryDeclineTool, createReviewSubmissionTool } from "./child-tools.ts";
+import {
+  createReviewRecoveryDeclineTool,
+  createReviewSubmissionTool,
+  type ReviewRecoveryTerminalState,
+} from "./child-tools.ts";
+import { hasEvidenceBeforeSubmission } from "./inspection.ts";
 import { InstructionFileUsageObserver } from "./instruction-usage.ts";
 import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
@@ -172,6 +177,78 @@ export interface ReviewerRecoveryObservation {
   recovery?: ReviewPilotRecoveryObservation;
 }
 
+function reviewerProtocolPrompt(
+  invocation: ReviewerInvocation,
+  retrospective: ReturnType<typeof reviewerRetrospective>,
+  webTools: readonly string[],
+): string {
+  return buildReviewerSystemPrompt(
+    invocation.dependencyBootstrapConfigured,
+    invocation.reviewerCodemodeEnabled,
+    Boolean(retrospective),
+    webTools,
+    invocation.cwd,
+    Boolean(invocation.context),
+    Boolean(invocation.reconciliation?.targets.length),
+  );
+}
+
+function submissionNormalization(invocation: ReviewerInvocation) {
+  return invocation.reconciliation ? { reconciliation: invocation.reconciliation } : {};
+}
+
+/** Require current Target Evidence for direct follow-up submissions. */
+function recoveryTerminalState(
+  invocation: ReviewerInvocation,
+  currentSession: () => AgentRunSessionView | undefined,
+): ReviewRecoveryTerminalState {
+  if (!invocation.context) return {};
+  return {
+    requiresCurrentEvidence: async (callId: string) => {
+      const active = currentSession();
+      return active ? hasEvidenceBeforeSubmission(invocation, active.messages, callId) : true;
+    },
+  };
+}
+
+async function withReviewerAudit(input: {
+  readonly invocation: ReviewerInvocation;
+  readonly observation: ReviewerSessionObservation;
+  readonly session: AgentRunSessionView;
+  readonly protocolPrompt: string;
+  readonly result: ReviewerRunResult;
+}): Promise<ReviewerRunResult> {
+  const { invocation, observation, session, protocolPrompt, result } = input;
+  if (!invocation.audit || !observation.trace) return result;
+  try {
+    const replay = observation.capturedReplay
+      ? {
+          ...observation.capturedReplay,
+          trace: {
+            ...observation.capturedReplay.trace,
+            ...(result.usage ? { usage: result.usage } : {}),
+          },
+        }
+      : observation.trace.snapshot(session, result.usage);
+    const audit = await invocation.audit.store.create({
+      task: invocation.task,
+      modelId: invocation.model.canonicalId,
+      thinkingLevel: result.effectiveThinkingLevel,
+      requestedThinkingLevel: result.requestedThinkingLevel,
+      protocolPrompt,
+      packet: invocation.prompt,
+      packetHash: invocation.packetHash,
+      snapshot: summarizeReviewSnapshot(invocation.snapshot),
+      workspaceReceipt: invocation.audit.workspaceReceipt,
+      outcome: auditOutcome(result),
+      ...replay,
+    });
+    return { ...result, audit };
+  } catch {
+    return result;
+  }
+}
+
 /** Run one caller-defined task in an isolated Inspection-only Reviewer Session. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: review, recovery, and continuous audit stay in one adapter lifecycle.
 export async function runReviewer(
@@ -195,8 +272,13 @@ export async function runReviewer(
     };
   }
   const holder: { value?: ReviewSubmission } = {};
-  const recoveryTerminal: { choice?: "submitted" | "declined" | "conflict"; reason?: string } = {};
-  const submit = createReviewSubmissionTool(holder, recoveryTerminal);
+  let session: AgentRunSessionView | undefined;
+  const recoveryTerminal = recoveryTerminalState(invocation, () => session);
+  const submit = createReviewSubmissionTool(
+    holder,
+    recoveryTerminal,
+    submissionNormalization(invocation),
+  );
   const decline = createReviewRecoveryDeclineTool(recoveryTerminal);
   const observation: ReviewerSessionObservation = {
     reviewerExtensionSetStatus: "unobserved",
@@ -206,14 +288,7 @@ export async function runReviewer(
   const originalTools = investigationTools(invocation, webTools, submit.name);
   const runDisplay = reviewerRunDisplay(invocation, effectiveThinkingLevel, originalTools);
   const retrospective = reviewerRetrospective(invocation, runDisplay);
-  const protocolPrompt = buildReviewerSystemPrompt(
-    invocation.dependencyBootstrapConfigured,
-    invocation.reviewerCodemodeEnabled,
-    Boolean(retrospective),
-    webTools,
-    invocation.cwd,
-  );
-  let session: AgentRunSessionView | undefined;
+  const protocolPrompt = reviewerProtocolPrompt(invocation, retrospective, webTools);
   const recovery = new ReviewRecoveryPolicy({
     invocation,
     requestedThinkingLevel,
@@ -224,6 +299,8 @@ export async function runReviewer(
 
   const outcome = await runIsolatedChild<ReviewSubmission>({
     cwd: invocation.cwd,
+    ...(invocation.context ? { context: invocation.context } : {}),
+    ...(invocation.captureContext ? { captureContext: true } : {}),
     ...(invocation.providerAuthority ? { providerAuthority: invocation.providerAuthority } : {}),
     ...(invocation.reviewerCodemodeEnabled && invocation.authorizedAuxiliaryModels
       ? { authorizedAuxiliaryModels: invocation.authorizedAuxiliaryModels }
@@ -254,7 +331,10 @@ export async function runReviewer(
     displayResult: (result) => {
       if (result.kind === "failed") return { failureCode: result.failureCode };
       if (result.kind !== "success") return {};
-      const submission = normalizeReviewSubmission(result.value);
+      const submission = normalizeReviewSubmission(
+        result.value as Parameters<typeof normalizeReviewSubmission>[0],
+        submissionNormalization(invocation),
+      );
       return {
         finalText: submission.summary,
         display: {
@@ -283,32 +363,5 @@ export async function runReviewer(
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };
   if (!invocation.audit || !session || !observation.trace) return result;
-
-  try {
-    const replay = observation.capturedReplay
-      ? {
-          ...observation.capturedReplay,
-          trace: {
-            ...observation.capturedReplay.trace,
-            ...(result.usage ? { usage: result.usage } : {}),
-          },
-        }
-      : observation.trace.snapshot(session, result.usage);
-    const audit = await invocation.audit.store.create({
-      task: invocation.task,
-      modelId: invocation.model.canonicalId,
-      thinkingLevel: effectiveThinkingLevel,
-      requestedThinkingLevel,
-      protocolPrompt,
-      packet: invocation.prompt,
-      packetHash: invocation.packetHash,
-      snapshot: summarizeReviewSnapshot(invocation.snapshot),
-      workspaceReceipt: invocation.audit.workspaceReceipt,
-      outcome: auditOutcome(result),
-      ...replay,
-    });
-    return { ...result, audit };
-  } catch {
-    return result;
-  }
+  return withReviewerAudit({ invocation, observation, session, protocolPrompt, result });
 }

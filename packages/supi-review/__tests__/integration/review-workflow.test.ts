@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
-import type { AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
+import type { AgentRunContext, AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
 import { isRootCommit, resolveReviewSnapshot } from "../../src/git.ts";
 import { REVIEW_LIMITS } from "../../src/review-limits.ts";
 import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
@@ -135,6 +135,34 @@ describe("runReview exact Review Target workflow", () => {
     expect(states).toContain("Partial failure");
     expect(states).not.toContain("Feature Envy");
     expect(JSON.stringify(result.details)).not.toContain("Feature Envy");
+  });
+
+  it("keeps captured reviewer context out of parent-facing review results", async () => {
+    const context: AgentRunContext = {
+      entries: [
+        {
+          type: "message",
+          id: "saved",
+          parentId: null,
+          timestamp: "2026-01-01T00:00:00.000Z",
+          message: { role: "user", content: "PRIVATE REVIEWER TRANSCRIPT", timestamp: 1 },
+        },
+      ],
+      leafId: "saved",
+    };
+    mocks.runReviewer.mockImplementationOnce(async () => ({
+      kind: "success",
+      modelId: model.canonicalId,
+      reviewerExtensionSetStatus: "active",
+      context,
+      value: { summary: "Done", findings: [], criteriaCoverage: { status: "complete" } },
+    }));
+
+    const result = await review(cwd, {}, [stateTask]);
+    if (result.kind !== "completed") throw new Error(result.reason);
+    expect(result.details.results[0]).not.toHaveProperty("context");
+    expect(JSON.stringify(result)).not.toContain("PRIVATE REVIEWER TRANSCRIPT");
+    expect(formatReviewBatch(result.details)).not.toContain("PRIVATE REVIEWER TRANSCRIPT");
   });
 
   it("inherits package instructions only for change profiles without their own instructions", async () => {
@@ -778,6 +806,7 @@ describe("runReview exact Review Target workflow", () => {
     const report = formatReviewBatch(diverged.details);
     expect(report).toContain(`Target warning: from ${mainTip} is not an ancestor`);
     expect(report).toContain(`merge base ${base}`);
+    expect(report).toContain("changing the base needs a fresh review");
 
     mocks.runReviewer.mockClear();
     const linear = await review(cwd, { committed: { from: base } }, [changeTask]);

@@ -8,7 +8,8 @@ vi.mock("../../src/tool/review_run/child-session.ts", () => ({
   runIsolatedChild: mocks.runIsolatedChild,
 }));
 
-import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { AgentRunContext, AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { ReviewAuditTraceCollector } from "../../src/audit/review-audit.ts";
 import { buildReviewPacket } from "../../src/target/packet.ts";
 import { redactDeclineSecrets } from "../../src/tool/review_run/recovery.ts";
@@ -63,15 +64,15 @@ function view(messages: unknown[]): AgentRunSessionView {
   };
 }
 
-function inspection(path = "../target.diff") {
+function inspection(path = "../target.diff", id = "r") {
   return [
     {
       role: "assistant",
-      content: [{ type: "toolCall", id: "r", name: "read", arguments: { path } }],
+      content: [{ type: "toolCall", id, name: "read", arguments: { path } }],
     },
     {
       role: "toolResult",
-      toolCallId: "r",
+      toolCallId: id,
       toolName: "read",
       isError: false,
       content: [{ type: "text", text: "+export const value = 2;" }],
@@ -79,8 +80,184 @@ function inspection(path = "../target.diff") {
   ];
 }
 
+function savedContext(messages: readonly unknown[]): AgentRunContext {
+  const entries: SessionEntry[] = messages.map((message, index) => ({
+    type: "message",
+    id: `saved-${index}`,
+    parentId: index === 0 ? null : `saved-${index - 1}`,
+    timestamp: `2026-01-01T00:00:${String(index).padStart(2, "0")}.000Z`,
+    message: message as never,
+  }));
+  return { entries, leafId: entries.at(-1)?.id ?? null };
+}
+
+function submitArgs() {
+  return {
+    summary: "Stale",
+    findings: [],
+    criteriaCoverage: { status: "complete" },
+  } as never;
+}
+
 describe("Reviewer Submission Recovery", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("ignores restored target evidence when deciding whether recovery may submit", async () => {
+    const historical = [
+      { role: "user", content: invocation.prompt },
+      ...inspection("../target.diff", "restored-read"),
+    ];
+    const restored = savedContext(historical);
+    let recoveryStep: unknown;
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      recoveryStep = await config.continuation.resolveNext({
+        session: view([
+          { role: "compactionSummary", summary: "Retained restored history.", tokensBefore: 100 },
+          ...historical,
+          { role: "user", content: invocation.prompt },
+          { role: "assistant", stopReason: "error", content: [] },
+        ]),
+        initialFailureCode: "missing-completion",
+        nextTurn: 1,
+      });
+      return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
+    });
+
+    await runReviewer({ ...invocation, context: restored });
+    expect(recoveryStep).toBeUndefined();
+  });
+
+  it("rejects a recovery submission supported only by restored evidence", async () => {
+    const historical = [
+      { role: "user", content: invocation.prompt },
+      ...inspection("../target.diff", "restored-read"),
+    ];
+    const restored = savedContext(historical);
+    const messages = [
+      { role: "compactionSummary", summary: "Retained restored history.", tokensBefore: 100 },
+      ...historical,
+      { role: "user", content: invocation.prompt },
+      {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "submit-current", name: "submit_review" }],
+      },
+    ];
+    let submitResult: unknown;
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      const step = await config.continuation.resolveNext({
+        session: view(messages),
+        initialFailureCode: "missing-completion",
+        nextTurn: 1,
+      });
+      expect(step?.prompt).toContain("Start a fresh inspection");
+      const submit = config.customTools.find(
+        (tool: { name: string }) => tool.name === "submit_review",
+      );
+      if (!submit) throw new Error("Missing submit_review.");
+      submitResult = await submit.execute(
+        "submit-current",
+        submitArgs(),
+        undefined,
+        undefined,
+        undefined as never,
+      );
+      return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
+    });
+
+    await runReviewer({ ...invocation, context: restored, recoveryModel });
+    expect(submitResult).toMatchObject({
+      isError: true,
+      details: { reason: "missing-target-evidence" },
+    });
+  });
+
+  it("rejects a restored submission call id reused by the current submission", async () => {
+    const historical = [
+      { role: "user", content: invocation.prompt },
+      ...inspection("../target.diff", "restored-read"),
+      {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "submit-current", name: "submit_review" }],
+      },
+    ];
+    const restored = savedContext(historical);
+    const messages = [
+      { role: "compactionSummary", summary: "Retained restored history.", tokensBefore: 100 },
+      ...historical,
+      { role: "user", content: invocation.prompt },
+      {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "submit-current", name: "submit_review" }],
+      },
+    ];
+    let submitResult: unknown;
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      await config.continuation.resolveNext({
+        session: view(messages),
+        initialFailureCode: "missing-completion",
+        nextTurn: 1,
+      });
+      const submit = config.customTools.find(
+        (tool: { name: string }) => tool.name === "submit_review",
+      );
+      if (!submit) throw new Error("Missing submit_review.");
+      submitResult = await submit.execute(
+        "submit-current",
+        submitArgs(),
+        undefined,
+        undefined,
+        undefined as never,
+      );
+      return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
+    });
+
+    await runReviewer({ ...invocation, context: restored, recoveryModel });
+    expect(submitResult).toMatchObject({
+      isError: true,
+      details: { reason: "missing-target-evidence" },
+    });
+  });
+
+  it("accepts current inspection after restored history", async () => {
+    const historical = [
+      { role: "user", content: invocation.prompt },
+      ...inspection("../target.diff", "restored-read"),
+    ];
+    const restored = savedContext(historical);
+    const messages: unknown[] = [
+      { role: "compactionSummary", summary: "Retained restored history.", tokensBefore: 100 },
+      ...historical,
+      { role: "user", content: invocation.prompt },
+    ];
+    let submitResult: unknown;
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      const step = await config.continuation.resolveNext({
+        session: view(messages),
+        initialFailureCode: "missing-completion",
+        nextTurn: 1,
+      });
+      expect(step?.prompt).toContain("Start a fresh inspection");
+      messages.push(...inspection("../target.diff", "current-read"), {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "submit-current", name: "submit_review" }],
+      });
+      const submit = config.customTools.find(
+        (tool: { name: string }) => tool.name === "submit_review",
+      );
+      if (!submit) throw new Error("Missing submit_review.");
+      submitResult = await submit.execute(
+        "submit-current",
+        submitArgs(),
+        undefined,
+        undefined,
+        undefined as never,
+      );
+      return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
+    });
+
+    await runReviewer({ ...invocation, context: restored, recoveryModel });
+    expect(submitResult).toMatchObject({ details: { summary: "Stale" } });
+  });
 
   it("turns off opted-in codemode for submission recovery and leaves only terminal tools", async () => {
     const authorizedAuxiliaryModels = { classifiers: [], images: [] } as const;

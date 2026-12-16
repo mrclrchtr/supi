@@ -1,6 +1,10 @@
 import { Type } from "typebox";
 import { packageProfiles } from "../../package-profiles.ts";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
+import {
+  REVIEW_FINDING_DISPOSITIONS,
+  REVIEW_FINDING_REFERENCE_PATTERN,
+} from "../../reconciliation-types.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 
 const sourceSchema = Type.Object(
@@ -18,6 +22,27 @@ const sourceSchema = Type.Object(
     ),
   },
   { additionalProperties: false },
+);
+
+const continueTaskSchema = Type.Object(
+  {
+    continue: Type.Object(
+      {
+        conversationId: Type.String({
+          minLength: 1,
+          maxLength: 128,
+          pattern: "\\S",
+          description: "Conversation reference from a completed review_run task.",
+        }),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Review Follow-up: rerun one saved task on the current target with its original assignment.",
+  },
 );
 
 /** Expose only the session's available profiles, never their instructions or sources. */
@@ -78,6 +103,11 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
     },
   );
 
+  const tasks = Type.Array(Type.Union([reviewTaskSchema, continueTaskSchema]), {
+    minItems: 1,
+    maxItems: 4,
+    description: "Fresh tasks or saved Review Follow-ups; results keep caller order.",
+  });
   return Type.Object(
     {
       sharedContext: Type.Optional(
@@ -88,11 +118,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
             "Batch-wide context; exclude task-specific instructions. When known, report checks as completed, pending, or not checked and identify their revision; omit full logs.",
         }),
       ),
-      tasks: Type.Array(reviewTaskSchema, {
-        minItems: 1,
-        maxItems: 4,
-        description: "Results keep caller order; task ids must be unique.",
-      }),
+      tasks,
     },
     {
       additionalProperties: false,
@@ -162,9 +188,39 @@ export const reviewFindingSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** TypeBox schema for the submit_review tool parameters (provider-visible). */
-export const reviewSubmissionSchema = Type.Object(
+/** TypeBox schema for one explained predecessor-finding disposition (provider-visible). */
+export const reviewFindingReconciliationSchema = Type.Object(
   {
+    reference: Type.String({
+      minLength: 1,
+      maxLength: 32,
+      pattern: REVIEW_FINDING_REFERENCE_PATTERN,
+      description: "Stable predecessor finding reference from the Reviewer Packet, such as F1.",
+    }),
+    disposition: Type.Enum(REVIEW_FINDING_DISPOSITIONS, {
+      type: "string",
+      description:
+        "open links a current finding; resolved verifies the fix; not_applicable explains why it no longer applies; unverified names the evidence gap.",
+    }),
+    explanation: Type.String({
+      maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
+      pattern: "\\S",
+      description:
+        "Why this disposition holds, with the verification evidence, reason it no longer applies, or evidence gap.",
+    }),
+    currentFinding: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        description:
+          "1-based position of the linked current finding in findings; required for open and omitted otherwise.",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+function reviewSubmissionFields() {
+  return {
     summary: Type.String({
       maxLength: REVIEW_LIMITS.summaryCharacters,
       pattern: "\\S",
@@ -194,6 +250,24 @@ export const reviewSubmissionSchema = Type.Object(
         description:
           "Required structured criteria coverage statement; a clean review with sufficient criteria must report complete, and incomplete coverage cannot support a definitive verdict on its own.",
       },
+    ),
+  };
+}
+
+/** TypeBox schema for the fresh submit_review tool parameters (provider-visible). */
+export const reviewSubmissionSchema = Type.Object(reviewSubmissionFields(), {
+  additionalProperties: false,
+});
+
+/** TypeBox schema for Review Follow-up submit_review parameters. */
+export const reviewFollowUpSubmissionSchema = Type.Object(
+  {
+    ...reviewSubmissionFields(),
+    reconciliation: Type.Optional(
+      Type.Array(reviewFindingReconciliationSchema, {
+        description:
+          "Exactly one explained disposition per predecessor finding reference listed in the Reviewer Packet; required when predecessor findings exist, omit when none.",
+      }),
     ),
   },
   { additionalProperties: false },

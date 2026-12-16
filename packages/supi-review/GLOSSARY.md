@@ -62,6 +62,26 @@ _Avoid_: review finding, provider diagnostic, task failure
 One independent, caller-defined objective with a stable id and a required **Review Mode**. It may select one **Review Profile** and carries its own result and verdict.
 _Avoid_: Reviewer Assignment, Review Track, instruction block
 
+**Review Conversation**:
+The retained Reviewer Session context for one completed **Review Task**, addressed by a stable `review-` reference on the active parent session branch when its checkpoint captured usable context. It is specific to Review and distinct from a Delegation Conversation.
+_Avoid_: Delegation Conversation, reviewer fork, audit replay
+
+**Review Follow-up**:
+An explicit continuation of one successfully completed **Review Task** that starts a new inspection-only **Reviewer Session** on a newly frozen **Review Target** from its saved **Review Conversation**, keeps the original assignment, and reports a new independent **Task Verdict**. Fresh Reviews stay the default, and a fresh sibling never inherits another reviewer's history; only successfully completed tasks qualify.
+_Avoid_: review retry, reviewer rerun, Review continuation, resume
+
+**Review Checkpoint**:
+The durable state of one completed **Review Task** saved with a delivered foreground result or a stored background collection: saved Reviewer Session context, original assignment, resolved **Review Criteria** identity, result, finding references and obligations. Only the latest successfully delivered or collected checkpoint on the active session branch can continue; it follows parent-session retention and is not a Local Reviewer Replay. A completed task that captured no usable new context keeps its report and verdict without a checkpoint or continuation reference, releasing its predecessor for retry.
+_Avoid_: Local Reviewer Replay, review audit, transcript, cached verdict
+
+**Predecessor Reconciliation**:
+The **Review Follow-up** submission's exactly one explained disposition for each direct predecessor finding and carried **Unverified Obligation**, by stable reference such as `F1`: `open` linked to a current finding, `resolved`, `not_applicable`, or `unverified`. Historical entries are not current findings and do not change finding counts.
+_Avoid_: rerun findings, historical verdict, finding diff
+
+**Unverified Obligation**:
+An `unverified` predecessor finding carried into the next **Review Follow-up** round. It is not a current finding, but forces **Task Verdict** `incomplete` unless a current blocking finding yields `issues`.
+_Avoid_: open finding, unresolved history, stale finding
+
 **Review Profile**:
 A named selection of **Review Criteria Sources**, reusable criteria and reporting guidance for a **Review Task**. A project can supply its own profile or override fields of a built-in change profile. Neither can change the **Reviewer Protocol** or grant capabilities.
 _Avoid_: Agent Profile, Reviewer Profile
@@ -73,6 +93,10 @@ _Avoid_: ambient context, task summary
 **Review Criteria Source**:
 An authoritative issue, specification, repository document or document section from which **Review Criteria** derive. A **Review Task** can name it directly or through a **Review Profile**.
 _Avoid_: shared context, Reviewer Packet
+
+**Review Criteria Change**:
+A difference in **Review Criteria** between the current round of a **Review Task** and its direct predecessor **Review Checkpoint**. A **Review Follow-up** reports these inter-round changes for both `change` and `state` **Review Modes**; a `state` **Review Target** still exposes no change inside the audited state.
+_Avoid_: changed criteria files, target change, state diff
 
 **Repository Instruction File**:
 A configured instruction file (`code-intelligence.instructionFileNames`, by default `CLAUDE.md` or `AGENTS.md`) at the workspace root or in an ancestor directory of a changed or Review Scope path. Every Reviewer Packet carries them as Review Criteria evidence: the root file embedded in full, deeper files as an index with SHA-256 and coverage.
@@ -87,7 +111,7 @@ Caller-supplied workspace-relative file or directory paths that focus every task
 _Avoid_: access boundary, finding boundary, Review Criteria, Review Mode
 
 **Review Mode**:
-The required per-task policy that selects the evidence view. `change` requires one non-empty canonical change. `state` audits only the frozen after state. The Reviewer Protocol defines finding eligibility.
+The required per-task policy that selects the evidence view. `change` requires one non-empty canonical change. `state` audits only the frozen after state and exposes no within-target change information; inter-round **Review Criteria Change** comparisons are separate. The Reviewer Protocol defines finding eligibility.
 _Avoid_: Finding Scope, target kind
 
 **Review Thinking Level**:
@@ -139,7 +163,7 @@ Repository evidence in a resolved Review Target. A `change` task receives the be
 _Avoid_: caller-checkout evidence, tool-dependent evidence authority
 
 **Task Verdict**:
-The Review Engine-derived result for one completed Review Task: `issues` when any finding blocks acceptance; otherwise `incomplete` when Criteria Coverage is incomplete; otherwise `pass_with_findings` for advisory findings or `pass` for none. It includes structured finding counts by blocking status and impact.
+The Review Engine-derived result for one completed Review Task: `issues` when any finding blocks acceptance; otherwise `incomplete` when Criteria Coverage is incomplete (for a **Review Follow-up**, also when any **Unverified Obligation** remains, even with zero current findings); otherwise `pass_with_findings` for advisory findings or `pass` for none. It includes structured finding counts by blocking status and impact.
 _Avoid_: reviewer verdict, run-level verdict, proof of correctness
 
 **Recoverable Submission Failure**:
@@ -179,5 +203,5 @@ The typed result of running one isolated Reviewer Session: a `success` carrying 
 _Avoid_: reviewer output, run result, result-builder callbacks
 
 **Local Reviewer Replay**:
-A private local artifact for tuning a Reviewer Session. It retains provider-visible messages and tool output, packet/protocol text, timing, usage, and the Review Workspace Receipt for seven days; thinking blocks and thought signatures are omitted. It is disabled by default; enabling `review.auditEnabled` records every task and activates `review_audit` immediately while Agent tools are on. The shared runtime transcript has separate containing-session retention and does not use this setting.
+A private local artifact for tuning a Reviewer Session. It retains provider-visible messages and tool output, packet/protocol text, timing, usage, and the Review Workspace Receipt for seven days; thinking blocks and thought signatures are omitted. It is disabled by default; enabling `review.auditEnabled` records every task and activates `review_audit` immediately while Agent tools are on. The shared runtime transcript has separate containing-session retention and does not use this setting. A **Review Checkpoint** has separate parent-session retention and is not a Local Reviewer Replay.
 _Avoid_: normal review output, child diagnostics, permanent transcript

@@ -1,11 +1,25 @@
+import { formatCriteriaChange } from "../../criteria-change-format.ts";
 import type {
   FindingCounts,
   ReviewBatchDetails,
+  ReviewCheckpointUnavailableReason,
+  ReviewFinding,
   ReviewScope,
   ReviewTaskResult,
 } from "../../types.ts";
+import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
+
+/** Shared one-line Review Follow-up selector guidance for reports and TUI details. */
+export const REVIEW_FOLLOW_UP_HINT = `continue with ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }]`;
+
+/** Explain why a completed task preserved its report without a continuation checkpoint. */
+export function formatCheckpointUnavailable(reason: ReviewCheckpointUnavailableReason): string {
+  return reason === "missing-context"
+    ? "Reviewer Session context was not captured"
+    : "Reviewer Session captured no new context";
+}
 
 function appendCapabilityWarnings(lines: string[], result: ReviewTaskResult): void {
   for (const warning of result.capabilityWarnings ?? []) {
@@ -35,19 +49,25 @@ export function formatTargetDivergence(
   if (!divergence) return undefined;
   const from = snapshot.target.fromCommit;
   return divergence.mergeBase
-    ? `from ${from} is not an ancestor of the reviewed state (merge base ${divergence.mergeBase}). The reviewed change also reverses the commits only from contains; pass the merge base as from to review only this side's own changes.`
+    ? `from ${from} is not an ancestor of the reviewed state (merge base ${divergence.mergeBase}). The reviewed change also reverses the commits only from contains; changing the base needs a fresh review; pass the merge base as from to review only this side's own changes.`
     : `from ${from} has no merge base with the reviewed state; the reviewed change compares unrelated histories.`;
 }
 
 /** Keep criteria changes ahead of findings so a long task report cannot bury another task's notice. */
 export function formatChangedCriteria(results: ReviewTaskResult[]): string[] {
-  return results.flatMap(({ taskId, changedCriteriaFiles }) =>
-    changedCriteriaFiles?.length
+  return results.flatMap(({ taskId, changedCriteriaFiles, criteriaChanges }) => [
+    ...(changedCriteriaFiles?.length
       ? [
           `Changed criteria files (${taskId}): ${changedCriteriaFiles.map((path) => JSON.stringify(path)).join(", ")}`,
         ]
-      : [],
-  );
+      : []),
+    ...(criteriaChanges?.length
+      ? [
+          `Review Criteria changes (${taskId}):`,
+          ...criteriaChanges.map((change) => `- ${formatCriteriaChange(change)}`),
+        ]
+      : []),
+  ]);
 }
 
 function appendSubmissionRecovery(lines: string[], result: ReviewTaskResult): void {
@@ -76,8 +96,78 @@ function appendTaskStatus(
   if (result.diagnostics) lines.push("", ...formatChildFailureDiagnostics(result.diagnostics));
 }
 
+function reconciliationLink(
+  entry: {
+    readonly disposition: string;
+    readonly currentFinding?: number;
+  },
+  findings: readonly ReviewFinding[],
+): string {
+  if (entry.disposition !== "open" || entry.currentFinding === undefined) return "";
+  const linked = findings[entry.currentFinding - 1];
+  return ` → current finding ${entry.currentFinding}${linked ? ` (${linked.title})` : ""}`;
+}
+
+function appendReconciliation(
+  lines: string[],
+  result: Extract<ReviewTaskResult, { status: "completed" }>,
+): void {
+  const reconciliation = result.reconciliation ?? [];
+  const obligations = result.obligations ?? [];
+  if (reconciliation.length === 0 && obligations.length === 0) return;
+  lines.push("", "Predecessor reconciliation:");
+  if (reconciliation.length === 0) {
+    for (const obligation of obligations) {
+      lines.push(
+        `- ${obligation.reference} unverified (carried obligation): ${obligation.finding.title}`,
+        `  ${obligation.explanation}`,
+      );
+    }
+    return;
+  }
+  for (const entry of reconciliation) {
+    const obligation = entry.disposition === "unverified" ? " (carried obligation)" : "";
+    lines.push(
+      `- ${entry.reference} ${entry.disposition}${obligation}: ${entry.finding.title}${reconciliationLink(entry, result.findings)}`,
+      `  ${entry.explanation}`,
+    );
+  }
+}
+
+function appendCurrentFindings(
+  lines: string[],
+  result: Extract<ReviewTaskResult, { status: "completed" }>,
+  references: boolean,
+): void {
+  if (result.findings.length === 0) return;
+  lines.push("", "Current findings:");
+  for (const [position, finding] of result.findings.entries()) {
+    const reference = references ? `[${result.taskId}#${position}] ` : "";
+    lines.push(
+      "",
+      `- ${reference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
+      ...(finding.location
+        ? [
+            `  Location: ${finding.location.path}:${finding.location.startLine}-${finding.location.endLine}`,
+          ]
+        : []),
+      `  ${finding.description}`,
+    );
+  }
+}
+
 function formatTaskResult(result: ReviewTaskResult, references: boolean): string[] {
   const lines = ["", `## ${result.taskId}`, `Review Mode: ${result.mode}`];
+  if (result.conversationId) {
+    lines.push(
+      `Conversation: ${result.conversationId} (Review Follow-up: ${REVIEW_FOLLOW_UP_HINT})`,
+    );
+  }
+  if (result.checkpointUnavailable) {
+    lines.push(
+      `Continuation unavailable: ${formatCheckpointUnavailable(result.checkpointUnavailable)}.`,
+    );
+  }
   if (result.audit) {
     lines.push(`Local replay: ${result.audit.artifactId} (expires ${result.audit.expiresAt})`);
   }
@@ -92,20 +182,14 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
   if (result.criteriaCoverage.status === "incomplete") {
     lines.push(`Criteria coverage: incomplete — ${result.criteriaCoverage.reason}`);
   }
-  lines.push("", result.summary);
-  for (const [position, finding] of result.findings.entries()) {
-    const reference = references ? `[${result.taskId}#${position}] ` : "";
+  if (result.obligations?.length) {
     lines.push(
-      "",
-      `- ${reference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
-      ...(finding.location
-        ? [
-            `  Location: ${finding.location.path}:${finding.location.startLine}-${finding.location.endLine}`,
-          ]
-        : []),
-      `  ${finding.description}`,
+      `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
     );
   }
+  lines.push("", result.summary);
+  appendCurrentFindings(lines, result, references);
+  appendReconciliation(lines, result);
   return lines;
 }
 

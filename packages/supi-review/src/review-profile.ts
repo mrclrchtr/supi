@@ -2,6 +2,7 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, sep, win32 } from "node:path";
 import { REVIEW_LIMITS } from "./review-limits.ts";
 import { normalizeRepositoryRelativePath } from "./review-path.ts";
+import { sha256 } from "./target/hash.ts";
 import type { ReviewSource } from "./types.ts";
 
 /** Reject unknown fields rather than silently dropping constraints from a profile. */
@@ -147,5 +148,6 @@ export function readProfile(root: string, id: string) {
     description: description.trim(),
     instructions,
     sources: sources === undefined ? [] : parseSources(sources),
+    sha256: sha256(raw),
   };
 }

@@ -1,6 +1,7 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { FooterColor, FooterRenderContext } from "@mrclrchtr/supi-core/footer-registry";
 import { isReviewBatchResultDetails, reviewBatchToolResult } from "../review-session-entry.ts";
+import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../tool/names.ts";
 import type { ReviewTaskResult, TaskVerdict } from "../types.ts";
 
 /** Task Verdict counts of one Review; only verdicts that occurred are present. */
@@ -67,8 +68,8 @@ export function readReviewToolResult(
   details: unknown,
 ): StoredReviewResult | undefined {
   if (!isReviewBatchResultDetails(details)) return undefined;
-  if (toolName === "review_run") return { counts: reviewVerdictCounts(details) };
-  if (toolName !== "agent_result") return undefined;
+  if (toolName === REVIEW_RUN_TOOL_NAME) return { counts: reviewVerdictCounts(details) };
+  if (toolName !== AGENT_RESULT_TOOL_NAME) return undefined;
   const { complete, batchId } = details;
   if (complete !== true || typeof batchId !== "string") return undefined;
   return { counts: reviewVerdictCounts(details), collectedBatchId: batchId };

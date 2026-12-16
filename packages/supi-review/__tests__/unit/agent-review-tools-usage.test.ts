@@ -43,6 +43,7 @@ vi.mock("../../src/tool/review_run/workflow.ts", () => ({ runReview: mocks.runRe
 
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { registerReviewRunTool } from "../../src/tool/review_run/register.ts";
+import type { RunReviewInput } from "../../src/tool/review_run/workflow.ts";
 import type {
   ReviewBatchDetails,
   ReviewModelSelection,
@@ -102,6 +103,42 @@ const details: ReviewBatchDetails = {
   ],
 };
 
+function withReviewCapture<T>(request: RunReviewInput, outcome: T): T {
+  const capture = request.capture;
+  if (!capture) return outcome;
+  const taskIds = request.review.tasks.map((task) => task.id);
+  capture.prepared = {
+    repositoryRoot: "/repo",
+    requestedTarget: request.target,
+    resolvedTarget: details.snapshot.target,
+    criteriaDigests: new Map(taskIds.map((id) => [id, "d".repeat(64)])),
+    criteriaIdentities: new Map(
+      taskIds.map((id) => [
+        id,
+        { packaged: [], files: [], instructionFiles: { indexed: [], deleted: [] } },
+      ]),
+    ),
+  };
+  capture.taskContexts = new Map(
+    taskIds.map((id) => [
+      id,
+      {
+        entries: [
+          {
+            type: "message" as const,
+            id: `entry-${id}`,
+            parentId: null,
+            timestamp: "2026-01-01T00:00:00.000Z",
+            message: { role: "user" as const, content: "Reviewed.", timestamp: 1 },
+          },
+        ],
+        leafId: `entry-${id}`,
+      },
+    ]),
+  );
+  return outcome;
+}
+
 describe("agent review tool usage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -119,7 +156,9 @@ describe("agent review tool usage", () => {
       canonicalId: "provider/model",
       model: {},
     } as ReviewModelSelection);
-    mocks.runReview.mockResolvedValue({ kind: "completed", details });
+    mocks.runReview.mockImplementation(async (request: RunReviewInput) =>
+      withReviewCapture(request, { kind: "completed", details }),
+    );
   });
 
   it("keeps the sanitized workspace failure while attaching the startup error as cause", async () => {
@@ -247,25 +286,27 @@ describe("agent review tool usage", () => {
     }));
     const result = details.results[0];
     if (result?.status !== "completed") throw new Error("Expected completed fixture.");
-    mocks.runReview.mockResolvedValueOnce({
-      kind: "completed",
-      details: {
-        ...details,
-        results: [
-          {
-            ...result,
-            verdict: "issues",
-            findings,
-            findingCounts: {
-              total: findings.length,
-              blocking: findings.length,
-              nonBlocking: 0,
-              byImpact: { low: 0, medium: findings.length, high: 0 },
+    mocks.runReview.mockImplementationOnce(async (request: RunReviewInput) =>
+      withReviewCapture(request, {
+        kind: "completed",
+        details: {
+          ...details,
+          results: [
+            {
+              ...result,
+              verdict: "issues",
+              findings,
+              findingCounts: {
+                total: findings.length,
+                blocking: findings.length,
+                nonBlocking: 0,
+                byImpact: { low: 0, medium: findings.length, high: 0 },
+              },
             },
-          },
-        ],
-      },
-    });
+          ],
+        },
+      }),
+    );
     const pi = createPiMock();
     registerReviewRunTool(pi);
 

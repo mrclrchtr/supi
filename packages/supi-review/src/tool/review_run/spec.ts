@@ -1,4 +1,5 @@
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
+import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { runReviewSchema, runReviewSchemaFor } from "./input-schema.ts";
 
 /** Bind the provider-facing schema to the session catalogue. */
@@ -6,7 +7,7 @@ export function reviewRunSpecFor(profiles: readonly ReviewProfileSummary[]) {
   return { ...reviewRunSpec, parameters: runReviewSchemaFor(profiles) };
 }
 
-export const REVIEW_RUN_TOOL_NAME = "review_run";
+export { REVIEW_RUN_TOOL_NAME };
 export const REVIEW_RUN_TOOL_LABEL = "Run Review";
 
 /** Canonical provider-facing metadata for the review_run tool. */

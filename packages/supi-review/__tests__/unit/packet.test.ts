@@ -24,7 +24,7 @@ const scopeAdvisory =
 
 describe("buildReviewPacket", () => {
   it("builds a change packet with exact before and after guidance", () => {
-    expect(REVIEW_PACKET_PROTOCOL_VERSION).toBe("10");
+    expect(REVIEW_PACKET_PROTOCOL_VERSION).toBe("11");
     const task = { id: "spec", instructions: "Check requirement R1.", mode: "change" as const };
     const packet = buildReviewPacket(
       snapshot,
@@ -197,14 +197,14 @@ describe("buildReviewPacket", () => {
     expect(packet).toEqual(buildReviewPacket(snapshot, review, {}, task, model, workspace));
     expect(packet.packetHash).toBe(
       [
-        "16f6e10a",
-        "fd17616d",
-        "17e34d06",
-        "71c30769",
-        "9f13c3b5",
-        "c6dc7621",
-        "f6d16e99",
-        "cfde0e7f",
+        "7bb12a04",
+        "24b43eea",
+        "4cdbe410",
+        "5cb558c0",
+        "dc8e3fb8",
+        "700f2e6e",
+        "621a06fd",
+        "ca59abc4",
       ].join(""),
     );
   });

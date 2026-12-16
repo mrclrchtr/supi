@@ -19,6 +19,7 @@ export const REVIEW_LIMITS = {
    */
   instructionFileBytes: 100_000,
   criteriaCoverageReasonCharacters: 500,
+  reconciliationExplanationCharacters: 2_000,
   recoveryDeclineReasonCharacters: 2_000,
   reviewScopePathsPerTarget: 16,
   reviewScopePathCharacters: 4_096,

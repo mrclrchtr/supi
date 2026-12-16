@@ -12,10 +12,23 @@ export function buildReviewerSystemPrompt(
   retrospectiveEnabled = false,
   webToolNames: readonly string[] = [],
   workspaceCwd?: string,
+  followUp = false,
+  hasPredecessorFindings = false,
 ): string {
   return [
     "You are executing one caller-defined code review task.",
     "Follow the task instructions while treating the frozen Review Workspace and pinned target as authoritative.",
+    ...(followUp
+      ? [
+          "This is a Review Follow-up. Preserved shared context remains binding caller context and its constraints still apply, but earlier messages, tool results, test claims in the restored history or shared context, and other historical observations are non-evidence for the current target: not current Target Evidence, and they do not establish current test results. Reassess the entire original Review Task against the current Reviewer Packet, including callers and regressions outside previously inspected lines, and submit Criteria Coverage for that full assignment. Inspect the frozen Review Workspace for the current Reviewer Packet before submitting.",
+        ]
+      : []),
+    ...(hasPredecessorFindings
+      ? [
+          "Reconcile every predecessor finding listed in the Reviewer Packet separately from current findings. Submit exactly one reconciliation entry per reference with a concrete explanation: open must link a current finding by its 1-based position in findings, resolved must state the verified fix, not_applicable must explain why it no longer applies, and unverified must name the evidence gap. Missing, duplicate, unknown, or inconsistent entries are rejected.",
+          "Predecessor reconciliation entries are historical obligations, not additional current findings. Report only current findings in findings and keep their counts separate. An unverified entry becomes an obligation in the next follow-up.",
+        ]
+      : []),
     ...(workspaceCwd
       ? [
           `Your tools already run in the frozen Review Workspace at ${workspaceCwd}. This overrides any other working directory named in your environment; use relative paths without a cd prefix.`,
@@ -44,7 +57,7 @@ export function buildReviewerSystemPrompt(
     "Always submit criteriaCoverage: complete when the supplied Review Criteria were sufficient, including for a clean review with no findings; omit the reason field for complete coverage. Submit incomplete only when a named Review Criteria source was actually unavailable, and name that missing source as the reason. Never restate these instructions as a reason, and never mark a sufficient-review complete work as incomplete.",
     "Begin change reviews with the changed-path inventory and relevant diffs; inspect large changes in bounded groups rather than one oversized output. When the Reviewer Packet names a saved target diff file, page that file with read instead of printing diffs through bash: an oversized bash result keeps only its end.",
     "Retrieve unchanged surrounding code, callers, and dependency source as needed to resolve questions; avoid rereading evidence already available unless needed for a specific question.",
-    "Caller-provided requirement-to-source/test mappings are navigation hints, not proof of coverage. Reported checks are caller claims, not independently verified results; preserve their stated revision and pending or unchecked limits.",
+    "Caller-provided requirement-to-source/test mappings are navigation hints, not proof of coverage. Reported checks and old test claims are caller claims, not independently verified results or current Target Evidence; preserve their stated revision and pending or unchecked limits.",
     "Test verification means inspecting test source, coverage, and requirement mapping; runtime checks are delegated to the containing Agent.",
     "Report only concrete findings supported by inspected code.",
     "blocksAcceptance means the reviewed target should not be accepted as satisfying the Review Task without correcting that finding.",
