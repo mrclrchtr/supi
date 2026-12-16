@@ -20,7 +20,7 @@ import {
   createAgentRunSessionManager,
 } from "./context.ts";
 import { observeAgentRunCompaction } from "./debug-compaction.ts";
-import { buildAgentRunDiagnostics } from "./diagnostics.ts";
+import { buildAgentRunDiagnostics, tokensFromUsage } from "./diagnostics.ts";
 import { AgentRunLifecycleTraceCollector, getRegisteredToolNames } from "./lifecycle-trace.ts";
 import { createAgentRunModelRuntime } from "./provider-authority.ts";
 import { createAgentRunSessionView, deactivateAgentRunSessionView } from "./session-view.ts";
@@ -234,6 +234,18 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
     return usage ? ({ ...outcome, usage } as TOutcome) : outcome;
   };
 
+  const withRestoredRunDiagnosticsUsage = (outcome: AgentRunOutcome<T>): AgentRunOutcome<T> => {
+    if (!usageBaseline || outcome.kind === "success") return outcome;
+    if (outcome.kind === "failed" && outcome.failureCode === "session-creation-failed")
+      return outcome;
+    const { tokens: _tokens, ...rest } = outcome.diagnostics;
+    const tokens = outcome.usage ? tokensFromUsage(outcome.usage) : undefined;
+    return {
+      ...outcome,
+      diagnostics: tokens ? { ...rest, tokens } : rest,
+    };
+  };
+
   const captureFinalizedContext = () => {
     if (!options.captureContext || !session) return undefined;
     return captureAgentRunContext(session);
@@ -355,7 +367,9 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       observerCleanup = undefined;
       if (view) deactivateAgentRunSessionView(view);
       await disposeRuntime();
-      const finalOutcome = outcomeWithUsage(withAgentRunContext(selectedOutcome, capturedContext));
+      const finalOutcome = withRestoredRunDiagnosticsUsage(
+        outcomeWithUsage(withAgentRunContext(selectedOutcome, capturedContext)),
+      );
       terminal = true;
       progressState.status = finalOutcome.kind === "success" ? "completed" : finalOutcome.kind;
       progressState.usage = finalOutcome.usage ?? progressState.usage;

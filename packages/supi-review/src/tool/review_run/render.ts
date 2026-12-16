@@ -1,7 +1,7 @@
 /** TUI renderer for review_run. */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { Container, Spacer, Text } from "@earendil-works/pi-tui";
+import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import {
   buildTaskSection,
   formatStatusLabel,
@@ -10,6 +10,7 @@ import {
   renderPartial,
   renderReviewToolCall,
 } from "../../tui/common.ts";
+import { renderToolFailure } from "../../tui/tool-failure.ts";
 import type {
   ReviewBatchDetails,
   ReviewProgress,
@@ -79,31 +80,55 @@ function formatRequestedTarget(target: unknown): string {
   return `requested target: ${endpoints.join(" · ")} · uncommitted changes excluded`;
 }
 
-function formatTaskModes(tasks: unknown): string {
-  if (!Array.isArray(tasks)) return "task modes: unspecified";
-  const modes = new Set(
-    tasks.flatMap((task) =>
-      isRecord(task) && (task.mode === "change" || task.mode === "state") ? [task.mode] : [],
-    ),
-  );
+function isFollowUpTask(task: Record<string, unknown>): boolean {
+  return Object.hasOwn(task, "continue") && task.continue !== undefined && task.continue !== null;
+}
+
+function followUpLabel(count: number): string {
+  return count === 1 ? "Review Follow-up" : `${count} Review Follow-ups`;
+}
+
+function taskCallFacts(tasks: unknown): { modes: string; followUps: number } {
+  if (!Array.isArray(tasks)) return { modes: "task modes: unspecified", followUps: 0 };
+  const modes = new Set<string>();
+  let followUps = 0;
+  for (const task of tasks) {
+    if (!isRecord(task)) continue;
+    if (isFollowUpTask(task)) {
+      followUps++;
+      continue;
+    }
+    if (task.mode === "change" || task.mode === "state") modes.add(task.mode);
+  }
   const orderedModes = ["change", "state"].filter((mode) => modes.has(mode));
-  return orderedModes.length > 0
-    ? `task modes: ${orderedModes.join(", ")}`
-    : "task modes: unspecified";
+  if (followUps > 0) orderedModes.push(`inherited from ${followUpLabel(followUps)}`);
+  return {
+    modes:
+      orderedModes.length > 0
+        ? `task modes: ${orderedModes.join(", ")}`
+        : "task modes: unspecified",
+    followUps,
+  };
+}
+
+function formatCallScope(paths: unknown, followUps: number): string {
+  const scope =
+    Array.isArray(paths) && paths.every((path): path is string => typeof path === "string")
+      ? { paths }
+      : undefined;
+  if (scope) return formatScopeCount(scope);
+  if (followUps > 0) return `scope: inherited from ${followUpLabel(followUps)}`;
+  return formatScopeCount(undefined);
 }
 
 /** Render requested Review Target facts, task-owned Review Modes, and Review Scope. */
 export function renderRunCall(args: unknown, theme: Theme): Text {
   const params = isRecord(args) ? args : {};
-  const paths = params.paths;
-  const scope =
-    Array.isArray(paths) && paths.every((path): path is string => typeof path === "string")
-      ? { paths }
-      : undefined;
+  const { modes, followUps } = taskCallFacts(params.tasks);
   const detail = [
     formatRequestedTarget(params.target),
-    formatTaskModes(params.tasks),
-    formatScopeCount(scope),
+    modes,
+    formatCallScope(params.paths, followUps),
   ].join(" · ");
   return renderReviewToolCall(REVIEW_RUN_TOOL_NAME, "review", theme, detail);
 }
@@ -210,7 +235,7 @@ export function renderRunResult(
   options: { expanded: boolean; isPartial: boolean },
   theme: Theme,
   context: { isError: boolean } = { isError: false },
-): Container | Text {
+): Component {
   if (options.isPartial) {
     const details = result.details as PartialReviewDetails | undefined;
     if (options.expanded) return buildExpandedPartial(details ?? {}, theme);
@@ -220,9 +245,10 @@ export function renderRunResult(
     );
   }
   const details = result.details as ReviewBatchDetails | undefined;
-  if (context.isError || !details) {
-    return renderError(`${REVIEW_RUN_TOOL_NAME} failed`, theme);
+  if (context.isError) {
+    return renderToolFailure(`${REVIEW_RUN_TOOL_NAME} failed`, result, options.expanded, theme);
   }
+  if (!details) return renderError(`${REVIEW_RUN_TOOL_NAME} failed`, theme);
   if (isBackgroundStart(details)) return renderBackgroundStart(details, options.expanded, theme);
   return options.expanded ? buildExpanded(details, theme) : buildCollapsed(details, theme);
 }

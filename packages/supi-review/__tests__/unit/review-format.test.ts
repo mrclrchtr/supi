@@ -96,6 +96,73 @@ describe("formatReviewBatch", () => {
     expect(formatReviewBatch(details)).not.toContain("[task#0]");
   });
 
+  it("shows stable per-task F# references beside current findings on a fresh round", () => {
+    const result: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      findings: [finding("First issue", { blocksAcceptance: true }), finding("Second issue")],
+      findingCounts: {
+        total: 2,
+        blocking: 1,
+        nonBlocking: 1,
+        byImpact: { low: 0, medium: 2, high: 0 },
+      },
+      findingReferences: ["F1", "F2"],
+    };
+    const measured = formatReviewBatch({
+      ...details,
+      executionId: "review-execution",
+      results: [result],
+    });
+
+    expect(containingLine(measured, "[task#0]", "[F1]", "First issue")).toContain("blocking");
+    expect(containingLine(measured, "[task#1]", "[F2]", "Second issue")).toContain("non-blocking");
+    expect(measured).toContain("Findings: 2 total · 1 blocking · 1 non-blocking");
+    expect(measured).not.toContain("Findings: 3 total");
+
+    const unmeasured = formatReviewBatch({ ...details, results: [result] });
+    expect(containingLine(unmeasured, "[F1]", "First issue")).toBeDefined();
+    expect(unmeasured).not.toContain("[task#");
+    expect(formatReviewBatch(details)).not.toContain("[F1]");
+
+    const inconsistent: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      findingReferences: ["F1", "F2"],
+    };
+    expect(formatReviewBatch({ ...details, results: [inconsistent] })).not.toContain("[F1]");
+  });
+
+  it("matches checkpoint F# numbering and open links while keeping history separate", () => {
+    const result: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      verdict: "issues",
+      findingCounts: {
+        total: 1,
+        blocking: 1,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 1 },
+      },
+      summary: "Second review.",
+      findings: [finding("New regression", { blocksAcceptance: true })],
+      ...followUpReconciliation(),
+      findingReferences: ["F5"],
+    };
+    const output = formatReviewBatch({ ...details, results: [result] });
+    const currentSection = output.slice(
+      output.indexOf("Current findings:"),
+      output.indexOf("Predecessor reconciliation:"),
+    );
+
+    expect(containingLine(currentSection, "[F5]", "New regression")).toContain("blocking");
+    const openLine = containingLine(output, "F1", "Moved issue");
+    expect(openLine).toContain("current finding 1 [F5]");
+    expect(openLine).toContain("New regression");
+    const obligationLine = containingLine(output, "F4", "Unverified issue");
+    expect(obligationLine).toContain("unverified");
+    expect(obligationLine).toContain("carried obligation");
+    expect(output).toContain("Findings: 1 total · 1 blocking");
+    expect(output).not.toContain("Findings: 5 total");
+  });
+
   it("reports follow-up Review Criteria changes ahead of task findings", () => {
     const output = formatReviewBatch({
       ...details,

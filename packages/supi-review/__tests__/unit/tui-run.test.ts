@@ -1,7 +1,8 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { renderRunCall, renderRunResult } from "../../src/tool/review_run/render.ts";
-import type { ReviewBatchDetails } from "../../src/types.ts";
+import type { ReviewBatchDetails, ReviewTaskResult } from "../../src/types.ts";
 import {
   completedResult,
   containingLine,
@@ -102,6 +103,36 @@ describe("review_run TUI", () => {
 
     expect(output).toContain(expected);
     expect(output).not.toContain("resolved");
+  });
+
+  it.each([
+    [
+      "a follow-up only",
+      { target: {}, tasks: [{ continue: { conversationId: "review-abc" } }] },
+      ["task modes: inherited from Review Follow-up", "scope: inherited from Review Follow-up"],
+    ],
+    [
+      "mixed fresh and follow-up tasks without paths",
+      { tasks: [{ mode: "state" }, { continue: { conversationId: "review-abc" } }] },
+      [
+        "task modes: state, inherited from Review Follow-up",
+        "scope: inherited from Review Follow-up",
+      ],
+    ],
+    [
+      "mixed fresh and follow-up tasks with supplied scope",
+      {
+        paths: ["src/a.ts", "docs"],
+        tasks: [{ mode: "change" }, { continue: { conversationId: "review-abc" } }],
+      },
+      ["task modes: change, inherited from Review Follow-up", "path focus: 2 paths"],
+    ],
+  ])("marks inherited task modes and scope in call headers for %s", (_name, args, facts) => {
+    const output = renderRunCall(args, theme).render(200).join("\n");
+
+    for (const fact of facts) expect(output).toContain(fact);
+    expect(output).not.toContain("task modes: unspecified");
+    if (!("paths" in args)) expect(output).not.toContain("repository-wide");
   });
 
   it("shows task Review Mode, scope focus, and resolved workspace facts", () => {
@@ -229,6 +260,166 @@ describe("review_run TUI", () => {
       .join("\n");
 
     expect(output).toContain("review_run failed");
+  });
+
+  it("shows the actionable bounded failure cause in collapsed and expanded views", () => {
+    const cause = `Review task mode is required: change or state.\n${"Inspect the task fields. ".repeat(400)}`;
+    const failure = {
+      content: [{ type: "text", text: cause }],
+      details: {
+        results: [{ checkpoint: { entries: [{ message: { content: "PRIVATE TRANSCRIPT" } }] } }],
+      },
+    };
+    const collapsed = renderRunResult(failure, { expanded: false, isPartial: false }, theme, {
+      isError: true,
+    }).render(80);
+    const collapsedText = collapsed.join("\n");
+
+    expect(collapsedText).toContain("review_run failed");
+    expect(collapsedText).toContain("Review task mode is required: change or state.");
+    expect(collapsedText).toContain("expand for more");
+    expect(collapsed.length).toBeLessThanOrEqual(3);
+    expect(collapsedText).not.toContain("PRIVATE TRANSCRIPT");
+    expect(collapsed.every((row) => visibleWidth(row) <= 80)).toBe(true);
+
+    const expanded = renderRunResult(failure, { expanded: true, isPartial: false }, theme, {
+      isError: true,
+    }).render(80);
+    const expandedText = expanded.join("\n");
+
+    expect(expandedText).toContain("Review task mode is required: change or state.");
+    expect(expandedText).toContain("Failure text limited");
+    expect(expanded.length).toBeLessThanOrEqual(21);
+    expect(expandedText).not.toContain("PRIVATE TRANSCRIPT");
+    expect(expanded.every((row) => visibleWidth(row) <= 80)).toBe(true);
+  });
+
+  it("redacts secrets and terminal or bidi controls in failure causes", () => {
+    const output = renderRunResult(
+      {
+        content: [
+          {
+            type: "text",
+            text: 'Invalid token=secret-value {"password":"json-value"} Bearer bearer-value \u001b[2J\u202einput review',
+          },
+        ],
+      },
+      { expanded: true, isPartial: false },
+      theme,
+      { isError: true },
+    )
+      .render(120)
+      .join("\n");
+
+    expect(output).toContain("review_run failed");
+    expect(output).toContain("token=[REDACTED]");
+    expect(output).toContain('"password":"[REDACTED]"');
+    expect(output).toContain("Bearer [REDACTED]");
+    expect(output).not.toContain("secret-value");
+    expect(output).not.toContain("json-value");
+    expect(output).not.toContain("bearer-value");
+    expect(output).not.toContain("\u001b");
+    expect(output).not.toMatch(/\p{Bidi_Control}/u);
+    expect(output).toContain("Invalid");
+    expect(output).toContain("input review");
+  });
+
+  it("shows stable F# references beside current findings in the expanded view", () => {
+    const result: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      findings: [finding("First issue", { blocksAcceptance: true }), finding("Second issue")],
+      findingCounts: {
+        total: 2,
+        blocking: 1,
+        nonBlocking: 1,
+        byImpact: { low: 0, medium: 2, high: 0 },
+      },
+      summary: "Two findings.",
+      findingReferences: ["F1", "F2"],
+    };
+    const expanded = renderRunResult(
+      { content: [], details: { ...details, results: [result] } },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    expect(containingLine(expanded, "[F1]", "First issue")).toContain("BLOCKING");
+    expect(containingLine(expanded, "[F2]", "Second issue")).toContain("non-blocking");
+    expect(expanded).toContain("2 findings");
+
+    const collapsed = renderRunResult(
+      { content: [], details: { ...details, results: [result] } },
+      { expanded: false, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+    expect(collapsed).toContain("2 findings");
+    expect(collapsed).not.toContain("[F1]");
+  });
+
+  it("shows a failed task's actionable failure reason in the expanded view", () => {
+    const failureReason = "Reviewer Session produced no current Target Evidence.";
+    const failed = {
+      status: "failed" as const,
+      taskId: "state",
+      mode: "state" as const,
+      modelId: "provider/reviewer",
+      requestedThinkingLevel: "max" as const,
+      effectiveThinkingLevel: "max" as const,
+      packetHash: "c".repeat(64),
+      failureCode: "missing-structured-output" as const,
+      failureReason,
+      diagnostics: {
+        lifecycleTrace: { entries: [], droppedCount: 0 },
+        turns: 1,
+        toolUses: 1,
+      },
+    } satisfies ReviewTaskResult;
+    const expanded = renderRunResult(
+      { content: [], details: { ...details, results: [failed] } },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    expect(expanded).toContain("missing-structured-output");
+    expect(expanded).toContain(failureReason);
+  });
+
+  it("matches open reconciliation links to the current finding F# reference in the TUI", () => {
+    const result: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      verdict: "issues",
+      findingCounts: {
+        total: 1,
+        blocking: 1,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 1 },
+      },
+      summary: "Follow-up review.",
+      findings: [finding("New regression", { blocksAcceptance: true })],
+      ...followUpReconciliation(),
+      findingReferences: ["F5"],
+    };
+    const output = renderRunResult(
+      { content: [], details: { ...details, results: [result] } },
+      { expanded: true, isPartial: false },
+      theme,
+    )
+      .render(200)
+      .join("\n");
+
+    const openLine = containingLine(output, "F1", "Moved issue");
+    expect(openLine).toContain("current finding 1 [F5]");
+    expect(openLine).toContain("New regression");
+    expect(containingLine(output, "[F5]", "New regression")).toContain("BLOCKING");
+    expect(containingLine(output, "F4", "Unverified issue")).toContain("carried obligation");
+    expect(output).toContain("1 finding");
+    expect(output).not.toContain("5 findings");
   });
 
   it("does not present state-only output as a changed-file review", () => {

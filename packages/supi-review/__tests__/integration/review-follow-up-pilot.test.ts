@@ -81,6 +81,9 @@ describe("Review Follow-up pilot interaction", () => {
     if (!conversationId) throw new Error("Missing saved Review conversation.");
     expect(JSON.stringify(firstResult?.checkpoint)).toContain(PRIVATE_TRANSCRIPT);
     const firstReport = text(collected);
+    const firstFindingLine = containingLine(firstReport, "[alpha#0]", "[F1]", PREDECESSOR_TITLE);
+    expect(firstFindingLine).toContain("blocking");
+    expect(firstFindingLine).not.toContain("[F2]");
     const afterCollection = pilotRecords(current.manager.getBranch());
     expect(afterCollection.map((record) => record.kind)).toEqual([
       "review-start",
@@ -157,10 +160,12 @@ describe("Review Follow-up pilot interaction", () => {
     });
     const followText = text(followCollected);
     expect(followText).toContain(`Review ID: ${followExecutionId}`);
-    expect(containingLine(followText, "[alpha#0]", CURRENT_TITLE)).toContain("blocking");
+    const followFindingLine = containingLine(followText, "[alpha#0]", "[F2]", CURRENT_TITLE);
+    expect(followFindingLine).toContain("blocking");
+    expect(followFindingLine).not.toContain("[F1]");
     expect(followText).toContain("Predecessor reconciliation:");
     expect(containingLine(followText, "F1", "open", PREDECESSOR_TITLE)).toContain(
-      "current finding 1",
+      "current finding 1 [F2]",
     );
     expect(followText).not.toContain(PRIVATE_TRANSCRIPT);
     const followResult = resultsOf(followCollected)[0];

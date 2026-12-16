@@ -11,6 +11,7 @@ import { summarizeReviewSnapshot } from "../../git.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../../thinking.ts";
 import type {
+  ChildRunOutcome,
   ReviewerCapabilityWarning,
   ReviewerExtensionSetStatus,
   ReviewerInvocation,
@@ -23,7 +24,10 @@ import {
   createReviewSubmissionTool,
   type ReviewRecoveryTerminalState,
 } from "./child-tools.ts";
-import { hasEvidenceBeforeSubmission } from "./inspection.ts";
+import {
+  hasEvidenceBeforeSubmission,
+  MISSING_TARGET_EVIDENCE_FAILURE_REASON,
+} from "./inspection.ts";
 import { InstructionFileUsageObserver } from "./instruction-usage.ts";
 import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
@@ -81,6 +85,19 @@ function auditOutcome(result: ReviewerRunResult): {
   if (result.kind === "failed") return { kind: result.kind, failureCode: result.failureCode };
   if (result.kind === "timeout") return { kind: result.kind, timeoutMs: result.timeoutMs };
   return { kind: result.kind };
+}
+
+function withEvidenceFailureReason(
+  outcome: ChildRunOutcome<ReviewSubmission>,
+  missingEvidenceFailure: boolean,
+): ChildRunOutcome<ReviewSubmission> {
+  if (
+    !missingEvidenceFailure ||
+    outcome.kind !== "failed" ||
+    outcome.failureCode === "session-creation-failed"
+  )
+    return outcome;
+  return { ...outcome, failureReason: MISSING_TARGET_EVIDENCE_FAILURE_REASON };
 }
 
 interface ReviewerSessionObservation {
@@ -354,8 +371,12 @@ export async function runReviewer(
   const recoveryProvenanceOmitted = outcome.kind === "canceled" || outcome.kind === "timeout";
   const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
   if (recoveryObservation) recoveryObservation.recovery = recovery.pilotObservation();
+  const missingEvidenceFailure =
+    outcome.kind === "failed" &&
+    outcome.failureCode === "missing-structured-output" &&
+    recoveryTerminal.missingEvidenceRejected === true;
   const result: ReviewerRunResult = {
-    ...outcome,
+    ...withEvidenceFailureReason(outcome, missingEvidenceFailure),
     modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,
     requestedThinkingLevel,
     effectiveThinkingLevel: recovery.inspector?.thinkingLevel ?? effectiveThinkingLevel,

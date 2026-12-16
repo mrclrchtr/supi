@@ -33,11 +33,16 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     child.session.messages = manager.buildSessionContext().messages;
   }
 
-  function inspectTarget(child: ControlledChild, path = "tracked.txt", content = "frozen\n"): void {
-    const id = `read-${++messageCounter}`;
+  function appendTool(
+    child: ControlledChild,
+    name: string,
+    args: Record<string, unknown>,
+    content: string,
+  ): void {
+    const id = `${name}-${++messageCounter}`;
     appendMessage(child, {
       role: "assistant",
-      content: [{ type: "toolCall", id, name: "read", arguments: { path } }],
+      content: [{ type: "toolCall", id, name, arguments: args }],
       api: "openai-completions",
       provider: "test",
       model: "model",
@@ -48,11 +53,15 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     appendMessage(child, {
       role: "toolResult",
       toolCallId: id,
-      toolName: "read",
+      toolName: name,
       isError: false,
       content: [{ type: "text", text: content }],
       timestamp: Date.now(),
     });
+  }
+
+  function inspectTarget(child: ControlledChild, path = "tracked.txt", content = "frozen\n"): void {
+    appendTool(child, "read", { path }, content);
   }
 
   // biome-ignore lint/complexity/useMaxParams: test helper mirrors submit_review fields.
@@ -127,6 +136,7 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
   return {
     childAt,
     appendMessage,
+    appendTool,
     inspectTarget,
     submit,
     submitSuccess,

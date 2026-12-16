@@ -236,6 +236,29 @@ describe("Agent Run diagnostics", () => {
     expect(JSON.stringify(throwing)).not.toContain("private");
   });
 
+  it("keeps session-wide tokens for an ordinary failed run", async () => {
+    const diagnostics = await failureDiagnostics((harness) => {
+      harness.session.messages = [
+        {
+          role: "assistant",
+          usage: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1, totalTokens: 4 },
+        },
+      ];
+      harness.session.getSessionStats.mockReturnValue({
+        tokens: { input: 7, output: 8, cacheRead: 9, cacheWrite: 10, total: 34 },
+        cost: 0,
+      });
+    });
+
+    expect(diagnostics.tokens).toEqual({
+      input: 7,
+      output: 8,
+      total: 34,
+      cacheRead: 9,
+      cacheWrite: 10,
+    });
+  });
+
   it("keeps allowlisted lifecycle activity and bounds retained history", async () => {
     const longName = `tool-${"x".repeat(200)}`;
     const diagnostics = await failureDiagnostics((harness) => {

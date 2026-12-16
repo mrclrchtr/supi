@@ -293,6 +293,10 @@ it.each(["failure", "cancel", "timeout"] as const)(
   async (terminalKind) => {
     const harness = createHarness(mocks);
     useRestoredManager(harness);
+    harness.session.getSessionStats.mockReturnValue({
+      tokens: { input: 200, output: 210, cacheRead: 220, cacheWrite: 230, total: 860 },
+      cost: 0,
+    });
     if (terminalKind === "timeout") vi.useFakeTimers();
 
     let releaseReadiness!: (ready: boolean) => void;
@@ -353,9 +357,104 @@ it.each(["failure", "cancel", "timeout"] as const)(
       leafId: "saved",
       entries: [expect.objectContaining({ id: "saved" })],
     });
-    if (terminalKind !== "timeout") expect(outcome.usage?.input).toBe(13);
+    if (terminalKind === "timeout") {
+      expect(outcome).toMatchObject({ kind: "timeout", timeoutMs: 10 });
+      expect(outcome).not.toHaveProperty("usage");
+      expect(outcome).not.toHaveProperty("diagnostics.tokens");
+      return;
+    }
+    expect(outcome.usage?.input).toBe(13);
+    expect(outcome).toMatchObject({
+      diagnostics: {
+        tokens: {
+          input: 13,
+          output: 13,
+          total: 52,
+          cacheRead: 13,
+          cacheWrite: 13,
+        },
+      },
+    });
   },
 );
+
+it("omits diagnostics tokens for a canceled restored run without new usage", async () => {
+  const harness = createHarness(mocks);
+  useRestoredManager(harness);
+  harness.session.getSessionStats.mockReturnValue({
+    tokens: { input: 200, output: 210, cacheRead: 220, cacheWrite: 230, total: 860 },
+    cost: 0,
+  });
+  let releaseReadiness!: (ready: boolean) => void;
+  let notifyReadiness!: () => void;
+  const readinessStarted = new Promise<void>((resolve) => {
+    notifyReadiness = resolve;
+  });
+  const readinessResult = new Promise<boolean>((resolve) => {
+    releaseReadiness = resolve;
+  });
+  const run = startAgentRun({
+    inputs: { ...inputs(), context: savedContext() },
+    prompt: "cancel restored run",
+    readinessCheck: async () => {
+      notifyReadiness();
+      return readinessResult;
+    },
+    completionResolver: () => "complete",
+  });
+
+  await readinessStarted;
+  const stopping = run.stop();
+  releaseReadiness(true);
+  await stopping;
+  const outcome = await run.result;
+
+  expect(outcome.kind).toBe("canceled");
+  if (outcome.kind !== "canceled") throw new Error("Expected a canceled outcome");
+  expect(outcome).not.toHaveProperty("usage");
+  expect(outcome.diagnostics).not.toHaveProperty("tokens");
+});
+
+it("uses disposal-billed restored-run usage in failed diagnostics", async () => {
+  const harness = createHarness(mocks);
+  useRestoredManager(harness);
+  harness.session.getSessionStats.mockReturnValue({
+    tokens: { input: 200, output: 210, cacheRead: 220, cacheWrite: 230, total: 860 },
+    cost: 0,
+  });
+  harness.runtime.dispose.mockImplementationOnce(async () => {
+    harness.session.messages = [
+      ...harness.session.messages,
+      {
+        role: "assistant",
+        timestamp: 3,
+        stopReason: "stop",
+        content: [{ type: "text", text: "shutdown work" }],
+        usage: usage(11),
+      },
+    ];
+    harness.session.dispose();
+  });
+
+  const outcome = await startAgentRun({
+    inputs: { ...inputs(), context: savedContext() },
+    prompt: "fail after shutdown usage",
+    completionResolver: () => undefined,
+  }).result;
+
+  expect(outcome.kind).toBe("failed");
+  if (outcome.kind !== "failed" || !outcome.diagnostics) {
+    throw new Error("Expected a failed outcome with diagnostics");
+  }
+  expect(outcome.usage).toMatchObject({ input: 11, totalTokens: 44 });
+  expect(outcome.diagnostics.tokens).toEqual({
+    input: 11,
+    output: 11,
+    total: 44,
+    cacheRead: 11,
+    cacheWrite: 11,
+  });
+});
 
 it("does not capture context unless the caller opts in", async () => {
   createHarness(mocks);

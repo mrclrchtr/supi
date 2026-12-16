@@ -125,8 +125,9 @@ function storedTaskResult(
   const findingReferences = result.findings.map((_, index) =>
     formatFindingReference(plan.nextFindingNumber + index),
   );
+  const resultWithReferences: ReviewTaskResult = { ...result, findingReferences };
   const checkpointResult = reviewCheckpointResult(
-    result,
+    resultWithReferences,
     findingReferences,
     plan.nextFindingNumber + result.findings.length,
   );
@@ -138,7 +139,7 @@ function storedTaskResult(
     throw new Error(`Missing Review Criteria identity for Review Task "${result.taskId}".`);
   }
   const context = taskContext(capture, result.taskId);
-  if (!context) return unavailableTaskResult(result, "missing-context");
+  if (!context) return unavailableTaskResult(resultWithReferences, "missing-context");
   const checkpoint = createReviewCheckpoint({
     context,
     baseContext: plan.baseContext,
@@ -149,8 +150,8 @@ function storedTaskResult(
     criteriaIdentity,
     result: checkpointResult,
   });
-  if (!checkpoint) return unavailableTaskResult(result, "empty-delta");
-  return { ...result, conversationId: plan.conversationId, checkpoint };
+  if (!checkpoint) return unavailableTaskResult(resultWithReferences, "empty-delta");
+  return { ...resultWithReferences, conversationId: plan.conversationId, checkpoint };
 }
 
 /** Attach per-task checkpoints to one completed Review result without dropping sibling reports. */

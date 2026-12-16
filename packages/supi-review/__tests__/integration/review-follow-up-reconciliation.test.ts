@@ -143,13 +143,15 @@ describe("Review Follow-up reconciliation", () => {
       status: "completed",
       verdict: "issues",
       findingCounts: { total: 1, blocking: 1, nonBlocking: 0 },
+      findingReferences: ["F2"],
     });
     const report = text(followUp);
     expect(report).toContain("Findings: 1 total · 1 blocking · 0 non-blocking");
     expect(report).toContain("Predecessor reconciliation:");
+    expect(containingLine(report, "[F2]", "Missing label", "blocking")).toBeDefined();
     const openLine = containingLine(report, "F1", "Missing label");
     expect(openLine).toContain("open");
-    expect(openLine).toContain("current finding 1");
+    expect(openLine).toContain("current finding 1 [F2]");
     expect(report).not.toContain("Findings: 2 total");
     expect(result.findings).toHaveLength(1);
     expect(result.reconciliation).toEqual([
@@ -669,6 +671,8 @@ describe("Review Follow-up reconciliation", () => {
     const current = await startHarness();
     const fresh = await freshReviewWithFindings(current, [issue("Original issue")]);
     const conversationId = resultsOf(fresh)[0]?.conversationId as string;
+    expect(resultsOf(fresh)[0]).toMatchObject({ findingReferences: ["F1"] });
+    expect(containingLine(text(fresh), "[F1]", "Original issue")).toBeDefined();
     expect(checkpointFindingReferences(resultsOf(fresh)[0] as Record<string, unknown>)).toEqual([
       "F1",
     ]);
@@ -690,6 +694,7 @@ describe("Review Follow-up reconciliation", () => {
     const secondResult = resultsOf(await second.pending)[0];
     expect(secondResult?.reconciliation).toHaveLength(1);
     expect(secondResult?.obligations).toEqual([]);
+    expect(secondResult).toMatchObject({ findingReferences: [] });
 
     const third = await startFollowUp(current, conversationId, 2);
     const thirdPacket = String(third.child.session.prompt.mock.calls[0]?.[0] ?? "");
@@ -699,12 +704,17 @@ describe("Review Follow-up reconciliation", () => {
     const thirdResult = resultsOf(await third.pending)[0];
     expect(thirdResult?.reconciliation).toEqual([]);
     expect(thirdResult?.obligations).toEqual([]);
+    expect(thirdResult).toMatchObject({ findingReferences: [] });
 
     const fourth = await startFollowUp(current, conversationId, 3);
     inspectTarget(fourth.child);
     await submitSuccess(fourth.child, "FOURTH REVIEW", [issue("Later issue")]);
-    const fourthResult = resultsOf(await fourth.pending)[0];
+    const fourthOutcome = await fourth.pending;
+    const fourthResult = resultsOf(fourthOutcome)[0];
     if (!fourthResult) throw new Error("Missing fourth Review result.");
+    expect(fourthResult).toMatchObject({ findingReferences: ["F2"] });
+    expect(containingLine(text(fourthOutcome), "[F2]", "Later issue")).toBeDefined();
+    expect(text(fourthOutcome)).not.toContain("[F1]");
     expect(checkpointFindingReferences(fourthResult)).toEqual(["F2"]);
     expect(
       (fourthResult.checkpoint as { result: { nextFindingNumber: number } }).result

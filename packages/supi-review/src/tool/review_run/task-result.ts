@@ -9,6 +9,16 @@ export function reconciliationInput(reconciliation: ReviewReconciliationContext 
   return reconciliation ? { reconciliation } : {};
 }
 
+function failureDetails(
+  result: Extract<Awaited<ReturnType<typeof runReviewer>>, { kind: "failed" }>,
+) {
+  return {
+    failureCode: result.failureCode,
+    ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
+    ...(result.failureReason ? { failureReason: result.failureReason } : {}),
+  };
+}
+
 /** Normalize one Reviewer Run outcome into its parent-facing Review Task result. */
 export function toTaskResult(
   task: ReviewTask,
@@ -46,12 +56,7 @@ export function toTaskResult(
     };
   }
   if (result.kind === "failed") {
-    return {
-      status: "failed",
-      ...identity,
-      failureCode: result.failureCode,
-      ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
-    };
+    return { status: "failed", ...identity, ...failureDetails(result) };
   }
   if (result.kind === "canceled") {
     return { status: "canceled", ...identity, diagnostics: result.diagnostics };

@@ -39,8 +39,16 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const { childAt, inspectTarget, resultsOf, reviewRunEntries, startReview, submit, submitSuccess } =
-  createReviewFollowUpHelpers(sdk);
+const {
+  appendTool,
+  childAt,
+  inspectTarget,
+  resultsOf,
+  reviewRunEntries,
+  startReview,
+  submit,
+  submitSuccess,
+} = createReviewFollowUpHelpers(sdk);
 
 async function startHarness(options: ReviewHarnessExtras = {}): Promise<BackgroundHarness> {
   harness = await reviewHarness(sdk, {}, options);
@@ -223,6 +231,85 @@ describe("Review Follow-ups", () => {
       conversationId,
       checkpoint: { parentCheckpointId: compatedCheckpoint.checkpointId },
     });
+  });
+
+  it("allows one evidence correction in a direct follow-up and completes after native read", async () => {
+    const current = await startHarness();
+    const first = await startReview(current, { target: {}, tasks: [stateTask()] }, 0);
+    inspectTarget(first.child);
+    await submitSuccess(first.child, "FIRST REVIEW");
+    const fresh = await first.pending;
+    const firstResult = resultsOf(fresh)[0];
+    if (!firstResult) throw new Error("Missing fresh Review result.");
+    const conversationId = firstResult.conversationId as string;
+    const firstCheckpointId = (firstResult.checkpoint as { checkpointId: string }).checkpointId;
+
+    const followUp = await startReview(
+      current,
+      { target: {}, tasks: [{ continue: { conversationId } }] },
+      1,
+    );
+    const correction = await submit(followUp.child, "Attempted without evidence.");
+    expect(correction).toMatchObject({
+      isError: true,
+      details: { reason: "missing-target-evidence" },
+    });
+    expect(correction).not.toHaveProperty("terminate", true);
+    expect(text(correction)).toMatch(/native read/i);
+    expect(text(correction)).toMatch(/submit_review/i);
+
+    inspectTarget(followUp.child, "tracked.txt", "frozen\n");
+    await submitSuccess(followUp.child, "SECOND REVIEW");
+    const completed = await followUp.pending;
+    expect(resultsOf(completed)[0]).toMatchObject({
+      status: "completed",
+      verdict: "pass",
+      conversationId,
+      checkpoint: { parentCheckpointId: firstCheckpointId },
+    });
+    expect(reviewWorktrees(current.ctx.cwd)).toHaveLength(0);
+  });
+
+  it("fails closed with an evidence reason when shell metadata replaces native read", async () => {
+    const current = await startHarness();
+    const first = await startReview(current, { target: {}, tasks: [stateTask()] }, 0);
+    inspectTarget(first.child);
+    await submitSuccess(first.child, "FIRST REVIEW");
+    const fresh = await first.pending;
+    const conversationId = resultsOf(fresh)[0]?.conversationId as string;
+
+    const followUp = await startReview(
+      current,
+      { target: {}, tasks: [{ continue: { conversationId } }] },
+      1,
+    );
+    const correction = await submit(followUp.child, "Attempted without evidence.");
+    expect(correction).not.toHaveProperty("terminate", true);
+    appendTool(followUp.child, "bash", { command: "sed -n '1p' tracked.txt" }, "frozen\n");
+    appendTool(followUp.child, "bash", { command: "git status --short" }, " M tracked.txt\n");
+    appendTool(followUp.child, "bash", { command: "sha256sum tracked.txt" }, "abc tracked.txt\n");
+
+    const repeated = await submit(followUp.child, "Attempted after shell metadata.");
+    expect(repeated).toMatchObject({
+      isError: true,
+      terminate: true,
+      details: { reason: "missing-target-evidence" },
+    });
+    followUp.child.finish("Attempted without current inspection.");
+    const failed = await followUp.pending;
+    const result = resultsOf(failed)[0];
+    expect(result).toMatchObject({
+      status: "failed",
+      failureCode: "missing-structured-output",
+    });
+    expect(result?.failureReason).toMatch(/Target Evidence/i);
+    expect(result?.failureReason).toMatch(/native read/i);
+    const failedText = text(failed);
+    expect(failedText).toContain("Status: failed (missing-structured-output)");
+    expect(failedText).toMatch(/Reason: .*Target Evidence/i);
+    expect(failedText).toContain(result?.failureReason as string);
+    expect(result?.checkpoint).toBeUndefined();
+    expect(reviewWorktrees(current.ctx.cwd)).toHaveLength(0);
   });
 
   it("restores the latest checkpoint after restarting the session without auditing", async () => {

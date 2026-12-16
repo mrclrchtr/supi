@@ -134,6 +134,7 @@ export class ReviewRecoveryPolicy {
   async #resolveNext(context: AgentRunContinuationContext) {
     const { invocation, terminal } = this.options;
     if (terminal.choice !== undefined) return undefined;
+    terminal.continuationStarted = true;
     if (!(await hasTargetEvidence(invocation, context.session.messages))) {
       const fallback = invocation.recoveryModel;
       if (
@@ -141,8 +142,10 @@ export class ReviewRecoveryPolicy {
         this.#retry ||
         !fallback ||
         fallback.canonicalId === invocation.model.canonicalId
-      )
+      ) {
+        terminal.missingEvidenceRejected = true;
         return undefined;
+      }
       this.#retry = {
         accepted: false,
         modelId: fallback.canonicalId,
@@ -160,7 +163,7 @@ export class ReviewRecoveryPolicy {
       };
       return {
         prompt:
-          "Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, use read on the saved target diff or a target file.",
+          "Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, use native read on a current target file or, in change mode, on the saved target diff's patch hunks (headers alone do not suffice), or a native grep on a current target path with a matching line attributed to that file.",
         activeTools: context.session.getActiveToolNames(),
         thinkingLevel: this.#retry.thinkingLevel,
         model: { modelId: fallback.canonicalId, value: fallback.model },

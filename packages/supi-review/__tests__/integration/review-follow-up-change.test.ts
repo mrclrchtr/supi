@@ -298,6 +298,7 @@ describe("Change Review Follow-ups", () => {
     const rejected = await submit(attempt.child, "Recovery without current evidence.");
     expect(rejected).toMatchObject({
       isError: true,
+      terminate: true,
       details: { reason: "missing-target-evidence" },
     });
     attempt.child.finish("Recovery could not submit.");
@@ -305,6 +306,7 @@ describe("Change Review Follow-ups", () => {
     expect(resultsOf(failed)[0]).toMatchObject({
       status: "failed",
       failureCode: "missing-structured-output",
+      failureReason: expect.stringMatching(/Target Evidence/i),
     });
     expect((resultsOf(failed)[0] as Record<string, unknown>).checkpoint).toBeUndefined();
 

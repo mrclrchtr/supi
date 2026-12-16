@@ -1,5 +1,10 @@
 # Changelog
 
+## [21.0.1]
+
+- Review Follow-up call headers mark inherited task modes and Review Scope. Reports and the expanded TUI label current findings with stable `F#` references that match checkpoint reconciliation links across follow-up rounds, including empty rounds, and stay stable in repeated background collections.
+- Failed Review Tasks lacking current Target Evidence show an actionable reason in the model report and expanded TUI, including collected background reviews, and failed tool calls show a bounded, redacted cause. A direct Review Follow-up that submits without current Target Evidence gets one correction before failing closed; Reviewer failure diagnostics count only the current session's tokens instead of restored history.
+
 ## [21.0.0]
 
 - `review_run` can continue one completed reviewer task on a new target with `tasks: [{ continue: { conversationId } }]`, while fresh reviews stay the default ([#847](https://github.com/mrclrchtr/supi/issues/847), [#853](https://github.com/mrclrchtr/supi/issues/853)). Completed tasks with usable captured context include a conversation reference. A follow-up keeps the original task, scope and pinned change base for `change` tasks, leaves `state` tasks state-only, re-resolves current criteria and instruction files, reports inter-round criteria changes, reconciles every earlier finding and carried unverified obligation (`open`, `resolved`, `not_applicable`, or `unverified`), and keeps fresh siblings independent. An unverified obligation carries into the next follow-up and yields `incomplete` unless a current blocking finding yields `issues`. Collect a background Review before following up; repeated collection does not advance again, a failed, canceled or timed-out follow-up preserves the previous conversation, and a completed task that captured no usable context keeps its report without a reference, releases its predecessor for retry, and leaves siblings unaffected. Pending background advances block only on their launch branch, so a fork can continue its own branch while returning still requires collection.

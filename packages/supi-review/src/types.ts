@@ -219,10 +219,12 @@ export type ChildFailureCode =
   | "unexpected-runner-failure";
 
 export type ChildFailedResult =
-  | { failureCode: "session-creation-failed"; diagnostics?: never }
+  | { failureCode: "session-creation-failed"; diagnostics?: never; failureReason?: never }
   | {
       failureCode: Exclude<ChildFailureCode, "session-creation-failed">;
       diagnostics: ChildFailureDiagnostics;
+      /** Safe, actionable reason for a terminal failure, such as missing Target Evidence. */
+      failureReason?: string;
     };
 
 /** Typed result of running one isolated child session. */
@@ -359,6 +361,8 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
         findingCounts: FindingCounts;
         summary: string;
         findings: ReviewFinding[];
+        /** Stable per-task finding references parallel to findings, such as F1; assigned at result assembly. */
+        findingReferences?: string[];
         criteriaCoverage: CriteriaCoverage;
         reconciliation?: ReviewFindingReconciliation[];
         obligations?: ReviewObligation[];
@@ -367,6 +371,8 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
         status: "failed";
         failureCode: ChildFailureCode;
         diagnostics?: ChildFailureDiagnostics;
+        /** Safe, actionable reason for a terminal failure, such as missing Target Evidence. */
+        failureReason?: string;
       }
     | {
         status: "canceled";

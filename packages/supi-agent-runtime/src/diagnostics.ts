@@ -120,7 +120,8 @@ export function getAgentRunDiagnosticErrorRows(
   return rows;
 }
 
-function tokensFromUsage(usage: {
+/** Map provider usage into bounded diagnostic token totals. */
+export function tokensFromUsage(usage: {
   input: number;
   output: number;
   totalTokens: number;

@@ -164,10 +164,16 @@ describe("Reviewer Submission Recovery", () => {
       return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
     });
 
-    await runReviewer({ ...invocation, context: restored, recoveryModel });
+    const result = await runReviewer({ ...invocation, context: restored, recoveryModel });
     expect(submitResult).toMatchObject({
       isError: true,
+      terminate: true,
       details: { reason: "missing-target-evidence" },
+    });
+    expect(result).toMatchObject({
+      kind: "failed",
+      failureCode: "missing-structured-output",
+      failureReason: expect.stringMatching(/Target Evidence/i),
     });
   });
 

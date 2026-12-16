@@ -4,6 +4,10 @@ import { literalPathspec, runGit } from "../../git-command.ts";
 import { normalizeReviewPathArgument } from "../../review-path.ts";
 import type { ReviewerInvocation } from "../../types.ts";
 
+/** Safe parent-facing reason when a Reviewer Session terminates for missing Target Evidence. */
+export const MISSING_TARGET_EVIDENCE_FAILURE_REASON =
+  "Reviewer Session produced no current Target Evidence. A follow-up submission requires native read of a current target file or, in change mode, the saved target diff's patch hunks (headers alone do not suffice), or a native grep on a current target path with a matching line attributed to that file.";
+
 type Message = AgentRunSessionView["messages"][number];
 interface Inspection {
   tool: "read" | "grep" | "bash";

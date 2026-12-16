@@ -52,6 +52,10 @@ export const REVIEW_CHILD_TOOL_SPECS = {
   },
 } as const;
 
+/** Safe correction guidance for a normal direct follow-up submission without current evidence. */
+const MISSING_TARGET_EVIDENCE_CORRECTION =
+  "No current Target Evidence inspected. Before calling submit_review again, use native read on a current target file (in change mode, a changed target file or the saved target diff's patch hunks; headers alone do not suffice) or a native grep on a current target path with a matching line attributed to that file. Files unchanged from an earlier round count when inspected now. Tool metadata, shell output such as sed or git status, and restored history do not count.";
+
 /** Shared terminal state for the mutually exclusive recovery tools. */
 export interface ReviewRecoveryTerminalState {
   choice?: "submitted" | "declined" | "conflict";
@@ -60,16 +64,64 @@ export interface ReviewRecoveryTerminalState {
   canSubmit?: (callId: string) => Promise<boolean>;
   /** Persistent evidence requirement for a follow-up Reviewer Session. */
   requiresCurrentEvidence?: (callId: string) => Promise<boolean>;
+  /** True once the initial Reviewer turn settled and a continuation turn may start. */
+  continuationStarted?: boolean;
+  /** One normal-phase correction for missing Target Evidence was already offered. */
+  evidenceCorrectionUsed?: boolean;
+  /** Missing Target Evidence caused a terminal rejection or continuation failure. */
+  missingEvidenceRejected?: boolean;
 }
 
 type RecoverySubmissionCheck = "ok" | "conflict" | "missing-target-evidence";
+
+function terminalConflict(recovery: ReviewRecoveryTerminalState | undefined): boolean {
+  return recovery?.choice === "declined" || recovery?.choice === "conflict";
+}
+
+function correctionAvailable(recovery: ReviewRecoveryTerminalState | undefined): boolean {
+  return Boolean(
+    recovery?.requiresCurrentEvidence &&
+      !recovery.continuationStarted &&
+      !recovery.evidenceCorrectionUsed &&
+      recovery.choice === undefined,
+  );
+}
+
+function rejectSubmissionConflict(recovery: ReviewRecoveryTerminalState | undefined): never {
+  if (recovery) recovery.choice = "conflict";
+  throw new Error("Submission Recovery already has a terminal choice.");
+}
+
+function missingTargetEvidenceResult(
+  recovery: ReviewRecoveryTerminalState | undefined,
+  offerCorrection: boolean,
+) {
+  if (recovery && offerCorrection) {
+    recovery.evidenceCorrectionUsed = true;
+    return {
+      content: [{ type: "text" as const, text: MISSING_TARGET_EVIDENCE_CORRECTION }],
+      details: { reason: "missing-target-evidence" },
+      isError: true,
+    };
+  }
+  if (recovery) {
+    recovery.choice = "conflict";
+    recovery.missingEvidenceRejected = true;
+  }
+  return {
+    content: [{ type: "text" as const, text: "No Target Evidence inspected. Review failed." }],
+    details: { reason: "missing-target-evidence" },
+    isError: true,
+    terminate: true,
+  };
+}
 
 async function checkRecoverySubmission(
   id: string,
   recovery: ReviewRecoveryTerminalState | undefined,
 ): Promise<RecoverySubmissionCheck> {
   if (!recovery) return "ok";
-  if (recovery.choice === "declined" || recovery.choice === "conflict") return "conflict";
+  if (terminalConflict(recovery)) return "conflict";
   const hasCurrentEvidence = !recovery.requiresCurrentEvidence
     ? true
     : await recovery.requiresCurrentEvidence(id);
@@ -100,20 +152,11 @@ export function createReviewSubmissionTool(
         normalizeOptions,
       );
       const check = await checkRecoverySubmission(id, recovery);
-      if (check === "conflict") {
-        if (recovery) recovery.choice = "conflict";
-        throw new Error("Submission Recovery already has a terminal choice.");
+      if (check === "conflict" || terminalConflict(recovery)) {
+        rejectSubmissionConflict(recovery);
       }
       if (check === "missing-target-evidence") {
-        if (recovery) recovery.choice = "conflict";
-        return {
-          content: [
-            { type: "text" as const, text: "No Target Evidence inspected. Review failed." },
-          ],
-          details: { reason: "missing-target-evidence" },
-          isError: true,
-          terminate: true,
-        };
+        return missingTargetEvidenceResult(recovery, correctionAvailable(recovery));
       }
       if (recovery) recovery.choice = "submitted";
       submission.value = normalized;

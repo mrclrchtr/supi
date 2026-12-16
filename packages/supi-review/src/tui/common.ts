@@ -10,6 +10,7 @@ import { type Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatEvidenceBadge } from "@mrclrchtr/supi-core/evidence-badge";
 import { getChildDiagnosticErrorRows } from "../tool/review_run/child-failures.ts";
 import {
+  findingReferences,
   formatCheckpointUnavailable,
   REVIEW_FOLLOW_UP_HINT,
   type ReconciliationEntryFacts,
@@ -80,14 +81,19 @@ const EFFORT_LABEL: Record<FindingEffort, string> = {
 };
 
 /** Build a compact finding summary line with impact, effort, and confidence badges. */
-export function formatFindingLine(finding: ReviewFinding, theme: Theme): string {
+export function formatFindingLine(
+  finding: ReviewFinding,
+  theme: Theme,
+  reference?: string,
+): string {
+  const referenceLabel = reference ? `${theme.fg("accent", `[${reference}]`)} ` : "";
   const blocking = finding.blocksAcceptance
     ? theme.fg("error", "BLOCKING")
     : theme.fg("muted", "non-blocking");
   const impact = theme.fg("dim", `impact: ${IMPACT_LABEL[finding.impact]}`);
   const effort = theme.fg("dim", `effort: ${EFFORT_LABEL[finding.effort]}`);
   const confidence = theme.fg("dim", `confidence: ${finding.confidence.toFixed(1)}`);
-  return `[${blocking}] ${theme.fg("accent", finding.title)} · ${impact} · ${effort} · ${confidence}`;
+  return `${referenceLabel}[${blocking}] ${theme.fg("accent", finding.title)} · ${impact} · ${effort} · ${confidence}`;
 }
 
 // ── Tool call rendering ──────────────────────────────────────────
@@ -118,8 +124,13 @@ function formatThinkingLevel(result: ReviewTaskResult): string {
 }
 
 /** Render a single finding's details into the container. */
-function renderFinding(container: Container, finding: ReviewFinding, theme: Theme): void {
-  container.addChild(new Text(formatFindingLine(finding, theme), 1, 0));
+function renderFinding(
+  container: Container,
+  finding: ReviewFinding,
+  theme: Theme,
+  reference?: string,
+): void {
+  container.addChild(new Text(formatFindingLine(finding, theme, reference), 1, 0));
   if (finding.location) {
     container.addChild(
       new Text(
@@ -136,12 +147,16 @@ function renderFinding(container: Container, finding: ReviewFinding, theme: Them
   container.addChild(new Spacer(1));
 }
 
-/** Build a compact diagnostics section for non-completed (failed/canceled/timeout) task results. */
+/** Build a compact failure and diagnostics section for non-completed task results. */
 function buildNonCompletedSection(
   container: Container,
   result: ReviewTaskResult & { status: "failed" | "canceled" | "timeout" },
   theme: Theme,
 ): void {
+  if (result.status === "failed" && result.failureReason) {
+    container.addChild(new Spacer(1));
+    container.addChild(new Text(theme.fg("error", `Reason: ${result.failureReason}`), 1, 0));
+  }
   const diagnostics: ChildFailureDiagnostics | undefined =
     "diagnostics" in result ? result.diagnostics : undefined;
   if (!diagnostics) return;
@@ -246,8 +261,9 @@ function appendReconciliation(
   container: Container,
   result: ReviewTaskResult & { status: "completed" },
   theme: Theme,
+  stableReferences: readonly string[] | undefined,
 ): void {
-  const facts = reconciliationFacts(result);
+  const facts = reconciliationFacts(result, stableReferences);
   if (facts.length === 0) return;
   container.addChild(new Spacer(1));
   container.addChild(new Text(theme.fg("accent", theme.bold("Predecessor reconciliation")), 1, 0));
@@ -261,11 +277,12 @@ function appendFindings(
   container: Container,
   result: ReviewTaskResult & { status: "completed" },
   theme: Theme,
+  stableReferences: readonly string[] | undefined,
 ): void {
   if (result.findings.length === 0) return;
   container.addChild(new Spacer(1));
-  for (const finding of result.findings) {
-    renderFinding(container, finding, theme);
+  for (const [position, finding] of result.findings.entries()) {
+    renderFinding(container, finding, theme, stableReferences?.[position]);
   }
 }
 
@@ -343,6 +360,7 @@ export function buildTaskSection(
     return;
   }
 
+  const stableReferences = findingReferences(result);
   appendCriteriaCoverage(container, result, theme);
 
   if (result.summary) {
@@ -350,6 +368,6 @@ export function buildTaskSection(
     container.addChild(new Text(theme.fg("muted", result.summary), 1, 0));
   }
 
-  appendFindings(container, result, theme);
-  appendReconciliation(container, result, theme);
+  appendFindings(container, result, theme, stableReferences);
+  appendReconciliation(container, result, theme, stableReferences);
 }

@@ -14,6 +14,7 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
+import { containingLine } from "../helpers/review-fixtures.ts";
 import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -191,7 +192,10 @@ describe("background Review Follow-up collection", () => {
     };
     expect(alphaCheckpoint).toMatchObject({ parentCheckpointId: null });
     expect(betaCheckpoint).toMatchObject({ parentCheckpointId: null });
+    expect(results[0]).toMatchObject({ findingReferences: ["F1"] });
+    expect(results[1]).toMatchObject({ findingReferences: [] });
     const report = text(collected);
+    expect(containingLine(report, "[F1]", "Alpha issue")).toContain("blocking");
     expect(report).toContain(`Conversation: ${alphaConversation}`);
     expect(report).toContain(`Conversation: ${betaConversation}`);
     expect(report).not.toContain("tracked.txt should not say frozen");
@@ -207,6 +211,7 @@ describe("background Review Follow-up collection", () => {
     expect(text(repeatA)).toBe(report);
     expect(text(repeatB)).toBe(report);
     expect(resultsOf(repeatA)[0]?.conversationId).toBe(alphaConversation);
+    expect(resultsOf(repeatA)[0]?.findingReferences).toEqual(["F1"]);
     expect(resultsOf(repeatA)[0]?.checkpoint).toBeUndefined();
 
     writeFileSync(join(cwd, "tracked.txt"), "revised\n");
@@ -238,6 +243,7 @@ describe("background Review Follow-up collection", () => {
     expect(resultsOf(continued)[0]).toMatchObject({
       status: "completed",
       conversationId: alphaConversation,
+      findingReferences: [],
       checkpoint: { parentCheckpointId: alphaCheckpoint.checkpointId },
     });
 
@@ -342,6 +348,14 @@ describe("background Review Follow-up collection", () => {
     if (!failedChild) throw new Error("Missing failed follow-up child.");
     failedChild.finish("FAILED ATTEMPT DISTINCTIVE");
     await vi.waitFor(() => expect(reviewWorktrees(cwd)).toHaveLength(0));
+    const failedCollected = await current.invoke("agent_result", {
+      batchId: failed.batchId,
+      wait: true,
+    });
+    const failedReport = text(failedCollected);
+    expect(failedReport).toContain("Status: failed (missing-structured-output)");
+    expect(failedReport).toMatch(/Reason: .*Target Evidence/i);
+    expect(resultsOf(failedCollected)[0]?.failureReason).toMatch(/Target Evidence/i);
     const retry = await startForegroundFollowUp(current, conversationId);
     const retryEntries = JSON.stringify(retry.child.session.sessionManager.getEntries());
     expect(retryEntries).toContain("SUCCESSOR REVIEW");

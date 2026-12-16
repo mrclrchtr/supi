@@ -98,6 +98,9 @@ function appendTaskStatus(
         ? `Status: timeout (${result.timeoutMs} ms)`
         : "Status: canceled",
   );
+  if (result.status === "failed" && result.failureReason) {
+    lines.push(`Reason: ${result.failureReason}`);
+  }
   if (result.diagnostics) lines.push("", ...formatChildFailureDiagnostics(result.diagnostics));
 }
 
@@ -111,14 +114,28 @@ export interface ReconciliationEntryFacts {
   readonly currentFindingLink: string;
 }
 
+/**
+ * Stable per-task F# references from one completed result, when they align with its findings.
+ * Never derives references from position; absent or mismatched data shows none.
+ */
+export function findingReferences(result: ReviewTaskResult): readonly string[] | undefined {
+  if (result.status !== "completed") return undefined;
+  const references = result.findingReferences;
+  return references && references.length === result.findings.length ? references : undefined;
+}
+
 function reconciliationEntryFacts(
   entry: ReviewFindingReconciliation,
   findings: readonly ReviewFinding[],
+  references: readonly string[] | undefined,
 ): ReconciliationEntryFacts {
-  const linked =
+  const currentPosition =
     entry.disposition === "open" && entry.currentFinding !== undefined
-      ? findings[entry.currentFinding - 1]
+      ? entry.currentFinding
       : undefined;
+  const linked = currentPosition === undefined ? undefined : findings[currentPosition - 1];
+  const linkedReference =
+    currentPosition === undefined ? undefined : references?.[currentPosition - 1];
   return {
     reference: entry.reference,
     disposition: entry.disposition,
@@ -126,9 +143,9 @@ function reconciliationEntryFacts(
     explanation: entry.explanation,
     carriedLabel: entry.disposition === "unverified" ? " (carried obligation)" : "",
     currentFindingLink:
-      entry.disposition === "open" && entry.currentFinding !== undefined
-        ? ` → current finding ${entry.currentFinding}${linked ? ` (${linked.title})` : ""}`
-        : "",
+      currentPosition === undefined
+        ? ""
+        : ` → current finding ${currentPosition}${linkedReference ? ` [${linkedReference}]` : ""}${linked ? ` (${linked.title})` : ""}`,
   };
 }
 
@@ -146,19 +163,23 @@ function carriedObligationFacts(obligation: ReviewObligation): ReconciliationEnt
 /** Shared reconciliation row facts for parent reports and TUI rendering. */
 export function reconciliationFacts(
   result: Extract<ReviewTaskResult, { status: "completed" }>,
+  references: readonly string[] | undefined = findingReferences(result),
 ): ReconciliationEntryFacts[] {
   const reconciliation = result.reconciliation ?? [];
   if (reconciliation.length === 0) {
     return (result.obligations ?? []).map(carriedObligationFacts);
   }
-  return reconciliation.map((entry) => reconciliationEntryFacts(entry, result.findings));
+  return reconciliation.map((entry) =>
+    reconciliationEntryFacts(entry, result.findings, references),
+  );
 }
 
 function appendReconciliation(
   lines: string[],
   result: Extract<ReviewTaskResult, { status: "completed" }>,
+  stableReferences: readonly string[] | undefined,
 ): void {
-  const facts = reconciliationFacts(result);
+  const facts = reconciliationFacts(result, stableReferences);
   if (facts.length === 0) return;
   lines.push("", "Predecessor reconciliation:");
   for (const fact of facts) {
@@ -173,14 +194,16 @@ function appendCurrentFindings(
   lines: string[],
   result: Extract<ReviewTaskResult, { status: "completed" }>,
   references: boolean,
+  stableReferences: readonly string[] | undefined,
 ): void {
   if (result.findings.length === 0) return;
   lines.push("", "Current findings:");
   for (const [position, finding] of result.findings.entries()) {
     const reference = references ? `[${result.taskId}#${position}] ` : "";
+    const stableReference = stableReferences?.[position] ? `[${stableReferences[position]}] ` : "";
     lines.push(
       "",
-      `- ${reference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
+      `- ${reference}${stableReference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
       ...(finding.location
         ? [
             `  Location: ${finding.location.path}:${finding.location.startLine}-${finding.location.endLine}`,
@@ -223,8 +246,9 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
     );
   }
   lines.push("", result.summary);
-  appendCurrentFindings(lines, result, references);
-  appendReconciliation(lines, result);
+  const stableReferences = findingReferences(result);
+  appendCurrentFindings(lines, result, references, stableReferences);
+  appendReconciliation(lines, result, stableReferences);
   return lines;
 }
 
