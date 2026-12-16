@@ -23,10 +23,7 @@ overrides:
   '@earendil-works/pi-mcp': 1.9.0
   '@earendil-works/pi-telemetry': 1.9.0
   '@earendil-works/pi-tui': 1.9.0
-
-peerDependencyRules:
-  allowAny:
-    - tree-sitter
+  'tree-sitter:peer': '*'
 
 allowBuilds:
   # tree-sitter@0.25.0 pins -std=c++17 in binding.gyp, but Node 24's V8

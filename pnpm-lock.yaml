@@ -189,6 +189,7 @@ overrides:
   '@earendil-works/pi-mcp': 1.9.0
   '@earendil-works/pi-telemetry': 1.9.0
   '@earendil-works/pi-tui': 1.9.0
+  tree-sitter:peer: '*'
 
 patchedDependencies:
   mattpocock-skills@*: bb1eda765ad3223c242476aebe9e9ecc88b1d84b61e80166e03e226e40c6e042
@@ -1167,7 +1168,7 @@ packages:
   '@davisvaughan/tree-sitter-r@1.3.0':
     resolution: {integrity: sha512-IwQyWDNgWtTguaEaxKLOD4wuAfbbfpRdVIpMrEvErTQl6VaPGWwCDEJ3O3RpjwDG6pCDmiOQj88xnwb5j/M9fA==}
     peerDependencies:
-      tree-sitter: ^0.21.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -1175,7 +1176,7 @@ packages:
   '@derekstride/tree-sitter-sql@0.3.13':
     resolution: {integrity: sha512-pjZ1JVLiVHE6NNKSDE9B/rYpSG4Bou30/S790ECPNNnbphbOd/y0gk9EfAMLCakqfU/bJIRGe2a2Mm1/ksBQew==}
     peerDependencies:
-      tree-sitter: ^0.25.0
+      tree-sitter: '*'
       tree_sitter: '*'
     peerDependenciesMeta:
       tree_sitter:
@@ -1271,7 +1272,7 @@ packages:
   '@pfoerster/tree-sitter-latex@0.6.0':
     resolution: {integrity: sha512-j9V0Zh5bFoEu6ZLqbLAB+2+NWm/gsPkoKgtOf2Gbn6mikuJ5MyxMmKgwQvPIxPYC57tHcIj9oKaT4jBdN86R1Q==}
     peerDependencies:
-      tree-sitter: ^0.21.0 || ^0.25.0
+      tree-sitter: '*'
       tree_sitter: '*'
     peerDependenciesMeta:
       tree_sitter:
@@ -2531,7 +2532,7 @@ packages:
   tree-sitter-bash@0.25.1:
     resolution: {integrity: sha512-7hMytuYIMoXOq24yRulgIxthE9YmggZIOHCyPTTuJcu6EU54tYD+4G39cUb28kxC6jMf/AbPfWGLQtgPTdh3xw==}
     peerDependencies:
-      tree-sitter: ^0.25.0
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2539,7 +2540,7 @@ packages:
   tree-sitter-c@0.23.6:
     resolution: {integrity: sha512-0dxXKznVyUA0s6PjNolJNs2yF87O5aL538A/eR6njA5oqX3C3vH4vnx3QdOKwuUdpKEcFdHuiDpRKLLCA/tjvQ==}
     peerDependencies:
-      tree-sitter: ^0.22.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2547,7 +2548,7 @@ packages:
   tree-sitter-c@0.24.1:
     resolution: {integrity: sha512-lkYwWN3SRecpvaeqmFKkuPNR3ZbtnvHU+4XAEEkJdrp3JfSp2pBrhXOtvfsENUneye76g889Y0ddF2DM0gEDpA==}
     peerDependencies:
-      tree-sitter: ^0.22.4
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2560,7 +2561,7 @@ packages:
   tree-sitter-cpp@0.23.4:
     resolution: {integrity: sha512-qR5qUDyhZ5jJ6V8/umiBxokRbe89bCGmcq/dk94wI4kN86qfdV8k0GHIUEKaqWgcu42wKal5E97LKpLeVW8sKw==}
     peerDependencies:
-      tree-sitter: ^0.21.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2568,7 +2569,7 @@ packages:
   tree-sitter-go@0.25.0:
     resolution: {integrity: sha512-APBc/Dq3xz/e35Xpkhb1blu5UgW+2E3RyGWawZSCNcbGwa7jhSQPS8KsUupuzBla8PCo8+lz9W/JDJjmfRa2tw==}
     peerDependencies:
-      tree-sitter: ^0.25.0
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2576,7 +2577,7 @@ packages:
   tree-sitter-html@0.23.2:
     resolution: {integrity: sha512-TN+l+7cCeLx9db/1RhRSqMAZO/266Oh2BHb8J8hMSSFLuzYvFTYP/UnD3S0mny5awzw05KzFNgu2vnwzN9wVJg==}
     peerDependencies:
-      tree-sitter: ^0.21.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2584,7 +2585,7 @@ packages:
   tree-sitter-java@0.23.5:
     resolution: {integrity: sha512-Yju7oQ0Xx7GcUT01mUglPP+bYfvqjNCGdxqigTnew9nLGoII42PNVP3bHrYeMxswiCRM0yubWmN5qk+zsg0zMA==}
     peerDependencies:
-      tree-sitter: ^0.21.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2592,7 +2593,7 @@ packages:
   tree-sitter-javascript@0.23.1:
     resolution: {integrity: sha512-/bnhbrTD9frUYHQTiYnPcxyHORIw157ERBa6dqzaKxvR/x3PC4Yzd+D1pZIMS6zNg2v3a8BZ0oK7jHqsQo9fWA==}
     peerDependencies:
-      tree-sitter: ^0.21.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2600,7 +2601,7 @@ packages:
   tree-sitter-javascript@0.25.0:
     resolution: {integrity: sha512-1fCbmzAskZkxcZzN41sFZ2br2iqTYP3tKls1b/HKGNPQUVOpsUxpmGxdN/wMqAk3jYZnYBR1dd/y/0avMeU7dw==}
     peerDependencies:
-      tree-sitter: ^0.25.0
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2608,7 +2609,7 @@ packages:
   tree-sitter-kotlin@0.3.8:
     resolution: {integrity: sha512-A4obq6bjzmYrA+F0JLLoheFPcofFkctNaZSpnDd+GPn1SfVZLY4/GG4C0cYVBTOShuPBGGAOPLM1JWLZQV4m1g==}
     peerDependencies:
-      tree-sitter: ^0.21.0
+      tree-sitter: '*'
       tree_sitter: '*'
     peerDependenciesMeta:
       tree_sitter:
@@ -2617,7 +2618,7 @@ packages:
   tree-sitter-python@0.25.0:
     resolution: {integrity: sha512-eCmJx6zQa35GxaCtQD+wXHOhYqBxEL+bp71W/s3fcDMu06MrtzkVXR437dRrCrbrDbyLuUDJpAgycs7ncngLXw==}
     peerDependencies:
-      tree-sitter: ^0.25.0
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2625,7 +2626,7 @@ packages:
   tree-sitter-ruby@0.23.1:
     resolution: {integrity: sha512-d9/RXgWjR6HanN7wTYhS5bpBQLz1VkH048Vm3CodPGyJVnamXMGb8oEhDypVCBq4QnHui9sTXuJBBP3WtCw5RA==}
     peerDependencies:
-      tree-sitter: ^0.21.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2633,7 +2634,7 @@ packages:
   tree-sitter-rust@0.24.0:
     resolution: {integrity: sha512-NWemUDf629Tfc90Y0Z55zuwPCAHkLxWnMf2RznYu4iBkkrQl2o/CHGB7Cr52TyN5F1DAx8FmUnDtCy9iUkXZEQ==}
     peerDependencies:
-      tree-sitter: ^0.22.1
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
@@ -2641,7 +2642,7 @@ packages:
   tree-sitter-typescript@0.23.2:
     resolution: {integrity: sha512-e04JUUKxTT53/x3Uq1zIL45DoYKVfHH4CZqwgZhPg5qYROl5nQjV+85ruFzFGZxu+QeFVbRTPDRnqL9UbU4VeA==}
     peerDependencies:
-      tree-sitter: ^0.21.0
+      tree-sitter: '*'
     peerDependenciesMeta:
       tree-sitter:
         optional: true
