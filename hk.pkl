@@ -6,7 +6,7 @@
 amends "hk:/Config.pkl"
 
 import "hk:/Builtins.pkl"
-import "package://github.com/mrclrchtr/devkit/releases/download/pkl-v2.3.2/devkit@2.3.2#/hk.pkl" as devkit
+import "package://github.com/mrclrchtr/devkit/releases/download/pkl-v2.3.3/devkit@2.3.3#/hk.pkl" as devkit
 
 env {
   ["NODE_ENV"] = "development"
@@ -45,6 +45,9 @@ steps = (devkit.steps) {
   ["jactionlint"] {
     glob = List(".github/**/*.{yml,yaml}")
     check = "jactionlint"
+    // jactionlint scans all workflows and local actions, not just the changed files.
+    cache = true
+    cache_inputs = List(".github/**", ".mise.toml", "mise.lock", "hk.pkl")
   }
 
   // Ignored prefixes and intentionally absent paths: `[docs]` in devkit.toml.
