@@ -1,8 +1,62 @@
-import { appendFileSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { vitestCommand, withProgress } from "../local-check.mjs";
 
 const pilot = { SUPI_CAPACITY: "1" };
+const cli = fileURLToPath(new URL("../local-check.mjs", import.meta.url));
+
+it("passes Vitest CLI errors through without admission in CI", () => {
+  const result = spawnSync(process.execPath, [cli, "test", "--unknown-option"], {
+    env: { ...process.env, ...pilot, CI: "true", DEVKIT_CAPACITY_ACTIVE: "1" },
+    encoding: "utf8",
+  });
+  expect(result.stderr).toMatch(/Unknown option/);
+  expect(result.status).toBe(1);
+});
+
+it.skipIf(process.platform === "win32")(
+  "returns the buffered check's signal as a failing exit code",
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "supi-check-"));
+    try {
+      writeFileSync(
+        join(dir, "mise"),
+        '#!/bin/sh\necho "$DEVKIT_CAPACITY_PROGRESS_FILE"\nkill -TERM $$\n',
+        { mode: 0o700 },
+      );
+      const result = spawnSync(process.execPath, [cli, "check", "--quiet"], {
+        env: { ...process.env, ...pilot, CI: "", DEVKIT_CAPACITY_PROGRESS_FILE: "", PATH: dir },
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(143);
+      expect(result.stdout.trim()).not.toBe("");
+      expect(existsSync(result.stdout.trim())).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+it("keeps the check result even if the progress sink fails", async () => {
+  let path;
+  const result = await withProgress(
+    pilot,
+    (env) => {
+      path = env.DEVKIT_CAPACITY_PROGRESS_FILE;
+      appendFileSync(path, "waiting\n");
+      return 17;
+    },
+    () => {
+      throw new Error("closed sink");
+    },
+  );
+  expect(result).toBe(17);
+  expect(existsSync(path)).toBe(false);
+});
 
 it("runs both groups together and bypasses Pitchfork by default and in CI", async () => {
   const all = ["node_modules/vitest/vitest.mjs", "run"];

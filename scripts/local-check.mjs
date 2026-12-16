@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { closeSync, openSync, readSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
@@ -59,11 +59,24 @@ export async function vitestCommand(profile, args, env) {
   ];
 }
 
+// A lost notice must never stop the check, mask its result or prevent cleanup.
+function bestEffort(action) {
+  try {
+    return action();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Only the outermost buffered check owns a progress channel. Land already provides one. */
 export async function withProgress(env, run, emit = console.error) {
   if (!enabled(env) || env.DEVKIT_CAPACITY_PROGRESS_FILE) return run(env);
   const path = resolve(tmpdir(), `supi-capacity-${randomUUID()}`);
-  const fd = openSync(path, "wx+", 0o600);
+  const fd = bestEffort(() => openSync(path, "wx+", 0o600));
+  if (fd === undefined) {
+    console.warn("Cannot create a progress file; hk may buffer capacity notices.");
+    return run(env);
+  }
   const buffer = Buffer.alloc(8192);
   const decoder = new StringDecoder("utf8");
   let pending = "";
@@ -77,25 +90,27 @@ export async function withProgress(env, run, emit = console.error) {
       if (/^[^\p{Cc}\p{Cf}\u2028\u2029]{1,500}$/u.test(line)) emit(line);
     }
   }
-  const timer = setInterval(relay, 200);
+  const timer = setInterval(() => bestEffort(relay), 200);
   try {
     return await run({ ...env, DEVKIT_CAPACITY_PROGRESS_FILE: path });
   } finally {
     clearInterval(timer);
-    relay();
-    closeSync(fd);
-    rmSync(path, { force: true });
+    bestEffort(relay);
+    bestEffort(() => closeSync(fd));
+    bestEffort(() => rmSync(path, { force: true }));
   }
 }
 
 async function launch(program, args, env) {
-  const child = spawn(program, args, { stdio: "inherit", env });
-  const interrupt = () => child.kill("SIGINT");
-  const terminate = () => child.kill("SIGTERM");
+  let child;
+  const interrupt = () => child?.kill("SIGINT");
+  const terminate = () => child?.kill("SIGTERM");
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", terminate);
   try {
-    return await once(child, "exit");
+    child = spawn(program, args, { stdio: "inherit", env });
+    const [code, signal] = await once(child, "exit");
+    return code ?? 128 + (constants.signals[signal] ?? 1);
   } finally {
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);
@@ -104,20 +119,20 @@ async function launch(program, args, env) {
 
 if (import.meta.main) {
   const [profile, ...args] = process.argv.slice(2);
-  let result;
   if (profile === "check") {
-    result = await withProgress(process.env, (env) =>
+    process.exitCode = await withProgress(process.env, (env) =>
       launch("mise", ["exec", "--", "hk", "check", "--all", ...args], env),
     );
   } else {
     const command = await vitestCommand(profile, args, process.env);
     // Replace the launcher so cancellation reaches Devkit or Vitest directly on Unix.
-    if (process.platform !== "win32") {
-      process.execve(process.execPath, [process.execPath, ...command], process.env);
+    if (typeof process.execve === "function") {
+      try {
+        process.execve(process.execPath, [process.execPath, ...command], process.env);
+      } catch {
+        // Fall back to the same signal-forwarding launcher used on Windows.
+      }
     }
-    result = await launch(process.execPath, command, process.env);
+    process.exitCode = await launch(process.execPath, command, process.env);
   }
-  const [code, signal] = result;
-  if (signal) process.kill(process.pid, signal);
-  else process.exitCode = code;
 }
