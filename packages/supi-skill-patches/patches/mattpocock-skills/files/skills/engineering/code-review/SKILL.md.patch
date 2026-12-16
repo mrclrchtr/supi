@@ -21,7 +21,7 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 -
  The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-@@ -20,70 +21,57 @@
+@@ -20,70 +21,61 @@
 
  The diff is `git diff --merge-base <fixed-point>` plus the untracked files (`git ls-files --others --exclude-standard`). List the commits with `git log <fixed-point>..HEAD --oneline`.
 
@@ -74,9 +74,13 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 +
 +Call `review_run` directly as a top-level tool, never through Codemode. Run one Review with parallel `mode: "change"` tasks, one per selected axis. Set each task's `id` and `profile` to the exact axis ID: `standards`, `spec` or `states`. If the user or project explicitly selects another profile for an axis, use that profile instead. Report unavailable or invalid selections; never silently substitute a different profile.
 +
-+Set `target.workingTree.from` to the SHA from `git merge-base <fixed-point> HEAD`. The two-dot comparison then covers the same staged, unstaged and untracked changes as step 1. Put both diff commands and the commit list in `sharedContext`.
++Default to the full change: set `target.workingTree.from` to `git merge-base <fixed-point> HEAD`. Keep all applicable axes and criteria even for a narrow follow-up.
 +
-+For repeat reviews, include prior findings, fixes and deliberately accepted trade-offs with their rationale in `sharedContext`. Verify fixes and revisit accepted trade-offs only when new evidence warrants it.
++For a repeat, compare the last review record with the current base, tip and working tree. Use the previous tip as `from` for a nonempty fix review when policy permits, all required axes completed (even with findings), the reviewed snapshot exactly matched that commit, it is an ancestor of HEAD, base and requirements are unchanged, and the affected scope is clear. Include staged, unstaged and untracked changes. Otherwise use the full change, including when evidence is incomplete or history was rewritten.
++
++In `sharedContext`, give the actual comparison commands and in-scope commits, relevant prior decisions with rationale, finding dispositions and new evidence, not old reports. Direct reviewers to verify fixes, conflict resolutions and interactions with changed dependencies or a new base even if the topic patch looks identical. Reopen accepted decisions only on new evidence; report new defects regardless.
++
++After verification, keep a compact review record: original base, actual comparison endpoints, any uncommitted snapshot, axes and outcomes, finding dispositions and accepted decisions with reasons. Report what was checked and what was not rechecked.
 +
 +The Review supplies repository instruction files for changed paths. Add the applicable standards from step 3 to Standards and the spec from step 2 to Spec:
 +

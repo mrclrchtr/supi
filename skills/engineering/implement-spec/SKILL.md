@@ -31,22 +31,22 @@ Run **implementer subagents** with `agent_run`, in the background where possible
 
 ## Steps
 
-1. Read the spec and tickets to understand the task graph. Before dispatching, cut each ticket that spans several layers into **packages**: one package is one layer or one reviewable concern. Packages replace their ticket in the task graph, blocked by each other in dependency order.
+1. Read the spec and tickets. Keep coupled changes (e.g. a contract, its callers and tests) in one **package** across layers. Split a ticket only into independently reviewable concerns. Preserve blocking edges in the task graph and dispatch independent ready packages in parallel.
 
 2. (optional) Use an **exploration subagent** to conduct any exploration required by the tickets - relevant codebase files or external documentation. Ensure the exploration subagent can save files - it should save its markdown notes in a directory outside the repo, accessible by all future subagents. This lets **implementer subagents** focus on implementation rather than exploration.
 
-3. Create the integration branch or confirm that the intended branch already exists. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first integration in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
+3. Create the integration branch or confirm that the intended branch already exists. Record the base commit before any spec work, including work already on the branch. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first integration in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
 
 4. Use a fresh **implementer subagent** for each ticket or package in the checkout selected for its work. By default, use a new worktree (`new.worktree`) based on the integration branch. Each implementer subagent:
    - uses `read` to load the `tdd` skill's `SKILL.md` and follows it to build the ticket or package;
    - raises unresolved decisions as soon as they block safe progress;
-   - reports assumptions and checks performed in its handoff.
+   - hands back a commit or accessible artifact pointer, checks with revision and outcome, deviations or assumptions, and unresolved decisions. Keep detailed logs available by reference; omit repeated setup and history.
 
 5. Integrate completed work using the integration method identified before dispatch. By default, use a **merger subagent** to merge the implementer's branch into the integration branch.
 
-6. Once a ticket is fully integrated, including all its packages, review the ticket: use `read` to load the `code-review` skill's `SKILL.md` and follow it, with the integration branch commit before the ticket's first change as the fixed point. Fix the findings in a fresh **implementer subagent** before the frontier moves on. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
+6. Once all packages of a ticket are integrated, use `read` to load the `code-review` skill's `SKILL.md` and follow it from the integration commit before the ticket's first change. Group related fixes in one fresh implementer assignment. Resolve findings before releasing dependent tickets; keep independent work moving. For each repeat review, give `code-review` the last review record for that scope and only the new evidence (fix commits, changed dependencies, conflicts and check results). Honor every repository-required review.
 
-7. Once all tickets are complete, use `read` to load the `code-review` skill's `SKILL.md` and follow it on the integration branch. Fix all issues raised by the code review in a single fresh **implementer subagent**. After the last fix, run only the required checks not covered by landing. If you own landing, follow the repository's landing procedure and confirm it succeeded. Otherwise, hand off any pending checks to their owner. By default, run broader checks yourself, one machine-wide check at a time.
+7. Once all tickets are complete, use `read` to load the `code-review` skill's `SKILL.md` and run a **full integration review** from the base recorded in step 3, including interactions across tickets. Ticket reviews never replace it. Fix all issues raised by the code review in a single fresh **implementer subagent**. After the last fix, run only the required checks not covered by landing. If you own landing, follow the repository's landing procedure and confirm it succeeded. Otherwise, hand off any pending checks to their owner. By default, run broader checks yourself, one machine-wide check at a time.
 
 8. If a draft PR exists, rewrite its body (keeping the closing references), comment the code review's reports on it and mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
 
