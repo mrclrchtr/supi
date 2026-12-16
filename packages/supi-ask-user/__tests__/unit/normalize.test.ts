@@ -466,6 +466,10 @@ describe("ask_user parameter schema", () => {
       normalizeQuestionnaire({ questions: [{ ...choice, type: "choice" }] }),
     );
     expect(Check(AskUserParamsSchema, { questions: [base] })).toBe(false);
+    // @ts-expect-error Direct callers can bypass schema validation and omit both type and options.
+    expect(() => normalizeQuestionnaire({ questions: [base] })).toThrowError(
+      AskUserValidationError,
+    );
     expect(Check(AskUserParamsSchema, form({ type: "text" }))).toBe(false);
   });
 
