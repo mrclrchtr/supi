@@ -1,3 +1,4 @@
+import type { ReviewFeedbackRecord } from "../feedback/records.ts";
 import { REVIEW_THINKING_LEVELS } from "../thinking.ts";
 import type { FindingCounts, ReviewMode, TaskVerdict } from "../types.ts";
 import {
@@ -14,6 +15,19 @@ import {
   type ReviewPilotTaskObservation,
   recoveryObservationStatus,
 } from "./records.ts";
+
+/** One valid persisted feedback record encountered in a saved session file. */
+export interface ReviewPilotFeedbackObservation {
+  readonly sourceIndex: number;
+  readonly entryIndex: number;
+  readonly record: ReviewFeedbackRecord;
+}
+
+/** One selected Review pilot record entry anchoring a session history. */
+export interface ReviewPilotAnchorObservation {
+  readonly sourceIndex: number;
+  readonly entryIndex: number;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

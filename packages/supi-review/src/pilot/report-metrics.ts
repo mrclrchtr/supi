@@ -1,3 +1,4 @@
+import { feedbackEntryData, parseReviewFeedbackRecord } from "../feedback/record-validation.ts";
 import type {
   ReviewPilotCompletionRecord,
   ReviewPilotStartRecord,
@@ -10,9 +11,30 @@ import {
   finalizeTaskMetrics,
   rate,
   type TaskMetricsAccumulator,
+  taskComparisonKey,
   timingSummary,
 } from "./report-aggregate.ts";
-import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
+import { joinReviewPilotAssessments } from "./report-assessment-join.ts";
+import {
+  type AssessmentMetricsAccumulator,
+  addFindingAssessment,
+  emptyAssessmentMetrics,
+  finalizeAssessmentMetrics,
+  type ReviewPilotJoinedReview,
+} from "./report-assessments.ts";
+import {
+  addAssessingModel,
+  addTaskContext,
+  type ContextAccumulator,
+  comparisonContext,
+  emptyContext,
+} from "./report-context.ts";
+import {
+  parsePilotRecord,
+  pilotEntryData,
+  type ReviewPilotAnchorObservation,
+  type ReviewPilotFeedbackObservation,
+} from "./report-records.ts";
 import {
   addRecoveryTask,
   emptyRecovery,
@@ -20,10 +42,8 @@ import {
   type RecoveryAccumulator,
 } from "./report-recovery.ts";
 import type {
-  ReviewPilotComparisonContext,
   ReviewPilotComparisonGroup,
   ReviewPilotComparisonKey,
-  ReviewPilotRecoveryGrouping,
   ReviewPilotRecoverySummary,
   ReviewPilotReportCoverage,
   ReviewPilotReportWindow,
@@ -31,13 +51,9 @@ import type {
   ReviewPilotTasksSection,
 } from "./report-types.ts";
 
-interface ComparisonAccumulator extends TaskMetricsAccumulator {
+interface ComparisonAccumulator extends TaskMetricsAccumulator, ContextAccumulator {
   comparison: ReviewPilotComparisonKey;
-  reviews: Set<string>;
-  requestedThinkingLevels: Map<string, number>;
-  projects: Map<string, number>;
-  deliveries: Map<string, number>;
-  changeSizes: { reviews: number; files: number; additions: number; deletions: number };
+  assessments: AssessmentMetricsAccumulator;
 }
 
 /** Aggregate result of analyzing saved pilot sessions. */
@@ -47,39 +63,29 @@ export interface ReviewPilotSessionAnalysis {
   readonly reviews: ReviewPilotReviewSummary;
   readonly recovery: ReviewPilotRecoverySummary;
   readonly tasks: ReviewPilotTasksSection;
+  /**
+   * Internal per-Review join of saved feedback to original findings for downstream usefulness
+   * and yield metrics; never serialized into the aggregate report.
+   */
+  readonly joinedReviews: readonly ReviewPilotJoinedReview[];
+}
+
+interface EntryLocation {
+  readonly sourceIndex: number;
+  readonly entryIndex: number;
 }
 
 interface CollectionState {
   readonly starts: Map<string, ReviewPilotStartRecord>;
   readonly completions: Map<string, ReviewPilotCompletionRecord>;
+  readonly feedback: ReviewPilotFeedbackObservation[];
+  readonly anchors: Map<string, ReviewPilotAnchorObservation[]>;
   readonly coverage: {
     records: number;
     invalidRecords: number;
     duplicatesSkipped: number;
     outsideWindow: number;
     completionsWithoutStart: number;
-  };
-}
-
-function increment(map: Map<string, number>, key: string): void {
-  map.set(key, (map.get(key) ?? 0) + 1);
-}
-
-function sortedCounts(counts: ReadonlyMap<string, number>): Record<string, number> {
-  return Object.fromEntries([...counts.entries()].sort(([a], [b]) => a.localeCompare(b)));
-}
-
-function recoveryGrouping(task: ReviewPilotTaskObservation): ReviewPilotRecoveryGrouping {
-  return task.recovery ? "attempted" : "none";
-}
-
-function comparisonKey(task: ReviewPilotTaskObservation): ReviewPilotComparisonKey {
-  return {
-    modelId: task.modelId,
-    effectiveThinkingLevel: task.effectiveThinkingLevel,
-    profile: task.profile,
-    mode: task.mode,
-    recovery: recoveryGrouping(task),
   };
 }
 
@@ -100,53 +106,25 @@ function compareProfiles(left: string | null, right: string | null): number {
   return compareText(left, right);
 }
 
-function recordCompletionContext(
-  group: ComparisonAccumulator,
-  completion: ReviewPilotCompletionRecord,
-): void {
-  if (group.reviews.has(completion.executionId)) return;
-  group.reviews.add(completion.executionId);
-  increment(group.projects, completion.projectKey);
-  increment(group.deliveries, completion.delivery);
-  if (!completion.changeSize) return;
-  group.changeSizes.reviews++;
-  group.changeSizes.files += completion.changeSize.files;
-  group.changeSizes.additions += completion.changeSize.additions;
-  group.changeSizes.deletions += completion.changeSize.deletions;
-}
-
 function addTaskToComparison(
   groups: Map<string, ComparisonAccumulator>,
   completion: ReviewPilotCompletionRecord,
   task: ReviewPilotTaskObservation,
 ): void {
-  const comparison = comparisonKey(task);
+  const comparison = taskComparisonKey(task);
   const id = comparisonId(comparison);
   let group = groups.get(id);
   if (!group) {
     group = {
       ...emptyTaskMetrics(),
+      ...emptyContext(),
       comparison,
-      reviews: new Set(),
-      requestedThinkingLevels: new Map(),
-      projects: new Map(),
-      deliveries: new Map(),
-      changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+      assessments: emptyAssessmentMetrics(),
     };
     groups.set(id, group);
   }
   addTaskMetrics(group, task);
-  increment(group.requestedThinkingLevels, task.requestedThinkingLevel);
-  recordCompletionContext(group, completion);
-}
-
-function comparisonContext(group: ComparisonAccumulator): ReviewPilotComparisonContext {
-  return {
-    requestedThinkingLevels: sortedCounts(group.requestedThinkingLevels),
-    projects: sortedCounts(group.projects),
-    deliveries: sortedCounts(group.deliveries),
-    changeSizes: { ...group.changeSizes },
-  };
+  addTaskContext(group, completion, task);
 }
 
 function compareComparisonGroups(
@@ -168,6 +146,7 @@ function finalizeComparisons(
   return [...groups.values()].sort(compareComparisonGroups).map((group) => ({
     comparison: group.comparison,
     ...finalizeTaskMetrics(group),
+    assessments: finalizeAssessmentMetrics(group.assessments),
     context: comparisonContext(group),
   }));
 }
@@ -175,18 +154,35 @@ function finalizeComparisons(
 function summarizeTasks(
   completions: ReadonlyMap<string, ReviewPilotCompletionRecord>,
   recovery: RecoveryAccumulator,
-) {
+  joinedReviews: readonly ReviewPilotJoinedReview[],
+): ReviewPilotTasksSection {
   const metrics = emptyTaskMetrics();
+  const context = emptyContext();
+  const assessments = emptyAssessmentMetrics();
   const groups = new Map<string, ComparisonAccumulator>();
   for (const completion of completions.values()) {
     for (const task of completion.tasks) {
       addTaskMetrics(metrics, task);
+      addTaskContext(context, completion, task);
       addTaskToComparison(groups, completion, task);
       addRecoveryTask(recovery, completion, task);
     }
   }
+  for (const review of joinedReviews) {
+    for (const finding of review.findings) {
+      const assessment = finding.assessment;
+      addFindingAssessment(assessments, assessment);
+      if (assessment) addAssessingModel(context, assessment.assessingModelId);
+      const group = groups.get(comparisonId(finding.comparison));
+      if (!group) continue;
+      addFindingAssessment(group.assessments, assessment);
+      if (assessment) addAssessingModel(group, assessment.assessingModelId);
+    }
+  }
   return {
     ...finalizeTaskMetrics(metrics),
+    assessments: finalizeAssessmentMetrics(assessments),
+    context: comparisonContext(context),
     comparisons: finalizeComparisons(groups),
   } satisfies ReviewPilotTasksSection;
 }
@@ -253,13 +249,31 @@ function storeRecord(
   return true;
 }
 
+function storeFeedbackEntry(
+  entry: unknown,
+  state: CollectionState,
+  location: EntryLocation,
+): boolean {
+  const payload = feedbackEntryData(entry);
+  if (!payload) return false;
+  const record = parseReviewFeedbackRecord(payload.data);
+  if (!record) return false;
+  state.feedback.push({
+    sourceIndex: location.sourceIndex,
+    entryIndex: location.entryIndex,
+    record,
+  });
+  return false;
+}
+
 function processPilotEntry(
   entry: unknown,
   window: ReviewPilotReportWindow,
   state: CollectionState,
+  location: EntryLocation,
 ): boolean {
   const pilotEntry = pilotEntryData(entry);
-  if (!pilotEntry) return false;
+  if (!pilotEntry) return storeFeedbackEntry(entry, state, location);
   state.coverage.records++;
   const record = parsePilotRecord(pilotEntry.data);
   if (!record) {
@@ -270,6 +284,12 @@ function processPilotEntry(
     state.coverage.outsideWindow++;
     return false;
   }
+  let anchors = state.anchors.get(record.executionId);
+  if (!anchors) {
+    anchors = [];
+    state.anchors.set(record.executionId, anchors);
+  }
+  anchors.push({ sourceIndex: location.sourceIndex, entryIndex: location.entryIndex });
   return storeRecord(record, state);
 }
 
@@ -280,16 +300,19 @@ function collectRecords(
 ): Set<number> {
   const sourcesWithRecords = new Set<number>();
   sessions.forEach((entries, sourceIndex) => {
-    for (const entry of entries) {
-      if (processPilotEntry(entry, window, state)) sourcesWithRecords.add(sourceIndex);
-    }
+    entries.forEach((entry, entryIndex) => {
+      if (processPilotEntry(entry, window, state, { sourceIndex, entryIndex })) {
+        sourcesWithRecords.add(sourceIndex);
+      }
+    });
   });
   return sourcesWithRecords;
 }
 
 /**
  * Analyze saved session entries: validate and deduplicate pilot records by execution identity,
- * filter Reviews by start time, then build whole-Review metrics and grouped task metrics.
+ * filter Reviews by start time, join saved assessments to their Review findings, then build
+ * whole-Review, recovery, total task and grouped task metrics.
  */
 export function analyzeReviewPilotSessions(
   sessions: readonly (readonly unknown[])[],
@@ -298,6 +321,8 @@ export function analyzeReviewPilotSessions(
   const state: CollectionState = {
     starts: new Map(),
     completions: new Map(),
+    feedback: [],
+    anchors: new Map(),
     coverage: {
       records: 0,
       invalidRecords: 0,
@@ -311,13 +336,20 @@ export function analyzeReviewPilotSessions(
     state.starts,
     state.completions,
   );
+  const joinedReviews = joinReviewPilotAssessments({
+    completions: state.completions,
+    feedback: state.feedback,
+    anchors: state.anchors,
+    sessions,
+  });
   const recovery = emptyRecovery();
-  const tasks = summarizeTasks(state.completions, recovery);
+  const tasks = summarizeTasks(state.completions, recovery, joinedReviews);
   return {
     sessionsWithRecords: sourcesWithRecords.size,
     coverage: state.coverage,
     reviews: summarizeReviews(state.starts, state.completions),
     recovery: finalizeRecovery(recovery),
     tasks,
+    joinedReviews,
   };
 }

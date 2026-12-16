@@ -1,6 +1,8 @@
 import type { ReviewPilotTaskObservation } from "./records.ts";
 import type {
+  ReviewPilotComparisonKey,
   ReviewPilotRate,
+  ReviewPilotRecoveryGrouping,
   ReviewPilotTaskMetrics,
   ReviewPilotTimingSummary,
 } from "./report-types.ts";
@@ -105,4 +107,20 @@ export function addTaskMetrics(
 /** Lexicographic comparison for deterministic report ordering. */
 export function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** Recovery grouping of one observed task; attempted recovery never shares a group. */
+function recoveryGrouping(task: ReviewPilotTaskObservation): ReviewPilotRecoveryGrouping {
+  return task.recovery ? "attempted" : "none";
+}
+
+/** Comparable comparison key of one observed task. */
+export function taskComparisonKey(task: ReviewPilotTaskObservation): ReviewPilotComparisonKey {
+  return {
+    modelId: task.modelId,
+    effectiveThinkingLevel: task.effectiveThinkingLevel,
+    profile: task.profile,
+    mode: task.mode,
+    recovery: recoveryGrouping(task),
+  };
 }

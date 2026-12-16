@@ -1,0 +1,93 @@
+import type {
+  FindingCorrectness,
+  FindingReference,
+  FindingRelevance,
+} from "../feedback/records.ts";
+import type { ReviewPilotCompletionRecord } from "./records.ts";
+import { rate } from "./report-aggregate.ts";
+import type {
+  ReviewPilotComparisonKey,
+  ReviewPilotFindingAssessmentMetrics,
+} from "./report-types.ts";
+
+/** One effective Finding Assessment joined to its original finding from saved history. */
+export interface ReviewPilotJoinedAssessment {
+  readonly correctness: FindingCorrectness;
+  readonly relevance: FindingRelevance;
+  /** Obvious duplicate within the same Review, after validation against joined findings. */
+  readonly duplicateOf?: FindingReference;
+  /** Canonical `provider/model-id` of the assessing Agent, when the record carried it. */
+  readonly assessingModelId?: string;
+}
+
+/** One original finding with its effective joined assessment, or none when unassessed. */
+export interface ReviewPilotJoinedFinding {
+  readonly taskId: string;
+  readonly findingPosition: number;
+  /** Comparison key of the task that reported the finding. */
+  readonly comparison: ReviewPilotComparisonKey;
+  readonly assessment?: ReviewPilotJoinedAssessment;
+}
+
+/**
+ * One selected Review with its joined findings and completion observation. Internal handoff for
+ * downstream usefulness and yield metrics; never serialized into the aggregate report.
+ */
+export interface ReviewPilotJoinedReview {
+  readonly executionId: string;
+  readonly completion: ReviewPilotCompletionRecord;
+  readonly findings: readonly ReviewPilotJoinedFinding[];
+}
+
+/** Mutable per-finding assessment counters shared by report totals and comparison groups. */
+export interface AssessmentMetricsAccumulator {
+  reported: number;
+  confirmed: number;
+  refuted: number;
+  uncertain: number;
+  unverified: number;
+  missing: number;
+}
+
+/** Create zeroed per-finding assessment counters. */
+export function emptyAssessmentMetrics(): AssessmentMetricsAccumulator {
+  return {
+    reported: 0,
+    confirmed: 0,
+    refuted: 0,
+    uncertain: 0,
+    unverified: 0,
+    missing: 0,
+  };
+}
+
+/** Count one reported finding and its effective assessment, if any. */
+export function addFindingAssessment(
+  metrics: AssessmentMetricsAccumulator,
+  assessment: ReviewPilotJoinedAssessment | undefined,
+): void {
+  metrics.reported++;
+  if (!assessment) {
+    metrics.missing++;
+    return;
+  }
+  metrics[assessment.correctness]++;
+}
+
+/** Convert accumulated per-finding counters into the report metrics shape. */
+export function finalizeAssessmentMetrics(
+  metrics: AssessmentMetricsAccumulator,
+): ReviewPilotFindingAssessmentMetrics {
+  const assessed = metrics.confirmed + metrics.refuted + metrics.uncertain + metrics.unverified;
+  return {
+    reported: metrics.reported,
+    confirmed: metrics.confirmed,
+    refuted: metrics.refuted,
+    uncertain: metrics.uncertain,
+    unverified: metrics.unverified,
+    missing: metrics.missing,
+    coverage: rate(assessed, metrics.reported),
+    decisiveCoverage: rate(metrics.confirmed + metrics.refuted, metrics.reported),
+    confirmationRate: rate(metrics.confirmed, metrics.confirmed + metrics.refuted),
+  };
+}

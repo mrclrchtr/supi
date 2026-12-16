@@ -30,6 +30,18 @@ const initializeRepository = repositoryTemplate();
 
 let nextEntryId = 0;
 
+const zeroAssessments = {
+  reported: 0,
+  confirmed: 0,
+  refuted: 0,
+  uncertain: 0,
+  unverified: 0,
+  missing: 0,
+  coverage: { numerator: 0, denominator: 0, rate: null },
+  decisiveCoverage: { numerator: 0, denominator: 0, rate: null },
+  confirmationRate: { numerator: 0, denominator: 0, rate: null },
+};
+
 function rawPilotEntry(data: unknown): unknown {
   return {
     type: "custom",
@@ -158,6 +170,14 @@ describe("Review pilot baseline report", () => {
         outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
         failureRate: { numerator: 0, denominator: 0, rate: null },
         runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+        assessments: zeroAssessments,
+        context: {
+          requestedThinkingLevels: {},
+          projects: {},
+          deliveries: {},
+          changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+          assessingModels: {},
+        },
         comparisons: [],
       },
     });
@@ -449,6 +469,14 @@ describe("Review pilot baseline report", () => {
       },
       failureRate: { numerator: 1, denominator: 8, rate: 0.125 },
       runtimeMs: { samples: 7, medianMs: 18_000, p90Ms: 55_000 },
+      assessments: zeroAssessments,
+      context: {
+        requestedThinkingLevels: { high: 5, max: 3 },
+        projects: { "project-alpha": 2 },
+        deliveries: { background: 1, foreground: 1 },
+        changeSizes: { reviews: 2, files: 12, additions: 25, deletions: 1 },
+        assessingModels: {},
+      },
       comparisons: expect.arrayContaining([
         {
           comparison: {
@@ -463,11 +491,13 @@ describe("Review pilot baseline report", () => {
           outcomes: { clean: 0, findings: 1, incomplete: 1, failed: 0, canceled: 0, timeout: 0 },
           failureRate: { numerator: 0, denominator: 2, rate: 0 },
           runtimeMs: { samples: 2, medianMs: 16_000, p90Ms: 20_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { max: 2 },
             projects: { "project-alpha": 1 },
             deliveries: { foreground: 1 },
             changeSizes: { reviews: 1, files: 2, additions: 5, deletions: 1 },
+            assessingModels: {},
           },
         },
         {
@@ -483,11 +513,13 @@ describe("Review pilot baseline report", () => {
           outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 18_000, p90Ms: 18_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-alpha": 1 },
             deliveries: { foreground: 1 },
             changeSizes: { reviews: 1, files: 2, additions: 5, deletions: 1 },
+            assessingModels: {},
           },
         },
         {
@@ -503,11 +535,13 @@ describe("Review pilot baseline report", () => {
           outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 1, canceled: 0, timeout: 1 },
           failureRate: { numerator: 1, denominator: 3, rate: 1 / 3 },
           runtimeMs: { samples: 3, medianMs: 20_000, p90Ms: 55_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { high: 3 },
             projects: { "project-alpha": 1 },
             deliveries: { background: 1 },
             changeSizes: { reviews: 1, files: 10, additions: 20, deletions: 0 },
+            assessingModels: {},
           },
         },
         {
@@ -523,11 +557,13 @@ describe("Review pilot baseline report", () => {
           outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 1, timeout: 0 },
           failureRate: { numerator: 0, denominator: 2, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 5_000, p90Ms: 5_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { high: 2 },
             projects: { "project-alpha": 1 },
             deliveries: { background: 1 },
             changeSizes: { reviews: 1, files: 10, additions: 20, deletions: 0 },
+            assessingModels: {},
           },
         },
       ]),
@@ -663,6 +699,14 @@ describe("Review pilot baseline report", () => {
       outcomes: { clean: 2, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
       failureRate: { numerator: 0, denominator: 2, rate: 0 },
       runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 3_000 },
+      assessments: zeroAssessments,
+      context: {
+        requestedThinkingLevels: { medium: 2 },
+        projects: { "project-window": 2 },
+        deliveries: { foreground: 2 },
+        changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+        assessingModels: {},
+      },
       comparisons: [
         {
           comparison: {
@@ -677,11 +721,13 @@ describe("Review pilot baseline report", () => {
           outcomes: { clean: 2, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
           failureRate: { numerator: 0, denominator: 2, rate: 0 },
           runtimeMs: { samples: 2, medianMs: 3_000, p90Ms: 3_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { medium: 2 },
             projects: { "project-window": 2 },
             deliveries: { foreground: 2 },
             changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+            assessingModels: {},
           },
         },
       ],
@@ -931,11 +977,23 @@ describe("Review pilot baseline report", () => {
       outcomes: { clean: 0, findings: 1, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
       failureRate: { numerator: 0, denominator: 1, rate: 0 },
       runtimeMs: { samples: 1, medianMs: 12_000, p90Ms: 12_000 },
+      assessments: {
+        reported: 1,
+        confirmed: 0,
+        refuted: 0,
+        uncertain: 0,
+        unverified: 0,
+        missing: 1,
+        coverage: { numerator: 0, denominator: 1, rate: 0 },
+        decisiveCoverage: { numerator: 0, denominator: 1, rate: 0 },
+        confirmationRate: { numerator: 0, denominator: 0, rate: null },
+      },
       context: {
         requestedThinkingLevels: { max: 1 },
         projects: { [projectKey]: 1 },
         deliveries: { foreground: 1 },
         changeSizes: { reviews: 1, files: 1, additions: 1, deletions: 1 },
+        assessingModels: {},
       },
     });
     expect(stateGroup).toEqual({
@@ -951,11 +1009,13 @@ describe("Review pilot baseline report", () => {
       outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
       failureRate: { numerator: 0, denominator: 1, rate: 0 },
       runtimeMs: { samples: 1, medianMs: 18_000, p90Ms: 18_000 },
+      assessments: zeroAssessments,
       context: {
         requestedThinkingLevels: { max: 1 },
         projects: { [projectKey]: 1 },
         deliveries: { foreground: 1 },
         changeSizes: { reviews: 1, files: 1, additions: 1, deletions: 1 },
+        assessingModels: {},
       },
     });
     const json = JSON.stringify(report);

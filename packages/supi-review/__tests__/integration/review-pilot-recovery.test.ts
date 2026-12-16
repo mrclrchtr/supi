@@ -37,6 +37,18 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
 vi.setConfig({ testTimeout: 30_000 });
 
 const initializeRepository = repositoryTemplate();
+
+const zeroAssessments = {
+  reported: 0,
+  confirmed: 0,
+  refuted: 0,
+  uncertain: 0,
+  unverified: 0,
+  missing: 0,
+  coverage: { numerator: 0, denominator: 0, rate: null },
+  decisiveCoverage: { numerator: 0, denominator: 0, rate: null },
+  confirmationRate: { numerator: 0, denominator: 0, rate: null },
+};
 type ControlledChild = ReturnType<typeof controlledSession>;
 
 const savedReviewer = {
@@ -1187,6 +1199,21 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       outcomes: { clean: 5, findings: 0, incomplete: 0, failed: 1, canceled: 0, timeout: 0 },
       failureRate: { numerator: 1, denominator: 6, rate: 1 / 6 },
       runtimeMs: { samples: 6, medianMs: 3_500, p90Ms: 6_000 },
+      assessments: zeroAssessments,
+      context: {
+        requestedThinkingLevels: { max: 5, medium: 1 },
+        projects: {
+          "project-clean": 1,
+          "project-distinct-submit": 1,
+          "project-failed-recovery": 1,
+          "project-fresh": 1,
+          "project-quiet": 1,
+          "project-same-model": 1,
+        },
+        deliveries: { foreground: 6 },
+        changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+        assessingModels: {},
+      },
       comparisons: [
         {
           comparison: {
@@ -1201,11 +1228,13 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 5_000, p90Ms: 5_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-fresh": 1 },
             deliveries: { foreground: 1 },
             changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+            assessingModels: {},
           },
         },
         {
@@ -1221,11 +1250,13 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 1_000, p90Ms: 1_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { medium: 1 },
             projects: { "project-quiet": 1 },
             deliveries: { foreground: 1 },
             changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+            assessingModels: {},
           },
         },
         {
@@ -1241,6 +1272,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           outcomes: { clean: 2, findings: 0, incomplete: 0, failed: 1, canceled: 0, timeout: 0 },
           failureRate: { numerator: 1, denominator: 3, rate: 1 / 3 },
           runtimeMs: { samples: 3, medianMs: 4_000, p90Ms: 6_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { max: 3 },
             projects: {
@@ -1250,6 +1282,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
             },
             deliveries: { foreground: 3 },
             changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+            assessingModels: {},
           },
         },
         {
@@ -1265,11 +1298,13 @@ describe("Review pilot recovery provenance in the real workflow", () => {
           outcomes: { clean: 1, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
           failureRate: { numerator: 0, denominator: 1, rate: 0 },
           runtimeMs: { samples: 1, medianMs: 2_000, p90Ms: 2_000 },
+          assessments: zeroAssessments,
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-clean": 1 },
             deliveries: { foreground: 1 },
             changeSizes: { reviews: 0, files: 0, additions: 0, deletions: 0 },
+            assessingModels: {},
           },
         },
       ],

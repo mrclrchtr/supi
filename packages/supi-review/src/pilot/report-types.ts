@@ -102,6 +102,32 @@ export interface ReviewPilotComparisonContext {
     readonly additions: number;
     readonly deletions: number;
   };
+  /**
+   * Assessing Agent models of effective Finding Assessments, counted per assessed finding;
+   * `unknown` when the persisted feedback record carried no assessing model.
+   */
+  readonly assessingModels: Record<string, number>;
+}
+
+/**
+ * Per-finding confirmation counts and rates in one scope. Missing assessments stay distinct from
+ * every Agent judgment, and zero denominators yield an unavailable rate.
+ */
+export interface ReviewPilotFindingAssessmentMetrics {
+  /** Reported original findings of completed tasks in scope. */
+  readonly reported: number;
+  readonly confirmed: number;
+  readonly refuted: number;
+  readonly uncertain: number;
+  readonly unverified: number;
+  /** Reported findings without a recorded assessment; not a fifth judgment. */
+  readonly missing: number;
+  /** Findings with a recorded assessment divided by reported findings. */
+  readonly coverage: ReviewPilotRate;
+  /** Confirmed plus refuted findings divided by reported findings. */
+  readonly decisiveCoverage: ReviewPilotRate;
+  /** Parent confirmation rate: confirmed divided by confirmed plus refuted findings. */
+  readonly confirmationRate: ReviewPilotRate;
 }
 
 /** Task metrics across groups and within one comparison group. */
@@ -121,6 +147,7 @@ export interface ReviewPilotTaskMetrics {
  */
 export interface ReviewPilotComparisonGroup extends ReviewPilotTaskMetrics {
   readonly comparison: ReviewPilotComparisonKey;
+  readonly assessments: ReviewPilotFindingAssessmentMetrics;
   readonly context: ReviewPilotComparisonContext;
 }
 
@@ -161,8 +188,11 @@ export interface ReviewPilotRecoverySummary {
   readonly byStartingModel: ReviewPilotRecoveryStartingModel[];
 }
 
-/** Task metrics across all groups plus the per-comparison breakdown. */
+/** Task metrics across all groups plus the total assessment metrics and comparison groups. */
 export interface ReviewPilotTasksSection extends ReviewPilotTaskMetrics {
+  readonly assessments: ReviewPilotFindingAssessmentMetrics;
+  /** Comparison context of all contributing tasks, each Review counted once. */
+  readonly context: ReviewPilotComparisonContext;
   readonly comparisons: ReviewPilotComparisonGroup[];
 }
 
