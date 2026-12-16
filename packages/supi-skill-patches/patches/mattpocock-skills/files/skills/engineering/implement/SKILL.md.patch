@@ -14,5 +14,5 @@ diff --git a/skills/engineering/implement/SKILL.md b/skills/engineering/implemen
 -Once done, commit your work to the current branch.
 +Once done, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit your work to the current branch.
 
--Then call the Skill tool with "code-review" to review the work. Commit any fixes on top.
-+Then use `read` to load the `code-review` skill's `SKILL.md` and follow it to review the work. Commit any fixes on top, again following the `commit` skill.
+-Then call the Skill tool with "code-review" to review all commits made in this session. Commit any fixes on top.
++Then use `read` to load the `code-review` skill's `SKILL.md` and follow it to review all commits made in this session. Commit any fixes on top, again following the `commit` skill.
