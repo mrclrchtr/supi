@@ -159,6 +159,9 @@ export async function submitReview(
   child.finish(`Submitted ${id}.`);
 }
 
+/** Real Git workspace preparation can exceed Vitest's one-second polling default on CI. */
+export const reviewerStartTimeout = 5_000;
+
 /**
  * Wait for `count` streaming Reviewer Sessions. Rejections of a foreground Review call fail this
  * wait with the original error (including its cause chain) instead of surfacing later as an
@@ -169,8 +172,9 @@ export async function waitForReviewers(
   count: number,
   foreground?: Promise<unknown>,
 ) {
-  const reviewers = vi.waitFor(() =>
-    expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(count),
+  const reviewers = vi.waitFor(
+    () => expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(count),
+    { timeout: reviewerStartTimeout },
   );
   if (!foreground) return reviewers;
   await Promise.race([

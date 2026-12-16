@@ -196,7 +196,7 @@ describe("Review Follow-ups through default production tooling", () => {
     git(cwd, "commit", "-m", "revised");
 
     const startIndex = current.children.length;
-    const pendingStart = current.invoke("review_run", {
+    const mixedStarted = await current.invoke("review_run", {
       mode: "background",
       target: {},
       tasks: [
@@ -208,9 +208,8 @@ describe("Review Follow-ups through default production tooling", () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(current.children).toHaveLength(startIndex + 2));
     await waitForReviewers(current, 2);
-    const mixedStarted = await pendingStart;
+    expect(current.children).toHaveLength(startIndex + 2);
     const mixedBatchId = (mixedStarted.details as { batchId: string }).batchId;
     const mixedChildren = current.children.slice(startIndex);
     const continued = mixedChildren.find((child) =>

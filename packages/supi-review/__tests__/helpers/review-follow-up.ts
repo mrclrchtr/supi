@@ -6,7 +6,7 @@ import type {
 } from "@mrclrchtr/supi-test-utils/background";
 import { controlledUsage } from "@mrclrchtr/supi-test-utils/background";
 import { expect, vi } from "vitest";
-import { reviewerInputsForChild, task } from "./background-review.ts";
+import { reviewerInputsForChild, reviewerStartTimeout, task } from "./background-review.ts";
 
 /** Change Review Task builder shared by follow-up tests. */
 export const changeTask = (id = "change") => task(id, "change");
@@ -99,10 +99,14 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     childIndex: number,
   ) {
     const pending = current.invoke("review_run", { mode: "foreground", ...params });
-    await vi.waitFor(() => expect(current.children).toHaveLength(childIndex + 1));
-    const child = childAt(current, childIndex);
-    await vi.waitFor(() => expect(child.session.isStreaming).toBe(true));
-    return { pending, child };
+    await vi.waitFor(
+      () => {
+        expect(current.children).toHaveLength(childIndex + 1);
+        expect(childAt(current, childIndex).session.isStreaming).toBe(true);
+      },
+      { timeout: reviewerStartTimeout },
+    );
+    return { pending, child: childAt(current, childIndex) };
   }
 
   function resultsOf(result: { details?: unknown }) {
