@@ -1,5 +1,10 @@
 import { formatCriteriaChange } from "../../criteria-change-format.ts";
 import type {
+  ReviewFindingDispositionKind,
+  ReviewFindingReconciliation,
+  ReviewObligation,
+} from "../../reconciliation-types.ts";
+import type {
   FindingCounts,
   ReviewBatchDetails,
   ReviewCheckpointUnavailableReason,
@@ -96,40 +101,70 @@ function appendTaskStatus(
   if (result.diagnostics) lines.push("", ...formatChildFailureDiagnostics(result.diagnostics));
 }
 
-function reconciliationLink(
-  entry: {
-    readonly disposition: string;
-    readonly currentFinding?: number;
-  },
+/** Renderer-neutral facts of one predecessor reconciliation row. */
+export interface ReconciliationEntryFacts {
+  readonly reference: string;
+  readonly disposition: ReviewFindingDispositionKind;
+  readonly title: string;
+  readonly explanation: string;
+  readonly carriedLabel: string;
+  readonly currentFindingLink: string;
+}
+
+function reconciliationEntryFacts(
+  entry: ReviewFindingReconciliation,
   findings: readonly ReviewFinding[],
-): string {
-  if (entry.disposition !== "open" || entry.currentFinding === undefined) return "";
-  const linked = findings[entry.currentFinding - 1];
-  return ` → current finding ${entry.currentFinding}${linked ? ` (${linked.title})` : ""}`;
+): ReconciliationEntryFacts {
+  const linked =
+    entry.disposition === "open" && entry.currentFinding !== undefined
+      ? findings[entry.currentFinding - 1]
+      : undefined;
+  return {
+    reference: entry.reference,
+    disposition: entry.disposition,
+    title: entry.finding.title,
+    explanation: entry.explanation,
+    carriedLabel: entry.disposition === "unverified" ? " (carried obligation)" : "",
+    currentFindingLink:
+      entry.disposition === "open" && entry.currentFinding !== undefined
+        ? ` → current finding ${entry.currentFinding}${linked ? ` (${linked.title})` : ""}`
+        : "",
+  };
+}
+
+function carriedObligationFacts(obligation: ReviewObligation): ReconciliationEntryFacts {
+  return {
+    reference: obligation.reference,
+    disposition: "unverified",
+    title: obligation.finding.title,
+    explanation: obligation.explanation,
+    carriedLabel: " (carried obligation)",
+    currentFindingLink: "",
+  };
+}
+
+/** Shared reconciliation row facts for parent reports and TUI rendering. */
+export function reconciliationFacts(
+  result: Extract<ReviewTaskResult, { status: "completed" }>,
+): ReconciliationEntryFacts[] {
+  const reconciliation = result.reconciliation ?? [];
+  if (reconciliation.length === 0) {
+    return (result.obligations ?? []).map(carriedObligationFacts);
+  }
+  return reconciliation.map((entry) => reconciliationEntryFacts(entry, result.findings));
 }
 
 function appendReconciliation(
   lines: string[],
   result: Extract<ReviewTaskResult, { status: "completed" }>,
 ): void {
-  const reconciliation = result.reconciliation ?? [];
-  const obligations = result.obligations ?? [];
-  if (reconciliation.length === 0 && obligations.length === 0) return;
+  const facts = reconciliationFacts(result);
+  if (facts.length === 0) return;
   lines.push("", "Predecessor reconciliation:");
-  if (reconciliation.length === 0) {
-    for (const obligation of obligations) {
-      lines.push(
-        `- ${obligation.reference} unverified (carried obligation): ${obligation.finding.title}`,
-        `  ${obligation.explanation}`,
-      );
-    }
-    return;
-  }
-  for (const entry of reconciliation) {
-    const obligation = entry.disposition === "unverified" ? " (carried obligation)" : "";
+  for (const fact of facts) {
     lines.push(
-      `- ${entry.reference} ${entry.disposition}${obligation}: ${entry.finding.title}${reconciliationLink(entry, result.findings)}`,
-      `  ${entry.explanation}`,
+      `- ${fact.reference} ${fact.disposition}${fact.carriedLabel}: ${fact.title}${fact.currentFindingLink}`,
+      `  ${fact.explanation}`,
     );
   }
 }

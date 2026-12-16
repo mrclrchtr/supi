@@ -153,10 +153,13 @@ describe("review_run TUI", () => {
       .render(200)
       .join("\n");
 
-    expect(expanded).toContain('Review Profile "standards" origin changed: package → project');
-    expect(expanded).toContain('Review Criteria source "rules.md" changed');
-    expect(expanded).toContain("Forms");
-    expect(expanded).toContain('Repository instruction file "CLAUDE.md" removed');
+    expect(containingLine(expanded, 'Review Profile "standards"')).toMatch(/package.*project/);
+    const sourceLine = containingLine(expanded, 'Review Criteria source "rules.md"');
+    expect(sourceLine).toContain("changed");
+    expect(sourceLine).toContain("Forms");
+    expect(containingLine(expanded, 'Repository instruction file "CLAUDE.md"')).toContain(
+      "removed",
+    );
 
     const collapsed = renderRunResult(
       { content: [], details: changed },

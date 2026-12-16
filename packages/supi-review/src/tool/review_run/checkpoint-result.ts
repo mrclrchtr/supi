@@ -8,6 +8,7 @@ import type { CriteriaCoverage, ReviewFinding, TaskVerdict } from "../../types.t
 import { stableJson } from "./checkpoint.ts";
 import { deriveFollowUpVerdict, normalizeStoredFollowUpData } from "./reconciliation.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
+import { isRecord } from "./submission-fields.ts";
 
 const VERDICTS = new Set<TaskVerdict>(["pass", "pass_with_findings", "issues", "incomplete"]);
 
@@ -35,12 +36,6 @@ export function canonicalResult(result: ValidatedTaskResult): string {
     reconciliation: result.reconciliation ?? null,
     obligations: result.obligations,
   });
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
 }
 
 function validateFindingReferences(
@@ -106,8 +101,9 @@ export function validateCheckpointResult(
   requireStatus: boolean,
   requireFindingReferences: boolean,
 ): { result: ValidatedTaskResult } | { error: string } {
-  const raw = asRecord(value);
-  if (!raw || (requireStatus && raw.status !== "completed")) {
+  if (!isRecord(value)) return { error: "Saved Review checkpoint result is invalid." };
+  const raw = value;
+  if (requireStatus && raw.status !== "completed") {
     return { error: "Saved Review checkpoint result is invalid." };
   }
   if (
@@ -115,7 +111,7 @@ export function validateCheckpointResult(
     !VERDICTS.has(raw.verdict as TaskVerdict) ||
     typeof raw.summary !== "string" ||
     !Array.isArray(raw.findings) ||
-    !asRecord(raw.criteriaCoverage)
+    !isRecord(raw.criteriaCoverage)
   ) {
     return { error: "Saved Review checkpoint result is invalid." };
   }

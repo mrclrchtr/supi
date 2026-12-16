@@ -3,18 +3,13 @@ import type {
   ReviewProfileIdentity,
   ReviewProfileOrigin,
 } from "../../criteria-types.ts";
+import { isRecord } from "./submission-fields.ts";
 
 const INVALID = "Saved Review checkpoint criteria identity is invalid." as const;
 
 type Validated<T> = { readonly ok: true; readonly value: T } | { readonly ok: false };
 const valid = <T>(value: T): Validated<T> => ({ ok: true, value });
 const invalid = { ok: false } as const;
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 function validString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -30,20 +25,19 @@ function validProfileOrigin(value: unknown): value is ReviewProfileOrigin {
 
 function validManifest(value: unknown): Validated<ReviewProfileIdentity["manifest"]> {
   if (value === undefined) return valid(undefined);
-  const raw = asRecord(value);
-  if (!raw || !validString(raw.path) || !validSha256(raw.sha256)) return invalid;
-  return valid({ path: raw.path, sha256: raw.sha256 });
+  if (!isRecord(value) || !validString(value.path) || !validSha256(value.sha256)) return invalid;
+  return valid({ path: value.path, sha256: value.sha256 });
 }
 
 function validProfile(value: unknown): Validated<ReviewProfileIdentity | undefined> {
   if (value === undefined) return valid(undefined);
-  const raw = asRecord(value);
-  if (!raw || !validString(raw.id) || !validProfileOrigin(raw.origin)) return invalid;
-  const manifest = validManifest(raw.manifest);
+  if (!isRecord(value) || !validString(value.id) || !validProfileOrigin(value.origin))
+    return invalid;
+  const manifest = validManifest(value.manifest);
   if (!manifest.ok) return invalid;
   return valid({
-    id: raw.id,
-    origin: raw.origin,
+    id: value.id,
+    origin: value.origin,
     ...(manifest.value ? { manifest: manifest.value } : {}),
   });
 }
@@ -54,9 +48,8 @@ function validPackaged(
   if (!Array.isArray(value)) return invalid;
   const packaged: ReviewCriteriaIdentity["packaged"][number][] = [];
   for (const item of value) {
-    const raw = asRecord(item);
-    if (!raw || !validString(raw.path) || !validSha256(raw.sha256)) return invalid;
-    packaged.push({ path: raw.path, sha256: raw.sha256 });
+    if (!isRecord(item) || !validString(item.path) || !validSha256(item.sha256)) return invalid;
+    packaged.push({ path: item.path, sha256: item.sha256 });
   }
   return valid(packaged);
 }
@@ -86,22 +79,21 @@ function validFiles(
   if (!Array.isArray(value)) return invalid;
   const files: ReviewCriteriaIdentity["files"][number][] = [];
   for (const item of value) {
-    const raw = asRecord(item);
     if (
-      !raw ||
-      !validString(raw.path) ||
-      !validSha256(raw.sha256) ||
-      !validSha256(raw.excerptSha256)
+      !isRecord(item) ||
+      !validString(item.path) ||
+      !validSha256(item.sha256) ||
+      !validSha256(item.excerptSha256)
     ) {
       return invalid;
     }
-    const selections = validSelections(raw.selections);
+    const selections = validSelections(item.selections);
     if (!selections) return invalid;
     files.push({
-      path: raw.path,
+      path: item.path,
       selections,
-      sha256: raw.sha256,
-      excerptSha256: raw.excerptSha256,
+      sha256: item.sha256,
+      excerptSha256: item.excerptSha256,
     });
   }
   return valid(files);
@@ -110,18 +102,17 @@ function validFiles(
 function validInstructionFile(
   value: unknown,
 ): Validated<{ path: string; sha256: string; lines: number } | undefined> {
-  const raw = asRecord(value);
   if (
-    !raw ||
-    !validString(raw.path) ||
-    !validSha256(raw.sha256) ||
-    typeof raw.lines !== "number" ||
-    !Number.isSafeInteger(raw.lines) ||
-    raw.lines < 0
+    !isRecord(value) ||
+    !validString(value.path) ||
+    !validSha256(value.sha256) ||
+    typeof value.lines !== "number" ||
+    !Number.isSafeInteger(value.lines) ||
+    value.lines < 0
   ) {
     return invalid;
   }
-  return valid({ path: raw.path, sha256: raw.sha256, lines: raw.lines });
+  return valid({ path: value.path, sha256: value.sha256, lines: value.lines });
 }
 
 function validIndexed(
@@ -148,13 +139,12 @@ function validDeleted(value: unknown): Validated<string[] | undefined> {
 }
 
 function validInstructions(value: unknown): Validated<ReviewCriteriaIdentity["instructionFiles"]> {
-  const raw = asRecord(value);
-  if (!raw) return invalid;
-  const root = raw.root === undefined ? valid(undefined) : validInstructionFile(raw.root);
+  if (!isRecord(value)) return invalid;
+  const root = value.root === undefined ? valid(undefined) : validInstructionFile(value.root);
   if (!root.ok) return invalid;
-  const indexed = validIndexed(raw.indexed);
+  const indexed = validIndexed(value.indexed);
   if (!indexed.ok) return invalid;
-  const deleted = validDeleted(raw.deleted);
+  const deleted = validDeleted(value.deleted);
   if (!deleted.ok) return invalid;
   return valid({
     ...(root.value ? { root: root.value } : {}),
@@ -167,15 +157,14 @@ function validInstructions(value: unknown): Validated<ReviewCriteriaIdentity["in
 export function validateStoredCriteriaIdentity(
   value: unknown,
 ): { identity: ReviewCriteriaIdentity } | { error: string } {
-  const raw = asRecord(value);
-  if (!raw) return { error: INVALID };
-  const profile = validProfile(raw.profile);
+  if (!isRecord(value)) return { error: INVALID };
+  const profile = validProfile(value.profile);
   if (!profile.ok) return { error: INVALID };
-  const packaged = validPackaged(raw.packaged);
+  const packaged = validPackaged(value.packaged);
   if (!packaged.ok) return { error: INVALID };
-  const files = validFiles(raw.files);
+  const files = validFiles(value.files);
   if (!files.ok) return { error: INVALID };
-  const instructionFiles = validInstructions(raw.instructionFiles);
+  const instructionFiles = validInstructions(value.instructionFiles);
   if (!instructionFiles.ok) return { error: INVALID };
   return {
     identity: {

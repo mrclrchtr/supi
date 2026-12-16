@@ -458,6 +458,98 @@ describe("Review Follow-up reconciliation", () => {
     expect(current.children).toHaveLength(2);
   });
 
+  it("rejects a damaged stored child reconciliation with changed, missing, or unknown history", async () => {
+    const current = await startHarness();
+    const fresh = await freshReviewWithFindings(current, [
+      issue("Original finding"),
+      issue("Closed finding"),
+    ]);
+    const conversationId = resultsOf(fresh)[0]?.conversationId as string;
+    const second = await startFollowUp(current, conversationId, 1);
+    inspectTarget(second.child);
+    await submitSuccess(
+      second.child,
+      "SECOND REVIEW",
+      [issue("Direct finding")],
+      [
+        { reference: "F1", disposition: "unverified", explanation: "Still missing evidence." },
+        { reference: "F2", disposition: "resolved", explanation: "Verified the closed fix." },
+      ],
+    );
+    await second.pending;
+    const third = await startFollowUp(current, conversationId, 2);
+    inspectTarget(third.child);
+    await submitSuccess(
+      third.child,
+      "THIRD REVIEW",
+      [],
+      [
+        { reference: "F3", disposition: "resolved", explanation: "Verified the direct finding." },
+        { reference: "F1", disposition: "resolved", explanation: "Verified the obligation." },
+      ],
+    );
+    await third.pending;
+    const latestEntry = reviewRunEntries(current).at(-1);
+    if (latestEntry?.type !== "message" || latestEntry.message.role !== "toolResult") {
+      throw new Error("Missing stored follow-up result.");
+    }
+    const storedTask = (
+      latestEntry.message.details as {
+        results: Array<{
+          reconciliation?: Array<{ reference: string; finding: { title: string } }>;
+          checkpoint: {
+            result: {
+              reconciliation?: Array<{ reference: string; finding: { title: string } }>;
+            };
+          };
+        }>;
+      }
+    ).results[0];
+    if (!storedTask) throw new Error("Missing stored follow-up task.");
+    const original = structuredClone(storedTask.checkpoint.result.reconciliation ?? []);
+    expect(original.map((entry) => entry.reference)).toEqual(["F3", "F1"]);
+    const tamper = (next: typeof original) => {
+      storedTask.checkpoint.result.reconciliation = structuredClone(next);
+      storedTask.reconciliation = structuredClone(next);
+    };
+    const expectRejected = async () => {
+      await expect(
+        current.invoke("review_run", {
+          mode: "foreground",
+          target: {},
+          tasks: [{ continue: { conversationId } }],
+        }),
+      ).rejects.toThrow(/Saved Review context/i);
+      expect(current.children).toHaveLength(3);
+    };
+
+    // Changing a predecessor finding snapshot keeps the two stored copies equal but fabricates history.
+    tamper([
+      { ...original[0]!, finding: { ...original[0]!.finding, title: "Fabricated finding" } },
+      original[1]!,
+    ]);
+    await expectRejected();
+
+    // Dropping a required predecessor entry leaves the stored reconciliation incomplete.
+    tamper([original[0]!]);
+    await expectRejected();
+
+    // Reopening closed history as F2 is unknown to the direct predecessor.
+    tamper([original[0]!, { ...original[1]!, reference: "F2" }]);
+    await expectRejected();
+
+    // Restored valid reconciliation continues to the next round.
+    tamper(original);
+    const fourth = await startFollowUp(current, conversationId, 3);
+    inspectTarget(fourth.child);
+    await submitSuccess(fourth.child, "FOURTH REVIEW", [], []);
+    expect(resultsOf(await fourth.pending)[0]).toMatchObject({
+      status: "completed",
+      conversationId,
+      reconciliation: [],
+    });
+  });
+
   it("derives follow-up verdicts from blockers, unverified obligations, and incomplete coverage", async () => {
     const current = await startHarness();
     const coverageFresh = await freshReviewWithFindings(current, [issue("Coverage finding")]);

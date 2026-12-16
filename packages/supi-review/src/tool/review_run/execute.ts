@@ -90,6 +90,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
           assembly,
           followUpClaims: start.followUpClaims,
           claimsByTask,
+          launchCallId: callId,
         }),
       },
       begin: (control) => {

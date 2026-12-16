@@ -159,7 +159,8 @@ function obligationsFromReconciliation(
     }));
 }
 
-function sameFinding(left: ReviewFinding, right: ReviewFinding): boolean {
+/** Whether two normalized findings describe the same finding snapshot. */
+export function sameFinding(left: ReviewFinding, right: ReviewFinding): boolean {
   return (
     left.title === right.title &&
     left.description === right.description &&

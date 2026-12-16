@@ -49,6 +49,7 @@ export function prepareBackgroundCollection(input: {
   readonly assembly: ReviewCheckpointAssembly;
   readonly followUpClaims: ReviewFollowUpClaims;
   readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
+  readonly launchCallId: string;
 }) {
   /** Per-batch cache keeps repeated collections on the same records without module state. */
   let cached:
@@ -71,8 +72,17 @@ export function prepareBackgroundCollection(input: {
     }
     const included = input.followUpClaims.prepareCheckpointDeliveries({
       callId: collectionCallId,
-      checkpointIds: results.flatMap((result) =>
-        result.checkpoint ? [result.checkpoint.checkpointId] : [],
+      launchCallId: input.launchCallId,
+      checkpoints: results.flatMap((result) =>
+        result.checkpoint && result.conversationId
+          ? [
+              {
+                checkpointId: result.checkpoint.checkpointId,
+                conversationId: result.conversationId,
+                parentCheckpointId: result.checkpoint.parentCheckpointId,
+              },
+            ]
+          : [],
       ),
       branch,
     });
