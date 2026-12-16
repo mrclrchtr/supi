@@ -67,7 +67,7 @@ export function normalizeQuestionnaire(params: AskUserParams): NormalizedQuestio
 
 function normalizeQuestion(question: ExternalQuestion): NormalizedQuestion {
   validateCommonFields(question);
-  return question.type === "choice" ? normalizeChoice(question) : normalizeText(question);
+  return question.type === "text" ? normalizeText(question) : normalizeChoice(question);
 }
 
 function validateQuestionCount(count: number): void {
@@ -167,6 +167,9 @@ function normalizeOptions(
   questionId: string,
   options: ExternalChoiceQuestion["options"],
 ): NormalizedOption[] {
+  if (!Array.isArray(options)) {
+    throw new AskUserValidationError(`Choice question "${questionId}" requires an options array.`);
+  }
   if (
     options.length < ASK_USER_LIMITS.minChoiceOptions ||
     options.length > ASK_USER_LIMITS.maxChoiceOptions

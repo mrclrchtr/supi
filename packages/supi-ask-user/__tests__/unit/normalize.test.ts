@@ -456,6 +456,19 @@ describe("ask_user parameter schema", () => {
     ...top,
   });
 
+  it("infers choice only when options are present", () => {
+    const base = { id: "q", header: "Q", prompt: "Pick" };
+    const choice = { ...base, options: [option(), { value: "b", label: "B" }] };
+    const params = { questions: [choice] };
+
+    expect(Check(AskUserParamsSchema, params)).toBe(true);
+    expect(normalizeQuestionnaire(params)).toEqual(
+      normalizeQuestionnaire({ questions: [{ ...choice, type: "choice" }] }),
+    );
+    expect(Check(AskUserParamsSchema, { questions: [base] })).toBe(false);
+    expect(Check(AskUserParamsSchema, form({ type: "text" }))).toBe(false);
+  });
+
   it("rejects unknown fields at every level instead of ignoring them", () => {
     expect(Check(AskUserParamsSchema, form())).toBe(true);
     expect(Check(AskUserParamsSchema, form({}, { subtitle: "typo" }))).toBe(false);

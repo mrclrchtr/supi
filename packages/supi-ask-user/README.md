@@ -130,7 +130,7 @@ To reduce the cost, hide `ask_user` for one session with `/supi-capabilities` fr
 
 Other extensions can open the same form without the `ask_user` tool, for example to ask clarification questions in a command. `supi-agent` and `supi-prompt-improver` use it this way. Import from `@mrclrchtr/supi-ask-user/api`:
 
-- `normalizeQuestionnaire()` validates the questions (`AskUserParamsSchema`) and throws `AskUserValidationError`.
+- `normalizeQuestionnaire()` validates the questions (`AskUserParamsSchema`) and throws `AskUserValidationError`. Questions with `options` can omit `type: "choice"`. Text questions require `type: "text"`.
 - `openAskUserForm()` opens the form, shares the one-form lock with the tool, and returns the answers or a cancel or abort result. It does not write to the session or stop the agent turn; the caller does that. Pass `pi` to mark the session as waiting for the user, for example for Herdr.
 - `AskUserController` holds the form state without UI.
 

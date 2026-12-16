@@ -33,7 +33,7 @@ const QuestionCount = {
 
 const ChoiceQuestionSchema = Type.Object(
   {
-    type: Type.Literal("choice"),
+    type: Type.Optional(Type.Literal("choice")),
     id: Type.String({ description: "Unique question id" }),
     header: Type.String({ description: "Short label" }),
     prompt: Type.String({ description: "Question text" }),

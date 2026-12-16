@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.0.0]
+
+- `ask_user` now opens choice questions without a retry when the agent supplies `options` but omits `type: "choice"`.
+
 ## [20.0.0]
 
 - Project overrides of the `ask_user` prompt text now also apply after you save a decision with `/trust`, not only when the project has `.pi/settings.json` ([#753](https://github.com/mrclrchtr/supi/issues/753)).
