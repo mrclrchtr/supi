@@ -118,7 +118,7 @@ Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script a
 In fullscreen mode on macOS, click any inline image in a tool result to open it in Preview. Your terminal must support the Kitty graphics protocol. Pi disables the iTerm2 image protocol in fullscreen mode. If a result contains several images, only the one you click opens.
 
 - For a single `read` image, Preview opens the current file on disk.
-- For other results, including `codemode`, Pi saves the selected image (PNG, JPEG, GIF, WebP, or BMP) in a private temporary directory. Pi removes these copies when you switch sessions, reload, or quit normally. Save a separate copy if you want to keep edits.
+- For other results, including `codemode`, Pi saves the selected image (PNG, JPEG, GIF, WebP, or BMP) in a private temporary directory. Pi removes these copies when you switch sessions, reload, or quit normally. A crash can leave copies in the system temporary directory. Save a separate copy if you want to keep edits.
 
 ![Clicking the SuPi banner in a read result opens it in macOS Preview](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-image-preview.gif)
 
@@ -155,7 +155,7 @@ With Pi's `openai-codex` OAuth login, turn on **Footer** → **Codex usage** in 
 
 The [example above](#input-frame) shows **62% used** for the five-hour limit and **38% used** for the weekly limit. The time (`22:34`) is the local reset time for the window closest to its limit, here the five-hour window. Usage changes to the warning color at 75% and the error color at 90%. A weekly-only plan shows just `7d`.
 
-The footer checks usage when you enable the setting, start a session, select a model, or finish a turn. It waits at least one minute between requests while you stay on Codex. Switching away from Codex or turning the setting off clears the display and cancels any pending request.
+The footer checks usage when you enable the setting, start a session, select a model, or finish a turn. Turn updates wait at least one minute between requests. Selecting a Codex model resets that timer. Switching away from Codex or turning the setting off clears the display and cancels any pending request.
 
 ### Tab-title spinner
 
@@ -262,7 +262,7 @@ To reduce the cost of other packages, hide their tools or skills for one session
 
 ## Troubleshooting
 
-- **No Codex usage:** check that **Footer** → **Codex usage** is on, the project is trusted if you set it there, and you are using Pi's `openai-codex` login. The footer hides unavailable or expired limits and failed requests. After one minute, select a Codex model or finish another turn to retry.
+- **No Codex usage:** check that **Footer** → **Codex usage** is on, the project is trusted if you set it there, and you are using Pi's `openai-codex` login. The footer hides unavailable or expired limits and failed requests. Select a Codex model to retry immediately, or finish another turn after a minute.
 - **Footer icons show as boxes:** set **Footer** → **Icons** to `unicode` or `ascii`.
 - **Warning that the Block Menu is off:** a Pi update changed the parts that the Block Menu uses, so it turned itself off. SuPi shows this warning once per Pi process while the setting is on. Turn off **Block Menu** → **Enabled** to stop the warning, and update SuPi.
 - **Drafts are lost after a restart:** the package could not read or write `~/.pi/agent/supi/prompt-stash.json`, so it kept drafts in memory only. Check the permissions of that file.

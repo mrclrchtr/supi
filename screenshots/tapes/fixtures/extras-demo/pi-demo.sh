@@ -8,6 +8,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 DEMO_DIR="${SCREENSHOT_DEMO_DIR:?launch with record.sh}"
 
 cd "$DEMO_DIR"
+echo "$$" > "$HOME/pi-$$.pid"
 exec node "$ROOT/node_modules/@earendil-works/pi-coding-agent/dist/cli.js" \
   --offline -ne -nc -ns -np --no-mcp -na \
   --model openai-codex/gpt-5.4:high \

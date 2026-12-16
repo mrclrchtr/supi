@@ -10,7 +10,7 @@ Set Theme "Catppuccin Macchiato"
 Set TypingSpeed 15ms
 Set WaitTimeout 120s
 Hide
-Type 'cd "$SCREENSHOT_DEMO_DIR" && clear && pi --no-session --approve --model "$SCREENSHOT_MODEL" --use-theme "$SCREENSHOT_THEME" --append-system-prompt "Always reply in English. Keep replies short."'
+Type 'cd "$SCREENSHOT_DEMO_DIR" && clear && echo $$ > "$HOME/pi-$$.pid" && exec pi --no-session --approve --model "$SCREENSHOT_MODEL" --use-theme "$SCREENSHOT_THEME" --append-system-prompt "Always reply in English. Keep replies short."'
 Enter
 Wait+Screen /thinking off/
 Sleep 3s

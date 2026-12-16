@@ -5,7 +5,7 @@
 - **Breaking:** Global **Input**, **Footer**, **Codemode View**, **Block Menu**, and **Bash Timeout** settings and session capability profiles now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
 ## [21.1.0]
 
-- On macOS, click an inline image from any tool, including `codemode`, to open it in Preview. In fullscreen Pi with the Kitty graphics protocol, you can select individual images even when a result contains several. Single `read` images still open the original file. Other images use temporary copies that Pi removes when the session ends.
+- In fullscreen Pi on macOS with the Kitty graphics protocol, click an inline image from any tool, including `codemode`, to open it in Preview. You can select individual images even when a result contains several. Single `read` images still open the original file. Other images use temporary copies that Pi removes on normal session shutdown.
 
 ## [21.0.0]
 

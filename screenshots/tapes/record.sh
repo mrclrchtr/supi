@@ -50,7 +50,28 @@ clean() {
     LANG=en_US.UTF-8 PI_CODING_AGENT_DIR="$demo" TMPDIR="$TMP/tmp" "$@"
 }
 cleanup() {
-  if $herdr_started; then clean herdr session stop "$session" >/dev/null 2>&1 || true; fi
+  local failed=false file pid
+  if $herdr_started && ! clean herdr session stop "$session" >/dev/null; then
+    echo "Could not stop Herdr session $session" >&2
+    failed=true
+  fi
+  # VHS can close its terminal before Pi finishes session_shutdown.
+  for file in "$TMP"/pi-*.pid; do
+    [[ -f $file ]] || continue
+    pid=$(<"$file")
+    for ((i = 0; i < 100; i++)); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      echo "Pi process $pid is still running" >&2
+      failed=true
+    fi
+  done
+  if $failed; then
+    echo "Check retained recording directory (may contain demo credentials): $TMP" >&2
+    exit 1
+  fi
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -64,11 +85,8 @@ if $live; then
   clean git -C "$work" init -q -b main
   clean git -C "$work" add -A
   clean git -C "$work" -c user.name=Demo -c user.email=demo@example.org commit -qm Snapshot
-  for dir in "$ROOT" "$ROOT"/packages/*; do
-    [[ -d $dir/node_modules ]] || continue
-    dest="$work${dir#"$ROOT"}"
-    if [[ -d $dest && ! -e $dest/node_modules ]]; then ln -s "$dir/node_modules" "$dest/node_modules"; fi
-  done
+  # Workspace links must point inside the snapshot, not into the developer checkout.
+  clean pnpm --dir "$work" install --frozen-lockfile --ignore-scripts --package-import-method=copy
   for item in auth.json models.json themes sessions; do
     if [[ -e "$agent/$item" ]]; then cp -RL "$agent/$item" "$demo/"; fi
   done
@@ -190,6 +208,8 @@ done
 for file in "$OUT"/*.png "$OUT"/*.gif; do
   if [[ -f $file && ! -L $file ]]; then
     [[ $(wc -c < "$file") -le 500000 ]] || { echo "Too large: $file" >&2; exit 1; }
-    cp "$file" "$ROOT/screenshots/"
   fi
+done
+for file in "$OUT"/*.png "$OUT"/*.gif; do
+  if [[ -f $file && ! -L $file ]]; then cp "$file" "$ROOT/screenshots/"; fi
 done

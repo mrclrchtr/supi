@@ -62,6 +62,12 @@ function click(arg) {
   tmux("send-keys", "-l", `\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`);
 }
 
+const interrupt = new AbortController();
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => interrupt.abort());
+}
+const pause = () => sleep(100, undefined, { signal: interrupt.signal });
+
 async function runStep(step) {
   const [action] = step.split(":");
   const arg = step.slice(action.length + 1);
@@ -71,7 +77,7 @@ async function runStep(step) {
     const deadline = Date.now() + 10000;
     while (!tmux("capture-pane", "-p").includes(arg)) {
       if (Date.now() >= deadline) throw new Error(`Text not found: ${arg}`);
-      await sleep(100);
+      await pause();
     }
     console.log(`Found: ${arg}`);
   } else if (action === "text" && arg) {
@@ -81,7 +87,7 @@ async function runStep(step) {
   } else if (action === "click" && /^\d+,\d+$/.test(arg)) {
     click(arg);
   } else throw new Error(`Invalid step: ${step}`);
-  await sleep(100);
+  await pause();
 }
 
 // Let Pi finish session_shutdown before removing HOME. A forced tmux exit alone
@@ -130,7 +136,7 @@ try {
   const deadline = Date.now() + 10000;
   while (tmux("display-message", "-p", "#{alternate_on}").trim() !== "1") {
     if (Date.now() >= deadline) throw new Error("Pi did not enter fullscreen mode");
-    await sleep(100);
+    await pause();
   }
   for (const step of steps) await runStep(step);
 } catch (error) {
@@ -139,7 +145,9 @@ try {
 } finally {
   try {
     if (started) await stop();
-  } finally {
     rmSync(home, { recursive: true, force: true });
+  } catch (error) {
+    console.error(`${error.message}; check retained probe directory: ${home}`);
+    process.exitCode = 1;
   }
 }
