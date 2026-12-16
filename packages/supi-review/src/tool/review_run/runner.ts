@@ -89,12 +89,12 @@ function auditOutcome(result: ReviewerRunResult): {
 
 function withEvidenceFailureReason(
   outcome: ChildRunOutcome<ReviewSubmission>,
-  missingEvidenceFailure: boolean,
+  terminal: ReviewRecoveryTerminalState,
 ): ChildRunOutcome<ReviewSubmission> {
   if (
-    !missingEvidenceFailure ||
+    terminal.evidencePhase !== "rejected" ||
     outcome.kind !== "failed" ||
-    outcome.failureCode === "session-creation-failed"
+    outcome.failureCode !== "missing-structured-output"
   )
     return outcome;
   return { ...outcome, failureReason: MISSING_TARGET_EVIDENCE_FAILURE_REASON };
@@ -371,12 +371,8 @@ export async function runReviewer(
   const recoveryProvenanceOmitted = outcome.kind === "canceled" || outcome.kind === "timeout";
   const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
   if (recoveryObservation) recoveryObservation.recovery = recovery.pilotObservation();
-  const missingEvidenceFailure =
-    outcome.kind === "failed" &&
-    outcome.failureCode === "missing-structured-output" &&
-    recoveryTerminal.missingEvidenceRejected === true;
   const result: ReviewerRunResult = {
-    ...withEvidenceFailureReason(outcome, missingEvidenceFailure),
+    ...withEvidenceFailureReason(outcome, recoveryTerminal),
     modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,
     requestedThinkingLevel,
     effectiveThinkingLevel: recovery.inspector?.thinkingLevel ?? effectiveThinkingLevel,

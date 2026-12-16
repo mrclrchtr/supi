@@ -6,7 +6,7 @@ import type { ReviewerInvocation } from "../../types.ts";
 
 /** Shared concise guidance for current Target Evidence accepted during investigation. */
 export const CURRENT_TARGET_EVIDENCE_GUIDANCE =
-  "Current Target Evidence requires a native read of an indexed regular file (a changed target file in change mode; any file in the frozen after state in state mode) or a native grep on such a file with a matching line attributed to it; in change mode, a native read or grep of the saved target diff with a +/- hunk (headers alone do not suffice) or the packet's named Git diff or git show command also counts. Symlinks, bootstrap outputs, tool metadata, shell output such as sed or git status, and restored history do not count.";
+  "Use native read on an indexed regular file in the frozen after state (a changed file in change mode), or native grep with that file as path and a matching line. In change mode you can also read +/- lines in the saved target diff, not just headers. Symlinks, bootstrap outputs, metadata, arbitrary shell output such as sed or git status, and restored history do not count.";
 
 /** Safe parent-facing reason when a Reviewer Session terminates for missing Target Evidence. */
 export const MISSING_TARGET_EVIDENCE_FAILURE_REASON = `Reviewer Session produced no current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`;

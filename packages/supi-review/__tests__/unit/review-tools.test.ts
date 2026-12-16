@@ -15,6 +15,28 @@ describe("submit_review", () => {
     expect(decline.exposure).toBe("model-only");
   });
 
+  it("preserves an accepted submission when a concurrent evidence check fails later", async () => {
+    const submission: { value?: ReviewSubmission } = {};
+    let release!: (hasEvidence: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => {
+      release = resolve;
+    });
+    const terminal: ReviewRecoveryTerminalState = {
+      requiresCurrentEvidence: async (id) => (id === "slow" ? pending : true),
+    };
+    const submit = createReviewSubmissionTool(submission, terminal);
+    const args = { findings: [], criteriaCoverage: { status: "complete" as const } };
+    const send = (id: string) =>
+      submit.execute(id, { ...args, summary: id }, undefined, undefined, {} as never);
+
+    const slow = send("slow");
+    await send("accepted");
+    release(false);
+    expect(await slow).toMatchObject({ isError: true, terminate: true });
+    expect(terminal.choice).toBe("submitted");
+    expect(submission.value?.summary).toBe("accepted");
+  });
+
   it("validates direct-call arguments before normalization", async () => {
     const submission: { value?: ReviewSubmission } = {};
     const tool = createReviewSubmissionTool(submission);
@@ -93,7 +115,7 @@ describe("decline_review_recovery", () => {
   it("does not reopen terminal evidence rejection under concurrent submissions", async () => {
     const submission: { value?: ReviewSubmission } = {};
     const terminal: ReviewRecoveryTerminalState = {
-      evidenceCorrectionUsed: true,
+      evidencePhase: "correction",
       requiresCurrentEvidence: async (callId) => callId === "submit-ok",
     };
     const submit = createReviewSubmissionTool(submission, terminal);
@@ -117,7 +139,7 @@ describe("decline_review_recovery", () => {
       reason: expect.objectContaining({ message: expect.stringMatching(/terminal choice/) }),
     });
     expect(terminal.choice).toBe("conflict");
-    expect(terminal.missingEvidenceRejected).toBe(true);
+    expect(terminal.evidencePhase).toBe("rejected");
     expect(submission.value).toBeUndefined();
   });
 

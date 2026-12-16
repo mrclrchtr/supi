@@ -4,8 +4,8 @@ import type {
   AgentRunContinuationEvent,
   AgentRunContinuationTurn,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import { redactDebugData } from "@mrclrchtr/supi-core/debug";
 import type { ReviewAuditTraceCollector } from "../../audit/review-audit.ts";
+import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import {
   type ReviewPilotRecoveryAttemptObservation,
   type ReviewPilotRecoveryObservation,
@@ -138,7 +138,7 @@ export class ReviewRecoveryPolicy {
   async #resolveNext(context: AgentRunContinuationContext) {
     const { invocation, terminal } = this.options;
     if (terminal.choice !== undefined) return undefined;
-    terminal.continuationStarted = true;
+    terminal.evidencePhase = "continuation";
     if (!(await hasTargetEvidence(invocation, context.session.messages))) {
       const fallback = invocation.recoveryModel;
       if (
@@ -147,7 +147,7 @@ export class ReviewRecoveryPolicy {
         !fallback ||
         fallback.canonicalId === invocation.model.canonicalId
       ) {
-        terminal.missingEvidenceRejected = true;
+        terminal.evidencePhase = "rejected";
         return undefined;
       }
       this.#retry = {
@@ -279,30 +279,6 @@ export class ReviewRecoveryPolicy {
 /** Normalize, bound, and redact a parent-facing recovery decline reason. */
 export function normalizeDeclineReason(reason: string | undefined): string | undefined {
   if (!reason) return undefined;
-  const normalized = [...reason]
-    .map((character) => {
-      const code = character.charCodeAt(0);
-      return code <= 31 || (code >= 127 && code <= 159) ? " " : character;
-    })
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!normalized) return undefined;
-  return redactDeclineSecrets(normalized).slice(0, REVIEW_LIMITS.recoveryDeclineReasonCharacters);
-}
-
-export function redactDeclineSecrets(value: string): string {
-  const marker = "[REDACTED]";
-  // biome-ignore lint/security/noSecrets: this is a secret-key-name matcher, not a secret.
-  const secretName = "(?:token|password|passwd|secret|api[_-]?key|authorization|credential)";
-  const keyed = new RegExp(
-    `(\\b[A-Za-z0-9_]*${secretName}[A-Za-z0-9_]*\\b\\s*[:=]\\s*)(?:\\"[^\\"]*\\"|'[^']*'|\\S+)`,
-    "gi",
-  );
-  const json = new RegExp(`(\\"${secretName}\\"\\s*:\\s*)\\"[^\\"]*\\"`, "gi");
-  const bearer = /\bbearer\s+[A-Za-z0-9._~+/=-]+/gi;
-  return redactDebugData(value)
-    .replace(json, (_match, prefix: string) => `${prefix}"${marker}"`)
-    .replace(keyed, (_match, prefix: string) => `${prefix}${marker}`)
-    .replace(bearer, `Bearer ${marker}`);
+  const normalized = sanitizeReviewFailureText(reason).replace(/\s+/g, " ");
+  return normalized.slice(0, REVIEW_LIMITS.recoveryDeclineReasonCharacters) || undefined;
 }

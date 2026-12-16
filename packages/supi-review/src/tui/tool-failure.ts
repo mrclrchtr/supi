@@ -1,9 +1,8 @@
 /** Bounded, redacted failure cause for review tool execution errors. */
 
-import { stripVTControlCharacters } from "node:util";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Text } from "@earendil-works/pi-tui";
-import { redactDeclineSecrets } from "../tool/review_run/recovery.ts";
+import { sanitizeReviewFailureText } from "../failure-text.ts";
 
 const MAX_FAILURE_CAUSE_CHARACTERS = 4096;
 const MAX_COLLAPSED_FAILURE_ROWS = 2;
@@ -14,23 +13,14 @@ interface FailureCause {
   limited: boolean;
 }
 
-function plainFailureText(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const normalized = stripVTControlCharacters(value)
-    .replace(/\r\n?/g, "\n")
-    .replace(/\t/g, " ")
-    .replace(/[\p{Cc}\p{Bidi_Control}]/gu, (character) => (character === "\n" ? character : ""));
-  return redactDeclineSecrets(normalized).trim();
-}
-
 function readFailureCause(result: {
   content?: Array<{ type: string; text?: string }>;
 }): FailureCause {
   let text = "";
   const blocks = Array.isArray(result.content) ? result.content : [];
   for (const block of blocks) {
-    if (block?.type !== "text") continue;
-    const part = plainFailureText(block.text);
+    if (block?.type !== "text" || typeof block.text !== "string") continue;
+    const part = sanitizeReviewFailureText(block.text);
     if (!part) continue;
     text += `${text ? "\n" : ""}${part}`;
     if (text.length > MAX_FAILURE_CAUSE_CHARACTERS) break;

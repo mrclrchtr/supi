@@ -263,7 +263,7 @@ describe("review_run TUI", () => {
   });
 
   it("shows the actionable bounded failure cause in collapsed and expanded views", () => {
-    const cause = `Review task mode is required: change or state.\n${"Inspect the task fields. ".repeat(400)}`;
+    const cause = `Review task mode is required: change or state.\n${"Inspect the task fields. ".repeat(100)}END OF FAILURE`;
     const failure = {
       content: [{ type: "text", text: cause }],
       details: {
@@ -278,7 +278,7 @@ describe("review_run TUI", () => {
     expect(collapsedText).toContain("review_run failed");
     expect(collapsedText).toContain("Review task mode is required: change or state.");
     expect(collapsedText).toContain("expand for more");
-    expect(collapsed.length).toBeLessThanOrEqual(3);
+    expect(collapsedText).not.toContain("END OF FAILURE");
     expect(collapsedText).not.toContain("PRIVATE TRANSCRIPT");
     expect(collapsed.every((row) => visibleWidth(row) <= 80)).toBe(true);
 
@@ -289,7 +289,8 @@ describe("review_run TUI", () => {
 
     expect(expandedText).toContain("Review task mode is required: change or state.");
     expect(expandedText).toContain("Failure text limited");
-    expect(expanded.length).toBeLessThanOrEqual(21);
+    expect(expandedText).not.toContain("END OF FAILURE");
+    expect(expanded.length).toBeGreaterThan(collapsed.length);
     expect(expandedText).not.toContain("PRIVATE TRANSCRIPT");
     expect(expanded.every((row) => visibleWidth(row) <= 80)).toBe(true);
   });

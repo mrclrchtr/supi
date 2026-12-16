@@ -23,6 +23,7 @@ import type {
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
 import { formatChangedCriteria, formatTargetDivergence } from "./format.ts";
+import { isFollowUpTask } from "./input-schema.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
 
 function countLabel(count: number, singular: string): string {
@@ -78,10 +79,6 @@ function formatRequestedTarget(target: unknown): string {
     ...(to ? [`to ${to}`] : ['default to "HEAD"']),
   ];
   return `requested target: ${endpoints.join(" · ")} · uncommitted changes excluded`;
-}
-
-function isFollowUpTask(task: Record<string, unknown>): boolean {
-  return Object.hasOwn(task, "continue") && task.continue !== undefined && task.continue !== null;
 }
 
 function followUpLabel(count: number): string {

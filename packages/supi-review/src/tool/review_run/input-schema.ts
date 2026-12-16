@@ -179,7 +179,8 @@ function unavailableProfileError(id: unknown, schema: typeof runReviewSchema) {
   );
 }
 
-function isFollowUpTask(task: Record<string, unknown>): boolean {
+/** Recognize a continuation selector even before task validation is complete. */
+export function isFollowUpTask(task: Record<string, unknown>): boolean {
   return Object.hasOwn(task, "continue") && task.continue !== undefined && task.continue !== null;
 }
 

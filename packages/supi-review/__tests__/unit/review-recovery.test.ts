@@ -12,7 +12,7 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { AgentRunContext, AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { ReviewAuditTraceCollector } from "../../src/audit/review-audit.ts";
 import { buildReviewPacket } from "../../src/target/packet.ts";
-import { redactDeclineSecrets } from "../../src/tool/review_run/recovery.ts";
+import { normalizeDeclineReason } from "../../src/tool/review_run/recovery.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "../../src/tool/review_run/runner.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
 
@@ -465,11 +465,13 @@ describe("Reviewer Submission Recovery", () => {
     expect(result.submissionRecovery.declineReason).not.toContain("secret-value");
   });
 
-  it("redacts colon, JSON, and bearer secret forms", () => {
+  it("keeps decline reasons single-line and redacts secrets even with terminal controls", () => {
     const marker = "[REDACTED]";
-    const result = redactDeclineSecrets(
-      'token: colon-value {"password":"json-value"} Bearer bearer-value',
+    const result = normalizeDeclineReason(
+      'to\u001b[0mken: colon-value\n{"password":"json-value"} \u202eBearer bearer-value',
     );
+
+    expect(result).not.toMatch(/[\n\p{Bidi_Control}]/u);
 
     expect(result).toContain(`token: ${marker}`);
     expect(result).toContain(`"password":"${marker}"`);
