@@ -6,12 +6,15 @@
  * Requires Inkscape and ImageMagick.
  *
  * Usage:
- *   node scripts/generate-social-previews.mjs                  # all packages and the root preview
+ *   node scripts/generate-social-previews.mjs --all           # all packages and root (default)
+ *   node scripts/generate-social-previews.mjs --root          # root only
+ *   node scripts/generate-social-previews.mjs --contact-sheet # existing PNGs → .scratch/social-previews.jpg
  *   node scripts/generate-social-previews.mjs supi-consulting  # only the named package directories
  */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -228,7 +231,15 @@ ${featureRowSvg(badges, 402)}
 
 function featureRowSvg(features, y) {
   const widths = [224, 220, 188];
-  assert.equal(features.length, widths.length);
+  assert.equal(features.length, widths.length, "A preview row needs three badges");
+  // Copy limits for the fixed slots; verify proportional text on the contact sheet.
+  const limits = [17, 16, 15];
+  features.forEach((label, index) => {
+    assert.ok(
+      label.trim() && label.length <= limits[index],
+      `Invalid badge in slot ${index + 1}: ${label}`,
+    );
+  });
   let x = BADGE_X;
   return features
     .map((feature, index) => {
@@ -259,8 +270,15 @@ ${featureRowSvg(ROOT_BADGES[1], 402)}
   });
 }
 
+const stampKey = "comment";
+
+/** Check the uncompressed PNG text stamp without requiring ImageMagick in CI. */
+export function hasPreviewStamp(png, fingerprint) {
+  return png.includes(`tEXt${stampKey}\0${fingerprint}`);
+}
+
 /** Rasterize an SVG string to a 1280×640 PNG8 via Inkscape + ImageMagick. */
-function rasterizeSvg(svg, output) {
+function rasterizeSvg({ svg, fingerprint }, output) {
   const temporarySvg = `${output}.tmp.svg`;
   const temporaryPng = `${output}.tmp.png`;
   try {
@@ -272,7 +290,22 @@ function rasterizeSvg(svg, output) {
       "--export-width=1280",
       "--export-height=640",
     ]);
-    execFileSync("magick", [temporaryPng, "-strip", "-colors", "256", `PNG8:${output}`]);
+    execFileSync("magick", [
+      temporaryPng,
+      "-strip",
+      "-colors",
+      "256",
+      "-define",
+      "png:include-chunk=tEXt",
+      "-set",
+      stampKey,
+      fingerprint,
+      `PNG8:${output}`,
+    ]);
+    assert.ok(
+      hasPreviewStamp(readFileSync(output), fingerprint),
+      `Missing PNG source stamp: ${output}`,
+    );
   } finally {
     for (const temporaryFile of [temporarySvg, temporaryPng]) {
       if (existsSync(temporaryFile)) unlinkSync(temporaryFile);
@@ -280,53 +313,86 @@ function rasterizeSvg(svg, output) {
   }
 }
 
-function main() {
-  const selectedDirs = process.argv.slice(2);
-  const packageDirs = readdirSync(PACKAGES_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("supi-"))
-    .map((entry) => entry.name)
-    .filter((name) => selectedDirs.length === 0 || selectedDirs.includes(name))
-    .sort();
-  for (const selected of selectedDirs) {
-    assert.ok(packageDirs.includes(selected), `Unknown package directory: ${selected}`);
-  }
-
-  for (const packageDir of packageDirs) {
-    const packageRoot = resolve(PACKAGES_DIR, packageDir);
-    const packageJsonPath = resolve(packageRoot, "package.json");
-    if (!existsSync(packageJsonPath)) continue;
-
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-    const shortName = packageJson.name.replace(/^@mrclrchtr\/supi-/, "");
-    const output = resolve(packageRoot, "assets", "social-preview.png");
-    const badges = SOCIAL_BADGES[shortName];
-    assert.ok(badges, `Missing social badges: ${packageJson.name}`);
-    const tagline = SOCIAL_TAGLINES[shortName];
-    assert.ok(tagline, `Missing social tagline: ${packageJson.name}`);
-    for (const line of tagline) {
-      assert.ok(
-        line.length <= TAGLINE_MAX_CHARS,
-        `Tagline line too long in ${packageJson.name}: ${line}`,
-      );
-    }
-    const svg = renderSvg({
-      badges,
-      description: packageJson.description,
-      display: displayName(shortName),
-      kind:
-        PACKAGE_KINDS[shortName] ??
-        (packageJson.pi?.extensions?.length ? "PI EXTENSION" : "SUPI LIBRARY"),
-      packageName: packageJson.name,
-      tagline,
-    });
-
-    rasterizeSvg(svg, output);
-    console.log(`  ${packageDir}/assets/social-preview.png`);
-  }
-
-  if (selectedDirs.length > 0) return;
-  rasterizeSvg(renderRootSvg(), resolve(ROOT, "assets", "social-preview.png"));
-  console.log("  assets/social-preview.png");
+/** Render the package (or root) without external tools, including a source stamp for CI. */
+export function renderPreview(packageJson) {
+  const svg = packageJson ? packageSvg(packageJson) : renderRootSvg();
+  const fingerprint = `supi:${createHash("sha256").update(svg).digest("hex")}`;
+  return { svg, fingerprint };
 }
 
-main();
+function packageSvg(packageJson) {
+  const shortName = packageJson.name.replace(/^@mrclrchtr\/supi-/, "");
+
+  const badges = SOCIAL_BADGES[shortName];
+  assert.ok(badges, `Missing social badges: ${packageJson.name}`);
+  const tagline = SOCIAL_TAGLINES[shortName];
+  assert.equal(tagline?.length, 2, `Missing social tagline: ${packageJson.name}`);
+  for (const line of tagline) {
+    assert.ok(
+      line.trim() && line.length <= TAGLINE_MAX_CHARS,
+      `Invalid tagline line in ${packageJson.name}: ${line}`,
+    );
+  }
+  return renderSvg({
+    badges,
+    description: packageJson.description,
+    display: displayName(shortName),
+    kind:
+      PACKAGE_KINDS[shortName] ??
+      (packageJson.pi?.extensions?.length ? "PI EXTENSION" : "SUPI LIBRARY"),
+    packageName: packageJson.name,
+    tagline,
+  });
+}
+
+/** Validate the entire selection before rendering any files. */
+export function previewTargets(args, packages) {
+  const all = ["--root", ...packages];
+  if (!args.length || (args.length === 1 && args[0] === "--all"))
+    return { targets: all, sheet: false };
+  if (args.length === 1 && args[0] === "--contact-sheet") return { targets: all, sheet: true };
+  if (args.length === 1 && args[0] === "--root") return { targets: args, sheet: false };
+  for (const name of args) assert.ok(packages.includes(name), `Invalid preview selection: ${name}`);
+  return { targets: args, sheet: false };
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const packages = readdirSync(PACKAGES_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith("supi-"))
+    .map((entry) => entry.name)
+    .filter((name) => existsSync(resolve(PACKAGES_DIR, name, "package.json")))
+    .sort();
+  const { targets: selected, sheet: contactSheet } = previewTargets(args, packages);
+  const outputs = selected.map((name) => {
+    const base = name === "--root" ? ROOT : resolve(PACKAGES_DIR, name);
+    const output = resolve(base, "assets", "social-preview.png");
+    if (!contactSheet) {
+      const manifest =
+        name === "--root"
+          ? undefined
+          : JSON.parse(readFileSync(resolve(base, "package.json"), "utf8"));
+      rasterizeSvg(renderPreview(manifest), output);
+      console.log(output);
+    }
+    return output;
+  });
+  if (contactSheet) {
+    const sheet = resolve(ROOT, ".scratch", "social-previews.jpg");
+    mkdirSync(dirname(sheet), { recursive: true });
+    execFileSync("magick", [
+      "montage",
+      ...outputs,
+      "-tile",
+      "3x",
+      "-geometry",
+      "480x240+4+4",
+      "-background",
+      "#181926",
+      sheet,
+    ]);
+    console.log(sheet);
+  }
+}
+
+if (import.meta.main) main();

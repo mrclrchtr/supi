@@ -1,31 +1,50 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { resolve } from "node:path";
+import { expect, it } from "vitest";
+import { hasPreviewStamp, previewTargets, renderPreview } from "../generate-social-previews.mjs";
 
-const ROOT = new URL("../..", import.meta.url).pathname;
-const RAW_MAIN_PREFIX = "https://raw.githubusercontent.com/mrclrchtr/supi/main/";
+const root = resolve(import.meta.dirname, "../..");
+const packages = readdirSync(resolve(root, "packages"))
+  .filter((name) => name.startsWith("supi-"))
+  .map((name) => `packages/${name}`)
+  .filter((dir) => existsSync(resolve(root, dir, "package.json")));
 
-/**
- * `pi.image` feeds the Pi package gallery from the raw GitHub URL on `main`, so a missing file
- * shows no preview after the next push. Every such URL must name a file in this repository.
- */
-describe("pi.image targets", () => {
-  const manifests = [
-    join(ROOT, "package.json"),
-    ...readdirSync(join(ROOT, "packages"))
-      .filter((name) => name.startsWith("supi-"))
-      .map((name) => join(ROOT, "packages", name, "package.json"))
-      .filter((path) => existsSync(path)),
-  ];
-
-  for (const manifest of manifests) {
-    const pkg = JSON.parse(readFileSync(manifest, "utf-8"));
-    const image = pkg.pi?.image;
-    if (typeof image !== "string" || !image.startsWith(RAW_MAIN_PREFIX)) continue;
-
-    it(`${pkg.name} pi.image names an existing file`, () => {
-      const relativePath = image.slice(RAW_MAIN_PREFIX.length);
-      expect(existsSync(join(ROOT, relativePath)), relativePath).toBe(true);
-    });
+it.each([".", ...packages])("%s publishes its current social preview", (directory) => {
+  const base = resolve(root, directory);
+  const manifest = JSON.parse(readFileSync(resolve(base, "package.json"), "utf8"));
+  const readme = readFileSync(resolve(base, "README.md"), "utf8");
+  const asset = "assets/social-preview.png";
+  const url = `https://raw.githubusercontent.com/mrclrchtr/supi/main/${directory === "." ? "" : `${directory}/`}${asset}`;
+  expect(readme).toContain(directory === "." ? `](${asset})` : `src="${url}"`);
+  if (manifest.pi?.extensions?.length || manifest.pi?.image !== undefined) {
+    expect(manifest.pi.image).toBe(url);
   }
+  const { fingerprint } = renderPreview(directory === "." ? undefined : manifest);
+  const png = readFileSync(resolve(base, asset));
+  expect(
+    hasPreviewStamp(png, fingerprint),
+    `Regenerate ${directory}/${asset} with node scripts/generate-social-previews.mjs`,
+  ).toBe(true);
+});
+
+it("selects only requested banners and builds the contact sheet from all existing images", () => {
+  const names = ["supi-web", "supi-core"];
+  const all = { targets: ["--root", ...names], sheet: false };
+  expect(previewTargets([], names)).toEqual(all);
+  expect(previewTargets(["--all"], names)).toEqual(all);
+  expect(previewTargets(["--root"], names)).toEqual({ targets: ["--root"], sheet: false });
+  expect(previewTargets(["supi-core"], names)).toEqual({ targets: ["supi-core"], sheet: false });
+  expect(previewTargets(["--contact-sheet"], names)).toEqual({ ...all, sheet: true });
+  expect(() => previewTargets(["--all", "supi-web"], names)).toThrow(/Invalid preview selection/);
+});
+
+it("rejects an unknown package before starting the renderer", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["scripts/generate-social-previews.mjs", "supi-missing"],
+    { cwd: root, encoding: "utf8" },
+  );
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Invalid preview selection: supi-missing");
 });
