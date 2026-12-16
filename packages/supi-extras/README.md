@@ -8,16 +8,16 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-extras)](https://www.npmjs.com/package/@mrclrchtr/supi-extras)
 
-Choose which extension tools and skills the [Pi coding agent](https://github.com/earendil-works/pi) sees, save unfinished prompts, and track Git changes and optional Codex usage in the footer. A default `bash` timeout stops hung commands.
+Choose which extension tools and skills the [Pi coding agent](https://github.com/earendil-works/pi) sees for one session, or save your choices as a profile. Stash unfinished prompts and track Git changes, context use, and optional Codex usage in the footer.
 
 | | |
 |---|---|
-| For | You: session controls, shortcuts, and terminal displays. The agent gets a `bash` timeout rule and a warning about overlapping changes on local `main`. |
+| For | You: terminal commands, shortcuts, and a footer. The agent gets a 600-second default `bash` timeout and notices about changes that overlap with local `main`. |
 | Context cost | ~20 tokens per request while `bash` is active, plus occasional overlap notices ([details](#context-cost)). |
-| Needs | Works on its own. Optional: [`supi-settings`](../supi-settings/README.md) for the settings menu, [`supi-skills`](../supi-skills/README.md) for skill controls, Pi's Codex login for quota, Git and local devkit for overlap notices, [Herdr](https://herdr.dev) for pane status. |
+| Needs | Pi's terminal UI for interactive controls. Optional: [`supi-skills`](../supi-skills/README.md) for skill controls, [`supi-settings`](../supi-settings/README.md) for the settings menu, Git for branch status, local [devkit](#main-overlap-notice) for overlap notices, Pi's Codex login for quota, [Herdr](#herdr) for pane status. |
 | Status | Recommended release stack |
 
-![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)
+![Session Capabilities: disable debug, hide the code-review skill, then apply the research profile](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-capabilities.gif)
 
 ## Install
 
@@ -25,7 +25,7 @@ Choose which extension tools and skills the [Pi coding agent](https://github.com
 pi install npm:@mrclrchtr/supi-extras
 ```
 
-Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the current project only.
+Then run `/reload` in Pi, or restart it. Add `-l` for a project-only install. Pi loads project packages only after you trust the project.
 
 ## Usage
 
@@ -35,7 +35,7 @@ Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the
 |---|---|
 | `/supi-capabilities` | Choose the extension tools and model-visible skills for this session |
 | `/supi-stash` | Browse, restore, copy, delete, or clear saved prompt drafts |
-| `/clone-session <session-id>` | Clone a session into the current worktree and switch to it. Autocomplete searches session IDs and names. |
+| `/clone-session <session-id>` | Copy a saved session to the current worktree and switch to the copy. Search by name or ID with autocomplete. This does not copy files from the source worktree. |
 | `/exit`, `/e` | Exit Pi |
 | `/clear` | Start a new session (alias for `/new`) |
 | `Alt+S` | Stash the current editor text |
@@ -43,11 +43,11 @@ Then run `/reload` in Pi, or restart it. Add `-l` to install the package for the
 
 ### Session capabilities
 
-`/supi-capabilities` opens a searchable selector. Use it to hide extension tools and skills from the model for the current session, for example to keep `agent_run` out of a short research session. A hidden tool or skill does not use context.
+`/supi-capabilities` opens a searchable selector. Use it to hide extension tools and skills from the model for the current session, for example to keep `agent_run` out of a short research session. This removes the tool declaration or skill listing from future requests. It does not erase earlier messages or tool results.
 
 - The selector lists active extension tools and tools you hid here. It can pick up tools that register later, but it cannot enable a tool that was inactive at startup. Pi's built-in tools and integration tools are not listed.
 - Hidden skills affect only the model's skill catalog. Explicit `/skill:name` commands and `$name` shortcuts stay available. Skill controls need [`supi-skills`](../supi-skills/README.md); tool controls work without it.
-- The session stores your choices. Resume restores them. Fork and `/clone-session` copy them. New sessions use the default profile, if you set one; else they start with no changes.
+- The session stores your choices. Resume restores them. Fork and `/clone-session` copy them. A default profile applies only to new sessions and empty sessions at startup that have no parent or saved choices.
 - Tree navigation keeps explicit tool choices and does not change other tool choices.
 - The selector waits until the agent is idle. It does not interrupt a running tool call.
 - A saved exclusion stays when its tool or skill is absent, and applies again when the item becomes available.
@@ -76,7 +76,7 @@ Profiles are stored in `<agent-dir>/supi/config.json` ([global config file](../.
 }
 ```
 
-- Profile IDs are lowercase words, optionally joined by hyphens. An omitted list is empty. Unknown fields and invalid values cause errors.
+- Use `a` to `z` for profile IDs. Separate words with a single hyphen. An omitted list is empty. Unknown fields and invalid values cause errors.
 - Project profiles and defaults need a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. A project profile replaces the global profile with the same ID completely. An invalid project profile blocks that ID; Pi does not use the global one instead.
 - A project without `defaultProfile` uses the global default. Set it to `null` to use no default in that project. A missing or invalid default causes a warning, and the session starts without exclusions.
 - Applying a profile replaces the tool and skill choices of the session and stores a copy in the session. Later edits, deletion, and `/reload` do not change that copy. Resume and fork do not apply a new default.
@@ -89,17 +89,19 @@ Profiles are stored in `<agent-dir>/supi/config.json` ([global config file](../.
 
 ![Stash picker overlay](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-stash.png)
 
-Press `Alt+S` to save the editor text as a draft. `/supi-stash` opens a list of drafts:
+Press `Alt+S`, then enter a name or accept the suggested name. Pi saves the draft and clears the editor. Open `/supi-stash` to choose a draft:
 
-- `Enter` — put the selected draft into the editor
+- `Enter` — replace the current editor text with the draft and keep the saved copy
 - `c` — copy the selected draft to the clipboard
 - `d` — delete the selected draft
-- `D` — delete all drafts
+- `D` — delete all drafts across projects without confirmation
 - `Esc` — close the list
 
-Drafts are stored in `~/.pi/agent/supi/prompt-stash.json`, so they stay after a restart.
+All projects share `~/.pi/agent/supi/prompt-stash.json`. Drafts are plain text. Do not stash secrets.
 
 ### Compact codemode rows
+
+![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)
 
 One `codemode` script can chain many tool calls. While its row is collapsed, the package shows what the script did instead of its source. In the screenshot above, a 10-line health check ran 7 calls in less than two seconds.
 
@@ -113,7 +115,7 @@ Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script a
 
 ### Open images in macOS Preview
 
-With Pi in fullscreen mode, click an inline image in a `read` result to open it in Preview. Preview opens the current file on disk, not a copy from the conversation.
+In fullscreen mode on macOS, click an inline image in a `read` result to open it in Preview. This requires a terminal that displays images with the Kitty graphics protocol. Preview opens the current file on disk, not a copy from the conversation.
 
 ![Clicking the SuPi banner in a read result opens it in macOS Preview](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-image-preview.gif)
 
@@ -131,19 +133,16 @@ In fullscreen mode (Pi's default `tuiMode`), a fenced code block shows `⋯` at 
 
 Enable **Input** → **Frame** in `/supi-settings` to add a rounded border and a colored π prompt to the main editor. The switch takes effect immediately. The frame works with or without [Prompt suggestions](../supi-prompt-suggestions/README.md). It does not replace another extension's custom editor.
 
+![A two-line prompt in the input frame above the footer with Git status, context use, and sample Codex limits](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-input-footer.png)
+
 ### Footer
 
-The package replaces Pi's default footer with two lines:
-
-```text
-~/Development/supi  main !9                                       λ 3✓ ◫43
-↑112 ↓52k · R4.5M W146k CH96.9% · $3.113 sub · ▰▱▱▱▱ 11.8%/1.0M   ✦ (anthropic) claude · high
-```
+The two lines below the editor replace Pi's default footer. The example above has **Landing status** and **Codex usage** enabled.
 
 - **Path line:** the Git branch with ahead/behind and file counts, for example `main ⇡2 +1 !3 ?1`. Counts refresh after tool runs, at most once per second. The stash count includes only stashes made on the current branch, because all worktrees of a repository share one stash stack. Status from other SuPi packages, such as the LSP status, shows on the right.
 - **Session line:** token totals, cache totals with the cache-hit rate, cost, and context usage. Cache-hit and context values change color at their thresholds; context usage also shows a small bar unless icons are `ascii`. The model and thinking level show on the right.
 - **Issue links:** when the first user message on the current branch of the session names GitHub issues or pull requests, the path line shows them after the session name, for example `• #12 acme/app#5`. It recognizes `github.com` issue and pull request URLs, `owner/repo#12`, and a bare `#12`, which resolves against an `origin` remote on GitHub. Expanded skills and code are ignored. Terminals with hyperlink support link each reference to GitHub.
-- **Landing status** (off by default): on a branch other than the Default Branch, the path line shows whether the branch is Landed, which means that all its commits are on the local `main` (or the branch that `origin/HEAD` names, else `master`). `✓main` means Landed. `→main ⇡3 ⇣17` means that 3 commits are not on `main` yet and `main` has 17 commits that the branch does not have. Only ancestry counts, so squash and cherry-pick integrations stay unlanded. Uncommitted changes do not count. The status is hidden on the Default Branch and on a detached HEAD.
+- **Landing status** (off by default): on a branch other than the Default Branch, the path line shows whether the branch is Landed, which means that all its commits are on the local Default Branch. Pi checks the branch named by `origin/HEAD` first, then `main`, then `master`. `✓main` means Landed. `→main ⇡3 ⇣17` means that 3 commits are not on `main` yet and `main` has 17 commits that the branch does not have. Only ancestry counts, so squash and cherry-pick integrations stay unlanded. Uncommitted changes do not count. The status is hidden on the Default Branch and on a detached HEAD.
 - Statuses that other extensions set with Pi's `setStatus()` show on a third line.
 - When the window is narrow, the right side of each line becomes shorter first.
 
@@ -151,19 +150,17 @@ The package replaces Pi's default footer with two lines:
 
 With Pi's `openai-codex` OAuth login, turn on **Footer** → **Codex usage** in `/supi-settings`. It is off by default. Without the settings menu, set `"footer": { "codexUsage": true }` in your [SuPi config](#settings).
 
-```text
-5h ▰▰▰▱▱ 62% · 7d ▰▰▱▱▱ 38% · ↻ 18:30
-```
+The [example above](#input-frame) shows **62% used** for the five-hour limit and **38% used** for the weekly limit. The time (`22:34`) is the local reset time for the window closest to its limit, here the five-hour window. Usage changes to the warning color at 75% and the error color at 90%. A weekly-only plan shows just `7d`.
 
-The percentages show how much of each limit you have **used**, not how much remains. The time is the local reset of the window closest to its limit (here, the five-hour window). Usage changes to the warning color at 75% and the error color at 90%. A weekly-only plan shows just `7d`.
-
-The footer refreshes when you enable the setting, start a session, select a model, or finish a turn. Turn updates reuse the last result for one minute. Switching away from Codex or turning the setting off clears the display and cancels any pending request.
+The footer checks usage when you enable the setting, start a session, select a model, or finish a turn. It waits at least one minute between requests while you stay on Codex. Switching away from Codex or turning the setting off clears the display and cancels any pending request.
 
 ### Tab-title spinner
 
-While the agent works, a spinner turns in the terminal tab title. When the turn ends, the title shows a done marker. The spinner stops while a question waits for your answer.
+While the agent works, a spinner turns in the terminal tab title. When the turn ends, the title shows a done marker. The spinner pauses while `ask_user` waits for your answer.
 
 ### Herdr
+
+![Herdr sidebar for the Login review session with two background Agent Runs, model, thinking level, and context use](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-herdr.png)
 
 Inside a [Herdr](https://herdr.dev) TUI pane (`HERDR_ENV=1`) in Pi's TUI, the package gives status signals to Herdr and names the tab after the session:
 
@@ -202,7 +199,9 @@ Agent Runs of SuPi Agent and SuPi Review apply the same default, also without th
 
 ### Main overlap notice
 
-In a repository that installs [devkit](https://github.com/mrclrchtr/devkit) 1.6.0 or newer as a dependency, the package runs `node_modules/.bin/devkit worktree behind --json` before each prompt. When local `main` has new commits that change files the branch also changes (in its commits or in the working tree), the agent gets a visible message that names the commits and files and asks to rebase onto `main` now. This lets the agent resolve conflicts before it verifies the work. Example:
+Before each agent run, the package looks for `node_modules/.bin/devkit` at the Git repository root. If the file is executable, the package runs `devkit worktree behind --json` with a 3-second timeout. Notices require [devkit](https://github.com/mrclrchtr/devkit) 1.6.0 or newer. If the check fails, the session continues without a notice.
+
+When local `main` has new commits that change files the branch also changes (in its commits or in the working tree), the agent gets a visible message that names the commits and files and asks to rebase onto `main` now. This lets the agent resolve conflicts before it verifies the work. The check does not run `git rebase` itself. Example message to the agent:
 
 ```text
 Local `main` has new commits that change files this branch also changes (2 commits behind `main`):
@@ -214,7 +213,7 @@ The agent sees up to 10 file names per commit and a count of the rest. A commit 
 
 ### Headless Git
 
-The package sets `GIT_EDITOR=true` and `GIT_SEQUENCE_EDITOR=true` for Pi and its subprocesses, so a Git command never waits for an interactive editor.
+The package overrides `GIT_EDITOR` and `GIT_SEQUENCE_EDITOR` with `true` for Pi and its subprocesses. Git skips the editor even for commands you run with `!` or `!!`. Run Git in a separate terminal if you need an interactive editor.
 
 ## Settings
 
@@ -234,33 +233,33 @@ Open `/supi-settings` with [`supi-settings`](../supi-settings/README.md) install
 
 - `auto` cannot detect the terminal font. It uses Nerd Font icons on a local UTF-8 terminal, Unicode symbols over SSH, and ASCII otherwise. `ascii` uses the plain `path (branch)` layout.
 - A Compact rows change applies to new rows and to rows that Pi builds again on `/reload`. A Block Menu change applies immediately.
-- Set a lower Default Timeout for faster failure, or a higher one for long test runs. The `bash` rule in the system prompt names the value that you set.
+- Set **Default Timeout** to a positive number of seconds. Zero does not disable the timeout: invalid values fall back to 600 seconds. The `bash` rule in the system prompt names the value that you set.
 - Session capability profiles use the `sessionCapabilities` section; see [Profiles](#profiles).
 
 ## Context cost
 
-The footer, including Codex usage, adds no tokens or model calls. Compact rows change only what you see, not the tool results the model receives. See the [root README](../../README.md#context-cost) for the estimation method.
+SuPi Extras adds no tools and makes no model calls. The footer and compact rows change only what you see, not the results the model receives. See the [root README](../../README.md#context-cost) for the estimation method.
 
 | When | Cost |
 |---|---|
 | Every request | ~20 tokens for the default-timeout rule of `bash`, only while `bash` is active |
-| When used | ~60 tokens plus commit IDs, subjects, and file names per [Main overlap notice](#main-overlap-notice) |
+| When used | ~60 tokens per [Main overlap notice](#main-overlap-notice), plus a short ID, subject, and up to 10 file names for each overlapping commit |
 
 To reduce the cost of other packages, hide their tools or skills for one session with `/supi-capabilities`, or save the choice as a profile.
 
 ## Requirements, limits, and privacy
 
 - The capability selector, shortcuts, footer, Block Menu, and compact rows need Pi's interactive terminal UI. The `bash` timeout and Git editor variables also apply in RPC, JSON, and print mode.
-- Prompt drafts are stored as plain text in `~/.pi/agent/supi/prompt-stash.json`. Do not stash secrets.
+- [Prompt drafts](#prompt-stash) are shared across projects. Each Pi process writes its own list on exit, so concurrent sessions can overwrite each other's changes.
 - Session capability choices are stored in the session file. Profiles are stored in the SuPi config files.
 - The footer runs local `git` commands in the working directory. Issue links read the `origin` remote; the package sends no network requests for them.
 - **Codex usage** sends your Pi OAuth access token and ChatGPT account ID to `https://chatgpt.com/backend-api/wham/usage`, not your prompts or files. It runs only in the TUI with the standard Codex backend and the setting enabled. No separate login is needed.
-- Before each prompt in a Git repository, the package runs the repository's own `node_modules/.bin/devkit` if executable, with a 3-second timeout. This runs local code even if the project has no trusted SuPi settings.
+- The [overlap check](#main-overlap-notice) runs the repository's `node_modules/.bin/devkit` if executable, even in untrusted projects. Commit subjects and file names in the notice enter the conversation and go to the model provider.
 - In a Herdr TUI pane, the package runs the `herdr` CLI (`HERDR_BIN_PATH`, else `herdr` on `PATH`).
 
 ## Troubleshooting
 
-- **No Codex usage:** check that **Footer** → **Codex usage** is on, the project is trusted if you set it there, and you are using Pi's `openai-codex` login. The footer hides unavailable or expired limits and failed requests. It retries on model selection or the next turn after the one-minute cache expires.
+- **No Codex usage:** check that **Footer** → **Codex usage** is on, the project is trusted if you set it there, and you are using Pi's `openai-codex` login. The footer hides unavailable or expired limits and failed requests. After one minute, select a Codex model or finish another turn to retry.
 - **Footer icons show as boxes:** set **Footer** → **Icons** to `unicode` or `ascii`.
 - **Warning that the Block Menu is off:** a Pi update changed the parts that the Block Menu uses, so it turned itself off. SuPi shows this warning once per Pi process while the setting is on. Turn off **Block Menu** → **Enabled** to stop the warning, and update SuPi.
 - **Drafts are lost after a restart:** the package could not read or write `~/.pi/agent/supi/prompt-stash.json`, so it kept drafts in memory only. Check the permissions of that file.
