@@ -12,7 +12,7 @@ import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { ReviewAuditTraceCollector } from "../../src/audit/review-audit.ts";
 import { buildReviewPacket } from "../../src/target/packet.ts";
 import { redactDeclineSecrets } from "../../src/tool/review_run/recovery.ts";
-import { runReviewer } from "../../src/tool/review_run/runner.ts";
+import { type ReviewerRecoveryObservation, runReviewer } from "../../src/tool/review_run/runner.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
 
 const snapshot: ReviewSnapshot = {
@@ -314,6 +314,33 @@ describe("Reviewer Submission Recovery", () => {
     await expect(runReviewer(invocation)).resolves.not.toHaveProperty("submissionRecovery");
   });
 
+  it("reports a selected recovery step to the pilot when cancellation wins before execution", async () => {
+    const observation: ReviewerRecoveryObservation = {};
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      const step = await config.continuation.resolveNext({
+        session: view(inspection()),
+        initialFailureCode: "missing-completion",
+        nextTurn: 1,
+      });
+      expect(step).toBeDefined();
+      return { kind: "canceled", diagnostics };
+    });
+
+    const result = await runReviewer(invocation, observation);
+
+    expect(result).not.toHaveProperty("submissionRecovery");
+    expect(observation.recovery).toEqual({
+      status: "exhausted",
+      attempts: [
+        {
+          kind: "submission-recovery",
+          modelId: originalModel.canonicalId,
+          outcome: "no-terminal-output",
+        },
+      ],
+    });
+  });
+
   it.each([
     ["change", "CLAUDE.md"],
     ["change", "other.md"],
@@ -437,6 +464,39 @@ describe("Reviewer Submission Recovery", () => {
         outcome: "settled",
       },
     ]);
+  });
+
+  it("reports an interrupted fresh inspection to the pilot on timeout", async () => {
+    const observation: ReviewerRecoveryObservation = {};
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      const step = await config.continuation.resolveNext({
+        session: view([]),
+        initialFailureCode: "unexpected-runner-failure",
+        nextTurn: 1,
+      });
+      expect(step?.model?.modelId).toBe(recoveryModel.canonicalId);
+      config.continuation.onEvent({
+        type: "turn-start",
+        turn: 1,
+        modelId: recoveryModel.canonicalId,
+      });
+      return { kind: "timeout", timeoutMs: 50, diagnostics };
+    });
+
+    const result = await runReviewer({ ...invocation, recoveryModel }, observation);
+
+    expect(result).toMatchObject({ kind: "timeout", timeoutMs: 50 });
+    expect(result).not.toHaveProperty("submissionRecovery");
+    expect(observation.recovery).toEqual({
+      status: "exhausted",
+      attempts: [
+        {
+          kind: "fresh-inspection",
+          modelId: recoveryModel.canonicalId,
+          outcome: "no-terminal-output",
+        },
+      ],
+    });
   });
 
   it("reports exhausted recovery and exact per-turn usage deltas", async () => {

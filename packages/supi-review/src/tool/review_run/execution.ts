@@ -7,6 +7,7 @@ import {
 } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import { measurePilotTask, type ReviewPilotRun } from "../../pilot/measure.ts";
+import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewTargetDiffFile } from "../../target/diff.ts";
 import {
@@ -32,7 +33,7 @@ import type {
 } from "../../types.ts";
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
-import { runReviewer } from "./runner.ts";
+import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 
 /** One task's compact state while a review batch is still running. */
@@ -226,6 +227,7 @@ function taskPacketWorkspace(
 function settleReviewTask(
   execution: ReviewTaskExecution,
   taskResult: ReviewTaskResult,
+  recovery?: ReviewPilotRecoveryObservation,
 ): ReviewTaskResult {
   const changed = execution.criteria?.get(taskResult.taskId)?.changed;
   if (changed?.length) taskResult.changedCriteriaFiles = changed;
@@ -234,7 +236,7 @@ function settleReviewTask(
   } catch {
     // Result observers cannot change review execution semantics.
   }
-  execution.pilot?.taskObserved(taskResult);
+  execution.pilot?.taskObserved(taskResult, recovery);
   return taskResult;
 }
 
@@ -313,9 +315,12 @@ export async function executeReviewTasks(
         content: [{ type: "text", text: `Task ${task.id} started` }],
         details: progressDetails(),
       });
+      const pilotRecovery: ReviewerRecoveryObservation | undefined = execution.pilot
+        ? {}
+        : undefined;
       try {
-        const result = await measurePilotTask(execution.pilot, task.id, () =>
-          runReviewer({
+        const result = await measurePilotTask(execution.pilot, task.id, () => {
+          const invocation = {
             ...reviewerOptions,
             task,
             prompt: packet.prompt,
@@ -325,7 +330,7 @@ export async function executeReviewTasks(
             ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
             ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
             ...runKeyFor(batch, task.id),
-            onProgress: (progress) => {
+            onProgress: (progress: ReviewProgress) => {
               taskStates[task.id] = { status: "running", progress };
               emitUpdate(onUpdate, {
                 content: [
@@ -337,8 +342,9 @@ export async function executeReviewTasks(
                 details: progressDetails(),
               });
             },
-          }),
-        );
+          };
+          return pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation);
+        });
         const taskResult = toTaskResult(task, packet.packetHash, result);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };
@@ -350,7 +356,7 @@ export async function executeReviewTasks(
           ],
           details: progressDetails(),
         });
-        return settleReviewTask(execution, taskResult);
+        return settleReviewTask(execution, taskResult, pilotRecovery?.recovery);
       } catch {
         const taskResult: ReviewTaskResult = {
           status: "failed",
@@ -372,7 +378,7 @@ export async function executeReviewTasks(
           ],
           details: progressDetails(),
         });
-        return settleReviewTask(execution, taskResult);
+        return settleReviewTask(execution, taskResult, pilotRecovery?.recovery);
       }
     }),
   );

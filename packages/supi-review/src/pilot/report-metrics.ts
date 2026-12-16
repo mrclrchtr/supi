@@ -3,31 +3,33 @@ import type {
   ReviewPilotStartRecord,
   ReviewPilotTaskObservation,
 } from "./records.ts";
+import {
+  addTaskMetrics,
+  compareText,
+  emptyTaskMetrics,
+  finalizeTaskMetrics,
+  rate,
+  type TaskMetricsAccumulator,
+  timingSummary,
+} from "./report-aggregate.ts";
 import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
+import {
+  addRecoveryTask,
+  emptyRecovery,
+  finalizeRecovery,
+  type RecoveryAccumulator,
+} from "./report-recovery.ts";
 import type {
   ReviewPilotComparisonContext,
   ReviewPilotComparisonGroup,
   ReviewPilotComparisonKey,
-  ReviewPilotRate,
+  ReviewPilotRecoveryGrouping,
+  ReviewPilotRecoverySummary,
   ReviewPilotReportCoverage,
   ReviewPilotReportWindow,
   ReviewPilotReviewSummary,
-  ReviewPilotTaskMetrics,
   ReviewPilotTasksSection,
-  ReviewPilotTimingSummary,
 } from "./report-types.ts";
-
-interface TaskMetricsAccumulator {
-  total: number;
-  completed: number;
-  failed: number;
-  canceled: number;
-  timeout: number;
-  clean: number;
-  findings: number;
-  incomplete: number;
-  durations: number[];
-}
 
 interface ComparisonAccumulator extends TaskMetricsAccumulator {
   comparison: ReviewPilotComparisonKey;
@@ -43,6 +45,7 @@ export interface ReviewPilotSessionAnalysis {
   readonly sessionsWithRecords: number;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
+  readonly recovery: ReviewPilotRecoverySummary;
   readonly tasks: ReviewPilotTasksSection;
 }
 
@@ -58,82 +61,6 @@ interface CollectionState {
   };
 }
 
-function emptyTaskMetrics(): TaskMetricsAccumulator {
-  return {
-    total: 0,
-    completed: 0,
-    failed: 0,
-    canceled: 0,
-    timeout: 0,
-    clean: 0,
-    findings: 0,
-    incomplete: 0,
-    durations: [],
-  };
-}
-
-function rate(numerator: number, denominator: number): ReviewPilotRate {
-  return { numerator, denominator, rate: denominator === 0 ? null : numerator / denominator };
-}
-
-function timingSummary(durations: readonly number[]): ReviewPilotTimingSummary {
-  const samples = durations.length;
-  if (samples === 0) return { samples: 0, medianMs: null, p90Ms: null };
-  const sorted = [...durations].sort((a, b) => a - b);
-  const middle = Math.floor(samples / 2);
-  const medianMs = samples % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-  const p90Index = Math.min(samples - 1, Math.ceil(samples * 0.9) - 1);
-  return { samples, medianMs, p90Ms: sorted[p90Index] };
-}
-
-function finalizeTaskMetrics(metrics: TaskMetricsAccumulator): ReviewPilotTaskMetrics {
-  return {
-    total: metrics.total,
-    status: {
-      completed: metrics.completed,
-      failed: metrics.failed,
-      canceled: metrics.canceled,
-      timeout: metrics.timeout,
-    },
-    outcomes: {
-      clean: metrics.clean,
-      findings: metrics.findings,
-      incomplete: metrics.incomplete,
-      failed: metrics.failed,
-      canceled: metrics.canceled,
-      timeout: metrics.timeout,
-    },
-    failureRate: rate(metrics.failed, metrics.total),
-    runtimeMs: timingSummary(metrics.durations),
-  };
-}
-
-function addTaskMetrics(metrics: TaskMetricsAccumulator, task: ReviewPilotTaskObservation): void {
-  metrics.total++;
-  if (typeof task.durationMs === "number") metrics.durations.push(task.durationMs);
-  switch (task.status) {
-    case "completed":
-      metrics.completed++;
-      if (task.criteriaCoverage === "incomplete" || task.verdict === "incomplete") {
-        metrics.incomplete++;
-      } else if (task.verdict === "pass") {
-        metrics.clean++;
-      } else {
-        metrics.findings++;
-      }
-      break;
-    case "failed":
-      metrics.failed++;
-      break;
-    case "canceled":
-      metrics.canceled++;
-      break;
-    case "timeout":
-      metrics.timeout++;
-      break;
-  }
-}
-
 function increment(map: Map<string, number>, key: string): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
@@ -142,21 +69,28 @@ function sortedCounts(counts: ReadonlyMap<string, number>): Record<string, numbe
   return Object.fromEntries([...counts.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 
+function recoveryGrouping(task: ReviewPilotTaskObservation): ReviewPilotRecoveryGrouping {
+  return task.recovery ? "attempted" : "none";
+}
+
 function comparisonKey(task: ReviewPilotTaskObservation): ReviewPilotComparisonKey {
   return {
     modelId: task.modelId,
     effectiveThinkingLevel: task.effectiveThinkingLevel,
     profile: task.profile,
     mode: task.mode,
+    recovery: recoveryGrouping(task),
   };
 }
 
 function comparisonId(key: ReviewPilotComparisonKey): string {
-  return JSON.stringify([key.modelId, key.effectiveThinkingLevel, key.profile, key.mode]);
-}
-
-function compareText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
+  return JSON.stringify([
+    key.modelId,
+    key.effectiveThinkingLevel,
+    key.profile,
+    key.mode,
+    key.recovery,
+  ]);
 }
 
 function compareProfiles(left: string | null, right: string | null): number {
@@ -223,7 +157,8 @@ function compareComparisonGroups(
     compareText(left.comparison.modelId, right.comparison.modelId) ||
     compareText(left.comparison.effectiveThinkingLevel, right.comparison.effectiveThinkingLevel) ||
     compareProfiles(left.comparison.profile, right.comparison.profile) ||
-    compareText(left.comparison.mode, right.comparison.mode)
+    compareText(left.comparison.mode, right.comparison.mode) ||
+    compareText(left.comparison.recovery, right.comparison.recovery)
   );
 }
 
@@ -237,13 +172,17 @@ function finalizeComparisons(
   }));
 }
 
-function summarizeTasks(completions: ReadonlyMap<string, ReviewPilotCompletionRecord>) {
+function summarizeTasks(
+  completions: ReadonlyMap<string, ReviewPilotCompletionRecord>,
+  recovery: RecoveryAccumulator,
+) {
   const metrics = emptyTaskMetrics();
   const groups = new Map<string, ComparisonAccumulator>();
   for (const completion of completions.values()) {
     for (const task of completion.tasks) {
       addTaskMetrics(metrics, task);
       addTaskToComparison(groups, completion, task);
+      addRecoveryTask(recovery, completion, task);
     }
   }
   return {
@@ -372,10 +311,13 @@ export function analyzeReviewPilotSessions(
     state.starts,
     state.completions,
   );
+  const recovery = emptyRecovery();
+  const tasks = summarizeTasks(state.completions, recovery);
   return {
     sessionsWithRecords: sourcesWithRecords.size,
     coverage: state.coverage,
     reviews: summarizeReviews(state.starts, state.completions),
-    tasks: summarizeTasks(state.completions),
+    recovery: finalizeRecovery(recovery),
+    tasks,
   };
 }

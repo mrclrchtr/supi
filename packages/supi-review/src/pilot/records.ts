@@ -65,13 +65,30 @@ export interface ReviewPilotFindingObservation {
   confidence: number;
 }
 
+/** How one recovery attempt contributed to a Review Task. */
+export type ReviewPilotRecoveryAttemptKind = "fresh-inspection" | "submission-recovery";
+
+/** One recovery attempt retained without prompts, usage or decline text. */
+export interface ReviewPilotRecoveryAttemptObservation {
+  kind: ReviewPilotRecoveryAttemptKind;
+  modelId: string;
+  outcome: SubmissionRecoveryAttempt["outcome"];
+}
+
 /** Recovery provenance retained without decline text or usage. */
 export interface ReviewPilotRecoveryObservation {
+  /** Terminal status of the chain; `succeeded` only when a recovery attempt delivered the submission. */
   status: SubmissionRecovery["status"];
-  attempts: Array<{
-    modelId: string;
-    outcome: SubmissionRecoveryAttempt["outcome"];
-  }>;
+  /** Fresh inspection first when it ran, then history-only Submission Recovery turns in order. */
+  attempts: ReviewPilotRecoveryAttemptObservation[];
+}
+
+/** Derive the terminal recovery status from the last emitted attempt outcome. */
+export function recoveryObservationStatus(
+  attempts: readonly Pick<ReviewPilotRecoveryAttemptObservation, "outcome">[],
+): ReviewPilotRecoveryObservation["status"] {
+  const last = attempts.at(-1)?.outcome;
+  return last === "submitted" ? "succeeded" : last === "declined" ? "declined" : "exhausted";
 }
 
 /** Terminal observation of one Review Task that actually executed. */
@@ -80,11 +97,15 @@ export interface ReviewPilotTaskObservation {
   mode: ReviewMode;
   profile: string | null;
   status: "completed" | "failed" | "canceled" | "timeout";
-  /** Elapsed time from task execution start to settlement, when both were observed. */
+  /** Elapsed time from task execution start to settlement, including recovery, when both were observed. */
   durationMs?: number;
-  /** Model that produced the terminal result, after recovery when one ran. */
+  /**
+   * Resulting model identity: the fallback that took over fresh inspection, otherwise the
+   * original Review reviewer model. Submission Recovery never changes it.
+   */
   modelId: string;
   requestedThinkingLevel: ReviewThinkingLevel;
+  /** Effective level clamped for the resulting model. */
   effectiveThinkingLevel: ModelThinkingLevel;
   /** Present only for completed tasks; never fabricated for a failure. */
   verdict?: TaskVerdict;
@@ -94,6 +115,7 @@ export interface ReviewPilotTaskObservation {
   /** Original findings in order, without title, description or location. */
   findings?: ReviewPilotFindingObservation[];
   failureCode?: ChildFailureCode;
+  /** Recovery attempts, including earlier attempts on canceled or timed-out tasks. */
   recovery?: ReviewPilotRecoveryObservation;
 }
 
@@ -120,9 +142,10 @@ export interface ReviewPilotCompletionRecord {
   /** Canonical change size when a change task applies; omitted for state-only Reviews. */
   changeSize?: DiffStats;
   reviewer: {
+    /** Original Review reviewer model and the starting model of every task. */
     modelId: string;
     requestedThinkingLevel: ReviewThinkingLevel;
-    /** Present when Reviewer Sessions executed; omitted for pre-execution endings. */
+    /** Effective level of the original Review reviewer model; omitted for pre-execution endings. */
     effectiveThinkingLevel?: ModelThinkingLevel;
   };
   /** Terminal task observations that were observed; empty when no task settled. */

@@ -1,5 +1,6 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import type { ReviewMode } from "../types.ts";
+import type { ReviewMode, SubmissionRecoveryAttempt } from "../types.ts";
+import type { ReviewPilotRecoveryAttemptKind } from "./records.ts";
 
 /** Time window of a local Review pilot report; epoch milliseconds, `since` inclusive, `until` exclusive. */
 export interface ReviewPilotReportWindow {
@@ -71,13 +72,19 @@ export interface ReviewPilotReviewSummary {
   readonly runtimeMs: ReviewPilotTimingSummary;
 }
 
+/** Whether a task incurred any recovery attempt; never mixed within one comparison group. */
+export type ReviewPilotRecoveryGrouping = "none" | "attempted";
+
 /** Comparison dimensions for grouped task metrics. */
 export interface ReviewPilotComparisonKey {
+  /** Resulting model (`provider/model-id`), after a fresh-inspection fallback when one ran. */
   readonly modelId: string;
   readonly effectiveThinkingLevel: ModelThinkingLevel;
   /** Named Review Profile, or null for a custom task. */
   readonly profile: string | null;
   readonly mode: ReviewMode;
+  /** Attempted recovery never shares a comparison group with ordinary single-model work. */
+  readonly recovery: ReviewPilotRecoveryGrouping;
 }
 
 /** Comparison context retained beside group task metrics for interpretation. */
@@ -115,6 +122,43 @@ export interface ReviewPilotTaskMetrics {
 export interface ReviewPilotComparisonGroup extends ReviewPilotTaskMetrics {
   readonly comparison: ReviewPilotComparisonKey;
   readonly context: ReviewPilotComparisonContext;
+}
+
+/** One recovery attempt role, model and outcome, counted per attempt, never as a task. */
+export interface ReviewPilotRecoveryAttemptCount {
+  readonly kind: ReviewPilotRecoveryAttemptKind;
+  readonly modelId: string;
+  readonly outcome: SubmissionRecoveryAttempt["outcome"];
+  readonly attempts: number;
+}
+
+/** Recovery attribution to one starting Reviewer model, with attempted-task outcome and timing. */
+export interface ReviewPilotRecoveryStartingModel {
+  /** Starting Reviewer model (`provider/model-id`); recovery incidence is attributed to it. */
+  readonly modelId: string;
+  /** Observed tasks started by this model; the incidence denominator. */
+  readonly tasks: number;
+  /** Tasks with at least one recovery attempt, counted once per task; the incidence numerator. */
+  readonly attempted: number;
+  readonly incidence: ReviewPilotRate;
+  /** Outcomes of attempted-recovery tasks, counted once per task. */
+  readonly outcomes: ReviewPilotTaskOutcomes;
+  /** Observed execution times of attempted-recovery tasks, including recovery once. */
+  readonly runtimeMs: ReviewPilotTimingSummary;
+  /** Attempts by kind, model and outcome; attempts are not tasks. */
+  readonly attempts: ReviewPilotRecoveryAttemptCount[];
+}
+
+/** Recovery incidence across all tasks and by starting Reviewer model. */
+export interface ReviewPilotRecoverySummary {
+  readonly tasks: number;
+  readonly attempted: number;
+  readonly incidence: ReviewPilotRate;
+  /** Outcomes of attempted-recovery tasks, counted once per task. */
+  readonly outcomes: ReviewPilotTaskOutcomes;
+  /** Observed execution times of attempted-recovery tasks, including recovery once. */
+  readonly runtimeMs: ReviewPilotTimingSummary;
+  readonly byStartingModel: ReviewPilotRecoveryStartingModel[];
 }
 
 /** Task metrics across all groups plus the per-comparison breakdown. */
@@ -156,5 +200,6 @@ export interface ReviewPilotReport {
   readonly sessions: ReviewPilotSessionCoverage;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
+  readonly recovery: ReviewPilotRecoverySummary;
   readonly tasks: ReviewPilotTasksSection;
 }

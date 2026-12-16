@@ -4,7 +4,12 @@ import { dirname, join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { completedRunResult, reviewerModel } from "../helpers/review-pilot.ts";
+import {
+  completedRunResult,
+  pilotEntry,
+  reviewerModel,
+  savedReviewRecords,
+} from "../helpers/review-pilot.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
@@ -12,7 +17,6 @@ vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runRe
 import {
   REVIEW_PILOT_ENTRY_TYPE,
   type ReviewPilotCompletionRecord,
-  type ReviewPilotRecord,
   type ReviewPilotStartRecord,
   type ReviewPilotTaskObservation,
 } from "../../src/pilot/records.ts";
@@ -37,64 +41,36 @@ function rawPilotEntry(data: unknown): unknown {
   };
 }
 
-function pilotEntry(record: ReviewPilotRecord): unknown {
-  return {
-    type: "custom",
-    id: `pilot-${++nextEntryId}`,
-    parentId: null,
-    timestamp: record.kind === "review-start" ? record.startedAt : record.settledAt,
-    customType: REVIEW_PILOT_ENTRY_TYPE,
-    data: record,
-  };
-}
-
 function reviewRecords(
   executionId: string,
   startedAt: string,
   durationMs = 4_000,
 ): [ReviewPilotStartRecord, ReviewPilotCompletionRecord] {
-  return [
-    {
-      version: 1,
-      kind: "review-start",
-      executionId,
-      startedAt,
-      delivery: "foreground",
-      projectKey: "project-window",
-      reviewer: { modelId: "test/model", requestedThinkingLevel: "medium" },
-      tasks: [{ taskId: "state", mode: "state", profile: null }],
+  return savedReviewRecords({
+    executionId,
+    projectKey: "project-window",
+    startedAt,
+    durationMs,
+    reviewer: {
+      modelId: "test/model",
+      requestedThinkingLevel: "medium",
+      effectiveThinkingLevel: "medium",
     },
-    {
-      version: 1,
-      kind: "review-completion",
-      executionId,
-      startedAt,
-      settledAt: new Date(Date.parse(startedAt) + durationMs).toISOString(),
-      durationMs,
-      delivery: "foreground",
-      projectKey: "project-window",
-      status: "completed",
-      reviewer: {
+    tasks: [
+      taskObservation({
+        taskId: "state",
+        mode: "state",
+        profile: null,
+        status: "completed",
+        durationMs: 3_000,
         modelId: "test/model",
         requestedThinkingLevel: "medium",
         effectiveThinkingLevel: "medium",
-      },
-      tasks: [
-        taskObservation({
-          taskId: "state",
-          mode: "state",
-          profile: null,
-          status: "completed",
-          durationMs: 3_000,
-          modelId: "test/model",
-          requestedThinkingLevel: "medium",
-          effectiveThinkingLevel: "medium",
-          verdict: "pass",
-          criteriaCoverage: "complete",
-        }),
-      ],
-    },
-  ];
+        verdict: "pass",
+        criteriaCoverage: "complete",
+      }),
+    ],
+  });
 }
 
 function taskObservation(observation: ReviewPilotTaskObservation): ReviewPilotTaskObservation {
@@ -167,6 +143,14 @@ describe("Review pilot baseline report", () => {
         status: { completed: 0, failed: 0, canceled: 0 },
         failureRate: { numerator: 0, denominator: 0, rate: null },
         runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+      },
+      recovery: {
+        tasks: 0,
+        attempted: 0,
+        incidence: { numerator: 0, denominator: 0, rate: null },
+        outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+        runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+        byStartingModel: [],
       },
       tasks: {
         total: 0,
@@ -425,6 +409,33 @@ describe("Review pilot baseline report", () => {
       failureRate: { numerator: 1, denominator: 3, rate: 1 / 3 },
       runtimeMs: { samples: 3, medianMs: 30_000, p90Ms: 60_000 },
     });
+    expect(report.recovery).toEqual({
+      tasks: 8,
+      attempted: 0,
+      incidence: { numerator: 0, denominator: 8, rate: 0 },
+      outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+      runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+      byStartingModel: [
+        {
+          modelId: "test/alpha",
+          tasks: 3,
+          attempted: 0,
+          incidence: { numerator: 0, denominator: 3, rate: 0 },
+          outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+          runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+          attempts: [],
+        },
+        {
+          modelId: "test/gamma",
+          tasks: 5,
+          attempted: 0,
+          incidence: { numerator: 0, denominator: 5, rate: 0 },
+          outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+          runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+          attempts: [],
+        },
+      ],
+    });
     expect(report.tasks).toEqual({
       total: 8,
       status: { completed: 5, failed: 1, canceled: 1, timeout: 1 },
@@ -445,6 +456,7 @@ describe("Review pilot baseline report", () => {
             effectiveThinkingLevel: "high",
             profile: "standards",
             mode: "change",
+            recovery: "none",
           },
           total: 2,
           status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
@@ -464,6 +476,7 @@ describe("Review pilot baseline report", () => {
             effectiveThinkingLevel: "high",
             profile: null,
             mode: "state",
+            recovery: "none",
           },
           total: 1,
           status: { completed: 1, failed: 0, canceled: 0, timeout: 0 },
@@ -483,6 +496,7 @@ describe("Review pilot baseline report", () => {
             effectiveThinkingLevel: "medium",
             profile: "standards",
             mode: "change",
+            recovery: "none",
           },
           total: 3,
           status: { completed: 1, failed: 1, canceled: 0, timeout: 1 },
@@ -502,6 +516,7 @@ describe("Review pilot baseline report", () => {
             effectiveThinkingLevel: "medium",
             profile: null,
             mode: "state",
+            recovery: "none",
           },
           total: 2,
           status: { completed: 1, failed: 0, canceled: 1, timeout: 0 },
@@ -624,6 +639,24 @@ describe("Review pilot baseline report", () => {
       failureRate: { numerator: 0, denominator: 3, rate: 0 },
       runtimeMs: { samples: 3, medianMs: 4_000, p90Ms: 9_000 },
     });
+    expect(report.recovery).toEqual({
+      tasks: 2,
+      attempted: 0,
+      incidence: { numerator: 0, denominator: 2, rate: 0 },
+      outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+      runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+      byStartingModel: [
+        {
+          modelId: "test/model",
+          tasks: 2,
+          attempted: 0,
+          incidence: { numerator: 0, denominator: 2, rate: 0 },
+          outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+          runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+          attempts: [],
+        },
+      ],
+    });
     expect(report.tasks).toEqual({
       total: 2,
       status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
@@ -637,6 +670,7 @@ describe("Review pilot baseline report", () => {
             effectiveThinkingLevel: "medium",
             profile: null,
             mode: "state",
+            recovery: "none",
           },
           total: 2,
           status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
@@ -741,7 +775,7 @@ describe("Review pilot baseline report", () => {
         failedTask({
           recovery: {
             status: "exhausted",
-            attempts: [{ modelId: "test/model", outcome: "mystery" }],
+            attempts: [{ kind: "submission-recovery", modelId: "test/model", outcome: "mystery" }],
           },
         }),
       ]),
@@ -856,6 +890,24 @@ describe("Review pilot baseline report", () => {
       failureRate: { numerator: 0, denominator: 2, rate: 0 },
       runtimeMs: { samples: 2, medianMs: 15_000, p90Ms: 18_000 },
     });
+    expect(report.recovery).toEqual({
+      tasks: 2,
+      attempted: 0,
+      incidence: { numerator: 0, denominator: 2, rate: 0 },
+      outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+      runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+      byStartingModel: [
+        {
+          modelId: "test/reviewer",
+          tasks: 2,
+          attempted: 0,
+          incidence: { numerator: 0, denominator: 2, rate: 0 },
+          outcomes: { clean: 0, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+          runtimeMs: { samples: 0, medianMs: null, p90Ms: null },
+          attempts: [],
+        },
+      ],
+    });
     const changeGroup = report.tasks.comparisons.find(
       (group) => group.comparison.mode === "change",
     );
@@ -872,6 +924,7 @@ describe("Review pilot baseline report", () => {
         effectiveThinkingLevel: "high",
         profile: "standards",
         mode: "change",
+        recovery: "none",
       },
       total: 1,
       status: { completed: 1, failed: 0, canceled: 0, timeout: 0 },
@@ -891,6 +944,7 @@ describe("Review pilot baseline report", () => {
         effectiveThinkingLevel: "high",
         profile: null,
         mode: "state",
+        recovery: "none",
       },
       total: 1,
       status: { completed: 1, failed: 0, canceled: 0, timeout: 0 },

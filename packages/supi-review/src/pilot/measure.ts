@@ -56,8 +56,8 @@ export interface ReviewPilotRun {
   taskStarted(taskId: string): void;
   /** Record one Review Task's execution end. */
   taskSettled(taskId: string): void;
-  /** Retain one observed terminal task result for an interrupted-execution completion. */
-  taskObserved(result: ReviewTaskResult): void;
+  /** Retain one observed terminal task result and its pilot-only recovery provenance. */
+  taskObserved(result: ReviewTaskResult, recovery?: ReviewPilotRecoveryObservation): void;
   /** Persist the single completion observation after task execution produced results. */
   settleReview(settlement: ReviewPilotSettlement): void;
   /** Persist a completion for a Review that ended before task execution. */
@@ -71,24 +71,12 @@ function localProjectKey(cwd: string): string {
   return createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 16);
 }
 
-function recoveryObservation(result: ReviewTaskResult): ReviewPilotRecoveryObservation | undefined {
-  const recovery = result.submissionRecovery;
-  if (!recovery) return undefined;
-  return {
-    status: recovery.status,
-    attempts: recovery.attempts.map((attempt) => ({
-      modelId: attempt.modelId,
-      outcome: attempt.outcome,
-    })),
-  };
-}
-
 function taskObservation(
   task: ReviewInput["tasks"][number],
   result: ReviewTaskResult,
   elapsed: number | undefined,
+  recovery?: ReviewPilotRecoveryObservation,
 ): ReviewPilotTaskObservation {
-  const recovery = recoveryObservation(result);
   return {
     taskId: task.id,
     mode: task.mode,
@@ -239,6 +227,7 @@ function createPilotRun(
   const taskStarts = new Map<string, number>();
   const taskEnds = new Map<string, number>();
   const observedResults = new Map<string, ReviewTaskResult>();
+  const observedRecoveries = new Map<string, ReviewPilotRecoveryObservation>();
   let settled = false;
 
   const buildTaskObservations = (
@@ -254,7 +243,7 @@ function createPilotRun(
         started === undefined || ended === undefined
           ? undefined
           : completedDuration(started, ended);
-      return [taskObservation(task, result, elapsed)];
+      return [taskObservation(task, result, elapsed, observedRecoveries.get(task.id))];
     });
   };
 
@@ -307,9 +296,10 @@ function createPilotRun(
         // Measurement failures never block Review execution.
       }
     },
-    taskObserved: (result) => {
+    taskObserved: (result, recovery) => {
       try {
         observedResults.set(result.taskId, result);
+        if (recovery) observedRecoveries.set(result.taskId, recovery);
       } catch {
         // Measurement failures never block Review execution.
       }

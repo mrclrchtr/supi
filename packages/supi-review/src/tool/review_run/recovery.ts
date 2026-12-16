@@ -6,6 +6,11 @@ import type {
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { redactDebugData } from "@mrclrchtr/supi-core/debug";
 import type { ReviewAuditTraceCollector } from "../../audit/review-audit.ts";
+import {
+  type ReviewPilotRecoveryAttemptObservation,
+  type ReviewPilotRecoveryObservation,
+  recoveryObservationStatus,
+} from "../../pilot/records.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { clampReviewThinkingLevel, type ReviewThinkingLevel } from "../../thinking.ts";
 import type {
@@ -33,12 +38,23 @@ interface ReviewRecoveryPolicyOptions {
   trace?: () => ReviewAuditTraceCollector | undefined;
 }
 
+interface InspectionObservation {
+  modelId: string;
+  outcome: Exclude<SubmissionRecoveryAttempt["outcome"], "declined">;
+}
+
 /** Finite reviewer-specific policy implemented through the neutral Agent Run continuation seam. */
 export class ReviewRecoveryPolicy {
   readonly continuation: AgentRunContinuation;
   readonly #attempts: SubmissionRecoveryAttempt[] = [];
 
   #retry?: { modelId: string; thinkingLevel: ReviewThinkingLevel; accepted: boolean };
+  #inspection?: InspectionObservation;
+  #pendingAttempt?: {
+    turn: number;
+    kind: ReviewPilotRecoveryAttemptObservation["kind"];
+    modelId: string;
+  };
 
   /** Attribute a fresh inspection only once the fallback prompt was accepted. */
   get inspector() {
@@ -63,15 +79,56 @@ export class ReviewRecoveryPolicy {
     if (this.#attempts.length === 0) return undefined;
     const declineReason = normalizeDeclineReason(this.options.terminal.reason);
     return {
-      status:
-        this.options.terminal.choice === "submitted" && this.options.submission.value
-          ? "succeeded"
-          : this.options.terminal.choice === "declined" && declineReason
-            ? "declined"
-            : "exhausted",
+      status: this.#status(declineReason),
       attempts: this.#attempts.map((attempt) => ({ ...attempt })),
       ...(declineReason ? { declineReason } : {}),
     };
+  }
+
+  /**
+   * Recovery provenance for pilot measurement, including a turn that started but was interrupted
+   * by cancellation or timeout before the runtime reported its turn outcome.
+   */
+  pilotObservation(): ReviewPilotRecoveryObservation | undefined {
+    const attempts: ReviewPilotRecoveryAttemptObservation[] = [];
+    if (this.#inspection) {
+      attempts.push({
+        kind: "fresh-inspection",
+        modelId: this.#inspection.modelId,
+        outcome: this.#inspection.outcome,
+      });
+    } else if (this.#pendingAttempt?.kind === "fresh-inspection") {
+      attempts.push({
+        kind: "fresh-inspection",
+        modelId: this.#pendingAttempt.modelId,
+        outcome: "no-terminal-output",
+      });
+    }
+    for (const attempt of this.#attempts) {
+      attempts.push({
+        kind: "submission-recovery",
+        modelId: attempt.modelId,
+        outcome: attempt.outcome,
+      });
+    }
+    if (this.#pendingAttempt?.kind === "submission-recovery") {
+      attempts.push({
+        kind: "submission-recovery",
+        modelId: this.#pendingAttempt.modelId,
+        outcome: "no-terminal-output",
+      });
+    }
+    if (attempts.length === 0) return undefined;
+    return { status: recoveryObservationStatus(attempts), attempts };
+  }
+
+  #status(
+    declineReason = normalizeDeclineReason(this.options.terminal.reason),
+  ): SubmissionRecovery["status"] {
+    if (this.options.terminal.choice === "submitted" && this.options.submission.value) {
+      return "succeeded";
+    }
+    return this.options.terminal.choice === "declined" && declineReason ? "declined" : "exhausted";
   }
 
   async #resolveNext(context: AgentRunContinuationContext) {
@@ -108,6 +165,11 @@ export class ReviewRecoveryPolicy {
           submission < 0 ? messages : messages.slice(0, submission),
         );
       };
+      this.#pendingAttempt = {
+        turn: context.nextTurn,
+        kind: "fresh-inspection",
+        modelId: fallback.canonicalId,
+      };
       return {
         prompt:
           "Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, use read on the saved target diff or a target file.",
@@ -117,6 +179,11 @@ export class ReviewRecoveryPolicy {
       };
     }
     if (context.nextTurn === 1 || this.inspector) {
+      this.#pendingAttempt = {
+        turn: context.nextTurn,
+        kind: "submission-recovery",
+        modelId: this.#retry?.accepted ? this.#retry.modelId : invocation.model.canonicalId,
+      };
       return {
         prompt: RECOVERY_PROMPT,
         activeTools: RECOVERY_TOOLS,
@@ -128,6 +195,11 @@ export class ReviewRecoveryPolicy {
     if (!requestedModelId || requestedModelId === invocation.model.canonicalId) {
       return undefined;
     }
+    this.#pendingAttempt = {
+      turn: context.nextTurn,
+      kind: "submission-recovery",
+      modelId: requestedModelId,
+    };
     return {
       prompt: RECOVERY_PROMPT,
       activeTools: RECOVERY_TOOLS,
@@ -139,7 +211,20 @@ export class ReviewRecoveryPolicy {
     };
   }
 
+  #observeStartedTurn(event: AgentRunContinuationEvent): void {
+    if (event.type === "turn-start") {
+      this.#pendingAttempt = {
+        turn: event.turn,
+        kind: this.#retry && event.turn === 1 ? "fresh-inspection" : "submission-recovery",
+        modelId: event.modelId,
+      };
+    } else if (event.type === "turn-end" && this.#pendingAttempt?.turn === event.turn) {
+      this.#pendingAttempt = undefined;
+    }
+  }
+
   #observeEvent(event: AgentRunContinuationEvent): void {
+    this.#observeStartedTurn(event);
     const trace = this.options.trace?.();
     if (!trace) return;
     if (event.type === "turn-start") {
@@ -178,12 +263,17 @@ export class ReviewRecoveryPolicy {
   }
 
   #observeTurn(turn: AgentRunContinuationTurn): void {
+    if (this.#pendingAttempt?.turn === turn.turn) this.#pendingAttempt = undefined;
+    const outcome = this.#terminalOutcome(turn.outcome);
     if (this.#retry && turn.turn === 1) {
       this.#retry.accepted = turn.promptAccepted;
+      this.#inspection = {
+        modelId: turn.modelId,
+        outcome: outcome === "declined" ? "no-terminal-output" : outcome,
+      };
       delete this.options.terminal.canSubmit;
       return;
     }
-    const outcome = this.#terminalOutcome(turn.outcome);
     this.#attempts.push({
       modelId: turn.modelId,
       outcome,

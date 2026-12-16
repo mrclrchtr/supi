@@ -42,6 +42,7 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
     sessions: { scanned: files.length, withRecords: analyzed.sessionsWithRecords },
     coverage: analyzed.coverage,
     reviews: analyzed.reviews,
+    recovery: analyzed.recovery,
     tasks: analyzed.tasks,
   };
 }

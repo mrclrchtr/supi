@@ -7,10 +7,12 @@ import {
   type ReviewPilotDelivery,
   type ReviewPilotFindingObservation,
   type ReviewPilotRecord,
+  type ReviewPilotRecoveryAttemptObservation,
   type ReviewPilotRecoveryObservation,
   type ReviewPilotStartRecord,
   type ReviewPilotTaskIdentity,
   type ReviewPilotTaskObservation,
+  recoveryObservationStatus,
 } from "./records.ts";
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -187,16 +189,33 @@ function isRecoveryOutcome(value: unknown): boolean {
   );
 }
 
-function isRecovery(value: unknown): value is ReviewPilotRecoveryObservation {
-  if (!isObject(value)) return false;
-  if (value.status !== "succeeded" && value.status !== "declined" && value.status !== "exhausted") {
+function isRecoveryAttempt(value: unknown): value is ReviewPilotRecoveryAttemptObservation {
+  if (!isObject(value) || !isNonEmptyString(value.modelId) || !isRecoveryOutcome(value.outcome)) {
     return false;
   }
+  if (value.kind === "fresh-inspection") return value.outcome !== "declined";
+  return value.kind === "submission-recovery";
+}
+
+function isRecoveryStatus(value: unknown): boolean {
+  return value === "succeeded" || value === "declined" || value === "exhausted";
+}
+
+function isRecoveryOrderValid(attempts: readonly ReviewPilotRecoveryAttemptObservation[]): boolean {
+  for (const [index, attempt] of attempts.entries()) {
+    const terminal = attempt.outcome === "submitted" || attempt.outcome === "declined";
+    if (terminal && index !== attempts.length - 1) return false;
+  }
+  const inspections = attempts.filter((attempt) => attempt.kind === "fresh-inspection").length;
+  return inspections <= 1 && (inspections === 0 || attempts[0]?.kind === "fresh-inspection");
+}
+
+function isRecovery(value: unknown): value is ReviewPilotRecoveryObservation {
+  if (!isObject(value) || !isRecoveryStatus(value.status)) return false;
   if (!Array.isArray(value.attempts) || value.attempts.length === 0) return false;
-  return value.attempts.every(
-    (attempt) =>
-      isObject(attempt) && isNonEmptyString(attempt.modelId) && isRecoveryOutcome(attempt.outcome),
-  );
+  if (!value.attempts.every(isRecoveryAttempt)) return false;
+  if (!isRecoveryOrderValid(value.attempts)) return false;
+  return value.status === recoveryObservationStatus(value.attempts);
 }
 
 function hasCompletedFindingData(
@@ -234,7 +253,7 @@ function isIncompleteTaskObservation(value: Record<string, unknown>): boolean {
     return false;
   }
   if (value.status === "failed") return value.failureCode !== undefined;
-  return value.failureCode === undefined && value.recovery === undefined;
+  return value.failureCode === undefined;
 }
 
 function isTaskObservation(value: unknown): value is ReviewPilotTaskObservation {

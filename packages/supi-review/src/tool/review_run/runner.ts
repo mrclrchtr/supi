@@ -8,6 +8,7 @@ import {
 import { HEADLESS_INSPECTION_TOOL_NAMES } from "@mrclrchtr/supi-code-intelligence/headless";
 import { ReviewAuditTraceCollector } from "../../audit/review-audit.ts";
 import { summarizeReviewSnapshot } from "../../git.ts";
+import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../../thinking.ts";
 import type {
   ReviewerCapabilityWarning,
@@ -166,9 +167,17 @@ function reviewerRetrospective(
     : undefined;
 }
 
+/** Internal pilot observation sink for recovery provenance that the caller contract omits. */
+export interface ReviewerRecoveryObservation {
+  recovery?: ReviewPilotRecoveryObservation;
+}
+
 /** Run one caller-defined task in an isolated Inspection-only Reviewer Session. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: review, recovery, and continuous audit stay in one adapter lifecycle.
-export async function runReviewer(invocation: ReviewerInvocation): Promise<ReviewerRunResult> {
+export async function runReviewer(
+  invocation: ReviewerInvocation,
+  recoveryObservation?: ReviewerRecoveryObservation,
+): Promise<ReviewerRunResult> {
   const requestedThinkingLevel =
     invocation.requestedThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
   const effectiveThinkingLevel = clampReviewThinkingLevel(
@@ -262,8 +271,9 @@ export async function runReviewer(invocation: ReviewerInvocation): Promise<Revie
     },
     onProgress: invocation.onProgress,
   });
-  const submissionRecovery =
-    outcome.kind === "canceled" || outcome.kind === "timeout" ? undefined : recovery.result();
+  const recoveryProvenanceOmitted = outcome.kind === "canceled" || outcome.kind === "timeout";
+  const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
+  if (recoveryObservation) recoveryObservation.recovery = recovery.pilotObservation();
   const result: ReviewerRunResult = {
     ...outcome,
     modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,

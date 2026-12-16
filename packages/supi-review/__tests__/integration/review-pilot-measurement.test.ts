@@ -15,6 +15,7 @@ import {
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
+import type { ReviewPilotRecoveryObservation } from "../../src/pilot/records.ts";
 import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import {
   executePreparedReview,
@@ -368,10 +369,15 @@ describe("foreground Review pilot measurement", () => {
     const { session } = bindPilotSession(() => manager);
     let clock = 10_000;
     const pending = new Map<string, (result: unknown) => void>();
+    const observations = new Map<string, { recovery?: ReviewPilotRecoveryObservation }>();
     mocks.runReviewer.mockImplementation(
-      (invocation: { task: { id: string } }) =>
+      (
+        invocation: { task: { id: string } },
+        observation?: { recovery?: ReviewPilotRecoveryObservation },
+      ) =>
         new Promise((resolve) => {
           pending.set(invocation.task.id, resolve);
+          if (observation) observations.set(invocation.task.id, observation);
         }),
     );
     const outcomePromise = runReview({
@@ -406,6 +412,15 @@ describe("foreground Review pilot measurement", () => {
         criteriaCoverage: { status: "incomplete", reason: "Missing criteria detail." },
       }),
     );
+    const failObservation = observations.get("fail");
+    if (!failObservation) throw new Error("Missing fail observation.");
+    failObservation.recovery = {
+      status: "exhausted",
+      attempts: [
+        { kind: "submission-recovery", modelId: "test/reviewer", outcome: "no-terminal-output" },
+        { kind: "submission-recovery", modelId: "other/recovery", outcome: "model-switch-failed" },
+      ],
+    };
     pending.get("fail")?.({
       kind: "failed",
       failureCode: "missing-structured-output",
@@ -483,8 +498,16 @@ describe("foreground Review pilot measurement", () => {
         recovery: {
           status: "exhausted",
           attempts: [
-            { modelId: "test/reviewer", outcome: "no-terminal-output" },
-            { modelId: "other/recovery", outcome: "model-switch-failed" },
+            {
+              kind: "submission-recovery",
+              modelId: "test/reviewer",
+              outcome: "no-terminal-output",
+            },
+            {
+              kind: "submission-recovery",
+              modelId: "other/recovery",
+              outcome: "model-switch-failed",
+            },
           ],
         },
       },
