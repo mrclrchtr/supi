@@ -111,6 +111,12 @@ One `codemode` script can chain many tool calls. While its row is collapsed, the
 
 Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script and its output. This also works for tools that wrap `codemode` and keep its `code` input.
 
+### Open images in macOS Preview
+
+With Pi in fullscreen mode, click an inline image in a `read` result to open it in Preview. Preview opens the current file on disk, not a copy from the conversation.
+
+![Clicking the SuPi banner in a read result opens it in macOS Preview](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-image-preview.gif)
+
 ### Block Menu
 
 ![Block Menu with copy and esc on a code block](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-block-menu.png)
