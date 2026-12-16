@@ -45,7 +45,7 @@ Add and review one patch fragment for one upstream file. Do not add speculative 
 [The skill sync workflow](../../.github/workflows/skills-sync.yml) runs for same-repository PRs opened by `renovate[bot]` on `renovate/mattpocock-skills-*` branches. It runs only when the PR changes files under `packages/supi-skill-patches/`. Upstream version updates change the dependency pin in this package's `package.json`, so they trigger the workflow. Changes only to `pnpm-lock.yaml` or `pnpm-workspace.yaml` do not trigger it.
 
 1. A read-only job installs dependencies with the frozen lockfile, then runs `skills:sync` and `skills:check`.
-2. A separate job checks the generated patch. It commits only changes to regular files in `skills/`, to `packages/supi-skill-patches/upstream.json`, and to `.claude-plugin/marketplace.json`. It does not install dependencies or run repository scripts.
+2. A separate job checks the generated patch. It accepts only regular files in `skills/`, `packages/supi-skill-patches/upstream.json`, `.claude-plugin/marketplace.json`, and the pnpm-managed `.gitignore` files in `.agents/skills/`, `.claude/skills/`, and `.pi/skills/`. It rejects deletions of those `.gitignore` files. It does not install dependencies or run repository scripts.
 3. The job pushes only if the PR is still open and its head is unchanged. It does not force-push. Unchanged output creates no commit.
 
 The write job uses the existing `MRCLRCHTR_BOT_CLIENT_ID` variable and `MRCLRCHTR_BOT_PRIVATE_KEY` secret. The app needs repository contents write permission and pull request read permission. Its token lets the generated commit start normal PR checks. Renovate ignores the generated commit's author, so it can still update and rebase the PR.

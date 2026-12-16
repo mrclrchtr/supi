@@ -69,6 +69,9 @@ function fixture() {
     '{"commit":"1111111111111111111111111111111111111111"}\n',
   );
   write(".claude-plugin/marketplace.json", '{"plugins":[]}\n');
+  for (const agent of [".agents", ".claude", ".pi"]) {
+    write(`${agent}/skills/.gitignore`, "# pnpm\n/old-name\n");
+  }
   write("README.md", "Outside the generated catalog\n");
   write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   git(["add", "."]);
@@ -180,6 +183,10 @@ describe("skill sync workflow", () => {
       '{"commit":"2222222222222222222222222222222222222222"}\n',
     );
     repo.write(".claude-plugin/marketplace.json", '{"plugins":["new"]}\n');
+    for (const agent of [".agents", ".claude", ".pi"]) {
+      repo.write(`${agent}/skills/.gitignore`, "# pnpm\n/new-name\n");
+    }
+    repo.write(".pi/skills/local.md", "Local file\n");
     repo.write("README.md", "Unrelated change\n");
     repo.write("pnpm-lock.yaml", "Unrelated lockfile change\n");
     repo.write("unrelated.txt", "Untracked file\n");
@@ -191,7 +198,10 @@ describe("skill sync workflow", () => {
     expect(committed.status, committed.stderr).toBe(0);
     expect(repo.git(["diff", "--name-status", repo.sha])).toBe(
       [
+        "M\t.agents/skills/.gitignore",
         "M\t.claude-plugin/marketplace.json",
+        "M\t.claude/skills/.gitignore",
+        "M\t.pi/skills/.gitignore",
         "M\tpackages/supi-skill-patches/upstream.json",
         "M\tskills/engineering/keep/SKILL.md",
         "D\tskills/engineering/remove/SKILL.md",
@@ -210,7 +220,7 @@ describe("skill sync workflow", () => {
     expect(repo.git(["diff", "--cached", "--name-only"])).toBe("");
   });
 
-  it.each(["README.md", "pnpm-lock.yaml", ".github/workflows/ci.yml"])(
+  it.each(["README.md", "pnpm-lock.yaml", ".github/workflows/ci.yml", ".pi/skills/local.md"])(
     "rejects a patch that changes %s",
     (path) => {
       const repo = fixture();
@@ -222,6 +232,16 @@ describe("skill sync workflow", () => {
       expect(repo.git(["rev-parse", "HEAD"])).toBe(repo.sha);
     },
   );
+
+  it("rejects deletion of a tracked skill ignore file", () => {
+    const repo = fixture();
+    rmSync(join(repo.cwd, ".pi/skills/.gitignore"));
+    savePatchAndReset(repo);
+    const result = repo.run(commit);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("Missing skill ignore file: .pi/skills/.gitignore");
+    expect(repo.git(["rev-parse", "HEAD"])).toBe(repo.sha);
+  });
 
   it("rejects a rename from outside the generated output", () => {
     const repo = fixture();

@@ -42,7 +42,8 @@ jobs:
       - name: Collect generated changes
         id: changes
         run: |
-          git add -- skills/ packages/supi-skill-patches/upstream.json .claude-plugin/marketplace.json
+          git add -- skills/ packages/supi-skill-patches/upstream.json .claude-plugin/marketplace.json \
+            .agents/skills/.gitignore .claude/skills/.gitignore .pi/skills/.gitignore
           if git diff --cached --quiet; then
             exit 0
           fi
@@ -92,11 +93,13 @@ jobs:
           while IFS= read -r -d '' path; do
             case "$path" in
               skills/*|packages/supi-skill-patches/upstream.json|.claude-plugin/marketplace.json) ;;
+              .agents/skills/.gitignore|.claude/skills/.gitignore|.pi/skills/.gitignore) ;;
               *) echo "::error::Unexpected generated path: $path"; exit 1 ;;
             esac
             mode=$(git --literal-pathspecs ls-files --stage -- "$path" | cut -d ' ' -f 1)
-            case "$mode" in
-              ''|100644|100755) ;;
+            case "$mode:$path" in
+              :.*/skills/.gitignore) echo "::error::Missing skill ignore file: $path"; exit 1 ;;
+              :*|100644:*|100755:*) ;;
               *) echo "::error::Generated path is not a regular file: $path"; exit 1 ;;
             esac
           done < <(git diff --cached --no-renames --name-only -z)
