@@ -39,7 +39,14 @@
   ],
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!.agents/skills", "!.pi", "!.claude/skills"]
+    // Parallel pnpm tasks create and remove start.lock while Biome scans the project.
+    "includes": [
+      "**",
+      "!.agents/skills",
+      "!.pi",
+      "!.claude/skills",
+      "!!node_modules/.pnpm-task-run-state-v1"
+    ]
   },
   "formatter": {
     "enabled": true,
