@@ -5,8 +5,8 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all op
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body-file - <<'EOF'`, with the body on the following lines and a closing `EOF` line. Pass every multi-line or Markdown text through `--body-file -` and a quoted heredoc: agent shell tools on macOS run `/bin/bash` 3.2, which fails on an apostrophe in a heredoc inside `--body "$(cat <<'EOF' … )"`.
-- **Read an issue**: `gh issue view <number> --json number,title,state,body,labels,comments --jq '{number, title, state, body, labels: [.labels[].name], comments: [.comments[] | {author: .author.login, body}]}'`. Without a TTY, `--comments` prints only the comments, and nothing for an issue without comments.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
+- **Read an issue**: `gh issue view <number> --json number,title,state,body,labels,comments --jq '.number, .title, .state, .labels[].name, .body, (.comments[] | .author.login, .body)'`. Print fields separately so long-line limits do not hide comments. Without a TTY, `--comments` prints only the comments, and nothing for an issue without comments.
+- **List issues**: `gh issue list --state open --json number,title,labels --jq '.[] | [.number, .title, (.labels | map(.name) | join(", "))] | @tsv'` with appropriate `--label` and `--state` filters. Read individual issues for bodies and comments.
 - **Comment on an issue**: `gh issue comment <number> --body-file - <<'EOF'`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."` for a one-line comment; `gh issue close` has no `--body-file`, so post a longer comment with `gh issue comment` first.
