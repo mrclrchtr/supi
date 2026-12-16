@@ -13,8 +13,14 @@ import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
 import { isRootCommit, resolveReviewSnapshot, summarizeReviewSnapshot } from "../../git.ts";
+import {
+  executeMeasuredReviewTasks,
+  prepareReviewWithPilot,
+  type ReviewPilotOptions,
+  type ReviewPilotRun,
+} from "../../pilot/measure.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
-import { normalizeReviewScope, validateReviewScope } from "../../review-scope.ts";
+import { normalizeReviewScope } from "../../review-scope.ts";
 import { resolveReviewCriteria } from "../../target/criteria.ts";
 import { reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
@@ -29,15 +35,13 @@ import type {
   ReviewTask,
   ReviewTaskResult,
 } from "../../types.ts";
-import {
-  materializeReviewWorkspace,
-  type ReviewWorkspace,
-} from "../../workspace/review-workspace.ts";
+import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
 import {
   executeReviewTasks,
   type ReviewExecutionBatch,
   type ReviewExecutionUpdate,
 } from "./execution.ts";
+import { materializeReviewWorkspaceWithScope } from "./workspace-preparation.ts";
 
 /** Tool update callback signature shared across workflow adapters. */
 type OnUpdate = ReviewExecutionUpdate;
@@ -70,6 +74,8 @@ export interface RunReviewInput {
   auditStore?: LocalReviewAuditStore;
   /** Registry for the Pi runtime that owns the Review request. */
   registry?: AgentRunRegistry;
+  /** Internal pilot measurement opt-in; omitted until the pilot is activated. */
+  pilot?: ReviewPilotOptions;
   signal?: AbortSignal;
   onUpdate?: OnUpdate;
 }
@@ -79,46 +85,6 @@ function snapshotErrorReason(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Could not resolve the Review Target.";
 }
-function workspaceFailureReason(error: unknown): string {
-  if (error instanceof Error && error.message.startsWith("Review Workspace ")) {
-    return error.message;
-  }
-  return "Could not create the Review Workspace.";
-}
-
-type MaterializedReviewWorkspace =
-  | { kind: "ready"; workspace: ReviewWorkspace }
-  | { kind: "invalid"; reason: string; cause?: unknown };
-
-/** Materialize the frozen after state and validate its batch Review Scope before fan-out. */
-async function materializeReviewWorkspaceWithScope(
-  snapshot: ReviewSnapshot,
-  scope: ReviewScope,
-  signal?: AbortSignal,
-): Promise<MaterializedReviewWorkspace> {
-  let workspace: ReviewWorkspace;
-  try {
-    workspace = await materializeReviewWorkspace(snapshot, signal);
-  } catch (error) {
-    signal?.throwIfAborted();
-    return { kind: "invalid", reason: workspaceFailureReason(error), cause: error };
-  }
-  try {
-    await validateReviewScope(snapshot, workspace.cwd, scope, signal);
-  } catch (error) {
-    const cleanupWarning = await workspace.cleanup();
-    signal?.throwIfAborted();
-    const reason = error instanceof Error ? error.message : "Could not validate the Review Scope.";
-    return {
-      kind: "invalid",
-      reason: cleanupWarning
-        ? `${reason} Review Workspace cleanup warning: ${cleanupWarning.message} Recovery: ${cleanupWarning.recoveryCommand}`
-        : reason,
-    };
-  }
-  return { kind: "ready", workspace };
-}
-
 interface DependencyBootstrapInput {
   cwd: string;
   command?: string;
@@ -219,8 +185,8 @@ function captureReviewerAuxiliaryModels(
  * to {@link executePreparedReview}, which removes the workspace once every task is terminal.
  */
 export interface PreparedReview {
-  /** Execution settings without the original signal and progress callback. */
-  readonly request: Omit<RunReviewInput, "signal" | "onUpdate">;
+  /** Execution settings without the original signal, progress callback, and pilot options. */
+  readonly request: Omit<RunReviewInput, "signal" | "onUpdate" | "pilot">;
   /** Resolved snapshot, with the after-state title applied for all-state batches. */
   readonly snapshot: ReviewSnapshot;
   readonly review: ReviewInput;
@@ -233,6 +199,8 @@ export interface PreparedReview {
   /** Private criteria frozen for each task before bootstrap. */
   readonly criteria?: Awaited<ReturnType<typeof resolveReviewCriteria>>["criteria"];
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
+  /** Opt-in pilot measurement of this Review; absent when not opted in. */
+  readonly pilot?: ReviewPilotRun;
 }
 
 /** Result of {@link prepareReview}: a prepared Review or the reason no Review can start. */
@@ -256,6 +224,13 @@ export interface ExecutePreparedReviewControl {
  */
 export async function prepareReview(input: RunReviewInput): Promise<PrepareReviewOutcome> {
   input.signal?.throwIfAborted();
+  return prepareReviewWithPilot(input.pilot, input, (pilot) => prepareReviewCore(input, pilot));
+}
+
+async function prepareReviewCore(
+  input: RunReviewInput,
+  pilot?: ReviewPilotRun,
+): Promise<PrepareReviewOutcome> {
   const capture = captureReviewerAuxiliaryModels(
     input.reviewerCodemodeEnabled,
     input.providerAuthority,
@@ -323,7 +298,7 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
     return { kind: "invalid" as const, reason: "Configured Dependency Bootstrap failed." };
   }
 
-  const { signal: _signal, onUpdate: _onUpdate, ...request } = input;
+  const { signal: _signal, onUpdate: _onUpdate, pilot: _pilot, ...request } = input;
   return {
     kind: "prepared",
     review: {
@@ -335,6 +310,7 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
       dependencyBootstrapConfigured,
       ...selection,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
+      ...(pilot ? { pilot } : {}),
     },
   };
 }
@@ -347,41 +323,45 @@ export async function executePreparedReview(
   prepared: PreparedReview,
   control: ExecutePreparedReviewControl = {},
 ) {
-  const { request, snapshot, review, scope, workspace } = prepared;
+  const { request, snapshot, review, scope, workspace, pilot } = prepared;
   let results: ReviewTaskResult[];
   let cleanupWarning: Awaited<ReturnType<typeof workspace.cleanup>>;
   try {
-    results = await executeReviewTasks({
-      workspaceCwd: workspace.cwd,
-      snapshot,
-      review,
-      scope,
-      model: request.reviewerModel,
-      reviewerThinkingLevel: request.reviewerThinkingLevel,
-      projectTrusted: request.projectTrusted,
-      signal: control.signal,
-      onUpdate: control.onUpdate,
-      audit: request.auditStore
-        ? { store: request.auditStore, workspaceReceipt: workspace.receipt }
-        : undefined,
-      dependencyBootstrapConfigured: prepared.dependencyBootstrapConfigured,
-      criteria: prepared.criteria,
-      instructionFiles: prepared.instructionFiles,
-      providerAuthority: request.providerAuthority,
-      recoveryModel: request.recoveryModel,
-      recoveryModelId: request.recoveryModelId,
-      registry: request.registry,
-      reviewerCodemodeEnabled: request.reviewerCodemodeEnabled ?? false,
-      authorizedAuxiliaryModels: prepared.authorizedAuxiliaryModels,
-      reviewerWebTools: request.reviewerWebTools,
-      targetDiff: workspace.targetDiff,
-      batch: control.batch,
-    });
+    results = await executeMeasuredReviewTasks(pilot, () =>
+      executeReviewTasks({
+        workspaceCwd: workspace.cwd,
+        snapshot,
+        review,
+        scope,
+        model: request.reviewerModel,
+        reviewerThinkingLevel: request.reviewerThinkingLevel,
+        projectTrusted: request.projectTrusted,
+        signal: control.signal,
+        onUpdate: control.onUpdate,
+        audit: request.auditStore
+          ? { store: request.auditStore, workspaceReceipt: workspace.receipt }
+          : undefined,
+        dependencyBootstrapConfigured: prepared.dependencyBootstrapConfigured,
+        criteria: prepared.criteria,
+        instructionFiles: prepared.instructionFiles,
+        providerAuthority: request.providerAuthority,
+        recoveryModel: request.recoveryModel,
+        recoveryModelId: request.recoveryModelId,
+        registry: request.registry,
+        reviewerCodemodeEnabled: request.reviewerCodemodeEnabled ?? false,
+        authorizedAuxiliaryModels: prepared.authorizedAuxiliaryModels,
+        reviewerWebTools: request.reviewerWebTools,
+        targetDiff: workspace.targetDiff,
+        batch: control.batch,
+        pilot,
+      }),
+    );
   } finally {
     cleanupWarning = await workspace.cleanup();
   }
   const details = reviewBatchDetails(prepared, results, cleanupWarning);
   const usage = combineAgentRunUsage(results.map((result) => result.usage));
+  pilot?.settleReview({ snapshot, results });
   return { kind: "completed" as const, details, ...(usage ? { usage } : {}) };
 }
 

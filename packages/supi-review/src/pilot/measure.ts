@@ -1,0 +1,310 @@
+import { createHash, randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import { normalizeReviewInput } from "../review-input.ts";
+import {
+  clampReviewThinkingLevel,
+  REVIEWER_DEFAULT_THINKING_LEVEL,
+  type ReviewThinkingLevel,
+} from "../thinking.ts";
+import type {
+  DiffStats,
+  ReviewInput,
+  ReviewModelSelection,
+  ReviewSnapshot,
+  ReviewTaskResult,
+} from "../types.ts";
+import {
+  REVIEW_PILOT_RECORD_VERSION,
+  type ReviewPilotCompletionRecord,
+  type ReviewPilotDelivery,
+  type ReviewPilotRecoveryObservation,
+  type ReviewPilotStartRecord,
+  type ReviewPilotTaskObservation,
+} from "./records.ts";
+import { type ReviewPilotSession, startReviewPilotRecord } from "./session.ts";
+
+/** Internal opt-in measurement collaborators for one Review. */
+export interface ReviewPilotOptions {
+  /** Session-bound durable sink; ownership and persistence failures are isolated. */
+  readonly session: ReviewPilotSession;
+  /** Clock for persisted timestamps and elapsed durations; defaults to Date.now. */
+  readonly now?: () => number;
+  /** Delivery mode; defaults to foreground until background measurement opts in. */
+  readonly delivery?: ReviewPilotDelivery;
+}
+
+/** Inputs needed to start measuring one Review. */
+export interface ReviewPilotInput {
+  readonly cwd: string;
+  readonly review: ReviewInput;
+  readonly reviewerModel: ReviewModelSelection;
+  readonly reviewerThinkingLevel?: ReviewThinkingLevel;
+}
+
+/** Outcome of measuring a Review settlement. */
+export interface ReviewPilotSettlement {
+  readonly snapshot: ReviewSnapshot;
+  readonly results: readonly ReviewTaskResult[];
+}
+
+/** In-memory measurement of one Review, carried across preparation and execution. */
+export interface ReviewPilotRun {
+  /** Record one Review Task's execution start. */
+  taskStarted(taskId: string): void;
+  /** Record one Review Task's terminal settlement. */
+  taskSettled(taskId: string): void;
+  /** Persist the single completion observation after task execution produced results. */
+  settleReview(settlement: ReviewPilotSettlement): void;
+  /** Persist a completion for a Review that ended before task execution. */
+  settleBeforeTaskExecution(status: "failed" | "canceled"): void;
+}
+
+/** Opaque local project grouping key derived from the checkout working directory. */
+function localProjectKey(cwd: string): string {
+  return createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 16);
+}
+
+function recoveryObservation(result: ReviewTaskResult): ReviewPilotRecoveryObservation | undefined {
+  const recovery = result.submissionRecovery;
+  if (!recovery) return undefined;
+  return {
+    status: recovery.status,
+    attempts: recovery.attempts.map((attempt) => ({
+      modelId: attempt.modelId,
+      outcome: attempt.outcome,
+    })),
+  };
+}
+
+function taskObservation(
+  task: ReviewInput["tasks"][number],
+  result: ReviewTaskResult,
+  elapsed: number | undefined,
+): ReviewPilotTaskObservation {
+  const recovery = recoveryObservation(result);
+  return {
+    taskId: task.id,
+    mode: task.mode,
+    profile: task.profile ?? null,
+    status: result.status,
+    ...(elapsed === undefined ? {} : { durationMs: elapsed }),
+    modelId: result.modelId,
+    requestedThinkingLevel: result.requestedThinkingLevel,
+    effectiveThinkingLevel: result.effectiveThinkingLevel,
+    ...(result.status === "completed"
+      ? {
+          verdict: result.verdict,
+          criteriaCoverage: result.criteriaCoverage.status,
+          findingCounts: {
+            ...result.findingCounts,
+            byImpact: { ...result.findingCounts.byImpact },
+          },
+          findings: result.findings.map((finding, position) => ({
+            position,
+            blocksAcceptance: finding.blocksAcceptance,
+            impact: finding.impact,
+            effort: finding.effort,
+            confidence: finding.confidence,
+          })),
+        }
+      : {}),
+    ...(result.status === "failed" ? { failureCode: result.failureCode } : {}),
+    ...(recovery ? { recovery } : {}),
+  };
+}
+
+function completedDuration(startedAt: number, settledAt: number): number {
+  return Math.max(0, settledAt - startedAt);
+}
+
+function isCancellationError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+/**
+ * Run one Review preparation with opt-in pilot measurement. Preparation failures settle the start
+ * observation as failed or canceled and rethrow the original error unchanged.
+ */
+export async function prepareReviewWithPilot<TOutcome extends { kind: string }>(
+  options: ReviewPilotOptions | undefined,
+  input: ReviewPilotInput,
+  prepare: (pilot?: ReviewPilotRun) => Promise<TOutcome>,
+): Promise<TOutcome> {
+  const pilot = options ? beginReviewPilot(options, input) : undefined;
+  try {
+    const outcome = await prepare(pilot);
+    if (outcome.kind !== "prepared") pilot?.settleBeforeTaskExecution("failed");
+    return outcome;
+  } catch (error) {
+    pilot?.settleBeforeTaskExecution(isCancellationError(error) ? "canceled" : "failed");
+    throw error;
+  }
+}
+
+/** Run one Review Task operation within its measured execution interval. */
+export async function measurePilotTask<T>(
+  pilot: ReviewPilotRun | undefined,
+  taskId: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (!pilot) return run();
+  pilot.taskStarted(taskId);
+  try {
+    return await run();
+  } finally {
+    pilot.taskSettled(taskId);
+  }
+}
+
+/**
+ * Run the task fan-out of a prepared Review. An unexpected execution error settles the pilot
+ * observation before the original error continues to the caller.
+ */
+export async function executeMeasuredReviewTasks<T>(
+  pilot: ReviewPilotRun | undefined,
+  execute: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await execute();
+  } catch (error) {
+    pilot?.settleBeforeTaskExecution(isCancellationError(error) ? "canceled" : "failed");
+    throw error;
+  }
+}
+
+/**
+ * Begin opt-in measurement for one Review. Invalid Review input or an unavailable session returns
+ * undefined so measurement cannot change Review outcomes or block work.
+ */
+export function beginReviewPilot(
+  options: ReviewPilotOptions,
+  input: ReviewPilotInput,
+): ReviewPilotRun | undefined {
+  let review: ReviewInput;
+  try {
+    review = normalizeReviewInput(input.review);
+  } catch {
+    return undefined;
+  }
+  try {
+    return createPilotRun(options, input, review);
+  } catch {
+    return undefined;
+  }
+}
+
+function createPilotRun(
+  options: ReviewPilotOptions,
+  input: ReviewPilotInput,
+  review: ReviewInput,
+): ReviewPilotRun | undefined {
+  const now = options.now ?? Date.now;
+  const startedAtMs = now();
+  const delivery = options.delivery ?? "foreground";
+  const requestedThinkingLevel = input.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
+  const effectiveThinkingLevel = clampReviewThinkingLevel(
+    input.reviewerModel.model,
+    requestedThinkingLevel,
+  );
+  const executionId = randomUUID();
+  const projectKey = localProjectKey(input.cwd);
+  const startedAt = new Date(startedAtMs).toISOString();
+  const startRecord: ReviewPilotStartRecord = {
+    version: REVIEW_PILOT_RECORD_VERSION,
+    kind: "review-start",
+    executionId,
+    startedAt,
+    delivery,
+    projectKey,
+    reviewer: {
+      modelId: input.reviewerModel.canonicalId,
+      requestedThinkingLevel,
+    },
+    tasks: review.tasks.map((task) => ({
+      taskId: task.id,
+      mode: task.mode,
+      profile: task.profile ?? null,
+    })),
+  };
+  const commit = startReviewPilotRecord(options.session, startRecord);
+  if (!commit) return undefined;
+
+  const taskStarts = new Map<string, number>();
+  const taskEnds = new Map<string, number>();
+  let settled = false;
+
+  const finish = (
+    status: ReviewPilotCompletionRecord["status"],
+    tasks: ReviewPilotTaskObservation[],
+    changeSize?: DiffStats,
+  ) => {
+    if (settled) return;
+    settled = true;
+    try {
+      const settledAtMs = now();
+      const completion: ReviewPilotCompletionRecord = {
+        version: REVIEW_PILOT_RECORD_VERSION,
+        kind: "review-completion",
+        executionId,
+        startedAt,
+        settledAt: new Date(settledAtMs).toISOString(),
+        durationMs: completedDuration(startedAtMs, settledAtMs),
+        delivery,
+        projectKey,
+        status,
+        ...(changeSize ? { changeSize } : {}),
+        reviewer: {
+          modelId: input.reviewerModel.canonicalId,
+          requestedThinkingLevel,
+          ...(status === "completed" ? { effectiveThinkingLevel } : {}),
+        },
+        tasks,
+      };
+      commit.complete(completion);
+    } catch {
+      // Measurement failures leave the start as a visible gap and never affect the Review.
+    }
+  };
+
+  return {
+    taskStarted: (taskId) => {
+      try {
+        if (!taskStarts.has(taskId)) taskStarts.set(taskId, now());
+      } catch {
+        // Measurement failures never block Review execution.
+      }
+    },
+    taskSettled: (taskId) => {
+      try {
+        if (!taskEnds.has(taskId)) taskEnds.set(taskId, now());
+      } catch {
+        // Measurement failures never block Review execution.
+      }
+    },
+    settleReview: ({ snapshot, results }) => {
+      try {
+        const resultById = new Map(results.map((result) => [result.taskId, result]));
+        const tasks = review.tasks.flatMap((task) => {
+          const result = resultById.get(task.id);
+          if (!result) return [];
+          const started = taskStarts.get(task.id);
+          const ended = taskEnds.get(task.id);
+          const elapsed =
+            started === undefined || ended === undefined
+              ? undefined
+              : completedDuration(started, ended);
+          return [taskObservation(task, result, elapsed)];
+        });
+        const changeSize = review.tasks.some((task) => task.mode === "change")
+          ? snapshot.stats
+          : undefined;
+        finish("completed", tasks, changeSize);
+      } catch {
+        // Measurement failures leave the start as a visible gap and never affect the Review.
+      }
+    },
+    settleBeforeTaskExecution: (status) => {
+      finish(status, []);
+    },
+  };
+}

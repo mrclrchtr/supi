@@ -6,6 +6,7 @@ import {
   createUnobservedAgentRunDiagnostics,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
+import { measurePilotTask, type ReviewPilotRun } from "../../pilot/measure.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewTargetDiffFile } from "../../target/diff.ts";
 import {
@@ -165,6 +166,8 @@ export interface ReviewTaskExecution {
   /** Repository instruction files selected at the start boundary; omitted means none. */
   readonly instructionFiles?: ReviewInstructionFiles;
   readonly batch?: ReviewExecutionBatch;
+  /** Opt-in pilot measurement of each task's execution interval. */
+  readonly pilot?: ReviewPilotRun;
 }
 
 /** Reviewer Session options shared by every task of one fan-out. */
@@ -306,29 +309,31 @@ export async function executeReviewTasks(
         details: progressDetails(),
       });
       try {
-        const result = await runReviewer({
-          ...reviewerOptions,
-          task,
-          prompt: packet.prompt,
-          packetContainsTarget: packet.packetContainsTarget,
-          targetDiffPath: task.mode === "change" ? packetWorkspace.targetDiff?.path : undefined,
-          packetHash: packet.packetHash,
-          ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
-          ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
-          ...runKeyFor(batch, task.id),
-          onProgress: (progress) => {
-            taskStates[task.id] = { status: "running", progress };
-            emitUpdate(onUpdate, {
-              content: [
-                {
-                  type: "text",
-                  text: `Task ${task.id}: ${progress.turns} turns, ${progress.toolUses} tool uses${progress.tokens ? `, ${progress.tokens.total} tokens` : ""}`,
-                },
-              ],
-              details: progressDetails(),
-            });
-          },
-        });
+        const result = await measurePilotTask(execution.pilot, task.id, () =>
+          runReviewer({
+            ...reviewerOptions,
+            task,
+            prompt: packet.prompt,
+            packetContainsTarget: packet.packetContainsTarget,
+            targetDiffPath: task.mode === "change" ? packetWorkspace.targetDiff?.path : undefined,
+            packetHash: packet.packetHash,
+            ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
+            ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
+            ...runKeyFor(batch, task.id),
+            onProgress: (progress) => {
+              taskStates[task.id] = { status: "running", progress };
+              emitUpdate(onUpdate, {
+                content: [
+                  {
+                    type: "text",
+                    text: `Task ${task.id}: ${progress.turns} turns, ${progress.toolUses} tool uses${progress.tokens ? `, ${progress.tokens.total} tokens` : ""}`,
+                  },
+                ],
+                details: progressDetails(),
+              });
+            },
+          }),
+        );
         const taskResult = toTaskResult(task, packet.packetHash, result);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };
