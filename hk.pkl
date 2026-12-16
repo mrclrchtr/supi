@@ -41,6 +41,12 @@ steps = (devkit.steps) {
     )
   }
 
+  // A package's first tool also puts its existing result modules under the placement rule.
+  ["tool-result-placement"] {
+    glob = List("packages/*/src/**/{result,output,*-result}.ts", "packages/*/src/tool/**")
+    check = "node scripts/check-tool-result-placement.mjs {{files}}"
+  }
+
   // Configured in .github/jactionlint.yaml; runs ShellCheck on the run steps.
   ["jactionlint"] {
     glob = List(".github/**/*.{yml,yaml}")

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-
-const PACKAGES = new URL("../../packages", import.meta.url).pathname;
+import { reviewChildSpecs, toolDirectories } from "./helpers/tool-audit.mjs";
 
 async function collectPromptSurfaces() {
   const surfaces = [];
@@ -12,35 +11,11 @@ async function collectPromptSurfaces() {
       promptGuidelines: surface.promptGuidelines,
     });
 
-  let module;
-  module = await import(`${PACKAGES}/supi-ask-user/src/tool/ask_user/guidance.ts`);
-  add("ask_user", module.ASK_USER_PROMPT_SURFACE_DEFAULTS);
-  module = await import(`${PACKAGES}/supi-debug/src/tool/cache_forensics/guidance.ts`);
-  add("cache_forensics", module);
-  module = await import(`${PACKAGES}/supi-context/src/tool/context_report/guidance.ts`);
-  add("context_report", module);
-  module = await import(`${PACKAGES}/supi-debug/src/tool/debug/guidance.ts`);
-  add("debug", module);
-  module = await import(`${PACKAGES}/supi-agent/src/tool/agent_run/guidance.ts`);
-  add("agent_run", module);
-  module = await import(`${PACKAGES}/supi-agent/src/tool/git/guidance.ts`);
-  add("git", module);
-  module = await import(`${PACKAGES}/supi-consulting/src/tool/consulting_run/guidance.ts`);
-  add("consulting_run", module);
-
-  module = await import(`${PACKAGES}/supi-code-intelligence/src/tool/guidance.ts`);
-  for (const [name, surface] of Object.entries(module.CODE_INTELLIGENCE_TOOL_PROMPT_SURFACES)) {
-    add(name, surface);
+  for (const { name, path } of toolDirectories) {
+    const guidance = await import(`${path}/guidance.ts`);
+    add(name, guidance.ASK_USER_PROMPT_SURFACE_DEFAULTS ?? guidance);
   }
-
-  for (const name of ["review_run", "review_audit", "review_feedback"]) {
-    module = await import(`${PACKAGES}/supi-review/src/tool/${name}/guidance.ts`);
-    add(name, module);
-  }
-  for (const name of ["web_fetch_md", "web_docs_search", "web_docs_fetch", "web_search"]) {
-    module = await import(`${PACKAGES}/supi-web/src/tool/${name}/guidance.ts`);
-    add(name, module);
-  }
+  for (const spec of await reviewChildSpecs()) add(spec.name, spec);
 
   return surfaces;
 }
@@ -68,6 +43,7 @@ describe("SuPi tool prompt surfaces", () => {
     const surfaces = await collectPromptSurfaces();
 
     for (const { name, description } of surfaces) {
+      expect(description, `${name} description`).toBeTypeOf("string");
       expect(description, `${name} description`).not.toMatch(
         /2,000 lines|50(?:\.0)?\s*KB|51,200 bytes|standard tool-output limit/iu,
       );

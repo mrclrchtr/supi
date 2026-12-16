@@ -3,7 +3,7 @@
 // `context_report` attributes them to. Spec-level hints are checked in
 // tool-schema-integrity.test.mjs; this test covers what registration actually forwards.
 
-import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,11 +16,12 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { quietMaxListenersWarnings } from "../quiet-max-listeners.mjs";
+import { toolDirectories } from "./helpers/tool-audit.mjs";
 
 const PACKAGES = new URL("../../packages", import.meta.url).pathname;
-/** Tool packages whose tools this session cannot register, with where they are checked instead. */
-const EXCLUDED_PACKAGES = {
-  "supi-consulting":
+/** Registered tools this session cannot load, with where they are checked instead. */
+const EXCLUDED_TOOLS = {
+  "supi-consulting/consulting_run":
     "registers consulting_run only after Antigravity CLI discovery; consulting-run.integration.test.ts checks its owner",
 };
 
@@ -45,13 +46,18 @@ describe("registered tool metadata", () => {
   }, async () => {
     quietMaxListenersWarnings();
     const packages = toolPackages();
-    for (const pkg of Object.keys(EXCLUDED_PACKAGES)) {
-      expect(packages, `stale exclusion ${pkg}: ${EXCLUDED_PACKAGES[pkg]}`).toContain(pkg);
+    const audited = new Set(toolDirectories.map(({ pkg, name }) => `${pkg}/${name}`));
+    const excludedPackages = new Set();
+    for (const [tool, reason] of Object.entries(EXCLUDED_TOOLS)) {
+      const pkg = tool.split("/")[0];
+      excludedPackages.add(pkg);
+      expect(packages, `stale exclusion ${tool}: ${reason}`).toContain(pkg);
+      expect(audited, `excluded ${tool} missing from schema and prompt audits`).toContain(tool);
     }
     const { getToolOwner } = await import(`${PACKAGES}/supi-core/src/context.ts`);
     const factories = await Promise.all(
       packages
-        .filter((pkg) => !(pkg in EXCLUDED_PACKAGES))
+        .filter((pkg) => !excludedPackages.has(pkg))
         .map(async (pkg) => (await import(`${PACKAGES}/${pkg}/src/extension.ts`)).default),
     );
     const directory = mkdtempSync(join(tmpdir(), "supi-tool-metadata-"));
@@ -104,7 +110,9 @@ describe("registered tool metadata", () => {
       for (const tool of supi) {
         const owner = getToolOwner(tool.name);
         expect(owner, `${tool.name} owner`).toMatch(/^supi-/);
-        expect(existsSync(join(PACKAGES, owner)), `${tool.name} owner ${owner} exists`).toBe(true);
+        expect(audited, `${tool.name} missing from schema and prompt audits`).toContain(
+          `${owner}/${tool.name}`,
+        );
         for (const hint of HINTS) {
           expect(typeof tool.annotations?.[hint], `${tool.name} ${hint}`).toBe("boolean");
         }

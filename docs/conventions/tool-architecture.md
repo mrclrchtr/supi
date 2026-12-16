@@ -14,7 +14,7 @@ A tool's `spec.ts` owns:
 - concise purpose and substrate metadata
 - `annotations` — audited behavior hints (§ Namespaces and annotations)
 
-The paired `guidance.ts` owns verbose descriptions, snippets, and guidelines. Registration imports each tool's spec and guidance; alignment tests assert that registration matches the spec modules.
+The paired `guidance.ts` owns the description, snippets, and guidelines. Registration imports each tool's spec and guidance; alignment tests assert that registration matches the spec modules.
 
 ## Preferred module depth
 
@@ -38,7 +38,7 @@ Every registered tool gets its own directory under `src/tool/`, regardless of ho
 src/tool/
   <tool_name>/
     spec.ts      — canonical name and label, parameter schema, execution bindings
-    guidance.ts  — prompt surface and its config defaults
+    guidance.ts  — description, prompt surface, and config defaults
     execute.ts   — execution and workflow glue (role name may vary, e.g. workflow.ts)
     result.ts    — result assembly; sole producer of model-visible content and details
     render.ts    — transcript display (or a render/ subfolder)
@@ -51,8 +51,9 @@ Rules:
 - A tool directory holds only that tool's files. Shared modules live at `src/tool/` level; infrastructure that is not tool-specific lives in package-level domain folders (`target/`, `audit/`, git helpers, …).
 - Registration (the Pi adapter) imports each tool's spec and guidance and holds no tool-specific logic.
 - Presentation for one tool lives in its directory (`render.ts` or `render/`); package-wide UI lives in `ui/`.
+- The schema and prompt audits discover tool directories by `spec.ts` or `guidance.ts` and require both. The registration test checks that each registered SuPi tool has a matching directory in its owning package. Reviewer-only tools declare both surfaces in `REVIEW_CHILD_TOOL_SPECS` instead.
 - Keep spec and schema dependencies cycle-free: put shared parameter schemas and constants in leaf modules such as `input.ts`, and keep runtime modules from importing `spec.ts`; Biome's `noImportCycles` rule and, for `execute.ts` modules, its `noRestrictedImports` rule enforce this, and `scripts/__tests__/tool-schema-integrity.test.mjs` checks the serialized provider shape.
-- Optional files are allowed: tiny tools may not need separate execute or render modules. `spec.ts`, `guidance.ts` (when the tool ships prompt metadata), and `result.ts` exist for every tool that returns model-visible results.
+- Optional files are allowed: tiny tools may not need separate execute or render modules. Every regular tool has `spec.ts` and a `guidance.ts` that declares its description, even when it omits `promptSnippet` and `promptGuidelines`; `result.ts` exists for every tool that returns model-visible results.
 
 ## Context channel ownership
 
@@ -88,7 +89,7 @@ Each tool's result assembly lives in `src/tool/<tool_name>/result.ts`. Shared re
 
 Placement rules:
 
-- Result assembly never lives under `render/` or `ui/`, and not at the package root once `src/tool/` exists. `scripts/__tests__/tool-result-placement.test.mjs` rejects `result.ts`, `output.ts`, and `*-result.ts` outside `src/tool/` in such packages.
+- Result assembly never lives under `render/` or `ui/`, and not at the package root once `src/tool/` exists. The `tool-result-placement` hk step rejects `result.ts`, `output.ts`, and `*-result.ts` outside `src/tool/` in such packages. Name readers of stored results after their domain, e.g. `review-session-entry.ts`.
 - Transient `onUpdate` progress text may live in workflow/execution modules; final results must be built by the tool's result module.
 - Legacy names (`output.ts`, `review-result.ts`) are renamed when the package migrates to the per-tool layout.
 

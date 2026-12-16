@@ -22,7 +22,7 @@ mise run hooks
 
 | Hook | Runs |
 | --- | --- |
-| `pre-commit` | Merge-conflict markers, gitleaks on staged content, large files, Biome, and trailing whitespace. Read-only: it reports problems and never rewrites a file. |
+| `pre-commit` | Merge-conflict markers, gitleaks on staged content, large files, Biome, tool result placement, and trailing whitespace. Read-only: it reports problems and never rewrites a file. |
 | `commit-msg` | [Conventional Commits](https://www.conventionalcommits.org) title, breaking-change markers only on `feat`, `fix`, `perf`, `refactor`, and `revert`, and the package changelog checks |
 | `pre-push` | gitleaks on every pushed commit |
 | `post-checkout` (branch switches), `post-merge` (including `git pull`), `post-rewrite` (rebases) | `pnpm install --frozen-lockfile`, so `node_modules` follows `pnpm-lock.yaml` |
