@@ -13,7 +13,9 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 - Work in a numbered worktree on its own branch: `pnpm exec devkit worktree add` creates `supi-wtN` beside the main checkout with the dependencies installed; `pnpm exec devkit worktree remove <N>` from another checkout deletes it. In an existing worktree, first `git merge --ff-only main`. Use `pnpm exec devkit worktree list` to find checkouts and `pnpm exec devkit status` to inspect the current one.
 - If installation fails, fix the cause and run `pnpm exec devkit worktree setup` in the new worktree. If devkit was not linked yet, stay there and run the original checkout's `node_modules/.bin/devkit` by absolute path with `worktree setup`.
 - Land finished work yourself with `pnpm exec devkit land --expect <n>` from the branch worktree. Use the default automatic rebase. For multiple commits, add `--each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI checks only the tip. If landing fails, stop and report.
-- Before landing, run the `code-review` skill against the merge base with local `main` and resolve its findings. If review or external checks depend on the exact base, run `land --plan --expect <n>` first (with `--each` for multiple commits), then review and verify. Land with `--no-rebase` instead of `--each`. If `main` moves, repeat the plan, review and affected checks.
+- Assess risk from the edits and checks already in context. Fill gaps with a diff summary and selected hunks.
+- Run the `code-review` skill against the merge base with local `main` on request or for changes with complex interactions or costly failure modes (e.g. concurrent writes, data migrations, security boundaries, breaking API changes). Resolve findings before landing.
+- If review or external checks depend on the exact base, run `land --plan --expect <n>` first (with `--each` for multiple commits), then run the applicable review and checks. Land with `--no-rebase` instead of `--each`. If `main` moves, repeat the plan and any affected review or checks.
 - For a read-only preview use `--dry-run`, not `--plan`. See `pnpm exec devkit land --help` and `node_modules/@mrclrchtr/devkit/docs/reference/land.md` for details. Add fast checks to the `check` hook in `hk.pkl` so CI runs them too.
 - Prefer [devkit](https://github.com/mrclrchtr/devkit) commands over ad-hoc scripts or `gh`. Propose fixes for landing friction in devkit, which we maintain across repositories.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
@@ -39,10 +41,12 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 
 - Prefer lower-noise `*:ai` scripts when available; plain variants are for prettier/interactive output.
 - For session-log analysis or tool and prompt size measurements, extend or reuse a report script in `scripts/`; `docs/INDEX.md` § ops lists them.
-- Choose checks by impact. Run focused tests and affected package typechecks during development. For docs, specs, skills or automation policy alone, validate the affected content, syntax or configuration.
+- Choose the smallest check that catches the likely failure. During development, run focused tests and affected package typechecks. For docs, specs, skills or automation policy, validate the affected content or syntax.
+- Validate config syntax migrations with the tool that reads the config. For pnpm, check that the lockfile diff contains only expected metadata changes and no dependency resolution changes, then run `pnpm install --frozen-lockfile`.
 - Never run overlapping Vitest suites concurrently. `pnpm test:ai` includes the policy tests but excludes `servers`. Both `devkit land` and `pnpm verify:ai` run `hk check --all`, including typechecks and `pnpm test:ai`.
-- When landing, let `land` run the full fast checks once. For workspace-wide or uncertain impact (shared APIs, cross-package behavior, dependencies or lockfile, packaging, publishing, shared build or test configuration), also run `pnpm test:servers:ai` and `pnpm pack:verify` before landing. This covers `pnpm verify:ai` without repeating its fast checks.
-- Without landing, run `pnpm test:policy:ai` for localized code or test changes, or `pnpm verify:ai` for workspace-wide or uncertain impact. Always honor explicit verification requests.
+- Run full verification for changes to shared APIs, cross-package behavior, resolved dependencies, packaging, publishing or shared build/test behavior, or when focused checks leave the scope of impact unclear. Always honor explicit verification requests.
+- When landing, let `land` run the fast checks once. For full verification, also run `pnpm test:servers:ai` and `pnpm pack:verify` before landing.
+- Without landing, use `pnpm test:policy:ai` for localized code or test changes and `pnpm verify:ai` for full verification.
 - Include `pnpm test:servers:ai` for changes to `supi-lsp`, the Code Intelligence LSP substrate or a `code_*` `structuredContent` shape. For platform-dependent server behavior (file watching, paths), also run `node scripts/linux-servers-test.mjs -- <vitest filters>` (Docker).
 - Report checks run, failures, and validation skipped.
 
