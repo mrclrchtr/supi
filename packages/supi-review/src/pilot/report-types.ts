@@ -1,0 +1,146 @@
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { ReviewMode } from "../types.ts";
+
+/** Time window of a local Review pilot report; epoch milliseconds, `since` inclusive, `until` exclusive. */
+export interface ReviewPilotReportWindow {
+  readonly since?: number;
+  readonly until?: number;
+}
+
+/** Local saved-session source and time window for the read-only baseline report. */
+export interface ReviewPilotReportOptions extends ReviewPilotReportWindow {
+  /** Directory of local Pi session JSONL files; scanned recursively like Agent Run usage. */
+  readonly sessionsDir: string;
+}
+
+/** A fraction with its explicit raw counts; `rate` is null when the denominator is zero. */
+export interface ReviewPilotRate {
+  readonly numerator: number;
+  readonly denominator: number;
+  readonly rate: number | null;
+}
+
+/**
+ * Observed duration samples; unobserved durations are excluded, never inferred. Median averages the
+ * two middle samples for an even count; P90 is the nearest-rank sample (ceil(0.9 * samples)).
+ */
+export interface ReviewPilotTimingSummary {
+  readonly samples: number;
+  readonly medianMs: number | null;
+  readonly p90Ms: number | null;
+}
+
+/** Terminal status counts of observed completion observations. */
+export interface ReviewPilotReviewStatusCounts {
+  readonly completed: number;
+  readonly failed: number;
+  readonly canceled: number;
+}
+
+/** Terminal status counts of observed Review Tasks. */
+export interface ReviewPilotTaskStatusCounts {
+  readonly completed: number;
+  readonly failed: number;
+  readonly canceled: number;
+  readonly timeout: number;
+}
+
+/** Outcome partition of observed Review Tasks, separating clean and incomplete work from non-success. */
+export interface ReviewPilotTaskOutcomes {
+  /** Completed with complete Criteria Coverage and the `pass` Task Verdict. */
+  readonly clean: number;
+  /** Completed with complete Criteria Coverage and findings. */
+  readonly findings: number;
+  /** Completed with incomplete Criteria Coverage. */
+  readonly incomplete: number;
+  readonly failed: number;
+  readonly canceled: number;
+  readonly timeout: number;
+}
+
+/** Whole-Review metrics, distinct from the per-task breakdowns. */
+export interface ReviewPilotReviewSummary {
+  readonly starts: number;
+  readonly completions: number;
+  /** Recorded starts without a completion observation; visible gaps, never inferred failures. */
+  readonly missingCompletions: number;
+  readonly status: ReviewPilotReviewStatusCounts;
+  /** Failed completions divided by all observed completions, including canceled ones. */
+  readonly failureRate: ReviewPilotRate;
+  /** Whole-Review wall time from observed start to result availability. */
+  readonly runtimeMs: ReviewPilotTimingSummary;
+}
+
+/** Comparison dimensions for grouped task metrics. */
+export interface ReviewPilotComparisonKey {
+  readonly modelId: string;
+  readonly effectiveThinkingLevel: ModelThinkingLevel;
+  /** Named Review Profile, or null for a custom task. */
+  readonly profile: string | null;
+  readonly mode: ReviewMode;
+}
+
+/** Comparison context retained beside group task metrics for interpretation. */
+export interface ReviewPilotComparisonContext {
+  /** Requested Review Thinking Levels in the group, counted per task. */
+  readonly requestedThinkingLevels: Record<string, number>;
+  /** Opaque project keys of contributing Reviews, counted once per distinct Review. */
+  readonly projects: Record<string, number>;
+  /** Deliveries of contributing Reviews, counted once per distinct Review. */
+  readonly deliveries: Record<string, number>;
+  /** Recorded change sizes of contributing Reviews, summed once per distinct Review. */
+  readonly changeSizes: {
+    readonly reviews: number;
+    readonly files: number;
+    readonly additions: number;
+    readonly deletions: number;
+  };
+}
+
+/** Task metrics across groups and within one comparison group. */
+export interface ReviewPilotTaskMetrics {
+  readonly total: number;
+  readonly status: ReviewPilotTaskStatusCounts;
+  readonly outcomes: ReviewPilotTaskOutcomes;
+  /** Failed tasks divided by all observed tasks, including canceled and timed-out ones. */
+  readonly failureRate: ReviewPilotRate;
+  /** Observed task execution times; missing durations are excluded, never inferred. */
+  readonly runtimeMs: ReviewPilotTimingSummary;
+}
+
+/**
+ * One group of comparable Review Tasks and its retained context. Recovery provenance and Finding
+ * Assessments extend these metrics and the retained context; they do not replace the group shape.
+ */
+export interface ReviewPilotComparisonGroup extends ReviewPilotTaskMetrics {
+  readonly comparison: ReviewPilotComparisonKey;
+  readonly context: ReviewPilotComparisonContext;
+}
+
+/** Task metrics across all groups plus the per-comparison breakdown. */
+export interface ReviewPilotTasksSection extends ReviewPilotTaskMetrics {
+  readonly comparisons: ReviewPilotComparisonGroup[];
+}
+
+/** Coverage of the scanned local session source. */
+export interface ReviewPilotReportCoverage {
+  /** Pilot records encountered in scanned session files, including invalid and excluded ones. */
+  readonly records: number;
+  readonly invalidRecords: number;
+  readonly duplicatesSkipped: number;
+  readonly outsideWindow: number;
+  /** Completion observations without a recorded start observation. */
+  readonly completionsWithoutStart: number;
+}
+
+/**
+ * Read-only aggregate baseline report over saved local Review pilot observations. Whole-Review
+ * metrics stay separate from task metrics; comparison groups carry the task breakdown and context.
+ */
+export interface ReviewPilotReport {
+  readonly scope: { readonly since: string | null; readonly until: string | null };
+  readonly sessions: { readonly scanned: number; readonly withRecords: number };
+  readonly coverage: ReviewPilotReportCoverage;
+  readonly reviews: ReviewPilotReviewSummary;
+  readonly tasks: ReviewPilotTasksSection;
+}
