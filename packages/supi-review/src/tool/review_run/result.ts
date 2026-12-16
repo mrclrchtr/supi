@@ -52,6 +52,8 @@ export function buildRunResult(
 export interface BackgroundStartDetails {
   mode: "background";
   batchId: string;
+  /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */
+  executionId?: string;
   targetTitle?: string;
   tasks?: Array<{ taskId: string; mode: ReviewMode; status: "running" }>;
   workspaceReceipt?: ReviewWorkspaceReceipt;
@@ -85,6 +87,7 @@ export function buildBackgroundStartResult(
     details: {
       mode: "background",
       batchId: handle.batchId,
+      ...(prepared.pilot ? { executionId: prepared.pilot.executionId } : {}),
       targetTitle: prepared.snapshot.title,
       tasks,
       workspaceReceipt: prepared.workspace.receipt,

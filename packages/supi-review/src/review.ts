@@ -19,10 +19,20 @@ import {
 import { registerReviewIndicator } from "./indicator/review-indicator.ts";
 import { discoverReviewProfiles } from "./profile-catalogue.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
+import type { RunReviewExecuteOptions } from "./tool/review_run/execute.ts";
 import { registerReviewRunTool } from "./tool/review_run/register.ts";
 
+/** Internal testable options of the Review extension; omitted in ordinary registration. */
+export interface ReviewExtensionOptions {
+  /** Internal pilot measurement opt-in; omitted until the pilot is activated. */
+  readonly pilot?: RunReviewExecuteOptions["pilot"];
+}
+
 /** Register the agent-owned Review surfaces. */
-export default function reviewExtension(pi: ExtensionAPI): void {
+export default function reviewExtension(
+  pi: ExtensionAPI,
+  options: ReviewExtensionOptions = {},
+): void {
   const auditStore = new LocalReviewAuditStore({
     agentDir: process.env.PI_CODING_AGENT_DIR || getAgentDir(),
   });
@@ -63,6 +73,7 @@ export default function reviewExtension(pi: ExtensionAPI): void {
         registry,
         batchOwner,
         indicator,
+        ...(options.pilot ? { pilot: options.pilot } : {}),
       },
       profiles,
     );

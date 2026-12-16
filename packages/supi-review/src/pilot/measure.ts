@@ -49,6 +49,8 @@ export interface ReviewPilotSettlement {
 
 /** In-memory measurement of one Review, carried across preparation and execution. */
 export interface ReviewPilotRun {
+  /** Stable identity shared by the persisted records and the Review result. */
+  readonly executionId: string;
   /** Record one Review Task's execution start. */
   taskStarted(taskId: string): void;
   /** Record one Review Task's execution end. */
@@ -289,6 +291,7 @@ function createPilotRun(
   };
 
   return {
+    executionId,
     taskStarted: (taskId) => {
       try {
         if (!taskStarts.has(taskId)) taskStarts.set(taskId, now());

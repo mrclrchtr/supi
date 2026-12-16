@@ -1,5 +1,21 @@
 import type { Model } from "@earendil-works/pi-ai";
+import { REVIEW_PILOT_ENTRY_TYPE, type ReviewPilotRecord } from "../../src/pilot/records.ts";
 import type { ReviewModelSelection } from "../../src/types.ts";
+
+/** Pilot records persisted in session branch or entry lists, in order. */
+export function pilotRecords(entries: readonly unknown[]): ReviewPilotRecord[] {
+  return entries.flatMap((entry) => {
+    const candidate = entry as { type?: unknown; customType?: unknown; data?: unknown };
+    return candidate.type === "custom" && candidate.customType === REVIEW_PILOT_ENTRY_TYPE
+      ? [candidate.data as ReviewPilotRecord]
+      : [];
+  });
+}
+
+/** Let queued task settlement continuations run before advancing a controlled clock. */
+export function flushTasks(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
 
 /** Reviewer model fixture with reasoning enabled for Review pilot tests. */
 export const reviewerModel: ReviewModelSelection = {

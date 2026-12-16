@@ -374,9 +374,10 @@ export function reviewBatchDetails(
   results: ReviewTaskResult[],
   cleanupWarning?: ReviewBatchDetails["cleanupWarning"],
 ): ReviewBatchDetails {
-  const { snapshot, review, scope, workspace } = prepared;
+  const { snapshot, review, scope, workspace, pilot } = prepared;
   return {
     kind: "review-batch",
+    ...(pilot ? { executionId: pilot.executionId } : {}),
     snapshot: summarizeReviewSnapshot(snapshot),
     review,
     ...(scope.paths?.length ? { scope } : {}),

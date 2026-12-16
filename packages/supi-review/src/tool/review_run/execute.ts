@@ -18,6 +18,7 @@ import {
   resolveAgentReviewModel,
   resolveRecoveryReviewModel,
 } from "../../model.ts";
+import type { ReviewPilotOptions } from "../../pilot/measure.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
@@ -64,6 +65,8 @@ export interface RunReviewExecuteOptions {
   /** Footer Review Indicator of the session. */
   indicator?: ReviewIndicator;
   events?: Pick<ExtensionAPI["events"], "on" | "emit">;
+  /** Internal pilot measurement opt-in; receives the calling context without a delivery. */
+  pilot?: (ctx: ToolContext) => ReviewPilotOptions | undefined;
 }
 
 type ToolExecute = NonNullable<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>;
@@ -146,14 +149,15 @@ function buildReviewRequest(
   ctx: ToolContext,
   input: ReturnType<typeof parseRunReviewToolInput>,
   config: ReviewConfig,
-  options: RunReviewExecuteOptions & { signal?: AbortSignal },
+  options: RunReviewExecuteOptions & { signal?: AbortSignal; mode: ReviewRunMode },
 ): RunReviewInput {
-  const { localAuditStore, registry, signal } = options;
+  const { localAuditStore, registry, signal, mode } = options;
   const events = options.events ?? { on: () => () => {}, emit: () => {} };
   const reviewerThinkingLevel = resolveReviewThinkingLevel(config.reviewerThinkingLevel);
   const reviewerModel = resolveReviewerModel(ctx, config.agentModel);
   const auditStore = config.auditEnabled ? localAuditStore : undefined;
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
+  const pilot = options.pilot?.(ctx);
   return {
     cwd: ctx.cwd,
     providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
@@ -175,6 +179,7 @@ function buildReviewRequest(
     projectProfileIds: options.projectProfileIds,
     ...(auditStore ? { auditStore } : {}),
     ...(registry ? { registry } : {}),
+    ...(pilot ? { pilot: { ...pilot, delivery: mode } } : {}),
     ...(signal ? { signal } : {}),
   };
 }
@@ -195,8 +200,9 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
   return async (callId, params, signal, onUpdate, ctx) => {
     const input = parseRunReviewToolInput(params, options.parameters);
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
-    const request = buildReviewRequest(ctx, input, config, { ...options, signal });
-    if ((input.mode ?? defaultReviewRunMode(ctx)) === "background") {
+    const mode = input.mode ?? defaultReviewRunMode(ctx);
+    const request = buildReviewRequest(ctx, input, config, { ...options, signal, mode });
+    if (mode === "background") {
       const started = await startBackgroundReview({
         callId,
         owner: options.batchOwner?.(),

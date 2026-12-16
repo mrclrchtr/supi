@@ -4,6 +4,7 @@ import type { AgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
   finding,
   reviewerInputs,
@@ -14,6 +15,7 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { reviewWorktrees } from "../helpers/git.ts";
+import { flushTasks, pilotRecords } from "../helpers/review-pilot.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -223,5 +225,120 @@ describe("stopping a Background Review", () => {
     expect(collected.details).toMatchObject({
       cleanupWarning: { workspacePath: inputs.cwd },
     });
+  });
+});
+
+async function startMeasured(ids: string[], now: () => number) {
+  harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: { now } });
+  const started = await harness.invoke("review_run", {
+    mode: "background",
+    tasks: ids.map((id) => task(id)),
+  });
+  await waitForReviewers(harness, ids.length);
+  const details = started.details as { batchId: string; executionId?: string };
+  return { current: harness, batchId: details.batchId, executionId: details.executionId };
+}
+
+describe("measuring Background Review lifecycle", () => {
+  it("records an observed cancellation without a notice and a late read adds no time", async () => {
+    let clock = 10_000;
+    const { current, batchId, executionId } = await startMeasured(["alpha", "beta"], () => clock);
+    const cwd = current.ctx.cwd;
+    clock = 20_000;
+    await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(current.child("alpha").runtime.dispose).toHaveBeenCalled());
+    await flushTasks();
+    clock = 25_000;
+    await current.invoke("agent_cancel", { batchId });
+    await vi.waitFor(() => expect(pilotRecords(current.manager.getBranch())).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(current.pi.messages).toHaveLength(0);
+    expect(current.turnsStarted).toBe(0);
+
+    const [start, completion] = pilotRecords(current.manager.getBranch());
+    if (start?.kind !== "review-start" || completion?.kind !== "review-completion") {
+      throw new Error("Missing pilot records.");
+    }
+    expect(completion).toMatchObject({
+      executionId,
+      startedAt: new Date(10_000).toISOString(),
+      settledAt: new Date(25_000).toISOString(),
+      durationMs: 15_000,
+      delivery: "background",
+      status: "completed",
+      tasks: [
+        { taskId: "alpha", status: "completed", durationMs: 10_000, verdict: "issues" },
+        { taskId: "beta", status: "canceled", durationMs: 15_000 },
+      ],
+    });
+    expect(completion.tasks[1]).not.toHaveProperty("verdict");
+
+    clock = 900_000;
+    const collected = await current.invoke("agent_result", { batchId, wait: true });
+    expect(collected.details).toMatchObject({ batchId, complete: true, executionId });
+    expect(collected.usage?.totalTokens).toBe(15);
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.reviews).toMatchObject({
+      starts: 1,
+      completions: 1,
+      status: { completed: 1, failed: 0, canceled: 0 },
+      runtimeMs: { samples: 1, medianMs: 15_000, p90Ms: 15_000 },
+    });
+    expect(report.tasks).toMatchObject({
+      total: 2,
+      status: { completed: 1, failed: 0, canceled: 1, timeout: 0 },
+      outcomes: { clean: 0, findings: 1, incomplete: 0, failed: 0, canceled: 1, timeout: 0 },
+      runtimeMs: { samples: 2, medianMs: 12_500, p90Ms: 15_000 },
+    });
+  });
+
+  it("leaves the start as a visible gap when the launch branch changes", async () => {
+    const { current, batchId, executionId } = await startMeasured(["alpha", "beta"], () => 10_000);
+    const cwd = current.ctx.cwd;
+    expect(executionId).toBeDefined();
+    current.manager.resetLeaf();
+    await current.pi.emit("session_tree", { type: "session_tree" }, current.ctx);
+    await reviewersStopped(current);
+    await vi.waitFor(() => expect(reviewWorktrees(cwd)).toHaveLength(0));
+    await flushTasks();
+
+    expect(pilotRecords(current.manager.getEntries()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.reviews).toMatchObject({ starts: 1, completions: 0, missingCompletions: 1 });
+    await expect(current.invoke("agent_result", { batchId })).rejects.toThrow(/branch/i);
+  });
+
+  it("never writes completion into a replacement session", async () => {
+    const { current, executionId } = await startMeasured(["alpha"], () => 10_000);
+    const cwd = current.ctx.cwd;
+    const original = current.manager;
+    expect(executionId).toBeDefined();
+    await current.replaceSession();
+    await reviewersStopped(current);
+    await flushTasks();
+
+    expect(pilotRecords(original.getEntries()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    expect(pilotRecords(current.ctx.sessionManager.getEntries())).toEqual([]);
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.reviews).toMatchObject({ starts: 1, completions: 0, missingCompletions: 1 });
+  });
+
+  it("leaves the start as a visible gap when the owning session shuts down", async () => {
+    const { current, executionId } = await startMeasured(["alpha"], () => 10_000);
+    const cwd = current.ctx.cwd;
+    const manager = current.manager;
+    expect(executionId).toBeDefined();
+    await current.pi.emit("session_shutdown", { type: "session_shutdown" }, current.ctx);
+    await flushTasks();
+
+    expect(pilotRecords(manager.getEntries()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.reviews).toMatchObject({ starts: 1, completions: 0, missingCompletions: 1 });
   });
 });

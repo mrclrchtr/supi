@@ -5,6 +5,7 @@ import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
   finding,
   reviewerInputs,
@@ -15,6 +16,7 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { reviewWorktrees } from "../helpers/git.ts";
+import { flushTasks, pilotRecords } from "../helpers/review-pilot.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -326,5 +328,281 @@ describe("collecting a Background Review", () => {
     const collected = await waiting;
     expect(text(collected)).toContain("# Review Finished");
     expect(text(collected)).toContain("## beta");
+  });
+});
+
+describe("measuring a Background Review", () => {
+  it("records settlement without collection and exposes one identity on start and saved session", async () => {
+    let clock = 10_000;
+    harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: { now: () => clock } });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    const started = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha"), task("beta")],
+    });
+    const startedDetails = started.details as { batchId: string; executionId?: string };
+    expect(startedDetails.executionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    await waitForReviewers(current, 2);
+    clock = 20_000;
+    await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(current.child("alpha").runtime.dispose).toHaveBeenCalled());
+    await flushTasks();
+    clock = 35_000;
+    await submitReview(sdk, current, "beta");
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+
+    // No agent_result collection happened: settlement is already persisted in the owning session.
+    const records = pilotRecords(current.manager.getBranch());
+    expect(records.map((record) => record.kind)).toEqual(["review-start", "review-completion"]);
+    const [start, completion] = records;
+    if (start?.kind !== "review-start" || completion?.kind !== "review-completion") {
+      throw new Error("Missing pilot records.");
+    }
+    expect(start).toMatchObject({
+      executionId: startedDetails.executionId,
+      startedAt: new Date(10_000).toISOString(),
+      delivery: "background",
+      reviewer: { modelId: "test/model", requestedThinkingLevel: "max" },
+      tasks: [
+        { taskId: "alpha", mode: "change", profile: null },
+        { taskId: "beta", mode: "change", profile: null },
+      ],
+    });
+    expect(completion).toMatchObject({
+      executionId: startedDetails.executionId,
+      startedAt: new Date(10_000).toISOString(),
+      settledAt: new Date(35_000).toISOString(),
+      durationMs: 25_000,
+      delivery: "background",
+      projectKey: start.projectKey,
+      status: "completed",
+      reviewer: {
+        modelId: "test/model",
+        requestedThinkingLevel: "max",
+        effectiveThinkingLevel: "off",
+      },
+      tasks: [
+        {
+          taskId: "alpha",
+          status: "completed",
+          durationMs: 10_000,
+          verdict: "issues",
+          findings: [{ position: 0, blocksAcceptance: true, impact: "medium" }],
+        },
+        { taskId: "beta", status: "completed", durationMs: 25_000, verdict: "pass" },
+      ],
+    });
+
+    // A delayed reader adds no elapsed time and the saved session feeds the local report once.
+    clock = 999_000;
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.coverage).toMatchObject({ records: 2, completionsWithoutStart: 0 });
+    expect(report.reviews).toMatchObject({
+      starts: 1,
+      completions: 1,
+      missingCompletions: 0,
+      status: { completed: 1, failed: 0, canceled: 0 },
+      runtimeMs: { samples: 1, medianMs: 25_000, p90Ms: 25_000 },
+    });
+    expect(report.tasks).toMatchObject({
+      total: 2,
+      status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
+      outcomes: { clean: 1, findings: 1, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
+      runtimeMs: { samples: 2, medianMs: 17_500, p90Ms: 25_000 },
+    });
+    const group = report.tasks.comparisons.find((entry) => entry.comparison.mode === "change");
+    expect(group).toMatchObject({
+      comparison: {
+        modelId: "test/model",
+        effectiveThinkingLevel: "off",
+        profile: null,
+        mode: "change",
+      },
+      total: 2,
+      context: { deliveries: { background: 1 }, requestedThinkingLevels: { max: 2 } },
+    });
+    expect(JSON.stringify(report)).not.toContain(cwd);
+    expect(JSON.stringify(report)).not.toContain("Review alpha carefully.");
+  });
+
+  it("keeps one identity and timing across partial, concurrent and repeated collections", async () => {
+    let clock = 10_000;
+    harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: { now: () => clock } });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    const started = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha"), task("beta")],
+    });
+    const batchId = (started.details as { batchId: string }).batchId;
+    const executionId = (started.details as { executionId?: string }).executionId;
+    await waitForReviewers(current, 2);
+    clock = 20_000;
+    await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(current.child("alpha").runtime.dispose).toHaveBeenCalled());
+    await flushTasks();
+
+    const partial = await current.invoke("agent_result", { batchId }, { endTurn: false });
+    expect(text(partial)).toContain("still running");
+    expect(partial.details).toMatchObject({ batchId, complete: false });
+    expect(pilotRecords(current.manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+    ]);
+
+    clock = 30_000;
+    await submitReview(sdk, current, "beta");
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    await current.endTurn();
+    // A delayed reader and repeated collections add no elapsed time or new observations.
+    clock = 4_000_000;
+    const concurrent = await Promise.all([
+      current.invoke("agent_result", { batchId }, { endTurn: false }),
+      current.invoke("agent_result", { batchId }, { endTurn: false }),
+    ]);
+    await current.endTurn();
+    const repeated = await current.invoke("agent_result", { batchId });
+    const collections = [partial, ...concurrent, repeated];
+    for (const collected of collections.slice(1)) {
+      expect(collected.details).toMatchObject({ batchId, complete: true, executionId });
+    }
+    expect(new Set(collections.slice(1).map(text)).size).toBe(1);
+    expect(partial.usage?.totalTokens).toBe(15);
+    expect(
+      collections.slice(1).reduce((total, result) => total + (result.usage?.totalTokens ?? 0), 0),
+    ).toBe(15);
+    expect(repeated.usage).toBeUndefined();
+    expect(pilotRecords(current.manager.getBranch()).map((record) => record.kind)).toEqual([
+      "review-start",
+      "review-completion",
+    ]);
+
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.coverage).toMatchObject({
+      records: 2,
+      duplicatesSkipped: 0,
+      completionsWithoutStart: 0,
+    });
+    expect(report.reviews).toMatchObject({
+      starts: 1,
+      completions: 1,
+      missingCompletions: 0,
+      runtimeMs: { samples: 1, medianMs: 20_000, p90Ms: 20_000 },
+    });
+    expect(report.tasks).toMatchObject({
+      total: 2,
+      runtimeMs: { samples: 2, medianMs: 15_000, p90Ms: 20_000 },
+    });
+  });
+
+  it("keeps concurrent Reviews on identical targets separate in the saved report", async () => {
+    let clock = 10_000;
+    harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: { now: () => clock } });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    const first = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha")],
+    });
+    const second = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("beta")],
+    });
+    const firstDetails = first.details as { batchId: string; executionId?: string };
+    const secondDetails = second.details as { batchId: string; executionId?: string };
+    expect(firstDetails.executionId).toBeDefined();
+    expect(secondDetails.executionId).toBeDefined();
+    expect(firstDetails.executionId).not.toBe(secondDetails.executionId);
+    await waitForReviewers(current, 2);
+
+    clock = 20_000;
+    await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    clock = 30_000;
+    await submitReview(sdk, current, "beta");
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(2));
+
+    const records = pilotRecords(current.manager.getBranch());
+    const starts = records.filter((record) => record.kind === "review-start");
+    const completions = records.filter((record) => record.kind === "review-completion");
+    expect(starts).toHaveLength(2);
+    expect(completions).toHaveLength(2);
+    for (const start of starts) {
+      const matching = completions.filter((record) => record.executionId === start.executionId);
+      expect(matching).toHaveLength(1);
+      expect(matching[0]?.tasks.map((entry) => entry.taskId)).toEqual(
+        start.tasks.map((entry) => entry.taskId),
+      );
+      expect(matching[0]?.projectKey).toBe(start.projectKey);
+    }
+    expect(starts[0]?.projectKey).toBe(starts[1]?.projectKey);
+    const alphaCompletion = completions.find((record) => record.tasks[0]?.taskId === "alpha");
+    const betaCompletion = completions.find((record) => record.tasks[0]?.taskId === "beta");
+    expect(alphaCompletion).toMatchObject({
+      executionId: firstDetails.executionId,
+      durationMs: 10_000,
+      tasks: [{ taskId: "alpha", durationMs: 10_000, status: "completed" }],
+    });
+    expect(betaCompletion).toMatchObject({
+      executionId: secondDetails.executionId,
+      durationMs: 20_000,
+      tasks: [{ taskId: "beta", durationMs: 20_000, status: "completed" }],
+    });
+
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.reviews).toMatchObject({
+      starts: 2,
+      completions: 2,
+      missingCompletions: 0,
+      runtimeMs: { samples: 2, medianMs: 15_000, p90Ms: 20_000 },
+    });
+    expect(report.tasks).toMatchObject({ total: 2, outcomes: { clean: 1, findings: 1 } });
+    const group = report.tasks.comparisons.find((entry) => entry.comparison.mode === "change");
+    expect(group).toMatchObject({
+      total: 2,
+      runtimeMs: { samples: 2, medianMs: 15_000, p90Ms: 20_000 },
+      context: { deliveries: { background: 2 }, requestedThinkingLevels: { max: 2 } },
+    });
+  });
+
+  it("keeps delivery, Usage and collection unchanged when pilot persistence fails", async () => {
+    let clock = 10_000;
+    harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: { now: () => clock } });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    const started = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha"), task("beta")],
+    });
+    const batchId = (started.details as { batchId: string }).batchId;
+    const executionId = (started.details as { executionId?: string }).executionId;
+    await waitForReviewers(current, 2);
+    vi.spyOn(current.manager, "appendCustomEntry").mockImplementation(() => {
+      throw new Error("Session storage is unavailable.");
+    });
+    clock = 20_000;
+    await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(current.child("alpha").runtime.dispose).toHaveBeenCalled());
+    await flushTasks();
+    clock = 30_000;
+    await submitReview(sdk, current, "beta");
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    expect(current.turnsStarted).toBe(1);
+
+    const records = pilotRecords(current.manager.getBranch());
+    expect(records.map((record) => record.kind)).toEqual(["review-start"]);
+    const collected = await current.invoke("agent_result", { batchId, wait: true });
+    expect(collected.details).toMatchObject({ batchId, complete: true, executionId });
+    expect(collected.usage?.totalTokens).toBe(30);
+    expect(text(collected)).toContain("Frozen value is wrong");
+    const report = readReviewPilotReport({ sessionsDir: join(cwd, "sessions") });
+    expect(report.reviews).toMatchObject({
+      starts: 1,
+      completions: 0,
+      missingCompletions: 1,
+      status: { completed: 0, failed: 0, canceled: 0 },
+    });
   });
 });

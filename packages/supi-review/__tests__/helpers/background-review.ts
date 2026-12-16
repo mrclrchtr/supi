@@ -1,12 +1,18 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  SessionManager,
+  ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import {
   type BackgroundHarness,
   backgroundHarness,
   type ControlledSdk,
 } from "@mrclrchtr/supi-test-utils/background";
 import { expect, vi } from "vitest";
+import { createReviewPilotSession } from "../../src/pilot/session.ts";
 import reviewExtension from "../../src/review.ts";
 import { git } from "./git.ts";
 
@@ -22,7 +28,7 @@ function prepareRepository(
   git(cwd, "config", "commit.gpgsign", "false");
   git(cwd, "config", "core.hooksPath", "/dev/null");
   // The harness keeps its agent directory, home, and Pi project config inside the repository.
-  writeFileSync(join(cwd, ".gitignore"), "agent/\nhome/\n.pi/\nreplacement/\n");
+  writeFileSync(join(cwd, ".gitignore"), "agent/\nhome/\n.pi/\nreplacement/\nsessions/\n");
   writeFileSync(join(cwd, "tracked.txt"), "base\n");
   git(cwd, "add", ".");
   git(cwd, "commit", "-m", "base");
@@ -63,10 +69,19 @@ export const finding = {
   confidence: 0.8,
 };
 
+/** Internal pilot measurement clock and session binding for measurement tests. */
+export interface ReviewHarnessPilot {
+  readonly now?: () => number;
+}
+
 /** Additional extensions and SuPi config sections loaded beside the Review extension. */
 export interface ReviewHarnessExtras {
   readonly extensions?: readonly ((pi: ExtensionAPI) => void)[];
   readonly config?: Record<string, unknown>;
+  /** Opt the Review extension's internal pilot measurement into this harness. */
+  readonly pilot?: ReviewHarnessPilot;
+  /** Persist the parent session to disk so the local report can read pilot records. */
+  readonly persistentParent?: boolean;
 }
 
 /** A background harness around the real Review extension and a real Git repository. */
@@ -78,10 +93,38 @@ export function reviewHarness(
   return backgroundHarness({
     sdk,
     extension: (pi) => {
-      reviewExtension(pi);
+      let active: Pick<ExtensionContext, "sessionManager"> | undefined;
+      pi.on("session_start", (_event, ctx) => {
+        active = ctx;
+      });
+      pi.on("session_shutdown", () => {
+        active = undefined;
+      });
+      const pilot = extras.pilot;
+      const session = createReviewPilotSession(
+        {
+          appendEntry: (customType, data) => {
+            if (!active) throw new Error("The session is unavailable.");
+            (active.sessionManager as SessionManager).appendCustomEntry(customType, data);
+          },
+        },
+        () => active,
+      );
+      reviewExtension(
+        pi,
+        pilot
+          ? {
+              pilot: () => ({
+                session,
+                ...(pilot.now ? { now: pilot.now } : {}),
+              }),
+            }
+          : undefined,
+      );
       for (const extension of extras.extensions ?? []) extension(pi);
     },
     childPrompt: (id) => `Review ${id} carefully.`,
+    ...(extras.persistentParent ? { persistentParent: true } : {}),
     projectTrusted: true,
     prepare: ({ directory }) => prepareRepository(directory, review, extras.config),
   });

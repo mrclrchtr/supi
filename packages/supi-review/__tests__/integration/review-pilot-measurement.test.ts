@@ -5,12 +5,16 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { completedRunResult, reviewerModel } from "../helpers/review-pilot.ts";
+import {
+  completedRunResult,
+  flushTasks,
+  pilotRecords,
+  reviewerModel,
+} from "../helpers/review-pilot.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
-import { REVIEW_PILOT_ENTRY_TYPE, type ReviewPilotRecord } from "../../src/pilot/records.ts";
 import { createReviewPilotSession } from "../../src/pilot/session.ts";
 import {
   executePreparedReview,
@@ -21,19 +25,6 @@ import {
 vi.setConfig({ testTimeout: 20_000 });
 
 const initializeRepository = repositoryTemplate();
-
-function pilotRecords(entries: readonly unknown[]): ReviewPilotRecord[] {
-  return entries.flatMap((entry) => {
-    const candidate = entry as { type?: unknown; customType?: unknown; data?: unknown };
-    return candidate.type === "custom" && candidate.customType === REVIEW_PILOT_ENTRY_TYPE
-      ? [candidate.data as ReviewPilotRecord]
-      : [];
-  });
-}
-
-function flushTasks(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
-}
 
 function bindPilotSession(current: () => SessionManager) {
   const appendEntry = vi.fn((customType: string, data: unknown) => {
@@ -141,6 +132,8 @@ describe("foreground Review pilot measurement", () => {
     });
     expect(start?.kind).toBe("review-start");
     if (start?.kind !== "review-start") return;
+    // The complete result carries the same identity for later feedback references.
+    expect(outcome.details.executionId).toBe(start.executionId);
     expect(start.projectKey).not.toContain(cwd);
     expect(JSON.stringify(start)).not.toContain(cwd);
     expect(JSON.stringify(start)).not.toContain("Review the frozen state.");

@@ -361,6 +361,8 @@ export interface TextPageReference {
 
 export interface ReviewBatchDetails {
   kind: "review-batch";
+  /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */
+  executionId?: string;
   snapshot: ReviewSnapshotSummary;
   review: ReviewInput;
   /** Optional path focus validated against the frozen after state. */
