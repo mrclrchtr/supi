@@ -55,8 +55,10 @@ const SOCIAL_BADGES = {
   "tree-sitter": ["./api", "AST queries", "bundled parsers"],
   web: ["web_fetch_md", "web_docs_search", "web_docs_fetch"],
 };
-// Flagship agent tools surfaced on the repository-level preview.
-const ROOT_BADGES = ["code_resolve", "review_run", "web_fetch_md"];
+const ROOT_BADGES = [
+  ["Code Intelligence", "Agent Delegation", "Code Review"],
+  ["Web & Docs", "Context & Costs", "Quality of Life"],
+];
 const SOCIAL_TAGLINES = {
   agent: ["Discovers explicit Agent Profiles and builds", "bounded child-session resource policy."],
   "agent-runtime": [
@@ -216,16 +218,35 @@ ${badgesSvg(badges)}`,
   });
 }
 
+function featureRowSvg(features, y) {
+  const widths = [224, 220, 188];
+  let x = BADGE_X;
+  return features
+    .map((feature, index) => {
+      const width = widths[index];
+      const svg = `    <g transform="translate(${x} ${y})">
+      <rect width="${width}" height="48" rx="24" fill="#363a4f" stroke="#494d64"/>
+      <circle cx="20" cy="24" r="5" fill="${BADGE_COLORS[index]}"/>
+      <text x="36" y="30" font-size="17" font-weight="600">${escapeXml(feature)}</text>
+    </g>`;
+      x += width + BADGE_GAP;
+      return svg;
+    })
+    .join("\n");
+}
+
 /** Repository-level preview for the root README banner and the root package.json image. */
 function renderRootSvg() {
   return frameSvg({
     title: "SuPi — extensions for the Pi coding agent",
-    desc: "SuPi — code intelligence, documentation, reviews, and context tools for the Pi coding agent.",
+    desc: escapeXml(ROOT_BADGES.flat().join(", ")),
     content: `${kindSvg("PI EXTENSION STACK")}
-  <text x="506" y="225" fill="#cad3f5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="56" font-weight="750">A developer tool belt</text>
-  <text x="506" y="296" fill="#cad3f5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif" font-size="50" font-weight="650">for the Pi coding agent</text>
-
-${badgesSvg(ROOT_BADGES)}`,
+  <g fill="#cad3f5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif">
+    <text x="506" y="216" font-size="58" font-weight="750">Supercharge your</text>
+    <text x="506" y="286" font-size="58" font-weight="750" fill="#8aadf4">Pi coding agent.</text>
+${featureRowSvg(ROOT_BADGES[0], 340)}
+${featureRowSvg(ROOT_BADGES[1], 402)}
+  </g>`,
   });
 }
 
