@@ -1,0 +1,19 @@
+{
+  "web": { "webSearchEnabled": false },
+  "input": {
+    "frame": true
+  },
+  "footer": {
+    "icons": "nerd",
+    "codexUsage": true,
+    "landingStatus": true
+  },
+  "sessionCapabilities": {
+    "profiles": {
+      "research": {
+        "excludedTools": ["debug"],
+        "hiddenSkills": ["implement", "tdd"]
+      }
+    }
+  }
+}

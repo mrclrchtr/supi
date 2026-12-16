@@ -1,106 +1,111 @@
 #!/usr/bin/env bash
-# Record README screenshots with vhs.
-#
-# Usage:
-#   screenshots/tapes/record.sh              # all tapes
-#   screenshots/tapes/record.sh supi-web     # selected tapes (names without .tape)
-#
-# Requires: vhs, ImageMagick (magick), Google Chrome (insights report only),
-# FiraCode Nerd Font Mono, and a Pi login for the model below.
-#
-# The script temporarily sets `quietStartup` in .pi/settings.json, routes child
-# sessions to the screenshot model in .pi/supi/config.json and .pi/supi/agents/,
-# and replaces ~/.pi/agent/supi/prompt-stash.json with demo entries. Everything
-# is restored on exit.
-# Screenshots show real local data (paths, session statistics). Review every
-# image for sensitive content before committing.
+# Record README assets with VHS, ffmpeg, ImageMagick, jq and FiraCode Nerd Font Mono.
+#   screenshots/tapes/record.sh                       # offline Extras demos
+#   screenshots/tapes/record.sh supi-extras-stash     # selected demo
+#   SCREENSHOT_AGENT_DIR=/path/to/demo/agent SCREENSHOT_MODEL=provider/model:off \
+#     screenshots/tapes/record.sh --live supi-web     # may send prompts and incur costs
+# Live tapes use a disposable copy of HEAD and a dedicated demo login. Supply
+# only demo data: auth.json, optional models.json, themes and sample sessions.
+# Check every frame before committing. Herdr needs its CLI; Insights needs Chrome.
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 TAPES="$ROOT/screenshots/tapes"
-SHOTS="$ROOT/screenshots"
-TMP=/tmp/supi-screenshots
+FIX="$TAPES/fixtures/extras-demo"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-STASH_FILE="$HOME/.pi/agent/supi/prompt-stash.json"
-INSIGHTS_DIR="$HOME/.pi/agent/supi/insights"
-
-export SCREENSHOT_MODEL="${SCREENSHOT_MODEL:-claude-code/claude-haiku-5-5:off}"
-export SCREENSHOT_THEME="${SCREENSHOT_THEME:-catppuccin-latte/catppuccin-macchiato}"
-
-cd "$ROOT"
-mkdir -p "$TMP"
-
-if [[ -e .pi/supi/agents ]]; then
-  echo ".pi/supi/agents already exists; refusing to overwrite it" >&2
-  exit 1
+live=false
+if [[ ${1:-} == --live ]]; then live=true; shift; fi
+if [[ ${1:-} == --help ]]; then head -9 "$0"; exit 0; fi
+if $live; then
+  : "${SCREENSHOT_AGENT_DIR:?Set SCREENSHOT_AGENT_DIR to a dedicated demo agent directory}"
+  : "${SCREENSHOT_MODEL:?Set SCREENSHOT_MODEL for live recording}"
+  [[ $# -gt 0 ]] || { echo "Specify live tape names" >&2; exit 2; }
+  agent=$(cd "$SCREENSHOT_AGENT_DIR" && pwd -P)
+  [[ -f $agent/auth.json ]] || { echo "Missing demo auth.json" >&2; exit 2; }
+elif [[ $# -eq 0 ]]; then
+  set -- supi-extras-stash supi-extras-capabilities supi-extras-input-footer
+  if command -v herdr >/dev/null; then set -- "$@" supi-extras-herdr; fi
 fi
-
-settings_backup="$TMP/settings.json"
-config_backup="$TMP/supi-config.json"
-cp .pi/settings.json "$settings_backup"
-cp .pi/supi/config.json "$config_backup"
-restore_stash() {
-  if [[ -f "$TMP/stash-backup.json" ]]; then
-    cp "$TMP/stash-backup.json" "$STASH_FILE"
-    rm "$TMP/stash-backup.json"
-  elif [[ -f "$TMP/stash-absent" ]]; then
-    rm -f "$STASH_FILE" "$TMP/stash-absent"
-  fi
-}
-restore() {
-  cp "$settings_backup" .pi/settings.json
-  cp "$config_backup" .pi/supi/config.json
-  rm -rf .pi/supi/agents
-  restore_stash
-}
-trap restore EXIT
-jq '. + {quietStartup: true}' "$settings_backup" > .pi/settings.json
-
-# Route every child session (reviewers, agent runs, suggestions,
-# improver) to the screenshot model so recordings stay cheap and repeatable.
-CHILD_MODEL="${SCREENSHOT_MODEL%%:*}"
-# Prompt suggestions stay off except in their own tape, so other recordings
-# do not show unrelated ghost text.
-write_config() {
-  local suggestion_model=$1
-  jq --arg m "$CHILD_MODEL" --arg s "$suggestion_model" '
-    .review += {agentModel: $m, reviewerThinkingLevel: "off", recoveryModel: "disabled",
-                postReviewPolicy: "report", auditEnabled: false}
-    | .promptSuggestions = {model: $s}
-    | .promptImprover = {model: $m}
-  ' "$config_backup" > .pi/supi/config.json
-}
-for profile in explore general; do
-  mkdir -p ".pi/supi/agents/$profile"
-  printf '{ "model": "%s", "thinking": "off" }\n' "$CHILD_MODEL" > ".pi/supi/agents/$profile/profile.json"
+for name in "$@"; do
+  [[ $name =~ ^supi-[a-z-]+$ && -f $TAPES/$name.tape ]] || { echo "Unknown tape: $name" >&2; exit 2; }
+  case $name in
+    supi-extras-stash|supi-extras-capabilities|supi-extras-input-footer|supi-extras-herdr)
+      if $live; then echo "Omit --live for $name" >&2; exit 2; fi ;;
+    *) if ! $live; then echo "$name needs --live" >&2; exit 2; fi ;;
+  esac
 done
 
-seed_stash() {
-  mkdir -p "$(dirname "$STASH_FILE")"
-  if [[ -f "$STASH_FILE" ]]; then cp "$STASH_FILE" "$TMP/stash-backup.json"; else touch "$TMP/stash-absent"; fi
-  node -e '
-    const now = Date.now();
-    const stashes = {};
-    [
-      ["Code review", "Review the changes since main for correctness, missing tests, and unclear naming."],
-      ["Release checklist", "Prepare the next release: run pnpm verify:ai and draft the root changelog."],
-      ["Refactor plan", "Propose a step-by-step plan to split the settings module into read and apply phases."],
-    ].forEach(([name, text], i) => {
-      const id = `stash-${now - i * 60000}-demo${i}`;
-      stashes[id] = { id, name, text, createdAt: now - i * 60000 };
-    });
-    require("fs").writeFileSync(process.argv[1], JSON.stringify({ stashes }, null, 2));
-  ' "$STASH_FILE"
+# Short paths also fit macOS's Unix socket limit for Herdr. Never reuse a
+# recording directory or let a stale capture satisfy the current run.
+TMP=$(mktemp -d /tmp/supi-shot.XXXXXXXX)
+TMP=$(cd "$TMP" && pwd -P)
+OUT="$TMP/screenshots"
+RENDER="$OUT/tapes/.render"
+work="$TMP/supi"
+demo="$TMP/.pi/agent"
+session="shot-${TMP##*.}"
+herdr_started=false
+clean() {
+  env -i HOME="$TMP" PATH="$PATH" USER=demo SHELL=/bin/bash TERM=xterm-256color \
+    LANG=en_US.UTF-8 PI_CODING_AGENT_DIR="$demo" TMPDIR="$TMP/tmp" "$@"
 }
+cleanup() {
+  if $herdr_started; then clean herdr session stop "$session" >/dev/null 2>&1 || true; fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+mkdir -p "$OUT" "$work" "$demo/supi" "$TMP/tmp"
+cp -R "$TAPES" "$OUT/"
+mkdir -p "$RENDER"
+cd "$TMP"
 
-# Render two cropped views of the newest insights HTML report.
+if $live; then
+  git -C "$ROOT" archive HEAD | tar -xf - -C "$work"
+  clean git -C "$work" init -q -b main
+  clean git -C "$work" add -A
+  clean git -C "$work" -c user.name=Demo -c user.email=demo@example.org commit -qm Snapshot
+  for dir in "$ROOT" "$ROOT"/packages/*; do
+    [[ -d $dir/node_modules ]] || continue
+    dest="$work${dir#"$ROOT"}"
+    if [[ -d $dest && ! -e $dest/node_modules ]]; then ln -s "$dir/node_modules" "$dest/node_modules"; fi
+  done
+  for item in auth.json models.json themes sessions; do
+    if [[ -e "$agent/$item" ]]; then cp -RL "$agent/$item" "$demo/"; fi
+  done
+  jq '.quietStartup = true' "$work/.pi/settings.json" > "$TMP/settings.json"
+  mv "$TMP/settings.json" "$work/.pi/settings.json"
+  cp "$work/.pi/supi/config.json" "$TMP/config.json"
+  model=${SCREENSHOT_MODEL%%:*}
+  for profile in explore general; do
+    mkdir -p "$work/.pi/supi/agents/$profile"
+    jq -n --arg model "$model" '{model:$model,thinking:"off"}' > "$work/.pi/supi/agents/$profile/profile.json"
+  done
+else
+  cp "$FIX"/{settings,models}.json "$demo/"
+  cp "$FIX/supi-config.json" "$demo/supi/config.json"
+  cp "$FIX/prompt-stash.json" "$demo/supi/"
+  mkdir -p "$TMP/.config/herdr"
+  cp "$FIX/herdr-config.toml" "$TMP/.config/herdr/config.toml"
+  clean git -C "$work" init -q -b main
+  echo '// Login form' > "$work/login.ts"
+  clean git -C "$work" add login.ts
+  clean git -C "$work" -c user.name=Demo -c user.email=demo@example.org commit -qm Initial
+  clean git -C "$work" switch -qc feature/login
+  echo '// Keyboard shortcuts' >> "$work/login.ts"
+  touch "$work/login.test.ts"
+fi
+
 render_insights() {
-  local report
-  report=$(ls -t "$INSIGHTS_DIR"/report-*.html | head -1)
+  local report="" candidate
+  for candidate in "$demo"/supi/insights/report-*.html; do
+    if [[ -f $candidate && $candidate -nt $report ]]; then report=$candidate; fi
+  done
+  [[ -n $report ]] || { echo "No demo Insights report" >&2; return 1; }
   # Header and stats only; project summaries can contain private details.
   sed 's#</head>#<style>.at-a-glance,.container > :not(h1):not(.subtitle):not(.failure-banner):not(.stats-row){display:none!important}</style></head>#' \
     "$report" > "$TMP/insights-2.html"
-  # First two chart rows only.
+  # The template literal belongs to JavaScript.
+  # shellcheck disable=SC2016
   node -e '
     const fs = require("fs");
     const html = fs.readFileSync(process.argv[1], "utf8");
@@ -121,69 +126,70 @@ render_insights() {
     fs.writeFileSync(process.argv[2], `${head}<body><div class="container">${rows.slice(0, 2).join("\n")}</div></body></html>`);
   ' "$report" "$TMP/insights-1.html"
   for n in 1 2; do
-    "$CHROME" --headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=1000,900 \
+    clean "$CHROME" --user-data-dir="$TMP/chrome" --headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=1000,900 \
       --screenshot="$TMP/insights-$n.png" "file://$TMP/insights-$n.html" 2>/dev/null
-    magick "$TMP/insights-$n.png" -trim -bordercolor '#f8fafc' -border 40 -resize 50% "$SHOTS/supi-insights-$n.png"
+    magick "$TMP/insights-$n.png" -trim -bordercolor '#f8fafc' -border 40 -resize 50% "$OUT/supi-insights-$n.png"
   done
 }
 
-run_tape() {
-  local name=$1
+record() {
+  local name=$1 suggestion=disabled
+  local theme=${SCREENSHOT_THEME:-system}
   echo "==> $name"
-  [[ $name == supi-extras-stash ]] && seed_stash
-  if [[ $name == supi-prompt-suggestions ]]; then write_config "$CHILD_MODEL"; else write_config disabled; fi
-  touch "$TMP/marker"
-  vhs "$TAPES/$name.tape" > "$TMP/$name.log" 2>&1 || { tail -5 "$TMP/$name.log"; return 1; }
+  if $live; then
+    if [[ $name == supi-prompt-suggestions ]]; then suggestion=$model; fi
+    if [[ $name == supi-context && -z ${SCREENSHOT_THEME:-} ]]; then theme=catppuccin-macchiato; fi
+    jq --arg m "$model" --arg s "$suggestion" '
+      .review += {agentModel:$m,reviewerThinkingLevel:"off",recoveryModel:"disabled",postReviewPolicy:"report",auditEnabled:false}
+      | .promptSuggestions = {model:$s} | .promptImprover = {model:$m}
+    ' "$TMP/config.json" > "$work/.pi/supi/config.json"
+    # Redirect historical absolute scratch paths in the disposable tape only.
+    sed "s|/tmp/supi-screenshots/|$RENDER/|g" "$TAPES/$name.tape" > "$OUT/tapes/$name.tape"
+  else
+    jq -c --arg cwd "$work" 'if .type == "session" then .cwd = $cwd else . end' "$FIX/demo.jsonl" > "$TMP/demo.jsonl"
+    if [[ $name == supi-extras-herdr ]]; then
+      clean herdr integration install pi >/dev/null
+      herdr_started=true
+    fi
+  fi
+  clean SCREENSHOT_DEMO_DIR="$work" SCREENSHOT_PI_DEMO="$FIX/pi-demo.sh" \
+    SCREENSHOT_SESSION="$TMP/demo.jsonl" SCREENSHOT_HERDR_SESSION="$session" \
+    SCREENSHOT_MODEL="${SCREENSHOT_MODEL:-}" SCREENSHOT_THEME="$theme" \
+    vhs "$OUT/tapes/$name.tape" > "$TMP/log" 2>&1 || { tail -12 "$TMP/log" >&2; return 1; }
+
   case $name in
-    supi-extras-stash) restore_stash ;;
-    supi-context)
-      # Keep the report header: summary, usage by category, system prompt composition.
-      # The report heading starts with an accent-colored diamond at x=30; find
-      # its first row and crop from just above it.
-      local y top=""
-      for ((y = 20; y < 1200; y += 2)); do
-        if [[ $(magick "$TMP/supi-context-full.png" -format "%[pixel:p{30,$y}]" info:) == "srgb(136,173,246)" ]]; then
-          top=$y
-          break
-        fi
-      done
-      [[ -n $top ]] || { echo "supi-context: report heading not found" >&2; return 1; }
-      magick "$TMP/supi-context-full.png" -crop "1400x460+0+$((top - 10))" +repage \
-        -bordercolor '#24273a' -border 0x20 "$SHOTS/supi-context.png" ;;
+    supi-extras-stash) cp "$RENDER/$name-full.png" "$OUT/$name.png" ;;
+    supi-extras-input-footer) magick "$RENDER/$name-full.png" -gravity South -crop 1540x173+0+0 +repage "$OUT/$name.png" ;;
+    supi-extras-herdr) magick "$RENDER/$name-full.png" -crop 424x136+24+266 +repage "$OUT/$name.png" ;;
+    supi-extras-capabilities) cp "$RENDER/$name.gif" "$OUT/$name.gif" ;;
     supi-insights) render_insights ;;
-    supi-extras-codemode)
-      # Keep only the codemode row and the reply below it.
-      magick "$TMP/supi-extras-codemode-full.png" -crop 1400x310+0+100 +repage \
-        -bordercolor '#24273a' -border 0x10 "$SHOTS/supi-extras-codemode.png" ;;
+    supi-extras-codemode) magick "$RENDER/$name-full.png" -crop 1400x310+0+100 +repage -bordercolor '#24273a' -border 0x10 "$OUT/$name.png" ;;
+    supi-context)
+      local y
+      for ((y = 20; y < 1200; y += 2)); do
+        if [[ $(magick "$RENDER/$name-full.png" -format "%[pixel:p{30,$y}]" info:) == "srgb(136,173,246)" ]]; then break; fi
+      done
+      (( y < 1200 )) || { echo "Report heading not found" >&2; return 1; }
+      magick "$RENDER/$name-full.png" -crop "1400x460+0+$((y - 10))" +repage -bordercolor '#24273a' -border 0x20 "$OUT/$name.png" ;;
   esac
-  # Palette-reduce new images; the pre-commit hook rejects files over 500 KB.
-  # (BSD find ends -exec at an argument after {} that starts with "+", so loop.)
-  local img
-  for img in "$SHOTS"/*.png; do
-    if [[ $img -nt "$TMP/marker" ]]; then
-      magick "$img" +dither -colors 256 -define png:compression-level=9 "PNG8:$img"
-    fi
-  done
-  # GIFs: 6 fps, 75% scale, 32-color palette, only changed rectangles per frame.
-  for img in "$SHOTS"/*.gif; do
-    if [[ $img -nt "$TMP/marker" ]]; then
-      ffmpeg -loglevel error -y -i "$img" -vf \
-        "fps=6,scale=iw*3/4:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=32:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-        "$TMP/optimized.gif"
-      mv "$TMP/optimized.gif" "$img"
-    fi
-  done
 }
 
-
-if [[ $# -gt 0 ]]; then
-  names=("$@")
-else
-  names=()
-  for f in "$TAPES"/*.tape; do
-    n=$(basename "$f" .tape)
-    [[ $n == _* ]] || names+=("$n")
-  done
-fi
-
-for n in "${names[@]}"; do run_tape "$n"; done
+for name in "$@"; do record "$name"; done
+for file in "$OUT"/*.png; do
+  [[ -f $file ]] || continue
+  magick "$file" -strip +dither -colors 256 "PNG8:$file"
+  [[ $(magick "$file" -format %k info:) -gt 4 ]] || { echo "Empty recording: $file" >&2; exit 1; }
+done
+for file in "$OUT"/*.gif; do
+  [[ -f $file && $(wc -c < "$file") -gt 500000 ]] || continue
+  ffmpeg -loglevel error -y -i "$file" -vf \
+    "fps=6,scale=iw*3/4:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=32:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+    "$TMP/optimized.gif"
+  mv "$TMP/optimized.gif" "$file"
+done
+for file in "$OUT"/*.png "$OUT"/*.gif; do
+  if [[ -f $file && ! -L $file ]]; then
+    [[ $(wc -c < "$file") -le 500000 ]] || { echo "Too large: $file" >&2; exit 1; }
+    cp "$file" "$ROOT/screenshots/"
+  fi
+done

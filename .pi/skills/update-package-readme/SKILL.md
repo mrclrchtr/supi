@@ -55,6 +55,7 @@ Keep it in your working notes, not in a repository file. One entry per fact: the
 - every registered tool, command, shortcut, setting, resource, and public export, with defaults and how a setting-gated tool is switched (`setToolsActive` causes; see `docs/conventions/tool-architecture.md` § Setting-gated tools)
 - limits, mode restrictions (TUI-only, trusted projects), persistence, supported file types, required binaries, services, and credentials
 - privacy, security, filesystem, Git, process, and sandbox boundaries
+- visual coverage: compare each user-visible workflow with the available screenshots and GIFs. Inspect the images and GIF frames, including paths, footer data, and startup output. Note missing or outdated views and any personal data without repeating it. Recommend the smallest set of visuals that covers the main workflows; leave capture and replacement to a separate task.
 - context cost (step 3)
 - stale, misleading, or unsupported claims in the current README and in direct claims elsewhere
 
@@ -128,5 +129,6 @@ Reply with:
 3. the context cost found, per channel
 4. each document changed and the main change
 5. validation performed
-6. open questions, ambiguities, and stale historical claims left unchanged
-7. a commit-type hint: user-visible documentation ships with the package, so commit it as `fix(<scope>)` (or `feat` for a newly documented capability), per `docs/conventions/release-preparation.md`
+6. visual gaps, outdated or sensitive assets, and the recommended changes, if any
+7. open questions, ambiguities, and stale historical claims left unchanged
+8. a commit-type hint: user-visible documentation ships with the package, so commit it as `fix(<scope>)` (or `feat` for a newly documented capability), per `docs/conventions/release-preparation.md`

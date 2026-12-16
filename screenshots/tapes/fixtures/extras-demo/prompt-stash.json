@@ -1,0 +1,22 @@
+{
+  "stashes": {
+    "stash-demo-code-review": {
+      "id": "stash-demo-code-review",
+      "name": "Code review",
+      "text": "Review the changes since main for correctness, missing tests, and unclear naming.",
+      "createdAt": 1797450820000
+    },
+    "stash-demo-release": {
+      "id": "stash-demo-release",
+      "name": "Release checklist",
+      "text": "Prepare the next release: run pnpm verify:ai and draft the root changelog.",
+      "createdAt": 1797450760000
+    },
+    "stash-demo-refactor": {
+      "id": "stash-demo-refactor",
+      "name": "Refactor plan",
+      "text": "Propose a step-by-step plan to split the settings module into read and apply phases.",
+      "createdAt": 1797450700000
+    }
+  }
+}

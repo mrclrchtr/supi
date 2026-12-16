@@ -1,0 +1,14 @@
+# Minimal Herdr configuration for the isolated sidebar screenshot recipe.
+onboarding = false
+
+[terminal]
+default_shell = "/bin/bash"
+shell_mode = "non_login"
+
+[ui]
+sidebar_width = 37
+sidebar_max_width = 42
+sidebar_min_width = 36
+
+[ui.sidebar.agents.rows_by_agent]
+pi = [["state_icon", "agent"], ["state_text"], ["$model", "$thinking", "$ctx"]]

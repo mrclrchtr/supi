@@ -12,12 +12,21 @@ Each test must protect an identifiable requirement against a plausible fault. Te
 6. **Make violations fail.** Assertions must fail when the claimed requirement is broken. Assert required preconditions and outcomes before narrowing or returning; missing handlers or unexpected result variants must not silently bypass the check. A no-throw assertion is sufficient only when successful completion is the requirement.
 7. **Stay stable through refactoring.** Internal rearrangements that preserve the protected contract should not require test changes. Mocked private forwarding, internal storage layouts, and implementation-derived snapshots are not substitutes for contract coverage.
 
+## Runtime checks before review
+
+For UI and integration changes, run focused tests first. Before requesting review, exercise the changed behavior through the entry point a user or client uses. A focused test counts if it crosses that boundary. For example, start Pi in fullscreen mode and send mouse input: rendering an image alone misses protocols that fullscreen startup disables.
+
+- For terminal interactions, use [the TUI probe](../../scripts/pi-tui-probe.mjs). For background turns, notices, and status records, use [the RPC probe](../../scripts/pi-rpc-probe.mjs).
+- For a live check in an existing Pi session, check out the commit under test in its worktree, then run `/reload`.
+- Include the revision, mode, action, and observed result in the review's `sharedContext`. Identify any unverified step and why. For example, a successful open command does not confirm what the application displayed.
+
 ## Review checkpoint
 
 When adding, changing, or reviewing tests, check:
 
 - What requirement and plausible fault does each test protect?
 - Which assertion would fail for that fault, and does the test exercise the relevant real subject or artifact?
+- For UI and integration claims, does the evidence cover startup, input dispatch, and the user-visible effect in the claimed mode?
 - Is the expectation independent of the implementation, or is the relationship itself the required contract?
 - Does existing coverage or static validation already catch the same fault at this boundary?
 - For real language servers, does the test assert an eventual state after restarts, recovery, or server-initiated work with a bounded `waitFor`? Single-shot assertions fit only states the product guarantees immediately.
