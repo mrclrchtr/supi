@@ -40,7 +40,7 @@ Run **implementer subagents** with `agent_run`, in the background where possible
 4. Use a fresh **implementer subagent** for each ticket or package in the checkout selected for its work. By default, use a new worktree (`new.worktree`) based on the integration branch. Each implementer subagent:
    - uses `read` to load the `tdd` skill's `SKILL.md` and follows it to build the ticket or package;
    - raises unresolved decisions as soon as they block safe progress;
-   - hands back a commit or accessible artifact pointer, checks with revision and outcome, deviations or assumptions, and unresolved decisions. Keep detailed logs available by reference; omit repeated setup and history.
+   - hands back a commit or accessible artifact pointer, each check with the revision it ran against and its outcome, deviations or assumptions, and unresolved decisions. Keep detailed logs available by reference; omit repeated setup and history.
 
 5. Integrate completed work using the integration method identified before dispatch. By default, use a **merger subagent** to merge the implementer's branch into the integration branch.
 

@@ -192,7 +192,7 @@ overrides:
   tree-sitter:peer: '*'
 
 patchedDependencies:
-  mattpocock-skills@*: 4a464c7618174e614c4168f7a7eae21ca6321bf1ecec2477ea7cf096beae58ca
+  mattpocock-skills@*: afc2a6ac6533ea8a0f37254995e4693293aca89d1d6cc77b44822097ff8d1aa3
 
 importers:
 
@@ -743,7 +743,7 @@ importers:
         version: 2.7.0
       mattpocock-skills:
         specifier: github:mattpocock/skills#4cf254eb8ad1036500595515332f8b3030c25cce
-        version: https://codeload.github.com/mattpocock/skills/tar.gz/4cf254eb8ad1036500595515332f8b3030c25cce(patch_hash=4a464c7618174e614c4168f7a7eae21ca6321bf1ecec2477ea7cf096beae58ca)
+        version: https://codeload.github.com/mattpocock/skills/tar.gz/4cf254eb8ad1036500595515332f8b3030c25cce(patch_hash=afc2a6ac6533ea8a0f37254995e4693293aca89d1d6cc77b44822097ff8d1aa3)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
@@ -4258,7 +4258,7 @@ snapshots:
 
   marked@18.4.1: {}
 
-  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/4cf254eb8ad1036500595515332f8b3030c25cce(patch_hash=4a464c7618174e614c4168f7a7eae21ca6321bf1ecec2477ea7cf096beae58ca): {}
+  mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/4cf254eb8ad1036500595515332f8b3030c25cce(patch_hash=afc2a6ac6533ea8a0f37254995e4693293aca89d1d6cc77b44822097ff8d1aa3): {}
 
   minimatch@11.0.9:
     dependencies:

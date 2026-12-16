@@ -76,7 +76,7 @@ diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-r
 +
 +Default to the full change: set `target.workingTree.from` to `git merge-base <fixed-point> HEAD`. Keep all applicable axes and criteria even for a narrow follow-up.
 +
-+For a repeat, compare the last review record with the current base, tip and working tree. Use the previous tip as `from` for a nonempty fix review when policy permits, all required axes completed (even with findings), the reviewed snapshot exactly matched that commit, it is an ancestor of HEAD, base and requirements are unchanged, and the affected scope is clear. Include staged, unstaged and untracked changes. Otherwise use the full change, including when evidence is incomplete or history was rewritten.
++For a repeat, compare the last review record with the current base, tip and working tree. Use the previous tip as `from` for a nonempty fix review only when repository and user instructions allow it, every currently applicable axis completed in the previous review (even with findings), the reviewed snapshot exactly matched that commit, it is an ancestor of HEAD, base and requirements are unchanged, and the affected scope is clear. Include staged, unstaged and untracked changes. Otherwise use the full change, including when evidence is incomplete or history was rewritten.
 +
 +In `sharedContext`, give the actual comparison commands and in-scope commits, relevant prior decisions with rationale, finding dispositions and new evidence, not old reports. Direct reviewers to verify fixes, conflict resolutions and interactions with changed dependencies or a new base even if the topic patch looks identical. Reopen accepted decisions only on new evidence; report new defects regardless.
 +
@@ -209,7 +209,7 @@ diff --git a/skills/engineering/implement-spec/SKILL.md b/skills/engineering/imp
 +4. Use a fresh **implementer subagent** for each ticket or package in the checkout selected for its work. By default, use a new worktree (`new.worktree`) based on the integration branch. Each implementer subagent:
 +   - uses `read` to load the `tdd` skill's `SKILL.md` and follows it to build the ticket or package;
 +   - raises unresolved decisions as soon as they block safe progress;
-+   - hands back a commit or accessible artifact pointer, checks with revision and outcome, deviations or assumptions, and unresolved decisions. Keep detailed logs available by reference; omit repeated setup and history.
++   - hands back a commit or accessible artifact pointer, each check with the revision it ran against and its outcome, deviations or assumptions, and unresolved decisions. Keep detailed logs available by reference; omit repeated setup and history.
 
 -5. Once an **implementer subagent** completes, merge its work to the integration branch with a **merger subagent**.
 +5. Integrate completed work using the integration method identified before dispatch. By default, use a **merger subagent** to merge the implementer's branch into the integration branch.
