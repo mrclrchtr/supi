@@ -76,7 +76,7 @@ function appendTaskStatus(
   if (result.diagnostics) lines.push("", ...formatChildFailureDiagnostics(result.diagnostics));
 }
 
-function formatTaskResult(result: ReviewTaskResult): string[] {
+function formatTaskResult(result: ReviewTaskResult, references: boolean): string[] {
   const lines = ["", `## ${result.taskId}`, `Review Mode: ${result.mode}`];
   if (result.audit) {
     lines.push(`Local replay: ${result.audit.artifactId} (expires ${result.audit.expiresAt})`);
@@ -93,10 +93,11 @@ function formatTaskResult(result: ReviewTaskResult): string[] {
     lines.push(`Criteria coverage: incomplete — ${result.criteriaCoverage.reason}`);
   }
   lines.push("", result.summary);
-  for (const finding of result.findings) {
+  for (const [position, finding] of result.findings.entries()) {
+    const reference = references ? `[${result.taskId}#${position}] ` : "";
     lines.push(
       "",
-      `- ${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
+      `- ${reference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
       ...(finding.location
         ? [
             `  Location: ${finding.location.path}:${finding.location.startLine}-${finding.location.endLine}`,
@@ -131,12 +132,16 @@ export interface ReviewBatchFormatOptions {
   readonly running?: boolean;
 }
 
-function formatTaskSections(details: ReviewBatchDetails, running: boolean): string[] {
-  if (!running) return details.results.flatMap(formatTaskResult);
+function formatTaskSections(
+  details: ReviewBatchDetails,
+  running: boolean,
+  references: boolean,
+): string[] {
+  if (!running) return details.results.flatMap((result) => formatTaskResult(result, references));
   return details.review.tasks.flatMap((task) => {
     const result = details.results.find((candidate) => candidate.taskId === task.id);
     return result
-      ? formatTaskResult(result)
+      ? formatTaskResult(result, references)
       : ["", `## ${task.id}`, `Review Mode: ${task.mode}`, "Status: running"];
   });
 }
@@ -146,9 +151,12 @@ export function formatReviewBatch(
   details: ReviewBatchDetails,
   options: ReviewBatchFormatOptions = {},
 ): string {
+  const executionId = details.executionId;
+  const references = Boolean(executionId);
   const lines = [
     options.running ? "# Review Still Running" : "# Review Finished",
     "",
+    ...(references ? [`Review ID: ${executionId}`] : []),
     `Target: ${details.snapshot.title}`,
     `Focus: ${formatScopeFocus(details.scope)}`,
     formatWorkspaceReceipt(details.workspaceReceipt),
@@ -165,6 +173,6 @@ export function formatReviewBatch(
       `Recovery: ${details.cleanupWarning.recoveryCommand}`,
     );
   }
-  lines.push(...formatTaskSections(details, options.running ?? false));
+  lines.push(...formatTaskSections(details, options.running ?? false, references));
   return lines.join("\n");
 }

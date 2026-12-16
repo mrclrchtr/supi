@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { normalizeReviewInput } from "../review-input.ts";
+import type { PiSessionBoundary } from "../session-boundary.ts";
 import {
   clampReviewThinkingLevel,
   REVIEWER_DEFAULT_THINKING_LEVEL,
@@ -21,12 +22,12 @@ import {
   type ReviewPilotStartRecord,
   type ReviewPilotTaskObservation,
 } from "./records.ts";
-import { type ReviewPilotSession, startReviewPilotRecord } from "./session.ts";
+import { startReviewPilotRecord } from "./session.ts";
 
 /** Internal opt-in measurement collaborators for one Review. */
 export interface ReviewPilotOptions {
   /** Session-bound durable sink; ownership and persistence failures are isolated. */
-  readonly session: ReviewPilotSession;
+  readonly session: PiSessionBoundary;
   /** Clock for persisted timestamps and elapsed durations; defaults to Date.now. */
   readonly now?: () => number;
   /** Delivery mode; defaults to foreground until background measurement opts in. */

@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { PiSessionBoundary } from "../session-boundary.ts";
 import {
   REVIEW_PILOT_ENTRY_TYPE,
   REVIEW_PILOT_RECORD_VERSION,
@@ -6,60 +6,9 @@ import {
   type ReviewPilotStartRecord,
 } from "./records.ts";
 
-/**
- * Session-bound persistence boundary for compact Review pilot observations.
- *
- * Every read and write re-reads the current owning session, so an unavailable or replaced
- * session is observed before any entry is appended.
- */
-export interface ReviewPilotSession {
-  /** Current owning session identity, or undefined when the session is unavailable. */
-  sessionId(): string | undefined;
-  /** Active branch entries of the owning session, or an empty list when unavailable. */
-  branch(): readonly unknown[];
-  /** Append one custom entry to the owning session; throws when the session is unavailable. */
-  appendEntry(customType: string, data: unknown): void;
-}
-
 /** Persists the one completion observation belonging to a written start record. */
 export interface ReviewPilotCommit {
   complete(record: ReviewPilotCompletionRecord): void;
-}
-
-/**
- * Bind a Pi extension session to the pilot record boundary. `current` is read on every operation
- * so a replaced or closed session is observed as a different or missing owner.
- */
-export function createReviewPilotSession(
-  pi: Pick<ExtensionAPI, "appendEntry">,
-  current: () => Pick<ExtensionContext, "sessionManager"> | undefined,
-): ReviewPilotSession {
-  return {
-    sessionId: () => readSessionId(current),
-    branch: () => readBranch(current),
-    appendEntry: (customType, data) => pi.appendEntry(customType, data),
-  };
-}
-
-function readSessionId(
-  current: () => Pick<ExtensionContext, "sessionManager"> | undefined,
-): string | undefined {
-  try {
-    const id = current()?.sessionManager.getSessionId();
-    return typeof id === "string" && id.length > 0 ? id : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function readBranch(
-  current: () => Pick<ExtensionContext, "sessionManager"> | undefined,
-): readonly unknown[] {
-  try {
-    return current()?.sessionManager.getBranch() ?? [];
-  } catch {
-    return [];
-  }
 }
 
 function isCurrentBranchStartRecord(entry: unknown, executionId: string): boolean {
@@ -90,7 +39,7 @@ function isCurrentBranchStartRecord(entry: unknown, executionId: string): boolea
  * or persistence failures return undefined and never throw into the Review workflow.
  */
 export function startReviewPilotRecord(
-  session: ReviewPilotSession,
+  session: PiSessionBoundary,
   record: ReviewPilotStartRecord,
 ): ReviewPilotCommit | undefined {
   try {

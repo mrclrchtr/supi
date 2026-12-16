@@ -188,6 +188,19 @@ describe("post-review policy", () => {
     }
   });
 
+  it("requests Finding Assessments only for a measured Review and never under report policy", () => {
+    const measured = { ...makeDetails(), executionId: "review-execution" };
+    for (const policy of ["ask", "verify", "verify-and-fix", "fix"] as const) {
+      const instruction = buildPostReviewInstruction(policy, measured, output) ?? "";
+      expect(instruction).toContain("review_feedback");
+      expect(instruction).toContain('"review-execution"');
+    }
+    expect(buildPostReviewInstruction("report", measured, output)).not.toContain("review_feedback");
+    expect(buildPostReviewInstruction("verify", makeDetails(), output)).not.toContain(
+      "review_feedback",
+    );
+  });
+
   it("keeps the applicability gate for every policy that can result in fixes", () => {
     for (const policy of ["ask", "verify", "verify-and-fix", "fix", "report"] as const) {
       const instruction = buildPostReviewInstruction(policy, makeDetails(), output) ?? "";

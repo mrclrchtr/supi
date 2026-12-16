@@ -12,8 +12,8 @@ import {
   type ControlledSdk,
 } from "@mrclrchtr/supi-test-utils/background";
 import { expect, vi } from "vitest";
-import { createReviewPilotSession } from "../../src/pilot/session.ts";
 import reviewExtension from "../../src/review.ts";
+import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import { git } from "./git.ts";
 
 /** Initialize the parent directory as a Git repository with an uncommitted change. */
@@ -101,7 +101,7 @@ export function reviewHarness(
         active = undefined;
       });
       const pilot = extras.pilot;
-      const session = createReviewPilotSession(
+      const session = createPiSessionBoundary(
         {
           appendEntry: (customType, data) => {
             if (!active) throw new Error("The session is unavailable.");

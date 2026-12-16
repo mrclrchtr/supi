@@ -17,7 +17,7 @@ import {
   type ReviewPilotTaskObservation,
 } from "../../src/pilot/records.ts";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
-import { createReviewPilotSession } from "../../src/pilot/session.ts";
+import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -767,7 +767,7 @@ describe("Review pilot baseline report", () => {
     const sessionsDir = tempDir("supi-review-report-sessions-");
     const manager = SessionManager.create(cwd, sessionsDir);
     manager.appendMessage({ role: "user", content: "Start SECRET INSTRUCTION", timestamp: 1 });
-    const session = createReviewPilotSession(
+    const session = createPiSessionBoundary(
       { appendEntry: (customType, data) => manager.appendCustomEntry(customType, data) },
       () => ({ sessionManager: manager }),
     );

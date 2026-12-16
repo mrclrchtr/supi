@@ -15,7 +15,7 @@ import {
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 
-import { createReviewPilotSession } from "../../src/pilot/session.ts";
+import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import {
   executePreparedReview,
   prepareReview,
@@ -30,7 +30,7 @@ function bindPilotSession(current: () => SessionManager) {
   const appendEntry = vi.fn((customType: string, data: unknown) => {
     current().appendCustomEntry(customType, data);
   });
-  const session = createReviewPilotSession({ appendEntry }, () => ({ sessionManager: current() }));
+  const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: current() }));
   return { session, appendEntry };
 }
 
@@ -59,7 +59,7 @@ describe("foreground Review pilot measurement", () => {
     const appendEntry = vi.fn((customType: string, data: unknown) => {
       manager.appendCustomEntry(customType, data);
     });
-    const session = createReviewPilotSession({ appendEntry }, () => ({ sessionManager: manager }));
+    const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: manager }));
     let clock = 10_000;
     const pending = new Map<string, (result: unknown) => void>();
     mocks.runReviewer.mockImplementation(
@@ -615,7 +615,7 @@ describe("foreground Review pilot measurement", () => {
     const appendEntry = vi.fn((customType: string, data: unknown) => {
       current.appendCustomEntry(customType, data);
     });
-    const session = createReviewPilotSession({ appendEntry }, () => ({ sessionManager: current }));
+    const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: current }));
     const pending = new Map<string, (result: unknown) => void>();
     mocks.runReviewer.mockImplementation(
       (invocation: { task: { id: string } }) =>
@@ -650,7 +650,7 @@ describe("foreground Review pilot measurement", () => {
     const appendEntry = vi.fn(() => {
       throw new Error("Session storage is unavailable.");
     });
-    const session = createReviewPilotSession({ appendEntry }, () => ({ sessionManager: manager }));
+    const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: manager }));
     const outcome = await runReview({
       cwd,
       target: {},
@@ -676,7 +676,7 @@ describe("foreground Review pilot measurement", () => {
       if (calls === 2) throw new Error("Completion storage is unavailable.");
       manager.appendCustomEntry(customType, data);
     });
-    const session = createReviewPilotSession({ appendEntry }, () => ({ sessionManager: manager }));
+    const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: manager }));
     const outcome = await runReview({
       cwd,
       target: {},
@@ -696,7 +696,7 @@ describe("foreground Review pilot measurement", () => {
   it("writes nothing when the owning session is unavailable", async () => {
     resolveWithCompleted();
     const appendEntry = vi.fn();
-    const session = createReviewPilotSession({ appendEntry }, () => undefined);
+    const session = createPiSessionBoundary({ appendEntry }, () => undefined);
     const outcome = await runReview({
       cwd,
       target: {},

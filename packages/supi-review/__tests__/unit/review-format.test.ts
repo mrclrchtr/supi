@@ -74,6 +74,8 @@ describe("formatReviewBatch", () => {
     expect(output).not.toContain("Packet SHA-256:");
     expect(output).not.toContain("Model: provider/model");
     expect(output).not.toContain("Usage:");
+    expect(output).not.toContain("Review ID:");
+    expect(output).toContain("- Bug [blocking;");
 
     const scopedOutput = formatReviewBatch({
       ...details,
@@ -81,6 +83,13 @@ describe("formatReviewBatch", () => {
     });
     expect(scopedOutput).toContain('Focus: path focus\n- "src/a.ts"\n- "docs/review guide.md"');
     expect(scopedOutput).not.toContain('"src/a.ts", "docs/review guide.md"');
+  });
+
+  it("shows the Review ID and original finding references only for a measured Review", () => {
+    const measured = formatReviewBatch({ ...details, executionId: "review-execution" });
+    expect(measured).toContain("Review ID: review-execution");
+    expect(measured).toContain("- [task#0] Bug [blocking;");
+    expect(formatReviewBatch(details)).not.toContain("[task#0]");
   });
 
   it("uses an after-state title for an all-state filesystem Review", () => {
