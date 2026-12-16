@@ -70,14 +70,17 @@ describe("Agent Run registry details", () => {
     });
     const dialog = new AgentsDialog({ runs: [run] }, dependencies());
     dialog.handleInput("\t");
+    const model = "Thinking: low · Model: test/model";
+    expect(dialog.render(60).join("\n")).toContain(model);
     dialog.handleInput("\n");
-    dialog.render(100);
+    expect(dialog.render(60).join("\n")).toContain(model);
     resolveLoad?.(document);
     dialog.handleInput("\t");
     await vi.waitFor(() => {
       expect(dialog.render(100).join("\n")).toContain("capture complete");
     });
     const details = dialog.render(100).join("\n");
+    expect(details).toContain(model);
     expect(details).toContain("Registry status: failed (prompt-rejected)");
     expect(details).toContain("Runtime totals: 8 turns · 12 tool uses · 175 tokens");
     dialog.dispose();

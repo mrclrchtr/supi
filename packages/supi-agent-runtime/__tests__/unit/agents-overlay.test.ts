@@ -119,6 +119,7 @@ describe("AgentsDialog", () => {
     const text = dialog.render(100).join("\n");
 
     expect(text).toContain("inspect-router");
+    expect(text).toContain("test/model (low)");
     expect(text).toContain("running");
     expect(text).toContain("read src/router.ts");
     expect(text).toContain("Search");
@@ -186,6 +187,9 @@ describe("AgentsDialog", () => {
     const dialog = new AgentsDialog(data(), dependencies({ done, keybindings }));
 
     dialog.handleInput("go");
+    expect(dialog.render(100).join("\n")).toContain(
+      "Thinking: high · Model: anthropic/claude-sonnet",
+    );
     expect(dialog.render(100).join("\n")).toContain("I found the caller.");
     expect(dialog.render(100).join("\n")).toContain("ctrl+shift+o");
     dialog.handleInput("back");

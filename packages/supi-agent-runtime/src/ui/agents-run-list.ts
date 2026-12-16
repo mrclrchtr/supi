@@ -55,8 +55,13 @@ export function runListItem(run: AgentsOverlayRun, now = Date.now()): SelectItem
   return {
     value: run.key,
     label: `${run.taskId} — ${run.label}`,
-    description: `${run.status} · ${formatElapsed(run, now)} · batch ${batchLabel}`,
+    description: `${run.status} · ${formatElapsed(run, now)} · batch ${batchLabel} · ${run.modelId} (${run.thinkingLevel})`,
   };
+}
+
+/** Keep the level visible even when the provider-qualified model ID is truncated. */
+export function formatRunModel(run: AgentsOverlayRun): string {
+  return `Thinking: ${run.thinkingLevel} · Model: ${run.modelId}`;
 }
 
 export function runListPreview(run: AgentsOverlayRun): string[] {
@@ -78,6 +83,7 @@ export function runListPreview(run: AgentsOverlayRun): string[] {
     : run.result?.finalText?.split("\n", 1)[0]?.trim();
   const usage = formatRunUsageStatus(run);
   return [
+    formatRunModel(run),
     ...(review ? [review] : []),
     ...(usage ? [usage] : []),
     ...(summary ? [`${run.active ? "Activity" : "Result"}: ${summary}`] : []),

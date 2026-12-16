@@ -6,7 +6,12 @@ import {
 import { type Input, type SelectList, truncateToWidth } from "@earendil-works/pi-tui";
 import type { AgentsOverlayRun } from "./agents-overlay-data.ts";
 import { centerLegend } from "./agents-overlay-render.ts";
-import { formatElapsed, type RunSection, runListPreview } from "./agents-run-list.ts";
+import {
+  formatElapsed,
+  formatRunModel,
+  type RunSection,
+  runListPreview,
+} from "./agents-run-list.ts";
 import { runSwitcherPosition } from "./agents-run-switcher.ts";
 import { formatRunUsageStatus, getRunUsageStatus } from "./agents-run-usage.ts";
 
@@ -51,7 +56,11 @@ export function renderRunPageHeading(options: {
   const usage = formatRunUsageStatus(run);
   const tone = getRunUsageStatus(run) === "uncollected" ? "warning" : "dim";
   return {
-    lines: [line(heading.text, width), ...(usage ? [line(theme.fg(tone, usage), width)] : [])],
+    lines: [
+      line(heading.text, width),
+      ...(run ? [line(theme.fg("dim", formatRunModel(run)), width)] : []),
+      ...(usage ? [line(theme.fg(tone, usage), width)] : []),
+    ],
     canSwitchRuns: heading.canSwitchRuns,
   };
 }
@@ -146,15 +155,17 @@ export function renderAgentsRunHeader(options: {
   readonly theme: Theme;
   readonly header: string;
   readonly tabs: string;
+  readonly page: "list" | "conversation" | "details";
   readonly width: number;
   readonly height: number;
   readonly steeringActive: boolean;
 }): string[] {
   const { theme, header, tabs, width, height, steeringActive } = options;
-  if (height <= 8 || steeringActive) return [line(`${header}  ${tabs}`, width)];
+  const compact = line(`${header}  ${tabs}`, width);
+  if (height <= 8 || steeringActive) return [compact];
+  // Share one row on run pages to leave room for the model without shrinking the transcript.
   return [
-    line(header, width),
-    line(tabs, width),
+    ...(options.page === "list" ? [line(header, width), line(tabs, width)] : [compact]),
     ...new DynamicBorder((text: string) => theme.fg("accent", text)).render(width),
   ];
 }

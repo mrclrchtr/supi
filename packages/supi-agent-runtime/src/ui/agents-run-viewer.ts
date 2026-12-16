@@ -136,6 +136,7 @@ export class AgentsRunViewer {
       theme: this.theme,
       header,
       tabs,
+      page: this.#page,
       width,
       height,
       steeringActive,
