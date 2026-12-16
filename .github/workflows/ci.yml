@@ -113,6 +113,7 @@ jobs:
       # declarations, WASM consistency, and the test suite without real language servers.
       - name: Run hk checks
         env:
+          HK_CACHE: "0"
           MISE_EXEC_AUTO_INSTALL: "false"
           SUPI_VITEST_REPORT: ${{ runner.temp }}/vitest-results.json
         run: mise exec -- hk check --all
