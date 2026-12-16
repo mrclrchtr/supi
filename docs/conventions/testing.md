@@ -36,6 +36,16 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 - Wait for a bounded, observable completion signal rather than spawning a process on each poll. Then verify the result through the real interface. For example, `worktree-delegation.test.ts` waits for lock files to disappear and checks Git's worktree inventory once.
 - Exercise equivalent inputs at the cheapest boundary that distinguishes them. Keep a representative end-to-end case for the wiring. For example, `review-workflow.test.ts` resolves Git revision spellings through the real resolver and checks out the resolved pair once, with HEAD elsewhere.
 
+## Local capacity pilot
+
+Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm exec devkit land --expect 1`. First put a Pitchfork build supporting `pitchfork exec` on PATH and check `pnpm exec devkit capacity status`. Use the same user supervisor and state directory across projects. The joint trial needs a live CPU budget of 14. Do not change personal settings or restart a busy supervisor to make a run fit.
+
+- Full local `test`, `test:ai`, `test:all` and `test:all:ai` runs each request 6 units once, including through check, verify and Land. This is not a worker count. Reporter and output options still reserve. The all suite keeps its reservation through the servers group.
+- CI, focused runs (files, projects, names, tags or shards), watch, policy, profiling and server-only scripts bypass admission. Direct Vitest calls also bypass it. Use the scripts for the pilot, not a second reservation around them. Use `pnpm check[:ai]` for live notices outside Land; raw hk can buffer them.
+- Never overlap Vitest in one checkout. Only a coordinated trial may overlap two SuPi suites in separate isolated worktrees, or one SuPi suite with an agreed 8-unit Octalog run. Capacity is not a checkout lock. Keep other work sequential.
+- If the budget is missing or a wait times out, inspect `pnpm exec devkit capacity status` and fix the supervisor or wait for holders to finish. Admission waits at most ten minutes; an earlier enclosing deadline still applies. Cancel normally. After SIGKILL or supervisor loss, check for surviving workers before retrying: reservations are cooperative.
+- Review like profiles with `pnpm exec devkit capacity stats --days 14 --json` after 20 complete observations. Keep the pilot opt-in until the joint measurements and release requirements in [#861](https://github.com/mrclrchtr/supi/issues/861) are met.
+
 ## Profiling test cost
 
 - `pnpm test:profile worktree-delegation` runs matching files from the landing suite (no `servers`) three times sequentially with one worker. Omit the filter for the whole suite. Set `--runs N` and `--workers N` to change the sample count and worker budget. Requires macOS or Linux with `/usr/bin/time`.

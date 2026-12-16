@@ -1,6 +1,13 @@
 # Settings of @mrclrchtr/devkit that differ from its defaults
 # (https://github.com/mrclrchtr/devkit#configuration).
 
+# Only full local Vitest runs with SUPI_CAPACITY=1 request this pilot weight.
+[capacity]
+project = "supi"
+
+[capacity.phases.vitest]
+cpu = 6
+
 [land]
 check = "mise exec -- hk check --all --quiet"
 # The claim label of an issue goes once its closing commits land (docs/agents/triage-labels.md).
