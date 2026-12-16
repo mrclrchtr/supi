@@ -23,7 +23,10 @@ Only include these when they add genuine value. Most ADRs won't need them.
 
 ## When a decision changes
 
-The code says _what_ the app does, and stays the source of truth for it. An ADR adds _why_. When the code moves on from an ADR, write a new ADR for the new decision, list the old approach in its Considered Options ("we did this, and dropped it, because..."), and delete the old ADR. Git keeps it. Also delete any ADR that fails the bar below.
+The code says _what_ the app does. An ADR adds _why_. Write a new ADR for the new decision and explain the old approach and why it changed under Considered Options.
+
+- **Partial replacement**: keep the decisions that still apply in the old ADR. State which part changed and link the two ADRs to each other.
+- **Full replacement**: delete the old ADR. Git keeps it.
 
 ## Numbering
 
