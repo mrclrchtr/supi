@@ -9,6 +9,7 @@ import {
   numberedFinding,
   submitFeedback,
 } from "../helpers/review-feedback.ts";
+import { containingLine } from "../helpers/review-fixtures.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -79,8 +80,11 @@ describe("review_feedback tool boundary", () => {
     expect(serializedRecord).not.toContain("Verdict");
 
     // Feedback never changes the original findings, Task Verdicts or model context.
-    expect(formatReviewBatch(details)).toContain("Verdict: ISSUES");
-    expect(formatReviewBatch(details)).toContain("[alpha#0] Finding 0");
+    const originalReport = formatReviewBatch(details);
+    expect(originalReport).toContain("Verdict: ISSUES");
+    expect(containingLine(originalReport, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
+    expect(containingLine(originalReport, "[alpha#1]", "[F2]", "Finding 1")).toBeDefined();
+    expect(containingLine(originalReport, "[beta#0]", "[F1]", "Finding 2")).toBeDefined();
     expect(JSON.stringify(current.manager.buildSessionContext().messages)).toBe(messagesBefore);
     const storedReport = current.manager
       .getBranch()

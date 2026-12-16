@@ -14,6 +14,7 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { foregroundResult, numberedFinding } from "../helpers/review-feedback.ts";
+import { containingLine } from "../helpers/review-fixtures.ts";
 import { pilotRecords } from "../helpers/review-pilot.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -56,10 +57,12 @@ describe("Review report finding references", () => {
     expect(report).toContain(`Review ID: ${executionId}`);
     expect(report).toContain("## alpha");
     expect(report).toContain("## beta");
-    expect(report).toContain("[alpha#0] Finding 0");
-    expect(report).toContain("[alpha#1] Finding 1");
-    expect(report).toContain("[beta#0] Finding 2");
-    expect(formatReviewBatch(details)).toContain(`[alpha#1] Finding 1`);
+    expect(containingLine(report, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
+    expect(containingLine(report, "[alpha#1]", "[F2]", "Finding 1")).toBeDefined();
+    expect(containingLine(report, "[beta#0]", "[F1]", "Finding 2")).toBeDefined();
+    expect(
+      containingLine(formatReviewBatch(details), "[alpha#1]", "[F2]", "Finding 1"),
+    ).toBeDefined();
   });
 
   it("keeps finding references in the spilled remainder of a long report", async () => {
@@ -84,7 +87,9 @@ describe("Review report finding references", () => {
     const spillPath = details.output.fullOutputPath ?? "";
     const spilled = readFileSync(spillPath, "utf8");
     for (let index = 0; index < longFindings.length; index++) {
-      expect(spilled).toContain(`[alpha#${index}] Finding ${index}`);
+      expect(
+        containingLine(spilled, `[alpha#${index}]`, `[F${index + 1}]`, `Finding ${index}`),
+      ).toBeDefined();
     }
     // Repeated reads return the same references from the spilled report.
     expect(readFileSync(spillPath, "utf8")).toBe(spilled);
@@ -118,7 +123,9 @@ describe("Review report finding references", () => {
     const spilled = readFileSync(spillPath, "utf8");
     expect(spilled).toContain(`Review ID: ${details.executionId}`);
     for (let index = 0; index < longFindings.length; index++) {
-      expect(spilled).toContain(`[alpha#${index}] Finding ${index}`);
+      expect(
+        containingLine(spilled, `[alpha#${index}]`, `[F${index + 1}]`, `Finding ${index}`),
+      ).toBeDefined();
     }
     // Repeated reads return the same references from the spilled collected report.
     expect(readFileSync(spillPath, "utf8")).toBe(spilled);
@@ -144,7 +151,8 @@ describe("Review report finding references", () => {
     expect(text(partial)).not.toContain("The configured Post-Review Policy is");
     const executionId = partialDetails.executionId ?? "";
     expect(text(partial)).toContain(`Review ID: ${executionId}`);
-    expect(text(partial)).toContain("[alpha#0] Finding 0");
+    // Partial results may not carry stable finding numbers until the Review completes.
+    expect(containingLine(text(partial), "[alpha#0]", "Finding 0")).toBeDefined();
     expect(text(partial)).not.toContain("[beta#0]");
 
     await submitReview(sdk, current, "beta", [numberedFinding(1)]);
@@ -159,8 +167,8 @@ describe("Review report finding references", () => {
     expect(completeDetails.executionId).toBe(executionId);
     const completeReport = text(complete);
     expect(completeReport).toContain(`Review ID: ${executionId}`);
-    expect(completeReport).toContain("[alpha#0] Finding 0");
-    expect(completeReport).toContain("[beta#0] Finding 1");
+    expect(containingLine(completeReport, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
+    expect(containingLine(completeReport, "[beta#0]", "[F1]", "Finding 1")).toBeDefined();
     expect(completeReport).toContain("The configured Post-Review Policy is `verify`");
     expect(completeReport).toContain("review_feedback");
     expect(completeReport).toContain(`Pass executionId ${JSON.stringify(executionId)}`);
@@ -188,7 +196,7 @@ describe("Review report finding references", () => {
     expect(text(foreground)).not.toContain("[alpha#");
     expect(text(foreground)).not.toContain("review_feedback");
     expect(text(foreground)).toContain("The configured Post-Review Policy is `verify`");
-    expect(text(foreground)).toContain("- Finding 0 [");
+    expect(containingLine(text(foreground), "[F1]", "Finding 0")).toBeDefined();
   });
 
   it("keeps unmeasured Background collections free of pilot IDs, references and feedback", async () => {
@@ -312,7 +320,7 @@ describe("post-review feedback behavior", () => {
       );
       expect(instruction).toContain("review_feedback");
       expect(instruction).toContain(JSON.stringify(executionId));
-      expect(instruction).toContain("[alpha#0] Finding 0");
+      expect(containingLine(instruction, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
     },
   );
 
@@ -343,7 +351,7 @@ describe("post-review feedback behavior", () => {
     expect(instruction).toContain(
       `Review ID: ${(result.details as unknown as ReviewBatchDetails).executionId}`,
     );
-    expect(instruction).toContain("[alpha#0] Finding 0");
+    expect(containingLine(instruction, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
   });
 
   it("requests nothing for a zero-finding Review", async () => {
