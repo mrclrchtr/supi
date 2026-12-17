@@ -59,7 +59,7 @@ A bounded parent-facing notice that a requested Reviewer Extension Set capabilit
 _Avoid_: review finding, provider diagnostic, task failure
 
 **Review Task**:
-One independent, caller-defined objective with a stable id and a required **Review Mode**. It may select one **Review Profile** and carries its own result and verdict.
+One independent, caller-defined objective with a stable id and a required **Review Mode**. It may select one **Review Profile** and carries its own result. Only a full assessment yields a **Task Verdict**.
 _Avoid_: Reviewer Assignment, Review Track, instruction block
 
 **Review Conversation**:
@@ -70,16 +70,30 @@ _Avoid_: Delegation Conversation, reviewer fork, audit replay
 An explicit continuation of one successfully completed **Review Task** that starts a new inspection-only **Reviewer Session** on a newly frozen **Review Target** from its saved **Review Conversation**, keeps the original assignment, and reports a new independent **Task Verdict**. Fresh Reviews stay the default, and a fresh sibling never inherits another reviewer's history; only successfully completed tasks qualify.
 _Avoid_: review retry, reviewer rerun, Review continuation, resume
 
+**Assessment Scope**:
+How much of the assigned **Review Target** the reviewer reassesses: the full assignment or only fixes and their effects. Independent of target endpoints and whether the reviewer has a saved **Review Conversation**. A full assessment of a smaller diff covers only that diff.
+_Avoid_: Review Scope, Review Mode
+
+**Fix Verification**:
+A partial assessment of a completed `change` task using its **Review Conversation**. It checks predecessor findings, carried obligations, changes and affected interactions against fresh evidence. It never satisfies a full review requirement. See the [internal contract](docs/adr/0025-separate-fix-verification-from-full-assessment.md).
+_Avoid_: Review Follow-up, Finding Verification, fix-only verdict
+
+**Verification Delta**:
+The change from the direct predecessor's actual reviewed snapshot to the current frozen snapshot. It guides **Fix Verification** without replacing the original pinned base or restricting findings to edited lines.
+
+**Verification Outcome**:
+The partial result of **Fix Verification**, never a **Task Verdict**. In priority order: `full_review_required` for unbounded impact, `issues` for a current blocker, `incomplete` for missing focused coverage or unresolved evidence gaps, otherwise `verified`.
+
 **Review Checkpoint**:
-The durable state of one completed **Review Task** saved with a delivered foreground result or a stored background collection: saved Reviewer Session context, original assignment, resolved **Review Criteria** identity, result, finding references and obligations. Only the latest successfully delivered or collected checkpoint on the active session branch can continue; it follows parent-session retention and is not a Local Reviewer Replay. A completed task that captured no usable new context keeps its report and verdict without a checkpoint or continuation reference, releasing its predecessor for retry.
+The durable state of one completed **Review Task** saved with a delivered foreground result or a stored background collection: saved Reviewer Session context, original assignment, resolved **Review Criteria** identity, result, finding references and obligations. Only the latest successfully delivered or collected checkpoint on the active session branch can continue; it follows parent-session retention and is not a Local Reviewer Replay. A completed full assessment that captured no usable new context keeps its report and verdict without a checkpoint or continuation reference, releasing its predecessor for retry. A **Fix Verification** that requires full reassessment must prevent another partial round.
 _Avoid_: Local Reviewer Replay, review audit, transcript, cached verdict
 
 **Predecessor Reconciliation**:
-The **Review Follow-up** submission's exactly one explained disposition for each direct predecessor finding and carried **Unverified Obligation**, by stable reference such as `F1`: `open` linked to a current finding, `resolved`, `not_applicable`, or `unverified`. Historical entries are not current findings and do not change finding counts.
+Exactly one explained reviewer disposition for each direct predecessor finding and carried **Unverified Obligation**, by stable reference such as `F1`: `open` linked to a current finding, `resolved`, `not_applicable`, or `unverified`. **Fix Verification** also permits `accepted` for a remaining limitation with documented authorization, not a verified fix. Caller claims are separate. Historical entries are not current findings and do not change finding counts.
 _Avoid_: rerun findings, historical verdict, finding diff
 
 **Unverified Obligation**:
-An `unverified` predecessor finding carried into the next **Review Follow-up** round. It is not a current finding, but forces **Task Verdict** `incomplete` unless a current blocking finding yields `issues`.
+An `unverified` predecessor finding carried into the next **Review Follow-up** or **Fix Verification**. It is not a current finding, but forces `incomplete` unless a current blocker yields `issues` or **Fix Verification** requires a full review.
 _Avoid_: open finding, unresolved history, stale finding
 
 **Review Profile**:
@@ -163,7 +177,7 @@ Repository evidence in a resolved Review Target. A `change` task receives the be
 _Avoid_: caller-checkout evidence, tool-dependent evidence authority
 
 **Task Verdict**:
-The Review Engine-derived result for one completed Review Task: `issues` when any finding blocks acceptance; otherwise `incomplete` when Criteria Coverage is incomplete (for a **Review Follow-up**, also when any **Unverified Obligation** remains, even with zero current findings); otherwise `pass_with_findings` for advisory findings or `pass` for none. It includes structured finding counts by blocking status and impact.
+The Review Engine-derived result for one completed full assessment: `issues` when any finding blocks acceptance; otherwise `incomplete` when Criteria Coverage is incomplete (for a **Review Follow-up**, also when any **Unverified Obligation** remains, even with zero current findings); otherwise `pass_with_findings` for advisory findings or `pass` for none. It includes structured finding counts by blocking status and impact.
 _Avoid_: reviewer verdict, run-level verdict, proof of correctness
 
 **Recoverable Submission Failure**:
