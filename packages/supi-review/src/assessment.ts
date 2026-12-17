@@ -1,5 +1,5 @@
 import type { ReviewFindingReconciliation } from "./reconciliation-types.ts";
-import type { ReviewFinding, TaskVerdict } from "./types.ts";
+import type { CriteriaCoverage, ReviewFinding, TaskVerdict } from "./types.ts";
 
 /** Coverage of the verification only, never of the entire original assignment. */
 type VerificationCoverage = { readonly checked: string; readonly excluded: string } & (
@@ -17,6 +17,7 @@ export type AcceptedLimitation = Pick<
 };
 
 type VerificationFacts = {
+  readonly criteriaCoverage: CriteriaCoverage;
   readonly coverage: VerificationCoverage;
   readonly findings: readonly ReviewFinding[];
   readonly reconciliation: readonly (ReviewFindingReconciliation | AcceptedLimitation)[];
@@ -35,14 +36,22 @@ export type AssessmentResult =
 
 /** Derive from validated current evidence, not caller dispositions or historical severity. */
 export function assessVerification({
+  criteriaCoverage,
   coverage,
   findings,
   reconciliation,
 }: VerificationFacts): VerificationResult {
-  const facts = { assessment: "verification", coverage, findings, reconciliation } as const;
+  const facts = {
+    assessment: "verification",
+    criteriaCoverage,
+    coverage,
+    findings,
+    reconciliation,
+  } as const;
   if (coverage.status === "unbounded") return { ...facts, outcome: "full_review_required" };
   if (findings.some((finding) => finding.blocksAcceptance)) return { ...facts, outcome: "issues" };
   if (
+    criteriaCoverage.status === "incomplete" ||
     coverage.status === "incomplete" ||
     reconciliation.some((entry) => entry.disposition === "unverified")
   ) {

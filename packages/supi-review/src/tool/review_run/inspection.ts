@@ -30,10 +30,19 @@ function targetRead(
   const file = relative(invocation.cwd, resolve(invocation.cwd, argument)).split(sep).join("/");
   if (invocation.task.mode === "change") {
     if (file === invocation.targetDiffPath) return { tool, patch: true };
-    if (!invocation.snapshot.changes.some((change) => change.path === file)) return undefined;
+    if (
+      !invocation.snapshot.changes.some((change) => change.path === file) &&
+      !invocation.verificationDelta?.changes.some((change) => change.path === file)
+    )
+      return undefined;
   }
   if (!file || isAbsolute(file) || /^(?:\.\.|\.git)(?:\/|$)/.test(file)) return undefined;
   return { tool, patch: false, file };
+}
+
+/** Only this exact frozen predecessor comparison is additional Git evidence during verification. */
+export function verificationDiffCommand(fromCommit: string) {
+  return `git diff --cached ${fromCommit} --`;
 }
 
 /** Accept the packet's Git commands, never shell pipelines or inventory flags. */
@@ -44,7 +53,8 @@ function targetCommand(invocation: ReviewerInvocation, command: unknown): Inspec
     ? "git diff HEAD"
     : `git diff ${target.fromCommit} ${target.toCommit}`;
   if (
-    command === invocation.verificationDiffCommand ||
+    (invocation.verificationDelta &&
+      command === verificationDiffCommand(invocation.verificationDelta.fromCommit)) ||
     command === diff ||
     (command.startsWith(`${diff} -- `) && /^[\w./-]+$/.test(command.slice(diff.length + 4)))
   )

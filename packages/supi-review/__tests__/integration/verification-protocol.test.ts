@@ -39,8 +39,10 @@ async function freeze(cwd: string) {
     join(cwd, "validate.ts"),
     "export const valid = rows => rows.every(row => row.quantity > 0);\n",
   );
+  writeFileSync(join(cwd, "limit.ts"), "export const limit = 10;\n");
   git(cwd, "add", ".");
   git(cwd, "commit", "-m", "A");
+  writeFileSync(join(cwd, "limit.ts"), "export const limit = Infinity;\n");
   writeFileSync(
     join(cwd, "modal.ts"),
     "import { valid } from './validate';\nexport const modal = rows => [rows, valid(rows)];\n",
@@ -61,6 +63,7 @@ async function freeze(cwd: string) {
     join(cwd, "modal.ts"),
     "import { valid } from './validate';\nexport const modal = rows => { const page = rows.slice(0,10); return [page, valid(page)]; };\n",
   );
+  writeFileSync(join(cwd, "limit.ts"), "export const limit = 10;\n");
   const snapshot = await resolveReviewSnapshot(cwd, { workingTree: { from: "HEAD^" } });
   const workspace = await materializeReviewWorkspace(snapshot);
   const criteriaIdentity = {
@@ -148,6 +151,7 @@ const complete = {
   ],
 };
 
+// Until activation, exercise the reviewer-visible packet and terminal tool, not a public verify task.
 function reviewer(options: Partial<Parameters<typeof prepareVerification>[0]> = {}) {
   const prepared = prepareVerification({ ...fixture.input, ...options });
   const messages = [
@@ -155,16 +159,14 @@ function reviewer(options: Partial<Parameters<typeof prepareVerification>[0]> = 
     ...read("modal.ts"),
     ...read("validate.ts"),
   ];
-  const { tool, submission } = prepared.submissionTools(
-    () => messages as AgentRunSessionView["messages"],
-  );
+  const { tool } = prepared.submissionTools(() => messages as AgentRunSessionView["messages"]);
   const send = (args: unknown) =>
     tool.execute("submit", args as never, undefined, undefined, {} as never);
-  return { ...prepared, send, submission };
+  return { ...prepared, send };
 }
 
 it("retains a regression at the unchanged validator when pagination hides invalid off-page quantities", async () => {
-  const { packet, send, submission } = reviewer();
+  const { packet, send } = reviewer();
   for (const fact of [
     fixture.input.evidence.delta.fromCommit,
     fixture.input.assignment.resolvedTarget.fromCommit!,
@@ -181,25 +183,26 @@ it("retains a regression at the unchanged validator when pagination hides invali
     location: { path: "validate.ts", startLine: 1 },
     blocksAcceptance: true,
   });
-  await send({ ...complete, findings: [regression] });
-  expect(submission.value).toMatchObject({
+  const { details } = await send({ ...complete, findings: [regression] });
+  expect(details).toMatchObject({
     assessment: "verification",
     outcome: "issues",
     findings: [regression],
     findingCounts: { blocking: 1 },
   });
-  expect(submission.value).not.toHaveProperty("verdict");
+  expect(details).not.toHaveProperty("verdict");
 });
 
 it("distinguishes missing criteria, incomplete inspection, and unbounded impact without dropping obligations", async () => {
   const criteria = reviewer();
-  await criteria.send({
+  const missing = await criteria.send({
     ...complete,
     criteriaCoverage: { status: "incomplete", reason: "Missing spec" },
   });
-  expect(criteria.submission.value).toMatchObject({
+  expect(missing.details).toMatchObject({
     outcome: "incomplete",
-    coverage: { reason: "Missing spec" },
+    coverage: complete.coverage,
+    criteriaCoverage: { status: "incomplete", reason: "Missing spec" },
   });
 
   const gap = reviewer();
@@ -215,8 +218,8 @@ it("distinguishes missing criteria, incomplete inspection, and unbounded impact 
   await expect(
     gap.send({ ...complete, reconciliation: [...reconciliation, carried] }),
   ).rejects.toThrow(/duplicate/);
-  await gap.send({ ...complete, reconciliation });
-  expect(gap.submission.value).toMatchObject({
+  const unresolved = await gap.send({ ...complete, reconciliation });
+  expect(unresolved.details).toMatchObject({
     outcome: "incomplete",
     obligations: [{ reference: "F3", explanation: carried.explanation }],
   });
@@ -225,11 +228,14 @@ it("distinguishes missing criteria, incomplete inspection, and unbounded impact 
     ["incomplete", "incomplete"],
     ["unbounded", "full_review_required"],
   ]) {
-    const { send, submission } = reviewer();
+    const { send } = reviewer();
     const coverage = { ...complete.coverage, status };
     await expect(send({ ...complete, coverage })).rejects.toThrow(/reason/i);
-    await send({ ...complete, coverage: { ...coverage, reason: "Dynamic callers unknown" } });
-    expect(submission.value).toMatchObject({
+    const result = await send({
+      ...complete,
+      coverage: { ...coverage, reason: "Dynamic callers unknown" },
+    });
+    expect(result.details).toMatchObject({
       outcome,
       coverage: { status, reason: "Dynamic callers unknown" },
     });
@@ -245,7 +251,7 @@ it("rejects ambiguous caller claims and never treats an unsupported decision as 
   ]) {
     expect(() => prepareVerification({ ...fixture.input, dispositions })).toThrow();
   }
-  const { send, submission, packet } = reviewer({ dispositions: [request] });
+  const { send, packet } = reviewer({ dispositions: [request] });
   expect(packet.prompt).toContain(request.reason);
   const accepted = {
     reference: "F1",
@@ -255,14 +261,24 @@ it("rejects ambiguous caller claims and never treats an unsupported decision as 
   const accept = (entry: unknown) =>
     send({ ...complete, reconciliation: [entry, complete.reconciliation[1]] });
   await expect(accept(accepted)).rejects.toThrow(/authorization/i);
-  await expect(accept({ ...accepted, authorization: request.reason })).rejects.toThrow(
-    /authorization/i,
-  );
   await expect(
-    accept({ ...accepted, authorization: decision, currentFinding: 1 }),
+    accept({ ...accepted, authorization: fixture.input.assignment.task.instructions }),
   ).rejects.toThrow();
-  await accept({ ...accepted, authorization: decision });
-  expect(submission.value).toMatchObject({
+  const approval = { by: "Product owner", quote: decision };
+  await expect(
+    accept({
+      ...accepted,
+      authorization: { ...approval, quote: fixture.input.assignment.task.instructions },
+    }),
+  ).rejects.toThrow(/authorization/i);
+  await expect(
+    accept({ ...accepted, authorization: { ...approval, quote: request.reason } }),
+  ).rejects.toThrow(/authorization/i);
+  await expect(
+    accept({ ...accepted, authorization: approval, currentFinding: 1 }),
+  ).rejects.toThrow();
+  const result = await accept({ ...accepted, authorization: approval });
+  expect(result.details).toMatchObject({
     outcome: "verified",
     findingCounts: { total: 0 },
     reconciliation: [
@@ -280,11 +296,11 @@ it("keeps accepted limitations closed unless new evidence links one to a current
     authorization: decision,
     finding: finding("No jump to page", { blocksAcceptance: true }),
   };
-  const { packet, send, submission } = reviewer({ accepted: [prior] });
+  const { packet, send } = reviewer({ accepted: [prior] });
   expect(packet.prompt).toContain(prior.explanation);
   await expect(send({ ...complete, findings: [prior.finding] })).rejects.toThrow(/evidence/i);
-  await send(complete);
-  expect(submission.value).toMatchObject({
+  const unchanged = await send(complete);
+  expect(unchanged.details).toMatchObject({
     outcome: "verified",
     accepted: [prior],
     reconciliation: complete.reconciliation,
@@ -309,8 +325,8 @@ it("keeps accepted limitations closed unless new evidence links one to a current
   ]) {
     await expect(next.send({ ...changed, reopened: [entry] })).rejects.toThrow();
   }
-  await next.send({ ...changed, reopened: [reopen] });
-  expect(next.submission.value).toMatchObject({
+  const reconsidered = await next.send({ ...changed, reopened: [reopen] });
+  expect(reconsidered.details).toMatchObject({
     outcome: "issues",
     accepted: [],
     reopened: [reopen],
@@ -361,6 +377,24 @@ it("rechecks current evidence at submission recovery even if a restored call reu
   }
 });
 
+it("credits a restored file only if it changed relative to the direct predecessor", async () => {
+  const { packet, submissionTools } = prepareVerification(fixture.input);
+  for (const path of ["validate.ts", "limit.ts"]) {
+    const messages = [{ role: "user", content: packet.prompt }, ...read(path)];
+    const { tool } = submissionTools(() => messages as AgentRunSessionView["messages"]);
+    const result = await tool.execute(
+      "submit",
+      complete as never,
+      undefined,
+      undefined,
+      {} as never,
+    );
+    expect(result.details).toMatchObject(
+      path === "limit.ts" ? { outcome: "verified" } : { reason: "missing-target-evidence" },
+    );
+  }
+});
+
 it("counts the packet's exact predecessor diff but not a different Git comparison", async () => {
   const { packet, submissionTools } = prepareVerification(fixture.input);
   const command = `git diff --cached ${fixture.input.evidence.delta.fromCommit} --`;
@@ -386,8 +420,16 @@ it("counts the packet's exact predecessor diff but not a different Git compariso
         content: [{ type: "text", text: output }],
       },
     ];
-    const { tool, submission } = submissionTools(() => messages as AgentRunSessionView["messages"]);
-    await tool.execute("submit", complete as never, undefined, undefined, {} as never);
-    expect(submission.value?.outcome).toBe(comparison === command ? "verified" : undefined);
+    const { tool } = submissionTools(() => messages as AgentRunSessionView["messages"]);
+    const result = await tool.execute(
+      "submit",
+      complete as never,
+      undefined,
+      undefined,
+      {} as never,
+    );
+    expect(result.details).toMatchObject(
+      comparison === command ? { outcome: "verified" } : { reason: "missing-target-evidence" },
+    );
   }
 });

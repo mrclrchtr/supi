@@ -1,15 +1,10 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
-import { type Static, Type } from "typebox";
+import type { Static } from "typebox";
 import { Value } from "typebox/value";
 import { type AcceptedLimitation, assessVerification } from "../../assessment.ts";
-import {
-  cloneFinding,
-  REVIEW_FINDING_DISPOSITIONS,
-  type ReviewPredecessorFinding,
-} from "../../reconciliation-types.ts";
-import { REVIEW_LIMITS } from "../../review-limits.ts";
-import type { CriteriaCoverage, ReviewerInvocation } from "../../types.ts";
+import { cloneFinding, type ReviewPredecessorFinding } from "../../reconciliation-types.ts";
+import type { ReviewerInvocation } from "../../types.ts";
 import {
   createReviewRecoveryDeclineTool,
   deliverReviewSubmission,
@@ -18,71 +13,19 @@ import {
 } from "./child-tools.ts";
 import { hasEvidenceBeforeSubmission } from "./inspection.ts";
 import { normalizeFollowUpReconciliation, sameFinding } from "./reconciliation.ts";
-import { reviewFindingReconciliationSchema, reviewSubmissionSchema } from "./schemas.ts";
+import { verificationSubmissionSchema as parameters } from "./schemas.ts";
 import { normalizeSubmissionFields, type ReviewSubmissionInput } from "./submission-fields.ts";
-
-const detail = Type.String({
-  pattern: "\\S",
-  maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
-});
-const parameters = Type.Object(
-  {
-    ...reviewSubmissionSchema.properties,
-    coverage: Type.Object(
-      {
-        status: Type.Enum(["complete", "incomplete", "unbounded"] as const, { type: "string" }),
-        reason: Type.Optional(Type.String({ ...detail })),
-        checked: detail,
-        excluded: detail,
-      },
-      { additionalProperties: false },
-    ),
-    reopened: Type.Optional(
-      Type.Array(
-        Type.Object(
-          {
-            reference: reviewFindingReconciliationSchema.properties.reference,
-            currentFinding: Type.Integer({ minimum: 1 }),
-            newEvidence: detail,
-          },
-          { additionalProperties: false },
-        ),
-      ),
-    ),
-    reconciliation: Type.Array(
-      Type.Object(
-        {
-          ...reviewFindingReconciliationSchema.properties,
-          disposition: Type.Enum([...REVIEW_FINDING_DISPOSITIONS, "accepted"] as const, {
-            type: "string",
-          }),
-          authorization: Type.Optional(
-            Type.String({
-              ...detail,
-              description: "Only for accepted: quote the binding decision, not a caller claim.",
-            }),
-          ),
-        },
-        { additionalProperties: false },
-      ),
-    ),
-  },
-  { additionalProperties: false },
-);
 
 type Input = Static<typeof parameters>;
 
-function focusedCoverage(
-  { status, checked, excluded, reason }: Input["coverage"],
-  criteria: CriteriaCoverage,
-) {
+/** Focused inspection gaps are distinct from unavailable criteria; either can prevent verification. */
+function focusedCoverage({ status, checked, excluded, reason }: Input["coverage"]) {
   const scope = { checked: checked.trim(), excluded: excluded.trim() };
   if (status !== "complete") {
     if (!reason?.trim()) throw new Error("Missing focused coverage reason.");
     return { ...scope, status, reason: reason.trim() };
   }
   if (reason !== undefined) throw new Error("Omit the reason for complete focused coverage.");
-  if (criteria.status === "incomplete") return { ...scope, ...criteria };
   return { ...scope, status: "complete" as const };
 }
 
@@ -96,13 +39,17 @@ interface ReconciliationContext {
 function authorized(entry: Input["reconciliation"][number], context: ReconciliationContext) {
   const target = context.targets.find((item) => item.reference === entry.reference);
   if (!target) throw new Error("Unknown accepted reference.");
-  const authorization = entry.authorization?.trim();
+  const authorization = entry.authorization?.quote.trim();
+  const authority = entry.authorization?.by.trim();
   if (
     !authorization ||
+    !authority ||
+    authority === authorization ||
+    !authorization.includes(authority) ||
     !context.sources.some((text) => `\n${text.trim()}\n`.includes(`\n${authorization}\n`))
   ) {
     throw new Error(
-      "Accepted limitations require authorization from the assignment or current criteria.",
+      "Quote authorization naming the decision-maker from the embedded constraints or criteria. Otherwise report open or unverified.",
     );
   }
   if (entry.currentFinding !== undefined)
@@ -116,6 +63,7 @@ function authorized(entry: Input["reconciliation"][number], context: Reconciliat
   };
 }
 
+/** Require one entry per target and restore predecessor order across both disposition sets. */
 function reconcile(
   entries: Input["reconciliation"],
   context: ReconciliationContext,
@@ -176,7 +124,8 @@ function normalize(args: Input, context: ReconciliationContext) {
       throw new Error("Reporting an accepted limitation requires new evidence.");
   }
   const result = assessVerification({
-    coverage: focusedCoverage(args.coverage, fields.criteriaCoverage),
+    coverage: focusedCoverage(args.coverage),
+    criteriaCoverage: fields.criteriaCoverage,
     findings: fields.findings,
     reconciliation,
   });

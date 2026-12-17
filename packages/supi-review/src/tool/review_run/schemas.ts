@@ -272,3 +272,64 @@ export const reviewFollowUpSubmissionSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
+const verificationDetail = Type.String({
+  pattern: "\\S",
+  maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
+});
+
+/** Focused submit_review only. Neither full assessment accepts limitations or partial coverage. */
+export const verificationSubmissionSchema = Type.Object(
+  {
+    ...reviewSubmissionFields(),
+    coverage: Type.Object(
+      {
+        status: Type.Enum(["complete", "incomplete", "unbounded"] as const, { type: "string" }),
+        reason: Type.Optional(Type.String({ ...verificationDetail })),
+        checked: verificationDetail,
+        excluded: verificationDetail,
+      },
+      { additionalProperties: false },
+    ),
+    reopened: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            reference: reviewFindingReconciliationSchema.properties.reference,
+            currentFinding: Type.Integer({ minimum: 1 }),
+            newEvidence: verificationDetail,
+          },
+          { additionalProperties: false },
+        ),
+      ),
+    ),
+    reconciliation: Type.Array(
+      Type.Object(
+        {
+          ...reviewFindingReconciliationSchema.properties,
+          disposition: Type.Enum([...REVIEW_FINDING_DISPOSITIONS, "accepted"] as const, {
+            type: "string",
+          }),
+          authorization: Type.Optional(
+            Type.Object(
+              {
+                by: Type.String({
+                  ...verificationDetail,
+                  description: "Decision-maker explicitly named in the quote.",
+                }),
+                quote: Type.String({
+                  ...verificationDetail,
+                  description:
+                    "Binding decision authorizing this limitation, not a requirement or caller claim.",
+                }),
+              },
+              { additionalProperties: false, description: "Required only for accepted." },
+            ),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);

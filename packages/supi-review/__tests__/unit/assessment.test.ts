@@ -10,6 +10,7 @@ const blocker: ReviewFinding = {
   effort: "small",
   impact: "high",
 };
+const criteriaCoverage = { status: "complete" } as const;
 const coverage = { status: "complete", checked: "Validation", excluded: "Other screens" } as const;
 const pending = {
   reference: "F1",
@@ -20,6 +21,7 @@ const pending = {
 
 it("requires a full review without losing known blockers or unresolved obligations", () => {
   const result = assessVerification({
+    criteriaCoverage,
     coverage: { ...coverage, status: "unbounded", reason: "Unknown downstream consumers" },
     findings: [blocker],
     reconciliation: [pending],
@@ -30,10 +32,11 @@ it("requires a full review without losing known blockers or unresolved obligatio
 });
 
 it("prioritizes current blockers over evidence gaps, but not historical blockers", () => {
-  const facts = { coverage, reconciliation: [pending] };
+  const facts = { criteriaCoverage, coverage, reconciliation: [pending] };
   expect(assessVerification({ ...facts, findings: [blocker] }).outcome).toBe("issues");
   expect(assessVerification({ ...facts, findings: [] }).outcome).toBe("incomplete");
   const gap = {
+    criteriaCoverage,
     coverage: { ...coverage, status: "incomplete", reason: "Missing dependency" },
     reconciliation: [],
   } as const;
@@ -49,6 +52,7 @@ it("keeps authorized limitations distinct from fixes and never promotes verifica
     authorization: "User decision in the approved brief, section 2",
   } as const;
   const result = assessVerification({
+    criteriaCoverage,
     coverage,
     findings: [{ ...blocker, blocksAcceptance: false }],
     reconciliation: [accepted],
