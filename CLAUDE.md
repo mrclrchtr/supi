@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Pi loads SuPi TypeScript extensions from this session's working tree; no build step. After edits, `/reload` or restart Pi. For UI and integration changes, follow [Runtime checks before review](docs/conventions/testing.md#runtime-checks-before-review).
+Pi loads SuPi TypeScript extensions from this session's working tree; no build step. After edits, `/reload` or restart Pi.
 
 ## Development status
 
