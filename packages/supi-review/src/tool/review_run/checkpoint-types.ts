@@ -98,9 +98,7 @@ export interface ReviewRunContinuation {
 export interface ReviewPreparedCapture {
   readonly repositoryRoot: string;
   readonly requestedTarget: ReviewTargetSpec;
-  readonly resolvedTarget: ResolvedReviewTarget;
-  readonly matchesCommit: boolean;
-  readonly diffHash: string;
+  readonly snapshot: ReviewedSnapshot;
   readonly criteriaDigests: ReadonlyMap<string, string>;
   readonly criteriaIdentities: ReadonlyMap<string, ReviewCriteriaIdentity>;
 }

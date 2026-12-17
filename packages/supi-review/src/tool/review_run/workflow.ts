@@ -211,9 +211,11 @@ async function prepareReviewCore(
     input.capture.prepared = {
       repositoryRoot: snapshot.repositoryRoot,
       requestedTarget: snapshot.requestedTarget,
-      resolvedTarget: snapshot.target,
-      diffHash: snapshot.diffHash,
-      matchesCommit: workspace.matchesCommit,
+      snapshot: {
+        target: snapshot.target,
+        diffHash: snapshot.diffHash,
+        matchesCommit: workspace.matchesCommit,
+      },
       criteriaDigests,
       criteriaIdentities,
     };

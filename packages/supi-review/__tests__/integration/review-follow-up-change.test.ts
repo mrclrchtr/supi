@@ -90,16 +90,20 @@ describe("Change Review Follow-ups", () => {
     if (!saved.round) throw new Error("Missing snapshot");
     saved.round.lastFullCheckpointId = "wrong-round";
     const restore = () => readSavedReviewConversations(reviewRunEntries(current)).conversations[0];
-    expect(restore()?.unavailableReason).toMatch(/snapshot/i);
+    const tasks = [{ continue: { conversationId } }];
+    await expect(current.invoke("review_run", { mode: "foreground", tasks })).rejects.toThrow(
+      /snapshot/i,
+    );
     delete saved.round;
     saved.version = 2;
     expect(restore()?.latest?.checkpointId).toBe(latest?.checkpointId);
     expect(restore()?.latest?.round).toBeUndefined();
-    const third = await startReview(current, { tasks: [{ continue: { conversationId } }] }, 2);
+    const third = await startReview(current, { tasks }, 2);
     inspectTarget(third.child, "tracked.txt", "later edit\n");
     await submitSuccess(third.child, "THIRD REVIEW");
-    await third.pending;
-    expect(restore()?.latest?.round).toMatchObject({ matchesCommit: false });
+    expect(resultsOf(await third.pending)[0]?.checkpoint).toMatchObject({
+      round: { matchesCommit: false },
+    });
   });
 
   it("pins the original base after its ref moves and reports a new blocker in a changed caller", async () => {

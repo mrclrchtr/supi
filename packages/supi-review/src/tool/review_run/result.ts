@@ -91,7 +91,7 @@ function checkpointPlans(
       scope: scope ?? {},
       repositoryRoot: prepared.repositoryRoot,
       requestedTarget: prepared.requestedTarget,
-      resolvedTarget: prepared.resolvedTarget,
+      resolvedTarget: prepared.snapshot.target,
       criteriaDigest,
     };
     plans.set(task.id, {
@@ -148,11 +148,7 @@ function storedTaskResult(
     parentCheckpointId: plan.parentCheckpointId,
     taskId: plan.taskId,
     assignment: plan.assignment,
-    snapshot: {
-      target: prepared.resolvedTarget,
-      diffHash: prepared.diffHash,
-      matchesCommit: prepared.matchesCommit,
-    },
+    snapshot: prepared.snapshot,
     criteriaIdentity,
     result: checkpointResult,
   });
