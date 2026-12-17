@@ -62,13 +62,13 @@ Ask for approval. Apply requested edits and show the result again. Pushing publi
 
 1. `git add -A && git commit -m "chore: release X.Y.Z"` with hooks enabled. A re-prepare can leave nothing to commit; then add `--allow-empty`, because CI releases only from a new Release Commit at the tip of main.
 2. Run the CI release gate locally; `--before-push` also fetches `origin/main` and requires it to be the Release Commit's parent:
-   `RELEASE_SHA=$(git rev-parse HEAD) RELEASE_VERSION=X.Y.Z node scripts/release-validation.mjs --before-push`.
+   `release_sha=$(git rev-parse HEAD) && RELEASE_SHA="$release_sha" RELEASE_VERSION=X.Y.Z node scripts/release-validation.mjs --before-push && echo "$release_sha"`.
    On failure, fix it with `git commit --amend --no-edit` and rerun. When `origin/main` advanced, follow its message; the recovery table has the same row.
-3. `git push origin main`. If main only accepts PRs, open one and rebase-merge it. The repository does not squash-merge; a tip subject other than exactly `chore: release X.Y.Z`, such as one with a `(#N)` suffix, fails CI planning. Record the full SHA of the Release Commit on `main` for the CI and tag checks.
+3. `git push origin main`. Record the validated SHA from step 2 as `<release-sha>`. If main only accepts PRs, open one and rebase-merge it. Use the merged SHA instead: `gh pr view <number> --json mergeCommit --jq '.mergeCommit.oid'`, then `git fetch origin main`. The tip subject must remain exactly `chore: release X.Y.Z`; a `(#N)` suffix fails CI planning.
 
 ## 6. Watch CI
 
-1. Run `pnpm exec devkit github run watch --commit <release-sha>` (bash `timeout` 2100). It finds the newest `ci.yml` run of the recorded Release Commit, waits through transient GitHub API errors, and prints `<conclusion> <url>`; the run ID is the last segment of the URL.
+1. Watch the push with `pnpm exec devkit github run watch --commit <release-sha>` (bash `timeout` 2100). For a manual `workflow_dispatch` retry, use `pnpm exec devkit github run watch <run-id>` with the dispatched run's ID instead: its branch tip may differ from `<release-sha>`. The watch prints `<conclusion> <url>`; the run ID is the last segment of the URL.
 2. Act on its exit code:
    - **0**: the run is green; continue with step 3.
    - **1** with a conclusion line: the run failed, and the failure excerpts follow; continue with step 4. **1** with a `✗` line is an error of the watch itself; report it.
