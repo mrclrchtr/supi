@@ -107,12 +107,11 @@ function appendTaskStatus(
 
 /** Renderer-neutral facts of one predecessor reconciliation row. */
 export interface ReconciliationEntryFacts {
-  readonly reference: string;
+  readonly referenceLabel: string;
   readonly disposition: ReviewFindingDispositionKind;
   readonly title: string;
   readonly explanation: string;
   readonly carriedLabel: string;
-  readonly currentFindingLink: string;
 }
 
 /**
@@ -134,34 +133,31 @@ function reconciliationEntryFacts(
   findings: readonly ReviewFinding[],
   references: readonly string[] | undefined,
 ): ReconciliationEntryFacts {
-  const currentPosition =
-    entry.disposition === "open" && entry.currentFinding !== undefined
-      ? entry.currentFinding
-      : undefined;
-  const linked = currentPosition === undefined ? undefined : findings[currentPosition - 1];
-  const linkedReference =
-    currentPosition === undefined ? undefined : references?.[currentPosition - 1];
+  let referenceLabel = entry.reference;
+  let title = entry.finding.title;
+  if (entry.disposition === "open" && entry.currentFinding !== undefined) {
+    const index = entry.currentFinding - 1;
+    const target = references?.[index] ?? `current finding ${entry.currentFinding}`;
+    referenceLabel += ` → ${target}`;
+    const linked = findings[index];
+    if (linked && linked.title !== title) title += ` (now: ${linked.title})`;
+  }
   return {
-    reference: entry.reference,
+    referenceLabel,
     disposition: entry.disposition,
-    title: entry.finding.title,
+    title,
     explanation: entry.explanation,
-    carriedLabel: entry.disposition === "unverified" ? " (carried obligation)" : "",
-    currentFindingLink:
-      currentPosition === undefined
-        ? ""
-        : ` → current finding ${currentPosition}${linkedReference ? ` [${linkedReference}]` : ""}${linked ? ` (${linked.title})` : ""}`,
+    carriedLabel: entry.disposition === "unverified" ? " (carried)" : "",
   };
 }
 
 function carriedObligationFacts(obligation: ReviewObligation): ReconciliationEntryFacts {
   return {
-    reference: obligation.reference,
+    referenceLabel: obligation.reference,
     disposition: "unverified",
     title: obligation.finding.title,
     explanation: obligation.explanation,
-    carriedLabel: " (carried obligation)",
-    currentFindingLink: "",
+    carriedLabel: " (carried)",
   };
 }
 
@@ -189,7 +185,7 @@ function appendReconciliation(
   lines.push("", "Predecessor reconciliation:");
   for (const fact of facts) {
     lines.push(
-      `- ${fact.reference} ${fact.disposition}${fact.carriedLabel}: ${fact.title}${fact.currentFindingLink}`,
+      `- ${fact.referenceLabel} · ${fact.disposition}${fact.carriedLabel}: ${fact.title}`,
       `  ${fact.explanation}`,
     );
   }

@@ -505,10 +505,12 @@ describe("review_run TUI", () => {
       .join("\n");
 
     const openLine = containingLine(output, "F1", "Moved issue");
-    expect(openLine).toContain("current finding 1 [F5]");
+    expect(openLine).toContain("F1 → F5");
+    expect(openLine).toContain("open");
+    expect(openLine).not.toContain("current finding 1");
     expect(openLine).toContain("New regression");
     expect(containingLine(output, "[F5]", "New regression")).toContain("BLOCKING");
-    expect(containingLine(output, "F4", "Unverified issue")).toContain("carried obligation");
+    expect(containingLine(output, "F4", "Unverified issue")).toContain("carried");
     expect(output).toContain("1 finding");
     expect(output).not.toContain("5 findings");
   });
@@ -571,7 +573,7 @@ describe("review_run TUI", () => {
     expect(output).toContain("The flagged code was removed.");
     const unverifiedLine = containingLine(output, "F4", "Unverified issue");
     expect(unverifiedLine).toContain("unverified");
-    expect(unverifiedLine).toContain("carried obligation");
+    expect(unverifiedLine).toContain("carried");
     expect(output).toContain("The generated artifact is unavailable.");
 
     const collapsed = renderRunResult(

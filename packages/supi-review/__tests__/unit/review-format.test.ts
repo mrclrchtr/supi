@@ -213,11 +213,13 @@ describe("formatReviewBatch", () => {
 
     expect(containingLine(currentSection, "[F5]", "New regression")).toContain("blocking");
     const openLine = containingLine(output, "F1", "Moved issue");
-    expect(openLine).toContain("current finding 1 [F5]");
+    expect(openLine).toContain("F1 → F5");
+    expect(openLine).toContain("open");
+    expect(openLine).not.toContain("current finding 1");
     expect(openLine).toContain("New regression");
     const obligationLine = containingLine(output, "F4", "Unverified issue");
     expect(obligationLine).toContain("unverified");
-    expect(obligationLine).toContain("carried obligation");
+    expect(obligationLine).toContain("carried");
     expect(output).toContain("Findings: 1 total · 1 blocking");
     expect(output).not.toContain("Findings: 5 total");
   });
@@ -307,7 +309,7 @@ describe("formatReviewBatch", () => {
     expect(output).toContain("The flagged code was removed.");
     const unverifiedLine = containingLine(output, "F4", "Unverified issue");
     expect(unverifiedLine).toContain("unverified");
-    expect(unverifiedLine).toContain("carried obligation");
+    expect(unverifiedLine).toContain("carried");
     expect(output).toContain("The generated artifact is unavailable.");
     expect(output).not.toContain("Findings: 4 total");
     const conversationLine = containingLine(output, "Conversation", "review-abc");
@@ -337,7 +339,7 @@ describe("formatReviewBatch", () => {
     expect(output).toContain("Predecessor reconciliation:");
     const obligationLine = containingLine(output, "F4", "Unverified issue");
     expect(obligationLine).toContain("unverified");
-    expect(obligationLine).toContain("carried obligation");
+    expect(obligationLine).toContain("carried");
     expect(output).toContain("The generated artifact is unavailable.");
     const conversationLine = containingLine(output, "Conversation", "review-xyz");
     expect(conversationLine).toContain("review_run");

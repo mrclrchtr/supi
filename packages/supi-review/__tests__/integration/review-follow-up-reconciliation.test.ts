@@ -151,7 +151,8 @@ describe("Review Follow-up reconciliation", () => {
     expect(containingLine(report, "[F2]", "Missing label", "blocking")).toBeDefined();
     const openLine = containingLine(report, "F1", "Missing label");
     expect(openLine).toContain("open");
-    expect(openLine).toContain("current finding 1 [F2]");
+    expect(openLine).toContain("F1 → F2");
+    expect(openLine.match(/Missing label/g)).toHaveLength(1);
     expect(report).not.toContain("Findings: 2 total");
     expect(result.findings).toHaveLength(1);
     expect(result.reconciliation).toEqual([
@@ -311,7 +312,7 @@ describe("Review Follow-up reconciliation", () => {
     });
     const obligationLine = containingLine(text(secondPending), "F1", "First obligation");
     expect(obligationLine).toContain("unverified");
-    expect(obligationLine).toContain("carried obligation");
+    expect(obligationLine).toContain("carried");
     expect(text(secondPending)).toContain("Cannot inspect the generated artifact.");
     expect(secondResult.findings).toEqual([]);
     expect(secondResult.obligations).toEqual([

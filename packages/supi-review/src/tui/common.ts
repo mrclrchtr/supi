@@ -254,7 +254,7 @@ function reconciliationLine(facts: ReconciliationEntryFacts, theme: Theme): stri
       : facts.disposition === "not_applicable"
         ? "muted"
         : "warning";
-  return `${theme.fg("accent", facts.reference)} ${theme.fg(dispositionColor, facts.disposition)}${theme.fg("warning", facts.carriedLabel)}: ${theme.fg("muted", facts.title)}${facts.currentFindingLink}`;
+  return `${theme.fg("accent", facts.referenceLabel)} · ${theme.fg(dispositionColor, facts.disposition)}${theme.fg("warning", facts.carriedLabel)}: ${theme.fg("muted", facts.title)}`;
 }
 
 function appendReconciliation(

@@ -4,7 +4,7 @@
 
 - **Breaking:** Global **Review** settings now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
 
-- Review Follow-up call headers mark inherited task modes and Review Scope. Reports and the expanded TUI label current findings with stable `F#` references that match checkpoint reconciliation links across follow-up rounds, including empty rounds, and stay stable in repeated background collections.
+- Review Follow-up call headers mark inherited task modes and Review Scope. Reports and the expanded TUI label current findings with stable `F#` references across follow-up rounds and repeated background collections. Open findings link directly to their successors (for example, `F1 → F2 · open`) without repeating unchanged titles.
 - The `review_run` TUI hides unusual or oversized target revisions and omits the argument dump from Pi validation errors. Review Follow-ups explain how to reuse the original base without repeating the rejected revision.
 - Failed Review Tasks lacking current Target Evidence show an actionable reason in the model report and expanded TUI, including collected background reviews, and failed `review_run` calls show a bounded, redacted cause. A direct Review Follow-up that submits without current Target Evidence gets one correction before failing closed; Reviewer failure diagnostics count only the current session's tokens instead of restored history.
 

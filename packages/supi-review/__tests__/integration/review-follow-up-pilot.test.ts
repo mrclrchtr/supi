@@ -164,9 +164,7 @@ describe("Review Follow-up pilot interaction", () => {
     expect(followFindingLine).toContain("blocking");
     expect(followFindingLine).not.toContain("[F1]");
     expect(followText).toContain("Predecessor reconciliation:");
-    expect(containingLine(followText, "F1", "open", PREDECESSOR_TITLE)).toContain(
-      "current finding 1 [F2]",
-    );
+    expect(containingLine(followText, "open", PREDECESSOR_TITLE)).toContain("F1 → F2");
     expect(followText).not.toContain(PRIVATE_TRANSCRIPT);
     const followResult = resultsOf(followCollected)[0];
     expect(followResult?.checkpoint).toMatchObject({ parentCheckpointId: expect.any(String) });
