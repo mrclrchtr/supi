@@ -7,19 +7,18 @@ type VerificationCoverage = { readonly checked: string; readonly excluded: strin
   | { readonly status: "incomplete" | "unbounded"; readonly reason: string }
 );
 
+type AcceptedLimitation = Pick<
+  ReviewFindingReconciliation,
+  "reference" | "finding" | "explanation"
+> & {
+  readonly disposition: "accepted";
+  readonly authorization: string;
+};
+
 type VerificationFacts = {
   readonly coverage: VerificationCoverage;
   readonly findings: readonly ReviewFinding[];
-  readonly reconciliation: readonly (
-    | ReviewFindingReconciliation
-    | {
-        readonly reference: string;
-        readonly finding: ReviewFinding;
-        readonly disposition: "accepted";
-        readonly explanation: string;
-        readonly authorization: string;
-      }
-  )[];
+  readonly reconciliation: readonly (ReviewFindingReconciliation | AcceptedLimitation)[];
 };
 
 type VerificationResult = VerificationFacts & {

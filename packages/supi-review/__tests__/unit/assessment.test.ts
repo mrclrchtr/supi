@@ -33,13 +33,12 @@ it("prioritizes current blockers over evidence gaps, but not historical blockers
   const facts = { coverage, reconciliation: [pending] };
   expect(assessVerification({ ...facts, findings: [blocker] }).outcome).toBe("issues");
   expect(assessVerification({ ...facts, findings: [] }).outcome).toBe("incomplete");
-  expect(
-    assessVerification({
-      coverage: { ...coverage, status: "incomplete", reason: "Missing dependency" },
-      findings: [],
-      reconciliation: [],
-    }).outcome,
-  ).toBe("incomplete");
+  const gap = {
+    coverage: { ...coverage, status: "incomplete", reason: "Missing dependency" },
+    reconciliation: [],
+  } as const;
+  expect(assessVerification({ ...gap, findings: [] }).outcome).toBe("incomplete");
+  expect(assessVerification({ ...gap, findings: [blocker] }).outcome).toBe("issues");
 });
 
 it("keeps authorized limitations distinct from fixes and never promotes verification to a verdict", () => {
@@ -49,15 +48,17 @@ it("keeps authorized limitations distinct from fixes and never promotes verifica
     explanation: "The documented limit still applies",
     authorization: "User decision in the approved brief, section 2",
   } as const;
-  const facts = { coverage, findings: [], reconciliation: [accepted], verdict: "pass" } as const;
-  const result = assessVerification(facts);
+  const result = assessVerification({
+    coverage,
+    findings: [{ ...blocker, blocksAcceptance: false }],
+    reconciliation: [accepted],
+  });
   expect(result.outcome).toBe("verified");
   expect(result.reconciliation).toEqual([accepted]);
-  expect(result).not.toHaveProperty("verdict");
-  expectTypeOf({ ...result, verdict: "pass" as const }).not.toMatchTypeOf<AssessmentResult>();
+  expectTypeOf({ ...result, verdict: "pass" as const }).not.toExtend<AssessmentResult>();
   expectTypeOf({
     assessment: "full",
     verdict: "pass",
     outcome: "verified",
-  } as const).not.toMatchTypeOf<AssessmentResult>();
+  } as const).not.toExtend<AssessmentResult>();
 });
