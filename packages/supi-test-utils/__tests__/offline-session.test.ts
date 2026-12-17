@@ -21,34 +21,41 @@ it("awaits extension shutdown before removing the offline workspace", async () =
   expect(existsSync(offline.cwd)).toBe(false);
 });
 
-it("disposes a partially bound session even when the error listener rejects shutdown", async () => {
-  let cwd = "";
-  let isIdle: (() => boolean) | undefined;
-  const setup = createOfflineSession({
-    bindings: {
-      onError: ({ error }) => {
-        throw new Error(error);
+it.each([false, true])(
+  "rejects failed binding after cleanup (shutdown error: %s)",
+  async (failShutdown) => {
+    let cwd = "";
+    let isIdle: (() => boolean) | undefined;
+    const setup = createOfflineSession({
+      bindings: {
+        onError: ({ error }) => {
+          throw new Error(error);
+        },
       },
-    },
-    extensionFactories: [
-      (pi) => {
-        pi.on("session_start", (_event, ctx) => {
-          cwd = ctx.cwd;
-          isIdle = ctx.isIdle;
-          throw new Error("start failed");
-        });
-        pi.on("session_shutdown", async () => {
-          await setImmediate();
-          throw new Error("shutdown failed");
-        });
-      },
-    ],
-  });
+      extensionFactories: [
+        (pi) => {
+          pi.on("session_start", (_event, ctx) => {
+            cwd = ctx.cwd;
+            isIdle = ctx.isIdle;
+            throw new Error("start failed");
+          });
+          pi.on("session_shutdown", async () => {
+            await setImmediate();
+            if (failShutdown) throw new Error("shutdown failed");
+          });
+        },
+      ],
+    });
 
-  await expect(setup).rejects.toMatchObject({
-    cause: new Error("start failed"),
-    errors: [new Error("start failed"), new Error("shutdown failed")],
-  });
-  expect(isIdle).toThrow(/stale/);
-  expect(existsSync(cwd)).toBe(false);
-});
+    if (failShutdown) {
+      await expect(setup).rejects.toMatchObject({
+        cause: new Error("start failed"),
+        errors: [new Error("start failed"), new Error("shutdown failed")],
+      });
+    } else {
+      await expect(setup).rejects.toThrow("start failed");
+    }
+    expect(isIdle).toThrow(/stale/);
+    expect(existsSync(cwd)).toBe(false);
+  },
+);

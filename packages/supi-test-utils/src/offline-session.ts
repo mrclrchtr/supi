@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-ai";
 import {
   type AgentSession,
+  type AgentSessionRuntime,
   createAgentSessionFromServices,
   createAgentSessionRuntime,
   createCodemodeExtension,
@@ -72,14 +73,12 @@ export interface OfflineSession {
   dispose(): Promise<void>;
 }
 
-/** Create a Pi session that runs tools offline through Pi's full prompt path. */
-export async function createOfflineSession(
+async function openRuntime(
   options: OfflineSessionOptions,
-): Promise<OfflineSession> {
-  const ownsCwd = options.cwd === undefined;
-  const cwd = options.cwd ?? (await mkdtemp(join(tmpdir(), "supi-offline-session-")));
+  cwd: string,
+  faux: ReturnType<typeof fauxProvider>,
+) {
   const agentDir = options.agentDir ?? cwd;
-  const faux = fauxProvider();
   const modelRuntime = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),
     modelsStore: new InMemoryModelsStore(),
@@ -113,7 +112,7 @@ export async function createOfflineSession(
     resourceLoader,
     diagnostics: [],
   };
-  const runtime = await createAgentSessionRuntime(
+  return createAgentSessionRuntime(
     async ({ sessionManager, sessionStartEvent }) => ({
       ...(await createAgentSessionFromServices({
         services,
@@ -126,13 +125,22 @@ export async function createOfflineSession(
     }),
     { cwd, agentDir, sessionManager: SessionManager.inMemory(cwd) },
   );
-  const { session } = runtime;
+}
+
+/** Create a Pi session that runs tools offline through Pi's full prompt path. */
+export async function createOfflineSession(
+  options: OfflineSessionOptions,
+): Promise<OfflineSession> {
+  const faux = fauxProvider();
+  const ownsCwd = options.cwd === undefined;
+  const cwd = options.cwd ?? (await mkdtemp(join(tmpdir(), "supi-offline-session-")));
+  let runtime: AgentSessionRuntime | undefined;
   async function shutdown() {
     try {
-      await runtime.dispose();
+      await runtime?.dispose();
     } catch (error) {
       // A throwing onError listener can interrupt Pi before it disconnects the session.
-      session.dispose();
+      runtime?.session.dispose();
       throw error;
     } finally {
       if (ownsCwd) await rm(cwd, { recursive: true, force: true });
@@ -144,7 +152,8 @@ export async function createOfflineSession(
     return disposal;
   };
   try {
-    await session.bindExtensions(options.bindings ?? {});
+    runtime = await openRuntime(options, cwd, faux);
+    await runtime.session.bindExtensions(options.bindings ?? {});
   } catch (error) {
     // Binding can fail after session_start has already acquired resources.
     await dispose().catch((cleanupError) => {
@@ -155,6 +164,7 @@ export async function createOfflineSession(
     throw error;
   }
 
+  const { session } = runtime;
   let calls = 0;
   const callTool = async (
     name: string,
