@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { topHeading } from "./changelog-headings.mjs";
+import { versionHeadings } from "./changelog-headings.mjs";
 import { firstChangelogSection, releaseSubjectVersion } from "./release-candidate.mjs";
 import { validateReleaseIdentity } from "./release-validation.mjs";
 
@@ -148,8 +148,9 @@ function draftPackage(dir, releaseArgs, tag) {
     `${dir}/CHANGELOG.md`,
   )
     .trim()
-    .split("\n")
-    .filter((line) => line.startsWith("* ") || line.startsWith("### "));
+    .split(/\n(?=### |\* )/)
+    .map((block) => block.trimEnd())
+    .filter((block) => block.startsWith("* ") || block.startsWith("### "));
 }
 
 /**
@@ -176,20 +177,52 @@ function packageDrafts(previous, tag) {
   return packages;
 }
 
+/** A shared bullet retains every package path, including the consumers of bundled libraries. */
+function draftChanges(packages) {
+  const changes = new Map();
+  for (const { dir, notes, bundledBy } of packages) {
+    const label = bundledBy ? `${dir} (library, bundled by ${bundledBy.join(", ")})` : dir;
+    let section;
+    for (const note of notes) {
+      if (note.startsWith("### ")) {
+        section = `#${note}`;
+        continue;
+      }
+      const key = `${section}\n${note}`;
+      if (!changes.has(key)) changes.set(key, { section, note, labels: new Set() });
+      changes.get(key).labels.add(label);
+    }
+  }
+  return changes.values();
+}
+
+function groupedDrafts(packages) {
+  const groups = new Map();
+  for (const { section, note, labels } of draftChanges(packages)) {
+    const title = [...labels].join(", ");
+    if (!groups.has(title))
+      groups.set(title, { title, shared: labels.size > 1, sections: new Map() });
+    const { sections } = groups.get(title);
+    if (!sections.has(section)) sections.set(section, []);
+    sections.get(section).push(note);
+  }
+  return [...groups.values()].sort((a, b) => Number(b.shared) - Number(a.shared));
+}
+
 /** Package changelog headings without a tag other than the prepared version belong to it. */
 function untaggedPackageHeadings(version) {
   const headings = [];
+  const tags = new Set(git("tag", "--list", "v*.*.*").split("\n"));
   for (const { dir } of publicPackages().filter(isExtensionPackage)) {
-    let heading;
+    let versions;
     try {
-      heading = topHeading(readFileSync(join(dir, "CHANGELOG.md"), "utf8"));
+      versions = versionHeadings(readFileSync(join(dir, "CHANGELOG.md"), "utf8"));
     } catch (error) {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    if (heading && heading !== version && git("tag", "--list", `v${heading}`) === "") {
-      headings.push({ dir, heading });
-    }
+    const pending = versions.filter((heading) => heading !== version && !tags.has(`v${heading}`));
+    if (pending.length) headings.push({ dir, heading: pending.join(", ") });
   }
   return headings;
 }
@@ -275,13 +308,10 @@ function report(result) {
   );
   if (result.packages.length === 0)
     lines.push("No Extension Package has release-relevant commits.", "");
-  for (const { dir, notes, bundledBy } of result.packages) {
-    lines.push(
-      bundledBy ? `### ${dir} (library, bundled by ${bundledBy.join(", ")})` : `### ${dir}`,
-      "",
-      ...notes.map((line) => (line.startsWith("### ") ? `#${line}` : line)),
-      "",
-    );
+  for (const { title, shared, sections } of groupedDrafts(result.packages)) {
+    lines.push(`### ${shared ? "Shared: " : ""}${title}`, "");
+    for (const [section, notes] of sections) lines.push(section, ...notes);
+    lines.push("");
   }
   if (result.untaggedHeadings.length > 0) {
     lines.push(

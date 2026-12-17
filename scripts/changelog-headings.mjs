@@ -22,9 +22,17 @@ function newer(left, right) {
   return false;
 }
 
+/** All version headings in file order, including stacked pending sections. */
+export function versionHeadings(changelog) {
+  return Array.from(
+    changelog.matchAll(/^## (?:\[(\d+\.\d+\.\d+)\]|(\d+\.\d+\.\d+))[ \t]*\r?$/gm),
+    (match) => match[1] ?? match[2],
+  );
+}
+
 /** The first version heading of a changelog, or undefined. */
 export function topHeading(changelog) {
-  return /^## \[?(\d+\.\d+\.\d+)\]?$/m.exec(changelog)?.[1];
+  return versionHeadings(changelog)[0];
 }
 
 /** Whether a commit message marks a breaking change (`type!:` header or `BREAKING CHANGE` footer). */
@@ -77,6 +85,34 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
+/** CI creates tags after the push, so a missing local tag alone cannot prove a pending release. */
+function pendingRelease(version) {
+  const tag = `v${version}`;
+  if (git(["tag", "--list", tag])) return false;
+  const subject = `chore: release ${version}`;
+  const latest = git([
+    "log",
+    "--first-parent",
+    "-1",
+    "--format=%s",
+    "--grep=^chore: release ",
+  ]).trim();
+  if (latest !== subject) return false;
+  try {
+    return !execFileSync("git", ["ls-remote", "--refs", "--tags", "origin", `refs/tags/${tag}`], {
+      encoding: "utf8",
+      timeout: 10000,
+      stdio: "pipe",
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    }).trim();
+  } catch {
+    console.error(
+      `Cannot verify ${tag} on origin. Check connectivity and run git fetch origin --tags before retrying.`,
+    );
+    process.exit(1);
+  }
+}
+
 function main(args) {
   if (args[0] !== "--edit" || !args[1]) {
     throw new Error("Usage: changelog-headings.mjs --edit <commit-msg-file>");
@@ -89,6 +125,13 @@ function main(args) {
     if (path) tops[path] = topHeading(git(["show", `:${path}`]));
   }
   const bump = isBreaking(message) ? "major" : isFeature(message) ? "minor" : "patch";
+  const future = Object.entries(tops).filter(([, top]) => top && newer(top, released));
+  if (future.length && pendingRelease(released)) {
+    console.error(
+      `Release ${released} is still untagged. Merge these notes into ## [${released}]:\n${future.map(([path, top]) => `  ${path}: ${top}`).join("\n")}`,
+    );
+    process.exit(1);
+  }
   const error = changelogHeadingError(released, tops, bump);
   if (error) {
     console.error(error);

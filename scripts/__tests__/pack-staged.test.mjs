@@ -160,6 +160,11 @@ describe("packStaged clean manifest", () => {
 
   it.each([
     ["no entries", "# Changelog\n", "at least one versioned entry"],
+    [
+      "orphaned bullet",
+      "# Changelog\n\n- Lost\n\n## [1.0.0]\n\n- Older\n",
+      "before the first version",
+    ],
     ["empty entry", "## [1.0.0]\n\n### Fixes\n<!-- pending -->\n", "empty entry"],
     ["invalid heading", "## Unreleased\n\n- A fix.\n", "invalid version heading"],
     ["partial version", "## [1.0]\n\n- A fix.\n", "invalid version heading"],

@@ -29,6 +29,8 @@ function readEntries(content, path) {
       const version = match[1] ?? match[2];
       current = { version, parts: numericVersion(version), lines: [] };
       entries.push(current);
+    } else if (!current && /^\s*[-+*]\s+/.test(line)) {
+      throw new Error(`${path}: changelog bullet before the first version heading`);
     } else if (current) {
       current.lines.push(line);
     }

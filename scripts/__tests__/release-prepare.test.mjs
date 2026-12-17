@@ -118,6 +118,64 @@ describe("release preparation", { timeout: 20_000 }, () => {
     expect(packageDrafts).toContain("repair verification failure");
   });
 
+  it("reports a shared change once with its extension and library consumers", () => {
+    change("packages/a-app/local.txt", "fix: app only");
+    for (const dir of ["a-app", "z-core"]) {
+      writeFileSync(join(repo.cwd, "packages", dir, "shared.txt"), "shared");
+    }
+    repo.git(["add", "-A"]);
+    repo.git([
+      "commit",
+      "-qm",
+      "fix!: shared fix",
+      "-m",
+      "BREAKING CHANGE: migrate both\nkeep this step",
+    ]);
+    syncOrigin();
+    const result = prepare();
+    expect(result.status, result.stderr).toBe(0);
+    const drafts = result.stdout.split("## Package drafts")[1];
+    const [shared, local] = drafts.split("### packages/a-app\n");
+    expect(shared).toContain("packages/a-app");
+    expect(shared).toContain("packages/z-core (library, bundled by packages/a-app)");
+    expect(shared).toContain("migrate both\nkeep this step");
+    expect(drafts.match(/shared fix/g)).toHaveLength(1);
+    expect(local).toContain("app only");
+  });
+
+  it("checks origin only for a locally missing release tag and enforces a pending version", () => {
+    const hook = fileURLToPath(new URL("../changelog-headings.mjs", import.meta.url));
+    writeFileSync(join(repo.cwd, "message"), "feat!: next change");
+    const check = () =>
+      spawnSync(process.execPath, [hook, "--edit", "message"], {
+        cwd: repo.cwd,
+        env: repo.env,
+        encoding: "utf8",
+        timeout: 10000,
+      });
+    const stage = (heading) => {
+      writeFileSync(join(repo.cwd, "packages/a-app/CHANGELOG.md"), `## [${heading}]\n\n- Change\n`);
+      repo.git(["add", "packages/a-app/CHANGELOG.md"]);
+    };
+    stage("7.0.0");
+    expect(check().status).toBe(0);
+    repo.git(["clone", "-q", "--bare", ".", "remote.git"]);
+    repo.git(["remote", "add", "origin", "./remote.git"]);
+    repo.git(["tag", "-d", "v6.3.1"]);
+    expect(check().status).toBe(0);
+    repo.git(["--git-dir=remote.git", "tag", "-d", "v6.3.1"]);
+    const pending = check();
+    expect(pending.status).toBe(1);
+    expect(pending.stderr).toContain("## [6.3.1]");
+    stage("6.3.1");
+    expect(check().status).toBe(0);
+    stage("7.0.0");
+    repo.git(["remote", "set-url", "origin", "./missing.git"]);
+    const offline = check();
+    expect(offline.status).toBe(1);
+    expect(offline.stderr).toContain("Cannot verify v6.3.1 on origin");
+  });
+
   it("drafts no package notes for commits that only edit its changelog", () => {
     change("packages/a-app/CHANGELOG.md", "fix(app): note an earlier fix");
     change("docs.txt", "fix: repair the root");
@@ -129,7 +187,7 @@ describe("release preparation", { timeout: 20_000 }, () => {
   it("lists untagged package changelog headings for the prepared version", () => {
     writeFileSync(
       join(repo.cwd, "packages/a-app/CHANGELOG.md"),
-      "# Changelog\n\n## [6.3.2]\n\n- Note\n",
+      "# Changelog\n\n## [7.0.0]\n\n- Major\n\n## 6.4.0\n\n- Target\n\n## [6.3.2]\n\n- Note\n\n## 6.3.1\n\n- Released\n",
     );
     repo.git(["add", "packages/a-app/CHANGELOG.md"]);
     repo.git(["commit", "-qm", "feat(app): add a feature"]);
@@ -137,7 +195,7 @@ describe("release preparation", { timeout: 20_000 }, () => {
     const result = prepare();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain(
-      "Rename these headings to ## [6.4.0], merging with an existing 6.4.0 entry:\n\n- packages/a-app/CHANGELOG.md: 6.3.2",
+      "Rename these headings to ## [6.4.0], merging with an existing 6.4.0 entry:\n\n- packages/a-app/CHANGELOG.md: 7.0.0, 6.3.2",
     );
   });
 
