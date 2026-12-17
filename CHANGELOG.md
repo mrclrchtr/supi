@@ -2,17 +2,20 @@
 
 ## [21.0.0](https://github.com/mrclrchtr/supi/compare/v20.3.0...v21.0.0) (2026-12-16)
 
-SuPi 21 lets you bring a reviewer back to check fixes, compare reviewer models locally, and plan work around ticket dependencies.
+SuPi 21 lets reviewers recheck fixes, keeps global settings separate for each Pi agent directory, and opens images from any tool in macOS Preview.
 
 ### ⚠ BREAKING CHANGES
 
 - After an early failure, `review.recoveryModel` can now inspect the frozen target with the reviewer's tools, including `bash`. **Before upgrading, set `review.recoveryModel` to `disabled`** unless you authorize that access and the cost of a new inspection. A file list alone no longer qualifies as evidence for a verdict ([#823](https://github.com/mrclrchtr/supi/issues/823)).
+- Global settings now follow Pi's active agent directory. If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, **copy the settings you want** from `~/.pi/agent/supi/config.json` to `<agent-dir>/supi/config.json` and run `/reload`. SuPi does not copy, merge, or fall back to the old file. The default path is unchanged. For tests, replace `homeDir` overrides with `PI_CODING_AGENT_DIR`.
 
-### Review
+### Review & agents
 
 - Ask the same reviewer to recheck fixes with `review_run` and `tasks: [{ continue: { conversationId } }]`. It keeps the original assignment and change base, checks the new snapshot against current criteria, and explains what happened to each earlier finding. Fresh reviews remain the default ([#847](https://github.com/mrclrchtr/supi/issues/847), [#849](https://github.com/mrclrchtr/supi/issues/849), [#850](https://github.com/mrclrchtr/supi/issues/850), [#851](https://github.com/mrclrchtr/supi/issues/851)).
+- Track findings across rounds with stable references such as `F1 → F2 · open`. If a follow-up lacks evidence from the current snapshot, the reviewer gets one chance to supply it. Reports explain any remaining gaps, and the TUI hides sensitive revision details from errors.
 - Collect background results with `agent_result` before continuing. Failed or canceled attempts leave the last successful conversation available. Saved reviewer context travels with session copies and exports, even when replay auditing is off ([#852](https://github.com/mrclrchtr/supi/issues/852), [#853](https://github.com/mrclrchtr/supi/issues/853)).
 - Enable **Review → Review pilot** in a trusted project to record finding assessments with `review_feedback`. Run `node scripts/review-pilot-report.mjs` from a SuPi checkout to compare models by thinking level, profile, and review mode. The pilot is off by default and stops recording when you turn it off ([#860](https://github.com/mrclrchtr/supi/issues/860), [#854](https://github.com/mrclrchtr/supi/issues/854)).
+- `/agents` now shows the model and thinking level in the run list and each run header.
 
 ### Engineering skills
 
@@ -23,7 +26,7 @@ SuPi 21 lets you bring a reviewer back to check fixes, compare reviewer models l
 
 ### Images & questions
 
-- In fullscreen Pi on macOS, click an inline `read` image to open the current file in Preview.
+- In fullscreen Pi on macOS with Kitty graphics support, click any inline tool image to open it in Preview, even when a result contains several images. A single `read` image opens the original file; other images open as temporary copies.
 - `ask_user` opens choice questions without a retry when the agent supplies `options` but omits `type: "choice"`.
 
 ## [20.3.0](https://github.com/mrclrchtr/supi/compare/v20.2.0...v20.3.0) (2026-12-15)

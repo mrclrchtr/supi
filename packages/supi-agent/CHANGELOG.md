@@ -1,8 +1,9 @@
 # Changelog
 
-## [22.0.0]
+## [21.0.0]
 
 - **Breaking:** Global **Agent** settings, including **Plan Critique**, now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+- `/agents` now shows the model and thinking level in the run list and each run header.
 
 ## [20.3.0]
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.0.0]
+## [21.0.0]
 
 - **Breaking:** Global **Debug** and **Cache Forensics** settings, including the legacy `cache-monitor` section, now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
 
