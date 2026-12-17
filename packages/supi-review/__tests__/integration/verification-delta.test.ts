@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
@@ -196,14 +196,21 @@ it("does not turn a lost workspace into an assessment decision", async () => {
   const predecessor = await previous();
   const snapshot = await resolveReviewSnapshot(cwd, predecessor.assignment.requestedTarget);
   const workspace = await materializeReviewWorkspace(snapshot);
-  await workspace.cleanup();
-  await expect(
+  const build = () =>
     buildVerificationDelta({
       predecessor,
       assignment: predecessor.assignment,
       snapshot,
       workspace,
       criteriaIdentity: criteria,
-    }),
-  ).rejects.toMatchObject({ code: "ENOENT" });
+    });
+  const link = join(workspace.cwd, ".git");
+  try {
+    renameSync(link, `${link}.hidden`);
+    await expect(build()).rejects.toMatchObject({ code: 128 });
+  } finally {
+    renameSync(`${link}.hidden`, link);
+    await workspace.cleanup();
+  }
+  await expect(build()).rejects.toMatchObject({ code: "ENOENT" });
 });

@@ -1,6 +1,5 @@
-import { expectedGitExitOutput } from "@mrclrchtr/supi-core/git";
 import type { ReviewCriteriaIdentity } from "../../criteria-types.ts";
-import { runGit, runGitBuffer } from "../../git-command.ts";
+import { runGit, runGitAllowExit, runGitBuffer, runGitWithInput } from "../../git-command.ts";
 import { buildReviewChanges, createDiffAccumulator } from "../../target/change-metadata.ts";
 import { diffReviewCriteria } from "../../target/criteria-changes.ts";
 import { DIFF_FLAGS } from "../../target/diff.ts";
@@ -77,28 +76,26 @@ export async function buildVerificationDelta(input: VerificationInput) {
   if (!round?.matchesCommit) return requireFull("No exact predecessor commit.");
   const { fromCommit: base, toCommit: fromCommit } = round.target;
   if (!base || base !== snapshot.target.fromCommit) return requireFull("Different review base.");
-  let changes: Awaited<ReturnType<typeof frozenChanges>>;
-  try {
-    await runGit(
-      workspace.cwd,
-      ["merge-base", "--is-ancestor", fromCommit, snapshot.target.toCommit],
-      undefined,
-      signal,
-    );
-    const hash = await predecessorHash(workspace.cwd, base, fromCommit, signal);
-    if (hash !== round.diffHash)
-      return requireFull("Predecessor patch does not match the reviewed snapshot.");
-    changes = await frozenChanges(workspace.cwd, fromCommit, signal);
-  } catch (error) {
-    signal?.throwIfAborted();
-    if (expectedGitExitOutput(error, [1]) !== undefined) {
-      return requireFull("Predecessor is not an ancestor of the target.");
-    }
-    if (expectedGitExitOutput(error, [128]) !== undefined) {
-      return requireFull("Cannot reconstruct the verification delta.");
-    }
-    throw error;
+  const { cwd } = workspace;
+  const tip = snapshot.target.toCommit;
+  // Missing objects are normal batch output. Fatal Git errors must remain execution failures.
+  const commits = [base, fromCommit, tip];
+  const objects = await runGitWithInput(
+    cwd,
+    ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+    `${commits.join("\n")}\n`,
+    { signal },
+  );
+  if (objects.trimEnd() !== commits.map((id) => `${id} commit`).join("\n")) {
+    return requireFull("Missing review commit.");
   }
+  const common = await runGitAllowExit(cwd, ["merge-base", fromCommit, tip], [1], { signal });
+  if (common.trim() !== fromCommit)
+    return requireFull("Predecessor is not an ancestor of the target.");
+  const hash = await predecessorHash(cwd, base, fromCommit, signal);
+  if (hash !== round.diffHash)
+    return requireFull("Predecessor patch does not match the reviewed snapshot.");
+  const changes = await frozenChanges(cwd, fromCommit, signal);
   return {
     kind: "ready",
     integration: snapshot,
