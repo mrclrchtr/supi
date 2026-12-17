@@ -12,6 +12,9 @@
     },
     "pi-upgrade": {
       "modelInvocation": "disabled"
+    },
+    "diagnosing-bugs": {
+      "modelInvocation": "disabled"
     }
   },
   "lsp": {
