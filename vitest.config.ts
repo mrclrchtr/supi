@@ -79,7 +79,7 @@ export default defineConfig({
     hookTimeout: 5000,
     fsModuleCache: true,
     // Leave CPU headroom for other worktrees during local land checks.
-    maxWorkers: !process.env.CI && availableParallelism() > 8 ? 8 : undefined,
+    maxWorkers: !process.env.CI && availableParallelism() > 4 ? 4 : undefined,
     env: {
       TMPDIR: testTmpDir,
       TMP: testTmpDir,

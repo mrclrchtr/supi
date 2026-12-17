@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
-import { vitestCommand, withProgress } from "../local-check.mjs";
+import { vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
 
 const pilot = { SUPI_CAPACITY: "1" };
 const cli = fileURLToPath(new URL("../local-check.mjs", import.meta.url));
@@ -68,6 +68,52 @@ it("runs both groups together and bypasses Pitchfork by default and in CI", asyn
     ...all,
     "--reporter=agent",
   ]);
+});
+
+it("reports the resolved worker limit only on reserved runs", async () => {
+  expect((await vitestInvocation("test", [], pilot)).env).toEqual({
+    ...pilot,
+    DEVKIT_CAPACITY_WORKERS: expect.stringMatching(/^[1-9]\d*$/u),
+  });
+  expect((await vitestInvocation("test:ai", ["--maxWorkers=2"], pilot)).env).toEqual({
+    ...pilot,
+    DEVKIT_CAPACITY_WORKERS: "2",
+  });
+  expect((await vitestInvocation("test:all", ["--no-file-parallelism"], pilot)).env).toEqual({
+    ...pilot,
+    DEVKIT_CAPACITY_WORKERS: "1",
+  });
+  expect(
+    (await vitestInvocation("test:ai", [], { ...pilot, VITEST_MAX_WORKERS: "3" })).env,
+  ).toEqual({ ...pilot, VITEST_MAX_WORKERS: "3", DEVKIT_CAPACITY_WORKERS: "3" });
+  expect((await vitestInvocation("test", ["scripts/__tests__"], pilot)).env).toEqual(pilot);
+});
+
+it("passes the worker limit environment to the capacity reservation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "supi-local-check-"));
+  try {
+    const bin = join(dir, "node_modules/@mrclrchtr/devkit/bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, "devkit.mjs"),
+      'process.stdout.write(process.env.DEVKIT_CAPACITY_WORKERS ?? "missing");\n',
+    );
+    const result = spawnSync(process.execPath, [cli, "test", "--maxWorkers=2"], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        ...pilot,
+        CI: "",
+        VITEST_MAX_WORKERS: "",
+        DEVKIT_CAPACITY_WORKERS: "",
+      },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("2");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 it.each([

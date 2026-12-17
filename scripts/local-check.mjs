@@ -44,19 +44,62 @@ async function fullSuite(args) {
   return !filter.length && !selectors.some((key) => options[key]) && !options.typecheck?.only;
 }
 
+/** Env vars that change how Vitest resolves the worker limit. */
+const workerEnv = ["CI", "VITEST_MAX_WORKERS"];
+
+/** Resolve the largest maxWorkers of the projects selected for a full suite. */
+async function resolveWorkerLimit(profile, args, env) {
+  try {
+    const { parseCLI, resolveConfig } = await import("vitest/node");
+    const { filter, options } = parseCLI(["vitest", "run", ...profiles[profile], ...args]);
+    const saved = { ...process.env };
+    try {
+      for (const key of workerEnv) {
+        if (env[key] === undefined) delete process.env[key];
+        else process.env[key] = env[key];
+      }
+      const config = await resolveConfig(options, {}, undefined, filter);
+      const limits = config.test.resolvedProjects?.length
+        ? config.test.resolvedProjects
+            .filter((entry) => !entry.hidden)
+            .map((entry) => entry.projectConfig.maxWorkers)
+        : [config.test.maxWorkers];
+      const positive = limits.filter((limit) => Number.isSafeInteger(limit) && limit > 0);
+      return positive.length ? Math.max(...positive) : undefined;
+    } finally {
+      for (const key of Object.keys(process.env)) {
+        if (!(key in saved)) delete process.env[key];
+      }
+      Object.assign(process.env, saved);
+    }
+  } catch {
+    // Telemetry is optional; never fail or distort the run when resolution is unavailable.
+    return undefined;
+  }
+}
+
+/** Command and environment for a single suite, including both worker groups for test:all. */
+export async function vitestInvocation(profile, args, env) {
+  const run = ["node_modules/vitest/vitest.mjs", "run", ...profiles[profile], ...args];
+  if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
+  const workers = await resolveWorkerLimit(profile, args, env);
+  return {
+    command: [
+      "node_modules/@mrclrchtr/devkit/bin/devkit.mjs",
+      "capacity",
+      "run",
+      "vitest",
+      "--",
+      process.execPath,
+      ...run,
+    ],
+    env: workers === undefined ? env : { ...env, DEVKIT_CAPACITY_WORKERS: String(workers) },
+  };
+}
+
 /** Node arguments for a single suite, including both worker groups for test:all. */
 export async function vitestCommand(profile, args, env) {
-  const run = ["node_modules/vitest/vitest.mjs", "run", ...profiles[profile], ...args];
-  if (!enabled(env) || !(await fullSuite(args))) return run;
-  return [
-    "node_modules/@mrclrchtr/devkit/bin/devkit.mjs",
-    "capacity",
-    "run",
-    "vitest",
-    "--",
-    process.execPath,
-    ...run,
-  ];
+  return (await vitestInvocation(profile, args, env)).command;
 }
 
 // A lost notice must never stop the check, mask its result or prevent cleanup.
@@ -124,15 +167,15 @@ if (import.meta.main) {
       launch("mise", ["exec", "--", "hk", "check", "--all", ...args], env),
     );
   } else {
-    const command = await vitestCommand(profile, args, process.env);
+    const { command, env } = await vitestInvocation(profile, args, process.env);
     // Replace the launcher so cancellation reaches Devkit or Vitest directly on Unix.
     if (typeof process.execve === "function") {
       try {
-        process.execve(process.execPath, [process.execPath, ...command], process.env);
+        process.execve(process.execPath, [process.execPath, ...command], env);
       } catch {
         // Fall back to the same signal-forwarding launcher used on Windows.
       }
     }
-    process.exitCode = await launch(process.execPath, command, process.env);
+    process.exitCode = await launch(process.execPath, command, env);
   }
 }
