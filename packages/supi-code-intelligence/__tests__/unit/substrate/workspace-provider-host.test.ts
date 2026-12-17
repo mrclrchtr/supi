@@ -22,9 +22,11 @@ const mocks = vi.hoisted(() => ({
   },
   loadAssociations: vi.fn(() => mocks.associations),
 }));
-vi.mock("@mrclrchtr/supi-lsp/api", () => ({
+vi.mock("@mrclrchtr/supi-lsp/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mrclrchtr/supi-lsp/api")>()),
   createDefaultAutomaticLspPathPolicy: vi.fn(() => ({
     workspaceRoot: "/workspace",
+    configuredPatterns: [],
     isEligible: () => true,
   })),
   LspRuntimeController: class {
@@ -77,6 +79,41 @@ describe("Workspace provider host", () => {
     mocks.tree.length = 0;
     mocks.loadAssociations.mockClear();
     resetWorkspaceProviderHostsForTests();
+  });
+
+  it.each([true, false])(
+    "shares equivalent explicit and default exclusions (explicit first: %s)",
+    async (explicitFirst) => {
+      const cwd = createAgentDir();
+      const first = await acquireWorkspaceProviderHost(cwd, {
+        projectTrusted: true,
+        exclude: explicitFirst ? [] : undefined,
+      });
+      const second = await acquireWorkspaceProviderHost(cwd, {
+        projectTrusted: true,
+        exclude: explicitFirst ? undefined : [],
+      });
+      expect(second.automaticPathPolicy).toBe(first.automaticPathPolicy);
+      await second.release();
+      await first.release();
+    },
+  );
+
+  it("shares caller exclusions without granting trust to workspace LSP commands", async () => {
+    const cwd = createAgentDir();
+    const options = { projectTrusted: true, exclude: ["generated/"] };
+    const first = await acquireWorkspaceProviderHost(cwd, options);
+    const second = await acquireWorkspaceProviderHost(cwd, { ...options, exclude: ["generated/"] });
+    expect(second.automaticPathPolicy.isEligible("generated/file.ts", "file")).toBe(false);
+    expect(mocks.lsp[0]?.options).toMatchObject({
+      trust: { trusted: false },
+      automaticPathPolicy: first.automaticPathPolicy,
+    });
+    await expect(acquireWorkspaceProviderHost(cwd, { ...options, exclude: [] })).rejects.toThrow(
+      /exclusion/i,
+    );
+    await second.release();
+    await first.release();
   });
 
   it("rejects a trust change while a workspace host is active", async () => {

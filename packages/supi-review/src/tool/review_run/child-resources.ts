@@ -2,7 +2,10 @@ import {
   createIsolatedAgentResources,
   type IsolatedAgentResources,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import { createHeadlessInspectionProfile } from "@mrclrchtr/supi-code-intelligence/headless";
+import {
+  createHeadlessInspectionProfile,
+  type InspectionConfig,
+} from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 
 /** Optional Reviewer Extension Set settings for one isolated child. */
@@ -15,6 +18,8 @@ export interface IsolatedChildResourceOptions {
   /** Session-provided Web tools for Reviewer Web Access; omitted means none. */
   webTools?: ChildWebToolProvision;
   projectTrusted?: boolean;
+  /** Caller-authorized instructions and exclusions, independent of workspace trust. */
+  inspectionConfig?: InspectionConfig;
 }
 
 /**
@@ -42,6 +47,7 @@ export function createIsolatedChildResources(
           {
             name: "supi-code-intelligence-headless",
             factory: createHeadlessInspectionProfile({
+              inspectionConfig: options.inspectionConfig,
               ...(options.knownInstructionPaths
                 ? { knownInstructionPaths: options.knownInstructionPaths }
                 : {}),

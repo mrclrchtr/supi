@@ -1,7 +1,6 @@
 /** Session-owned Orientation workflow. */
 
 import { existsSync, statSync } from "node:fs";
-import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import { buildArchitectureModel } from "../analysis/architecture/discovery.ts";
 import type { ArchitectureModel } from "../analysis/architecture/model.ts";
 import { createEvidenceList } from "../analysis/evidence.ts";
@@ -12,7 +11,7 @@ import {
 import { createStructuralCodeProvider, withSemanticRequestControl } from "../analysis/provider.ts";
 import { SEMANTIC_READINESS_TIMEOUT_REASON } from "../analysis/readiness.ts";
 import { normalizePath, toDisplayPath } from "../analysis/search/paths.ts";
-import { loadCodeIntelligenceConfig } from "../config.ts";
+import { type InspectionConfig, inspectionRules } from "../inspection-config.ts";
 import type { CapabilityAdapter } from "./capability-adapter.ts";
 import { parseOrientationWorkflowInput } from "./input/workflows.ts";
 import { executeOrientation } from "./orientation/collect.ts";
@@ -37,6 +36,7 @@ export interface OrientationWorkflowDeps extends TargetWorkflowDeps {
   readonly surfacedInstructionDirs: Set<string>;
   /** Whether the project is trusted — controls instruction-file discovery. */
   readonly projectTrusted: boolean;
+  readonly inspectionConfig?: InspectionConfig;
   /** Separately authorized runtime model collection; absent in profiles that do not own it. */
   readonly gradleObserver?: import("../analysis/gradle/types.ts").GradleObserver;
 }
@@ -237,12 +237,11 @@ function addInstructionFiles(
   deps: OrientationWorkflowDeps,
 ): Awaited<ReturnType<typeof executeOrientation>> {
   if (!deps.projectTrusted || !isDirectory(focusPath)) return result;
-  const trust = supiProjectTrustFor(deps.cwd, deps.projectTrusted);
-  const config = loadCodeIntelligenceConfig(deps.cwd, trust);
+  const config = inspectionRules(deps);
   const { matches, known } = findInstructionFilesForDirectory({
     directory: focusPath,
     cwd: deps.cwd,
-    fileNames: config.instructionFileNames,
+    fileNames: [...config.instructionFileNames],
     nativeContextPaths: new Set([...deps.nativeInstructionPaths, ...deps.fullyReadPaths]),
     surfacedDirectories: deps.surfacedInstructionDirs,
     projectTrusted: deps.projectTrusted,

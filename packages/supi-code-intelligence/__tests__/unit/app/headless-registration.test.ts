@@ -46,6 +46,33 @@ describe("headless inspection profile", () => {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
+  it("uses caller instructions and exclusions in a disposable workspace", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "headless-rules-"));
+    try {
+      mkdirSync(join(cwd, "pkg"));
+      writeFileSync(join(cwd, "pkg/RULES.md"), "# Caller rules\n");
+      writeFileSync(join(cwd, "pkg/hidden.ts"), "export const hidden = 1;");
+      const pi = createPiMock();
+      createHeadlessInspectionProfile({
+        inspectionConfig: { instructionFileNames: ["RULES.md"], exclude: ["pkg/hidden.ts"] },
+      })(pi);
+      const tool = getTool(pi, "code_orientation") as unknown as {
+        execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }> }>;
+      };
+      const result = await tool.execute(
+        "headless",
+        { focus: { path: "pkg" } },
+        undefined,
+        undefined,
+        makeCtx({ cwd }),
+      );
+      expect(result.content[0]?.text).toContain("# Caller rules");
+      expect(result.content[0]?.text).not.toContain("`hidden.ts`");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("does not deliver an instruction file the child session already has", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "headless-instructions-"));
     for (const name of ["loaded", "read", "unseen"]) {

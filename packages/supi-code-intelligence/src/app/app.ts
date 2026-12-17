@@ -7,6 +7,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { InspectionConfig } from "../inspection-config.ts";
 import { WorkspaceCodeIntelligenceSession } from "../session/session.ts";
 
 /**
@@ -37,10 +38,11 @@ export interface CodeIntelligenceApp {
 export function getOrCreateSession(
   sessions: Map<string, WorkspaceCodeIntelligenceSession>,
   cwd: string,
+  inspectionConfig?: InspectionConfig,
 ): WorkspaceCodeIntelligenceSession {
   let session = sessions.get(cwd);
   if (!session) {
-    session = new WorkspaceCodeIntelligenceSession(cwd);
+    session = new WorkspaceCodeIntelligenceSession(cwd, undefined, inspectionConfig);
     sessions.set(cwd, session);
   }
   return session;
@@ -54,13 +56,13 @@ export function getOrCreateSession(
  * tool calls. Production code should use the app-managed sessions
  * passed through `CodeIntelToolExecCtx.session` instead.
  */
-export function createSessionCache(): {
+export function createSessionCache(inspectionConfig?: InspectionConfig): {
   getOrCreate(cwd: string): WorkspaceCodeIntelligenceSession;
   clear(): void;
 } {
   const sessions = new Map<string, WorkspaceCodeIntelligenceSession>();
   return {
-    getOrCreate: (cwd) => getOrCreateSession(sessions, cwd),
+    getOrCreate: (cwd) => getOrCreateSession(sessions, cwd, inspectionConfig),
     clear: () => {
       for (const session of sessions.values()) session.clearStores();
       sessions.clear();

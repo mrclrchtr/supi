@@ -17,6 +17,7 @@ import {
   startAgentRun,
   startRegisteredAgentRun,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { ChildRunOutcome, ReviewProgress } from "../../types.ts";
 import { createIsolatedChildResources } from "./child-resources.ts";
@@ -58,6 +59,8 @@ export interface IsolatedRunConfig<T> {
   /** Session-provided Web tools for Reviewer Web Access. */
   webTools?: ChildWebToolProvision;
   projectTrusted?: boolean;
+  /** Caller-authorized instructions and exclusions, independent of workspace trust. */
+  inspectionConfig?: InspectionConfig;
   onSessionCreated?: (session: AgentRunSessionView) => undefined | (() => void);
   runDisplay?: AgentRunDisplayMetadata & { readonly runKey: string; readonly batchId: string };
   registry?: AgentRunRegistry;
@@ -168,6 +171,7 @@ export async function runIsolatedChild<T>(
       ...(config.codemode ? { codemode: true } : {}),
       webTools: config.webTools,
       projectTrusted: config.projectTrusted,
+      inspectionConfig: config.inspectionConfig,
     },
   );
   const runOptions: StartAgentRunOptions<T> = {

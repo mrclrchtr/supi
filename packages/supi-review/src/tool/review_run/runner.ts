@@ -341,6 +341,7 @@ export async function runReviewer(
     ...(invocation.registry ? { registry: invocation.registry } : {}),
     headlessInspection: true,
     knownInstructionPaths: invocation.knownInstructionPaths,
+    inspectionConfig: invocation.inspectionConfig,
     codemode: invocation.reviewerCodemodeEnabled ?? false,
     webTools: invocation.reviewerWebTools,
     projectTrusted: invocation.projectTrusted ?? false,

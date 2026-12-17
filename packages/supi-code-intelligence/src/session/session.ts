@@ -25,11 +25,8 @@ import type {
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
-import {
-  type AutomaticLspPathPolicy,
-  createDefaultAutomaticLspPathPolicy,
-  type LspRuntimeController,
-} from "@mrclrchtr/supi-lsp/api";
+import type { AutomaticLspPathPolicy, LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
+import { type InspectionConfig, inspectionPathPolicy } from "../inspection-config.ts";
 import {
   createLspMaintenanceState,
   type LspMaintenanceState,
@@ -190,7 +187,11 @@ export class WorkspaceCodeIntelligenceSession {
   /** One automatic exclusion snapshot shared by this session's broad searches. */
   #automaticPathPolicy: AutomaticLspPathPolicy | null = null;
 
-  constructor(cwd: string, capability?: CapabilityAdapter) {
+  constructor(
+    cwd: string,
+    capability?: CapabilityAdapter,
+    private readonly inspectionConfig?: InspectionConfig,
+  ) {
     this.cwd = cwd;
     this.#capability = capability ?? new WorkspaceCapabilityAdapter();
   }
@@ -287,6 +288,15 @@ export class WorkspaceCodeIntelligenceSession {
     return outcome;
   }
 
+  #inspectionPolicy(): AutomaticLspPathPolicy {
+    this.#automaticPathPolicy ??= inspectionPathPolicy(
+      this.cwd,
+      supiProjectTrustFor(this.cwd, this.#projectTrusted),
+      this.inspectionConfig?.exclude,
+    );
+    return this.#automaticPathPolicy;
+  }
+
   /** Collect evidence-backed workspace health facts. */
   async health(
     input: HealthWorkflowInput,
@@ -299,7 +309,9 @@ export class WorkspaceCodeIntelligenceSession {
         capability: this.#capability,
         lspController: this.#lspController,
         projectTrusted: this.#projectTrusted,
-        automaticPathPolicy: this.#automaticPathPolicy ?? undefined,
+        automaticPathPolicy: this.inspectionConfig
+          ? this.#inspectionPolicy()
+          : (this.#automaticPathPolicy ?? undefined),
         lastRefreshAttempt: this.#lastHealthRefreshAttempt,
         trackRefreshAttempt: (attempt) => {
           this.#lastHealthRefreshAttempt = attempt;
@@ -317,12 +329,7 @@ export class WorkspaceCodeIntelligenceSession {
   async find(input: FindWorkflowInput, control?: WorkflowControl): Promise<FindWorkflowOutcome> {
     let automaticPathPolicy: AutomaticLspPathPolicy;
     try {
-      automaticPathPolicy = this.#automaticPathPolicy ??= createDefaultAutomaticLspPathPolicy(
-        this.cwd,
-        {
-          trust: supiProjectTrustFor(this.cwd, this.#projectTrusted),
-        },
-      );
+      automaticPathPolicy = this.#inspectionPolicy();
     } catch (error) {
       return {
         kind: "unavailable",
@@ -354,6 +361,7 @@ export class WorkspaceCodeIntelligenceSession {
         fullyReadPaths: this.#fullyReadPaths,
         surfacedInstructionDirs: this.#surfacedInstructionDirs,
         gradleObserver: this.#gradleObserver,
+        inspectionConfig: this.inspectionConfig,
         projectTrusted: this.#projectTrusted,
       },
       control,

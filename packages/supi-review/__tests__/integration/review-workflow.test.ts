@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getAgentDir, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1177,30 +1178,44 @@ describe("runReview exact Review Target workflow", () => {
       expect(invocations.state.indexedInstructionPaths).toEqual(["scoped/CLAUDE.md"]);
     });
 
-    it("reads instruction file names from the caller, not from the reviewed change", async () => {
-      writeFileSync(join(cwd, "CLAUDE.md"), "# Root rules\n");
-      const from = commitAll("instructions");
-      const mainBranch = git(cwd, "branch", "--show-current");
-      git(cwd, "checkout", "-q", "-b", "relax");
-      mkdirSync(join(cwd, ".pi", "supi"), { recursive: true });
-      writeFileSync(
-        join(cwd, ".pi", "supi", "config.json"),
-        JSON.stringify({ "code-intelligence": { instructionFileNames: [] } }),
-      );
-      const to = commitAll("disable instruction files");
-      git(cwd, "checkout", "-q", mainBranch);
+    it.each([true, false])(
+      "uses caller inspection rules for a different commit (saved trust: %s)",
+      async (saved) => {
+        if (saved) new ProjectTrustStore(getAgentDir()).set(cwd, true);
+        writeFileSync(join(cwd, "CLAUDE.md"), "# Default rules\n");
+        writeFileSync(join(cwd, "RULES.md"), "# Caller rules\n");
+        mkdirSync(join(cwd, ".pi", "supi"), { recursive: true });
+        const rules = { instructionFileNames: ["RULES.md"], exclude: ["generated/"] };
+        writeFileSync(
+          join(cwd, ".pi/supi/config.json"),
+          JSON.stringify({ "code-intelligence": rules }),
+        );
+        const from = commitAll("instructions");
+        const mainBranch = git(cwd, "branch", "--show-current");
+        git(cwd, "checkout", "-q", "-b", "relax");
+        writeFileSync(
+          join(cwd, ".pi", "supi", "config.json"),
+          JSON.stringify({ "code-intelligence": { instructionFileNames: [] } }),
+        );
+        const to = commitAll("disable instruction files");
+        git(cwd, "checkout", "-q", mainBranch);
 
-      const outcome = await runReview({
-        cwd,
-        target: { committed: { from, to } },
-        review: { tasks: [changeTask] },
-        reviewerModel: model,
-        projectTrusted: true,
-      });
+        const outcome = await runReview({
+          cwd,
+          target: { committed: { from, to } },
+          review: { tasks: [changeTask] },
+          reviewerModel: model,
+          projectTrusted: true,
+        });
 
-      expect(outcome.kind).toBe("completed");
-      expect(mocks.runReviewer.mock.calls[0]?.[0].prompt).toContain("# Root rules");
-    });
+        expect(outcome.kind).toBe("completed");
+        const invocation = mocks.runReviewer.mock.calls[0]?.[0];
+        expect(invocation.prompt).toContain(saved ? "# Caller rules" : "# Default rules");
+        expect(invocation.inspectionConfig).toEqual(
+          saved ? rules : { instructionFileNames: ["CLAUDE.md", "AGENTS.md"], exclude: [] },
+        );
+      },
+    );
 
     it("fails before fan-out and removes the workspace when the root instruction file exceeds the cap", async () => {
       writeFileSync(join(cwd, "CLAUDE.md"), "x".repeat(REVIEW_LIMITS.instructionFileBytes + 1));

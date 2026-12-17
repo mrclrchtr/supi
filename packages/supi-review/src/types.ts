@@ -7,6 +7,7 @@ import type {
   AgentRunProviderAuthority,
   AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
+import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import type { ReviewCriteriaChange } from "./criteria-types.ts";
@@ -295,6 +296,8 @@ export interface ReviewerInvocation {
   dependencyBootstrapConfigured?: boolean;
   signal?: AbortSignal;
   projectTrusted?: boolean;
+  /** Caller-authorized instructions and exclusions, independent of workspace trust. */
+  inspectionConfig?: InspectionConfig;
   /** Instruction files embedded in `prompt`; directory Orientation names them instead of repeating them. */
   knownInstructionPaths?: readonly string[];
   /** Package instruction files the packet indexes without embedding; their use is counted. */

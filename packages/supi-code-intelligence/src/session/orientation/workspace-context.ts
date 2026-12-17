@@ -1,11 +1,11 @@
 import { existsSync, lstatSync, statSync } from "node:fs";
 import * as path from "node:path";
-import { loadAutomaticExclusionPatterns, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import ignore from "ignore";
 import { isGitIgnoredDirectory } from "../../analysis/workspace/git.ts";
 import { observeWorkspace } from "../../analysis/workspace/observe.ts";
 import { assertUnlinkedPath, WorkspaceSymlinkError } from "../../analysis/workspace/safe-path.ts";
 import type { WorkspaceObservation } from "../../analysis/workspace/types.ts";
+import { type InspectionConfig, inspectionRules } from "../../inspection-config.ts";
 import type {
   OrientationResultData,
   OrientationWorkflowInput,
@@ -25,14 +25,17 @@ export interface WorkspaceOrientationFacts {
   readonly overview?: boolean;
 }
 
+interface WorkspaceContextOptions {
+  cwd: string;
+  projectTrusted: boolean;
+  inspectionConfig?: InspectionConfig;
+  gradleObserver?: import("../../analysis/gradle/types.ts").GradleObserver;
+}
+
 /** Select the new navigation path without changing file or symbol-focused workflows. */
 export async function orientWorkspaceContext(
   request: OrientationWorkflowInput,
-  options: {
-    cwd: string;
-    projectTrusted: boolean;
-    gradleObserver?: import("../../analysis/gradle/types.ts").GradleObserver;
-  },
+  options: WorkspaceContextOptions,
   control?: WorkflowControl,
 ): Promise<
   | { kind: "completed"; data: OrientationResultData; directory: string | null }
@@ -43,9 +46,7 @@ export async function orientWorkspaceContext(
     const selected = directoryFocus(request, options.cwd);
     if (!selected) return null;
     let focus = selected.path;
-    const exclude = loadAutomaticExclusionPatterns(options.cwd, {
-      trust: supiProjectTrustFor(options.cwd, options.projectTrusted),
-    });
+    const { exclude } = inspectionRules(options);
     if (focus) await assertFocusPath(options.cwd, focus);
     let observation = await initialObservation(options.cwd, focus, exclude, control);
     if (request.focus && "module" in request.focus) {

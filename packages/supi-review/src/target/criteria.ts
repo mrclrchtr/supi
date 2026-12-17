@@ -1,5 +1,5 @@
 import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
-import type { SupiProjectTrust } from "@mrclrchtr/supi-core/config";
+import { loadAutomaticExclusionPatterns, type SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { Lexer } from "marked";
 import type { ReviewProfileIdentity } from "../criteria-types.ts";
 import { packageProfiles, readPackageInstructions } from "../package-profiles.ts";
@@ -232,12 +232,18 @@ export async function resolveReviewCriteria(input: {
   /** Profiles originally resolved as project overrides that must not fall back to package defaults. */
   requiredProjectProfileIds?: readonly string[];
 }) {
+  // The caller supplies the patterns; like all Reviewer paths they apply at the Git root,
+  // even when Pi was launched in a subdirectory (Review ADR 0003).
+  const inspectionConfig = Object.freeze({
+    instructionFileNames: Object.freeze(resolveInstructionFileNames(input.cwd, input.trust)),
+    exclude: Object.freeze([...loadAutomaticExclusionPatterns(input.cwd, { trust: input.trust })]),
+  });
   const selection = await selectReviewInstructionFiles({
     workspaceCwd: input.root,
     snapshot: input.snapshot,
     review: input.review,
     scope: input.scope,
-    fileNames: resolveInstructionFileNames(input.cwd, input.trust),
+    fileNames: inspectionConfig.instructionFileNames,
   }).catch((cause: unknown) => {
     throw new Error(
       `Could not read the repository instruction files: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -266,5 +272,5 @@ export async function resolveReviewCriteria(input: {
       );
     }
   }
-  return { criteria, instructionFiles };
+  return { criteria, instructionFiles, inspectionConfig };
 }

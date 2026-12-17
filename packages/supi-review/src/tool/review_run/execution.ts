@@ -104,6 +104,7 @@ export interface ReviewTaskExecution {
   /** Defaults to the Reviewer default thinking level. */
   readonly reviewerThinkingLevel?: ReviewThinkingLevel;
   readonly projectTrusted?: boolean;
+  readonly inspectionConfig?: ReviewerInvocation["inspectionConfig"];
   readonly signal?: AbortSignal;
   readonly onUpdate?: ReviewExecutionUpdate;
   readonly audit?: ReviewerAuditRequest;
@@ -165,6 +166,7 @@ function sharedReviewerOptions(
     ...(registry ? { registry } : {}),
     providerAuthority: execution.providerAuthority,
     projectTrusted: execution.projectTrusted,
+    inspectionConfig: execution.inspectionConfig,
     ...(audit ? { audit } : {}),
     ...(dependencyBootstrapConfigured ? { dependencyBootstrapConfigured } : {}),
     signal: execution.signal,

@@ -1,16 +1,18 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { CFamilyFileAssociationResolver } from "@mrclrchtr/supi-code-runtime/api";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
-import { type SupiProjectTrust, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import {
-  type AutomaticLspPathPolicy,
-  createDefaultAutomaticLspPathPolicy,
-  LspRuntimeController,
-} from "@mrclrchtr/supi-lsp/api";
+  loadAutomaticExclusionPatterns,
+  type SupiProjectTrust,
+  supiProjectTrustFor,
+} from "@mrclrchtr/supi-core/config";
+import { type AutomaticLspPathPolicy, LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
 import { TreeSitterRuntimeController } from "@mrclrchtr/supi-tree-sitter/api";
 import { loadProjectFileAssociations } from "../config.ts";
+import { inspectionPathPolicy } from "../inspection-config.ts";
 
 const HOSTS = Symbol.for("supi-code-intelligence/workspace-provider-hosts");
 const CLOSING_HOSTS = Symbol.for("supi-code-intelligence/closing-workspace-provider-hosts");
@@ -70,7 +72,8 @@ class WorkspaceProviderHost {
   #lspStarted = false;
   #settledStart = Promise.resolve();
   #closed = false;
-  #automaticPathPolicies = new Map<boolean, AutomaticLspPathPolicy>();
+  #automaticPathPolicy: AutomaticLspPathPolicy | null = null;
+  #usesWorkspaceExclusions = false;
   #fileAssociations: CFamilyFileAssociationResolver | null = null;
   #projectTrusted: boolean | null = null;
   /** One Pi agent directory owns all providers and policies until shutdown. */
@@ -80,7 +83,21 @@ class WorkspaceProviderHost {
     this.cwd = cwd;
   }
 
-  async acquire(projectTrusted: boolean): Promise<WorkspaceProviderHostLease> {
+  #resolvePolicy(trust: SupiProjectTrust, exclude?: readonly string[]): AutomaticLspPathPolicy {
+    if (!this.#automaticPathPolicy) return inspectionPathPolicy(this.cwd, trust, exclude);
+    // Keep the first workspace policy stable across leases. An explicit caller must match it.
+    if (!exclude && this.#usesWorkspaceExclusions) return this.#automaticPathPolicy;
+    const patterns = exclude ?? loadAutomaticExclusionPatterns(this.cwd, { trust });
+    if (!isDeepStrictEqual(patterns, this.#automaticPathPolicy.configuredPatterns)) {
+      throw new Error("Cannot mix different exclusions on an active workspace host.");
+    }
+    return this.#automaticPathPolicy;
+  }
+
+  async acquire(
+    projectTrusted: boolean,
+    exclude?: readonly string[],
+  ): Promise<WorkspaceProviderHostLease> {
     if (this.#closed) throw new Error("Workspace provider host is closed.");
     const agentDir = canonicalPath(getAgentDir());
     if (this.#agentDir !== null && this.#agentDir !== agentDir) {
@@ -97,13 +114,12 @@ class WorkspaceProviderHost {
     const supiTrust = supiProjectTrustFor(this.cwd, projectTrusted);
     const fileAssociations =
       this.#fileAssociations ?? loadProjectFileAssociations(this.cwd, supiTrust);
-    const automaticPathPolicy =
-      this.#automaticPathPolicies.get(projectTrusted) ??
-      createDefaultAutomaticLspPathPolicy(this.cwd, { trust: supiTrust });
+    const automaticPathPolicy = this.#resolvePolicy(supiTrust, exclude);
     this.#agentDir = agentDir;
     this.#projectTrusted = projectTrusted;
     this.#fileAssociations = fileAssociations;
-    this.#automaticPathPolicies.set(projectTrusted, automaticPathPolicy);
+    this.#automaticPathPolicy = automaticPathPolicy;
+    if (!exclude) this.#usesWorkspaceExclusions = true;
     // Count this pending acquirer before awaiting startup so the final active lease cannot shut it down.
     this.#leases++;
     this.#settledStart = this.#settledStart
@@ -180,7 +196,7 @@ class WorkspaceProviderHost {
     ]);
     this.#lsp = null;
     this.#tree = null;
-    this.#automaticPathPolicies.clear();
+    this.#automaticPathPolicy = null;
   }
 }
 
@@ -190,7 +206,7 @@ class WorkspaceProviderHost {
  */
 export async function acquireWorkspaceProviderHost(
   cwd: string,
-  options: { projectTrusted: boolean },
+  options: { projectTrusted: boolean; exclude?: readonly string[] },
 ): Promise<WorkspaceProviderHostLease> {
   const workspace = canonicalPath(cwd);
   for (;;) {
@@ -204,7 +220,7 @@ export async function acquireWorkspaceProviderHost(
     host = new WorkspaceProviderHost(workspace);
     hosts.set(workspace, host);
   }
-  return host.acquire(options.projectTrusted);
+  return host.acquire(options.projectTrusted, options.exclude);
 }
 
 /** Clear process-shared hosts between isolated tests. */

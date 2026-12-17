@@ -85,6 +85,14 @@ describe("runReviewer", () => {
     model,
   };
 
+  it("passes the caller's inspection rules to the isolated reviewer", async () => {
+    const inspectionConfig = { instructionFileNames: ["RULES.md"], exclude: ["generated/"] };
+    await runReviewer({ ...invocation, inspectionConfig });
+    expect(mocks.runIsolatedChild).toHaveBeenCalledWith(
+      expect.objectContaining({ headlessInspection: true, inspectionConfig }),
+    );
+  });
+
   it("delivers bounded inspection guidance without treating caller navigation as coverage evidence", async () => {
     await runReviewer(invocation);
 

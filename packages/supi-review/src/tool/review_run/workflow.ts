@@ -5,6 +5,7 @@ import type {
   AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { combineAgentRunUsage, raceAgentRunStartup } from "@mrclrchtr/supi-agent-runtime/api";
+import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headless";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
@@ -103,6 +104,7 @@ export interface PreparedReview {
   readonly dependencyBootstrapConfigured: boolean;
   /** Repository instruction files shared by the batch. */
   readonly instructionFiles: ReviewInstructionFiles;
+  readonly inspectionConfig: InspectionConfig;
   /** Private criteria frozen for each task before bootstrap. */
   readonly criteria?: Awaited<ReturnType<typeof resolveReviewCriteria>>["criteria"];
   /** Structured criteria differences against the predecessor checkpoint, for follow-ups. */
@@ -263,6 +265,7 @@ export async function executePreparedReview(
         criteria: prepared.criteria,
         criteriaChanges: prepared.criteriaChanges,
         instructionFiles: prepared.instructionFiles,
+        inspectionConfig: prepared.inspectionConfig,
         providerAuthority: request.providerAuthority,
         recoveryModel: request.recoveryModel,
         recoveryModelId: request.recoveryModelId,
