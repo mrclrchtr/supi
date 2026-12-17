@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.0.1]
+
+- Agents that fail or are canceled during extension setup now release language servers they already acquired. Other sessions using the same workspace keep their server ([#881](https://github.com/mrclrchtr/supi/issues/881)).
+
 ## [21.0.0]
 
 - **Breaking:** Global **Agent** settings, including **Plan Critique**, now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.

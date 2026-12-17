@@ -130,7 +130,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
   let completionResolution: Promise<void> | undefined;
   let aborting = false;
   let sessionSetupFinished = false;
-  let extensionsBound = false;
+  let bindingStarted = false;
   let finalizing = false;
   let terminal = false;
   let finalization: Promise<void> | undefined;
@@ -321,7 +321,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
     const activeRuntime = runtime;
     const activeSession = session;
     if (!activeSession) return;
-    if (!activeRuntime || !extensionsBound) {
+    if (!activeRuntime || !bindingStarted) {
       try {
         // An unbound session has no matching session_start/session_shutdown lifecycle.
         activeSession.dispose();
@@ -424,7 +424,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       if (terminal || finalizing) return;
       beginAbort();
       await Promise.race([abortPromise ?? Promise.resolve(), wait(AGENT_RUN_ABORT_GRACE_MS)]);
-      if (extensionsBound) {
+      if (bindingStarted) {
         await Promise.race([setupCallbacksDone, wait(AGENT_RUN_ABORT_GRACE_MS)]);
       }
       if (!promptPreflightSettled) {
@@ -1150,8 +1150,10 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
         return;
       }
       try {
+        // Pi emits session_start before resource discovery can fail. Even a partial
+        // bind needs runtime disposal so session_shutdown releases shared providers.
+        bindingStarted = true;
         await session.bindExtensions({ mode: "print" });
-        extensionsBound = true;
       } finally {
         markSessionSetupFinished();
       }

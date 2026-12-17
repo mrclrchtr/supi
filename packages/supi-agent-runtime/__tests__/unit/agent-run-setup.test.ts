@@ -344,9 +344,33 @@ it("waits through uncancelable setup, suppresses the prompt, and disposes late s
 
   await stopped;
   expect(physicalDispose).toHaveBeenCalledTimes(1);
+  expect(harness.runtime.dispose).not.toHaveBeenCalled();
   await expect(run.result).resolves.toMatchObject({ kind: "canceled" });
   expect(harness.session.prompt).not.toHaveBeenCalled();
 });
+
+it.each(["failed", "canceled"])(
+  "runs extension shutdown after a partial bind (%s)",
+  async (outcome) => {
+    const { session, runtime } = createHarness(mocks);
+    const controller = new AbortController();
+    session.bindExtensions.mockImplementationOnce(async () => {
+      // Pi can still fail resource discovery after session_start has acquired providers.
+      if (outcome === "canceled") controller.abort();
+      throw new Error("Resource discovery failed");
+    });
+    const run = startAgentRun({
+      inputs: inputs(),
+      prompt: "must not prompt",
+      signal: controller.signal,
+      completionResolver: () => "done",
+    });
+
+    await expect(run.result).resolves.toMatchObject({ kind: outcome });
+    expect(session.prompt).not.toHaveBeenCalled();
+    expect(runtime.dispose).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("passes Pi's default tool selection with exclusions when the inputs carry no allowlist", async () => {
   createHarness(mocks);

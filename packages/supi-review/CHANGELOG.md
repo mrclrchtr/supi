@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.0.1]
+
+- A reviewer that fails or is canceled during extension setup no longer holds the review workspace’s language servers open after the last reviewer exits ([#881](https://github.com/mrclrchtr/supi/issues/881)).
+
 ## [21.0.0]
 
 - **Breaking:** Global **Review** settings now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
