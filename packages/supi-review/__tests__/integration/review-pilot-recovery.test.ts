@@ -18,7 +18,7 @@ import {
   runReview,
 } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection } from "../../src/types.ts";
-import { task } from "../helpers/background-review.ts";
+import { reviewerStartTimeout, task } from "../helpers/background-review.ts";
 import {
   fallbackReviewerModel,
   pilotRecords,
@@ -134,13 +134,15 @@ describe("Review pilot recovery provenance in the real workflow", () => {
     return child;
   }
 
-  async function waitForPrompts(id: string, count: number): Promise<ControlledChild> {
-    let child: ControlledChild | undefined;
-    await vi.waitFor(() => {
-      child = childFor(id);
-      expect(child.session.prompt).toHaveBeenCalledTimes(count);
-    });
-    return child as ControlledChild;
+  function waitForPrompts(id: string, count: number): Promise<ControlledChild> {
+    return vi.waitFor(
+      () => {
+        const child = childFor(id);
+        expect(child.session.prompt).toHaveBeenCalledTimes(count);
+        return child;
+      },
+      { timeout: reviewerStartTimeout },
+    );
   }
 
   function pushEvidence(child: ControlledChild): void {
