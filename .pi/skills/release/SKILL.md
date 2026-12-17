@@ -64,14 +64,16 @@ Ask for approval. Apply requested edits and show the result again. Pushing publi
 2. Run the CI release gate locally; `--before-push` also fetches `origin/main` and requires it to be the Release Commit's parent:
    `RELEASE_SHA=$(git rev-parse HEAD) RELEASE_VERSION=X.Y.Z node scripts/release-validation.mjs --before-push`.
    On failure, fix it with `git commit --amend --no-edit` and rerun. When `origin/main` advanced, follow its message; the recovery table has the same row.
-3. `git push origin main`. If main only accepts PRs, open one and rebase-merge it. The repository does not squash-merge; a tip subject other than exactly `chore: release X.Y.Z`, such as one with a `(#N)` suffix, fails CI planning.
+3. `git push origin main`. If main only accepts PRs, open one and rebase-merge it. The repository does not squash-merge; a tip subject other than exactly `chore: release X.Y.Z`, such as one with a `(#N)` suffix, fails CI planning. Record the full SHA of the Release Commit on `main` for the CI and tag checks.
 
 ## 6. Watch CI
 
-1. Run `pnpm exec devkit github run watch` (bash `timeout` 2100). It finds the newest `ci.yml` run of `HEAD`, waits through transient GitHub API errors, and prints `<conclusion> <url>`; the run ID is the last segment of the URL.
+1. Run `pnpm exec devkit github run watch --commit <release-sha>` (bash `timeout` 2100). It finds the newest `ci.yml` run of the recorded Release Commit, waits through transient GitHub API errors, and prints `<conclusion> <url>`; the run ID is the last segment of the URL.
 2. Act on its exit code:
    - **0**: the run is green; continue with step 3.
    - **1** with a conclusion line: the run failed, and the failure excerpts follow; continue with step 4. **1** with a `✗` line is an error of the watch itself; report it.
    - **2**: the run was still going at the 30-minute deadline; watch it again with `pnpm exec devkit github run watch <run-id>`.
-3. Success: `node scripts/release-registry.mjs --wait X.Y.Z` (bash `timeout` 1000) waits until every public package's `dist-tags.latest` is X.Y.Z; the last published packages can take several minutes to appear. Then report the release URL (`gh release view vX.Y.Z --json url`).
+3. Success:
+   - Fetch the tag for local `git-cliff` and check it against the recorded SHA, not a possibly newer `HEAD`: `git fetch --no-tags origin refs/tags/vX.Y.Z:refs/tags/vX.Y.Z && test "$(git rev-parse --verify 'refs/tags/vX.Y.Z^{commit}')" = '<release-sha>'`. On fetch failure or mismatch, stop and report; never force, move, or delete a tag.
+   - `node scripts/release-registry.mjs --wait X.Y.Z` (bash `timeout` 1000) waits until every public package's `dist-tags.latest` is X.Y.Z; the last published packages can take several minutes to appear. Then report the release URL (`gh release view vX.Y.Z --json url`).
 4. Failure: classify the failure as code or transient from the excerpts the watch printed; when they leave the cause unclear, `node scripts/ci-failed-log.mjs <run-id>` (`--attempt N` for an earlier attempt) adds the runner load and the local commits since the run's commit. Propose the matching recovery from the recovery table in `docs/conventions/release-preparation.md`. A code fix is a new ordinary commit followed by this skill again; the same version is re-prepared.
