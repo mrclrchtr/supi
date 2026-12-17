@@ -127,18 +127,31 @@ export async function createOfflineSession(
     { cwd, agentDir, sessionManager: SessionManager.inMemory(cwd) },
   );
   const { session } = runtime;
+  async function shutdown() {
+    try {
+      await runtime.dispose();
+    } catch (error) {
+      // A throwing onError listener can interrupt Pi before it disconnects the session.
+      session.dispose();
+      throw error;
+    } finally {
+      if (ownsCwd) await rm(cwd, { recursive: true, force: true });
+    }
+  }
   let disposal: Promise<void> | undefined;
   const dispose = () => {
-    disposal ??= runtime.dispose().finally(async () => {
-      if (ownsCwd) await rm(cwd, { recursive: true, force: true });
-    });
+    disposal ??= shutdown();
     return disposal;
   };
   try {
     await session.bindExtensions(options.bindings ?? {});
   } catch (error) {
     // Binding can fail after session_start has already acquired resources.
-    await dispose();
+    await dispose().catch((cleanupError) => {
+      throw new AggregateError([error, cleanupError], "Offline session setup and cleanup failed", {
+        cause: error,
+      });
+    });
     throw error;
   }
 
