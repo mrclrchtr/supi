@@ -1,7 +1,9 @@
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { renderRunCall, renderRunResult } from "../../src/tool/review_run/render.ts";
+import { reviewRunSpec } from "../../src/tool/review_run/spec.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../src/types.ts";
 import {
   completedResult,
@@ -103,6 +105,32 @@ describe("review_run TUI", () => {
 
     expect(output).toContain(expected);
     expect(output).not.toContain("resolved");
+  });
+
+  it("keeps sensitive or oversized revisions out of call headers", () => {
+    const committed = renderRunCall(
+      {
+        target: {
+          committed: { from: "token=private-value", to: "Authorization: Bearer private-key" },
+        },
+      },
+      theme,
+    )
+      .render(240)
+      .join("\n");
+    expect(committed).toContain("from [REDACTED]");
+    expect(committed).toContain("to [REDACTED]");
+    expect(committed).not.toContain("private-");
+
+    const workingTree = renderRunCall(
+      { target: { workingTree: { from: "x".repeat(4_000) } } },
+      theme,
+    )
+      .render(160)
+      .join("\n");
+    expect(workingTree).toContain("from");
+    expect(workingTree).toContain("omitted");
+    expect(workingTree).not.toContain("xxxx");
   });
 
   it.each([
@@ -293,6 +321,41 @@ describe("review_run TUI", () => {
     expect(expanded.length).toBeGreaterThan(collapsed.length);
     expect(expandedText).not.toContain("PRIVATE TRANSCRIPT");
     expect(expanded.every((row) => visibleWidth(row) <= 80)).toBe(true);
+  });
+
+  it("shows Pi's validation error without echoing the submitted arguments", () => {
+    let cause = "";
+    try {
+      validateToolArguments(
+        { ...reviewRunSpec, description: "Run Review" },
+        {
+          type: "toolCall",
+          name: reviewRunSpec.name,
+          id: "invalid-target",
+          arguments: {
+            target: { committed: { from: "private revision" } },
+            tasks: [{ id: "check", mode: "change", instructions: "Private instructions" }],
+          },
+        },
+      );
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      cause = error.message;
+    }
+    for (const expanded of [false, true]) {
+      const output = renderRunResult(
+        { content: [{ type: "text", text: cause }] },
+        { expanded, isPartial: false },
+        theme,
+        { isError: true },
+      )
+        .render(240)
+        .join("\n");
+      expect(output).toContain("target.committed.from");
+      expect(output).not.toContain("Received arguments");
+      expect(output).not.toContain("private revision");
+      expect(output).not.toContain("Private instructions");
+    }
   });
 
   it("redacts secrets and terminal or bidi controls in failure causes", () => {

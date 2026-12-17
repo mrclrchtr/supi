@@ -55,8 +55,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Display common revision syntax only. Never echo arbitrary input, even during streaming.
 function quotedEndpoint(value: unknown): string | undefined {
-  return typeof value === "string" ? JSON.stringify(value) : undefined;
+  if (typeof value !== "string") return undefined;
+  if (value.length > 128) return "[long revision omitted]";
+  return /^[\p{L}\p{M}\p{N}._/#@{}~^+-]+$/u.test(value) ? JSON.stringify(value) : "[REDACTED]";
 }
 
 function formatRequestedTarget(target: unknown): string {

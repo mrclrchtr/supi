@@ -179,13 +179,20 @@ describe("Change Review Follow-ups", () => {
     git(cwd, "commit", "-m", "moved base");
     git(cwd, "branch", "-f", "review-base", "HEAD");
     expect(git(cwd, "rev-parse", "HEAD")).not.toBe(originalBase);
-    await expect(
-      current.invoke("review_run", {
+    for (const [from, reason] of [
+      ["review-base", /different base/i],
+      ["token=private-revision", /could not resolve/i],
+    ] as const) {
+      const rejected = current.invoke("review_run", {
         mode: "foreground",
-        target: { workingTree: { from: "review-base" } },
+        target: { workingTree: { from } },
         tasks: [{ continue: { conversationId } }],
-      }),
-    ).rejects.toThrow(/original before commit|different base/i);
+      });
+      await expect(rejected).rejects.toThrow(reason);
+      await expect(rejected).rejects.not.toThrow(from);
+      await expect(rejected).rejects.toThrow(originalBase);
+      await expect(rejected).rejects.toThrow(/omit.*from/i);
+    }
     expect(current.children).toHaveLength(children);
     expect(reviewWorktrees(cwd)).toHaveLength(0);
 

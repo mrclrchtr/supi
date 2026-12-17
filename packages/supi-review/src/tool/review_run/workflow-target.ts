@@ -142,10 +142,6 @@ type ResolvedReviewInput =
   | { kind: "no-target"; reason: string }
   | { kind: "invalid"; reason: string };
 
-function followUpError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Resolve the original change before commits and verify that they still exist. */
 async function originalPinnedFrom(input: {
   readonly repositoryRoot: string;
@@ -195,20 +191,20 @@ async function requestedBaseError(input: {
   readonly pinned: string;
   readonly signal?: AbortSignal;
 }): Promise<string | undefined> {
-  let requestedFrom: string;
+  const guidance = `Omit "from" to reuse the original before commit ${input.pinned}, or start a fresh review for another base.`;
   try {
-    requestedFrom = await resolveReviewTargetEndpoint(
+    const requestedFrom = await resolveReviewTargetEndpoint(
       input.repositoryRoot,
       input.endpoint,
       "from",
       input.signal,
     );
-  } catch (error) {
+    if (requestedFrom === input.pinned) return undefined;
+    return `Review Follow-up requested a different base. ${guidance}`;
+  } catch {
     input.signal?.throwIfAborted();
-    return `Review Follow-up could not resolve its before commit ${JSON.stringify(input.endpoint)}: ${followUpError(error)} Start a fresh review for a different or unavailable base.`;
+    return `Review Follow-up could not resolve the requested base. ${guidance}`;
   }
-  if (requestedFrom === input.pinned) return undefined;
-  return `Review Follow-up must preserve the original before commit ${input.pinned}; ${JSON.stringify(input.endpoint)} resolves to a different base. Start a fresh review for a different base.`;
 }
 
 function pinTargetBefore(target: ReviewTargetSpec, from: string): ReviewTargetSpec {

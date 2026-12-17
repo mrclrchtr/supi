@@ -20,10 +20,13 @@ function readFailureCause(result: {
   const blocks = Array.isArray(result.content) ? result.content : [];
   for (const block of blocks) {
     if (block?.type !== "text" || typeof block.text !== "string") continue;
-    const part = sanitizeReviewFailureText(block.text);
-    if (!part) continue;
-    text += `${text ? "\n" : ""}${part}`;
-    if (text.length > MAX_FAILURE_CAUSE_CHARACTERS) break;
+    // Pi appends the full input to validation errors, including private task instructions.
+    const argumentsStart = block.text.search(/^Received arguments:$/m);
+    const part = sanitizeReviewFailureText(
+      argumentsStart < 0 ? block.text : block.text.slice(0, argumentsStart),
+    );
+    if (part) text += `${text ? "\n" : ""}${part}`;
+    if (argumentsStart >= 0 || text.length > MAX_FAILURE_CAUSE_CHARACTERS) break;
   }
   return {
     text: text.slice(0, MAX_FAILURE_CAUSE_CHARACTERS),
