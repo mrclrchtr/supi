@@ -99,6 +99,10 @@ Press `Alt+S`, then enter a name or accept the suggested name. Pi saves the draf
 
 All projects share `~/.pi/agent/supi/prompt-stash.json`. Drafts are plain text. Do not stash secrets.
 
+### Compact Bash rows
+
+For simple `devkit land` calls, the collapsed row shows the status and target directory, for example `✓ devkit land · devkit-wt2`. Pi also recognizes a literal sibling path such as `cd ../devkit-wt2 && node bin/devkit.mjs land --compact`. Expand the row (`Ctrl+O` by default) for the original command and available output. Additional shell actions and unsupported options keep the usual Bash view.
+
 ### Compact codemode rows
 
 ![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)

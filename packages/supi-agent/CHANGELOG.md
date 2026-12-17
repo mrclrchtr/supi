@@ -1,6 +1,6 @@
 # Changelog
 
-## [21.0.1]
+## [21.1.0]
 
 - Agents that fail or are canceled during extension setup now release language servers they already acquired. Other sessions using the same workspace keep their server ([#881](https://github.com/mrclrchtr/supi/issues/881)).
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [21.0.1]
+## [21.1.0]
 
 - A reviewer that fails or is canceled during extension setup no longer holds the review workspace’s language servers open after the last reviewer exits ([#881](https://github.com/mrclrchtr/supi/issues/881)).
 

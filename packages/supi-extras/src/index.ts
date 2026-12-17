@@ -1,5 +1,6 @@
 import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import aliases from "./aliases.ts";
+import bashCompact from "./bash-compact.ts";
 import bashTimeout from "./bash-timeout.ts";
 import blockMenu from "./block-menu.ts";
 import cloneSession from "./clone-session.ts";
@@ -29,6 +30,7 @@ export default function (pi: Parameters<typeof tabSpinner>[0]) {
   aliases(pi);
   sessionCapabilities(pi);
   supiFooter(pi);
+  bashCompact(pi);
   bashTimeout(pi);
   retiredPackages(pi);
   codemodeCompact(pi);

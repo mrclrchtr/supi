@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.1.0]
+
+- Collapsed Bash rows now show the target worktree and running, success, or failure status for simple `devkit land` calls. Expand the row to see the original command and output.
+
 ## [21.0.0]
 
 - **Breaking:** Global **Input**, **Footer**, **Codemode View**, **Block Menu**, and **Bash Timeout** settings and session capability profiles now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
