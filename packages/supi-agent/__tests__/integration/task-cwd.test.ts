@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { git, repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backgroundHarness } from "../helpers/background-harness.ts";
 
@@ -25,16 +25,11 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-function git(cwd: string, ...args: string[]) {
-  execFileSync("git", ["-C", cwd, ...args], { stdio: "ignore" });
-}
+const copyRepository = repositoryTemplate();
 
 /** Make the parent cwd a Git repository with one sibling worktree. */
-async function repositoryWithWorktree(parentCwd: string): Promise<string> {
-  git(parentCwd, "init", "-q");
-  await writeFile(join(parentCwd, "README.md"), "parent\n");
-  git(parentCwd, "add", "README.md");
-  git(parentCwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init");
+function repositoryWithWorktree(parentCwd: string): Promise<string> {
+  copyRepository(parentCwd);
   // The harness removes the parent directory on close, so keep the worktree inside it.
   const worktree = join(parentCwd, "sibling-worktree");
   git(parentCwd, "worktree", "add", "-q", "-b", "sibling", worktree);
