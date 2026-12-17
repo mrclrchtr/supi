@@ -84,9 +84,9 @@ function rejectRepeatedBullets(entry, path) {
 /** A package may skip releases, so even a new section at the shared tag is a history edit. */
 function validateHistory(entries, path, { version, content }) {
   const cutoff = numericVersion(version);
-  const published = content === null ? [] : readEntries(content, path);
-  const pending = entries.filter((entry) => compareVersions(entry.parts, cutoff) > 0);
-  if (!isDeepStrictEqual(entries.slice(pending.length), published)) {
+  const released = (entry) => compareVersions(entry.parts, cutoff) <= 0;
+  const published = content === null ? [] : readEntries(content, path).filter(released);
+  if (!isDeepStrictEqual(entries.filter(released), published)) {
     throw new Error(
       `${path}: restore published sections from v${version} and put new notes under a newer heading`,
     );
@@ -94,7 +94,8 @@ function validateHistory(entries, path, { version, content }) {
 
   // A union merge can also copy released bullets above an otherwise intact history.
   const releasedLines = new Set(published.flatMap((entry) => entry.lines));
-  for (const entry of pending) {
+  for (const entry of entries) {
+    if (released(entry)) continue;
     for (const line of entry.lines) {
       if (/^[-+*] /.test(line) && releasedLines.has(line)) {
         throw new Error(

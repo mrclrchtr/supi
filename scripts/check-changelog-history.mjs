@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { hasRemoteTag } from "./changelog-headings.mjs";
 import { validatePackageChangelog } from "./package-changelog.mjs";
 import { latestTag } from "./release-prepare.mjs";
 
@@ -15,6 +16,27 @@ if (!version) {
   process.exit(1);
 }
 const tag = `refs/tags/v${version}`;
+// Only Release Commits since the local tag can be missing a CI-created tag. A planned
+// heading alone must not make every development check depend on the network.
+const subjects = git(
+  "log",
+  "--first-parent",
+  "--format=%s",
+  "--grep=^chore: release ",
+  `${tag}..HEAD`,
+);
+const candidates = new Set(
+  Array.from(subjects.matchAll(/^chore: release (\d+\.\d+\.\d+)$/gm), (match) => `v${match[1]}`),
+);
+try {
+  if (candidates.size && hasRemoteTag([...candidates])) {
+    throw new Error("Missing published release tags. Run git fetch origin --tags and retry.");
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
 const changes = git(
   "diff",
   "--no-renames",
