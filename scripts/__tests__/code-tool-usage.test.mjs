@@ -48,6 +48,69 @@ describe("classifyFollowUp", () => {
 });
 
 describe("analyze", () => {
+  const script = (text, calls) => ({
+    message: {
+      role: "toolResult",
+      toolName: "codemode",
+      content: [{ type: "text", text }],
+      details: { calls },
+    },
+  });
+
+  it("separates nested calls and counts a script's visible output only once before a nested edit", () => {
+    const nested = sessionCalls([
+      script("summary", [
+        { name: "code_graph", args: '{"relations":["implements"]}', status: "ok" },
+        { name: "code_graph", args: "{}", status: "error" },
+      ]),
+      script("edited", [{ name: "edit", args: '{"path":"src/a.ts"}', status: "ok" }]),
+    ]);
+    const direct = { name: "code_graph", arguments: {}, text: "direct" };
+    const report = analyze([nested, [direct]]);
+    expect(report.sessionsWithCode).toBe(2);
+    expect(report.tools.code_graph).toMatchObject({ calls: 1, avgChars: 6 });
+    expect(report.codemode).toMatchObject({
+      calls: 2,
+      resultChars: 13,
+      tools: {
+        code_graph: { calls: 2, errors: 1, status: { ok: 1, error: 1 }, argKeys: { relations: 1 } },
+      },
+    });
+    expect(report.codemode.tools.code_graph).not.toHaveProperty("avgChars");
+    expect(report.beforeFirstEdit.withCode).toEqual({
+      sessions: 1,
+      medianCallsBeforeEdit: 1,
+      medianCharsBeforeEdit: 7,
+    });
+    expect(report.opportunities.searches.implementations.codeTool).toBe(1);
+  });
+
+  it("distinguishes empty scripts from missing details and keeps calls with truncated arguments", () => {
+    const calls = sessionCalls([
+      script("legacy"),
+      script("no tools", []),
+      script("partial", [
+        null,
+        { name: "code_graph", args: '{"target":…', status: "cancelled" },
+        { name: "code_find", args: "{}", status: 42 },
+        { name: "write", args: '{"path":…', status: "ok" },
+      ]),
+    ]);
+    const report = analyze([calls]);
+    expect(report.codemode).toMatchObject({
+      calls: 3,
+      missingDetails: 1,
+      invalidRows: 1,
+      missingArguments: 2,
+      tools: {
+        code_graph: { calls: 1, status: { cancelled: 1 } },
+        code_find: { calls: 1, status: { unknown: 1 } },
+      },
+    });
+    expect(report.opportunities.searches.references.codeTool).toBe(0);
+    expect(report.beforeFirstEdit.withoutCode.medianCallsBeforeEdit).toBe(2);
+  });
+
   it("pairs persisted calls with results and compares effort before the first edit", () => {
     const toolCall = (id, name, args) => ({
       message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] },

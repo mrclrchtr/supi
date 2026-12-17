@@ -16,6 +16,9 @@ import {
   resolveCommit,
 } from "../packages/supi-debug/skills/gather-retrospectives/scripts/provenance.mjs";
 import { analyzeOpportunities, SEARCH_CATEGORIES } from "./code-tool-opportunities.mjs";
+import { sessionCalls } from "./code-tool-session.mjs";
+
+export { sessionCalls };
 
 const SNAPSHOT_MARKER = "supi-orientation-";
 const PATH_TOKEN = /[\w@.-]*[\w@-]\/[\w@./-]*\w|[\w@-]+\.[a-z]{1,5}\b/gi;
@@ -85,7 +88,7 @@ export function classifyFollowUp(previous, next) {
   if (!next) return "other";
   if (next.name === previous.name) return "retry";
   if (next.name.startsWith("code_") && !EDIT_TOOLS.has(next.name)) return "chain";
-  if (EDIT_TOOLS.has(next.name)) return "edit";
+  if (isMutation(next)) return "edit";
   const paths = targetPaths(next);
   if (!paths.length) return "other";
   if (paths.some((path) => path.includes(SNAPSHOT_MARKER))) return "snapshot";
@@ -93,34 +96,8 @@ export function classifyFollowUp(previous, next) {
   return paths.some((path) => namesAncestor(previous.text, path)) ? "descend" : "gap";
 }
 
-function resultText(message) {
-  return (message.content ?? []).map((item) => item.text ?? "").join("");
-}
-
-/**
- * Ordered tool calls of one session with their results. Uses file order;
- * branched sessions interleave branches (rare; disclosed as a limitation).
- */
-export function sessionCalls(entries) {
-  const pending = new Map();
-  const calls = [];
-  for (const entry of entries) {
-    const message = entry?.message;
-    if (message?.role === "assistant" && Array.isArray(message.content)) {
-      for (const item of message.content) if (item.type === "toolCall") pending.set(item.id, item);
-    } else if (message?.role === "toolResult") {
-      const call = pending.get(message.toolCallId);
-      calls.push({
-        name: message.toolName ?? call?.name ?? "unknown",
-        arguments: call?.arguments ?? {},
-        text: resultText(message),
-        isError: message.isError === true,
-        status: message.details?.status,
-        truncated: message.details?.truncation?.truncated === true,
-      });
-    }
-  }
-  return calls;
+function isMutation(call) {
+  return EDIT_TOOLS.has(call.name) || call.nested?.some((child) => EDIT_TOOLS.has(child.name));
 }
 
 function percentile(values, p) {
@@ -129,21 +106,13 @@ function percentile(values, p) {
   return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length * p) / 100))];
 }
 
-function emptyTool() {
-  return {
-    calls: 0,
-    errors: 0,
-    truncated: 0,
-    status: {},
-    followUp: Object.fromEntries(FOLLOW_UP_CLASSES.map((name) => [name, 0])),
-    chars: [],
-    argKeys: {},
-  };
+function emptyUsage() {
+  return { calls: 0, errors: 0, status: Object.create(null), argKeys: Object.create(null) };
 }
 
 /** Effort before the first mutation: calls and model-visible result characters. */
 function effortBeforeEdit(calls) {
-  const index = calls.findIndex((call) => EDIT_TOOLS.has(call.name));
+  const index = calls.findIndex(isMutation);
   if (index < 0) return null;
   const before = calls.slice(0, index);
   return { calls: before.length, chars: before.reduce((sum, call) => sum + call.text.length, 0) };
@@ -153,32 +122,68 @@ function median(values) {
   return percentile(values, 50);
 }
 
-function recordCall(tools, call, next) {
-  tools[call.name] ??= emptyTool();
-  const tool = tools[call.name];
+function recordUsage(tool, call) {
   tool.calls++;
   if (call.isError) tool.errors++;
-  if (call.truncated) tool.truncated++;
   const status = call.isError ? "error" : (call.status ?? "unknown");
   tool.status[status] = (tool.status[status] ?? 0) + 1;
+  for (const key of Object.keys(call.arguments ?? {}))
+    tool.argKeys[key] = (tool.argKeys[key] ?? 0) + 1;
+}
+
+function recordCall(tools, call, next) {
+  tools[call.name] ??= {
+    ...emptyUsage(),
+    truncated: 0,
+    followUp: Object.fromEntries(FOLLOW_UP_CLASSES.map((name) => [name, 0])),
+    chars: [],
+  };
+  const tool = tools[call.name];
+  recordUsage(tool, call);
+  if (call.truncated) tool.truncated++;
   tool.followUp[classifyFollowUp(call, next)]++;
   tool.chars.push(call.text.length);
-  for (const key of Object.keys(call.arguments)) tool.argKeys[key] = (tool.argKeys[key] ?? 0) + 1;
 }
 
 const isCodeTool = (call) => call.name.startsWith("code_");
+const usesCode = (call) => isCodeTool(call) || call.nested?.some(isCodeTool);
+
+function recordScript(summary, call) {
+  summary.calls++;
+  summary.resultChars += call.text.length;
+  if (!call.nested) {
+    summary.missingDetails++;
+    return;
+  }
+  summary.invalidRows += call.invalidRows ?? 0;
+  for (const child of call.nested) {
+    if (!child.arguments) summary.missingArguments++;
+    if (!isCodeTool(child)) continue;
+    summary.tools[child.name] ??= emptyUsage();
+    recordUsage(summary.tools[child.name], child);
+  }
+}
 
 /** Aggregate code_* usage across sessions, each given as its ordered call list. */
 export function analyze(sessions) {
   const tools = {};
+  const codemode = {
+    calls: 0,
+    resultChars: 0,
+    missingDetails: 0,
+    invalidRows: 0,
+    missingArguments: 0,
+    tools: {},
+  };
   const groups = { withCode: [], withoutCode: [] };
   for (const calls of sessions) {
     calls.forEach((call, index) => {
       if (isCodeTool(call)) recordCall(tools, call, calls[index + 1]);
+      if (call.name === "codemode") recordScript(codemode, call);
     });
     const effort = effortBeforeEdit(calls);
     if (!effort) continue;
-    const usedCode = calls.slice(0, effort.calls).some(isCodeTool);
+    const usedCode = calls.slice(0, effort.calls).some(usesCode);
     groups[usedCode ? "withCode" : "withoutCode"].push(effort);
   }
   const summarizeGroup = (group) => ({
@@ -188,9 +193,8 @@ export function analyze(sessions) {
   });
   return {
     sessions: sessions.length,
-    sessionsWithCode: sessions.filter((calls) =>
-      calls.some((call) => call.name.startsWith("code_")),
-    ).length,
+    sessionsWithCode: sessions.filter((calls) => calls.some(usesCode)).length,
+    codemode,
     tools: Object.fromEntries(
       Object.entries(tools)
         .sort((a, b) => b[1].calls - a[1].calls)
@@ -207,7 +211,11 @@ export function analyze(sessions) {
       withCode: summarizeGroup(groups.withCode),
       withoutCode: summarizeGroup(groups.withoutCode),
     },
-    opportunities: analyzeOpportunities(sessions),
+    opportunities: analyzeOpportunities(
+      sessions.map((calls) =>
+        calls.flatMap((call) => call.nested?.filter((child) => child.arguments) ?? [call]),
+      ),
+    ),
   };
 }
 
@@ -294,6 +302,17 @@ function sinceTimestamp(value) {
   return time;
 }
 
+function usageColumns(name, tool) {
+  return {
+    tool: name,
+    calls: tool.calls,
+    errors: tool.errors,
+    status: Object.entries(tool.status)
+      .map(([key, count]) => `${key}:${count}`)
+      .join(" "),
+  };
+}
+
 function printReport(report) {
   const unknown =
     report.unknownProvenanceSegments === undefined
@@ -302,18 +321,23 @@ function printReport(report) {
   console.log(
     `Sessions: ${report.sessions} (${report.sessionsWithCode} with code_* calls${unknown})\n`,
   );
+  console.log("Direct code_* calls:");
   console.table(
     Object.entries(report.tools).map(([name, tool]) => ({
-      tool: name,
-      calls: tool.calls,
-      errors: tool.errors,
-      status: Object.entries(tool.status)
-        .map(([key, count]) => `${key}:${count}`)
-        .join(" "),
+      ...usageColumns(name, tool),
       "avg/p90 chars": `${tool.avgChars}/${tool.p90Chars}`,
       ...Object.fromEntries(FOLLOW_UP_CLASSES.map((name) => [name, tool.followUp[name]])),
     })),
   );
+  const scripts = report.codemode;
+  if (scripts.calls) {
+    console.log(
+      `Nested code_* calls (${scripts.calls} scripts, ${scripts.resultChars} visible result chars; ` +
+        `${scripts.missingDetails} scripts without call details, ${scripts.invalidRows} invalid rows, ` +
+        `${scripts.missingArguments} nested calls without complete arguments):`,
+    );
+    console.table(Object.entries(scripts.tools).map(([name, tool]) => usageColumns(name, tool)));
+  }
   const { withCode, withoutCode } = report.beforeFirstEdit;
   console.log(
     "Before first edit (median, correlation only):\n" +
