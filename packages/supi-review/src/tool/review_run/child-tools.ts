@@ -133,31 +133,41 @@ export function createReviewSubmissionTool(
         args as Parameters<typeof normalizeReviewSubmission>[0],
         normalizeOptions,
       );
-      const check = await checkRecoverySubmission(id, recovery);
-      if (check === "conflict" || terminalConflict(recovery)) {
-        rejectSubmissionConflict(recovery);
-      }
-      // A parallel call may have settled while the evidence check was awaiting Git.
-      if (recovery?.choice === "submitted") {
-        return {
-          content: [{ type: "text" as const, text: "Review already submitted." }],
-          details: { reason: "already-submitted" },
-          isError: true,
-          terminate: true,
-        };
-      }
-      if (check === "missing-target-evidence" && recovery) {
-        return missingTargetEvidenceResult(recovery);
-      }
-      if (recovery) recovery.choice = "submitted";
-      submission.value = normalized;
-      return {
-        content: [{ type: "text" as const, text: "Review submitted." }],
-        details: normalized,
-        terminate: true,
-      };
+      return deliverReviewSubmission(id, submission, normalized, recovery);
     },
   });
+}
+
+/** Settle full or focused submissions through the same evidence and terminal-choice gate. */
+export async function deliverReviewSubmission<T>(
+  id: string,
+  submission: { value?: T },
+  normalized: T,
+  recovery: ReviewRecoveryTerminalState | undefined,
+) {
+  const check = await checkRecoverySubmission(id, recovery);
+  if (check === "conflict" || terminalConflict(recovery)) {
+    rejectSubmissionConflict(recovery);
+  }
+  // A parallel call may have settled while the evidence check was awaiting Git.
+  if (recovery?.choice === "submitted") {
+    return {
+      content: [{ type: "text" as const, text: "Review already submitted." }],
+      details: { reason: "already-submitted" },
+      isError: true,
+      terminate: true,
+    };
+  }
+  if (check === "missing-target-evidence" && recovery) {
+    return missingTargetEvidenceResult(recovery);
+  }
+  if (recovery) recovery.choice = "submitted";
+  submission.value = normalized;
+  return {
+    content: [{ type: "text" as const, text: "Review submitted." }],
+    details: normalized,
+    terminate: true,
+  };
 }
 
 /** Build the recovery-only terminal tool that declines structured delivery. */

@@ -7,7 +7,8 @@ type VerificationCoverage = { readonly checked: string; readonly excluded: strin
   | { readonly status: "incomplete" | "unbounded"; readonly reason: string }
 );
 
-type AcceptedLimitation = Pick<
+/** Historical decision retained separately from current issues and verified fixes. */
+export type AcceptedLimitation = Pick<
   ReviewFindingReconciliation,
   "reference" | "finding" | "explanation"
 > & {

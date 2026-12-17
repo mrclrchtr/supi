@@ -44,6 +44,7 @@ function targetCommand(invocation: ReviewerInvocation, command: unknown): Inspec
     ? "git diff HEAD"
     : `git diff ${target.fromCommit} ${target.toCommit}`;
   if (
+    command === invocation.verificationDiffCommand ||
     command === diff ||
     (command.startsWith(`${diff} -- `) && /^[\w./-]+$/.test(command.slice(diff.length + 4)))
   )
@@ -159,10 +160,11 @@ export async function hasEvidenceBeforeSubmission(
   messages: AgentRunSessionView["messages"],
   callId: string,
 ): Promise<boolean> {
-  // A restored history can reuse a tool-call id; the latest matching call is this submission.
+  // A restored call can reuse the pending id before the current call appears in the view.
+  const current = currentRunMessages(invocation, messages);
   let submission = -1;
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index];
+  for (let index = current.length - 1; index >= 0; index--) {
+    const message = current[index];
     if (
       message?.role === "assistant" &&
       Array.isArray(message.content) &&
@@ -174,7 +176,10 @@ export async function hasEvidenceBeforeSubmission(
       break;
     }
   }
-  return hasTargetEvidence(invocation, submission < 0 ? messages : messages.slice(0, submission));
+  return deliveredTargetEvidence(
+    invocation,
+    submission < 0 ? current : current.slice(0, submission),
+  );
 }
 
 /** Inspect retained, provider-visible results. Neither a request nor an error proves delivery. */
@@ -182,9 +187,16 @@ export async function hasTargetEvidence(
   invocation: ReviewerInvocation,
   messages: AgentRunSessionView["messages"],
 ): Promise<boolean> {
+  return deliveredTargetEvidence(invocation, currentRunMessages(invocation, messages));
+}
+
+async function deliveredTargetEvidence(
+  invocation: ReviewerInvocation,
+  messages: AgentRunSessionView["messages"],
+): Promise<boolean> {
   const calls = new Map<string, Inspection>();
   const files = new Set<string>();
-  for (const message of currentRunMessages(invocation, messages)) {
+  for (const message of messages) {
     if (
       message.role === "user" &&
       invocation.packetContainsTarget &&

@@ -271,6 +271,8 @@ export interface ReviewerInvocation {
   captureContext?: boolean;
   /** The retained packet itself includes the complete selected target content. */
   packetContainsTarget?: boolean;
+  /** Exact advisory diff command from a Fix Verification packet, not arbitrary shell output. */
+  verificationDiffCommand?: string;
   /** Workspace-relative saved patch, absent for state reviews. */
   targetDiffPath?: string;
   /** Enable codemode scripting during Reviewer investigation, never during recovery. */
