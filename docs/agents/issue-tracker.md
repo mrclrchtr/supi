@@ -46,7 +46,7 @@ A contributor PR lands through GitHub's **Rebase and merge**, the only merge met
 Work lands on `main` without a pull request; see "Development model" in the root `CLAUDE.md`.
 
 - Earlier commits of a ticket use a `Refs #<n>` footer. The last commit uses `Closes #<n>` instead.
-- Close the issue by hand with `gh issue close` once its work has landed on local `main`. Do not wait for the push: the maintainer pushes `main` in batches. In the closing comment, name the landed commits by subject and say that they are not pushed yet.
+- Close the issue by hand with `gh issue close` once its work has landed on local `main`. Do not wait for the push: the maintainer pushes `main` in batches. Before closing each issue, comment on what changed and its impact. Name the landed commits by subject and say that they are not pushed yet.
 - Close a parent spec by hand once its last ticket is closed.
 
 Name a commit that is not pushed yet by its subject, not by its hash: a rebase before landing or pushing can change the hash. Use hashes once the commit is on `origin/main`.
