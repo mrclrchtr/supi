@@ -49,6 +49,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [ADR 0027: Retrospective Evidence sources](adr/0027-retrospective-evidence-sources.md) — Session Facets, Agent Run Retrospectives, and Tooling Retrospectives stay separate sources; only `supi-insights` reads Debug events.
 - [ADR 0028: SuPi project config trust](adr/0028-supi-project-config-trust.md) — everything under `.pi/supi/` applies only in trusted projects; sections declare trust-exempt keys and reads require a trust decision.
 - [ADR 0033: Shared input owner](adr/0033-shared-input-owner.md) — one Pi editor for the optional frame and prompt suggestions.
+- [ADR 0034: Global SuPi config follows Pi's active agent directory](adr/0034-global-config-follows-pi-agent-directory.md) — global config uses `<agent-dir>/supi/config.json`; no fallback to or copy from `~/.pi/agent/supi/config.json`.
 - [Code Intelligence: bounded workspace observations](../packages/supi-code-intelligence/docs/adr/0003-bounded-workspace-orientation.md) — generic inventories, native declarations, output budgets, captured results, and instruction delivery.
 - `agents/` — issue tracker and triage workflow for agent work in this repo.
 

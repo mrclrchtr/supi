@@ -2,6 +2,8 @@
 
 SuPi keeps its user-facing configuration in `~/.pi/agent/supi/config.json` and `.pi/supi/config.json`, but project-scoped tool prompt-surface overrides are model-facing instructions and are honored only when Pi project trust is active for a Pi-recognized trust-requiring resource. Tool prompt-surface overrides use one repo-wide shape, `<package-section>.tools.<tool_name>.promptSurface`, so single-tool and multi-tool packages share one convention instead of package-specific shortcuts. Extensions keep factory-time default tool registration, then re-register resolved prompt surfaces from `session_start`; `/supi-settings` collects config-backed settings contributions through Pi's shared `pi.events` bus instead of a `supi-core` global registry because runtime contributions should be scoped to loaded extensions.
 
+**Partial supersession:** [ADR 0034](0034-global-config-follows-pi-agent-directory.md) supersedes only the fixed global config path `~/.pi/agent/supi/config.json` above; global config now follows Pi's active agent directory. The remaining decisions, including project-config trust and config precedence, still apply.
+
 A resolved prompt surface starts from package defaults, applies global config, then applies trusted project config. Omitted fields inherit the lower layer; `$reset` restores listed fields to package defaults before same-scope explicit values; explicit values win after reset; and `prependPromptGuidelines` / `appendPromptGuidelines` compose around the effective guideline list. This avoids magic scalar values like `"default"` / `"inherit"`, which may be legitimate prompt text and would force awkward scalar unions.
 
 Example:

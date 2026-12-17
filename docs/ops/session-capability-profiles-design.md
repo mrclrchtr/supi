@@ -31,7 +31,7 @@ Use a dedicated `sessionCapabilities` section in the existing SuPi configuration
 
 | Scope | Path | Access |
 | --- | --- | --- |
-| Global | `~/.pi/agent/supi/config.json` | User configuration |
+| Global | `<agent-dir>/supi/config.json` (Pi's agent directory; `~/.pi/agent` by default) | User configuration |
 | Project | `<cwd>/.pi/supi/config.json` | Read and write only when Pi trusts the project |
 
 ```json
