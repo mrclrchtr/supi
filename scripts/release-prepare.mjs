@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { versionHeadings } from "./changelog-headings.mjs";
+import { hasRemoteTag, versionHeadings } from "./changelog-headings.mjs";
 import { firstChangelogSection, releaseSubjectVersion } from "./release-candidate.mjs";
 import { validateReleaseIdentity } from "./release-validation.mjs";
 
@@ -213,6 +213,9 @@ function groupedDrafts(packages) {
 function untaggedPackageHeadings(version) {
   const headings = [];
   const tags = new Set(git("tag", "--list", "v*.*.*").split("\n"));
+  const missing = new Set(
+    [`v${readJson("package.json").version}`, `v${version}`].filter((tag) => !tags.has(tag)),
+  );
   for (const { dir } of publicPackages().filter(isExtensionPackage)) {
     let versions;
     try {
@@ -221,8 +224,16 @@ function untaggedPackageHeadings(version) {
       if (error.code === "ENOENT") continue;
       throw error;
     }
+    for (const heading of versions) {
+      if (!tags.has(`v${heading}`)) missing.add(`v${heading}`);
+    }
     const pending = versions.filter((heading) => heading !== version && !tags.has(`v${heading}`));
     if (pending.length) headings.push({ dir, heading: pending.join(", ") });
+  }
+  if (missing.size && hasRemoteTag([...missing])) {
+    throw new Error(
+      "Missing published release tags. Run git fetch origin --tags and retry preparation.",
+    );
   }
   return headings;
 }
@@ -255,6 +266,7 @@ export function prepareRelease({ version: requested = "" } = {}) {
   if (!reprepared && !draft) {
     throw new Error(`No release-relevant commits since ${previous ? `v${previous}` : "the start"}`);
   }
+  const untaggedHeadings = untaggedPackageHeadings(version);
   const changed = lockstepManifests().filter((path) => setVersion(path, version));
   if (!reprepared) {
     insertSection(changelog, draft);
@@ -268,7 +280,7 @@ export function prepareRelease({ version: requested = "" } = {}) {
     changed,
     draft: draft || "(no new release-relevant commits)",
     packages: packageDrafts(previous, tag),
-    untaggedHeadings: untaggedPackageHeadings(version),
+    untaggedHeadings,
   };
 }
 

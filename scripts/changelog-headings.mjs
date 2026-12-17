@@ -90,26 +90,30 @@ function pendingRelease(version) {
   const tag = `v${version}`;
   if (git(["tag", "--list", tag])) return false;
   const subject = `chore: release ${version}`;
-  const latest = git([
-    "log",
-    "--first-parent",
-    "-1",
-    "--format=%s",
-    "--grep=^chore: release ",
-  ]).trim();
-  if (latest !== subject) return false;
+  const subjects = git(["log", "--first-parent", "--format=%s", "--grep=^chore: release "]);
+  return subjects.split("\n").includes(subject) && !hasRemoteTag([tag]);
+}
+
+/** Check exact tag refs without fetching or prompting for credentials. */
+export function hasRemoteTag(tags) {
   try {
-    return !execFileSync("git", ["ls-remote", "--refs", "--tags", "origin", `refs/tags/${tag}`], {
-      encoding: "utf8",
-      timeout: 10000,
-      stdio: "pipe",
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    }).trim();
-  } catch {
-    console.error(
-      `Cannot verify ${tag} on origin. Check connectivity and run git fetch origin --tags before retrying.`,
+    return Boolean(
+      execFileSync(
+        "git",
+        ["ls-remote", "--refs", "--tags", "origin", ...tags.map((tag) => `refs/tags/${tag}`)],
+        {
+          encoding: "utf8",
+          timeout: 10000,
+          stdio: "pipe",
+          env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        },
+      ).trim(),
     );
-    process.exit(1);
+  } catch (cause) {
+    throw new Error(
+      `Cannot verify ${tags.join(", ")} on origin. Check connectivity and run git fetch origin --tags before retrying.`,
+      { cause },
+    );
   }
 }
 
@@ -120,23 +124,36 @@ function main(args) {
   const message = readFileSync(args[1], "utf8");
   if (/^chore: release \d+\.\d+\.\d+$/.test(message.split("\n")[0].trim())) return;
   const released = JSON.parse(git(["show", ":package.json"])).version;
-  const tops = {};
-  for (const path of git(["ls-files", ":(glob)packages/*/CHANGELOG.md"]).split("\n")) {
-    if (path) tops[path] = topHeading(git(["show", `:${path}`]));
+  const { tops, future } = stagedHeadings(released);
+  if (future.length && pendingRelease(released)) {
+    throw new Error(
+      `Release ${released} is still untagged. Wait for running CI. If the release failed, merge these notes into ## [${released}] and re-prepare it:\n${future.join("\n")}`,
+    );
   }
   const bump = isBreaking(message) ? "major" : isFeature(message) ? "minor" : "patch";
-  const future = Object.entries(tops).filter(([, top]) => top && newer(top, released));
-  if (future.length && pendingRelease(released)) {
-    console.error(
-      `Release ${released} is still untagged. Merge these notes into ## [${released}]:\n${future.map(([path, top]) => `  ${path}: ${top}`).join("\n")}`,
-    );
-    process.exit(1);
-  }
   const error = changelogHeadingError(released, tops, bump);
-  if (error) {
-    console.error(error);
-    process.exit(1);
-  }
+  if (error) throw new Error(error);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main(process.argv.slice(2));
+function stagedHeadings(released) {
+  const tops = {};
+  const future = [];
+  for (const path of git(["ls-files", ":(glob)packages/*/CHANGELOG.md"]).split("\n")) {
+    if (!path) continue;
+    const versions = versionHeadings(git(["show", `:${path}`]));
+    tops[path] = versions[0];
+    for (const version of versions) {
+      if (newer(version, released)) future.push(`${path}: ${version}`);
+    }
+  }
+  return { tops, future };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

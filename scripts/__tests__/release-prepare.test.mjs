@@ -28,6 +28,7 @@ const releasedTemplate = {
     git(["add", "-A"]);
     git(["commit", "-qm", "chore: release 6.3.1"]);
     git(["-c", "tag.gpgsign=false", "tag", "v6.3.1"]);
+    git(["remote", "add", "origin", "."]);
     git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
     return git(["rev-parse", "HEAD"]);
   },
@@ -153,17 +154,22 @@ describe("release preparation", { timeout: 20_000 }, () => {
         encoding: "utf8",
         timeout: 10000,
       });
-    const stage = (heading) => {
-      writeFileSync(join(repo.cwd, "packages/a-app/CHANGELOG.md"), `## [${heading}]\n\n- Change\n`);
+    const stage = (...headings) => {
+      writeFileSync(
+        join(repo.cwd, "packages/a-app/CHANGELOG.md"),
+        headings.map((heading) => `## [${heading}]\n\n- Change\n`).join("\n"),
+      );
       repo.git(["add", "packages/a-app/CHANGELOG.md"]);
     };
     stage("7.0.0");
     expect(check().status).toBe(0);
     repo.git(["clone", "-q", "--bare", ".", "remote.git"]);
-    repo.git(["remote", "add", "origin", "./remote.git"]);
+    repo.git(["remote", "set-url", "origin", "./remote.git"]);
     repo.git(["tag", "-d", "v6.3.1"]);
     expect(check().status).toBe(0);
     repo.git(["--git-dir=remote.git", "tag", "-d", "v6.3.1"]);
+    repo.git(["commit", "--allow-empty", "-qm", "docs: recovery", "-m", "chore: release 6.3.1"]);
+    stage("6.3.1", "7.0.0");
     const pending = check();
     expect(pending.status).toBe(1);
     expect(pending.stderr).toContain("## [6.3.1]");
@@ -182,6 +188,20 @@ describe("release preparation", { timeout: 20_000 }, () => {
     const result = prepare();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("No Extension Package has release-relevant commits.");
+  });
+
+  it("stops before editing when published headings lack local tags", () => {
+    repo.git(["-c", "tag.gpgsign=false", "tag", "v6.2.0"]);
+    repo.git(["clone", "-q", "--bare", ".", ".git/remote.git"]);
+    repo.git(["remote", "set-url", "origin", "./.git/remote.git"]);
+    repo.git(["tag", "-d", "v6.2.0"]);
+    writeFileSync(join(repo.cwd, "packages/a-app/CHANGELOG.md"), "## 6.2.0\n\n- Published\n");
+    repo.git(["add", "packages/a-app/CHANGELOG.md"]);
+    change("feature.txt", "feat: new feature");
+    const result = prepare();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("git fetch origin --tags");
+    expect(repo.git(["status", "--porcelain"])).toBe("");
   });
 
   it("lists untagged package changelog headings for the prepared version", () => {

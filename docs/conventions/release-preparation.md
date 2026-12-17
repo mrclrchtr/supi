@@ -60,7 +60,7 @@ flowchart TD
 4. Re-prepare: keeps the existing first section and prints only commits after the previous `chore: release X.Y.Z` commit.
 5. Sets `version` in all lockstep manifests.
 6. Prints per-package drafts from `git cliff --include-path packages/<pkg>/**`, always covering every commit since the latest tag. Commits that only edit the package's own `CHANGELOG.md` are excluded. Shared bullets appear once per section with all affected packages, before package-specific changes. Library names include the Extension Packages bundling them, whose notes describe their visible effects. It never writes package changelogs; the [package changelog convention](package-changelogs.md) forbids synthesized notes.
-7. Lists every heading without a local tag that differs from the prepared version, grouped by Extension Package. Merge these entries into the prepared version. Fetch missing release tags before preparation to keep published history intact.
+7. Lists every untagged heading that differs from the prepared version, grouped by Extension Package. Merge these entries into the prepared version. Before editing, preparation checks ambiguous missing tags against `origin` and stops if published tags must be fetched.
 
 ## Recovery
 

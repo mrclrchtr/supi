@@ -36,7 +36,7 @@ Implemented. Package notes are curated by hand (usually by an agent) during [rel
 1. Before release, review user-relevant changes for each Extension Package, including visible effects of bundled capabilities.
 2. Add concise English notes under the planned final shared release version in each affected package's `CHANGELOG.md`. `pnpm exec git-cliff --bumped-version` prints the version that `pnpm release:prepare` selects from the commits since the last tag, unless the release passes `--version`; run it again after your commit, because a `feat` or breaking change can raise it.
 3. Commit those files to `main`, in an earlier commit or in the Release Commit. Package notes are ordinary repository content. A commit that adds notes uses a type the root changelog includes (`feat`, `fix`, `perf`, `revert`), or `docs(changelog)` for a correction; `scripts/changelog-commit-type.mjs` enforces this in the commit-msg hook and CI.
-4. If the planned release version changes, correct the affected package headings manually before releasing. `scripts/changelog-headings.mjs` checks this in the commit-msg hook: unreleased notes share one heading, and a breaking commit normally requires the next major version. While a Release Commit is still untagged, merge new notes into its version instead. When a heading exceeds the root version and the matching Release Commit has no local tag, the hook checks `origin` for that tag. If the check fails, restore access and run `git fetch origin --tags` before retrying.
+4. If the planned release version changes, correct the affected package headings manually before releasing. `scripts/changelog-headings.mjs` checks this in the commit-msg hook: unreleased notes share one heading, and a breaking commit normally requires the next major version. Wait for running release CI before adding new notes. If the release failed before tagging, merge new notes into its version and re-prepare it. When a heading exceeds the root version and the matching Release Commit has no local tag, the hook checks `origin` for that tag. If the check fails, restore access and run `git fetch origin --tags` before retrying.
 5. Review the final release candidate for content completeness and version accuracy. Do not create entries for unchanged packages.
 
 Use `## [X.Y.Z]` or `## X.Y.Z` headings without dates or suffixes, newest first, with nonempty notes. Pi compares numeric version cores only; a prerelease cannot publish an entry for its not-yet-released stable core. Use lower-level headings only when helpful. Explain required migration actions for breaking changes. Use absolute links to public documentation, issues, or commits rather than links relative to a packaged Markdown file.
@@ -49,7 +49,7 @@ Check one package's source changelog with `node scripts/pack-staged.mjs packages
 
 | Boundary | Required behavior |
 | --- | --- |
-| Source/development checks | Require readable, real package-local changelogs with at least one nonempty versioned entry, unique version headings, and descending version order. Reject two bullets in one entry that start with the same 12 words: `merge=union` keeps both wordings of a bullet edited on a rebased branch. Allow forthcoming version headings ahead of the source manifest. |
+| Source/development checks | Require readable, real package-local changelogs with at least one nonempty versioned entry, unique version headings, and descending version order. Reject bullets before the first version heading and two bullets in one entry that start with the same 12 words: `merge=union` keeps both wordings of a bullet edited on a rebased branch. Allow forthcoming version headings ahead of the source manifest. |
 | Tarball verification | Inspect the shipped artifact, not just its manifest allowlist. Require the eligible package's own `CHANGELOG.md` and validate its content. Development packing may contain forthcoming entries. |
 | Actual release and publication | In addition to structural checks, reject any changelog entry newer than the package version being released. Enforce this before tag creation and npm publication, including the direct `publish.mjs --publish` path. |
 | Unchanged packages | Accept a most-recent changelog entry older than the package version. Do not require a section for every shared release. |
@@ -72,7 +72,7 @@ Do not infer user relevance from touched file paths or synthesize placeholder no
 - Noneligible packages remain exempt.
 - A normal development verification accepts a manually prepared forthcoming version heading.
 - Release verification and actual publication reject headings newer than the released package version.
-- Missing files, empty entries, duplicate versions, invalid version headings, and reversed version order fail the relevant checks.
+- Missing files, bullets before the first version heading, empty entries, duplicate versions, invalid version headings, and reversed version order fail the relevant checks.
 - A package with no new notes can advance with the shared release version without generating a placeholder entry.
 - A fresh interactive Pi launch can read notes from an independently installed package; no custom SuPi runtime code is needed.
 - The first changelog-enabled installation establishes a silent baseline. A later package update can show notes, including retained entries from skipped releases.
