@@ -49,10 +49,7 @@ it("retries fresh package paths, starts the real wrapper, and confirms diagnosti
   );
   const file = path.join(root, "index.ts");
   fs.writeFileSync(file, 'export const answer: number = "wrong";\n');
-  const config = loadConfig(root, {
-    trust: fixedSupiProjectTrust(true),
-    homeDir: path.join(root, "home"),
-  });
+  const config = loadConfig(root, { trust: fixedSupiProjectTrust(true) });
   const typescript = config.servers.typescript;
   if (!typescript) throw new Error("Missing TypeScript route");
   const manager = new LspManager({ servers: { typescript } }, root);

@@ -6,7 +6,7 @@ import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
 import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CODE_INTELLIGENCE_DEFAULTS,
   loadCodeIntelligenceConfig,
@@ -31,8 +31,16 @@ function collectModule(pi: ExtensionAPI): SettingsModule {
 }
 
 const tempDirs: string[] = [];
+let agentDir: string;
+
+beforeEach(() => {
+  agentDir = makeTempDir();
+  tempDirs.push(agentDir);
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+});
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
   tempDirs.length = 0;
 });
@@ -55,10 +63,10 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ lsp: { exclude: ["fixtures/"] } }),
     );
 
-    expect(
-      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).overviewEnabled,
-    ).toBe(true);
-    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), tmpDir)).toBe(true);
+    expect(loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true)).overviewEnabled).toBe(
+      true,
+    );
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true))).toBe(true);
   });
 
   it("loads trusted project-only file associations", () => {
@@ -152,11 +160,11 @@ describe("CodeIntelligenceConfig", () => {
     );
 
     expect(
-      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).instructionFileNames,
+      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true)).instructionFileNames,
     ).toEqual(["RULES.md"]);
-    expect(
-      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).overviewEnabled,
-    ).toBe(true);
+    expect(loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true)).overviewEnabled).toBe(
+      true,
+    );
   });
 
   it("ignores every project value without project trust", () => {
@@ -170,7 +178,7 @@ describe("CodeIntelligenceConfig", () => {
       }),
     );
 
-    const config = loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(false), tmpDir);
+    const config = loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(false));
     expect(config.instructionFileNames).toEqual(["CLAUDE.md", "AGENTS.md"]);
     expect(config.overviewEnabled).toBe(true);
   });
@@ -184,20 +192,19 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
 
-    expect(
-      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), tmpDir).overviewEnabled,
-    ).toBe(false);
+    expect(loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true)).overviewEnabled).toBe(
+      false,
+    );
   });
 
   it("lets the trusted project override the global overview setting", () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
+    tempDirs.push(tmpDir);
 
     // Global scope disables the overview; the trusted project re-enables it.
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
     fs.mkdirSync(path.join(tmpDir, ".pi/supi"), { recursive: true });
@@ -206,32 +213,31 @@ describe("CodeIntelligenceConfig", () => {
       JSON.stringify({ "code-intelligence": { overviewEnabled: true } }),
     );
 
-    expect(
-      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), homeDir).overviewEnabled,
-    ).toBe(true);
+    expect(loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true)).overviewEnabled).toBe(
+      true,
+    );
   });
 
   it("applies a global overview override when the project has none", () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
 
-    expect(
-      loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true), homeDir).overviewEnabled,
-    ).toBe(false);
+    expect(loadCodeIntelligenceConfig(tmpDir, fixedSupiProjectTrust(true)).overviewEnabled).toBe(
+      false,
+    );
   });
 });
 
 describe("resolveOverviewEnabled", () => {
-  function writeGlobal(homeDir: string, value: unknown): void {
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+  function writeGlobal(value: unknown): void {
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ "code-intelligence": { overviewEnabled: value } }),
     );
   }
@@ -246,37 +252,33 @@ describe("resolveOverviewEnabled", () => {
 
   it("defaults to enabled", () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), homeDir)).toBe(true);
-    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(false), homeDir)).toBe(true);
+    tempDirs.push(tmpDir);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true))).toBe(true);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(false))).toBe(true);
   });
 
   it("applies a trusted project override", () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
+    tempDirs.push(tmpDir);
     writeProject(tmpDir, false);
-    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), homeDir)).toBe(false);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true))).toBe(false);
   });
 
   it("keeps the global value when an untrusted project overrides it", () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    writeGlobal(homeDir, false);
+    tempDirs.push(tmpDir);
+    writeGlobal(false);
     writeProject(tmpDir, true);
-    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(false), homeDir)).toBe(false);
+    expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(false))).toBe(false);
   });
 
   it.each(["false", "true", 0, 1, {}, null])(
     "fails closed on a malformed project value %s",
     (malformed) => {
       const tmpDir = makeTempDir();
-      const homeDir = makeTempDir();
-      tempDirs.push(tmpDir, homeDir);
+      tempDirs.push(tmpDir);
       writeProject(tmpDir, malformed);
-      expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true), homeDir)).toBe(false);
+      expect(resolveOverviewEnabled(tmpDir, fixedSupiProjectTrust(true))).toBe(false);
     },
   );
 });
@@ -293,10 +295,9 @@ describe("registerCodeIntelligenceSettings", () => {
 
   it("reads instructionFileNames and overviewEnabled with the default source", async () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
+    tempDirs.push(tmpDir);
     const pi = createPiMock();
-    registerCodeIntelligenceSettings(pi, homeDir);
+    registerCodeIntelligenceSettings(pi);
 
     const module = collectModule(pi);
     const { rows: values } = await module.read({ scope: "project", cwd: tmpDir });
@@ -326,7 +327,7 @@ describe("registerCodeIntelligenceSettings", () => {
     );
     markSupiProjectTrusted(tmpDir);
     const pi = createPiMock();
-    registerCodeIntelligenceSettings(pi, tmpDir);
+    registerCodeIntelligenceSettings(pi);
     const module = collectModule(pi);
     const ctx = makeCtx({ cwd: tmpDir, isProjectTrusted: () => true }) as never;
 
@@ -337,15 +338,14 @@ describe("registerCodeIntelligenceSettings", () => {
 
   it("shows inherited and explicit exclusion sources", async () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ "code-intelligence": { exclude: ["generated/"] } }),
     );
     const pi = createPiMock();
-    registerCodeIntelligenceSettings(pi, homeDir);
+    registerCodeIntelligenceSettings(pi);
     const module = collectModule(pi);
 
     const inherited = await module.read({ scope: "project", cwd: tmpDir });
@@ -376,16 +376,15 @@ describe("registerCodeIntelligenceSettings", () => {
 
   it("shows the global overview setting source for project scope", async () => {
     const tmpDir = makeTempDir();
-    const homeDir = makeTempDir();
-    tempDirs.push(tmpDir, homeDir);
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ "code-intelligence": { overviewEnabled: false } }),
     );
 
     const pi = createPiMock();
-    registerCodeIntelligenceSettings(pi, homeDir);
+    registerCodeIntelligenceSettings(pi);
 
     const module = collectModule(pi);
     const { rows: values } = await module.read({ scope: "project", cwd: tmpDir });
@@ -400,7 +399,7 @@ describe("registerCodeIntelligenceSettings", () => {
     const tmpDir = makeTempDir();
     tempDirs.push(tmpDir);
     const pi = createPiMock();
-    registerCodeIntelligenceSettings(pi, tmpDir);
+    registerCodeIntelligenceSettings(pi);
 
     const module = collectModule(pi);
     await module.apply({
@@ -418,7 +417,7 @@ describe("registerCodeIntelligenceSettings", () => {
     const tmpDir = makeTempDir();
     tempDirs.push(tmpDir);
     const pi = createPiMock();
-    registerCodeIntelligenceSettings(pi, tmpDir);
+    registerCodeIntelligenceSettings(pi);
 
     const module = collectModule(pi);
     await module.apply({

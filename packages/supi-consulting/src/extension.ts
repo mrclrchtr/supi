@@ -5,24 +5,16 @@ import { createAntigravityAdapter } from "./agents/antigravity/adapter.ts";
 import { ConsultingRuntime } from "./runtime.ts";
 import { registerConsultingSettings } from "./settings.ts";
 
-/**
- * Register the opt-in Consulting extension with its Antigravity adapter.
- *
- * Pi passes only `pi`; tests pass `homeDir` to keep the user's global SuPi config out.
- */
-export default function consultingExtension(
-  pi: ExtensionAPI,
-  options: { homeDir?: string } = {},
-): void {
+/** Register the opt-in Consulting extension with its Antigravity adapter. */
+export default function consultingExtension(pi: ExtensionAPI): void {
   const runtime = new ConsultingRuntime({
     pi,
     adapter: createAntigravityAdapter(),
-    homeDir: options.homeDir,
   });
-  registerConsultingSettings(pi, runtime, options.homeDir);
+  registerConsultingSettings(pi, runtime);
 
   pi.on("session_start", (_event, ctx) => {
-    notifyIgnoredSupiProjectSettings(ctx, { homeDir: options.homeDir });
+    notifyIgnoredSupiProjectSettings(ctx);
     runtime.rebuildHandles(ctx.sessionManager.getBranch());
     // An Agent Run that loads this extension waits for the check, so it gets `consulting_run`.
     reportStartupWork(pi.events, {

@@ -33,7 +33,6 @@ type CodeResult = {
 };
 
 let cwd: string;
-let homeDir: string;
 let mainFile: string;
 let headingFile: string;
 let bodyFile: string;
@@ -53,7 +52,6 @@ let underscoreLabelTargetId: string;
 
 async function prepareWorkspace(): Promise<void> {
   cwd = fs.mkdtempSync(path.join(os.tmpdir(), "latex-public-target-"));
-  homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "latex-public-home-"));
   fs.cpSync(LATEX_FIXTURE, cwd, { recursive: true });
   mainFile = path.join(cwd, "main.tex");
   headingFile = path.join(cwd, "heading.tex");
@@ -96,7 +94,6 @@ async function prepareWorkspace(): Promise<void> {
 async function startTexlab() {
   controller = new LspRuntimeController(cwd, undefined, {
     trust: fixedSupiProjectTrust(true),
-    homeDir,
   });
   const started = await controller.start();
   if (started.kind !== "ready") throw new Error(`Texlab did not start: ${started.kind}`);
@@ -174,7 +171,6 @@ describe.skipIf(!HAS_TEXLAB)("LaTeX targets through real Texlab and Tree-sitter"
     await treeSitter?.dispose();
     await controller?.shutdown();
     if (cwd) fs.rmSync(cwd, { recursive: true, force: true });
-    if (homeDir) fs.rmSync(homeDir, { recursive: true, force: true });
   });
 
   it("resolves the label key prefix and heading-name suffix to its discovered identity", async () => {

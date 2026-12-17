@@ -36,12 +36,10 @@ import {
 
 export interface SkillSettingsOptions {
   agentDir?: string;
-  homeDir?: string;
 }
 interface SkillSettingsControllerOptions {
   cwd: string;
   agentDir: string;
-  homeDir?: string;
   projectTrusted: boolean;
   settingsManager: SettingsManager;
   globalSettingsManager: SettingsManager;
@@ -100,7 +98,6 @@ function loadOverride(
 export class SkillSettingsController {
   private readonly cwd: string;
   private readonly agentDir: string;
-  private readonly homeDir: string | undefined;
   private readonly projectTrusted: boolean;
   private readonly settingsManager: SettingsManager;
   private readonly globalSettingsManager: SettingsManager;
@@ -111,7 +108,6 @@ export class SkillSettingsController {
   private constructor(options: SkillSettingsControllerOptions) {
     this.cwd = options.cwd;
     this.agentDir = options.agentDir;
-    this.homeDir = options.homeDir;
     this.projectTrusted = options.projectTrusted;
     this.settingsManager = options.settingsManager;
     this.globalSettingsManager = options.globalSettingsManager;
@@ -126,7 +122,6 @@ export class SkillSettingsController {
     const controller = new SkillSettingsController({
       cwd,
       agentDir,
-      homeDir: options.homeDir,
       projectTrusted,
       settingsManager: SettingsManager.create(cwd, agentDir, { projectTrusted }),
       globalSettingsManager: SettingsManager.create(cwd, agentDir, { projectTrusted: false }),
@@ -223,7 +218,6 @@ export class SkillSettingsController {
       scope,
       cwd: this.cwd,
       projectTrusted: this.projectTrusted,
-      homeDir: this.homeDir,
     });
     const value = !isLoaded(record) ? DISABLED : invocation.disabled ? MODEL_DISABLED : ENABLED;
     const source = this.rowSource(record, scope, invocation.source);
@@ -263,7 +257,6 @@ export class SkillSettingsController {
       scope: "global",
       cwd: this.cwd,
       projectTrusted: false,
-      homeDir: this.homeDir,
     });
     return this.rowSource(record, "global", invocation.source);
   }
@@ -286,7 +279,6 @@ export class SkillSettingsController {
           scope: "project",
           cwd: this.cwd,
           projectTrusted: this.projectTrusted,
-          homeDir: this.homeDir,
         }).disabled;
       })
       .map((skill) => ({ name: skill.name, description: skill.description }))
@@ -329,7 +321,6 @@ export class SkillSettingsController {
         disabled: action.kind === "set" ? action.value === MODEL_DISABLED : undefined,
         scope,
         cwd: this.cwd,
-        homeDir: this.homeDir,
       });
     }
 

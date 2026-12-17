@@ -41,10 +41,11 @@ function loadedSkill(filePath: string, scope: "user" | "project"): Skill {
 }
 
 function createWorkspace() {
-  const homeDir = mkdtempSync(join(tmpdir(), "supi-session-skills-"));
-  tempDirs.push(homeDir);
-  const agentDir = join(homeDir, ".pi", "agent");
-  const cwd = join(homeDir, "project");
+  const root = mkdtempSync(join(tmpdir(), "supi-session-skills-"));
+  tempDirs.push(root);
+  const agentDir = join(root, ".pi", "agent");
+  const cwd = join(root, "project");
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   const reviewPath = join(agentDir, "skills", "supi-test-review", "SKILL.md");
   const visiblePath = join(agentDir, "skills", "supi-test-visible", "SKILL.md");
   const projectPath = join(cwd, ".pi", "skills", "supi-test-project", "SKILL.md");
@@ -53,7 +54,6 @@ function createWorkspace() {
   writeSkill(visiblePath, "supi-test-visible");
   writeSkill(projectPath, "supi-test-project");
   return {
-    homeDir,
     agentDir,
     cwd,
     loadedSkills: [
@@ -75,7 +75,7 @@ function commandContext(cwd: string, skills: Skill[]) {
 function createSkillSettings() {
   const workspace = createWorkspace();
   const pi = createPiMock();
-  skillSettings(pi, { agentDir: workspace.agentDir, homeDir: workspace.homeDir });
+  skillSettings(pi, { agentDir: workspace.agentDir });
   const collector = createSettingsContributionCollector();
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, collector);
   const module = collector.result().modules.find((item) => item.id === "skills");
@@ -90,6 +90,7 @@ function createSkillSettings() {
 
 afterEach(() => {
   for (const sessionId of sessionIds) sessionCapabilityState.clear(sessionId);
+  vi.unstubAllEnvs();
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

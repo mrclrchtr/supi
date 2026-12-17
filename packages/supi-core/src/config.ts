@@ -2,7 +2,6 @@
 export type {
   AutomaticExclusionOptions,
   SupiConfigLocation,
-  SupiConfigOptions,
   SupiConfigScopeReadOptions,
   SupiConfigValueScope,
 } from "./config/config.ts";
@@ -23,7 +22,7 @@ export {
   formatIgnoredSupiProjectSettingsNote,
   notifyIgnoredSupiProjectSettings,
 } from "./config/ignored-notice.ts";
-export type { SupiProjectTrust, SupiProjectTrustOptions } from "./config/project-trust.ts";
+export type { SupiProjectTrust } from "./config/project-trust.ts";
 export {
   fixedSupiProjectTrust,
   isSupiProjectConfigTrusted,

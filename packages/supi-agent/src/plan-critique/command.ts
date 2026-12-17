@@ -41,8 +41,8 @@ const FRESH_ARGUMENT = "fresh";
 const WORKING_SOURCE = "supi-agent";
 const EXCERPT_CHARS = 60;
 
-/** Register `/supi-plan-critique`. `homeDir` overrides the home of the global settings in tests. */
-export function registerPlanCritiqueCommand(pi: ExtensionAPI, homeDir?: string): void {
+/** Register `/supi-plan-critique`. */
+export function registerPlanCritiqueCommand(pi: ExtensionAPI): void {
   pi.registerCommand(PLAN_CRITIQUE_COMMAND, {
     description:
       "Let a Plan Critic check the last answer and hand its critique back (fresh: start a new Plan Critic)",
@@ -56,7 +56,7 @@ export function registerPlanCritiqueCommand(pi: ExtensionAPI, homeDir?: string):
             },
           ]
         : null,
-    handler: (args, ctx) => runPlanCritique(pi, ctx, args, homeDir),
+    handler: (args, ctx) => runPlanCritique(pi, ctx, args),
   });
 }
 
@@ -64,7 +64,6 @@ async function runPlanCritique(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
   args: string,
-  homeDir?: string,
 ): Promise<void> {
   const argument = args.trim();
   if (argument !== "" && argument !== FRESH_ARGUMENT) {
@@ -110,7 +109,7 @@ async function runPlanCritique(
     ctx,
     onDismiss: () => dismissal.abort(),
   });
-  const resolved = resolvePlanCritic(pi, ctx, askUser, homeDir);
+  const resolved = resolvePlanCritic(pi, ctx, askUser);
   if ("refusal" in resolved) {
     ctx.ui.notify(resolved.refusal, "error");
     return;
@@ -220,9 +219,8 @@ function resolvePlanCritic(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
   askUser: ReturnType<typeof createPlanCriticAskUserTool>,
-  homeDir?: string,
 ): ResolvedAgentProfile | { readonly refusal: string } {
-  const settings = loadPlanCritiqueSettings(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir);
+  const settings = loadPlanCritiqueSettings(ctx.cwd, supiProjectTrust(ctx));
   if ("invalid" in settings) return { refusal: `Plan Critique cannot start: ${settings.invalid}` };
   const skills = resolvePlanCriticSkills(
     settings.skills,

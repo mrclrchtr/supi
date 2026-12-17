@@ -171,6 +171,12 @@ The release stack includes [`supi-settings`](packages/supi-settings/README.md). 
 
 Press Tab to switch between project and global scope. Settings show whether each value comes from the project, global configuration, or its default.
 
+### Global config file
+
+SuPi reads global settings from `<agent-dir>/supi/config.json` and project settings from `.pi/supi/config.json`. `<agent-dir>` is Pi's agent directory: `~/.pi/agent` by default, or the directory from `PI_CODING_AGENT_DIR` or `pi --agent-dir` (`--agent-dir` takes precedence). SuPi resolves the directory on each config read and write. Project settings keep the same trust and precedence rules.
+
+With a custom agent directory, SuPi does not read, copy, or merge the former default `~/.pi/agent/supi/config.json`. When that file exists and `<agent-dir>/supi/config.json` is missing, interactive Pi shows one optional manual migration notice per session with both paths. Review the former file, copy the settings you want into `<agent-dir>/supi/config.json`, and run `/reload` to reuse them; leave it alone to start fresh. SuPi leaves an existing `<agent-dir>/supi/config.json` unchanged and shows no notice. The default directory needs no migration.
+
 ### Control skills
 
 [`supi-skills`](packages/supi-skills/README.md) adds a searchable **Skills** section to `/supi-settings`, where you choose for each installed skill, globally or per project, whether Pi can select it, only you can start it, or it is off. At the prompt, type `$` and part of a skill name to start a skill without its full `/skill:` command. The [`supi-skills` README](packages/supi-skills/README.md) has the details.
@@ -181,7 +187,7 @@ Each tool gives the model a description and rules for when to use it. For the to
 
 Supported tools: `ask_user` (config section `ask-user`).
 
-Use `~/.pi/agent/supi/config.json` for all projects or `.pi/supi/config.json` for one project. The section is the name from the list above, then `tools`, the tool name, and `promptSurface`:
+Use `<agent-dir>/supi/config.json` for all projects or `.pi/supi/config.json` for one project. The section is the name from the list above, then `tools`, the tool name, and `promptSurface`:
 
 ```json
 {

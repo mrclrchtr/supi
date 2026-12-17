@@ -1,16 +1,12 @@
 // Live activation of registered tools in the current Pi session, with the reason SuPi gave.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-  resolveSupiConfigValueScope,
-  type SupiConfigOptions,
-  type SupiConfigValueScope,
-} from "./config/config.ts";
+import { resolveSupiConfigValueScope, type SupiConfigValueScope } from "./config/config.ts";
 import type { SupiProjectTrust } from "./config/project-trust.ts";
 import { createRegistry } from "./registry-utils.ts";
 
 /** The SuPi config key that gates a tool, with what is needed to find its scope. */
-export interface ToolActivationSetting extends SupiConfigOptions {
+export interface ToolActivationSetting {
   /** SuPi config section, such as `debug`. */
   section: string;
   /** Key within the section, such as `tuiRenderTool`. */

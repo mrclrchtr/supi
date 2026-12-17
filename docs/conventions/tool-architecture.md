@@ -173,7 +173,7 @@ A tool that a setting turns on or off stays registered for the whole session. Re
 
 Never gate `registerTool()` on config read at load time: such a tool appears or disappears only after a reload. Examples: `syncTuiRenderTool` (`supi-debug`), `syncContextReportTool` (`supi-context`), `syncWebSearchTool` (`supi-web`).
 
-Pass the setting as the cause, `setToolsActive(pi, [name], enabled, { owner: "supi-<pkg>", setting: { section, key, cwd, homeDir } })`, so `context_report` can report which setting and scope turned the tool on. Name every setting that the decision needs; a runtime condition such as an installed CLI needs no cause.
+Pass the setting as the cause, `setToolsActive(pi, [name], enabled, { owner: "supi-<pkg>", setting: { section, key, cwd, trust } })`, so `context_report` can report which setting and scope turned the tool on. Name every setting that the decision needs; a runtime condition such as an installed CLI needs no cause.
 
 ## Ownership declarations
 

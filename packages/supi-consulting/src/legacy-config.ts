@@ -29,7 +29,6 @@ export interface EffectiveAgentToolSetting {
 /** Inputs for one legacy configuration check. */
 export interface LegacyAntigravityCheckOptions {
   cwd: string;
-  homeDir?: string;
   /** Trust of the project; decides which project value of `consulting` applies. */
   trust: SupiProjectTrust;
 }
@@ -44,16 +43,12 @@ export function checkLegacyAntigravityConfig(
 ): string | undefined {
   const findings = detectLegacyAntigravityConfig(options);
   if (findings.length === 0) return undefined;
-  return formatLegacyAntigravityWarning(
-    findings,
-    resolveEffectiveAgentToolSetting(options),
-    options.homeDir ?? homedir(),
-  );
+  return formatLegacyAntigravityWarning(findings, resolveEffectiveAgentToolSetting(options));
 }
 
 /** Find global and project config files that still contain the legacy section. */
 export function detectLegacyAntigravityConfig(
-  options: Pick<LegacyAntigravityCheckOptions, "cwd" | "homeDir">,
+  options: Pick<LegacyAntigravityCheckOptions, "cwd">,
 ): LegacyAntigravityFinding[] {
   const findings: LegacyAntigravityFinding[] = [];
   for (const scope of ["global", "project"] as const) {
@@ -62,7 +57,7 @@ export function detectLegacyAntigravityConfig(
     const value = section.agentToolEnabled;
     findings.push({
       scope,
-      path: getSupiConfigPath(scope, options.cwd, { homeDir: options.homeDir }),
+      path: getSupiConfigPath(scope, options.cwd),
       ...(typeof value === "boolean" ? { agentToolEnabled: value } : {}),
     });
   }
@@ -87,7 +82,6 @@ export function resolveEffectiveAgentToolSetting(
 export function formatLegacyAntigravityWarning(
   findings: readonly LegacyAntigravityFinding[],
   effective: EffectiveAgentToolSetting,
-  homeDir: string,
 ): string {
   const locations = findings
     .map((finding) => {
@@ -95,7 +89,7 @@ export function formatLegacyAntigravityWarning(
         finding.agentToolEnabled === undefined
           ? ""
           : `, agentToolEnabled: ${finding.agentToolEnabled}`;
-      return `${finding.scope} ${shortenPath(finding.path, homeDir)}${value}`;
+      return `${finding.scope} ${shortenPath(finding.path)}${value}`;
     })
     .join("; ");
   const source =
@@ -130,19 +124,15 @@ export const LEGACY_DIRECTORIES_KEY = "additionalReadOnlyDirectories";
  * `consulting.additionalDirectories`.
  */
 export function checkLegacyDirectoriesConfig(
-  options: Pick<LegacyAntigravityCheckOptions, "cwd" | "homeDir">,
+  options: Pick<LegacyAntigravityCheckOptions, "cwd">,
 ): string | undefined {
-  const homeDir = options.homeDir ?? homedir();
   const locations = (["global", "project"] as const)
     .filter(
       (scope) =>
         readSection(CONSULTING_CONFIG_SECTION, scope, options)?.[LEGACY_DIRECTORIES_KEY] !==
         undefined,
     )
-    .map(
-      (scope) =>
-        `${scope} ${shortenPath(getSupiConfigPath(scope, options.cwd, { homeDir: options.homeDir }), homeDir)}`,
-    );
+    .map((scope) => `${scope} ${shortenPath(getSupiConfigPath(scope, options.cwd))}`);
   if (locations.length === 0) return undefined;
   return [
     `Consulting ignores consulting.${LEGACY_DIRECTORIES_KEY} (${locations.join("; ")}).`,
@@ -154,12 +144,13 @@ export function checkLegacyDirectoriesConfig(
 function readSection(
   section: string,
   scope: Scope,
-  options: Pick<LegacyAntigravityCheckOptions, "cwd" | "homeDir">,
+  options: Pick<LegacyAntigravityCheckOptions, "cwd">,
 ): Record<string, unknown> | null {
   // Detection reads stored values; the caller decides whether project values apply.
-  return readStoredSupiConfigSection(section, options.cwd, { scope, homeDir: options.homeDir });
+  return readStoredSupiConfigSection(section, options.cwd, { scope });
 }
 
-function shortenPath(path: string, homeDir: string): string {
+function shortenPath(path: string): string {
+  const homeDir = homedir();
   return homeDir && path.startsWith(`${homeDir}/`) ? `~${path.slice(homeDir.length)}` : path;
 }

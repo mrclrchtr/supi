@@ -37,14 +37,12 @@ export function applyPromptOverrides({
   systemPrompt,
   cwd,
   projectTrusted,
-  homeDir,
   hiddenSkillNames = new Set(),
 }: {
   options: BuildSystemPromptOptions;
   systemPrompt: string;
   cwd: string;
   projectTrusted: boolean;
-  homeDir?: string;
   hiddenSkillNames?: ReadonlySet<string>;
 }): string | undefined {
   const selectedTools = options.selectedTools;
@@ -64,7 +62,6 @@ export function applyPromptOverrides({
         scope: "project",
         cwd,
         projectTrusted,
-        homeDir,
       }).disabled,
     }));
   const effectiveByName = new Map(effective.map((skill) => [skill.name, skill]));

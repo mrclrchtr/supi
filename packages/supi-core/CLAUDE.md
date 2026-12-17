@@ -19,7 +19,7 @@
 - `loadSupiConfig(spec, cwd, trust)` returns effective merged runtime config; `loadSupiConfigSectionForScope()` returns the applicable values of one scope; `readStoredSupiConfigSection()` returns stored values for settings screens, or for a consumer that applies them only after its own `isSupiProjectConfigTrusted()` check.
 - Call `notifyIgnoredSupiProjectSettings(ctx)` from the package's own `session_start` handler; it warns once per session for all packages.
 - Config merges are shallow per section; do not assume nested objects deep-merge.
-- Pass `homeDir` in tests rather than mocking `os.homedir()` or mutating `process.env.HOME`; `defineConfigSettings()` forwards it through scoped loads and writes.
+- Set `PI_CODING_AGENT_DIR` in tests (for example with `vi.stubEnv`, restored by `vi.unstubAllEnvs()`) rather than mocking `os.homedir()` or mutating `process.env.HOME`; config paths resolve from Pi's agent directory on demand, including in `defineConfigSettings()`.
 
 ## Shared behavior gotchas
 

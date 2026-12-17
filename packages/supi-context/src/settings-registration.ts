@@ -6,7 +6,7 @@ import { CONTEXT_DEFAULTS } from "./config.ts";
 import { syncContextReportTool } from "./tool/context_report/register.ts";
 
 /** Register supi-context settings with the supi settings registry. */
-export function registerContextSettings(pi: ExtensionAPI, homeDir?: string): void {
+export function registerContextSettings(pi: ExtensionAPI): void {
   registerSettings(
     pi,
     defineConfigSettings({
@@ -22,8 +22,7 @@ export function registerContextSettings(pi: ExtensionAPI, homeDir?: string): voi
           description: "Enable context_report agent tool for context usage queries",
         },
       ],
-      afterPersist: ({ cwd }) => syncContextReportTool(pi, cwd, homeDir),
-      ...(homeDir ? { homeDir } : {}),
+      afterPersist: ({ cwd }) => syncContextReportTool(pi, cwd),
     }),
   );
 }

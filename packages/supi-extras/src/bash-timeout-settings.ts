@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { BASH_TIMEOUT_DEFAULTS } from "@mrclrchtr/supi-core/bash-timeout";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 
-export function registerBashTimeoutSettings(pi: ExtensionAPI, homeDir?: string): void {
+export function registerBashTimeoutSettings(pi: ExtensionAPI): void {
   registerSettings(
     pi,
     defineConfigSettings({
@@ -18,7 +18,6 @@ export function registerBashTimeoutSettings(pi: ExtensionAPI, homeDir?: string):
           description: "Default timeout for bash tool calls in seconds",
         },
       ],
-      ...(homeDir ? { homeDir } : {}),
     }),
   );
 }

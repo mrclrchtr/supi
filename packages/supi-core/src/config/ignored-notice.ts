@@ -1,10 +1,12 @@
-// One notice per session about project SuPi settings that do not apply.
+// One session-start notice run about ignored project SuPi settings and a legacy global config.
 
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { readStoredSupiConfigSection } from "./config.ts";
-import { isSupiProjectConfigTrusted, type SupiProjectTrustOptions } from "./project-trust.ts";
+import { getSupiConfigPath, readStoredSupiConfigSection } from "./config.ts";
+import { notifySupiGlobalConfigMigration } from "./global-config-migration.ts";
+import { isSupiProjectConfigTrusted } from "./project-trust.ts";
 import {
   appliesWithoutTrust,
   getDeclaredSupiConfigSections,
@@ -15,6 +17,7 @@ import {
 const NOTIFIED_SESSIONS_KEY = Symbol.for("@mrclrchtr/supi-core/ignored-project-config-notice");
 
 type NoticeContext = Pick<ExtensionContext, "cwd" | "isProjectTrusted" | "hasUI"> & {
+  mode?: ExtensionContext["mode"];
   ui: Pick<ExtensionContext["ui"], "notify">;
   sessionManager: Pick<ExtensionContext["sessionManager"], "getSessionId">;
 };
@@ -27,7 +30,7 @@ type NoticeContext = Pick<ExtensionContext, "cwd" | "isProjectTrusted" | "hasUI"
  */
 export function findIgnoredSupiProjectSettings(
   ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-  options: SupiProjectTrustOptions & {
+  options: {
     /** Limit the check to these declared sections; all declared sections when omitted. */
     sections?: readonly string[];
   } = {},
@@ -35,7 +38,7 @@ export function findIgnoredSupiProjectSettings(
   const sections = options.sections ?? getDeclaredSupiConfigSections();
   const ignored = [...sections].sort(byName).flatMap((section) => gatedKeys(ctx.cwd, section));
   if (!options.sections) ignored.push(...presentResources(ctx.cwd));
-  if (ignored.length === 0 || isSupiProjectConfigTrusted(ctx, options)) return [];
+  if (ignored.length === 0 || isSupiProjectConfigTrusted(ctx)) return [];
   return ignored;
 }
 
@@ -67,20 +70,27 @@ export function formatIgnoredSupiProjectSettingsNote(settings: readonly string[]
 
 /**
  * Warn once per session, across all SuPi packages, about project settings that do not apply
- * because the project is not trusted. Does nothing without a UI. Every package that declares
- * a config section calls it from its own `session_start` handler.
+ * because the project is not trusted, and once per interactive TUI session about a global
+ * config left in the default Pi agent directory. Does nothing without a UI. Every package
+ * that declares a config section calls it from its own `session_start` handler.
  */
-export function notifyIgnoredSupiProjectSettings(
-  ctx: NoticeContext,
-  options: SupiProjectTrustOptions = {},
-): void {
+export function notifyIgnoredSupiProjectSettings(ctx: NoticeContext): void {
   if (!ctx.hasUI) return;
+  if (!claimSessionNotice(ctx.sessionManager.getSessionId())) return;
+  const ignored = findIgnoredSupiProjectSettings(ctx);
+  if (ignored.length > 0) ctx.ui.notify(formatIgnoredSupiProjectSettingsNote(ignored), "warning");
+  notifySupiGlobalConfigMigration(
+    ctx,
+    join(homedir(), CONFIG_DIR_NAME, "agent", "supi", "config.json"),
+    getSupiConfigPath("global", ctx.cwd),
+  );
+}
+
+function claimSessionNotice(sessionId: string): boolean {
   const store = globalThis as Record<symbol, Set<string> | undefined>;
   const notified = store[NOTIFIED_SESSIONS_KEY] ?? new Set<string>();
   store[NOTIFIED_SESSIONS_KEY] = notified;
-  const sessionId = ctx.sessionManager.getSessionId();
-  if (notified.has(sessionId)) return;
+  if (notified.has(sessionId)) return false;
   notified.add(sessionId);
-  const ignored = findIgnoredSupiProjectSettings(ctx, options);
-  if (ignored.length > 0) ctx.ui.notify(formatIgnoredSupiProjectSettingsNote(ignored), "warning");
+  return true;
 }

@@ -14,13 +14,15 @@ Every finding carries its **evidence**: the file, command output, or tool result
 
 | What | Where |
 | --- | --- |
-| Global SuPi config | `~/.pi/agent/supi/config.json` |
+| Global SuPi config | `<agent-dir>/supi/config.json` |
 | Project SuPi config (overrides global per key) | `.pi/supi/config.json` |
 | Package declarations | `pi list` (project and user scope) |
 | Server health and TypeScript backend | `code_health({ include: ["servers"] })` |
 | Setting semantics | Each package's README (installed package directory, or `https://github.com/mrclrchtr/supi/tree/main/packages/<package>#readme`) |
 
-Read both config files before any check. A missing file is normal; invalid JSON is a finding.
+Resolve `<agent-dir>` with `echo "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"`: `PI_CODING_AGENT_DIR` selects the agent directory (also when Pi starts with `--agent-dir`), and the default is `~/.pi/agent`. Use this directory for every global path in this skill.
+
+Read `<agent-dir>/supi/config.json` and `.pi/supi/config.json` before any check. A missing file is normal; invalid JSON is a finding.
 
 Project `code-intelligence` and `lsp` sections, and project tool prompt-surface overrides (e.g. in `ask-user`), apply only when Pi trusts the project. Prompt-surface overrides also need a trust-gated project resource such as `.pi/settings.json`. When such project settings exist but cannot apply, report it as a finding.
 
@@ -88,7 +90,7 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 - An `lsp.servers.sql` override naming `sql-language-server` needs `args`, `rootMarkers: []`, and `requireRootMarker: false` (`supi-lsp` README); otherwise propose removing it.
 - An `antigravity` section is ignored config from the retired `supi-antigravity` package. Propose removing it; if it disabled the tool, propose `consulting.agentToolEnabled: false` instead.
 - `consulting.additionalReadOnlyDirectories` is ignored. Its replacement `consulting.additionalDirectories` lets the Consulting agent change those directories, not only read them. Report the old key and propose removing it; propose moving a directory to `additionalDirectories` only after the user confirms that the agent may change it.
-- When `supi-debug` is declared, a prompt template `supi-tooling-retro.md` in `.pi/prompts/` or `~/.pi/agent/prompts/` no longer applies, because the `/supi-tooling-retro` extension command takes precedence. Propose renaming it, e.g. to `my-tooling-retro.md`.
+- When `supi-debug` is declared, a prompt template `supi-tooling-retro.md` in `.pi/prompts/` or `<agent-dir>/prompts/` no longer applies, because the `/supi-tooling-retro` extension command takes precedence. Propose renaming it, e.g. to `my-tooling-retro.md`.
 - A top-level section whose owning package is not declared (check 1) is dead config. Report it; propose removal only if the user confirms the package is gone for good.
 
 | Section | Owning package |
@@ -128,7 +130,7 @@ Only when `supi-review` is declared. `review.bootstrapCommand` runs once in each
 
 Only when `supi-agent` is declared and `plan-critique.skills` is set in either config file. `/supi-plan-critique` refuses to start when a named skill is not loaded in the session or its `SKILL.md` sets `disable-model-invocation: true`.
 
-- Locate each name's `SKILL.md` in the skill directories Pi loads (`.pi/skills/`, `.agents/skills/`, `~/.pi/agent/skills/`, `~/.agents/skills/`) or in declared packages, and read its frontmatter.
+- Locate each name's `SKILL.md` in the skill directories Pi loads (`.pi/skills/`, `.agents/skills/`, `<agent-dir>/skills/`, `~/.agents/skills/`) or in declared packages, and read its frontmatter.
 - A `SKILL.md` that sets `disable-model-invocation: true` is a finding, even when a `skills.<name>.modelInvocation` override enables it: the Plan Critic reads the file itself. Propose removing the name.
 - A name you cannot locate is "not checked": extensions can register skills elsewhere. Tell the user that `/supi-plan-critique` names every skill it cannot find.
 

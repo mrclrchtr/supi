@@ -1,5 +1,5 @@
 import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { createDefaultAutomaticLspPathPolicy } from "@mrclrchtr/supi-lsp/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   lsp: [] as Array<{
     start: ReturnType<typeof vi.fn>;
     shutdown: ReturnType<typeof vi.fn>;
-    options: { fileAssociations?: unknown };
+    options: { fileAssociations?: unknown; isConfigurationCurrent?: () => boolean };
   }>,
   tree: [] as Array<{
     start: ReturnType<typeof vi.fn>;
@@ -30,7 +30,11 @@ vi.mock("@mrclrchtr/supi-lsp/api", () => ({
   LspRuntimeController: class {
     start = vi.fn(async () => ({ kind: "ready" as const }));
     shutdown = vi.fn(async () => {});
-    constructor(_cwd: string, _runtime: unknown, options: { fileAssociations?: unknown }) {
+    constructor(
+      _cwd: string,
+      _runtime: unknown,
+      options: { fileAssociations?: unknown; isConfigurationCurrent?: () => boolean },
+    ) {
       mocks.lsp.push({ start: this.start, shutdown: this.shutdown, options });
     }
   },
@@ -57,13 +61,14 @@ import {
 describe("Workspace provider host", () => {
   const temporaryDirectories: string[] = [];
 
-  function createHome(): string {
-    const directory = realpathSync(mkdtempSync(join(tmpdir(), "supi-provider-home-")));
+  function createAgentDir(): string {
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "supi-provider-agent-")));
     temporaryDirectories.push(directory);
     return directory;
   }
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -75,6 +80,7 @@ describe("Workspace provider host", () => {
   });
 
   it("rejects a trust change while a workspace host is active", async () => {
+    vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
     const trusted = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
 
     expect(trusted.lspController).not.toBeNull();
@@ -91,6 +97,7 @@ describe("Workspace provider host", () => {
   });
 
   it("shares providers until the final lease releases them", async () => {
+    vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
     const first = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
     const second = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
 
@@ -110,109 +117,102 @@ describe("Workspace provider host", () => {
     expect(mocks.tree[0]?.shutdown).toHaveBeenCalledOnce();
   });
 
-  it("shares the default home with an explicit default home", async () => {
+  it("shares relative and symbolic-link paths to the same agent directory", async () => {
+    const agentDir = createAgentDir();
+    const link = join(createAgentDir(), "agent-link");
+    symlinkSync(agentDir, link, "dir");
+    vi.stubEnv("PI_CODING_AGENT_DIR", relative(process.cwd(), agentDir));
     const first = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
-    const second = await acquireWorkspaceProviderHost("/workspace", {
-      projectTrusted: true,
-      homeDir: homedir(),
-    });
+    const guard = mocks.lsp[0]?.options.isConfigurationCurrent;
+    expect(guard?.()).toBe(true);
+    vi.stubEnv("PI_CODING_AGENT_DIR", link);
+    const second = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
 
-    expect(second.automaticPathPolicy).toBe(first.automaticPathPolicy);
-    expect(mocks.lsp).toHaveLength(1);
-    await first.release();
-    await second.release();
-  });
-
-  it("shares relative and symbolic-link paths to the same home", async () => {
-    const homeDir = createHome();
-    const link = join(createHome(), "home-link");
-    symlinkSync(homeDir, link, "dir");
-    const first = await acquireWorkspaceProviderHost("/workspace", {
-      projectTrusted: true,
-      homeDir: relative(process.cwd(), homeDir),
-    });
-    const second = await acquireWorkspaceProviderHost("/workspace", {
-      projectTrusted: true,
-      homeDir: link,
-    });
-
+    expect(guard?.()).toBe(true);
     expect(second.automaticPathPolicy).toBe(first.automaticPathPolicy);
     expect(createDefaultAutomaticLspPathPolicy).toHaveBeenCalledExactlyOnceWith("/workspace", {
       trust: expect.anything(),
-      homeDir,
     });
     await first.release();
     await second.release();
   });
 
   it.each([true, false])(
-    "rejects a different home for trust=%s without acquiring a lease",
+    "rejects a different active agent directory for trust=%s without acquiring a lease",
     async (projectTrusted) => {
-      const homeDir = createHome();
-      const otherHome = createHome();
-      const first = await acquireWorkspaceProviderHost("/workspace", {
-        projectTrusted: false,
-        homeDir,
-      });
+      vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
+      const first = await acquireWorkspaceProviderHost("/workspace", { projectTrusted });
+      vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
 
-      await expect(
-        acquireWorkspaceProviderHost("/workspace", { projectTrusted, homeDir: otherHome }),
-      ).rejects.toThrow("already uses configuration home");
+      await expect(acquireWorkspaceProviderHost("/workspace", { projectTrusted })).rejects.toThrow(
+        "already uses Pi agent directory",
+      );
       expect(createDefaultAutomaticLspPathPolicy).toHaveBeenCalledOnce();
-      expect(mocks.lsp).toHaveLength(0);
+      expect(mocks.lsp).toHaveLength(projectTrusted ? 1 : 0);
       expect(mocks.tree).toHaveLength(1);
       await first.release();
       expect(mocks.tree[0]?.shutdown).toHaveBeenCalledOnce();
+      if (projectTrusted) expect(mocks.lsp[0]?.shutdown).toHaveBeenCalledOnce();
 
-      const next = await acquireWorkspaceProviderHost("/workspace", {
-        projectTrusted: true,
-        homeDir: otherHome,
-      });
+      const next = await acquireWorkspaceProviderHost("/workspace", { projectTrusted });
       expect(createDefaultAutomaticLspPathPolicy).toHaveBeenLastCalledWith("/workspace", {
         trust: expect.anything(),
-        homeDir: otherHome,
       });
-      expect(mocks.lsp).toHaveLength(1);
+      expect(mocks.tree).toHaveLength(2);
+      expect(mocks.lsp).toHaveLength(projectTrusted ? 2 : 0);
       await next.release();
+      expect(mocks.tree[1]?.shutdown).toHaveBeenCalledOnce();
     },
   );
 
-  it("rejects a conflicting home while the first acquisition is pending", async () => {
-    const first = acquireWorkspaceProviderHost("/workspace", {
-      projectTrusted: true,
-      homeDir: createHome(),
-    });
+  it("guards a pending acquisition against an owner change and recovers after release", async () => {
+    const firstAgentDir = createAgentDir();
+    const secondAgentDir = createAgentDir();
+    vi.stubEnv("PI_CODING_AGENT_DIR", firstAgentDir);
+    const first = acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
+    vi.stubEnv("PI_CODING_AGENT_DIR", secondAgentDir);
     await expect(
-      acquireWorkspaceProviderHost("/workspace", {
-        projectTrusted: true,
-        homeDir: createHome(),
-      }),
-    ).rejects.toThrow("already uses configuration home");
-    await (await first).release();
-    expect(mocks.lsp).toHaveLength(1);
+      acquireWorkspaceProviderHost("/workspace", { projectTrusted: true }),
+    ).rejects.toThrow("already uses Pi agent directory");
+
+    const firstLease = await first;
+    expect(firstLease.lspController).not.toBeNull();
+    const guard = mocks.lsp[0]?.options.isConfigurationCurrent;
+    expect(guard).toBeTypeOf("function");
+    expect(guard?.()).toBe(false);
+
+    vi.stubEnv("PI_CODING_AGENT_DIR", firstAgentDir);
+    expect(guard?.()).toBe(true);
+    vi.stubEnv("PI_CODING_AGENT_DIR", secondAgentDir);
+
+    await firstLease.release();
     expect(mocks.lsp[0]?.shutdown).toHaveBeenCalledOnce();
+    expect(mocks.tree[0]?.shutdown).toHaveBeenCalledOnce();
+
+    const recovered = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
+    expect(mocks.lsp).toHaveLength(2);
+    expect(mocks.lsp[1]?.options.isConfigurationCurrent?.()).toBe(true);
+    await recovered.release();
+    expect(mocks.lsp[1]?.shutdown).toHaveBeenCalledOnce();
   });
 
-  it("does not bind a home when policy validation fails", async () => {
+  it("does not bind an agent directory when policy validation fails", async () => {
     vi.mocked(createDefaultAutomaticLspPathPolicy).mockImplementationOnce(() => {
       throw new Error("Invalid exclusion configuration");
     });
+    vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
     await expect(
-      acquireWorkspaceProviderHost("/workspace", {
-        projectTrusted: true,
-        homeDir: createHome(),
-      }),
+      acquireWorkspaceProviderHost("/workspace", { projectTrusted: true }),
     ).rejects.toThrow("Invalid exclusion configuration");
     expect(mocks.tree).toHaveLength(0);
-    const next = await acquireWorkspaceProviderHost("/workspace", {
-      projectTrusted: true,
-      homeDir: createHome(),
-    });
+    vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
+    const next = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
     await next.release();
     expect(mocks.lsp[0]?.shutdown).toHaveBeenCalledOnce();
   });
 
   it("keeps a pending acquirer alive while the prior lease releases", async () => {
+    vi.stubEnv("PI_CODING_AGENT_DIR", createAgentDir());
     const first = await acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
     const pending = acquireWorkspaceProviderHost("/workspace", { projectTrusted: true });
 

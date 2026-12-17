@@ -60,7 +60,7 @@ Press Tab in `/supi-capabilities` to open **Profiles**. Apply a saved profile, s
 
 A profile contains **exclusions**, not a fixed list. New tools and skills stay available unless the profile names them. A package row selects the current tools of that package only; it does not exclude future tools. Profiles do not change the model, instructions, child Agent Profiles, or security permissions.
 
-Profiles are stored in `~/.pi/agent/supi/config.json` or in a trusted project's `.pi/supi/config.json`:
+Profiles are stored in `<agent-dir>/supi/config.json` ([global config file](../../README.md#global-config-file)) or in a trusted project's `.pi/supi/config.json`:
 
 ```json
 {
@@ -218,7 +218,7 @@ The package sets `GIT_EDITOR=true` and `GIT_SEQUENCE_EDITOR=true` for Pi and its
 
 ## Settings
 
-Open `/supi-settings` with [`supi-settings`](../supi-settings/README.md) installed, or edit `~/.pi/agent/supi/config.json` (global) or `.pi/supi/config.json` (project) and run `/reload`. Project values for **Codex usage** require a [trusted project](#profiles) because the setting enables network requests. The other settings in this table, including **Default Timeout**, apply even in untrusted projects.
+Open `/supi-settings` with [`supi-settings`](../supi-settings/README.md) installed, or edit `<agent-dir>/supi/config.json` (global) or `.pi/supi/config.json` (project) and run `/reload`. Project values for **Codex usage** require a [trusted project](#profiles) because the setting enables network requests. The other settings in this table, including **Default Timeout**, apply even in untrusted projects.
 
 | Page → setting | Config key | Default | What it does |
 |---|---|---|---|

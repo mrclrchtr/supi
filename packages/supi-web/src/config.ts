@@ -48,8 +48,8 @@ export const WEB_CONFIG = defineSupiConfigSection({
 });
 
 /** Load the merged Web extension configuration. */
-export function loadWebConfig(cwd: string, trust: SupiProjectTrust, homeDir?: string): WebConfig {
-  const raw = loadSupiConfig(WEB_CONFIG, cwd, trust, { homeDir });
+export function loadWebConfig(cwd: string, trust: SupiProjectTrust): WebConfig {
+  const raw = loadSupiConfig(WEB_CONFIG, cwd, trust);
   return {
     webSearchEnabled:
       typeof raw.webSearchEnabled === "boolean"

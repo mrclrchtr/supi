@@ -15,14 +15,15 @@ import skillSettings from "../../src/skill-settings.ts";
 const tempDirs: string[] = [];
 
 function createWorkspace() {
-  const homeDir = mkdtempSync(join(tmpdir(), "supi-skill-settings-"));
-  tempDirs.push(homeDir);
-  const agentDir = join(homeDir, ".pi", "agent");
-  const cwd = join(homeDir, "project");
+  const root = mkdtempSync(join(tmpdir(), "supi-skill-settings-"));
+  tempDirs.push(root);
+  const agentDir = join(root, ".pi", "agent");
+  const cwd = join(root, "project");
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   writeSkill(join(agentDir, "skills", "supi-test-review", "SKILL.md"), "supi-test-review");
   writeSkill(join(agentDir, "skills", "supi-test-review-copy", "SKILL.md"), "supi-test-review");
   writeSkill(join(cwd, ".pi", "skills", "supi-test-project", "SKILL.md"), "supi-test-project");
-  return { homeDir, agentDir, cwd };
+  return { agentDir, cwd };
 }
 
 function writeSkill(path: string, name: string): void {
@@ -66,10 +67,7 @@ async function setup(projectTrusted = true, globalSettings?: Record<string, unkn
     );
   }
   const pi = createPiMock();
-  skillSettings(pi, {
-    agentDir: workspace.agentDir,
-    homeDir: workspace.homeDir,
-  });
+  skillSettings(pi, { agentDir: workspace.agentDir });
   const collector = createSettingsContributionCollector();
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, collector);
   const module = collector.result().modules.find((item) => item.id === "skills");
@@ -114,6 +112,7 @@ function apply(
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 

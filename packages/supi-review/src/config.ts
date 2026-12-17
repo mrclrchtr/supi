@@ -92,12 +92,11 @@ export type ReviewAvailabilityConfig = Pick<
 export interface ReviewConfigLoadOptions {
   /** Trust of the project; without it only {@link REVIEW_TRUST_EXEMPT_KEYS} apply. */
   trust: SupiProjectTrust;
-  homeDir?: string;
 }
 
 /** Load merged and normalized review configuration. */
 export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions): ReviewConfig {
-  const raw = loadSupiConfig(REVIEW_CONFIG, cwd, options.trust, { homeDir: options.homeDir });
+  const raw = loadSupiConfig(REVIEW_CONFIG, cwd, options.trust);
   const readModel = (value: unknown, fallback: string) =>
     typeof value === "string" && value.trim() ? value.trim() : fallback;
   const readThinkingLevel = (value: unknown, fallback: ReviewThinkingLevel) =>
@@ -135,11 +134,9 @@ export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions):
 export function loadReviewAvailabilityConfig(
   cwd: string,
   trust: SupiProjectTrust,
-  homeDir?: string,
 ): ReviewAvailabilityConfig {
   const { agentToolEnabled, auditEnabled, pilotEnabled, footerIndicator } = loadReviewConfig(cwd, {
     trust,
-    homeDir,
   });
   return { agentToolEnabled, auditEnabled, pilotEnabled, footerIndicator };
 }
@@ -158,15 +155,13 @@ export interface ResolvedReviewConfig {
  */
 export function resolveReviewConfig(
   ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-  homeDir?: string,
 ): ResolvedReviewConfig {
-  const trust = supiProjectTrust(ctx, { homeDir });
+  const trust = supiProjectTrust(ctx);
   const prefix = `${REVIEW_CONFIG_SECTION}.`;
   const ignoredProjectKeys = findIgnoredSupiProjectSettings(ctx, {
-    homeDir,
     sections: [REVIEW_CONFIG_SECTION],
   }).map((setting) => setting.slice(prefix.length));
-  return { config: loadReviewConfig(ctx.cwd, { trust, homeDir }), ignoredProjectKeys };
+  return { config: loadReviewConfig(ctx.cwd, { trust }), ignoredProjectKeys };
 }
 
 /** Explain project review settings that an untrusted project sets but that do not apply. */
@@ -179,12 +174,11 @@ export function syncReviewAgentTools(
   pi: ExtensionAPI,
   cwd: string,
   trust: SupiProjectTrust,
-  homeDir?: string,
 ): ReviewAvailabilityConfig {
-  const config = loadReviewAvailabilityConfig(cwd, trust, homeDir);
+  const config = loadReviewAvailabilityConfig(cwd, trust);
   const setting = (key: string) => ({
     owner: "supi-review",
-    setting: { section: REVIEW_CONFIG_SECTION, key, cwd, homeDir, trust },
+    setting: { section: REVIEW_CONFIG_SECTION, key, cwd, trust },
   });
   setToolsActive(pi, [REVIEW_RUN_TOOL_NAME], config.agentToolEnabled, setting("agentToolEnabled"));
   // review_audit needs both settings; with agentToolEnabled off, that one alone decides.
@@ -214,7 +208,6 @@ export function syncReviewAgentTools(
  */
 export function registerReviewSettings(
   pi: ExtensionAPI,
-  homeDir?: string,
   afterSync?: (config: ReviewAvailabilityConfig, cwd: string, trust: SupiProjectTrust) => void,
 ): void {
   const currentOption = {
@@ -309,10 +302,9 @@ export function registerReviewSettings(
         },
       ],
       afterPersist: ({ cwd, trust }) => {
-        const config = syncReviewAgentTools(pi, cwd, trust, homeDir);
+        const config = syncReviewAgentTools(pi, cwd, trust);
         afterSync?.(config, cwd, trust);
       },
-      ...(homeDir ? { homeDir } : {}),
     }),
   );
 }

@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import { openSettingsOverlay } from "./ui/settings-ui.ts";
 
@@ -13,6 +14,8 @@ export default function (pi: ExtensionAPI): void {
     description: "Manage SuPi extension settings",
     handler: async (_args, ctx) => openSettingsOverlay(pi, ctx),
   });
+
+  pi.on("session_start", (_event, ctx) => notifyIgnoredSupiProjectSettings(ctx));
 
   pi.on("resources_discover", () => ({
     skillPaths: [join(baseDir, "skills")],

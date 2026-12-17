@@ -22,8 +22,6 @@ export interface ConsultingRunDependencies {
   adapter: ConsultingAgentAdapter;
   availability: ConsultingAgentAvailability;
   handles: ConversationHandleStore;
-  /** Override the user home for scoped configuration loading. */
-  homeDir?: string;
 }
 
 type ConsultingExecute = NonNullable<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>;
@@ -83,11 +81,7 @@ async function runNew(options: NewRunOptions): Promise<ReturnType<typeof buildCo
     workspaceAccess,
   );
   progress("starting Consultation");
-  const additionalDirectories = await resolveAdditionalDirectories(
-    ctx.cwd,
-    supiProjectTrust(ctx, { homeDir: dependencies.homeDir }),
-    dependencies.homeDir,
-  );
+  const additionalDirectories = await resolveAdditionalDirectories(ctx.cwd, supiProjectTrust(ctx));
   let hookWarning: string | undefined;
   const facts = await dependencies.adapter.execute({
     prompt: input.prompt,
@@ -144,8 +138,7 @@ async function runContinue(
     progress("starting Consultation follow-up");
     const additionalDirectories = await resolveAdditionalDirectories(
       ctx.cwd,
-      supiProjectTrust(ctx, { homeDir: dependencies.homeDir }),
-      dependencies.homeDir,
+      supiProjectTrust(ctx),
     );
     let hookWarning: string | undefined;
     const facts = await dependencies.adapter.execute({

@@ -19,7 +19,7 @@ let tmpDir: string;
 
 function setup(origin: "session" | "agent-run" = "session") {
   const pi = createPiMock();
-  registerBashTimeoutGuard(pi, { origin, homeDir: tmpDir });
+  registerBashTimeoutGuard(pi, { origin });
   const ctx = makeCtx({ cwd: tmpDir });
   const toolCall = getHandlerOrThrow(pi, "tool_call");
   const update = getHandlerOrThrow(pi, "tool_execution_update");
@@ -69,12 +69,14 @@ const events = (category: string) =>
 
 beforeEach(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "supi-bash-timeout-guard-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", path.join(tmpDir, ".pi", "agent"));
   resetDebugRegistry();
   configureDebugRegistry({ enabled: true, agentAccess: "raw" });
   vi.useFakeTimers({ now: 0 });
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   resetDebugRegistry();
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -96,7 +98,7 @@ describe("registerBashTimeoutGuard", () => {
       JSON.stringify({ "bash-timeout": { defaultTimeout: 900 } }),
     );
     const pi = createPiMock();
-    registerBashTimeoutGuard(pi, { origin: "session", homeDir: tmpDir });
+    registerBashTimeoutGuard(pi, { origin: "session" });
     const beforeAgentStart = getHandlerOrThrow(pi, "before_agent_start");
     const ctx = makeCtx({ cwd: tmpDir });
     const options = {

@@ -14,8 +14,8 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "supi-prompt-surface-test-"));
 }
 
-function writeGlobalConfig(homeDir: string, value: unknown): void {
-  const dir = path.join(homeDir, ".pi/agent/supi");
+function writeGlobalConfig(rootDir: string, value: unknown): void {
+  const dir = path.join(rootDir, ".pi/agent/supi");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(value));
 }
@@ -42,10 +42,12 @@ describe("resolveToolPromptSurface", () => {
 
   beforeEach(() => {
     tmpDir = makeTempDir();
+    vi.stubEnv("PI_CODING_AGENT_DIR", path.join(tmpDir, ".pi", "agent"));
     warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     warnSpy.mockRestore();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -56,7 +58,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir),
-      homeDir: tmpDir,
     });
 
     expect(result.surface).toEqual(DEFAULTS);
@@ -82,7 +83,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir),
-      homeDir: tmpDir,
     });
 
     expect(result.surface).toEqual({
@@ -114,7 +114,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir),
-      homeDir: tmpDir,
     });
 
     expect(result.surface.description).toBe("Global description");
@@ -135,7 +134,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir, true),
-      homeDir: tmpDir,
     });
 
     expect(result.surface.description).toBe("Default description");
@@ -159,7 +157,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir, false),
-      homeDir: tmpDir,
     });
 
     expect(result.surface.description).toBe("Default description");
@@ -201,7 +198,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir),
-      homeDir: tmpDir,
     });
 
     expect(result.surface).toEqual({
@@ -231,7 +227,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir),
-      homeDir: tmpDir,
     });
 
     expect(result.surface.promptGuidelines).toEqual([
@@ -263,7 +258,6 @@ describe("resolveToolPromptSurface", () => {
       toolName: "ask_user",
       defaults: DEFAULTS,
       ctx: ctx(tmpDir),
-      homeDir: tmpDir,
     });
 
     expect(result.surface).toEqual({

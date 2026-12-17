@@ -59,10 +59,8 @@ const CASES: readonly ExternalChangeCase[] = [
       const link = path.join(root, "node_modules", "typescript");
       fs.mkdirSync(path.dirname(link), { recursive: true });
       fs.symlinkSync(NATIVE_TYPESCRIPT, link, "dir");
-      const typescript = loadConfig(root, {
-        trust: fixedSupiProjectTrust(true),
-        homeDir: path.join(root, "home"),
-      }).servers.typescript;
+      const typescript = loadConfig(root, { trust: fixedSupiProjectTrust(true) }).servers
+        .typescript;
       if (!typescript) throw new Error("Missing TypeScript route");
       return { servers: { typescript } };
     },

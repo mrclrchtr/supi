@@ -44,7 +44,6 @@ describe("consulting_run continuation identity", () => {
         catalogue: ["gemini-4-hydrogen-low"],
       },
       handles,
-      homeDir: root,
     });
     const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
     const execute = vi.spyOn(adapter, "execute");

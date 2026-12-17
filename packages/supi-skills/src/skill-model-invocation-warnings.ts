@@ -16,15 +16,15 @@ function warningSessionId(ctx: ExtensionContext): string {
 }
 
 /** Show invalid config warnings once for each scope file in one Pi session. */
-export function notifyInvocationConfigWarnings(ctx: ExtensionContext, homeDir?: string): void {
-  const invalidConfigs = readInvalidInvocationConfigNames(ctx.cwd, ctx.isProjectTrusted(), homeDir);
+export function notifyInvocationConfigWarnings(ctx: ExtensionContext): void {
+  const invalidConfigs = readInvalidInvocationConfigNames(ctx.cwd, ctx.isProjectTrusted());
   const globalRecord = globalThis as Record<symbol, Set<string> | undefined>;
   const warned = globalRecord[INVALID_CONFIG_WARNING_KEY] ?? new Set<string>();
   globalRecord[INVALID_CONFIG_WARNING_KEY] = warned;
   const sessionId = warningSessionId(ctx);
 
   for (const { scope, names } of invalidConfigs) {
-    const configPath = getSupiConfigPath(scope, ctx.cwd, { homeDir });
+    const configPath = getSupiConfigPath(scope, ctx.cwd);
     const warningKey = `${sessionId}\0${configPath}`;
     if (warned.has(warningKey)) continue;
     warned.add(warningKey);

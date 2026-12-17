@@ -19,6 +19,7 @@ function setup() {
 beforeAll(() => initTheme("dark"));
 afterEach(() => {
   for (const session of sessions.splice(0)) session.cleanup();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -156,7 +157,6 @@ describe("capability profile session copies", () => {
 
   it("copies the current snapshot to a fork without a capability entry", async () => {
     const source = setup();
-    const fork = setup();
     source.store.save("global", "research", {
       excludedTools: ["first"],
       hiddenSkills: ["missing"],
@@ -164,6 +164,7 @@ describe("capability profile session copies", () => {
     source.store.setDefault("global", "research");
     await source.event("session_start", { reason: "new" });
     const original = source.state();
+    const fork = setup();
     fork.store.save("global", "other", { excludedTools: ["second"] });
     fork.store.setDefault("global", "other");
     await source.event("session_before_fork", { entryId: "before-profile", position: "before" });
@@ -313,7 +314,6 @@ describe("capability profile mode boundaries", () => {
         defaultProfile: "research",
         profiles: kind === "missing" ? {} : { research: { excludedTools: 1 } },
       },
-      { homeDir: session.homeDir },
     );
     await session.event("session_start", { reason: "startup" });
     expect(warn).toHaveBeenCalledWith(

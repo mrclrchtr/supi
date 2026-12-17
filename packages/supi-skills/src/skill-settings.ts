@@ -27,15 +27,12 @@ function createSkillControllerGetter(options: SkillSettingsOptions): SkillContro
   };
 }
 
-function createSkillSettingsModule(
-  options: SkillSettingsOptions,
-  getController: SkillControllerGetter,
-): SettingsModule {
+function createSkillSettingsModule(getController: SkillControllerGetter): SettingsModule {
   return {
     id: SETTINGS_SECTION_ID,
     label: "Skills",
     read: async (context) => {
-      if (context.ctx) notifyInvocationConfigWarnings(context.ctx, options.homeDir);
+      if (context.ctx) notifyInvocationConfigWarnings(context.ctx);
       const projectTrusted = context.ctx?.isProjectTrusted() ?? false;
       return {
         rows: (await getController(context.cwd, projectTrusted)).read(context.scope, context.ctx),
@@ -57,10 +54,10 @@ function createSkillSettingsModule(
 export default function skillSettings(pi: ExtensionAPI, options: SkillSettingsOptions = {}): void {
   const getController = createSkillControllerGetter(options);
   const providerDisposers = new Map<string, () => void>();
-  registerSettings(pi, createSkillSettingsModule(options, getController));
+  registerSettings(pi, createSkillSettingsModule(getController));
 
   pi.on("session_start", (_event, ctx) => {
-    notifyIgnoredSupiProjectSettings(ctx, { homeDir: options.homeDir });
+    notifyIgnoredSupiProjectSettings(ctx);
     const sessionId = ctx.sessionManager.getSessionId();
     providerDisposers.get(sessionId)?.();
     const dispose = registerSessionCapabilitySkillProvider<ExtensionCommandContext>(sessionId, {
@@ -79,14 +76,13 @@ export default function skillSettings(pi: ExtensionAPI, options: SkillSettingsOp
   });
 
   pi.on("before_agent_start", (event, ctx) => {
-    notifyInvocationConfigWarnings(ctx, options.homeDir);
+    notifyInvocationConfigWarnings(ctx);
     const state = sessionCapabilityState.get(ctx.sessionManager.getSessionId());
     const systemPrompt = applyPromptOverrides({
       options: event.systemPromptOptions,
       systemPrompt: event.systemPrompt,
       cwd: ctx.cwd,
       projectTrusted: ctx.isProjectTrusted(),
-      homeDir: options.homeDir,
       hiddenSkillNames: new Set(state?.hiddenSkillNames ?? []),
     });
     return systemPrompt === undefined ? undefined : { systemPrompt };

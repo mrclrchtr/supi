@@ -66,12 +66,9 @@ export interface PlanCritiqueSettings {
 export function loadPlanCritiqueSettings(
   cwd: string,
   trust: SupiProjectTrust,
-  homeDir?: string,
 ): PlanCritiqueSettings | { readonly invalid: string } {
   // Stored values can be hand-written; nothing about their types holds until checked.
-  const raw: Record<string, unknown> = loadSupiConfig(PLAN_CRITIQUE_CONFIG, cwd, trust, {
-    homeDir,
-  });
+  const raw: Record<string, unknown> = loadSupiConfig(PLAN_CRITIQUE_CONFIG, cwd, trust);
   const model = trimmed(raw.model);
   if (typeof model !== "string" || !(model === CURRENT || isCanonicalModel(model))) {
     return invalid("model", raw.model, `Use "${CURRENT}" or provider/model-id.`);
@@ -97,7 +94,7 @@ export function loadPlanCritiqueSettings(
  * Contribute the Plan Critique settings to `/supi-settings`, as a subsection of the Agent
  * section. The values apply to the next Plan Critique; nothing is refreshed after a change.
  */
-export function registerPlanCritiqueSettings(pi: ExtensionAPI, homeDir?: string): void {
+export function registerPlanCritiqueSettings(pi: ExtensionAPI): void {
   registerSettings(pi, {
     ...defineConfigSettings({
       id: "agent-plan-critique",
@@ -136,7 +133,6 @@ export function registerPlanCritiqueSettings(pi: ExtensionAPI, homeDir?: string)
             "Comma-separated names of skills this session has loaded that the Plan Critic may use; empty gives it none.",
         },
       ],
-      ...(homeDir ? { homeDir } : {}),
     }),
     subsection: "Plan Critique",
   });

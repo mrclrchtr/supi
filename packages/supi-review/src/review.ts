@@ -79,7 +79,7 @@ export default function reviewExtension(
       });
   };
   const indicator = registerReviewIndicator(pi, batchOwner);
-  registerReviewSettings(pi, undefined, (config, cwd, trust) => {
+  registerReviewSettings(pi, (config, cwd, trust) => {
     syncCollectionTools(config, cwd, trust);
     indicator.setEnabled(config.footerIndicator);
   });

@@ -63,7 +63,6 @@ describe("C-family LSP document language IDs", () => {
     const controller = new LspRuntimeController(cwd, new WorkspaceRuntime(), {
       trust: fixedSupiProjectTrust(true),
       fileAssociations: associations,
-      homeDir: path.join(cwd, "empty-home"),
     });
     try {
       const start = await controller.start();

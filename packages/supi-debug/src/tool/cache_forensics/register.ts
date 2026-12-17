@@ -20,15 +20,10 @@ export function registerCacheForensicsTool(pi: ExtensionAPI): void {
 }
 
 /** Activate cache_forensics only while the cache setting `agentToolEnabled` is on. */
-export function syncCacheForensicsTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
-  const section = cacheForensicsToolSection(cwd, homeDir);
-  setToolsActive(
-    pi,
-    [CACHE_FORENSICS_TOOL_NAME],
-    loadCacheForensicsConfig(cwd, homeDir).agentToolEnabled,
-    {
-      owner: "supi-debug",
-      setting: { section, key: "agentToolEnabled", cwd, homeDir, trust: UNTRUSTED_SUPI_PROJECT },
-    },
-  );
+export function syncCacheForensicsTool(pi: ExtensionAPI, cwd: string): void {
+  const section = cacheForensicsToolSection(cwd);
+  setToolsActive(pi, [CACHE_FORENSICS_TOOL_NAME], loadCacheForensicsConfig(cwd).agentToolEnabled, {
+    owner: "supi-debug",
+    setting: { section, key: "agentToolEnabled", cwd, trust: UNTRUSTED_SUPI_PROJECT },
+  });
 }

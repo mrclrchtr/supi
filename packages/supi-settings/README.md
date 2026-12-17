@@ -51,7 +51,7 @@ Each value shows where it comes from: `(project)`, `(global)`, or `(default)`. A
 - In project scope, **Inherit from global** or **Use default** deletes the project value.
 - In global scope, **Reset to default** deletes the global value.
 
-The header shows the config file of the current scope.
+The header shows the config file of the current scope. The global file is `<agent-dir>/supi/config.json`; see [global config file](../../README.md#global-config-file) for `<agent-dir>`, its default, and migration.
 
 ### Settings that need a reload
 
@@ -89,7 +89,7 @@ The screen helps you lower the cost of other packages: turn off their setting-ga
 
 - The screen works only in Pi's interactive terminal UI, not in print, JSON, or RPC mode.
 - If no loaded package contributes settings, `/supi-settings` shows `No settings registered by SuPi extensions`.
-- Most packages store values in `~/.pi/agent/supi/config.json` (global) and `<project>/.pi/supi/config.json` (project). A package can use its own store; for example, Skills changes Pi's resource settings. Each package validates and applies its own values.
+- Most packages store values in `<agent-dir>/supi/config.json` (global) and `<project>/.pi/supi/config.json` (project). A package can use its own store; for example, Skills changes Pi's resource settings. Each package validates and applies its own values.
 - If one package fails to read or save its settings, the screen shows the error, and the settings of the other packages stay available.
 - The screen itself sends no model or network requests.
 - The `supi-setup` skill needs shell access for the agent to run `pi list` and read config files. The language-server check needs `code_health` from [`supi-code-intelligence`](../supi-code-intelligence/README.md); without it, the skill reports that check as not checked.

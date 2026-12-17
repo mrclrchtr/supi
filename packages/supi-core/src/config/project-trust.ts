@@ -1,19 +1,11 @@
 // Trust gate for project-scoped SuPi config (.pi/supi/).
 
-import { join } from "node:path";
 import {
-  CONFIG_DIR_NAME,
   type ExtensionContext,
   getAgentDir,
   hasTrustRequiringProjectResources,
   ProjectTrustStore,
 } from "@earendil-works/pi-coding-agent";
-
-/** Options for resolving SuPi project trust. */
-export interface SupiProjectTrustOptions {
-  /** Home directory that holds the Pi agent directory; tests only. */
-  homeDir?: string;
-}
 
 /**
  * Whether project SuPi config and resources under `.pi/supi/` may apply.
@@ -21,24 +13,19 @@ export interface SupiProjectTrustOptions {
  * `ctx.isProjectTrusted()` alone is not enough: Pi treats a project without
  * trust-requiring resources (such as `.pi/settings.json`) as trusted without asking, and
  * `.pi/supi/` is not such a resource. Such a project counts as trusted only with a saved
- * `/trust` decision for it or an ancestor. `homeDir` locates the Pi agent directory in
- * tests; otherwise Pi's agent directory is used.
+ * `/trust` decision for it or an ancestor in the active Pi agent directory.
  */
 export function isSupiProjectConfigTrusted(
   ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-  options: SupiProjectTrustOptions = {},
 ): boolean {
-  return resolveTrust(ctx.cwd, ctx.isProjectTrusted(), options);
+  return resolveTrust(ctx.cwd, ctx.isProjectTrusted());
 }
 
-function resolveTrust(cwd: string, piTrusted: boolean, options: SupiProjectTrustOptions): boolean {
+function resolveTrust(cwd: string, piTrusted: boolean): boolean {
   if (!piTrusted) return false;
   if (hasTrustRequiringProjectResources(cwd)) return true;
-  const agentDir = options.homeDir
-    ? join(options.homeDir, CONFIG_DIR_NAME, "agent")
-    : getAgentDir();
   try {
-    return new ProjectTrustStore(agentDir).get(cwd) === true;
+    return new ProjectTrustStore(getAgentDir()).get(cwd) === true;
   } catch {
     return false;
   }
@@ -66,14 +53,13 @@ export interface SupiProjectTrust {
  */
 export function supiProjectTrust(
   ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
-  options: SupiProjectTrustOptions = {},
 ): SupiProjectTrust {
   const cwd = ctx.cwd;
   const piTrusted = ctx.isProjectTrusted();
   let trusted: boolean | undefined;
   return {
     get trusted() {
-      trusted ??= resolveTrust(cwd, piTrusted, options);
+      trusted ??= resolveTrust(cwd, piTrusted);
       return trusted;
     },
   } as SupiProjectTrust;
@@ -86,21 +72,16 @@ export function supiProjectTrust(
 export function supiProjectTrustOf(
   ctx: Pick<ExtensionContext, "isProjectTrusted"> | undefined,
   cwd: string,
-  options: SupiProjectTrustOptions = {},
 ): SupiProjectTrust {
-  return ctx ? supiProjectTrustFor(cwd, ctx.isProjectTrusted(), options) : UNTRUSTED_SUPI_PROJECT;
+  return ctx ? supiProjectTrustFor(cwd, ctx.isProjectTrusted()) : UNTRUSTED_SUPI_PROJECT;
 }
 
 /**
  * {@link supiProjectTrust} for code that holds Pi's trust decision as a boolean instead of a
  * context, such as runtimes started with `ctx.isProjectTrusted()`.
  */
-export function supiProjectTrustFor(
-  cwd: string,
-  piTrusted: boolean,
-  options: SupiProjectTrustOptions = {},
-): SupiProjectTrust {
-  return supiProjectTrust({ cwd, isProjectTrusted: () => piTrusted }, options);
+export function supiProjectTrustFor(cwd: string, piTrusted: boolean): SupiProjectTrust {
+  return supiProjectTrust({ cwd, isProjectTrusted: () => piTrusted });
 }
 
 /**

@@ -53,9 +53,8 @@ export const CODE_INTELLIGENCE_CONFIG = defineSupiConfigSection({
 export function loadCodeIntelligenceConfig(
   cwd: string,
   trust: SupiProjectTrust,
-  homeDir?: string,
 ): CodeIntelligenceConfig {
-  return loadSupiConfig(CODE_INTELLIGENCE_CONFIG, cwd, trust, { homeDir });
+  return loadSupiConfig(CODE_INTELLIGENCE_CONFIG, cwd, trust);
 }
 
 /**
@@ -102,17 +101,13 @@ export function loadProjectFileAssociations(
  * injection; malformed values fail closed. Unreadable files and non-object sections use the
  * shared config-loader defaults.
  */
-export function resolveOverviewEnabled(
-  cwd: string,
-  trust: SupiProjectTrust,
-  homeDir?: string,
-): boolean {
-  const config = loadCodeIntelligenceConfig(cwd, trust, homeDir);
+export function resolveOverviewEnabled(cwd: string, trust: SupiProjectTrust): boolean {
+  const config = loadCodeIntelligenceConfig(cwd, trust);
   return config.overviewEnabled === true;
 }
 
 /** Register code-intelligence settings with the shared SuPi settings registry. */
-export function registerCodeIntelligenceSettings(pi: ExtensionAPI, homeDir?: string): void {
+export function registerCodeIntelligenceSettings(pi: ExtensionAPI): void {
   const module = defineConfigSettings({
     id: CODE_INTELLIGENCE_SECTION,
     label: "Code Intelligence",
@@ -140,14 +135,12 @@ export function registerCodeIntelligenceSettings(pi: ExtensionAPI, homeDir?: str
           "Gitignore-style patterns for automatic navigation, LSP, and broad AST work. Reload or restart Pi for runtime scans; exact requests stay available.",
       },
     ],
-    ...(homeDir ? { homeDir } : {}),
   });
   registerSettings(pi, {
     ...module,
     async read(context: Parameters<SettingsModule["read"]>[0]) {
       loadAutomaticExclusionPatterns(context.cwd, {
-        homeDir,
-        trust: supiProjectTrustOf(context.ctx, context.cwd, { homeDir }),
+        trust: supiProjectTrustOf(context.ctx, context.cwd),
       });
       return module.read(context);
     },

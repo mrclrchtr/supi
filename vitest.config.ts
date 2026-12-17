@@ -68,7 +68,8 @@ const piRuntimeTests = [
 ];
 
 // Worker threads start faster than forks. They cannot call process.chdir(), and their process.env
-// changes do not reach os.homedir(): pass cwd and homeDir explicitly.
+// changes do not reach os.homedir(): pass cwd explicitly. The shared setup file isolates Pi's
+// agent directory per test file through PI_CODING_AGENT_DIR, which getAgentDir() reads on demand.
 const unitPool = "threads";
 
 // Every option lives here: Vitest runs from the repository root and ignores package-level configs.
@@ -99,6 +100,9 @@ export default defineConfig({
       HC_TERMINAL_ID: "",
       EXA_API_KEY: "",
     },
+    // Give every test file its own Pi agent directory before subject modules load, so global
+    // config reads and writes never touch the host's ~/.pi/agent.
+    setupFiles: ["./scripts/vitest-agent-dir.mjs"],
     exclude: ["**/node_modules/**", "**/.worktrees/**", "**/dist/**"],
     onUnhandledError(error) {
       if (isBenignVscodeJsonRpcShutdownNoise(error)) {

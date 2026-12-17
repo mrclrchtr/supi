@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** Global **Web** settings now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [20.3.0]
 
 - For Exa web search without `bx`, export `EXA_API_KEY` and set `web.webSearchProvider` to `exa`. Brave remains the default. Searches never switch providers on failure.

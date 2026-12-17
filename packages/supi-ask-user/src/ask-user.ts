@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import {
   notifyToolPromptSurfaceDiagnostics,
   resolveToolPromptSurface,
@@ -43,6 +44,7 @@ export default function askUserExtension(pi: ExtensionAPI): void {
   // of eagerly at load. Config diagnostics stay mode-independent and are
   // still reported so misconfigured prompt surfaces surface in every mode.
   pi.on("session_start", async (_event, ctx) => {
+    notifyIgnoredSupiProjectSettings(ctx);
     const { surface, diagnostics } = resolveToolPromptSurface({
       section: "ask-user",
       toolName: ASK_USER_TOOL_NAME,

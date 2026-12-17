@@ -273,7 +273,7 @@ An explicit diagnostic refresh retries failed startup and exhausted process-cras
 
 ### Optional diagnostic configuration
 
-Configuration overrides merge with the built-in server definitions. Use `.pi/supi/config.json` for one project or `~/.pi/agent/supi/config.json` for all projects:
+Configuration overrides merge with the built-in server definitions. Use `.pi/supi/config.json` for one project or `<agent-dir>/supi/config.json` for all projects ([global config file](../../README.md#global-config-file)):
 
 ```json
 {
@@ -371,7 +371,7 @@ Disable one language with `lsp.servers.<language>.enabled: false`. Use `/supi-ci
 
 ### Startup performance
 
-Detected servers start concurrently. In a polyglot workspace, disable unneeded languages in `.pi/supi/config.json` or `~/.pi/agent/supi/config.json`:
+Detected servers start concurrently. In a polyglot workspace, disable unneeded languages in `.pi/supi/config.json` or `<agent-dir>/supi/config.json`:
 
 ```json
 {

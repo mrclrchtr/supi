@@ -10,10 +10,10 @@ interface FixtureServerOptions {
 
 /** Write one fixture route and disable every built-in route in an isolated project. */
 export function writeIsolatedFixtureConfig(cwd: string, options: FixtureServerOptions): void {
-  // Use the public defaults loader with an empty home so user config cannot add live routes.
+  // Use the public defaults loader in the isolated active agent directory so user config
+  // cannot add live routes.
   const defaultServerNames = Object.keys(
-    loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir: join(cwd, ".test-home") })
-      .servers,
+    loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers,
   );
   const disabledServers = Object.fromEntries(
     defaultServerNames.map((name) => [name, { enabled: false }]),

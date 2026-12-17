@@ -8,15 +8,12 @@ import extension from "../../../../src/extension.ts";
 import { collectOverview } from "../../../../src/overview/collect.ts";
 
 let root: string;
-let home: string;
 const captures = new Set<string>();
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "orientation-output-"));
-  home = mkdtempSync(join(tmpdir(), "orientation-home-"));
 });
 afterEach(() => {
-  for (const directory of [root, home, ...captures])
-    rmSync(directory, { recursive: true, force: true });
+  for (const directory of [root, ...captures]) rmSync(directory, { recursive: true, force: true });
   captures.clear();
 });
 function put(file: string, text: string) {
@@ -25,7 +22,7 @@ function put(file: string, text: string) {
 }
 async function orient(input: object = {}) {
   const pi = createPiMock();
-  extension(pi, undefined, home);
+  extension(pi);
   const result = (await getTool(pi, "code_orientation").execute(
     "workspace-output",
     input,
@@ -45,7 +42,7 @@ function capturedDetails(text: string): string | undefined {
 }
 
 async function overview() {
-  const output = await collectOverview(root, fixedSupiProjectTrust(true), home);
+  const output = await collectOverview(root, fixedSupiProjectTrust(true));
   expect(output).not.toBeNull();
   if (!output) throw new Error("Expected a workspace Overview");
   capturedDetails(output.content);

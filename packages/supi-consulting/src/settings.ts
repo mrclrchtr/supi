@@ -8,11 +8,7 @@ import {
 import type { ConsultingRuntime } from "./runtime.ts";
 
 /** Register the Consulting setting with an awaited availability refresh. */
-export function registerConsultingSettings(
-  pi: ExtensionAPI,
-  runtime: ConsultingRuntime,
-  homeDir?: string,
-): void {
+export function registerConsultingSettings(pi: ExtensionAPI, runtime: ConsultingRuntime): void {
   const fixedSettings = defineConfigSettings({
     id: CONSULTING_CONFIG_SECTION,
     label: "Consulting",
@@ -33,7 +29,6 @@ export function registerConsultingSettings(
           "Comma-separated absolute directories for every Consultation, including without Workspace Access. The agent can read and change them. No shell expansion or globs; broad paths can expose sensitive files.",
       },
     ],
-    ...(homeDir ? { homeDir } : {}),
   });
 
   registerSettings(pi, {

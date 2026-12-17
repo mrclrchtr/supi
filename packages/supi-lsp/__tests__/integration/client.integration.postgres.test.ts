@@ -15,7 +15,6 @@ describe.skipIf(!HAS_POSTGRES_LANGUAGE_SERVER)(
   () => {
     it("publishes syntax errors as unconfirmed push evidence", async () => {
       const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lsp-postgres-")));
-      const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-postgres-home-"));
       // Never let the test reach a local database through the default connection.
       fs.writeFileSync(
         path.join(cwd, "postgres-language-server.jsonc"),
@@ -24,7 +23,7 @@ describe.skipIf(!HAS_POSTGRES_LANGUAGE_SERVER)(
       const sqlFile = path.join(cwd, "broken.sql");
       fs.writeFileSync(sqlFile, BROKEN_SQL);
 
-      const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).servers.sql;
+      const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers.sql;
       if (!config) throw new Error("The built-in SQL server is missing.");
       const client = new LspClient("sql", config, cwd);
       try {
@@ -48,7 +47,6 @@ describe.skipIf(!HAS_POSTGRES_LANGUAGE_SERVER)(
       } finally {
         if (client.status === "running") await client.shutdown();
         fs.rmSync(cwd, { recursive: true, force: true });
-        fs.rmSync(homeDir, { recursive: true, force: true });
       }
     }, 30_000);
   },

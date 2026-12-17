@@ -103,7 +103,6 @@ afterEach(async () => {
 
 describe("/agents selected-run control with an active Delegation Batch", () => {
   it("stops only the selected run while the outer tool waits for its sibling", async () => {
-    vi.stubEnv("HOME", "/tmp/supi-agent-batch-control-test-home");
     const pi = createPiMock();
     activePi = pi;
     agentExtension(pi);

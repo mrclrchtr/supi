@@ -2,30 +2,32 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getExplicitlyDisabledLanguages, loadConfig } from "../../src/config/config.ts";
 
 let cwd: string;
-let homeDir: string;
+let agentDir: string;
 
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), "supi-disabled-workspace-"));
-  homeDir = mkdtempSync(join(tmpdir(), "supi-disabled-home-"));
+  agentDir = mkdtempSync(join(tmpdir(), "supi-disabled-agent-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   rmSync(cwd, { recursive: true, force: true });
-  rmSync(homeDir, { recursive: true, force: true });
+  rmSync(agentDir, { recursive: true, force: true });
 });
 
 function writeServers(scope: "global" | "project", servers: Record<string, unknown>): void {
-  const directory = scope === "global" ? join(homeDir, ".pi/agent/supi") : join(cwd, ".pi/supi");
+  const directory = scope === "global" ? join(agentDir, "supi") : join(cwd, ".pi/supi");
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "config.json"), JSON.stringify({ lsp: { servers } }));
 }
 
 function expectDisabled(disabled: boolean, projectTrusted = true): void {
-  const options = { homeDir, trust: fixedSupiProjectTrust(projectTrusted) };
+  const options = { trust: fixedSupiProjectTrust(projectTrusted) };
   expect(getExplicitlyDisabledLanguages(cwd, options)).toEqual(disabled ? ["c"] : []);
   expect(Boolean(loadConfig(cwd, options).servers.c)).toBe(!disabled);
 }

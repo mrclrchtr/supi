@@ -43,11 +43,9 @@ const theme = {
 beforeAll(() => initTheme("dark"));
 
 let cwd: string;
-let homeDir: string;
 
 beforeEach(() => {
   cwd = mkdtempSync(path.join(os.tmpdir(), "target-candidate-output-"));
-  homeDir = mkdtempSync(path.join(os.tmpdir(), "target-candidate-output-home-"));
   writeFileSync(path.join(cwd, "package.json"), JSON.stringify({ name: "target-candidate-ws" }));
   writeSource("src/a.ts", "export class Widget {}\n");
   writeSource("src/b.ts", "export class Widget {}\n");
@@ -60,7 +58,6 @@ beforeEach(() => {
 afterEach(() => {
   clearMockRuntime();
   rmSync(cwd, { recursive: true, force: true });
-  rmSync(homeDir, { recursive: true, force: true });
   vi.clearAllMocks();
 });
 
@@ -113,7 +110,7 @@ describe("public target candidate completeness", () => {
   ])("keeps the provider reason and display counts with maxResults=$maxResults", async (case_) => {
     registerLimitedProvider();
     const pi = createPiMock();
-    codeIntelligenceExtension(pi, undefined, homeDir);
+    codeIntelligenceExtension(pi);
 
     const resolve = (await getTool(pi, "code_resolve").execute(
       "limited-resolve",
@@ -204,7 +201,7 @@ describe("public target candidate completeness", () => {
     markLspReady();
 
     const pi = createPiMock();
-    codeIntelligenceExtension(pi, undefined, homeDir);
+    codeIntelligenceExtension(pi);
     const orientation = (await getTool(pi, "code_orientation").execute(
       `orientation-${case_.name}`,
       { focus: { target: { symbol: case_.symbol } } },

@@ -177,7 +177,6 @@ function checkableRuntime(files = ["/project/src/clean.ts"]) {
 async function openStatus(
   options: {
     cwd?: string;
-    homeDir?: string;
     session?: Pick<WorkspaceCodeIntelligenceSession, "health">;
     extensionSession?: WorkspaceCodeIntelligenceSession;
   } = {},
@@ -205,9 +204,9 @@ async function openStatus(
   );
   if (options.extensionSession) {
     const session = options.extensionSession;
-    codeIntelligenceExtension(pi, () => session, options.homeDir);
+    codeIntelligenceExtension(pi, () => session);
   } else {
-    registerCiStatusCommand(pi, options.homeDir, undefined, () => {
+    registerCiStatusCommand(pi, undefined, () => {
       if (!options.session) throw new Error("No test health session");
       return options.session;
     });
@@ -733,10 +732,8 @@ describe("/supi-ci-status command", () => {
 
   it("shows configuration failure inside the inspector", async () => {
     const cwd = mkdtempSync(path.join(os.tmpdir(), "status-config-"));
-    const homeDir = mkdtempSync(path.join(os.tmpdir(), "status-config-home-"));
     cleanups.push(() => {
       rmSync(cwd, { recursive: true, force: true });
-      rmSync(homeDir, { recursive: true, force: true });
     });
     markSupiProjectTrusted(cwd);
     mkdirSync(path.join(cwd, ".pi/supi"), { recursive: true });
@@ -745,7 +742,7 @@ describe("/supi-ci-status command", () => {
       JSON.stringify({ lsp: { exclude: ["legacy-generated"] } }),
     );
     vi.mocked(getWorkspaceLspRuntime).mockReturnValue({ kind: "unavailable", reason: "no LSP" });
-    const status = await openStatus({ cwd, homeDir });
+    const status = await openStatus({ cwd });
     expect(status.render()).toContain("Code intelligence configuration failed");
   });
 });

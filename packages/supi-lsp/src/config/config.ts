@@ -24,7 +24,6 @@ const DEFAULTS: LspConfig = JSON.parse(
 // ── Public API ────────────────────────────────────────────────────────
 
 export interface LoadConfigOptions {
-  homeDir?: string;
   /** Trust of the project; project server configuration applies only when trusted. */
   trust: SupiProjectTrust;
 }
@@ -60,7 +59,7 @@ function resolveAliasesInOverrides(servers: Record<string, unknown>): void {
 
 /**
  * Load LSP config: built-in defaults merged with per-language-key overrides
- * from supi config (`~/.pi/agent/supi/config.json` and `.pi/supi/config.json`).
+ * from supi config (`<agent-dir>/supi/config.json` and `.pi/supi/config.json`).
  * Each language key merges individually; omitted fields fall back to defaults.
  */
 export function loadConfig(cwd: string, options: LoadConfigOptions): LspConfig {
@@ -68,7 +67,7 @@ export function loadConfig(cwd: string, options: LoadConfigOptions): LspConfig {
 
   const globalLsp = {
     ...LSP_CONFIG.defaults,
-    ...loadSupiConfigSectionForScope("lsp", cwd, { scope: "global", homeDir: options.homeDir }),
+    ...loadSupiConfigSectionForScope("lsp", cwd, { scope: "global" }),
   };
   const projectLsp = {
     ...LSP_CONFIG.defaults,
@@ -80,7 +79,7 @@ export function loadConfig(cwd: string, options: LoadConfigOptions): LspConfig {
     ["global", globalLsp.servers],
     ["project", projectLsp.servers],
   ] as const) {
-    captureTypeScriptOrigins(fields, servers?.typescript, getSupiConfigPath(scope, cwd, options));
+    captureTypeScriptOrigins(fields, servers?.typescript, getSupiConfigPath(scope, cwd));
   }
   const merged = mergeServerConfigs(defaults.servers, globalLsp.servers, projectLsp.servers);
   if (merged.typescript) {
@@ -122,13 +121,7 @@ function captureTypeScriptOrigins(
  */
 export function getExplicitlyDisabledLanguages(cwd: string, options: LoadConfigOptions): string[] {
   const effective = new Map<string, boolean>();
-  applyEnabledOverrides(
-    effective,
-    loadSupiConfigSectionForScope("lsp", cwd, {
-      scope: "global",
-      homeDir: options.homeDir,
-    }),
-  );
+  applyEnabledOverrides(effective, loadSupiConfigSectionForScope("lsp", cwd, { scope: "global" }));
   applyEnabledOverrides(
     effective,
     loadSupiConfigSectionForScope("lsp", cwd, { scope: "project", trust: options.trust }),

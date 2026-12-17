@@ -28,6 +28,6 @@ export const CONTEXT_CONFIG = defineSupiConfigSection({
 });
 
 /** Load merged supi-context config for the given working directory. */
-export function loadContextConfig(cwd: string, homeDir?: string): ContextConfig {
-  return loadSupiConfig(CONTEXT_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir });
+export function loadContextConfig(cwd: string): ContextConfig {
+  return loadSupiConfig(CONTEXT_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT);
 }

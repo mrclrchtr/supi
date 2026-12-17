@@ -274,7 +274,6 @@ describe("Consultation failure diagnostics", () => {
       adapter,
       availability,
       handles: new ConversationHandleStore(),
-      homeDir: root,
     });
     const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
     const failure = await tool
@@ -313,7 +312,6 @@ describe("Consultation failure diagnostics", () => {
       adapter,
       availability,
       handles: new ConversationHandleStore(),
-      homeDir: root,
     });
     const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
     const requestedPath = '/outside/probe "quoted".txt';
@@ -356,7 +354,6 @@ describe("Consultation failure diagnostics", () => {
       adapter,
       availability,
       handles: new ConversationHandleStore(),
-      homeDir: root,
     });
     const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
     const failure = await tool

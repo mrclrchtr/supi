@@ -83,12 +83,16 @@ interface LspControllerUnavailable {
 export interface LspRuntimeControllerOptions {
   /** Trust of the project; project server configuration applies only when trusted. */
   readonly trust: SupiProjectTrust;
-  /** Global config home, used by managed sessions and tests. */
-  readonly homeDir?: string;
   /** A policy captured by the owning workspace host. */
   readonly automaticPathPolicy?: AutomaticLspPathPolicy;
   /** The same immutable C-family association snapshot used by Tree-sitter. */
   readonly fileAssociations?: CFamilyFileAssociationResolver;
+  /**
+   * Reports whether the configuration owner selected by the caller is still current.
+   * Checked after cleanup and before synchronous config reads; a false result
+   * publishes an unavailable configuration error without loading foreign config.
+   */
+  readonly isConfigurationCurrent?: () => boolean;
 }
 
 /** Result type from {@link LspRuntimeController.start}. */
@@ -263,19 +267,21 @@ export class LspRuntimeController {
     let config: LspConfig;
     let explicitlyDisabledLanguages: string[];
     try {
+      if (this.#options.isConfigurationCurrent && !this.#options.isConfigurationCurrent()) {
+        throw new Error(
+          "Pi agent directory changed before LSP configuration was loaded; refusing to start with another directory's configuration.",
+        );
+      }
       automaticPathPolicy =
         this.#options.automaticPathPolicy ??
         createDefaultAutomaticLspPathPolicy(this.#cwd, {
           trust: this.#options.trust,
-          homeDir: this.#options.homeDir,
         });
       config = loadConfig(this.#cwd, {
         trust: this.#options.trust,
-        homeDir: this.#options.homeDir,
       });
       explicitlyDisabledLanguages = getExplicitlyDisabledLanguages(this.#cwd, {
         trust: this.#options.trust,
-        homeDir: this.#options.homeDir,
       });
     } catch (error: unknown) {
       this.#configurationError =

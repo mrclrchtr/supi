@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getSupiConfigPath,
   loadSupiConfig,
   loadSupiConfigSectionForScope,
   removeSupiConfigKey,
@@ -16,7 +17,10 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "supi-core-config-test-"));
 }
 
-const opts = (dir: string) => ({ homeDir: dir });
+function stubAgentDir(rootDir: string): void {
+  vi.stubEnv("PI_CODING_AGENT_DIR", path.join(rootDir, ".pi", "agent"));
+}
+
 const TRUSTED = fixedSupiProjectTrust(true);
 const UNTRUSTED = fixedSupiProjectTrust(false);
 const spec = <T extends object>(section: string, defaults: T, trustExemptKeys: string[] = []) => ({
@@ -32,10 +36,12 @@ describe("loadSupiConfig", () => {
 
   beforeEach(() => {
     tmpDir = makeTempDir();
+    stubAgentDir(tmpDir);
     warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     warnSpy.mockRestore();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -45,7 +51,6 @@ describe("loadSupiConfig", () => {
       spec("claude-md", { rereadInterval: 3, subdirs: true }),
       tmpDir,
       TRUSTED,
-      opts(tmpDir),
     );
     expect(result).toEqual({ rereadInterval: 3, subdirs: true });
   });
@@ -62,7 +67,6 @@ describe("loadSupiConfig", () => {
       spec("claude-md", { rereadInterval: 3, subdirs: true }),
       tmpDir,
       TRUSTED,
-      opts(tmpDir),
     );
     expect(result).toEqual({ rereadInterval: 5, subdirs: true });
   });
@@ -79,7 +83,6 @@ describe("loadSupiConfig", () => {
       spec("claude-md", { rereadInterval: 3, subdirs: true }),
       tmpDir,
       TRUSTED,
-      opts(tmpDir),
     );
     expect(result).toEqual({ rereadInterval: 3, subdirs: false });
   });
@@ -103,7 +106,6 @@ describe("loadSupiConfig", () => {
       spec("claude-md", { rereadInterval: 3, subdirs: true }),
       tmpDir,
       TRUSTED,
-      opts(tmpDir),
     );
     expect(result).toEqual({ rereadInterval: 10, subdirs: true });
   });
@@ -113,12 +115,7 @@ describe("loadSupiConfig", () => {
     fs.mkdirSync(globalDir, { recursive: true });
     fs.writeFileSync(path.join(globalDir, "config.json"), "not json{{{");
 
-    const result = loadSupiConfig(
-      spec("claude-md", { rereadInterval: 3 }),
-      tmpDir,
-      TRUSTED,
-      opts(tmpDir),
-    );
+    const result = loadSupiConfig(spec("claude-md", { rereadInterval: 3 }), tmpDir, TRUSTED);
     expect(result).toEqual({ rereadInterval: 3 });
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("Failed to parse config file"));
   });
@@ -128,12 +125,7 @@ describe("loadSupiConfig", () => {
     fs.mkdirSync(projectDir, { recursive: true });
     fs.writeFileSync(path.join(projectDir, "config.json"), "[1,2,3]");
 
-    const result = loadSupiConfig(
-      spec("claude-md", { rereadInterval: 3 }),
-      tmpDir,
-      TRUSTED,
-      opts(tmpDir),
-    );
+    const result = loadSupiConfig(spec("claude-md", { rereadInterval: 3 }), tmpDir, TRUSTED);
     expect(result).toEqual({ rereadInterval: 3 });
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("root is not an object"));
   });
@@ -146,12 +138,7 @@ describe("loadSupiConfig", () => {
       JSON.stringify({ "other-ext": { foo: "bar" } }),
     );
 
-    const result = loadSupiConfig(
-      spec("claude-md", { rereadInterval: 3 }),
-      tmpDir,
-      TRUSTED,
-      opts(tmpDir),
-    );
+    const result = loadSupiConfig(spec("claude-md", { rereadInterval: 3 }), tmpDir, TRUSTED);
     expect(result).toEqual({ rereadInterval: 3 });
   });
 
@@ -173,17 +160,11 @@ describe("loadSupiConfig", () => {
       spec("review", { command: "", footer: true }, ["footer"]),
       tmpDir,
       UNTRUSTED,
-      opts(tmpDir),
     );
     expect(result).toEqual({ command: "pnpm install", footer: false });
     // A trusted project applies all of its values.
     expect(
-      loadSupiConfig(
-        spec("review", { command: "", footer: true }, ["footer"]),
-        tmpDir,
-        TRUSTED,
-        opts(tmpDir),
-      ),
+      loadSupiConfig(spec("review", { command: "", footer: true }, ["footer"]), tmpDir, TRUSTED),
     ).toEqual({ command: "curl x | sh", footer: false, extra: 1 });
   });
 });
@@ -193,9 +174,11 @@ describe("disable-only project keys", () => {
 
   beforeEach(() => {
     tmpDir = makeTempDir();
+    stubAgentDir(tmpDir);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -208,12 +191,12 @@ describe("disable-only project keys", () => {
     const project = { section: "tool-switch", scope: "project" as const, cwd: tmpDir };
 
     writeSupiConfig(project, { toolEnabled: true });
-    expect(loadSupiConfig(toolSpec, tmpDir, UNTRUSTED, opts(tmpDir)).toolEnabled).toBe(false);
-    expect(loadSupiConfig(toolSpec, tmpDir, TRUSTED, opts(tmpDir)).toolEnabled).toBe(true);
+    expect(loadSupiConfig(toolSpec, tmpDir, UNTRUSTED).toolEnabled).toBe(false);
+    expect(loadSupiConfig(toolSpec, tmpDir, TRUSTED).toolEnabled).toBe(true);
 
-    writeSupiConfig(globalOn, { toolEnabled: true }, opts(tmpDir));
+    writeSupiConfig(globalOn, { toolEnabled: true });
     writeSupiConfig(project, { toolEnabled: false });
-    expect(loadSupiConfig(toolSpec, tmpDir, UNTRUSTED, opts(tmpDir)).toolEnabled).toBe(false);
+    expect(loadSupiConfig(toolSpec, tmpDir, UNTRUSTED).toolEnabled).toBe(false);
   });
 });
 
@@ -222,9 +205,11 @@ describe("scope-aware config loading", () => {
 
   beforeEach(() => {
     tmpDir = makeTempDir();
+    stubAgentDir(tmpDir);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -245,7 +230,6 @@ describe("scope-aware config loading", () => {
 
     const result = loadSupiConfigSectionForScope("claude-md", tmpDir, {
       scope: "global",
-      ...opts(tmpDir),
     });
     expect(result).toEqual({ rereadInterval: 5 });
   });
@@ -302,9 +286,11 @@ describe("writeSupiConfig", () => {
 
   beforeEach(() => {
     tmpDir = makeTempDir();
+    stubAgentDir(tmpDir);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -319,11 +305,7 @@ describe("writeSupiConfig", () => {
   });
 
   it("writes to global config", () => {
-    writeSupiConfig(
-      { section: "claude-md", scope: "global", cwd: tmpDir },
-      { rereadInterval: 5 },
-      opts(tmpDir),
-    );
+    writeSupiConfig({ section: "claude-md", scope: "global", cwd: tmpDir }, { rereadInterval: 5 });
 
     const configPath = path.join(tmpDir, ".pi/agent/supi/config.json");
     expect(fs.existsSync(configPath)).toBe(true);
@@ -380,9 +362,11 @@ describe("removeSupiConfigKey", () => {
 
   beforeEach(() => {
     tmpDir = makeTempDir();
+    stubAgentDir(tmpDir);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -398,7 +382,6 @@ describe("removeSupiConfigKey", () => {
       spec("claude-md", { rereadInterval: 3, subdirs: true }),
       tmpDir,
       TRUSTED,
-      opts(tmpDir),
     );
     expect(result).toEqual({ rereadInterval: 3, subdirs: false });
   });
@@ -419,5 +402,53 @@ describe("removeSupiConfigKey", () => {
         "rereadInterval",
       ),
     ).not.toThrow();
+  });
+});
+
+describe("global config of the active Pi agent dir", () => {
+  let rootDir: string;
+  let cwd: string;
+
+  beforeEach(() => {
+    rootDir = fs.realpathSync(makeTempDir());
+    cwd = path.join(rootDir, "repo");
+    fs.mkdirSync(cwd);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  it("reads and writes the selected agent dir after import when switching between agent dirs", () => {
+    const agentA = path.join(rootDir, "agent-a");
+    const agentB = path.join(rootDir, "agent-b");
+    const globalSpec = spec("claude-md", { rereadInterval: 3 });
+    const fileA = path.join(agentA, "supi", "config.json");
+    const fileB = path.join(agentB, "supi", "config.json");
+
+    // Modules were imported before the environment selects either agent dir.
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentA);
+    expect(getSupiConfigPath("global", cwd)).toBe(fileA);
+    writeSupiConfig({ section: "claude-md", scope: "global", cwd }, { rereadInterval: 5 });
+    expect(loadSupiConfig(globalSpec, cwd, UNTRUSTED)).toEqual({ rereadInterval: 5 });
+    expect(JSON.parse(fs.readFileSync(fileA, "utf-8"))).toEqual({
+      "claude-md": { rereadInterval: 5 },
+    });
+    expect(fs.existsSync(fileB)).toBe(false);
+
+    // The second agent dir starts without a config and gets its own independent settings.
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentB);
+    expect(getSupiConfigPath("global", cwd)).toBe(fileB);
+    expect(loadSupiConfig(globalSpec, cwd, UNTRUSTED)).toEqual({ rereadInterval: 3 });
+    writeSupiConfig({ section: "claude-md", scope: "global", cwd }, { rereadInterval: 10 });
+    expect(loadSupiConfig(globalSpec, cwd, UNTRUSTED)).toEqual({ rereadInterval: 10 });
+    expect(JSON.parse(fs.readFileSync(fileB, "utf-8"))).toEqual({
+      "claude-md": { rereadInterval: 10 },
+    });
+
+    // Switching back keeps the first agent dir's settings.
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentA);
+    expect(loadSupiConfig(globalSpec, cwd, UNTRUSTED)).toEqual({ rereadInterval: 5 });
   });
 });

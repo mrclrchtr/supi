@@ -219,12 +219,10 @@ function shouldApplyDefault(
 function applyDefaultProfile(
   state: SessionCapabilityState,
   ctx: ExtensionContext,
-  homeDir: string | undefined,
 ): SessionCapabilityState {
   const catalog = createCapabilityProfileStore({
     cwd: ctx.cwd,
-    homeDir,
-    isProjectTrusted: () => isSupiProjectConfigTrusted(ctx, { homeDir }),
+    isProjectTrusted: () => isSupiProjectConfigTrusted(ctx),
   }).read();
   for (const error of catalog.errors) {
     const message = `Session capability profiles (${error.scope}, ${error.path}): ${error.message}`;
@@ -239,10 +237,7 @@ function applyDefaultProfile(
 }
 
 /** Register session controls and saved profiles for extension tools and model-visible skills. */
-export default function sessionCapabilities(
-  pi: ExtensionAPI,
-  options: { homeDir?: string } = {},
-): void {
+export default function sessionCapabilities(pi: ExtensionAPI): void {
   const footer = createCapabilityFooter(pi);
   let toolBaseline: ToolBaseline | undefined;
   let knownToolNames = new Set<string>();
@@ -277,7 +272,6 @@ export default function sessionCapabilities(
 
       await openCapabilitySelector({
         ctx,
-        homeDir: options.homeDir,
         state,
         tools: toolInventory.tools,
         skills,
@@ -305,7 +299,7 @@ export default function sessionCapabilities(
   });
 
   pi.on("session_start", (event, ctx) => {
-    notifyIgnoredSupiProjectSettings(ctx, { homeDir: options.homeDir });
+    notifyIgnoredSupiProjectSettings(ctx);
     const startupTools = pi.getAllTools().filter(isExtensionTool);
     const startupActiveNames = new Set(pi.getActiveTools());
     knownToolNames = new Set(startupTools.map((tool) => tool.name));
@@ -332,7 +326,7 @@ export default function sessionCapabilities(
     addActiveToolsToBaseline(pi, toolBaseline);
     state ??= initialSessionCapabilityState(toolBaseline);
     if (shouldApplyDefault(ctx, event.reason, currentEntryState)) {
-      state = applyDefaultProfile(state, ctx, options.homeDir);
+      state = applyDefaultProfile(state, ctx);
     }
     const toolStateChanged = reconcileToolInventory(pi, state).changed;
     sessionCapabilityState.set(ctx.sessionManager.getSessionId(), state);

@@ -25,6 +25,7 @@ let harness: BackgroundHarness | undefined;
 afterEach(async () => {
   await harness?.close();
   harness = undefined;
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 

@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createPiMock, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerSettings, type SettingsModule } from "../../../src/settings/settings-registry.ts";
 import type {
   BoolField,
@@ -245,6 +245,14 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "supi-settings-schema-test-"));
 }
 
+function stubAgentDir(rootDir: string): void {
+  vi.stubEnv("PI_CODING_AGENT_DIR", path.join(rootDir, ".pi", "agent"));
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 function collectOnlyModule(pi: ExtensionAPI): SettingsModule {
   let captured: SettingsModule | undefined;
   pi.events.emit("supi:settings:collect", {
@@ -260,11 +268,11 @@ describe("defineConfigSettings", () => {
   it("keeps display and edit values separate for empty string lists", async () => {
     const tmpDir = makeTempDir();
     try {
+      stubAgentDir(tmpDir);
       const pi = createPiMock();
       registerSettings(
         pi,
         defineConfigSettings({
-          homeDir: tmpDir,
           id: "test",
           label: "Test",
           section: "test",
@@ -286,12 +294,12 @@ describe("defineConfigSettings", () => {
   it("reports typed stored values after config persistence", async () => {
     const tmpDir = makeTempDir();
     try {
+      stubAgentDir(tmpDir);
       const changes: unknown[] = [];
       const pi = createPiMock();
       registerSettings(
         pi,
         defineConfigSettings({
-          homeDir: tmpDir,
           id: "test",
           label: "Test",
           section: "test",
@@ -324,13 +332,13 @@ describe("defineConfigSettings", () => {
   });
 
   it("reports the applicable project override after global writes without changing global rows", async () => {
-    const homeDir = fs.realpathSync(makeTempDir());
+    const rootDir = fs.realpathSync(makeTempDir());
     try {
-      const cwd = path.join(homeDir, "repo");
+      stubAgentDir(rootDir);
+      const cwd = path.join(rootDir, "repo");
       fs.mkdirSync(cwd);
       const changes: unknown[] = [];
       const module = defineConfigSettings({
-        homeDir,
         id: "effective-test",
         label: "Effective test",
         section: "effective-test",
@@ -369,7 +377,7 @@ describe("defineConfigSettings", () => {
       await module.apply({ ...request, scope: "global", action: { kind: "unset" } });
       expect(changes.at(-1)).toMatchObject({ effectiveValue: "local", effectiveSource: "project" });
     } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
+      fs.rmSync(rootDir, { recursive: true, force: true });
     }
   });
 
@@ -421,6 +429,7 @@ describe("defineConfigSettings project trust", () => {
   it("marks a stored project value that does not apply in an untrusted project", async () => {
     const tmpDir = fs.realpathSync(makeTempDir());
     try {
+      stubAgentDir(tmpDir);
       const cwd = path.join(tmpDir, "repo");
       fs.mkdirSync(path.join(cwd, ".pi", "supi"), { recursive: true });
       fs.writeFileSync(
@@ -431,7 +440,6 @@ describe("defineConfigSettings project trust", () => {
       registerSettings(
         pi,
         defineConfigSettings({
-          homeDir: tmpDir,
           id: "trust-test",
           label: "Trust test",
           section: "trust-test",

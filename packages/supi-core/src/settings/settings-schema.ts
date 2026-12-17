@@ -191,8 +191,6 @@ export interface ConfigSettingsOptions {
   fields: SettingsField[];
   /** Optional live runtime sync after successful persistence. */
   afterPersist?: (change: SettingsPersistedChange) => void;
-  /** Optional home directory for config resolution (testing). */
-  homeDir?: string;
 }
 
 // ── Source-aware row interface ───────────────────────────────────────────
@@ -297,18 +295,13 @@ export function formatEditValue(value: unknown, field: SettingsField): string {
 
 // ── Persistence helpers ───────────────────────────────────────────────────
 
-function createConfigHelpers(
-  section: string,
-  scope: SettingsScope,
-  cwd: string,
-  homeDir?: string,
-): ConfigHelpers {
+function createConfigHelpers(section: string, scope: SettingsScope, cwd: string): ConfigHelpers {
   return {
     set: (key: string, val: unknown) => {
-      writeSupiConfig({ section, scope, cwd }, { [key]: val }, { homeDir });
+      writeSupiConfig({ section, scope, cwd }, { [key]: val });
     },
     unset: (key: string) => {
-      removeSupiConfigKey({ section, scope, cwd }, key, { homeDir });
+      removeSupiConfigKey({ section, scope, cwd }, key);
     },
   };
 }
@@ -331,7 +324,7 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
 
   let effectiveValue: unknown;
   let effectiveSource: ValueSource;
-  const trust = settingsTrust(ctx, cwd, options);
+  const trust = settingsTrust(ctx, cwd);
 
   if (field.kind === "custom") {
     // The edit scope identifies the write; the project view includes all applicable layers.
@@ -343,10 +336,7 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
       scope: "project",
       trust,
     });
-    const globalRaw = loadSupiConfigSectionForScope(options.section, cwd, {
-      scope: "global",
-      homeDir: options.homeDir,
-    });
+    const globalRaw = loadSupiConfigSectionForScope(options.section, cwd, { scope: "global" });
     const resolved = resolveValue(field.key, options.defaults, projectRaw, globalRaw, "project");
     effectiveValue = resolved.value;
     effectiveSource = resolved.source;
@@ -366,12 +356,8 @@ function notifyAfterPersist(input: NotifyAfterPersistInput): void {
 }
 
 /** Trust of the project at `cwd`; without a context, only trust-exempt project keys apply. */
-function settingsTrust(
-  ctx: ExtensionContext | undefined,
-  cwd: string,
-  options: Pick<ConfigSettingsOptions, "homeDir">,
-): SupiProjectTrust {
-  return supiProjectTrustOf(ctx, cwd, { homeDir: options.homeDir });
+function settingsTrust(ctx: ExtensionContext | undefined, cwd: string): SupiProjectTrust {
+  return supiProjectTrustOf(ctx, cwd);
 }
 
 function resolveConfigRows(
@@ -383,16 +369,10 @@ function resolveConfigRows(
   const defaults = options.defaults as Record<string, unknown>;
   // Stored values: the project view shows and edits what the file holds, marking values
   // that do not apply because the project is not trusted.
-  const projectRaw = readStoredSupiConfigSection(options.section, cwd, {
-    scope: "project",
-    homeDir: options.homeDir,
-  });
-  const globalRaw = readStoredSupiConfigSection(options.section, cwd, {
-    scope: "global",
-    homeDir: options.homeDir,
-  });
+  const projectRaw = readStoredSupiConfigSection(options.section, cwd, { scope: "project" });
+  const globalRaw = readStoredSupiConfigSection(options.section, cwd, { scope: "global" });
   const policy = getSupiProjectTrustPolicy(options.section);
-  const trust = settingsTrust(ctx, cwd, options);
+  const trust = settingsTrust(ctx, cwd);
 
   return options.fields.map((field) => {
     if (field.kind === "custom") {
@@ -459,7 +439,7 @@ async function applyConfigAction(
   const field = options.fields.find((candidate) => candidate.key === fieldKey);
   if (!field) return {};
 
-  const helpers = createConfigHelpers(options.section, scope, cwd, options.homeDir);
+  const helpers = createConfigHelpers(options.section, scope, cwd);
   let storedValue: unknown;
   if (field.kind === "custom") {
     await field.persist(scope, cwd, action, helpers, ctx);

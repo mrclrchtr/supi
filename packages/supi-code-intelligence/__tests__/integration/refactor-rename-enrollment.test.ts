@@ -19,11 +19,9 @@ async function startWorkspace() {
   const source = join(cwd, "model.test");
   const reference = join(cwd, "use.test");
   const release = join(cwd, "release");
-  const homeDir = join(cwd, ".test-home");
   const runtime = getDefaultWorkspaceRuntime();
   const controller = new LspRuntimeController(cwd, runtime, {
     trust: fixedSupiProjectTrust(true),
-    homeDir,
   });
   try {
     writeFileSync(join(cwd, "project.marker"), "");
@@ -35,7 +33,6 @@ async function startWorkspace() {
     const started = await controller.start();
     if (started.kind !== "ready") throw new Error(`Fixture did not start: ${started.kind}`);
     const session = new WorkspaceCodeIntelligenceSession(cwd);
-    session.setHomeDir(homeDir);
     const target = await session.resolve({
       target: { anchor: { file: source, line: 1, character: 10 } },
     });

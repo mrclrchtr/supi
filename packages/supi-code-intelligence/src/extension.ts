@@ -23,29 +23,22 @@ const OVERVIEW_CUSTOM_TYPE = "code-intelligence-overview";
 export default function codeIntelligenceExtension(
   pi: ExtensionAPI,
   getOrCreateSession?: (cwd: string) => WorkspaceCodeIntelligenceSession,
-  homeDir?: string,
 ) {
   const app = createCodeIntelligenceApp(pi);
   const lspState = createLspAdapterState();
-  const gradle = registerGradleObservations(pi, { homeDir });
+  const gradle = registerGradleObservations(pi);
 
-  registerCodeIntelligenceSettings(pi, homeDir);
-  registerLspSettings(pi, homeDir);
-  registerLspSessionLifecycle(
-    pi,
-    lspState,
-    (ctx) => {
-      const session = app.getSession(ctx.cwd);
-      if (!session) return;
-      session.attachLspController(lspState.controller);
-      session.seedSentinelSnapshot(lspState.sentinelSnapshot);
-      session.setProjectTrusted(ctx.isProjectTrusted());
-      session.setHomeDir(homeDir);
-      session.setGradleObserver(gradle.forContext(ctx));
-      session.setAutomaticPathPolicy(lspState.providerLease?.automaticPathPolicy ?? null);
-    },
-    homeDir,
-  );
+  registerCodeIntelligenceSettings(pi);
+  registerLspSettings(pi);
+  registerLspSessionLifecycle(pi, lspState, (ctx) => {
+    const session = app.getSession(ctx.cwd);
+    if (!session) return;
+    session.attachLspController(lspState.controller);
+    session.seedSentinelSnapshot(lspState.sentinelSnapshot);
+    session.setProjectTrusted(ctx.isProjectTrusted());
+    session.setGradleObserver(gradle.forContext(ctx));
+    session.setAutomaticPathPolicy(lspState.providerLease?.automaticPathPolicy ?? null);
+  });
   registerWorkspaceRecoveryHandler(pi, lspState);
 
   const resolveSession = (cwd: string) => {
@@ -55,14 +48,12 @@ export default function codeIntelligenceExtension(
       session.attachLspController(lspState.controller);
       session.setAutomaticPathPolicy(lease.automaticPathPolicy);
     }
-    session.setHomeDir(homeDir);
     return session;
   };
   registerCodeIntelligenceTools(pi, resolveSession);
 
   registerCiStatusCommand(
     pi,
-    homeDir,
     {
       get: (cwd) =>
         lspState.providerLease?.cwd === cwd
@@ -81,22 +72,17 @@ export default function codeIntelligenceExtension(
   });
 
   pi.on("session_start", (_event, ctx) => {
-    notifyIgnoredSupiProjectSettings(ctx, { homeDir });
+    notifyIgnoredSupiProjectSettings(ctx);
     app
       .getSession(ctx.cwd)
-      ?.setOverviewEnabledOnce(
-        resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir),
-      );
+      ?.setOverviewEnabledOnce(resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx)));
   });
 
   pi.on("before_agent_start", (_event, ctx) => {
     const session = app.getSession(ctx.cwd) ?? app.createSession(ctx.cwd);
-    session.setHomeDir(homeDir);
     session.setGradleObserver(gradle.forContext(ctx));
     if (!session.hasPinnedOverview()) {
-      session.setOverviewEnabledOnce(
-        resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir),
-      );
+      session.setOverviewEnabledOnce(resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx)));
     }
   });
 
@@ -106,17 +92,14 @@ export default function codeIntelligenceExtension(
       const session = app.getSession(ctx.cwd);
       if (!session) return;
       if (!session.hasPinnedOverview()) {
-        session.setOverviewEnabledOnce(
-          resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx, { homeDir }), homeDir),
-        );
+        session.setOverviewEnabledOnce(resolveOverviewEnabled(ctx.cwd, supiProjectTrust(ctx)));
       }
       if (!session.claimOverviewInjection()) return;
 
       try {
         const overview = await collectOverview(
           ctx.cwd,
-          supiProjectTrust(ctx, { homeDir }),
-          homeDir,
+          supiProjectTrust(ctx),
           gradle.forContext(ctx),
         );
         if (!overview) {

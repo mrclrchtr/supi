@@ -48,9 +48,8 @@ export interface HealthWorkflowDeps {
   readonly cwd: string;
   readonly capability: CapabilityAdapter;
   readonly lspController: LspRuntimeController | null;
-  /** Project trust and global config home for fallback warning reads. */
+  /** Project trust for fallback warning reads. */
   readonly projectTrusted?: boolean;
-  readonly homeDir?: string;
   readonly automaticPathPolicy?: AutomaticLspPathPolicy;
   readonly lastRefreshAttempt: HealthRefreshAttempt | null;
   readonly trackRefreshAttempt: (attempt: HealthRefreshAttempt) => void;
@@ -242,7 +241,6 @@ function collectCapabilityWarnings(
   const report = evaluateCapabilityWarnings(
     gatherCapabilityWarningInput(deps.cwd, deps.lspController, {
       projectTrusted: deps.projectTrusted,
-      homeDir: deps.homeDir,
       automaticPathPolicy: deps.automaticPathPolicy,
     }),
   );

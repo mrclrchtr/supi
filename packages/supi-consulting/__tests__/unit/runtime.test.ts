@@ -21,11 +21,13 @@ const availability = {
 beforeEach(async () => {
   const root = await mkdtemp(join(tmpdir(), "supi-consulting-runtime-test-"));
   roots.push(root);
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, ".pi", "agent"));
 });
 
 afterEach(async () => {
   vi.useRealTimers();
   footerContributions.unregister(CONSULTING_FOOTER_KEY);
+  vi.unstubAllEnvs();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -59,7 +61,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(discover),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
 
@@ -101,7 +102,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(vi.fn(async () => discovery.promise)),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
 
@@ -128,7 +128,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(vi.fn(async () => discovery.promise)),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
 
@@ -152,7 +151,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
 
@@ -178,7 +176,6 @@ describe("Consulting runtime activation", () => {
         reason: "missing",
         warning: "Consulting Agent was not found.",
       })),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
     const notify = vi.spyOn(context.ui, "notify").mockImplementation(() => {
@@ -198,7 +195,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(async () => ({ ...availability, agent: "wrong-agent" })),
-      homeDir: root,
     });
     const context = makeCtx({ cwd: root });
     try {
@@ -224,7 +220,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
 
@@ -254,7 +249,6 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
     vi.spyOn(context.ui, "notify").mockImplementation(() => {
@@ -280,15 +274,10 @@ describe("Consulting runtime activation", () => {
     const runtime = new ConsultingRuntime({
       pi: pi,
       adapter: makeAdapter(vi.fn(async () => first.promise)),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
     const refreshing = runtime.refresh(cwd, { ui: context.ui });
-    writeSupiConfig(
-      { section: "consulting", scope: "project", cwd },
-      { agentToolEnabled: false },
-      { homeDir: root },
-    );
+    writeSupiConfig({ section: "consulting", scope: "project", cwd }, { agentToolEnabled: false });
     await runtime.refresh(cwd, { ui: context.ui });
     expect(runtime.isReady).toBe(false);
     expect(context.ui.setStatus).toHaveBeenLastCalledWith(CONSULTING_FOOTER_KEY, undefined);
@@ -304,15 +293,10 @@ describe("Consulting runtime activation", () => {
     const root = roots[0] as string;
     const cwd = join(root, "repo");
     await mkdir(cwd, { recursive: true });
-    writeSupiConfig(
-      { section: "antigravity", scope: "global", cwd },
-      { agentToolEnabled: false },
-      { homeDir: root },
-    );
+    writeSupiConfig({ section: "antigravity", scope: "global", cwd }, { agentToolEnabled: false });
     const runtime = new ConsultingRuntime({
       pi: createPiMock() as never,
       adapter: makeAdapter(),
-      homeDir: root,
     });
     const context = makeCtx({ cwd });
     const legacyWarnings = () =>
@@ -325,11 +309,7 @@ describe("Consulting runtime activation", () => {
     expect(legacyWarnings()).toHaveLength(1);
     expect(legacyWarnings()[0]?.[1]).toBe("warning");
 
-    writeSupiConfig(
-      { section: "consulting", scope: "global", cwd },
-      { agentToolEnabled: false },
-      { homeDir: root },
-    );
+    writeSupiConfig({ section: "consulting", scope: "global", cwd }, { agentToolEnabled: false });
     await runtime.refresh(cwd, { ui: context.ui });
     expect(legacyWarnings()).toHaveLength(2);
     expect(legacyWarnings()[1]?.[0]).toContain("consulting_run is disabled");

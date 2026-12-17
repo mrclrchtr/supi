@@ -52,12 +52,8 @@ function isValidTimeout(value: unknown): value is number {
 }
 
 /** Load the effective `bash-timeout` config (defaults ← global ← project). */
-export function loadBashTimeoutConfig(
-  cwd: string,
-  trust: SupiProjectTrust,
-  homeDir?: string,
-): BashTimeoutConfig {
-  const raw = loadSupiConfig(BASH_TIMEOUT_CONFIG, cwd, trust, { homeDir });
+export function loadBashTimeoutConfig(cwd: string, trust: SupiProjectTrust): BashTimeoutConfig {
+  const raw = loadSupiConfig(BASH_TIMEOUT_CONFIG, cwd, trust);
   return {
     defaultTimeout: isValidTimeout(raw.defaultTimeout)
       ? raw.defaultTimeout
@@ -71,8 +67,6 @@ export type BashTimeoutOrigin = "session" | "agent-run";
 /** Options of {@link registerBashTimeoutGuard}. */
 export interface BashTimeoutGuardOptions {
   readonly origin: BashTimeoutOrigin;
-  /** Home directory for config lookup; tests only. */
-  readonly homeDir?: string;
 }
 
 interface TrackedCall {
@@ -123,15 +117,12 @@ function resultText(result: unknown): string {
 export function registerBashTimeoutGuard(pi: ExtensionAPI, options: BashTimeoutGuardOptions): void {
   const calls = new Map<string, TrackedCall>();
   const timedOut = new Map<string, TimedOutCommand>();
-  const trust = (ctx: Parameters<typeof supiProjectTrust>[0]) =>
-    supiProjectTrust(ctx, { homeDir: options.homeDir });
+  const trust = (ctx: Parameters<typeof supiProjectTrust>[0]) => supiProjectTrust(ctx);
 
   pi.on("before_agent_start", (event, ctx) => {
     const promptOptions = event.systemPromptOptions;
     if (!promptOptions.selectedTools.includes("bash")) return;
-    const rule = bashTimeoutRule(
-      loadBashTimeoutConfig(ctx.cwd, trust(ctx), options.homeDir).defaultTimeout,
-    );
+    const rule = bashTimeoutRule(loadBashTimeoutConfig(ctx.cwd, trust(ctx)).defaultTimeout);
     const rules = (promptOptions.toolGuidelines.bash ?? []).filter(
       (existing) => !existing.startsWith(RULE_PREFIX),
     );
@@ -144,7 +135,7 @@ export function registerBashTimeoutGuard(pi: ExtensionAPI, options: BashTimeoutG
     const input = event.input;
     const injected = input.timeout === undefined || input.timeout === null;
     if (injected) {
-      input.timeout = loadBashTimeoutConfig(ctx.cwd, trust(ctx), options.homeDir).defaultTimeout;
+      input.timeout = loadBashTimeoutConfig(ctx.cwd, trust(ctx)).defaultTimeout;
     }
     const command = typeof input.command === "string" ? input.command : "";
     const now = Date.now();

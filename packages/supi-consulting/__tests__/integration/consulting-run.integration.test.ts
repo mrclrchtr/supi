@@ -41,6 +41,7 @@ async function setup(): Promise<{
 }> {
   const root = await mkdtemp(join(tmpdir(), "supi-consulting-workflow-"));
   roots.push(root);
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, ".pi", "agent"));
   const cwd = join(root, "repo");
   const consultationWorkspace = join(root, "consultation-workspace");
   await Promise.all([mkdir(cwd), mkdir(consultationWorkspace)]);
@@ -59,7 +60,7 @@ async function setup(): Promise<{
     execute,
   };
   const pi = createPiMock();
-  const runtime = new ConsultingRuntime({ pi: pi, adapter, homeDir: root });
+  const runtime = new ConsultingRuntime({ pi: pi, adapter });
   const _context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
   await runtime.startRefresh(cwd);
   await vi.waitFor(() => expect(pi.tools).toHaveLength(1));
@@ -182,7 +183,6 @@ describe("consulting_run with a private test adapter", () => {
       writeSupiConfig(
         { section: "consulting", scope: "project", cwd },
         { additionalDirectories: directories },
-        { homeDir: root },
       );
     save([directory]);
     const context = makeCtx({ cwd });
@@ -275,12 +275,10 @@ describe("consulting_run with a private test adapter", () => {
     writeSupiConfig(
       { section: "consulting", scope: "global", cwd },
       { additionalDirectories: [directory] },
-      { homeDir: root },
     );
     writeSupiConfig(
       { section: "consulting", scope: "project", cwd },
       { additionalDirectories: ["/untrusted-external-root"] },
-      { homeDir: root },
     );
     const tool = pi.tools[0] as { execute: (...args: unknown[]) => Promise<unknown> };
     await tool.execute(

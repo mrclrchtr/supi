@@ -37,11 +37,12 @@ describe("Web Search settings", () => {
   });
 
   it("uses enabled defaults and keeps global and project values separate", async () => {
-    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
+    const agentDir = mkdtempSync(join(tmpdir(), "supi-web-agent-"));
     const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));
-    tempDirectories.push(homeDir, cwd);
+    tempDirectories.push(agentDir, cwd);
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     const pi = createPiMock();
-    registerWebSettings(pi, homeDir);
+    registerWebSettings(pi);
     const module = collectSettings(pi);
 
     const initial = await module.read({ scope: "project", cwd });
@@ -83,11 +84,12 @@ describe("Web Search settings", () => {
   it("toggles web_search in the running session without /reload", async () => {
     const fake = createFakeBx();
     tempDirectories.push(fake.directory, fake.cwd);
-    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
-    tempDirectories.push(homeDir);
+    const agentDir = mkdtempSync(join(tmpdir(), "supi-web-agent-"));
+    tempDirectories.push(agentDir);
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     process.env.PATH = fake.directory;
     const pi = createPiMock();
-    registerWebSettings(pi, homeDir);
+    registerWebSettings(pi);
     const module = collectSettings(pi);
     pi.setActiveTools(["read"]);
 
@@ -111,19 +113,20 @@ describe("Web Search settings", () => {
   });
 
   it("keeps Firecrawl off by default and respects scoped enable, disable, and reset", async () => {
-    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
+    const agentDir = mkdtempSync(join(tmpdir(), "supi-web-agent-"));
     const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));
-    tempDirectories.push(homeDir, cwd);
+    tempDirectories.push(agentDir, cwd);
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     vi.stubEnv("FIRECRAWL_API_KEY", undefined);
     const pi = createPiMock();
-    registerWebSettings(pi, homeDir);
+    registerWebSettings(pi);
     const module = collectSettings(pi);
     const firecrawlRow = async () =>
       (await module.read({ scope: "project", cwd })).rows.find(
         (row) => row.field.key === "firecrawlEnabled",
       );
     expect(await firecrawlRow()).toMatchObject({ editValue: "off", source: "default" });
-    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(false);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true)).firecrawlEnabled).toBe(false);
 
     const enabled = await module.apply({
       scope: "global",
@@ -135,7 +138,7 @@ describe("Web Search settings", () => {
     expect(enabled.notice?.message).toContain("FIRECRAWL_API_KEY");
     expect(enabled.notice?.message).not.toContain("/reload");
     expect(await firecrawlRow()).toMatchObject({ editValue: "on", source: "global" });
-    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(true);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true)).firecrawlEnabled).toBe(true);
 
     markSupiProjectTrusted(cwd);
     const disabled = await module.apply({
@@ -147,7 +150,7 @@ describe("Web Search settings", () => {
     });
     expect(disabled.notice).toMatchObject({ level: "info" });
     expect(await firecrawlRow()).toMatchObject({ editValue: "off", source: "project" });
-    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(false);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true)).firecrawlEnabled).toBe(false);
 
     await module.apply({
       scope: "project",
@@ -163,19 +166,20 @@ describe("Web Search settings", () => {
       action: { kind: "unset" },
     });
     expect(await firecrawlRow()).toMatchObject({ editValue: "off", source: "default" });
-    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).firecrawlEnabled).toBe(false);
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true)).firecrawlEnabled).toBe(false);
     expect(pi.setActiveTools).not.toHaveBeenCalled();
   });
 
   it("switches providers live without letting an untrusted project redirect queries", async () => {
-    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
+    const agentDir = mkdtempSync(join(tmpdir(), "supi-web-agent-"));
     const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));
-    tempDirectories.push(homeDir, cwd);
+    tempDirectories.push(agentDir, cwd);
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     vi.stubEnv("PATH", cwd);
     vi.stubEnv("EXA_API_KEY", "");
     const pi = createPiMock();
     pi.setActiveTools(["read"]);
-    registerWebSettings(pi, homeDir);
+    registerWebSettings(pi);
     const settings = collectSettings(pi);
     const select = (scope: "global" | "project", value: string) =>
       settings.apply({ scope, cwd, fieldKey: "webSearchProvider", action: { kind: "set", value } });
@@ -187,23 +191,22 @@ describe("Web Search settings", () => {
     expect(pi.getActiveTools()).toContain("web_search");
     await select("project", "brave");
     expect(pi.getActiveTools()).toContain("web_search");
-    expect(loadWebConfig(cwd, fixedSupiProjectTrust(false), homeDir).webSearchProvider).toBe("exa");
-    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true), homeDir).webSearchProvider).toBe(
-      "brave",
-    );
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(false)).webSearchProvider).toBe("exa");
+    expect(loadWebConfig(cwd, fixedSupiProjectTrust(true)).webSearchProvider).toBe("brave");
     await select("global", "brave");
     expect(pi.getActiveTools()).toEqual(["read"]);
   });
 
   it("warns when enabling without bx and keeps the preference enabled", async () => {
-    const homeDir = mkdtempSync(join(tmpdir(), "supi-web-home-"));
+    const agentDir = mkdtempSync(join(tmpdir(), "supi-web-agent-"));
     const cwd = mkdtempSync(join(tmpdir(), "supi-web-project-"));
     const emptyPath = mkdtempSync(join(tmpdir(), "supi-web-empty-path-"));
-    tempDirectories.push(homeDir, cwd, emptyPath);
+    tempDirectories.push(agentDir, cwd, emptyPath);
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     process.env.PATH = emptyPath;
 
     const pi = createPiMock();
-    registerWebSettings(pi, homeDir);
+    registerWebSettings(pi);
     const module = collectSettings(pi);
     const result = await module.apply({
       scope: "project",

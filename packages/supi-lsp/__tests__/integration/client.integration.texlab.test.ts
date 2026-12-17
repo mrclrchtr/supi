@@ -32,7 +32,6 @@ function readRequests(logPath: string): Array<{ method: string; params: unknown 
 describe("Texlab document routing integration", () => {
   it("routes TeX and BibTeX files and sends Texlab language IDs", async () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-texlab-integration-"));
-    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-texlab-home-"));
     const logPath = path.join(cwd, "server.log");
     const texFile = path.join(cwd, "paper.tex");
     const bibFile = path.join(cwd, "references.bib");
@@ -41,8 +40,7 @@ describe("Texlab document routing integration", () => {
 
     let client: LspClient | undefined;
     try {
-      const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir: homeDir })
-        .servers.latex;
+      const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers.latex;
       if (!config) throw new Error("The built-in Texlab server is missing.");
       expect(getServerForFile({ servers: { latex: config } }, texFile)?.[0]).toBe("latex");
       expect(getServerForFile({ servers: { latex: config } }, bibFile)?.[0]).toBe("latex");
@@ -72,7 +70,6 @@ describe("Texlab document routing integration", () => {
     } finally {
       if (client?.status === "running") await client.shutdown();
       fs.rmSync(cwd, { recursive: true, force: true });
-      fs.rmSync(homeDir, { recursive: true, force: true });
     }
   }, 10_000);
 });
@@ -80,11 +77,10 @@ describe("Texlab document routing integration", () => {
 describe.skipIf(!HAS_TEXLAB)("installed Texlab diagnostics integration", () => {
   it("keeps push-only diagnostic evidence unconfirmed", async () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-texlab-diagnostics-"));
-    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-texlab-home-"));
     const texFile = path.join(cwd, "paper.tex");
     fs.writeFileSync(texFile, TEXLAB_SOURCE);
 
-    const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).servers.latex;
+    const config = loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers.latex;
     if (!config) throw new Error("The built-in Texlab server is missing.");
     const client = new LspClient("latex", config, cwd);
     try {
@@ -111,7 +107,6 @@ describe.skipIf(!HAS_TEXLAB)("installed Texlab diagnostics integration", () => {
     } finally {
       if (client.status === "running") await client.shutdown();
       fs.rmSync(cwd, { recursive: true, force: true });
-      fs.rmSync(homeDir, { recursive: true, force: true });
     }
   }, 15_000);
 });

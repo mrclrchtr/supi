@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** Global `ask-user` model guidance overrides for `ask_user` now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [21.0.0]
 
 - `ask_user` now opens choice questions without a retry when the agent supplies `options` but omits `type: "choice"`.

@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerBashTimeoutSettings } from "../../src/bash-timeout-settings.ts";
 
 function makeTempDir(): string {
@@ -23,6 +23,13 @@ function collect(pi: ExtensionAPI): SettingsModule {
 }
 
 const testFiles: string[] = [];
+let tmpDir: string;
+
+beforeEach(() => {
+  tmpDir = makeTempDir();
+  testFiles.push(tmpDir);
+  vi.stubEnv("PI_CODING_AGENT_DIR", path.join(tmpDir, ".pi/agent"));
+});
 
 afterEach(() => {
   for (const d of testFiles) {
@@ -33,6 +40,7 @@ afterEach(() => {
     }
   }
   testFiles.length = 0;
+  vi.unstubAllEnvs();
 });
 
 describe("registerBashTimeoutSettings", () => {
@@ -47,7 +55,7 @@ describe("registerBashTimeoutSettings", () => {
     const pi = createPiMock();
     registerBashTimeoutSettings(pi);
     const module = collect(pi);
-    const { rows: values } = await module.read({ scope: "project", cwd: "/tmp" });
+    const { rows: values } = await module.read({ scope: "project", cwd: tmpDir });
 
     expect(values).toHaveLength(1);
     expect(values[0]).toMatchObject({
@@ -57,9 +65,6 @@ describe("registerBashTimeoutSettings", () => {
   });
 
   it("read uses the selected scope instead of merged effective config", async () => {
-    const tmpDir = makeTempDir();
-    testFiles.push(tmpDir);
-
     fs.mkdirSync(path.join(tmpDir, ".pi/agent/supi"), { recursive: true });
     fs.writeFileSync(
       path.join(tmpDir, ".pi/agent/supi/config.json"),
@@ -73,7 +78,7 @@ describe("registerBashTimeoutSettings", () => {
     );
 
     const pi = createPiMock();
-    registerBashTimeoutSettings(pi, tmpDir);
+    registerBashTimeoutSettings(pi);
     const module = collect(pi);
 
     const { rows: globalValues } = await module.read({ scope: "global", cwd: tmpDir });
@@ -86,9 +91,6 @@ describe("registerBashTimeoutSettings", () => {
   });
 
   it("project scope falls back to defaults when only global config exists", async () => {
-    const tmpDir = makeTempDir();
-    testFiles.push(tmpDir);
-
     fs.mkdirSync(path.join(tmpDir, ".pi/agent/supi"), { recursive: true });
     fs.writeFileSync(
       path.join(tmpDir, ".pi/agent/supi/config.json"),
@@ -96,7 +98,7 @@ describe("registerBashTimeoutSettings", () => {
     );
 
     const pi = createPiMock();
-    registerBashTimeoutSettings(pi, tmpDir);
+    registerBashTimeoutSettings(pi);
     const module = collect(pi);
     const { rows: projectValues } = await module.read({ scope: "project", cwd: tmpDir });
 
@@ -105,11 +107,8 @@ describe("registerBashTimeoutSettings", () => {
   });
 
   it("apply writes a numeric value", async () => {
-    const tmpDir = makeTempDir();
-    testFiles.push(tmpDir);
-
     const pi = createPiMock();
-    registerBashTimeoutSettings(pi, tmpDir);
+    registerBashTimeoutSettings(pi);
     const module = collect(pi);
     await module.apply({
       scope: "global",

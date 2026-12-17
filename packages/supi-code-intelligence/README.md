@@ -171,7 +171,7 @@ Basedpyright uses `basedpyright.*` settings instead of most `python.*` settings 
 
 ## Settings
 
-Open `/supi-settings` (from [`supi-settings`](../supi-settings/README.md)) and choose **Code Intelligence** or **LSP**. Without it, edit the config files: `~/.pi/agent/supi/config.json` for all projects, `.pi/supi/config.json` for one project. Project values override global values. Project values of `code-intelligence` and `lsp`, including server commands, apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. Otherwise global values apply, `/supi-settings` marks the ignored project values, and Pi warns once per session.
+Open `/supi-settings` (from [`supi-settings`](../supi-settings/README.md)) and choose **Code Intelligence** or **LSP**. Without it, edit the config files: `<agent-dir>/supi/config.json` for all projects, `.pi/supi/config.json` for one project ([global config file](../../README.md#global-config-file)). Project values override global values. Project values of `code-intelligence` and `lsp`, including server commands, apply only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`. Otherwise global values apply, `/supi-settings` marks the ignored project values, and Pi warns once per session.
 
 | Setting | Default | Effect |
 |---|---|---|

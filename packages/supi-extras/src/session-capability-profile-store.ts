@@ -21,8 +21,6 @@ defineSupiConfigSection({ section: SECTION, defaults: {}, trustExemptKeys: [] })
 /** Config locations and the current project trust decision. */
 export interface CapabilityProfileStoreOptions {
   cwd: string;
-  /** Override the OS home directory for global configuration. */
-  homeDir?: string;
   /**
    * Get the current trust decision before project access. Pass
    * `isSupiProjectConfigTrusted()`: a project profile can activate tools such as `bash`.
@@ -75,7 +73,7 @@ function readWritableSection(
   if (scope === "project" && !options.isProjectTrusted()) {
     throw new Error("Project trust is required to change capability profiles.");
   }
-  const path = getSupiConfigPath(scope, options.cwd, options);
+  const path = getSupiConfigPath(scope, options.cwd);
   const section = readSection(path);
   if (section === undefined) return {};
   if (!isRecord(section)) throw new Error(`sessionCapabilities must be an object: ${path}`);
@@ -91,9 +89,9 @@ function writeSection(
   section: Record<string, unknown>,
   options: CapabilityProfileStoreOptions,
 ): void {
-  replaceSupiConfigSection({ section: SECTION, scope, cwd: options.cwd }, section, options);
+  replaceSupiConfigSection({ section: SECTION, scope, cwd: options.cwd }, section);
   if (Object.keys(section).length === 0) {
-    const path = getSupiConfigPath(scope, options.cwd, options);
+    const path = getSupiConfigPath(scope, options.cwd);
     if (readSection(path) !== undefined) throw new Error(`Cannot remove ${SECTION} at ${path}.`);
   }
 }
@@ -111,16 +109,12 @@ export function createCapabilityProfileStore(options: CapabilityProfileStoreOpti
       const projectTrusted = options.isProjectTrusted();
       const readErrors: SessionCapabilityProfileDiagnostic[] = [];
       const global = readCatalogSection(
-        getSupiConfigPath("global", options.cwd, options),
+        getSupiConfigPath("global", options.cwd),
         "global",
         readErrors,
       );
       const project = projectTrusted
-        ? readCatalogSection(
-            getSupiConfigPath("project", options.cwd, options),
-            "project",
-            readErrors,
-          )
+        ? readCatalogSection(getSupiConfigPath("project", options.cwd), "project", readErrors)
         : undefined;
       const resolution = resolveSessionCapabilityProfiles({ global, project, projectTrusted });
       return {

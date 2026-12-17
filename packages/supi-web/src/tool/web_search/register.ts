@@ -42,15 +42,15 @@ export async function syncWebSearchTool(
   pi: ExtensionAPI,
   cwd: string,
   trust: SupiProjectTrust,
-  { homeDir, checkBxKey = true }: { homeDir?: string | undefined; checkBxKey?: boolean } = {},
+  { checkBxKey = true }: { checkBxKey?: boolean } = {},
 ): Promise<string | undefined> {
-  const { webSearchEnabled, webSearchProvider } = loadWebConfig(cwd, trust, homeDir);
+  const { webSearchEnabled, webSearchProvider } = loadWebConfig(cwd, trust);
   const exa = webSearchProvider === "exa";
   const active =
     webSearchEnabled && (exa ? Boolean(process.env.EXA_API_KEY?.trim()) : isBxAvailable());
   const setting = (key: string) => ({
     owner: "supi-web",
-    setting: { section: WEB_CONFIG_SECTION, key, cwd, homeDir, trust },
+    setting: { section: WEB_CONFIG_SECTION, key, cwd, trust },
   });
   const enabled = setting(WEB_SEARCH_ENABLED_KEY);
   setToolsActive(

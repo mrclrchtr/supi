@@ -21,8 +21,8 @@ export const CODEMODE_VIEW_CONFIG = defineSupiConfigSection({
   trustExemptKeys: ["compact"],
 });
 
-export function loadCodemodeViewConfig(cwd: string, homeDir?: string): CodemodeViewConfig {
-  const raw = loadSupiConfig(CODEMODE_VIEW_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir });
+export function loadCodemodeViewConfig(cwd: string): CodemodeViewConfig {
+  const raw = loadSupiConfig(CODEMODE_VIEW_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT);
   return {
     compact: typeof raw.compact === "boolean" ? raw.compact : CODEMODE_VIEW_DEFAULTS.compact,
   };

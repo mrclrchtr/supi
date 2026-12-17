@@ -4,7 +4,7 @@
 // Project overrides apply only when isSupiProjectConfigTrusted() accepts the project.
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { readStoredSupiConfigSection, type SupiConfigOptions } from "./config.ts";
+import { readStoredSupiConfigSection } from "./config.ts";
 import { isSupiProjectConfigTrusted } from "./project-trust.ts";
 
 // ── Public types ───────────────────────────────────────────────────────────
@@ -29,7 +29,7 @@ export interface ToolPromptSurfaceDiagnostic {
   message: string;
 }
 
-export interface ResolveToolPromptSurfaceOptions extends SupiConfigOptions {
+export interface ResolveToolPromptSurfaceOptions {
   section: string;
   toolName: string;
   defaults: SuiPiToolPromptSurface;
@@ -63,14 +63,12 @@ export function resolveToolPromptSurface(
 
   const globalSection = readStoredSupiConfigSection(options.section, options.ctx.cwd, {
     scope: "global",
-    homeDir: options.homeDir,
   });
   surface = applyPromptSurfaceScope(surface, options, "global", globalSection, diagnostics);
 
   // Read unfiltered to report ignored overrides; they apply only after the trust check below.
   const projectSection = readStoredSupiConfigSection(options.section, options.ctx.cwd, {
     scope: "project",
-    homeDir: options.homeDir,
   });
   const projectPromptSurface = getPromptSurfaceConfig(projectSection, options.toolName, {
     diagnostics,
@@ -79,7 +77,7 @@ export function resolveToolPromptSurface(
   });
 
   if (projectPromptSurface) {
-    if (isSupiProjectConfigTrusted(options.ctx, { homeDir: options.homeDir })) {
+    if (isSupiProjectConfigTrusted(options.ctx)) {
       surface = applyPromptSurfaceConfig(
         surface,
         options.defaults,

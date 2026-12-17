@@ -1,32 +1,33 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineConfigSettings } from "../../../src/settings/settings-schema.ts";
 
 const tempDirs: string[] = [];
 
-function tempHome(): string {
+function tempRoot(): string {
   const path = mkdtempSync(join(tmpdir(), "supi-settings-module-"));
   tempDirs.push(path);
   return path;
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const path of tempDirs.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
 describe("fixed config settings module", () => {
   it("maps UI set and unset actions to scoped config persistence", async () => {
-    const homeDir = tempHome();
-    const cwd = join(homeDir, "project");
+    const rootDir = tempRoot();
+    const cwd = join(rootDir, "project");
+    vi.stubEnv("PI_CODING_AGENT_DIR", join(rootDir, ".pi", "agent"));
     const module = defineConfigSettings({
       id: "test",
       label: "Test",
       section: "test",
       defaults: { enabled: true },
       fields: [{ kind: "boolean", key: "enabled", label: "Enabled" }],
-      homeDir,
     });
 
     await module.apply({
@@ -53,8 +54,9 @@ describe("fixed config settings module", () => {
   });
 
   it("reports reloadRequired only for fields that require reload", async () => {
-    const homeDir = tempHome();
-    const cwd = join(homeDir, "project");
+    const rootDir = tempRoot();
+    const cwd = join(rootDir, "project");
+    vi.stubEnv("PI_CODING_AGENT_DIR", join(rootDir, ".pi", "agent"));
     const module = defineConfigSettings({
       id: "test",
       label: "Test",
@@ -64,7 +66,6 @@ describe("fixed config settings module", () => {
         { kind: "boolean", key: "live", label: "Live" },
         { kind: "boolean", key: "startup", label: "Startup", requiresReload: true },
       ],
-      homeDir,
     });
     const set = (fieldKey: string) =>
       module.apply({ scope: "global", cwd, fieldKey, action: { kind: "set", value: "off" } });

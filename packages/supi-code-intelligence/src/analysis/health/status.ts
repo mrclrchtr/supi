@@ -37,7 +37,6 @@ export interface WorkspaceStatusOptions {
   readonly semanticState: CapabilityState;
   readonly structuralState: CapabilityState;
   readonly projectTrusted: boolean;
-  readonly homeDir?: string;
   readonly lspController?: CapabilityWarningMissingServerSource | null;
   readonly automaticPathPolicy?: AutomaticLspPathPolicy | null;
 }
@@ -62,7 +61,6 @@ export async function observeWorkspaceStatus(
   const warnings = evaluateCapabilityWarnings(
     gatherCapabilityWarningInput(cwd, options.lspController ?? null, {
       projectTrusted: options.projectTrusted,
-      homeDir: options.homeDir,
       automaticPathPolicy: options.automaticPathPolicy ?? undefined,
     }),
   );

@@ -30,7 +30,6 @@ const PROTOCOL_LOG_ENV = "SUPI_C_FAMILY_PROTOCOL_LOG";
 
 export interface RealCFamilyAssociationWorkspace {
   readonly cwd: string;
-  readonly homeDir: string;
   readonly protocolLogPath: string;
   readonly session: WorkspaceCodeIntelligenceSession;
   readonly lease: WorkspaceProviderHostLease;
@@ -43,35 +42,36 @@ export async function createRealCFamilyAssociationWorkspace(
 ): Promise<RealCFamilyAssociationWorkspace> {
   assertExecutable(clangdPath, "clangd");
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "code-c-family-association-")));
-  const homeDir = realpathSync(mkdtempSync(join(tmpdir(), "code-c-family-home-")));
+  const tempHome = realpathSync(mkdtempSync(join(tmpdir(), "code-c-family-home-")));
   const protocolLogPath = join(cwd, "protocol.jsonl");
   const previousHome = process.env.HOME;
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   const previousProtocolLog = process.env[PROTOCOL_LOG_ENV];
   let lease: WorkspaceProviderHostLease | undefined;
+  process.env.PI_CODING_AGENT_DIR = join(tempHome, ".pi", "agent");
+  // Isolate clangd caches from the real user home.
+  process.env.HOME = tempHome;
+  process.env[PROTOCOL_LOG_ENV] = protocolLogPath;
 
   try {
     cpSync(FIXTURE, cwd, { recursive: true });
     mkdirSync(join(cwd, ".pi", "supi"), { recursive: true });
     writeCompilationDatabase(cwd);
-    writeTrustedProjectConfig(cwd, homeDir, clangdPath);
+    writeTrustedProjectConfig(cwd, clangdPath);
     markSupiProjectTrusted(cwd);
-    process.env.HOME = homeDir;
-    process.env[PROTOCOL_LOG_ENV] = protocolLogPath;
-    lease = await acquireWorkspaceProviderHost(cwd, { projectTrusted: true, homeDir });
+    lease = await acquireWorkspaceProviderHost(cwd, { projectTrusted: true });
     const controller = lease.lspController;
     if (controller?.kind !== "ready" || !controller.workspaceRuntime) {
       throw new Error(`The real clangd workspace did not start: ${controller?.kind ?? "missing"}.`);
     }
 
     const session = new WorkspaceCodeIntelligenceSession(cwd);
-    session.setHomeDir(homeDir);
     session.setProjectTrusted(true);
     session.setAutomaticPathPolicy(lease.automaticPathPolicy);
     session.attachLspController(controller);
     session.seedSentinelSnapshot(lease.sentinelSnapshot);
     return {
       cwd,
-      homeDir,
       protocolLogPath,
       session,
       lease,
@@ -83,10 +83,10 @@ export async function createRealCFamilyAssociationWorkspace(
           await waitForControllerShutdown(controller);
           processCleanupComplete = true;
         } finally {
-          restoreEnvironment(previousHome, previousProtocolLog);
+          restoreEnvironment(previousHome, previousAgentDir, previousProtocolLog);
           if (processCleanupComplete) {
             rmSync(cwd, { recursive: true, force: true });
-            rmSync(homeDir, { recursive: true, force: true });
+            rmSync(tempHome, { recursive: true, force: true });
           }
         }
       },
@@ -98,18 +98,18 @@ export async function createRealCFamilyAssociationWorkspace(
       if (lease?.lspController) await waitForControllerShutdown(lease.lspController);
       processCleanupComplete = true;
     } finally {
-      restoreEnvironment(previousHome, previousProtocolLog);
+      restoreEnvironment(previousHome, previousAgentDir, previousProtocolLog);
       if (processCleanupComplete) {
         rmSync(cwd, { recursive: true, force: true });
-        rmSync(homeDir, { recursive: true, force: true });
+        rmSync(tempHome, { recursive: true, force: true });
       }
     }
     throw error;
   }
 }
 
-function writeTrustedProjectConfig(cwd: string, homeDir: string, clangdPath: string): void {
-  const defaults = loadConfig(cwd, { homeDir, trust: fixedSupiProjectTrust(true) }).servers;
+function writeTrustedProjectConfig(cwd: string, clangdPath: string): void {
+  const defaults = loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers;
   const servers = Object.fromEntries(
     Object.entries(defaults).map(([name, config]) => [
       name,
@@ -181,11 +181,17 @@ async function waitForControllerShutdown(
   }
 }
 
-function restoreEnvironment(homeDir: string | undefined, protocolLog: string | undefined): void {
-  if (homeDir === undefined) delete process.env.HOME;
-  else process.env.HOME = homeDir;
-  if (protocolLog === undefined) delete process.env[PROTOCOL_LOG_ENV];
-  else process.env[PROTOCOL_LOG_ENV] = protocolLog;
+function restoreEnvironment(
+  previousHome: string | undefined,
+  previousAgentDir: string | undefined,
+  previousProtocolLog: string | undefined,
+): void {
+  if (previousHome === undefined) delete process.env.HOME;
+  else process.env.HOME = previousHome;
+  if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  if (previousProtocolLog === undefined) delete process.env[PROTOCOL_LOG_ENV];
+  else process.env[PROTOCOL_LOG_ENV] = previousProtocolLog;
 }
 
 export function readProtocolLog(filePath: string): readonly ProtocolRecord[] {

@@ -86,7 +86,6 @@ export async function backgroundHarness(options: BackgroundHarnessOptions) {
   const directory = await mkdtemp(join(tmpdir(), "supi-background-"));
   const agentDir = join(directory, "agent");
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-  vi.stubEnv("HOME", join(directory, "home"));
   await options.prepare?.({ directory, agentDir });
   const parentManager = options.persistentParent
     ? SessionManager.create(directory, join(directory, "sessions"))

@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** Global **Code Intelligence** and **LSP** settings now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [20.1.0]
 
 - Hover, definition, references, and document-symbol requests go only to language servers that advertise them. For a server without one of them, such as the Postgres Language Server without definitions, the result reads `LSP server "sql" does not advertise textDocument/definition.` instead of a `Method not found` request failure. `code_health` lists hover, definition, references, implementation, document-symbol, and workspace-symbol support in `operationSupport` beside the refactor operations ([#783](https://github.com/mrclrchtr/supi/issues/783)).

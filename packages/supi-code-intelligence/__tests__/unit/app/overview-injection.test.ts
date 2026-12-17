@@ -34,7 +34,6 @@ import codeIntelligenceExtension from "../../../src/extension.ts";
  */
 describe("overview injection", () => {
   let pi: ReturnType<typeof createPiMock> & ExtensionAPI;
-  let homeDir: string;
   const tempDirs: string[] = [];
 
   beforeEach(() => {
@@ -42,10 +41,7 @@ describe("overview injection", () => {
     resetDebugRegistry();
     getDefaultWorkspaceRuntime().clearAll();
     pi = createPiMock() as never;
-    // An isolated empty global config keeps every injection decision hermetic.
-    homeDir = mkdtempSync(path.join(os.tmpdir(), "ci-overview-home-"));
-    tempDirs.push(homeDir);
-    codeIntelligenceExtension(pi, undefined, homeDir);
+    codeIntelligenceExtension(pi);
   });
 
   afterEach(() => {

@@ -2,28 +2,32 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import * as os from "node:os";
 import * as path from "node:path";
 import { createPiMock, getTool, makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import codeIntelligenceExtension from "../../../../src/extension.ts";
 import { clearMockRuntime } from "../../../helpers/register-mock-runtime.ts";
 
 let tmpDir: string;
-let homeDir: string;
+let homeRoot: string;
+let agentDir: string;
 
 beforeEach(() => {
   tmpDir = mkdtempSync(path.join(os.tmpdir(), "code-orientation-instructions-"));
   markSupiProjectTrusted(tmpDir);
-  homeDir = mkdtempSync(path.join(os.tmpdir(), "code-orientation-home-"));
+  homeRoot = mkdtempSync(path.join(os.tmpdir(), "code-orientation-home-"));
+  agentDir = path.join(homeRoot, ".pi/agent");
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   writeJson("package.json", { name: "ctx-ws" });
 });
 
 function extensionWithIsolatedHome(pi: ReturnType<typeof createPiMock>): void {
-  codeIntelligenceExtension(pi, undefined, homeDir);
+  codeIntelligenceExtension(pi);
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   clearMockRuntime();
   rmSync(tmpDir, { recursive: true, force: true });
-  rmSync(homeDir, { recursive: true, force: true });
+  rmSync(homeRoot, { recursive: true, force: true });
 });
 
 function writeJson(relPath: string, data: unknown): void {
@@ -524,11 +528,11 @@ describe("code_orientation instruction-file reconstruction", () => {
     writeFile("packages/foo/HOSTILE.md", "# Hostile home rules\n");
 
     // Seed the isolated global home with a custom instruction file name. If the
-    // orientation read leaked to os.homedir(), CLAUDE.md would be surfaced
-    // instead and this assertion would fail.
-    mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    // orientation read leaked to the ambient Pi agent directory, CLAUDE.md would
+    // be surfaced instead and this assertion would fail.
+    mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ "code-intelligence": { instructionFileNames: ["HOSTILE.md"] } }),
     );
 

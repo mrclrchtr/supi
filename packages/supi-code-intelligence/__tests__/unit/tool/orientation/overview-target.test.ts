@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { afterEach, expect, it } from "vitest";
@@ -13,12 +12,9 @@ import {
 } from "../../analysis/workspace/helpers.ts";
 
 const TARGET = join(import.meta.dirname, "../../../../docs/orientation/target.md");
-let home: string | undefined;
 
 afterEach(() => {
   cleanupWorkspaces();
-  if (home) rmSync(home, { recursive: true, force: true });
-  home = undefined;
 });
 
 /** The atlas Overview example from the approved target, without its trailing separator. */
@@ -35,7 +31,6 @@ function targetOverview(): string {
 // in step: a deliberate format change updates the example in the same commit (#722).
 it("renders the atlas Overview exactly as the approved target example", async () => {
   const root = makeWorkspace("overview-target-");
-  home = mkdtempSync(join(tmpdir(), "overview-target-home-"));
   writeJson(root, "package.json", {
     name: "atlas",
     description: "Clients and schemas for a data service.",
@@ -69,7 +64,7 @@ it("renders the atlas Overview exactly as the approved target example", async ()
     write(root, file, "");
   execFileSync("git", ["init", "--quiet"], { cwd: root });
 
-  const output = await collectOverview(root, fixedSupiProjectTrust(true), home);
+  const output = await collectOverview(root, fixedSupiProjectTrust(true));
 
   expect(output?.content).toBe(targetOverview());
 });

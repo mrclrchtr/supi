@@ -8,7 +8,10 @@ beforeAll(() => initTheme("dark"));
 beforeEach(() => {
   session = capabilitySession();
 });
-afterEach(() => session.cleanup());
+afterEach(() => {
+  session.cleanup();
+  vi.unstubAllEnvs();
+});
 
 async function openProfiles() {
   await session.event("session_start", { reason: "new" });

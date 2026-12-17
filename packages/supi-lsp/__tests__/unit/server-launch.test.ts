@@ -2,15 +2,23 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/config/config.ts";
 import { inspectServerLaunch, resolveServerLaunch } from "../../src/config/server-launch.ts";
 
 const tmpDirs: string[] = [];
+let agentDir = "";
+
+beforeEach(() => {
+  agentDir = makeDir();
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+});
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
   tmpDirs.length = 0;
+  agentDir = "";
 });
 
 function makeDir(): string {
@@ -32,8 +40,8 @@ function writeSupiConfig(file: string, servers: Record<string, unknown>): void {
   fs.writeFileSync(file, JSON.stringify({ lsp: { servers } }));
 }
 
-function bashServer(cwd: string, homeDir: string) {
-  const server = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).servers.bash;
+function bashServer(cwd: string) {
+  const server = loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers.bash;
   if (!server) throw new Error("The built-in bash server is missing.");
   return server;
 }
@@ -41,10 +49,9 @@ function bashServer(cwd: string, homeDir: string) {
 describe.skipIf(process.platform === "win32")("server launch", () => {
   it("resolves a built-in command from the nearest node_modules/.bin before PATH", () => {
     const workspace = makeDir();
-    const homeDir = makeDir();
     const root = path.join(workspace, "packages", "scripts");
     fs.mkdirSync(root, { recursive: true });
-    const server = bashServer(workspace, homeDir);
+    const server = bashServer(workspace);
 
     expect(resolveServerLaunch("bash", server, root).command).toBe("bash-language-server");
 
@@ -61,16 +68,15 @@ describe.skipIf(process.platform === "win32")("server launch", () => {
 
   it("keeps a configured command for PATH lookup, also when another scope overrides the route", () => {
     const workspace = makeDir();
-    const homeDir = makeDir();
     installBin(workspace, "bash-language-server");
-    writeSupiConfig(path.join(homeDir, ".pi", "agent", "supi", "config.json"), {
+    writeSupiConfig(path.join(agentDir, "supi", "config.json"), {
       bash: { command: "bash-language-server" },
     });
     writeSupiConfig(path.join(workspace, ".pi", "supi", "config.json"), {
       bash: { env: { BASH_IDE_LOG_LEVEL: "info" } },
     });
 
-    const server = bashServer(workspace, homeDir);
+    const server = bashServer(workspace);
 
     expect(resolveServerLaunch("bash", server, workspace).command).toBe("bash-language-server");
     expect(inspectServerLaunch("bash", server, workspace).command).toBe("bash-language-server");

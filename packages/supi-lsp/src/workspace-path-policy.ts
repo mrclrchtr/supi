@@ -30,8 +30,6 @@ const BUILT_IN_EXCLUSIONS = new Set(AUTOMATIC_LSP_EXCLUDED_DIRECTORIES);
 export interface AutomaticLspPathPolicyOptions {
   /** Trust of the project for SuPi configuration. */
   trust: SupiProjectTrust;
-  /** Global config home, used by tests and managed sessions. */
-  homeDir?: string;
 }
 
 /** Automatic path rules for one Workspace LSP runtime. The rules do not change. */

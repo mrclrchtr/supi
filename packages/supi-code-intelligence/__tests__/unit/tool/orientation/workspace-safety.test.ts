@@ -17,16 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import extension from "../../../../src/extension.ts";
 
 let root: string;
-let home: string;
 const captures = new Set<string>();
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "orientation-safety-"));
-  home = mkdtempSync(join(tmpdir(), "orientation-home-"));
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const directory of [root, home, ...captures])
-    rmSync(directory, { recursive: true, force: true });
+  for (const directory of [root, ...captures]) rmSync(directory, { recursive: true, force: true });
   captures.clear();
 });
 function put(file: string, text: string) {
@@ -35,7 +32,7 @@ function put(file: string, text: string) {
 }
 function create() {
   const pi = createPiMock();
-  extension(pi, undefined, home);
+  extension(pi);
   return pi;
 }
 async function orient(pi: ReturnType<typeof createPiMock>, input: object = {}) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** Global **Agent** settings, including **Plan Critique**, now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [20.3.0]
 
 - The `general` and `full` prompts now leave verification to the task and project instructions. Both still ask agents to report checks run and skipped.

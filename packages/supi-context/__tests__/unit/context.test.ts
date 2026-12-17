@@ -163,7 +163,7 @@ describe("supi-context extension surfaces", () => {
     mockFns.loadContextConfig.mockReturnValue({ agentToolEnabled: true });
     await sessionStart({ reason: "reload" }, makeCtx({ cwd: "/repo" }));
     expect(pi.getActiveTools()).toEqual(["read", "context_report"]);
-    expect(mockFns.loadContextConfig).toHaveBeenLastCalledWith("/repo", undefined);
+    expect(mockFns.loadContextConfig).toHaveBeenLastCalledWith("/repo");
   });
 
   it("returns a one-line, constant-shape concise snapshot by default", async () => {

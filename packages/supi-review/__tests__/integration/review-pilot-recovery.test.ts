@@ -68,7 +68,6 @@ describe("Review pilot recovery provenance in the real workflow", () => {
     initializeRepository(cwd);
     writeFileSync(join(cwd, "tracked.txt"), "frozen\n");
     vi.stubEnv("PI_CODING_AGENT_DIR", join(root, "agent"));
-    vi.stubEnv("HOME", join(root, "home"));
     children = [];
     sdk.createAgentSession.mockImplementation(async (inputs) => {
       const child = controlledSession(

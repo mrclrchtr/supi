@@ -33,119 +33,99 @@ function makeTempDir(): string {
 }
 
 describe("review config", () => {
-  beforeEach(() => vi.clearAllMocks());
+  let root: string;
+  let agentDir: string;
+  let cwd: string;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    root = fs.realpathSync(makeTempDir());
+    agentDir = path.join(root, ".pi", "agent");
+    cwd = path.join(root, "repo");
+    fs.mkdirSync(cwd, { recursive: true });
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 
   it("provides default review settings", () => {
-    const homeDir = makeTempDir();
-    try {
-      expect(
-        loadReviewConfig(path.join(homeDir, "repo"), {
-          trust: fixedSupiProjectTrust(true),
-          homeDir,
-        }),
-      ).toEqual({
-        agentToolEnabled: true,
-        reviewerCodemodeEnabled: false,
-        reviewerWebEnabled: false,
-        agentModel: CURRENT_SESSION_REVIEW_MODEL,
-        reviewerThinkingLevel: "max",
-        recoveryModel: "disabled",
-        auditEnabled: false,
-        bootstrapCommand: "",
-        postReviewPolicy: "ask",
-        pilotEnabled: false,
-        footerIndicator: true,
-      });
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true) })).toEqual({
+      agentToolEnabled: true,
+      reviewerCodemodeEnabled: false,
+      reviewerWebEnabled: false,
+      agentModel: CURRENT_SESSION_REVIEW_MODEL,
+      reviewerThinkingLevel: "max",
+      recoveryModel: "disabled",
+      auditEnabled: false,
+      bootstrapCommand: "",
+      postReviewPolicy: "ask",
+      pilotEnabled: false,
+      footerIndicator: true,
+    });
   });
 
   it("loads and trims project model overrides and ignores removed Planner keys", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    fs.mkdirSync(cwd, { recursive: true });
-    try {
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        {
-          agentToolEnabled: false,
-          reviewerCodemodeEnabled: true,
-          reviewerWebEnabled: true,
-          agentModel: "  openai/reviewer  ",
-          plannerModel: "  openai/planner  ",
-          recoveryModel: "  openai/recovery  ",
-          reviewerThinkingLevel: "  high  ",
-          plannerThinkingLevel: " medium ",
-          bootstrapCommand: " pnpm install --frozen-lockfile ",
-          postReviewPolicy: "verify-and-fix",
-          pilotEnabled: true,
-        },
-        { homeDir },
-      );
-
-      expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir })).toEqual({
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      {
         agentToolEnabled: false,
         reviewerCodemodeEnabled: true,
         reviewerWebEnabled: true,
-        agentModel: "openai/reviewer",
-        recoveryModel: "openai/recovery",
-        reviewerThinkingLevel: "high",
-        auditEnabled: false,
-        bootstrapCommand: "pnpm install --frozen-lockfile",
+        agentModel: "  openai/reviewer  ",
+        plannerModel: "  openai/planner  ",
+        recoveryModel: "  openai/recovery  ",
+        reviewerThinkingLevel: "  high  ",
+        plannerThinkingLevel: " medium ",
+        bootstrapCommand: " pnpm install --frozen-lockfile ",
         postReviewPolicy: "verify-and-fix",
         pilotEnabled: true,
-        footerIndicator: true,
-      });
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+      },
+    );
+
+    expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true) })).toEqual({
+      agentToolEnabled: false,
+      reviewerCodemodeEnabled: true,
+      reviewerWebEnabled: true,
+      agentModel: "openai/reviewer",
+      recoveryModel: "openai/recovery",
+      reviewerThinkingLevel: "high",
+      auditEnabled: false,
+      bootstrapCommand: "pnpm install --frozen-lockfile",
+      postReviewPolicy: "verify-and-fix",
+      pilotEnabled: true,
+      footerIndicator: true,
+    });
   });
 
   it("retains an invalid thinking value until Reviewer Sessions start", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    fs.mkdirSync(cwd, { recursive: true });
-    try {
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { reviewerThinkingLevel: "unknown" },
-        { homeDir },
-      );
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      { reviewerThinkingLevel: "unknown" },
+    );
 
-      const config = loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir });
-      expect(config.reviewerThinkingLevel).toBe("unknown");
-      expect(() => resolveReviewThinkingLevel(config.reviewerThinkingLevel)).toThrow(
-        "Invalid Reviewer thinking level",
-      );
-      expect(resolveReviewThinkingLevel(undefined)).toBe("max");
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    const config = loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true) });
+    expect(config.reviewerThinkingLevel).toBe("unknown");
+    expect(() => resolveReviewThinkingLevel(config.reviewerThinkingLevel)).toThrow(
+      "Invalid Reviewer thinking level",
+    );
+    expect(resolveReviewThinkingLevel(undefined)).toBe("max");
   });
 
   it("falls back to Ask for an unknown post-review policy", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    fs.mkdirSync(cwd, { recursive: true });
-    try {
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { postReviewPolicy: "unknown" },
-        { homeDir },
-      );
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      { postReviewPolicy: "unknown" },
+    );
 
-      expect(
-        loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).postReviewPolicy,
-      ).toBe("ask");
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true) }).postReviewPolicy).toBe(
+      "ask",
+    );
   });
 
   describe("project trust", () => {
-    let homeDir: string;
-    let cwd: string;
     const ctx = (sessionId = "session-1") =>
       makeCtx({
         cwd,
@@ -154,13 +134,9 @@ describe("review config", () => {
       }) as unknown as ExtensionContext;
 
     beforeEach(() => {
-      homeDir = fs.realpathSync(makeTempDir());
-      cwd = path.join(homeDir, "repo");
-      fs.mkdirSync(cwd, { recursive: true });
       writeSupiConfig(
         { section: REVIEW_CONFIG_SECTION, scope: "global", cwd },
         { bootstrapCommand: "pnpm install" },
-        { homeDir },
       );
       writeSupiConfig(
         { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
@@ -170,15 +146,12 @@ describe("review config", () => {
           footerIndicator: false,
           pilotEnabled: true,
         },
-        { homeDir },
       );
     });
 
-    afterEach(() => fs.rmSync(homeDir, { recursive: true, force: true }));
-
     it("ignores risky project values of a project trusted only by default", () => {
       const first = ctx();
-      const resolved = resolveReviewConfig(first, homeDir);
+      const resolved = resolveReviewConfig(first);
 
       expect(resolved.ignoredProjectKeys).toEqual([
         "bootstrapCommand",
@@ -194,10 +167,10 @@ describe("review config", () => {
     });
 
     it("applies project values after /trust", () => {
-      new ProjectTrustStore(path.join(homeDir, ".pi", "agent")).set(cwd, true);
+      new ProjectTrustStore(agentDir).set(cwd, true);
       const trusted = ctx("session-3");
 
-      const resolved = resolveReviewConfig(trusted, homeDir);
+      const resolved = resolveReviewConfig(trusted);
 
       expect(resolved.ignoredProjectKeys).toEqual([]);
       expect(resolved.config).toMatchObject({
@@ -247,133 +220,101 @@ describe("review config", () => {
   });
 
   it("applies review tool availability changes to the current session", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    fs.mkdirSync(cwd, { recursive: true });
     const pi = createPiMock();
     pi.setActiveTools(["read", "review_run", "review_audit"]);
+    registerReviewSettings(pi);
+    const options = settingsMocks.define.mock.calls.at(-1)?.[0] as
+      | { afterPersist?: (change: { cwd: string }) => void }
+      | undefined;
 
-    try {
-      registerReviewSettings(pi, homeDir);
-      const options = settingsMocks.define.mock.calls.at(-1)?.[0] as
-        | { afterPersist?: (change: { cwd: string }) => void }
-        | undefined;
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      { agentToolEnabled: false, auditEnabled: true },
+    );
+    options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
+    expect(pi.getActiveTools()).toEqual(["read"]);
 
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { agentToolEnabled: false, auditEnabled: true },
-        { homeDir },
-      );
-      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
-      expect(pi.getActiveTools()).toEqual(["read"]);
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      { agentToolEnabled: true, auditEnabled: false },
+    );
+    options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
+    expect(pi.getActiveTools()).toEqual(["read", "review_run"]);
 
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { agentToolEnabled: true, auditEnabled: false },
-        { homeDir },
-      );
-      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
-      expect(pi.getActiveTools()).toEqual(["read", "review_run"]);
-
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { auditEnabled: true },
-        { homeDir },
-      );
-      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
-      expect(pi.getActiveTools()).toEqual(["read", "review_run", "review_audit"]);
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      { auditEnabled: true },
+    );
+    options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
+    expect(pi.getActiveTools()).toEqual(["read", "review_run", "review_audit"]);
   });
 
   it("names both settings behind review_audit while agent tools are on, else only that one", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    try {
-      const pi = createPiMock();
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        {
-          auditEnabled: true,
-        },
-      );
+    const pi = createPiMock();
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      {
+        auditEnabled: true,
+      },
+    );
 
-      syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false), homeDir);
-      expect(getToolActivation("review_audit")).toEqual({
-        active: true,
-        causes: [
-          { owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" },
-          { owner: "supi-review", setting: "review.auditEnabled", scope: "project" },
-        ],
-      });
+    syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false));
+    expect(getToolActivation("review_audit")).toEqual({
+      active: true,
+      causes: [
+        { owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" },
+        { owner: "supi-review", setting: "review.auditEnabled", scope: "project" },
+      ],
+    });
 
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "global", cwd },
-        {
-          agentToolEnabled: false,
-        },
-        { homeDir },
-      );
-      syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false), homeDir);
-      expect(getToolActivation("review_audit")).toEqual({
-        active: false,
-        causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "global" }],
-      });
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "global", cwd },
+      {
+        agentToolEnabled: false,
+      },
+    );
+    syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false));
+    expect(getToolActivation("review_audit")).toEqual({
+      active: false,
+      causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "global" }],
+    });
   });
 
   it.each([true, false])(
     "activates review_feedback with Agent tools and the pilot setting (%s)",
     (expected) => {
-      const homeDir = makeTempDir();
-      const cwd = path.join(homeDir, "repo");
-      try {
-        const pi = createPiMock();
-        writeSupiConfig(
-          { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-          { pilotEnabled: expected },
-          { homeDir },
-        );
+      const pi = createPiMock();
+      writeSupiConfig(
+        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+        { pilotEnabled: expected },
+      );
 
-        syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(true), homeDir);
-        expect(getToolActivation("review_feedback")).toEqual({
-          active: expected,
-          causes: [
-            { owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" },
-            {
-              owner: "supi-review",
-              setting: "review.pilotEnabled",
-              scope: "project",
-            },
-          ],
-        });
-      } finally {
-        fs.rmSync(homeDir, { recursive: true, force: true });
-      }
+      syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(true));
+      expect(getToolActivation("review_feedback")).toEqual({
+        active: expected,
+        causes: [
+          { owner: "supi-review", setting: "review.agentToolEnabled", scope: "default" },
+          {
+            owner: "supi-review",
+            setting: "review.pilotEnabled",
+            scope: "project",
+          },
+        ],
+      });
     },
   );
 
   it("keeps review_feedback inactive and names only Agent tools when they are off", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    try {
-      const pi = createPiMock();
-      writeSupiConfig(
-        { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
-        { agentToolEnabled: false, pilotEnabled: true },
-        { homeDir },
-      );
+    const pi = createPiMock();
+    writeSupiConfig(
+      { section: REVIEW_CONFIG_SECTION, scope: "project", cwd },
+      { agentToolEnabled: false, pilotEnabled: true },
+    );
 
-      syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false), homeDir);
-      expect(getToolActivation("review_feedback")).toEqual({
-        active: false,
-        causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "project" }],
-      });
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    syncReviewAgentTools(pi, cwd, fixedSupiProjectTrust(false));
+    expect(getToolActivation("review_feedback")).toEqual({
+      active: false,
+      causes: [{ owner: "supi-review", setting: "review.agentToolEnabled", scope: "project" }],
+    });
   });
 });

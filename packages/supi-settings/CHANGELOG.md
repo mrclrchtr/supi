@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** The global SuPi config edited in `/supi-settings` and audited by the `supi-setup` skill now lives in Pi's agent directory, and `/supi-settings` shows that path. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [20.3.0]
 
 - The `supi-setup` skill now identifies `supi-extras` as the package that provides the `input` settings.

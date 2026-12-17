@@ -41,18 +41,17 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function setup(): Promise<{ root: string; cwd: string }> {
+async function setup(): Promise<{ cwd: string }> {
   const root = await mkdtemp(join(tmpdir(), "supi-consulting-extension-"));
   const cwd = join(root, "repo");
   await mkdir(cwd, { recursive: true });
   writeSupiConfig(
     { section: CONSULTING_CONFIG_SECTION, scope: "project", cwd },
     { additionalDirectories: [] },
-    { homeDir: root },
   );
   roots.push(root);
   vi.stubEnv("PI_CODING_AGENT_DIR", root);
-  return { root, cwd };
+  return { cwd };
 }
 
 async function waitForTool(pi: { tools: unknown[] }): Promise<RegisteredTool> {
@@ -82,14 +81,13 @@ async function waitForTool(pi: { tools: unknown[] }): Promise<RegisteredTool> {
 
 describe("supi-consulting extension", () => {
   it("omits the tool and warnings when disabled", async () => {
-    const { root, cwd } = await setup();
+    const { cwd } = await setup();
     writeSupiConfig(
       { section: CONSULTING_CONFIG_SECTION, scope: "project", cwd },
       { agentToolEnabled: false },
-      { homeDir: root },
     );
     const pi = createPiMock();
-    consultingExtension(pi, { homeDir: root });
+    consultingExtension(pi);
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -101,10 +99,10 @@ describe("supi-consulting extension", () => {
   });
 
   it("omits the tool and warns when agy is missing", async () => {
-    const { root, cwd } = await setup();
+    const { cwd } = await setup();
     vi.stubEnv("PATH", "/usr/bin:/bin");
     const pi = createPiMock();
-    consultingExtension(pi, { homeDir: root });
+    consultingExtension(pi);
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -119,10 +117,10 @@ describe("supi-consulting extension", () => {
   });
 
   it("warns before a workspace run when project hooks are active", async () => {
-    const { root, cwd } = await setup();
+    const { cwd } = await setup();
     await writeFile(join(cwd, ".agy-hooks-active"), "active\\n");
     const pi = createPiMock();
-    consultingExtension(pi, { homeDir: root });
+    consultingExtension(pi);
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -143,9 +141,9 @@ describe("supi-consulting extension", () => {
   });
 
   it("rejects overlap on one handle while allowing independent runs", async () => {
-    const { root, cwd } = await setup();
+    const { cwd } = await setup();
     const pi = createPiMock();
-    consultingExtension(pi, { homeDir: root });
+    consultingExtension(pi);
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },
@@ -214,9 +212,9 @@ describe("supi-consulting extension", () => {
   });
 
   it("registers, runs, and continues consulting_run after discovery", async () => {
-    const { root, cwd } = await setup();
+    const { cwd } = await setup();
     const pi = createPiMock();
-    consultingExtension(pi, { homeDir: root });
+    consultingExtension(pi);
     const context = makeCtx({ cwd, sessionManager: { getBranch: () => [] } });
     await getHandlerOrThrow(pi, "session_start")(
       { type: "session_start", reason: "startup" },

@@ -43,12 +43,8 @@ export const AGENT_CONFIG = defineSupiConfigSection({
 });
 
 /** Load merged and normalized Agent Run settings. */
-export function loadAgentConfig(
-  cwd: string,
-  trust: SupiProjectTrust,
-  homeDir?: string,
-): AgentConfig {
-  const raw = loadSupiConfig(AGENT_CONFIG, cwd, trust, { homeDir });
+export function loadAgentConfig(cwd: string, trust: SupiProjectTrust): AgentConfig {
+  const raw = loadSupiConfig(AGENT_CONFIG, cwd, trust);
   const agentToolEnabled =
     typeof raw.agentToolEnabled === "boolean"
       ? raw.agentToolEnabled
@@ -65,23 +61,18 @@ export function loadAgentConfig(
 }
 
 /** Activate Agent Run only when its setting is on and the current catalogue has usable profiles. */
-export function syncAgentRunTool(
-  pi: ExtensionAPI,
-  cwd: string,
-  trust: SupiProjectTrust,
-  homeDir?: string,
-): void {
+export function syncAgentRunTool(pi: ExtensionAPI, cwd: string, trust: SupiProjectTrust): void {
   const enabled =
-    loadAgentConfig(cwd, trust, homeDir).agentToolEnabled &&
+    loadAgentConfig(cwd, trust).agentToolEnabled &&
     (agentProfileCatalogueStore.get()?.profileIds.length ?? 0) > 0;
   setToolsActive(pi, [AGENT_RUN_TOOL_NAME], enabled, {
     owner: "supi-agent",
-    setting: { section: AGENT_CONFIG_SECTION, key: "agentToolEnabled", cwd, homeDir, trust },
+    setting: { section: AGENT_CONFIG_SECTION, key: "agentToolEnabled", cwd, trust },
   });
 }
 
 /** Contribute the Agent Run availability setting to `/supi-settings`. */
-export function registerAgentSettings(pi: ExtensionAPI, homeDir?: string): void {
+export function registerAgentSettings(pi: ExtensionAPI): void {
   registerSettings(
     pi,
     defineConfigSettings({
@@ -112,8 +103,7 @@ export function registerAgentSettings(pi: ExtensionAPI, homeDir?: string): void 
             "Run once in each worktree agent_run creates (new.worktree) before its task starts, for example pnpm install. Empty runs none.",
         },
       ],
-      afterPersist: ({ cwd, trust }) => syncAgentRunTool(pi, cwd, trust, homeDir),
-      ...(homeDir ? { homeDir } : {}),
+      afterPersist: ({ cwd, trust }) => syncAgentRunTool(pi, cwd, trust),
     }),
   );
 }

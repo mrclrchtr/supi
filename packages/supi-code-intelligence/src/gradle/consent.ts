@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative, sep } from "node:path";
+import { isAbsolute, relative, sep } from "node:path";
 import {
   type ExtensionAPI,
   type ExtensionContext,
@@ -161,21 +161,19 @@ class SessionGradleObserver implements GradleObserver {
 export function registerGradleObservations(
   pi: ExtensionAPI,
   options: {
-    homeDir?: string;
     query?: GradleModelQuery;
     interactive?: boolean;
   } = {},
 ): {
   forContext(ctx: ExtensionContext): GradleObserver;
 } {
-  const { homeDir, query = queryGradleModel, interactive = true } = options;
+  const { query = queryGradleModel, interactive = true } = options;
   const sessions = new Map<string, SessionGradleObserver>();
   const contexts = new Map<string, ExtensionContext>();
   const gatedRoots = new Set<string>();
-  const trustStore = new ProjectTrustStore(homeDir ? join(homeDir, ".pi/agent") : getAgentDir());
   const savedTrust = (root: string) => {
     try {
-      return trustStore.get(root) === true;
+      return new ProjectTrustStore(getAgentDir()).get(root) === true;
     } catch {
       return false;
     }
@@ -249,7 +247,7 @@ export function registerGradleObservations(
       },
     });
   pi.on("session_start", async (_event, ctx) => {
-    if (isSupiProjectConfigTrusted(ctx, { homeDir })) gatedRoots.add(ctx.cwd);
+    if (isSupiProjectConfigTrusted(ctx)) gatedRoots.add(ctx.cwd);
     const observer = forContext(ctx);
     if (
       !interactive ||

@@ -37,8 +37,6 @@ export interface OrientationWorkflowDeps extends TargetWorkflowDeps {
   readonly surfacedInstructionDirs: Set<string>;
   /** Whether the project is trusted — controls instruction-file discovery. */
   readonly projectTrusted: boolean;
-  /** Global config home for hermetic config reads; undefined uses os.homedir(). */
-  readonly homeDir?: string;
   /** Separately authorized runtime model collection; absent in profiles that do not own it. */
   readonly gradleObserver?: import("../analysis/gradle/types.ts").GradleObserver;
 }
@@ -239,8 +237,8 @@ function addInstructionFiles(
   deps: OrientationWorkflowDeps,
 ): Awaited<ReturnType<typeof executeOrientation>> {
   if (!deps.projectTrusted || !isDirectory(focusPath)) return result;
-  const trust = supiProjectTrustFor(deps.cwd, deps.projectTrusted, { homeDir: deps.homeDir });
-  const config = loadCodeIntelligenceConfig(deps.cwd, trust, deps.homeDir);
+  const trust = supiProjectTrustFor(deps.cwd, deps.projectTrusted);
+  const config = loadCodeIntelligenceConfig(deps.cwd, trust);
   const { matches, known } = findInstructionFilesForDirectory({
     directory: focusPath,
     cwd: deps.cwd,

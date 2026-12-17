@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** Global **Debug** and **Cache Forensics** settings, including the legacy `cache-monitor` section, now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [20.2.0]
 
 - `cache_forensics` and `/supi-cache-forensics` now count only measurable hit-rate drops in `breakdown` and apply the same minimum drop as `hotspots`. Model changes without a drop and cache resets no longer inflate cause totals ([#719](https://github.com/mrclrchtr/supi/issues/719)).

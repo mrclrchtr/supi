@@ -29,7 +29,6 @@ async function disabledProfilesSession() {
   await mkdir(cwd);
   markSupiProjectTrusted(cwd);
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-  vi.stubEnv("HOME", root);
   await writeProfile(join(agentDir, "supi", "agents"), "explore", { enabled: false });
   await writeProfile(join(agentDir, "supi", "agents"), "general", { enabled: false });
   const pi = createPiMock();

@@ -26,7 +26,6 @@ interface InvocationOptions {
   name: string;
   scope: SettingsScope;
   cwd: string;
-  homeDir?: string;
 }
 
 interface ResolveInvocationOptions extends InvocationOptions {
@@ -145,14 +144,8 @@ function parseInvocationConfig(section: Record<string, unknown> | null): ParsedI
   return parsed;
 }
 
-function readInvocationConfig(
-  scope: SettingsScope,
-  cwd: string,
-  homeDir?: string,
-): ParsedInvocationConfig {
-  return parseInvocationConfig(
-    readStoredSupiConfigSection(CONFIG_SECTION, cwd, { scope, homeDir }),
-  );
+function readInvocationConfig(scope: SettingsScope, cwd: string): ParsedInvocationConfig {
+  return parseInvocationConfig(readStoredSupiConfigSection(CONFIG_SECTION, cwd, { scope }));
 }
 
 /**
@@ -160,15 +153,11 @@ function readInvocationConfig(
  * decision; project config also needs SuPi project trust, because enabling Model Invocation
  * exposes skills that their authors hid from the model.
  */
-function readInvocationConfigs(
-  cwd: string,
-  projectTrusted: boolean,
-  homeDir?: string,
-): InvocationConfigSet {
-  const projectApplies = supiProjectTrustFor(cwd, projectTrusted, { homeDir }).trusted;
+function readInvocationConfigs(cwd: string, projectTrusted: boolean): InvocationConfigSet {
+  const projectApplies = supiProjectTrustFor(cwd, projectTrusted).trusted;
   return {
-    global: readInvocationConfig("global", cwd, homeDir),
-    ...(projectApplies ? { project: readInvocationConfig("project", cwd, homeDir) } : {}),
+    global: readInvocationConfig("global", cwd),
+    ...(projectApplies ? { project: readInvocationConfig("project", cwd) } : {}),
   };
 }
 
@@ -220,14 +209,13 @@ export function resolveInvocation({
   scope,
   cwd,
   projectTrusted,
-  homeDir,
 }: ResolveInvocationOptions): { disabled: boolean; source: ValueSource } {
   return resolveFromConfigs({
     name,
     sourceDefault,
     scope,
     projectTrusted,
-    configs: readInvocationConfigs(cwd, projectTrusted && scope === "project", homeDir),
+    configs: readInvocationConfigs(cwd, projectTrusted && scope === "project"),
   });
 }
 
@@ -349,9 +337,8 @@ export function persistInvocation({
   disabled,
   scope,
   cwd,
-  homeDir,
 }: InvocationOptions & { disabled: boolean | undefined }): void {
-  const config = readInvocationConfig(scope, cwd, homeDir);
+  const config = readInvocationConfig(scope, cwd);
   const nextSection = cloneRecord(config.section);
   setOwn(nextSection, SCHEMA_VERSION_KEY, SCHEMA_VERSION);
   const remainingLegacy = migrateLegacyEntries(config, nextSection);
@@ -367,16 +354,15 @@ export function persistInvocation({
   if (Object.keys(remainingLegacy).length > 0) {
     setOwn(nextSection, LEGACY_MODEL_INVOCATION_KEY, remainingLegacy);
   }
-  replaceSupiConfigSection({ section: CONFIG_SECTION, scope, cwd }, nextSection, { homeDir });
+  replaceSupiConfigSection({ section: CONFIG_SECTION, scope, cwd }, nextSection);
 }
 
 /** Return invalid skill names grouped by config scope for warning displays. */
 export function readInvalidInvocationConfigNames(
   cwd: string,
   projectTrusted: boolean,
-  homeDir?: string,
 ): Array<{ scope: SettingsScope; names: string[] }> {
-  const configs = readInvocationConfigs(cwd, projectTrusted, homeDir);
+  const configs = readInvocationConfigs(cwd, projectTrusted);
   return (Object.entries(configs) as Array<[SettingsScope, ParsedInvocationConfig | undefined]>)
     .filter((entry): entry is [SettingsScope, ParsedInvocationConfig] =>
       Boolean(entry[1] && entry[1].invalidNames.size > 0),

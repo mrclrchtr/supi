@@ -26,7 +26,7 @@ interface Selector {
 export function capabilitySession() {
   const root = mkdtempSync(join(tmpdir(), "capability-session-"));
   const cwd = join(root, "project");
-  const homeDir = join(root, "home");
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, ".pi", "agent"));
   markSupiProjectTrusted(cwd);
   const entries: Array<Record<string, unknown>> = [];
   let active = ["read", "first", "second"];
@@ -80,10 +80,9 @@ export function capabilitySession() {
   ) as ExtensionCommandContext["ui"]["custom"];
   const store = createCapabilityProfileStore({
     cwd,
-    homeDir,
     isProjectTrusted: () => ctx.isProjectTrusted(),
   });
-  sessionCapabilities(pi, { homeDir });
+  sessionCapabilities(pi);
   const command = pi.getCommandHandler("supi-capabilities") as (
     args: string,
     ctx: ExtensionCommandContext,
@@ -91,7 +90,6 @@ export function capabilitySession() {
   return {
     root,
     cwd,
-    homeDir,
     pi,
     ctx,
     store,

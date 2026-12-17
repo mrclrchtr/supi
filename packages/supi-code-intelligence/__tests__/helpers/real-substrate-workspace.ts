@@ -87,7 +87,6 @@ export interface RealLanguageWorkspaceOptions {
 }
 
 export interface RealLanguageWorkspace extends RealSubstrateWorkspace {
-  readonly homeDir: string;
   readonly sourcePath: string;
   readonly runtime: ReturnType<typeof getDefaultWorkspaceRuntime>;
   readonly lspRuntime: WorkspaceLspRuntime;
@@ -119,7 +118,9 @@ export async function createRealLanguageWorkspace(
   options: RealLanguageWorkspaceOptions,
 ): Promise<RealLanguageWorkspace> {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), `code-baseline-${options.language}-`)));
-  const homeDir = realpathSync(mkdtempSync(join(tmpdir(), "code-baseline-home-")));
+  const stateDir = realpathSync(mkdtempSync(join(tmpdir(), "code-baseline-state-")));
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(stateDir, ".pi", "agent");
   const sourcePath = join(cwd, options.sourceFile);
   let controller: LspRuntimeController | undefined;
   let treeSitter: TreeSitterSession | undefined;
@@ -139,13 +140,13 @@ export async function createRealLanguageWorkspace(
       );
     }
     const routeName = routeNameFor(options.language);
-    const serverConfig = loadConfig(cwd, { trust: fixedSupiProjectTrust(true), homeDir }).servers;
+    const serverConfig = loadConfig(cwd, { trust: fixedSupiProjectTrust(true) }).servers;
     const selected = serverConfig[routeName];
     if (!selected) throw new Error(`No default LSP route exists for ${routeName}.`);
     const command = options.command ?? commandOverride(options.language) ?? selected.command;
     const args = options.args
       ? [...options.args]
-      : defaultArgs(homeDir, options, selected.args ?? []);
+      : defaultArgs(stateDir, options, selected.args ?? []);
     const servers = Object.fromEntries(
       Object.entries(serverConfig).map(([name, config]) => [
         name,
@@ -181,7 +182,6 @@ export async function createRealLanguageWorkspace(
     const structural = createTreeSitterProvider(treeSitter);
     runtime.registerStructural(cwd, structural);
     controller = new LspRuntimeController(cwd, runtime, {
-      homeDir,
       trust: fixedSupiProjectTrust(true),
     });
     const started = await controller.start();
@@ -214,10 +214,8 @@ export async function createRealLanguageWorkspace(
       throw new Error(`Unexpected TypeScript backend: ${JSON.stringify(activeServer)}.`);
     }
     const session = new WorkspaceCodeIntelligenceSession(cwd);
-    session.setHomeDir(homeDir);
     return {
       cwd,
-      homeDir,
       sourcePath,
       runtime,
       lspRuntime: started.runtime,
@@ -230,17 +228,22 @@ export async function createRealLanguageWorkspace(
         } finally {
           runtime.clearWorkspace(cwd);
           await treeSitter?.dispose();
+          restoreAgentDir(previousAgentDir);
           rmSync(cwd, { recursive: true, force: true });
-          rmSync(homeDir, { recursive: true, force: true });
+          rmSync(stateDir, { recursive: true, force: true });
         }
       },
     };
   } catch (error) {
-    await controller?.shutdown();
-    runtime.clearWorkspace(cwd);
-    await treeSitter?.dispose();
-    rmSync(cwd, { recursive: true, force: true });
-    rmSync(homeDir, { recursive: true, force: true });
+    try {
+      await controller?.shutdown();
+      runtime.clearWorkspace(cwd);
+      await treeSitter?.dispose();
+    } finally {
+      restoreAgentDir(previousAgentDir);
+      rmSync(cwd, { recursive: true, force: true });
+      rmSync(stateDir, { recursive: true, force: true });
+    }
     throw error;
   }
 }
@@ -272,17 +275,17 @@ function serverCommandEnvironment(language: RealLanguageWorkspaceOptions["langua
 }
 
 function defaultArgs(
-  homeDir: string,
+  stateDir: string,
   options: RealLanguageWorkspaceOptions,
   selected: readonly string[],
 ): string[] {
   if (options.language === "kotlin") {
-    // Keep IntelliJ indexes inside the disposable home directory.
-    return [...selected, "--system-path", join(homeDir, "kotlin-lsp-system")];
+    // Keep IntelliJ indexes inside the disposable state directory.
+    return [...selected, "--system-path", join(stateDir, "kotlin-lsp-system")];
   }
   if (options.language !== "java") return [...selected];
-  const data = join(homeDir, "jdtls-data");
-  const configuration = join(homeDir, "jdtls-configuration");
+  const data = join(stateDir, "jdtls-data");
+  const configuration = join(stateDir, "jdtls-configuration");
   mkdirSync(data, { recursive: true });
   mkdirSync(configuration, { recursive: true });
   return ["-data", data, "-configuration", configuration];
@@ -336,6 +339,11 @@ async function cleanupWorkspace(options: {
     await options.treeSitter.dispose();
     rmSync(options.cwd, { recursive: true, force: true });
   }
+}
+
+function restoreAgentDir(previous: string | undefined): void {
+  if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = previous;
 }
 
 function writeContractFixture(cwd: string): void {

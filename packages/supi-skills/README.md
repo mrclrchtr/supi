@@ -67,8 +67,8 @@ The **Skills** section writes to two places:
 
 | State | Stored in |
 |---|---|
-| **Enabled** / **Model invocation disabled** | SuPi config: `~/.pi/agent/supi/config.json` (global) or `.pi/supi/config.json` (project) |
-| **Disabled** | Pi settings: `~/.pi/agent/settings.json` (global) or `.pi/settings.json` (project) |
+| **Enabled** / **Model invocation disabled** | SuPi config: `<agent-dir>/supi/config.json` (global; see [global config file](../../README.md#global-config-file)) or `.pi/supi/config.json` (project) |
+| **Disabled** | Pi settings: `<agent-dir>/settings.json` (global) or `.pi/settings.json` (project) |
 
 The SuPi config stores one record for each skill that you changed. The allowed values are `enabled` and `disabled`; a missing record inherits the broader value:
 

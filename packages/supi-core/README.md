@@ -64,8 +64,10 @@ The JSDoc in each entry file under [`src/`](src/) is the reference for parameter
 
 SuPi config is JSON with one section per package:
 
-- global: `~/.pi/agent/supi/config.json`
+- global: `<agent-dir>/supi/config.json`
 - project: `.pi/supi/config.json`
+
+`<agent-dir>` is Pi's agent directory from `getAgentDir()`, evaluated on each config read and write: `~/.pi/agent` by default, or the directory from `PI_CODING_AGENT_DIR` or `pi --agent-dir`. SuPi uses only the active path and does not fall back to, copy, or merge `~/.pi/agent/supi/config.json` when a custom directory is active. The [root README](../../README.md#global-config-file) describes the migration notice.
 
 Declare each section once with `defineSupiConfigSection({ section, defaults, trustExemptKeys })`. `loadSupiConfig(spec, cwd, trust)` merges `defaults <- global <- project`. The merge is shallow per section: a project value for a nested object replaces the global object. `removeSupiConfigKey()` deletes a key, so the value is inherited again.
 

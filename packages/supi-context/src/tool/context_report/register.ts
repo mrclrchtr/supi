@@ -27,14 +27,13 @@ export function registerContextReportTool(
 }
 
 /** Activate context_report only while the Context setting `agentToolEnabled` is on. */
-export function syncContextReportTool(pi: ExtensionAPI, cwd: string, homeDir?: string): void {
-  setToolsActive(pi, [CONTEXT_REPORT_TOOL_NAME], loadContextConfig(cwd, homeDir).agentToolEnabled, {
+export function syncContextReportTool(pi: ExtensionAPI, cwd: string): void {
+  setToolsActive(pi, [CONTEXT_REPORT_TOOL_NAME], loadContextConfig(cwd).agentToolEnabled, {
     owner: "supi-context",
     setting: {
       section: "context",
       key: "agentToolEnabled",
       cwd,
-      homeDir,
       trust: UNTRUSTED_SUPI_PROJECT,
     },
   });

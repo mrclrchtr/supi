@@ -185,8 +185,6 @@ export class WorkspaceCodeIntelligenceSession {
   /** Pi's trust decision for the project; project SuPi config also needs a saved decision. */
   #projectTrusted = false;
 
-  /** Global config home for hermetic config reads; undefined uses os.homedir(). */
-  #homeDir: string | undefined;
   #gradleObserver: import("../analysis/gradle/types.ts").GradleObserver | undefined;
 
   /** One automatic exclusion snapshot shared by this session's broad searches. */
@@ -200,11 +198,6 @@ export class WorkspaceCodeIntelligenceSession {
   /** Record whether project-local configuration may be read for this session. */
   setProjectTrusted(trusted: boolean): void {
     this.#projectTrusted = trusted;
-  }
-
-  /** Record the global-config home used for session config reads. */
-  setHomeDir(homeDir?: string): void {
-    this.#homeDir = homeDir;
   }
 
   /** Attach the lifecycle-owned automatic exclusion snapshot to this session. */
@@ -306,7 +299,6 @@ export class WorkspaceCodeIntelligenceSession {
         capability: this.#capability,
         lspController: this.#lspController,
         projectTrusted: this.#projectTrusted,
-        homeDir: this.#homeDir,
         automaticPathPolicy: this.#automaticPathPolicy ?? undefined,
         lastRefreshAttempt: this.#lastHealthRefreshAttempt,
         trackRefreshAttempt: (attempt) => {
@@ -328,8 +320,7 @@ export class WorkspaceCodeIntelligenceSession {
       automaticPathPolicy = this.#automaticPathPolicy ??= createDefaultAutomaticLspPathPolicy(
         this.cwd,
         {
-          trust: supiProjectTrustFor(this.cwd, this.#projectTrusted, { homeDir: this.#homeDir }),
-          homeDir: this.#homeDir,
+          trust: supiProjectTrustFor(this.cwd, this.#projectTrusted),
         },
       );
     } catch (error) {
@@ -364,7 +355,6 @@ export class WorkspaceCodeIntelligenceSession {
         surfacedInstructionDirs: this.#surfacedInstructionDirs,
         gradleObserver: this.#gradleObserver,
         projectTrusted: this.#projectTrusted,
-        homeDir: this.#homeDir,
       },
       control,
     );

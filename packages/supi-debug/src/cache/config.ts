@@ -44,9 +44,9 @@ export const LEGACY_CACHE_MONITOR_CONFIG = defineSupiConfigSection({
  * The old `enabled` and `notifications` settings are intentionally ignored.
  * Pi owns live cache notices through `notices.cacheMisses`.
  */
-export function loadCacheForensicsConfig(cwd: string, homeDir?: string): CacheForensicsConfig {
-  const legacy = loadSection("cache-monitor", cwd, homeDir);
-  const current = loadSection("cache", cwd, homeDir);
+export function loadCacheForensicsConfig(cwd: string): CacheForensicsConfig {
+  const legacy = loadSection("cache-monitor", cwd);
+  const current = loadSection("cache", cwd);
   const merged = { ...CACHE_FORENSICS_DEFAULTS, ...legacy, ...current };
 
   return {
@@ -66,20 +66,16 @@ export function loadCacheForensicsConfig(cwd: string, homeDir?: string): CacheFo
  * The section that supplies `agentToolEnabled`: `cache`, or the legacy `cache-monitor`
  * when only it sets the key. Names the setting in the tool's activation cause.
  */
-export function cacheForensicsToolSection(cwd: string, homeDir?: string): string {
-  if (Object.hasOwn(loadSection("cache", cwd, homeDir), "agentToolEnabled")) return "cache";
-  if (Object.hasOwn(loadSection("cache-monitor", cwd, homeDir), "agentToolEnabled")) {
+export function cacheForensicsToolSection(cwd: string): string {
+  if (Object.hasOwn(loadSection("cache", cwd), "agentToolEnabled")) return "cache";
+  if (Object.hasOwn(loadSection("cache-monitor", cwd), "agentToolEnabled")) {
     return "cache-monitor";
   }
   return "cache";
 }
 
-function loadSection(
-  section: string,
-  cwd: string,
-  homeDir: string | undefined,
-): Record<string, unknown> {
-  const global = loadSupiConfigSectionForScope(section, cwd, { scope: "global", homeDir }) ?? {};
+function loadSection(section: string, cwd: string): Record<string, unknown> {
+  const global = loadSupiConfigSectionForScope(section, cwd, { scope: "global" }) ?? {};
   const project =
     loadSupiConfigSectionForScope(section, cwd, {
       scope: "project",

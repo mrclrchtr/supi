@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixedSupiProjectTrust } from "../../src/config/project-trust.ts";
 import {
   clearToolActivations,
@@ -25,18 +25,20 @@ function writeConfig(file: string, config: Record<string, unknown>): void {
 }
 
 describe("setToolsActive", () => {
-  let home: string;
+  let rootDir: string;
   let cwd: string;
 
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(os.tmpdir(), "supi-tool-activation-home-"));
+    rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "supi-tool-activation-root-"));
     cwd = fs.mkdtempSync(path.join(os.tmpdir(), "supi-tool-activation-cwd-"));
+    vi.stubEnv("PI_CODING_AGENT_DIR", path.join(rootDir, ".pi", "agent"));
     clearToolActivations();
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     clearToolActivations();
-    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(rootDir, { recursive: true, force: true });
     fs.rmSync(cwd, { recursive: true, force: true });
   });
 
@@ -46,13 +48,12 @@ describe("setToolsActive", () => {
       section: "debug",
       key,
       cwd,
-      homeDir: home,
       trust: fixedSupiProjectTrust(projectTrusted),
     },
   });
 
   it("records the setting and the scope that supplied it for each name", () => {
-    writeConfig(path.join(home, ".pi/agent/supi/config.json"), {
+    writeConfig(path.join(rootDir, ".pi/agent/supi/config.json"), {
       debug: { globalKey: true, sharedKey: true },
     });
     writeConfig(path.join(cwd, ".pi/supi/config.json"), { debug: { sharedKey: true } });

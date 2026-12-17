@@ -162,10 +162,10 @@ Pi's thinking and tool-detail shortcuts (Ctrl+T and Ctrl+O by default) also work
 SuPi reads profiles from three places. For each field, the first source that sets it wins:
 
 1. `.pi/supi/agents/<id>/profile.json` in the project, only in a trusted project: Pi trusts it and either asked about it because of resources such as `.pi/settings.json`, or you saved a decision with `/trust`
-2. `~/.pi/agent/supi/agents/<id>/profile.json`
+2. `<agent-dir>/supi/agents/<id>/profile.json` ([global config file](../../README.md#global-config-file))
 3. the built-in profiles of this package
 
-So a small file can change one field of a built-in profile. For example, `~/.pi/agent/supi/agents/general/profile.json` with this content keeps your global instruction file out of `general` runs:
+So a small file can change one field of a built-in profile. For example, `<agent-dir>/supi/agents/general/profile.json` with this content keeps your global instruction file out of `general` runs:
 
 ```json
 { "instructionScopes": ["project"] }

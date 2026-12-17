@@ -75,7 +75,6 @@ async function run(lspState: WorkspaceLspRuntimeState, semantic: CapabilityState
 
 describe("semantic health state", () => {
   it("reports configuration failure without scanning when the automatic policy cannot load", async () => {
-    const homeDir = mkdtempSync(path.join(os.tmpdir(), "health-config-home-"));
     markSupiProjectTrusted(cwd);
     mkdirSync(path.join(cwd, ".pi/supi"), { recursive: true });
     writeFileSync(
@@ -90,7 +89,6 @@ describe("semantic health state", () => {
         capability: capability({ kind: "disabled" }, { kind: "disabled" }),
         lspController: null,
         projectTrusted: true,
-        homeDir,
         lastRefreshAttempt: null,
         trackRefreshAttempt: () => undefined,
         maintenanceState: emptyMaintenanceState(),
@@ -107,7 +105,6 @@ describe("semantic health state", () => {
         expect.objectContaining({ type: "configuration-error" }),
       );
     }
-    rmSync(homeDir, { recursive: true, force: true });
   });
 
   it("keeps file-scoped server inventory passive", async () => {

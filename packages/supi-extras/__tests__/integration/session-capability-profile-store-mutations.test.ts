@@ -2,27 +2,29 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { getSupiConfigPath } from "@mrclrchtr/supi-core/config";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createCapabilityProfileStore } from "../../src/session-capability-profile-store.ts";
 
 let root: string;
 let cwd: string;
-let homeDir: string;
 let trusted: boolean;
 let store: ReturnType<typeof createCapabilityProfileStore>;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "supi-profile-store-"));
   cwd = join(root, "project");
-  homeDir = join(root, "home");
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, ".pi", "agent"));
   trusted = true;
-  store = createCapabilityProfileStore({ cwd, homeDir, isProjectTrusted: () => trusted });
+  store = createCapabilityProfileStore({ cwd, isProjectTrusted: () => trusted });
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
 
 function writeConfig(scope: "global" | "project", value: unknown): void {
-  const path = getSupiConfigPath(scope, cwd, { homeDir });
+  const path = getSupiConfigPath(scope, cwd);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(value));
 }
@@ -179,7 +181,7 @@ it.each(["global", "project"] as const)(
   (scope) => {
     store.save(scope, "research", {});
     store.read();
-    const path = getSupiConfigPath(scope, cwd, { homeDir });
+    const path = getSupiConfigPath(scope, cwd);
     writeFileSync(path, '{"other":');
 
     expect(() => store.save(scope, "research", {}, true)).toThrow(path);
@@ -268,7 +270,7 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   "reports failure when the last default cannot be removed",
   () => {
     store.setDefault("global", null);
-    const path = getSupiConfigPath("global", cwd, { homeDir });
+    const path = getSupiConfigPath("global", cwd);
     chmodSync(dirname(path), 0o500);
     try {
       expect(() => store.setDefault("global", undefined)).toThrow();

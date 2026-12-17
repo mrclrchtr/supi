@@ -27,11 +27,10 @@ describe("Context settings", () => {
   });
 
   it("toggles context_report in the running session without /reload", async () => {
-    const homeDir = mkdtempSync(join(tmpdir(), "supi-context-home-"));
     const cwd = mkdtempSync(join(tmpdir(), "supi-context-project-"));
-    tempDirectories.push(homeDir, cwd);
+    tempDirectories.push(cwd);
     const pi = createPiMock();
-    registerContextSettings(pi, homeDir);
+    registerContextSettings(pi);
     const module = collectSettings(pi);
     pi.setActiveTools(["read"]);
 

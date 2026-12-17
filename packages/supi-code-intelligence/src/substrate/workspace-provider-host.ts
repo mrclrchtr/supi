@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
-import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { CFamilyFileAssociationResolver } from "@mrclrchtr/supi-code-runtime/api";
 import { getDefaultWorkspaceRuntime } from "@mrclrchtr/supi-code-runtime/api";
 import { type SupiProjectTrust, supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
@@ -73,19 +73,19 @@ class WorkspaceProviderHost {
   #automaticPathPolicies = new Map<boolean, AutomaticLspPathPolicy>();
   #fileAssociations: CFamilyFileAssociationResolver | null = null;
   #projectTrusted: boolean | null = null;
-  /** One configuration home owns all providers and policies until shutdown. */
-  #homeDir: string | null = null;
+  /** One Pi agent directory owns all providers and policies until shutdown. */
+  #agentDir: string | null = null;
 
   constructor(cwd: string) {
     this.cwd = cwd;
   }
 
-  async acquire(projectTrusted: boolean, homeDir?: string): Promise<WorkspaceProviderHostLease> {
+  async acquire(projectTrusted: boolean): Promise<WorkspaceProviderHostLease> {
     if (this.#closed) throw new Error("Workspace provider host is closed.");
-    const normalizedHome = canonicalPath(homeDir ?? homedir());
-    if (this.#homeDir !== null && this.#homeDir !== normalizedHome) {
+    const agentDir = canonicalPath(getAgentDir());
+    if (this.#agentDir !== null && this.#agentDir !== agentDir) {
       throw new Error(
-        `Workspace ${this.cwd} already uses configuration home ${this.#homeDir}. Cannot use ${normalizedHome} until all existing provider leases are released.`,
+        `Workspace ${this.cwd} already uses Pi agent directory ${this.#agentDir}. Cannot use ${agentDir} until all existing provider leases are released.`,
       );
     }
     if (this.#projectTrusted !== null && this.#projectTrusted !== projectTrusted) {
@@ -94,16 +94,13 @@ class WorkspaceProviderHost {
       );
     }
     // Pi's trust starts LSP; project SuPi config also needs a saved trust decision.
-    const supiTrust = supiProjectTrustFor(this.cwd, projectTrusted, homeDir ? { homeDir } : {});
+    const supiTrust = supiProjectTrustFor(this.cwd, projectTrusted);
     const fileAssociations =
       this.#fileAssociations ?? loadProjectFileAssociations(this.cwd, supiTrust);
     const automaticPathPolicy =
       this.#automaticPathPolicies.get(projectTrusted) ??
-      createDefaultAutomaticLspPathPolicy(this.cwd, {
-        trust: supiTrust,
-        homeDir: normalizedHome,
-      });
-    this.#homeDir = normalizedHome;
+      createDefaultAutomaticLspPathPolicy(this.cwd, { trust: supiTrust });
+    this.#agentDir = agentDir;
     this.#projectTrusted = projectTrusted;
     this.#fileAssociations = fileAssociations;
     this.#automaticPathPolicies.set(projectTrusted, automaticPathPolicy);
@@ -114,7 +111,6 @@ class WorkspaceProviderHost {
         this.#startMissing(projectTrusted, supiTrust, {
           automaticPathPolicy,
           fileAssociations,
-          homeDir: normalizedHome,
         }),
       )
       .catch(() => undefined);
@@ -155,10 +151,9 @@ class WorkspaceProviderHost {
     options: {
       automaticPathPolicy: AutomaticLspPathPolicy;
       fileAssociations: CFamilyFileAssociationResolver;
-      homeDir: string;
     },
   ): Promise<void> {
-    const { automaticPathPolicy, fileAssociations, homeDir } = options;
+    const { automaticPathPolicy, fileAssociations } = options;
     const runtime = getDefaultWorkspaceRuntime();
     if (!this.#treeStarted) {
       this.#treeStarted = true;
@@ -170,8 +165,8 @@ class WorkspaceProviderHost {
     this.#lsp = new LspRuntimeController(this.cwd, runtime, {
       automaticPathPolicy,
       trust: supiTrust,
-      homeDir,
       fileAssociations,
+      isConfigurationCurrent: () => this.#agentDir === canonicalPath(getAgentDir()),
     });
     await this.#lsp.start().catch(() => undefined);
   }
@@ -190,13 +185,12 @@ class WorkspaceProviderHost {
 }
 
 /**
- * Acquire shared providers for one canonical workspace and configuration home.
- * A different home is rejected until all existing leases are released.
- * An omitted home uses the operating system's default home directory.
+ * Acquire shared providers for one canonical workspace and active Pi agent directory.
+ * A different active agent directory is rejected until all existing leases are released.
  */
 export async function acquireWorkspaceProviderHost(
   cwd: string,
-  options: { projectTrusted: boolean; homeDir?: string },
+  options: { projectTrusted: boolean },
 ): Promise<WorkspaceProviderHostLease> {
   const workspace = canonicalPath(cwd);
   for (;;) {
@@ -210,7 +204,7 @@ export async function acquireWorkspaceProviderHost(
     host = new WorkspaceProviderHost(workspace);
     hosts.set(workspace, host);
   }
-  return host.acquire(options.projectTrusted, options.homeDir);
+  return host.acquire(options.projectTrusted);
 }
 
 /** Clear process-shared hosts between isolated tests. */

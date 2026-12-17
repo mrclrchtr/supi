@@ -34,7 +34,6 @@ export class ConsultingRuntime {
   readonly handles = new ConversationHandleStore();
   readonly adapter: ConsultingAgentAdapter;
   #pi: ExtensionAPI;
-  #homeDir: string | undefined;
   #availability: ConsultingAgentAvailability | undefined;
   #refreshGeneration = 0;
   #refreshAbort: AbortController | undefined;
@@ -44,10 +43,9 @@ export class ConsultingRuntime {
   #toolRegistered = false;
   #legacyConfigWarning: string | undefined;
 
-  constructor(options: { pi: ExtensionAPI; adapter: ConsultingAgentAdapter; homeDir?: string }) {
+  constructor(options: { pi: ExtensionAPI; adapter: ConsultingAgentAdapter }) {
     this.#pi = options.pi;
     this.adapter = options.adapter;
-    this.#homeDir = options.homeDir;
     this.#footer = createFooterStatus({
       pi: options.pi,
       key: CONSULTING_FOOTER_KEY,
@@ -94,17 +92,16 @@ export class ConsultingRuntime {
     if (context) this.#footer.bind(context);
     this.#setFooterState("idle");
     const trust = context?.isProjectTrusted
-      ? supiProjectTrustFor(cwd, context.isProjectTrusted(), { homeDir: this.#homeDir })
+      ? supiProjectTrustFor(cwd, context.isProjectTrusted())
       : UNTRUSTED_SUPI_PROJECT;
     this.#warnAboutLegacyConfig(cwd, trust, context);
-    const config = loadConsultingConfig(cwd, trust, this.#homeDir);
+    const config = loadConsultingConfig(cwd, trust);
     const cause: ToolActivationCause = {
       owner: "supi-consulting",
       setting: {
         section: CONSULTING_CONFIG_SECTION,
         key: "agentToolEnabled",
         cwd,
-        homeDir: this.#homeDir,
         trust,
       },
     };
@@ -163,7 +160,7 @@ export class ConsultingRuntime {
     if (!context) return;
     let warning: string | undefined;
     try {
-      const options = { cwd, homeDir: this.#homeDir, trust };
+      const options = { cwd, trust };
       const warnings = [
         checkLegacyAntigravityConfig(options),
         checkLegacyDirectoriesConfig(options),
@@ -185,7 +182,6 @@ export class ConsultingRuntime {
         adapter: this.adapter,
         availability,
         handles: this.handles,
-        homeDir: this.#homeDir,
       });
       this.#toolRegistered = true;
     }

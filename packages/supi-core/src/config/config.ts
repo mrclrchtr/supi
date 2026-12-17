@@ -1,13 +1,12 @@
 // Shared config system for SuPi extensions.
 //
-// Global config: ~/.pi/agent/supi/config.json
+// Global config: <Pi agent dir>/supi/config.json
 // Project config: .pi/supi/config.json (relative to cwd)
 // Resolution: hardcoded defaults ← global ← project
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
-import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
+import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { SupiProjectTrust } from "./project-trust.ts";
 import {
   appliesWithoutTrust,
@@ -16,12 +15,12 @@ import {
   type SupiProjectTrustPolicy,
 } from "./sections.ts";
 
-const GLOBAL_CONFIG_DIR = `${CONFIG_DIR_NAME}/agent/supi`;
 const PROJECT_CONFIG_DIR = `${CONFIG_DIR_NAME}/supi`;
 const CONFIG_FILE = "config.json";
 
-function getGlobalConfigPath(homeDir?: string): string {
-  return path.join(homeDir ?? os.homedir(), GLOBAL_CONFIG_DIR, CONFIG_FILE);
+/** Global config path of the active Pi agent directory; resolved on every call. */
+function getGlobalConfigPath(): string {
+  return path.join(getAgentDir(), "supi", CONFIG_FILE);
 }
 
 function getProjectConfigPath(cwd: string): string {
@@ -29,12 +28,8 @@ function getProjectConfigPath(cwd: string): string {
 }
 
 /** Return the SuPi config file path for one scope. */
-export function getSupiConfigPath(
-  scope: "global" | "project",
-  cwd: string,
-  options?: SupiConfigOptions,
-): string {
-  return scope === "global" ? getGlobalConfigPath(options?.homeDir) : getProjectConfigPath(cwd);
+export function getSupiConfigPath(scope: "global" | "project", cwd: string): string {
+  return scope === "global" ? getGlobalConfigPath() : getProjectConfigPath(cwd);
 }
 
 export function readJsonFile(filePath: string): Record<string, unknown> | null {
@@ -73,23 +68,17 @@ function shallowMerge<T>(base: T, ...overrides: Array<Record<string, unknown> | 
   return result;
 }
 
-export interface SupiConfigOptions {
-  homeDir?: string;
-}
-
 /** Options for reading the values of one scope that apply. */
-export type SupiConfigScopeReadOptions = SupiConfigOptions &
-  (
-    | { scope: "global" }
-    | {
-        scope: "project";
-        /** Trust of the project; without it only keys of the section's declared policy apply. */
-        trust: SupiProjectTrust;
-      }
-  );
+export type SupiConfigScopeReadOptions =
+  | { scope: "global" }
+  | {
+      scope: "project";
+      /** Trust of the project; without it only keys of the section's declared policy apply. */
+      trust: SupiProjectTrust;
+    };
 
 /** Options for loading automatic code-intelligence exclusions. */
-export interface AutomaticExclusionOptions extends SupiConfigOptions {
+export interface AutomaticExclusionOptions {
   /** Trust of the project; decides whether project `lsp` values are checked. */
   trust: SupiProjectTrust;
 }
@@ -108,29 +97,25 @@ export function loadAutomaticExclusionPatterns(
 ): readonly string[] {
   const globalCodeIntelligence = loadSupiConfigSectionForScope("code-intelligence", cwd, {
     scope: "global",
-    homeDir: options.homeDir,
   });
   const projectCodeIntelligence = loadSupiConfigSectionForScope("code-intelligence", cwd, {
     scope: "project",
     trust: options.trust,
   });
-  const globalLsp = loadSupiConfigSectionForScope("lsp", cwd, {
-    scope: "global",
-    homeDir: options.homeDir,
-  });
+  const globalLsp = loadSupiConfigSectionForScope("lsp", cwd, { scope: "global" });
   const projectLsp = loadSupiConfigSectionForScope("lsp", cwd, {
     scope: "project",
     trust: options.trust,
   });
 
-  const legacyPath = findLegacyExclusionPath(cwd, options, globalLsp, projectLsp);
+  const legacyPath = findLegacyExclusionPath(cwd, globalLsp, projectLsp);
   if (legacyPath) {
     throw new Error(
       `Unsupported ${legacyPath.scope} configuration at ${legacyPath.path}: "lsp.exclude" was removed. Move its value to "code-intelligence.exclude". Automatic LSP and broad AST work did not start; reload after migration.`,
     );
   }
 
-  const source = findExclusionSource(cwd, options, {
+  const source = findExclusionSource(cwd, {
     globalCodeIntelligence,
     projectCodeIntelligence,
   });
@@ -149,12 +134,11 @@ interface LegacyExclusionPath {
 
 function findLegacyExclusionPath(
   cwd: string,
-  options: AutomaticExclusionOptions,
   globalLsp: Record<string, unknown> | null,
   projectLsp: Record<string, unknown> | null,
 ): LegacyExclusionPath | null {
   if (globalLsp && Object.hasOwn(globalLsp, "exclude")) {
-    return { scope: "global", path: getSupiConfigPath("global", cwd, options) };
+    return { scope: "global", path: getSupiConfigPath("global", cwd) };
   }
   if (projectLsp && Object.hasOwn(projectLsp, "exclude")) {
     return { scope: "project", path: getSupiConfigPath("project", cwd) };
@@ -164,7 +148,6 @@ function findLegacyExclusionPath(
 
 function findExclusionSource(
   cwd: string,
-  options: AutomaticExclusionOptions,
   sections: {
     globalCodeIntelligence: Record<string, unknown> | null;
     projectCodeIntelligence: Record<string, unknown> | null;
@@ -177,7 +160,7 @@ function findExclusionSource(
   if (globalCodeIntelligence && Object.hasOwn(globalCodeIntelligence, "exclude")) {
     return {
       value: globalCodeIntelligence.exclude,
-      path: getSupiConfigPath("global", cwd, options),
+      path: getSupiConfigPath("global", cwd),
     };
   }
   return null;
@@ -204,12 +187,8 @@ export function loadSupiConfig<T extends object>(
   spec: SupiConfigSection<T>,
   cwd: string,
   trust: SupiProjectTrust,
-  options?: SupiConfigOptions,
 ): T {
-  const globalSection = extractSection(
-    readJsonFile(getGlobalConfigPath(options?.homeDir)),
-    spec.section,
-  );
+  const globalSection = extractSection(readJsonFile(getGlobalConfigPath()), spec.section);
   const projectSection = applicableProjectValues(
     extractSection(readJsonFile(getProjectConfigPath(cwd)), spec.section),
     spec,
@@ -256,9 +235,9 @@ export function loadSupiConfigSectionForScope(
 export function readStoredSupiConfigSection(
   section: string,
   cwd: string,
-  options: { scope: "global" | "project" } & SupiConfigOptions,
+  options: { scope: "global" | "project" },
 ): Record<string, unknown> | null {
-  const config = readJsonFile(getSupiConfigPath(options.scope, cwd, { homeDir: options.homeDir }));
+  const config = readJsonFile(getSupiConfigPath(options.scope, cwd));
   return extractSection(config, section);
 }
 
@@ -275,17 +254,14 @@ export function resolveSupiConfigValueScope(
   section: string,
   key: string,
   cwd: string,
-  options: SupiConfigOptions & { trust: SupiProjectTrust },
+  options: { trust: SupiProjectTrust },
 ): SupiConfigValueScope {
   const project = loadSupiConfigSectionForScope(section, cwd, {
     scope: "project",
     trust: options.trust,
   });
   if (project && Object.hasOwn(project, key)) return "project";
-  const global = loadSupiConfigSectionForScope(section, cwd, {
-    scope: "global",
-    homeDir: options.homeDir,
-  });
+  const global = loadSupiConfigSectionForScope(section, cwd, { scope: "global" });
   if (global && Object.hasOwn(global, key)) return "global";
   return "default";
 }
@@ -299,12 +275,8 @@ export interface SupiConfigLocation {
 /**
  * Write config values for a given extension section.
  */
-export function writeSupiConfig(
-  loc: SupiConfigLocation,
-  value: Record<string, unknown>,
-  options?: SupiConfigOptions,
-): void {
-  const configPath = getSupiConfigPath(loc.scope, loc.cwd, options);
+export function writeSupiConfig(loc: SupiConfigLocation, value: Record<string, unknown>): void {
+  const configPath = getSupiConfigPath(loc.scope, loc.cwd);
 
   const dir = path.dirname(configPath);
   fs.mkdirSync(dir, { recursive: true });
@@ -327,9 +299,8 @@ export function writeSupiConfig(
 export function replaceSupiConfigSection(
   loc: SupiConfigLocation,
   value: Record<string, unknown>,
-  options?: SupiConfigOptions,
 ): void {
-  const configPath = getSupiConfigPath(loc.scope, loc.cwd, options);
+  const configPath = getSupiConfigPath(loc.scope, loc.cwd);
   const existing = readJsonFile(configPath) ?? {};
 
   if (Object.keys(value).length > 0) existing[loc.section] = value;
@@ -353,12 +324,8 @@ export function replaceSupiConfigSection(
  * Remove a key from a config section.
  * Used by `interval default` to remove the project override.
  */
-export function removeSupiConfigKey(
-  loc: SupiConfigLocation,
-  key: string,
-  options?: SupiConfigOptions,
-): void {
-  const configPath = getSupiConfigPath(loc.scope, loc.cwd, options);
+export function removeSupiConfigKey(loc: SupiConfigLocation, key: string): void {
+  const configPath = getSupiConfigPath(loc.scope, loc.cwd);
 
   const existing = readJsonFile(configPath);
   if (!existing) return;

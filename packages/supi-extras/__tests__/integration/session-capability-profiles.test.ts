@@ -11,6 +11,7 @@ function setup() {
 beforeAll(() => initTheme("dark"));
 afterEach(() => {
   for (const session of sessions.splice(0)) session.cleanup();
+  vi.unstubAllEnvs();
 });
 
 describe("capability profile sessions", () => {

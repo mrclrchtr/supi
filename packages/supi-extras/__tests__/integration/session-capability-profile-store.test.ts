@@ -2,23 +2,25 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { getSupiConfigPath } from "@mrclrchtr/supi-core/config";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createCapabilityProfileStore } from "../../src/session-capability-profile-store.ts";
 
 let root: string;
 let cwd: string;
-let homeDir: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "supi-profile-store-"));
   cwd = join(root, "project");
-  homeDir = join(root, "home");
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, ".pi", "agent"));
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
 
 function writeConfig(scope: "global" | "project", value: unknown): void {
-  const path = getSupiConfigPath(scope, cwd, { homeDir });
+  const path = getSupiConfigPath(scope, cwd);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(value));
 }
@@ -37,7 +39,6 @@ it("reads scoped profiles with whole-profile replacement and an inherited defaul
   });
   const catalog = createCapabilityProfileStore({
     cwd,
-    homeDir,
     isProjectTrusted: () => true,
   }).read();
 
@@ -58,7 +59,7 @@ it("reads scoped profiles with whole-profile replacement and an inherited defaul
 });
 
 it("uses an empty catalog for absent config files and ignores untrusted project data", () => {
-  const store = createCapabilityProfileStore({ cwd, homeDir, isProjectTrusted: () => false });
+  const store = createCapabilityProfileStore({ cwd, isProjectTrusted: () => false });
   const empty = {
     entries: [],
     effectiveProfiles: [],
@@ -79,11 +80,11 @@ it.each(["{", "[]", "null", '"invalid"'])(
     writeConfig("global", {
       sessionCapabilities: { profiles: { research: {} }, defaultProfile: "research" },
     });
-    const path = getSupiConfigPath("project", cwd, { homeDir });
+    const path = getSupiConfigPath("project", cwd);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
     let trusted = true;
-    const store = createCapabilityProfileStore({ cwd, homeDir, isProjectTrusted: () => trusted });
+    const store = createCapabilityProfileStore({ cwd, isProjectTrusted: () => trusted });
 
     const catalog = store.read();
     expect(catalog.default).toEqual({ status: "invalid", source: "project" });
@@ -106,7 +107,6 @@ it("reports invalid project overrides while keeping other profiles and raw defau
   });
   const catalog = createCapabilityProfileStore({
     cwd,
-    homeDir,
     isProjectTrusted: () => true,
   }).read();
   expect(catalog.effectiveProfiles.map(({ id }) => id)).toEqual(["writing", "code-review"]);
@@ -133,7 +133,6 @@ it.each([
   writeConfig("project", { sessionCapabilities: section });
   const catalog = createCapabilityProfileStore({
     cwd,
-    homeDir,
     isProjectTrusted: () => true,
   }).read();
   expect(catalog.default).toEqual({ status: "invalid", source: "project" });
@@ -145,14 +144,13 @@ it.each([
 });
 
 it("reports file read errors while keeping valid project profiles available", () => {
-  const path = getSupiConfigPath("global", cwd, { homeDir });
+  const path = getSupiConfigPath("global", cwd);
   mkdirSync(path, { recursive: true });
   writeConfig("project", {
     sessionCapabilities: { profiles: { research: {} }, defaultProfile: "research" },
   });
   const catalog = createCapabilityProfileStore({
     cwd,
-    homeDir,
     isProjectTrusted: () => true,
   }).read();
   expect(catalog.errors).toEqual([{ scope: "global", path, message: expect.any(String) }]);

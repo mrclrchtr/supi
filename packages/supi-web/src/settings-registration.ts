@@ -17,7 +17,7 @@ import {
 import { syncWebSearchTool } from "./tool/web_search/register.ts";
 
 /** Contribute Web settings; changes apply live without /reload. */
-export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
+export function registerWebSettings(pi: ExtensionAPI): void {
   const fixedSettings = defineConfigSettings({
     id: WEB_CONFIG_SECTION,
     label: "Web",
@@ -46,17 +46,16 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
           "Allow agent-selected Firecrawl retrieval using FIRECRAWL_API_KEY; shares public URLs and may consume credits. Ordinary fetches stay direct.",
       },
     ],
-    ...(homeDir ? { homeDir } : {}),
   });
 
   const settings: SettingsModule = {
     ...fixedSettings,
     apply: async (request) => {
       const result = await fixedSettings.apply(request);
-      const trust = supiProjectTrustOf(request.ctx, request.cwd, { homeDir });
+      const trust = supiProjectTrustOf(request.ctx, request.cwd);
       if (request.fieldKey === FIRECRAWL_ENABLED_KEY) {
         const missingKey =
-          loadWebConfig(request.cwd, trust, homeDir).firecrawlEnabled &&
+          loadWebConfig(request.cwd, trust).firecrawlEnabled &&
           !process.env.FIRECRAWL_API_KEY?.trim();
         return {
           ...result,
@@ -69,7 +68,6 @@ export function registerWebSettings(pi: ExtensionAPI, homeDir?: string): void {
         };
       }
       const warning = await syncWebSearchTool(pi, request.cwd, trust, {
-        homeDir,
         checkBxKey: request.fieldKey === WEB_SEARCH_PROVIDER_KEY,
       });
       return warning ? { ...result, notice: { message: warning, level: "warning" } } : result;

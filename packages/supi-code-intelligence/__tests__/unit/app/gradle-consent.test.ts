@@ -16,9 +16,11 @@ let home: string;
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), "gradle-consent-"));
   home = mkdtempSync(join(tmpdir(), "gradle-home-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(home, ".pi", "agent"));
   writeFileSync(join(cwd, "settings.gradle"), "rootProject.name = 'example'\n");
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const dir of [cwd, home]) rmSync(dir, { recursive: true, force: true });
 });
 function save(value: unknown) {
@@ -34,7 +36,7 @@ function setup(trusted = true, hasUI = true) {
     ...base,
     ui: { ...base.ui, select: vi.fn<(...args: unknown[]) => Promise<string | undefined>>() },
   } as unknown as ExtensionContext;
-  const services = registerGradleObservations(pi, { homeDir: home });
+  const services = registerGradleObservations(pi);
   const start = async () => {
     for (const handler of pi.getHandlers("session_start")) await handler({}, ctx);
   };
@@ -104,7 +106,6 @@ it("ignores global Allow, exposes project-only settings, and reset restores aski
   writeSupiConfig(
     { cwd, scope: "global", section: "code-intelligence" },
     { gradleObservation: "allow" },
-    { homeDir: home },
   );
   const { settings, ctx, start } = setup();
   const module = settings();

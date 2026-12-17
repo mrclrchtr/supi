@@ -21,7 +21,6 @@ export interface CiStatusWarningSource {
 async function collectStatusData(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
-  homeDir?: string,
   warningSource?: CiStatusWarningSource,
 ) {
   const workspace = getDefaultWorkspaceRuntime().getWorkspace(ctx.cwd);
@@ -33,7 +32,6 @@ async function collectStatusData(
       semanticState: workspace.semantic.state,
       structuralState: workspace.structural.state,
       projectTrusted: ctx.isProjectTrusted(),
-      homeDir,
       lspController: facts?.lspController,
       automaticPathPolicy: facts?.automaticPathPolicy,
     })),
@@ -56,7 +54,6 @@ interface StatusInteraction {
 /** Register the terminal inspector. Persistent footer contributions have a separate owner. */
 export function registerCiStatusCommand(
   pi: ExtensionAPI,
-  homeDir?: string,
   warningSource?: CiStatusWarningSource,
   getSession?: (ctx: ExtensionContext) => Pick<WorkspaceCodeIntelligenceSession, "health">,
 ): void {
@@ -87,7 +84,7 @@ export function registerCiStatusCommand(
       }
       const current: StatusInteraction = { cancelled: false };
       interaction = current;
-      const observe = () => collectStatusData(pi, ctx, homeDir, warningSource);
+      const observe = () => collectStatusData(pi, ctx, warningSource);
       let checkOffset = 0;
       const check = async (signal: AbortSignal) => {
         const lsp = getWorkspaceLspRuntime(ctx.cwd);

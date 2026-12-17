@@ -187,7 +187,6 @@ const auxiliaryModels = {
 const loaders: Array<{ handleInput: (data: string) => void; dispose?: () => void }> = [];
 let root: string;
 let agentDir: string;
-let homeDir: string;
 let cwd: string;
 
 beforeAll(() => initTheme("dark"));
@@ -195,8 +194,7 @@ beforeAll(() => initTheme("dark"));
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "plan-critique-"));
   agentDir = join(root, "agent");
-  // Global SuPi settings resolve from here, never from the developer's home directory.
-  homeDir = join(root, "home");
+  // Global SuPi settings resolve from the Pi agent directory, never from the developer's.
   cwd = join(root, "repo");
   mkdirSync(agentDir, { recursive: true });
   mkdirSync(join(cwd, ".git"), { recursive: true });
@@ -245,7 +243,7 @@ interface Setup {
 /** Invoke the captured command handler with a TUI loader that runs its operation. */
 async function invoke(setup: Setup = {}) {
   const pi = createPiMock();
-  registerPlanCritiqueCommand(pi, homeDir);
+  registerPlanCritiqueCommand(pi);
   const working: string[] = [];
   pi.events.on("supi:working:start", () => working.push("start"));
   pi.events.on("supi:working:end", () => working.push("end"));
@@ -254,9 +252,7 @@ async function invoke(setup: Setup = {}) {
   Object.assign(pi, { sendUserMessage, appendEntry });
   setup.prepare?.(pi);
   if (setup.settings) {
-    writeSupiConfig({ section: "plan-critique", scope: "project", cwd }, setup.settings, {
-      homeDir,
-    });
+    writeSupiConfig({ section: "plan-critique", scope: "project", cwd }, setup.settings);
   }
 
   const base = testModelContext() as unknown as Record<string, unknown>;
@@ -337,7 +333,7 @@ function loadedSkill(name: string, disableModelInvocation = false): Skill {
 /** The Plan Critique settings module as `/supi-settings` collects it. */
 function planCritiqueSettingsModule() {
   const pi = createPiMock();
-  registerPlanCritiqueSettings(pi, homeDir);
+  registerPlanCritiqueSettings(pi);
   const collector = createSettingsContributionCollector();
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, collector);
   const [module, ...others] = collector.result().modules;
@@ -1110,7 +1106,7 @@ describe("/supi-plan-critique continuing the earlier Plan Critic", () => {
 
   it("completes the fresh argument", () => {
     const pi = createPiMock();
-    registerPlanCritiqueCommand(pi, homeDir);
+    registerPlanCritiqueCommand(pi);
     const command = pi.commands.get(PLAN_CRITIQUE_COMMAND) as {
       getArgumentCompletions: (prefix: string) => Array<{ value: string }> | null;
     };

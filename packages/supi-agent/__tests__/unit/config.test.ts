@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fixedSupiProjectTrust, writeSupiConfig } from "@mrclrchtr/supi-core/config";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const settingsMocks = vi.hoisted(() => ({
   define: vi.fn((options) => options),
@@ -28,40 +28,38 @@ function makeTempDir(): string {
 }
 
 describe("Agent Run config", () => {
-  beforeEach(() => vi.clearAllMocks());
+  let root: string;
+  let agentDir: string;
+  let cwd: string;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    root = makeTempDir();
+    agentDir = path.join(root, ".pi", "agent");
+    cwd = path.join(root, "repo");
+    fs.mkdirSync(cwd, { recursive: true });
+  });
+
+  afterEach(() => {
+    agentProfileCatalogueStore.clear();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 
   it("enables the Agent Run tool by default", () => {
-    const homeDir = makeTempDir();
-    try {
-      expect(
-        loadAgentConfig(path.join(homeDir, "repo"), fixedSupiProjectTrust(true), homeDir),
-      ).toEqual({
-        agentToolEnabled: true,
-        maxConcurrentRuns: 4,
-        bootstrapCommand: "",
-      });
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    expect(loadAgentConfig(cwd, fixedSupiProjectTrust(true))).toEqual({
+      agentToolEnabled: true,
+      maxConcurrentRuns: 4,
+      bootstrapCommand: "",
+    });
   });
 
   it("loads a project setting that disables the Agent Run tool", () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    fs.mkdirSync(cwd, { recursive: true });
-    try {
-      writeSupiConfig(
-        { section: AGENT_CONFIG_SECTION, scope: "project", cwd },
-        { agentToolEnabled: false },
-        { homeDir },
-      );
+    writeSupiConfig(
+      { section: AGENT_CONFIG_SECTION, scope: "project", cwd },
+      { agentToolEnabled: false },
+    );
 
-      expect(loadAgentConfig(cwd, fixedSupiProjectTrust(true), homeDir).agentToolEnabled).toBe(
-        false,
-      );
-    } finally {
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    expect(loadAgentConfig(cwd, fixedSupiProjectTrust(true)).agentToolEnabled).toBe(false);
   });
 
   it("registers the Agent Run availability setting", () => {
@@ -82,37 +80,26 @@ describe("Agent Run config", () => {
   });
 
   it("applies Agent Run availability changes to the current session", async () => {
-    const homeDir = makeTempDir();
-    const cwd = path.join(homeDir, "repo");
-    fs.mkdirSync(cwd, { recursive: true });
     const pi = createPiMock();
     pi.setActiveTools(["read", "agent_run"]);
+    await agentProfileCatalogueStore.reload({ cwd, agentDir, projectTrusted: false });
+    registerAgentSettings(pi);
+    const options = settingsMocks.define.mock.calls.at(-1)?.[0] as
+      | { afterPersist?: (change: { cwd: string }) => void }
+      | undefined;
 
-    try {
-      await agentProfileCatalogueStore.reload({ cwd, agentDir: homeDir, projectTrusted: false });
-      registerAgentSettings(pi, homeDir);
-      const options = settingsMocks.define.mock.calls.at(-1)?.[0] as
-        | { afterPersist?: (change: { cwd: string }) => void }
-        | undefined;
+    writeSupiConfig(
+      { section: AGENT_CONFIG_SECTION, scope: "project", cwd },
+      { agentToolEnabled: false },
+    );
+    options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
+    expect(pi.getActiveTools()).toEqual(["read"]);
 
-      writeSupiConfig(
-        { section: AGENT_CONFIG_SECTION, scope: "project", cwd },
-        { agentToolEnabled: false },
-        { homeDir },
-      );
-      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
-      expect(pi.getActiveTools()).toEqual(["read"]);
-
-      writeSupiConfig(
-        { section: AGENT_CONFIG_SECTION, scope: "project", cwd },
-        { agentToolEnabled: true },
-        { homeDir },
-      );
-      options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
-      expect(pi.getActiveTools()).toEqual(["read", "agent_run"]);
-    } finally {
-      agentProfileCatalogueStore.clear();
-      fs.rmSync(homeDir, { recursive: true, force: true });
-    }
+    writeSupiConfig(
+      { section: AGENT_CONFIG_SECTION, scope: "project", cwd },
+      { agentToolEnabled: true },
+    );
+    options?.afterPersist?.({ cwd, trust: fixedSupiProjectTrust(true) } as never);
+    expect(pi.getActiveTools()).toEqual(["read", "agent_run"]);
   });
 });

@@ -2,16 +2,26 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fixedSupiProjectTrust } from "@mrclrchtr/supi-core/config";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getServerForFile, loadConfig } from "../../src/config/config.ts";
+
+let agentDir = "";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  if (agentDir) fs.rmSync(agentDir, { recursive: true, force: true });
+  agentDir = "";
 });
 
 function makeTmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "lsp-config-test-"));
 }
+
+beforeEach(() => {
+  agentDir = makeTmpDir();
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+});
 
 describe("loadConfig", () => {
   it("loads defaults when no project config exists", () => {
@@ -92,9 +102,9 @@ describe("loadConfig", () => {
 
   it("emits one warning for invalid built-in fields across config scopes", () => {
     const tmpDir = makeTmpDir();
-    fs.mkdirSync(path.join(tmpDir, ".pi", "agent", "supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "agent", "supi", "config.json"),
+      path.join(agentDir, "supi", "config.json"),
       JSON.stringify({ lsp: { servers: { typescript: { args: "--invalid" } } } }),
     );
     fs.mkdirSync(path.join(tmpDir, ".pi", "supi"), { recursive: true });
@@ -104,7 +114,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.typescript?.args).toEqual(["--stdio"]);
     expect(config.servers.typescript?.env).toBeUndefined();
@@ -160,9 +170,9 @@ describe("loadConfig", () => {
 
   it("skips a custom server when a later scope contains an invalid field", () => {
     const tmpDir = makeTmpDir();
-    fs.mkdirSync(path.join(tmpDir, ".pi", "agent", "supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "agent", "supi", "config.json"),
+      path.join(agentDir, "supi", "config.json"),
       JSON.stringify({
         lsp: { servers: { zig: { command: "zls", fileTypes: ["zig"] } } },
       }),
@@ -174,7 +184,7 @@ describe("loadConfig", () => {
     );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.zig).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
@@ -183,32 +193,29 @@ describe("loadConfig", () => {
 
   it("ignores project server overrides when the project is untrusted", () => {
     const tmpDir = makeTmpDir();
-    const homeDir = makeTmpDir();
     fs.mkdirSync(path.join(tmpDir, ".pi/supi"), { recursive: true });
     fs.writeFileSync(
       path.join(tmpDir, ".pi/supi/config.json"),
       JSON.stringify({ lsp: { servers: { typescript: { command: "project-server" } } } }),
     );
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({ lsp: { servers: { typescript: { command: "global-server" } } } }),
     );
 
     expect(
-      loadConfig(tmpDir, { homeDir, trust: fixedSupiProjectTrust(false) }).servers.typescript
-        ?.command,
+      loadConfig(tmpDir, { trust: fixedSupiProjectTrust(false) }).servers.typescript?.command,
     ).toBe("global-server");
     fs.rmSync(tmpDir, { recursive: true });
-    fs.rmSync(homeDir, { recursive: true });
   });
 
   it("merges global config per language key", () => {
     const tmpDir = makeTmpDir();
 
-    fs.mkdirSync(path.join(tmpDir, ".pi", "agent", "supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "agent", "supi", "config.json"),
+      path.join(agentDir, "supi", "config.json"),
       JSON.stringify({
         lsp: {
           servers: {
@@ -218,7 +225,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.python?.command).toBe("pylsp");
     expect(config.servers.python?.fileTypes).toContain("py");
 
@@ -228,9 +235,9 @@ describe("loadConfig", () => {
   it("project overrides take precedence over global for same key", () => {
     const tmpDir = makeTmpDir();
 
-    fs.mkdirSync(path.join(tmpDir, ".pi", "agent", "supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "agent", "supi", "config.json"),
+      path.join(agentDir, "supi", "config.json"),
       JSON.stringify({
         lsp: {
           servers: {
@@ -252,7 +259,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript?.command).toBe("project-ts-lsp");
     // args was not overridden by project, so it should come from global
     expect(config.servers.typescript?.args).toEqual(["--global"]);
@@ -263,9 +270,9 @@ describe("loadConfig", () => {
   it("project config can re-enable a server disabled globally", () => {
     const tmpDir = makeTmpDir();
 
-    fs.mkdirSync(path.join(tmpDir, ".pi", "agent", "supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "agent", "supi", "config.json"),
+      path.join(agentDir, "supi", "config.json"),
       JSON.stringify({
         lsp: {
           servers: {
@@ -287,7 +294,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript).toBeDefined();
     expect(config.servers.typescript?.command).toBe("vtsls");
 
@@ -317,10 +324,9 @@ describe("loadConfig", () => {
 
   it("replaces inherited server settings as one JSON object", () => {
     const tmpDir = makeTmpDir();
-    const homeDir = makeTmpDir();
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({
         lsp: {
           servers: {
@@ -347,21 +353,19 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript?.settings).toEqual({
       typescript: { analysis: { typeCheckingMode: "strict" } },
     });
     expect(config.servers.typescript?.initializationOptions).toEqual({ from: "project" });
     fs.rmSync(tmpDir, { recursive: true });
-    fs.rmSync(homeDir, { recursive: true });
   });
 
   it("accepts an explicit empty settings object to clear inheritance", () => {
     const tmpDir = makeTmpDir();
-    const homeDir = makeTmpDir();
-    fs.mkdirSync(path.join(homeDir, ".pi/agent/supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(homeDir, ".pi/agent/supi/config.json"),
+      path.join(agentDir, "supi/config.json"),
       JSON.stringify({
         lsp: { servers: { typescript: { settings: { python: { analysis: {} } } } } },
       }),
@@ -373,11 +377,9 @@ describe("loadConfig", () => {
     );
 
     expect(
-      loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir }).servers.typescript
-        ?.settings,
+      loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) }).servers.typescript?.settings,
     ).toEqual({});
     fs.rmSync(tmpDir, { recursive: true });
-    fs.rmSync(homeDir, { recursive: true });
   });
 
   it("ignores a non-object server settings value", () => {
@@ -474,9 +476,9 @@ describe("loadConfig", () => {
   it("project re-enable overrides global per-language disable", () => {
     const tmpDir = makeTmpDir();
 
-    fs.mkdirSync(path.join(tmpDir, ".pi", "agent", "supi"), { recursive: true });
+    fs.mkdirSync(path.join(agentDir, "supi"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "agent", "supi", "config.json"),
+      path.join(agentDir, "supi", "config.json"),
       JSON.stringify({
         lsp: {
           servers: {
@@ -499,7 +501,7 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true), homeDir: tmpDir });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
     expect(config.servers.typescript).toBeDefined();
     expect(config.servers.typescript?.command).toBe("vtsls");
 
@@ -525,7 +527,6 @@ describe("loadConfig", () => {
 
   it("keeps the clangd route when project file associations are present", () => {
     const tmpDir = makeTmpDir();
-    const homeDir = makeTmpDir();
     fs.mkdirSync(path.join(tmpDir, ".pi", "supi"), { recursive: true });
     fs.writeFileSync(
       path.join(tmpDir, ".pi", "supi", "config.json"),
@@ -536,12 +537,11 @@ describe("loadConfig", () => {
       }),
     );
 
-    const config = loadConfig(tmpDir, { homeDir, trust: fixedSupiProjectTrust(true) });
+    const config = loadConfig(tmpDir, { trust: fixedSupiProjectTrust(true) });
 
     expect(config.servers.c?.command).toBe("clangd");
     expect(getServerForFile(config, "include/api.h")?.[0]).toBe("c");
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    fs.rmSync(homeDir, { recursive: true, force: true });
   });
 
   it("resolves cpp alias to c when overriding", () => {
@@ -567,7 +567,9 @@ describe("loadConfig", () => {
 });
 
 describe("getServerForFile", () => {
-  const config = loadConfig(os.tmpdir(), { trust: fixedSupiProjectTrust(true) });
+  function defaultConfig() {
+    return loadConfig(os.tmpdir(), { trust: fixedSupiProjectTrust(true) });
+  }
 
   it.each([
     ["src/index.ts", "typescript"],
@@ -584,16 +586,16 @@ describe("getServerForFile", () => {
     ["paper.tex", "latex"],
     ["references.bib", "latex"],
   ])("maps %s to %s", (file, serverName) => {
-    const result = getServerForFile(config, file);
+    const result = getServerForFile(defaultConfig(), file);
     expect(result).not.toBeNull();
     expect(result?.[0]).toBe(serverName);
   });
 
   it("returns null for unknown extensions", () => {
-    expect(getServerForFile(config, "readme.txt")).toBeNull();
+    expect(getServerForFile(defaultConfig(), "readme.txt")).toBeNull();
   });
 
   it("returns null for files without extension", () => {
-    expect(getServerForFile(config, "Makefile")).toBeNull();
+    expect(getServerForFile(defaultConfig(), "Makefile")).toBeNull();
   });
 });

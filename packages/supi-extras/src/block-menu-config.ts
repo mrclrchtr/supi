@@ -21,8 +21,8 @@ export const BLOCK_MENU_CONFIG = defineSupiConfigSection({
   trustExemptKeys: ["enabled"],
 });
 
-export function loadBlockMenuConfig(cwd: string, homeDir?: string): BlockMenuConfig {
-  const raw = loadSupiConfig(BLOCK_MENU_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir });
+export function loadBlockMenuConfig(cwd: string): BlockMenuConfig {
+  const raw = loadSupiConfig(BLOCK_MENU_CONFIG, cwd, UNTRUSTED_SUPI_PROJECT);
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : BLOCK_MENU_DEFAULTS.enabled,
   };

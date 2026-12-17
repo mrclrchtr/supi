@@ -159,7 +159,7 @@ The report needs no **Debug** or **Local reviewer replay** setting. See [Review 
 
 ## Settings
 
-Open `/supi-settings` and select **Review**. The settings are in the `review` section of `~/.pi/agent/supi/config.json` (all projects) or `.pi/supi/config.json` (one project). Most project values apply only in a trusted project; see [Privacy and security](#privacy-and-security).
+Open `/supi-settings` and select **Review**. The settings are in the `review` section of `<agent-dir>/supi/config.json` (all projects; see [global config file](../../README.md#global-config-file)) or `.pi/supi/config.json` (one project). Most project values apply only in a trusted project; see [Privacy and security](#privacy-and-security).
 
 | Label | Key | Default | Effect |
 |---|---|---|---|

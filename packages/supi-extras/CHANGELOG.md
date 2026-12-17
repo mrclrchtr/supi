@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- **Breaking:** Global **Input**, **Footer**, **Codemode View**, **Block Menu**, and **Bash Timeout** settings and session capability profiles now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
+
 ## [21.0.0]
 
 - On macOS, click an inline `read` image in fullscreen Pi to open the current file in Preview. No temporary copy is created.

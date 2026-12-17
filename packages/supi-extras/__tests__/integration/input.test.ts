@@ -17,7 +17,7 @@ it("opts into a standalone frame and respects an existing editor on startup", as
     rmSync(cwd, { recursive: true, force: true });
   });
   const pi = createPiMock();
-  input(pi, cwd);
+  input(pi);
   let settings: SettingsModule | undefined;
   pi.events.emit(SUPI_SETTINGS_COLLECT_EVENT, {
     add(module: SettingsModule) {

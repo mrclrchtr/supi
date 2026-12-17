@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { SettingsModule } from "@mrclrchtr/supi-core/settings";
 import { createPiMock, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerLspSettings } from "../../../../src/substrate/lsp/settings.ts";
 
 const settingsSpies = vi.hoisted(() => ({
@@ -41,6 +41,7 @@ vi.mock("@mrclrchtr/supi-lsp/api", async (importOriginal) => {
 });
 
 const tempDirs: string[] = [];
+let agentDir: string;
 
 function makeTempDir(): string {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-settings-test-"));
@@ -57,15 +58,21 @@ function projectConfigPath(cwd: string): string {
   return path.join(cwd, ".pi/supi/config.json");
 }
 
-function globalConfigPath(homeDir: string): string {
-  return path.join(homeDir, ".pi/agent/supi/config.json");
+function globalConfigPath(): string {
+  return path.join(agentDir, "supi/config.json");
 }
 
 function makeTrustedContext(trusted = true) {
   return { isProjectTrusted: () => trusted };
 }
 
+beforeEach(() => {
+  agentDir = makeTempDir();
+  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
   for (const directory of tempDirs.splice(0)) {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -107,12 +114,11 @@ describe("LSP settings UI", () => {
   it("reads inherited enablement and lets project true override global false", async () => {
     const cwd = makeTempDir();
     markSupiProjectTrusted(cwd);
-    const homeDir = makeTempDir();
-    writeConfig(globalConfigPath(homeDir), {
+    writeConfig(globalConfigPath(), {
       lsp: { servers: { python: { enabled: false } } },
     });
 
-    registerLspSettings(createPiMock(), homeDir);
+    registerLspSettings(createPiMock());
     const module = registeredModule();
     const context = makeTrustedContext();
 
@@ -132,9 +138,9 @@ describe("LSP settings UI", () => {
 
     const project = JSON.parse(fs.readFileSync(projectConfigPath(cwd), "utf8"));
     expect(project.lsp.servers.python.enabled).toBe(true);
-    expect(
-      JSON.parse(fs.readFileSync(globalConfigPath(homeDir), "utf8")).lsp.servers.python.enabled,
-    ).toBe(false);
+    expect(JSON.parse(fs.readFileSync(globalConfigPath(), "utf8")).lsp.servers.python.enabled).toBe(
+      false,
+    );
     await expect(
       module.read({ scope: "project", cwd, ctx: context as never }),
     ).resolves.toMatchObject({
@@ -146,7 +152,6 @@ describe("LSP settings UI", () => {
 
   it("inherits by deleting only enabled and removes empty server entries", async () => {
     const cwd = makeTempDir();
-    const homeDir = makeTempDir();
     writeConfig(projectConfigPath(cwd), {
       lsp: {
         servers: {
@@ -160,7 +165,7 @@ describe("LSP settings UI", () => {
       },
     });
 
-    registerLspSettings(createPiMock(), homeDir);
+    registerLspSettings(createPiMock());
     const module = registeredModule();
     await module.apply({
       scope: "project",
@@ -183,8 +188,7 @@ describe("LSP settings UI", () => {
 
   it("writes global and project enablement to their own config paths", async () => {
     const cwd = makeTempDir();
-    const homeDir = makeTempDir();
-    registerLspSettings(createPiMock(), homeDir);
+    registerLspSettings(createPiMock());
     const module = registeredModule();
 
     await module.apply({
@@ -200,7 +204,7 @@ describe("LSP settings UI", () => {
       action: { kind: "set", value: JSON.stringify({ ruby: "enabled" }) },
     });
 
-    expect(JSON.parse(fs.readFileSync(globalConfigPath(homeDir), "utf8"))).toMatchObject({
+    expect(JSON.parse(fs.readFileSync(globalConfigPath(), "utf8"))).toMatchObject({
       lsp: { servers: { ruby: { enabled: false } } },
     });
     expect(JSON.parse(fs.readFileSync(projectConfigPath(cwd), "utf8"))).toMatchObject({
@@ -210,8 +214,7 @@ describe("LSP settings UI", () => {
 
   it("does not use untrusted project server values for the effective control", async () => {
     const cwd = makeTempDir();
-    const homeDir = makeTempDir();
-    writeConfig(globalConfigPath(homeDir), {
+    writeConfig(globalConfigPath(), {
       lsp: { servers: { python: { enabled: false } } },
     });
     writeConfig(projectConfigPath(cwd), {
@@ -223,7 +226,7 @@ describe("LSP settings UI", () => {
       },
     });
 
-    registerLspSettings(createPiMock(), homeDir);
+    registerLspSettings(createPiMock());
     const module = registeredModule();
     const context = makeTrustedContext(false);
 

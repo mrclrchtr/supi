@@ -31,6 +31,7 @@ const captures = new Set<string>();
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "gradle-output-"));
   home = mkdtempSync(join(tmpdir(), "gradle-output-home-"));
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(home, ".pi", "agent"));
   put("settings.gradle.kts", 'rootProject.name = "model"');
   put("notes.txt", "generic navigation");
   put(
@@ -88,9 +89,8 @@ function model(selectedRoot = root): GradleObservation {
 function setup(query: GradleModelQuery = async (selectedRoot) => model(selectedRoot)) {
   const pi = createPiMock();
   const ctx = makeCtx({ cwd: root, hasUI: false }) as unknown as ExtensionContext;
-  const service = registerGradleObservations(pi, { homeDir: home, query }).forContext(ctx);
+  const service = registerGradleObservations(pi, { query }).forContext(ctx);
   const session = new WorkspaceCodeIntelligenceSession(root);
-  session.setHomeDir(home);
   session.setProjectTrusted(true);
   session.setGradleObserver(service);
   const orient = async (input: object = {}, deadline?: number) =>
@@ -106,7 +106,7 @@ function capture(text: string): string {
 it("Overview, Orientation, structured evidence, and captures distinguish model identity from declarations", async () => {
   const query = vi.fn<GradleModelQuery>(async (selectedRoot) => model(selectedRoot));
   const { service, orient } = setup(query);
-  const overview = await collectOverview(root, fixedSupiProjectTrust(true), home, service);
+  const overview = await collectOverview(root, fixedSupiProjectTrust(true), service);
   const orientation = await orient();
   for (const text of [overview?.content ?? "", orientation.content]) {
     expect(text).toContain("Gradle model observation");

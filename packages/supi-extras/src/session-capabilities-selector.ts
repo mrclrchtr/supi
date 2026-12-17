@@ -19,7 +19,6 @@ import {
 
 interface SelectorOptions {
   ctx: ExtensionCommandContext;
-  homeDir?: string;
   state: SessionCapabilityState;
   tools: CapabilityToolItem[];
   skills: SessionCapabilitySkill[] | undefined;
@@ -32,8 +31,7 @@ export async function openCapabilitySelector(options: SelectorOptions): Promise<
   const { ctx, state, tools, skills } = options;
   const store = createCapabilityProfileStore({
     cwd: ctx.cwd,
-    homeDir: options.homeDir,
-    isProjectTrusted: () => isSupiProjectConfigTrusted(ctx, { homeDir: options.homeDir }),
+    isProjectTrusted: () => isSupiProjectConfigTrusted(ctx),
   });
   let initialSection: CapabilitySection = "tools";
   while (true) {
@@ -41,7 +39,7 @@ export async function openCapabilitySelector(options: SelectorOptions): Promise<
       catalog: store.read(),
       tools,
       skills,
-      projectTrusted: isSupiProjectConfigTrusted(ctx, { homeDir: options.homeDir }),
+      projectTrusted: isSupiProjectConfigTrusted(ctx),
     });
     const action = await ctx.ui.custom<CapabilityProfileAction | undefined>(
       (tui, theme, _keys, done) =>

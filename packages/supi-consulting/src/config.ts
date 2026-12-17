@@ -36,12 +36,8 @@ export const CONSULTING_CONFIG = defineSupiConfigSection({
 });
 
 /** Load scoped configuration; untrusted projects cannot grant external directory access. */
-export function loadConsultingConfig(
-  cwd: string,
-  trust: SupiProjectTrust,
-  homeDir?: string,
-): ConsultingConfig {
-  const raw = loadSupiConfig(CONSULTING_CONFIG, cwd, trust, { homeDir });
+export function loadConsultingConfig(cwd: string, trust: SupiProjectTrust): ConsultingConfig {
+  const raw = loadSupiConfig(CONSULTING_CONFIG, cwd, trust);
   return {
     agentToolEnabled:
       typeof raw.agentToolEnabled === "boolean"
@@ -66,9 +62,8 @@ export function validateAdditionalDirectories(value: unknown): string[] {
 export async function resolveAdditionalDirectories(
   cwd: string,
   trust: SupiProjectTrust,
-  homeDir?: string,
 ): Promise<string[]> {
-  const config = loadConsultingConfig(cwd, trust, homeDir);
+  const config = loadConsultingConfig(cwd, trust);
   const directories = await Promise.all(
     config.additionalDirectories.map(async (path) => {
       try {

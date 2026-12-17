@@ -8,7 +8,6 @@ import { prepareWorkspaceOutput } from "../tool/code_orientation/workspace-outpu
 export async function collectOverview(
   cwd: string,
   trust: SupiProjectTrust,
-  homeDir?: string,
   gradleObserver?: import("../analysis/gradle/types.ts").GradleObserver,
 ) {
   try {
@@ -16,7 +15,7 @@ export async function collectOverview(
   } catch {
     return null;
   }
-  const exclude = loadAutomaticExclusionPatterns(cwd, { trust, homeDir });
+  const exclude = loadAutomaticExclusionPatterns(cwd, { trust });
   const control = { deadline: Date.now() + 10_000 };
   let observation = await observeWorkspace(cwd, {
     exclude,

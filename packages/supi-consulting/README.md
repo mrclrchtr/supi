@@ -109,7 +109,7 @@ Open `/supi-settings` and go to **Consulting**. Both settings exist in global an
 | Consultation tool | `consulting.agentToolEnabled` | on | Turns `consulting_run` and the availability check on or off. Applies at once |
 | Additional directories | `consulting.additionalDirectories` | empty | Absolute directories that every Consultation can read and change, also without Workspace Access. Applies to the next Consultation or follow-up |
 
-Enter additional directories as a comma-separated list. SuPi does no shell expansion and no glob matching. For a path that contains a comma, edit the configuration file (`~/.pi/agent/supi/config.json` or `.pi/supi/config.json`):
+Enter additional directories as a comma-separated list. SuPi does no shell expansion and no glob matching. For a path that contains a comma, edit the configuration file (`<agent-dir>/supi/config.json` for all projects or `.pi/supi/config.json` for one project; see [global config file](../../README.md#global-config-file)):
 
 ```json
 {

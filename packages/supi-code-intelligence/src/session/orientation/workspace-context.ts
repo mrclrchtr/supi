@@ -30,7 +30,6 @@ export async function orientWorkspaceContext(
   request: OrientationWorkflowInput,
   options: {
     cwd: string;
-    homeDir?: string;
     projectTrusted: boolean;
     gradleObserver?: import("../../analysis/gradle/types.ts").GradleObserver;
   },
@@ -45,8 +44,7 @@ export async function orientWorkspaceContext(
     if (!selected) return null;
     let focus = selected.path;
     const exclude = loadAutomaticExclusionPatterns(options.cwd, {
-      homeDir: options.homeDir,
-      trust: supiProjectTrustFor(options.cwd, options.projectTrusted, { homeDir: options.homeDir }),
+      trust: supiProjectTrustFor(options.cwd, options.projectTrusted),
     });
     if (focus) await assertFocusPath(options.cwd, focus);
     let observation = await initialObservation(options.cwd, focus, exclude, control);

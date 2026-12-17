@@ -15,18 +15,16 @@ const inputConfig = defineSupiConfigSection({
 });
 
 /** Contribute the frame preference without taking over Pi's editor. */
-export default function input(pi: ExtensionAPI, homeDir?: string): void {
+export default function input(pi: ExtensionAPI): void {
   const setFrame = registerInputFrame(
     pi,
-    ({ cwd }) =>
-      loadSupiConfig(inputConfig, cwd, UNTRUSTED_SUPI_PROJECT, { homeDir }).frame === true,
+    ({ cwd }) => loadSupiConfig(inputConfig, cwd, UNTRUSTED_SUPI_PROJECT).frame === true,
   );
 
   registerSettings(
     pi,
     defineConfigSettings({
       id: "input",
-      homeDir,
       label: "Input",
       section: "input",
       defaults,

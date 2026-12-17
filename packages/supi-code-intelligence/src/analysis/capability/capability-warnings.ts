@@ -156,7 +156,6 @@ export class CapabilityWarningState {
 export interface CapabilityWarningConfigOptions {
   /** Pi's trust decision for the project (`ctx.isProjectTrusted()`). */
   readonly projectTrusted?: boolean;
-  readonly homeDir?: string;
   /** Reuse the active automatic policy instead of reading a new snapshot. */
   readonly automaticPathPolicy?: AutomaticLspPathPolicy;
 }
@@ -168,9 +167,7 @@ export function gatherCapabilityWarningInput(
   options: CapabilityWarningConfigOptions = {},
 ): CapabilityWarningInput {
   // Pi's trust gates the runtime; project SuPi config also needs a saved trust decision.
-  const trust = supiProjectTrustFor(cwd, options.projectTrusted === true, {
-    homeDir: options.homeDir,
-  });
+  const trust = supiProjectTrustFor(cwd, options.projectTrusted === true);
   const structuralState = getDefaultWorkspaceRuntime().getWorkspace(cwd).structural.state;
   let explicitlyDisabledLanguages: string[] = [];
   let missingServers: NormalizedMissingServerEvidence[] = [];
@@ -185,13 +182,9 @@ export function gatherCapabilityWarningInput(
       // Build and validate the policy before scanning. A failed policy must
       // not fall through to an unprotected workspace scan.
       const automaticPathPolicy =
-        options.automaticPathPolicy ??
-        createDefaultAutomaticLspPathPolicy(cwd, { trust, homeDir: options.homeDir });
-      const config = loadConfig(cwd, { trust, homeDir: options.homeDir });
-      explicitlyDisabledLanguages = getExplicitlyDisabledLanguages(cwd, {
-        trust,
-        homeDir: options.homeDir,
-      });
+        options.automaticPathPolicy ?? createDefaultAutomaticLspPathPolicy(cwd, { trust });
+      const config = loadConfig(cwd, { trust });
+      explicitlyDisabledLanguages = getExplicitlyDisabledLanguages(cwd, { trust });
       missingServers = scanMissingServers(config, cwd, undefined, automaticPathPolicy);
     }
   } catch (error: unknown) {

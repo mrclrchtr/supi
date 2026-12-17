@@ -18,15 +18,17 @@ const roots: string[] = [];
 beforeEach(async () => {
   const root = await mkdtemp(join(tmpdir(), "supi-consulting-settings-test-"));
   roots.push(root);
+  vi.stubEnv("PI_CODING_AGENT_DIR", join(root, ".pi", "agent"));
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 describe("Consulting settings", () => {
   it("defaults the agent tool to enabled", () => {
-    expect(loadConsultingConfig("/missing", fixedSupiProjectTrust(true), roots[0])).toEqual(
+    expect(loadConsultingConfig("/missing", fixedSupiProjectTrust(true))).toEqual(
       CONSULTING_DEFAULTS,
     );
   });
@@ -35,9 +37,8 @@ describe("Consulting settings", () => {
     writeSupiConfig(
       { section: "antigravity", scope: "global", cwd: "/missing" },
       { agentToolEnabled: false },
-      { homeDir: roots[0] },
     );
-    expect(loadConsultingConfig("/missing", fixedSupiProjectTrust(true), roots[0])).toEqual(
+    expect(loadConsultingConfig("/missing", fixedSupiProjectTrust(true))).toEqual(
       CONSULTING_DEFAULTS,
     );
   });
@@ -52,22 +53,21 @@ describe("Consulting settings", () => {
       writeSupiConfig(
         { section: CONSULTING_CONFIG_SECTION, scope: "global", cwd: root },
         { additionalDirectories: directories },
-        { homeDir: root },
       );
     save([directory, alias]);
-    expect(await resolveAdditionalDirectories(root, fixedSupiProjectTrust(true), root)).toEqual([
+    expect(await resolveAdditionalDirectories(root, fixedSupiProjectTrust(true))).toEqual([
       await realpath(directory),
     ]);
     save([join(root, "missing")]);
-    await expect(
-      resolveAdditionalDirectories(root, fixedSupiProjectTrust(true), root),
-    ).rejects.toThrow(/directory/i);
+    await expect(resolveAdditionalDirectories(root, fixedSupiProjectTrust(true))).rejects.toThrow(
+      /directory/i,
+    );
     const file = join(root, "image.png");
     await writeFile(file, "image");
     save([file]);
-    await expect(
-      resolveAdditionalDirectories(root, fixedSupiProjectTrust(true), root),
-    ).rejects.toThrow(/directory/i);
+    await expect(resolveAdditionalDirectories(root, fixedSupiProjectTrust(true))).rejects.toThrow(
+      /directory/i,
+    );
   });
 
   it.each([
@@ -82,9 +82,8 @@ describe("Consulting settings", () => {
       writeSupiConfig(
         { section: CONSULTING_CONFIG_SECTION, scope: "global", cwd: root },
         { additionalDirectories },
-        { homeDir: root },
       );
-      expect(() => loadConsultingConfig(root, fixedSupiProjectTrust(true), root)).toThrow(
+      expect(() => loadConsultingConfig(root, fixedSupiProjectTrust(true))).toThrow(
         /additionalDirectories/,
       );
     },
@@ -95,7 +94,7 @@ describe("Consulting settings", () => {
     const cwd = join(root, "repo");
     const pi = createPiMock();
     const runtime = { refresh: vi.fn() };
-    registerConsultingSettings(pi, runtime as never, root);
+    registerConsultingSettings(pi, runtime as never);
     const collector = createSettingsContributionCollector();
     pi.events.emit("supi:settings:collect", collector);
     const module = collector.result().modules.find((item) => item.id === CONSULTING_CONFIG_SECTION);
@@ -108,30 +107,31 @@ describe("Consulting settings", () => {
         action: { kind: "set", value },
       });
     await apply("global", "/tmp/global-previews");
-    expect(
-      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
-    ).toEqual(["/tmp/global-previews"]);
+    expect(loadConsultingConfig(cwd, fixedSupiProjectTrust(true)).additionalDirectories).toEqual([
+      "/tmp/global-previews",
+    ]);
     await apply("project", "/tmp/project-previews, /tmp/other-previews");
-    expect(
-      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
-    ).toEqual(["/tmp/project-previews", "/tmp/other-previews"]);
+    expect(loadConsultingConfig(cwd, fixedSupiProjectTrust(true)).additionalDirectories).toEqual([
+      "/tmp/project-previews",
+      "/tmp/other-previews",
+    ]);
     await expect(apply("project", "relative/path")).rejects.toThrow(/absolute/);
     expect(
-      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
+      loadConsultingConfig(cwd, fixedSupiProjectTrust(true)).additionalDirectories,
     ).toHaveLength(2);
     await apply("project", "");
-    expect(
-      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
-    ).toEqual([]);
+    expect(loadConsultingConfig(cwd, fixedSupiProjectTrust(true)).additionalDirectories).toEqual(
+      [],
+    );
     await module.apply({
       scope: "project",
       cwd,
       fieldKey: "additionalDirectories",
       action: { kind: "unset" },
     });
-    expect(
-      loadConsultingConfig(cwd, fixedSupiProjectTrust(true), root).additionalDirectories,
-    ).toEqual(["/tmp/global-previews"]);
+    expect(loadConsultingConfig(cwd, fixedSupiProjectTrust(true)).additionalDirectories).toEqual([
+      "/tmp/global-previews",
+    ]);
     expect(runtime.refresh).not.toHaveBeenCalled();
   });
 
@@ -143,7 +143,7 @@ describe("Consulting settings", () => {
         completed = true;
       }),
     };
-    registerConsultingSettings(pi, runtime as never, roots[0]);
+    registerConsultingSettings(pi, runtime as never);
     const collector = createSettingsContributionCollector();
     pi.events.emit("supi:settings:collect", collector);
     const module = collector.result().modules.find((item) => item.id === CONSULTING_CONFIG_SECTION);
