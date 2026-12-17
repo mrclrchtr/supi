@@ -41,13 +41,13 @@ afterEach(async () => {
 
 const {
   appendTool,
-  childAt,
   inspectTarget,
   resultsOf,
   reviewRunEntries,
   startReview,
   submit,
   submitSuccess,
+  waitForChild,
 } = createReviewFollowUpHelpers(sdk);
 
 async function startHarness(options: ReviewHarnessExtras = {}): Promise<BackgroundHarness> {
@@ -594,9 +594,7 @@ describe("Review Follow-ups", () => {
       { mode: "foreground", target: {}, tasks: [{ continue: { conversationId } }] },
       false,
     );
-    await vi.waitFor(() => expect(current.children).toHaveLength(2));
-    const child = childAt(current, 1);
-    await vi.waitFor(() => expect(child.session.isStreaming).toBe(true));
+    const child = await waitForChild(current, 1, unstored);
     inspectTarget(child);
     await submitSuccess(child, "SECOND REVIEW");
     expect(resultsOf(await unstored)[0]).toMatchObject({ status: "completed", conversationId });
@@ -768,9 +766,7 @@ describe("Review Follow-ups", () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(current.children).toHaveLength(2));
-    const agentChild = childAt(current, 1);
-    await vi.waitFor(() => expect(agentChild.session.isStreaming).toBe(true));
+    const agentChild = await waitForChild(current, 1, agentRun);
     agentChild.finish("Agent result.");
     const delegated = await agentRun;
     const agentConversationId = (delegated.details as { tasks: Array<{ conversationId: string }> })

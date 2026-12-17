@@ -159,30 +159,31 @@ export async function submitReview(
   child.finish(`Submitted ${id}.`);
 }
 
-/** Real Git workspace preparation can exceed Vitest's one-second polling default on CI. */
-export const reviewerStartTimeout = 5_000;
-
 /**
- * Wait for `count` streaming Reviewer Sessions. Rejections of a foreground Review call fail this
- * wait with the original error (including its cause chain) instead of surfacing later as an
- * unhandled rejection.
+ * Allow for Git workspace preparation before the first prompt. Surface a foreground rejection
+ * with its original cause instead of waiting for a polling timeout.
  */
-export async function waitForReviewers(
-  current: BackgroundHarness,
-  count: number,
-  foreground?: Promise<unknown>,
-) {
-  const reviewers = vi.waitFor(
-    () => expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(count),
-    { timeout: reviewerStartTimeout },
-  );
-  if (!foreground) return reviewers;
-  await Promise.race([
-    reviewers,
+export function waitForReviewerStartup<T>(ready: () => T, foreground?: Promise<unknown>) {
+  const startup = vi.waitFor(ready, { timeout: 5_000 });
+  if (!foreground) return startup;
+  return Promise.race([
+    startup,
     foreground.then(() => {
       throw new Error("Review completed before its Reviewer Sessions started.");
     }),
   ]);
+}
+
+/** Wait for the expected number of streaming Reviewer Sessions. */
+export function waitForReviewers(
+  current: BackgroundHarness,
+  count: number,
+  foreground?: Promise<unknown>,
+) {
+  return waitForReviewerStartup(
+    () => expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(count),
+    foreground,
+  );
 }
 
 export const text = (result: { content: { type: string; text?: string }[] }) =>

@@ -37,7 +37,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const { inspectTarget, resultsOf, submitSuccess } = createReviewFollowUpHelpers(sdk);
+const { inspectTarget, resultsOf, startReview, submitSuccess } = createReviewFollowUpHelpers(sdk);
 
 async function startHarness(options: ReviewHarnessExtras = {}): Promise<BackgroundHarness> {
   harness = await reviewHarness(sdk, {}, options);
@@ -54,10 +54,9 @@ async function startBackgroundReview(
 }> {
   const startIndex = current.children.length;
   const taskCount = (params.tasks as unknown[]).length;
-  const pending = current.invoke("review_run", { mode: "background", ...params });
-  await vi.waitFor(() => expect(current.children).toHaveLength(startIndex + taskCount));
+  const started = await current.invoke("review_run", { mode: "background", ...params });
   await waitForReviewers(current, taskCount);
-  const started = await pending;
+  expect(current.children).toHaveLength(startIndex + taskCount);
   return {
     batchId: (started.details as { batchId: string }).batchId,
     started: started as { content: unknown; details?: unknown },
@@ -84,23 +83,12 @@ function stripCheckpoints(result: { details: Record<string, unknown> }) {
   };
 }
 
-async function startForegroundFollowUp(
-  current: BackgroundHarness,
-  conversationId: string,
-  params: Record<string, unknown> = {},
-): Promise<{ pending: Promise<unknown>; child: ControlledChild }> {
-  const startIndex = current.children.length;
-  const pending = current.invoke("review_run", {
-    mode: "foreground",
-    target: {},
-    tasks: [{ continue: { conversationId } }],
-    ...params,
-  });
-  await vi.waitFor(() => expect(current.children).toHaveLength(startIndex + 1));
-  const child = current.children[startIndex];
-  if (!child) throw new Error("Missing follow-up child.");
-  await vi.waitFor(() => expect(child.session.isStreaming).toBe(true));
-  return { pending, child };
+function startForegroundFollowUp(current: BackgroundHarness, conversationId: string) {
+  return startReview(
+    current,
+    { target: {}, tasks: [{ continue: { conversationId } }] },
+    current.children.length,
+  );
 }
 
 async function collectSavedBackground(
@@ -217,16 +205,10 @@ describe("background Review Follow-up collection", () => {
     writeFileSync(join(cwd, "tracked.txt"), "revised\n");
     git(cwd, "add", "tracked.txt");
     git(cwd, "commit", "-m", "revised");
-    const beforeChildren = current.children.length;
-    const followUp = current.invoke("review_run", {
-      mode: "foreground",
-      target: {},
-      tasks: [{ continue: { conversationId: alphaConversation } }],
-    });
-    await vi.waitFor(() => expect(current.children).toHaveLength(beforeChildren + 1));
-    const followUpChild = current.children[beforeChildren];
-    if (!followUpChild) throw new Error("Missing follow-up child.");
-    await vi.waitFor(() => expect(followUpChild.session.isStreaming).toBe(true));
+    const { pending: followUp, child: followUpChild } = await startForegroundFollowUp(
+      current,
+      alphaConversation,
+    );
     const restored = JSON.stringify(followUpChild.session.sessionManager.getEntries());
     expect(restored).toContain("ALPHA FIRST");
     expect(restored).not.toContain("BETA FIRST");
@@ -251,16 +233,10 @@ describe("background Review Follow-up collection", () => {
     const late = await current.invoke("agent_result", { batchId });
     expect(resultsOf(late)[0]?.conversationId).toBe(alphaConversation);
     expect(resultsOf(late)[0]?.checkpoint).toBeUndefined();
-    const secondBefore = current.children.length;
-    const secondFollowUp = current.invoke("review_run", {
-      mode: "foreground",
-      target: {},
-      tasks: [{ continue: { conversationId: alphaConversation } }],
-    });
-    await vi.waitFor(() => expect(current.children).toHaveLength(secondBefore + 1));
-    const secondChild = current.children[secondBefore];
-    if (!secondChild) throw new Error("Missing second follow-up child.");
-    await vi.waitFor(() => expect(secondChild.session.isStreaming).toBe(true));
+    const { pending: secondFollowUp, child: secondChild } = await startForegroundFollowUp(
+      current,
+      alphaConversation,
+    );
     inspectTarget(secondChild, "tracked.txt", "revised\n");
     await submitSuccess(secondChild, "ALPHA THIRD");
     const third = await secondFollowUp;

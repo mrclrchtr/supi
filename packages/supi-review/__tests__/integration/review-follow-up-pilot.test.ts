@@ -26,7 +26,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const { inspectTarget, resultsOf, submitSuccess } = createReviewFollowUpHelpers(sdk);
+const { inspectTarget, resultsOf, submitSuccess, waitForChild } = createReviewFollowUpHelpers(sdk);
 
 const PRIVATE_TRANSCRIPT = "PRIVATE ALPHA TRANSCRIPT: earlier tool output.";
 const PREDECESSOR_TITLE = "Predecessor finding title";
@@ -54,10 +54,7 @@ describe("Review Follow-up pilot interaction", () => {
     const firstDetails = firstStart.details as { batchId: string; executionId?: string };
     const firstExecutionId = firstDetails.executionId;
     if (typeof firstExecutionId !== "string") throw new Error("Missing first Review identity.");
-    await vi.waitFor(() => expect(current.children).toHaveLength(1));
-    const firstChild = current.children[0];
-    if (!firstChild) throw new Error("Missing first Reviewer child.");
-    await vi.waitFor(() => expect(firstChild.session.isStreaming).toBe(true));
+    const firstChild = await waitForChild(current, 0);
     inspectTarget(firstChild, "tracked.txt", `${PRIVATE_TRANSCRIPT}\n`);
     clock = 15_000;
     await submitSuccess(firstChild, "First review summary.", [
@@ -121,10 +118,7 @@ describe("Review Follow-up pilot interaction", () => {
     const followExecutionId = followDetails.executionId;
     if (typeof followExecutionId !== "string")
       throw new Error("Missing follow-up Review identity.");
-    await vi.waitFor(() => expect(current.children).toHaveLength(2));
-    const followChild = current.children[1];
-    if (!followChild) throw new Error("Missing follow-up Reviewer child.");
-    await vi.waitFor(() => expect(followChild.session.isStreaming).toBe(true));
+    const followChild = await waitForChild(current, 1);
     expect(JSON.stringify(followChild.session.sessionManager.getEntries())).toContain(
       PRIVATE_TRANSCRIPT,
     );

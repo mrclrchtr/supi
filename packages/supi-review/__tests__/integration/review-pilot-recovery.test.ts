@@ -18,7 +18,7 @@ import {
   runReview,
 } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection } from "../../src/types.ts";
-import { reviewerStartTimeout, task } from "../helpers/background-review.ts";
+import { task, waitForReviewerStartup } from "../helpers/background-review.ts";
 import {
   fallbackReviewerModel,
   pilotRecords,
@@ -134,15 +134,12 @@ describe("Review pilot recovery provenance in the real workflow", () => {
     return child;
   }
 
-  function waitForPrompts(id: string, count: number): Promise<ControlledChild> {
-    return vi.waitFor(
-      () => {
-        const child = childFor(id);
-        expect(child.session.prompt).toHaveBeenCalledTimes(count);
-        return child;
-      },
-      { timeout: reviewerStartTimeout },
-    );
+  function waitForFirstPrompt(id: string, pending: Promise<unknown>) {
+    return waitForReviewerStartup(() => {
+      const child = childFor(id);
+      expect(child.session.prompt).toHaveBeenCalledTimes(1);
+      return child;
+    }, pending);
   }
 
   function pushEvidence(child: ControlledChild): void {
@@ -227,7 +224,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
 
   it("records actual effective levels without recovery for a clean task", async () => {
     const pending = runSingleTaskReview("clean");
-    const child = await waitForPrompts("clean", 1);
+    const child = await waitForFirstPrompt("clean", pending);
     await submit(child, "clean");
 
     expect(await pending).toMatchObject({ kind: "completed" });
@@ -299,8 +296,8 @@ describe("Review pilot recovery provenance in the real workflow", () => {
         onTaskResult: (result) => release.get(result.taskId)?.(),
       },
     });
-    const clean = await waitForPrompts("clean", 1);
-    const recovered = await waitForPrompts("recovered", 1);
+    const clean = await waitForFirstPrompt("clean", executed);
+    const recovered = await waitForFirstPrompt("recovered", executed);
 
     pushEvidence(recovered);
     recovered.failProvider("Provider unavailable");
@@ -402,7 +399,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       recoveryModel: fallbackReviewerModel,
       providerAuthority: fallbackAuthority(),
     });
-    const child = await waitForPrompts("submission", 1);
+    const child = await waitForFirstPrompt("submission", pending);
     pushEvidence(child);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
@@ -468,7 +465,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       recoveryModel: fallbackReviewerModel,
       providerAuthority: fallbackAuthority(),
     });
-    const child = await waitForPrompts("fallback", 1);
+    const child = await waitForFirstPrompt("fallback", pending);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
     expect(child.session.setModel).toHaveBeenCalledWith(fallbackReviewerModel.model);
@@ -531,8 +528,8 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       providerAuthority: sameModelAuthority(),
       pilot: pilotOptions(),
     });
-    const declined = await waitForPrompts("declined", 1);
-    const blocked = await waitForPrompts("blocked", 1);
+    const declined = await waitForFirstPrompt("declined", pending);
+    const blocked = await waitForFirstPrompt("blocked", pending);
     pushEvidence(declined);
     declined.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(declined.session.prompt).toHaveBeenCalledTimes(2));
@@ -623,7 +620,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
   it("groups a task canceled during same-model Submission Recovery as attempted", async () => {
     const controller = new AbortController();
     const pending = runSingleTaskReview("interrupted", { signal: controller.signal });
-    const child = await waitForPrompts("interrupted", 1);
+    const child = await waitForFirstPrompt("interrupted", pending);
     pushEvidence(child);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
@@ -705,7 +702,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       providerAuthority: fallbackAuthority(),
       signal: controller.signal,
     });
-    const child = await waitForPrompts("switching", 1);
+    const child = await waitForFirstPrompt("switching", pending);
     pushEvidence(child);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
@@ -783,7 +780,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       providerAuthority: fallbackAuthority(),
       signal: controller.signal,
     });
-    const child = await waitForPrompts("fresh", 1);
+    const child = await waitForFirstPrompt("fresh", pending);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
     expect(child.session.setModel).toHaveBeenCalledWith(fallbackReviewerModel.model);
@@ -858,7 +855,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
 
   it("derives the pilot recovery status from a provider-failed last attempt after submit", async () => {
     const pending = runSingleTaskReview("provider-failed");
-    const child = await waitForPrompts("provider-failed", 1);
+    const child = await waitForFirstPrompt("provider-failed", pending);
     pushEvidence(child);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
@@ -905,7 +902,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
   it("derives the pilot recovery status when an interrupted recovery turn submitted", async () => {
     const controller = new AbortController();
     const pending = runSingleTaskReview("interrupted-submit", { signal: controller.signal });
-    const child = await waitForPrompts("interrupted-submit", 1);
+    const child = await waitForFirstPrompt("interrupted-submit", pending);
     pushEvidence(child);
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));

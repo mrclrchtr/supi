@@ -5,8 +5,8 @@ import type {
   ControlledSdk,
 } from "@mrclrchtr/supi-test-utils/background";
 import { controlledUsage } from "@mrclrchtr/supi-test-utils/background";
-import { expect, vi } from "vitest";
-import { reviewerInputsForChild, reviewerStartTimeout, task } from "./background-review.ts";
+import { expect } from "vitest";
+import { reviewerInputsForChild, task, waitForReviewerStartup } from "./background-review.ts";
 
 /** Change Review Task builder shared by follow-up tests. */
 export const changeTask = (id = "change") => task(id, "change");
@@ -20,12 +20,6 @@ export const stateTask = (id = "state") => task(id, "state");
  */
 export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
   let messageCounter = 0;
-
-  function childAt(current: BackgroundHarness, index: number): ControlledChild {
-    const child = current.children[index];
-    if (!child) throw new Error(`Missing Reviewer child ${index}.`);
-    return child;
-  }
 
   function appendMessage(child: ControlledChild, message: Record<string, unknown>): void {
     const manager = child.session.sessionManager as SessionManager;
@@ -102,20 +96,24 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     child.finish(summary);
   }
 
+  // An older session can still be streaming during its retrospective.
+  function waitForChild(current: BackgroundHarness, index: number, pending?: Promise<unknown>) {
+    return waitForReviewerStartup(() => {
+      expect(current.children).toHaveLength(index + 1);
+      const child = current.children[index];
+      if (!child) throw new Error(`Missing child ${index}.`);
+      expect(child.session.isStreaming).toBe(true);
+      return child;
+    }, pending);
+  }
+
   async function startReview(
     current: BackgroundHarness,
     params: Record<string, unknown>,
     childIndex: number,
   ) {
     const pending = current.invoke("review_run", { mode: "foreground", ...params });
-    await vi.waitFor(
-      () => {
-        expect(current.children).toHaveLength(childIndex + 1);
-        expect(childAt(current, childIndex).session.isStreaming).toBe(true);
-      },
-      { timeout: reviewerStartTimeout },
-    );
-    return { pending, child: childAt(current, childIndex) };
+    return { pending, child: await waitForChild(current, childIndex, pending) };
   }
 
   function resultsOf(result: { details?: unknown }) {
@@ -134,7 +132,7 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
   }
 
   return {
-    childAt,
+    waitForChild,
     appendMessage,
     appendTool,
     inspectTarget,
