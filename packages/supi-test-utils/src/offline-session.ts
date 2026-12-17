@@ -9,6 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type FauxResponseStep,
   fauxAssistantMessage,
   fauxProvider,
   fauxToolCall,
@@ -27,6 +28,7 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
+  type ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
 
 type Settings = NonNullable<Parameters<typeof SettingsManager.inMemory>[0]>;
@@ -40,23 +42,31 @@ export interface OfflineSessionOptions {
   agentDir?: string;
   /** Settings merged over the defaults (`+codemode`, no compaction, no retry). */
   settings?: Settings;
+  /** Optional Pi extension bindings, e.g. TUI mode with an in-memory UI context. */
+  bindings?: Parameters<AgentSession["bindExtensions"]>[0];
 }
 
 export interface CallToolOptions {
   /** Observe the request that produced the tool call, as the provider receives it. */
   onRequest?: (context: TranscriptContext) => void;
+  /** Additional provider steps between the outer tool call and the final reply.
+   * All sessions using this provider consume steps in request order, including child sessions.
+   */
+  responses?: readonly FauxResponseStep[];
 }
 
 export interface OfflineSession {
   session: AgentSession;
   cwd: string;
   /**
-   * Send one prompt through `AgentSession.prompt()`. The first response calls `name` with
-   * `args`, the next one ends the turn. Returns the result message of that tool call.
+   * Send one prompt through `AgentSession.prompt()`, optionally scripting intermediate
+   * requests. Returns the result message of the first (outer) tool call.
    */
   callTool(name: string, args: JsonObject, options?: CallToolOptions): Promise<ToolResultMessage>;
   /** `callTool("codemode", { code })`. */
   runScript(code: string, options?: CallToolOptions): Promise<ToolResultMessage>;
+  /** Resolve a registered tool through Pi's renderer chain without drawing a screen. */
+  resolveToolRenderers(name: string): ToolRenderers | undefined;
   dispose(): Promise<void>;
 }
 
@@ -102,7 +112,7 @@ export async function createOfflineSession(
     resourceLoader,
     sessionManager: SessionManager.inMemory(cwd),
   });
-  await session.bindExtensions({});
+  await session.bindExtensions(options.bindings ?? {});
 
   let calls = 0;
   const callTool = async (
@@ -116,6 +126,7 @@ export async function createOfflineSession(
         callOptions.onRequest?.(context);
         return fauxAssistantMessage(fauxToolCall(name, args, { id }), { stopReason: "toolUse" });
       },
+      ...(callOptions.responses ?? []),
       fauxAssistantMessage("done"),
     ]);
     await session.prompt(`Run offline tool call ${id}`);
@@ -132,6 +143,8 @@ export async function createOfflineSession(
     cwd,
     callTool,
     runScript: (code, callOptions) => callTool("codemode", { code }, callOptions),
+    resolveToolRenderers: (name) =>
+      session.extensionRunner.resolveToolRenderers(name, () => session.getToolDefinition(name)),
     dispose: async () => {
       session.dispose();
       if (ownsCwd) await rm(cwd, { recursive: true, force: true });
