@@ -25,6 +25,8 @@ export interface ReviewWorkspaceCleanupWarning {
 export interface ReviewWorkspace {
   cwd: string;
   receipt: ReviewWorkspaceReceipt;
+  /** Whether the verified after state equals the captured commit before bootstrap. */
+  matchesCommit: boolean;
   /** Present when the target has a before commit and at least one changed path. */
   targetDiff?: ReviewTargetDiffFile;
   cleanup(): Promise<ReviewWorkspaceCleanupWarning | undefined>;
@@ -106,6 +108,33 @@ async function writeTargetDiff(
   return { path: `../${TARGET_DIFF_FILE}`, lineCount, startLines };
 }
 
+/** Compare the frozen, staged patch with captured HEAD, never with the caller's live index. */
+async function matchesReviewedCommit(
+  cwd: string,
+  snapshot: ReviewSnapshot,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const { target } = snapshot;
+  if (!target.includeUncommittedChanges) return true;
+  if (target.fromCommit === target.toCommit) return snapshot.changes.length === 0;
+  const changed = await runGitBuffer(
+    cwd,
+    [
+      "diff",
+      "--cached",
+      "--no-renames",
+      "--ignore-submodules=none",
+      "--name-only",
+      "-z",
+      target.toCommit,
+      "--",
+    ],
+    undefined,
+    signal,
+  );
+  return changed.length === 0;
+}
+
 /**
  * Materialize one exact Review Snapshot as a disposable Agent Workspace.
  * Filesystem targets replay one already-hashed canonical patch over the exact
@@ -142,7 +171,9 @@ export async function materializeReviewWorkspace(
 
   const { cwd } = workspace;
   let targetDiff: ReviewTargetDiffFile | undefined;
+  let matchesCommit: boolean;
   try {
+    matchesCommit = await matchesReviewedCommit(cwd, snapshot, signal);
     targetDiff = await writeTargetDiff(snapshot, workspace.parentDirectory, cwd, signal);
   } catch (error) {
     await workspace.release();
@@ -152,6 +183,7 @@ export async function materializeReviewWorkspace(
   return {
     cwd,
     receipt: reviewReceipt(snapshot, workspace.receipt),
+    matchesCommit,
     ...(targetDiff ? { targetDiff } : {}),
     async cleanup() {
       const failure = await workspace.release();

@@ -16,13 +16,14 @@ import type { ReviewMode, ReviewTask, ReviewTaskResult } from "../../types.ts";
 import type {
   ReviewCheckpoint,
   ReviewCheckpointResult,
+  ReviewedSnapshot,
   ReviewTaskAssignment,
 } from "./checkpoint-types.ts";
 
 /** Review conversation references are distinct from Delegation conversation references. */
 export const REVIEW_CONVERSATION_PREFIX = "review-";
 /** Version of the stored Review checkpoint record and its validation. */
-export const REVIEW_CHECKPOINT_VERSION = 2;
+export const REVIEW_CHECKPOINT_VERSION = 3;
 
 /** Generate a review-specific conversation reference. */
 export function newReviewConversationId(): string {
@@ -103,13 +104,16 @@ export function createReviewCheckpoint(input: {
   readonly taskId: string;
   readonly assignment: ReviewTaskAssignment;
   readonly criteriaIdentity: ReviewCriteriaIdentity;
+  readonly snapshot: ReviewedSnapshot;
   readonly result: ReviewCheckpointResult;
 }): ReviewCheckpoint | undefined {
   const delta = contextDelta(input.context, input.baseContext);
   if (!delta) return undefined;
+  const checkpointId = randomUUID();
   return {
     version: REVIEW_CHECKPOINT_VERSION,
-    checkpointId: randomUUID(),
+    checkpointId,
+    round: { ...input.snapshot, lastFullCheckpointId: checkpointId },
     conversationId: input.conversationId,
     taskId: input.taskId,
     parentCheckpointId: input.parentCheckpointId,

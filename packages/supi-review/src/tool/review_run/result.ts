@@ -134,8 +134,9 @@ function storedTaskResult(
   if (!checkpointResult) {
     throw new Error(`Completed Review Task "${result.taskId}" has no durable checkpoint result.`);
   }
-  const criteriaIdentity = capture.prepared?.criteriaIdentities.get(result.taskId);
-  if (!criteriaIdentity) {
+  const prepared = capture.prepared;
+  const criteriaIdentity = prepared?.criteriaIdentities.get(result.taskId);
+  if (!prepared || !criteriaIdentity) {
     throw new Error(`Missing Review Criteria identity for Review Task "${result.taskId}".`);
   }
   const context = taskContext(capture, result.taskId);
@@ -147,6 +148,11 @@ function storedTaskResult(
     parentCheckpointId: plan.parentCheckpointId,
     taskId: plan.taskId,
     assignment: plan.assignment,
+    snapshot: {
+      target: prepared.resolvedTarget,
+      diffHash: prepared.diffHash,
+      matchesCommit: prepared.matchesCommit,
+    },
     criteriaIdentity,
     result: checkpointResult,
   });

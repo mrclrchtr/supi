@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { configureDebugRegistry } from "@mrclrchtr/supi-core/debug";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readSavedReviewConversations } from "../../src/tool/review_run/checkpoint-record.ts";
 import {
   finding,
   type ReviewHarnessExtras,
@@ -39,6 +40,68 @@ async function startHarness(options: ReviewHarnessExtras = {}): Promise<Backgrou
 }
 
 describe("Change Review Follow-ups", () => {
+  it("restores each branch's actual full assessment independently of the original assignment", async () => {
+    const current = await startHarness();
+    const cwd = current.ctx.cwd;
+    const base = git(cwd, "rev-parse", "HEAD");
+    git(cwd, "add", "tracked.txt");
+    git(cwd, "commit", "-m", "first change");
+    const before = git(cwd, "rev-parse", "HEAD");
+    const first = await startReview(
+      current,
+      { target: { committed: { from: base } }, tasks: [changeTask()] },
+      0,
+    );
+    inspectTarget(first.child, "tracked.txt", "frozen\n");
+    await submitSuccess(first.child, "FIRST REVIEW");
+    const conversationId = resultsOf(await first.pending)[0]?.conversationId;
+    const branch = reviewRunEntries(current);
+
+    writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
+    git(cwd, "commit", "-am", "second change");
+    const after = git(cwd, "rev-parse", "HEAD");
+    const second = await startReview(current, { tasks: [{ continue: { conversationId } }] }, 1);
+    inspectTarget(second.child, "tracked.txt", "fixed\n");
+    writeFileSync(join(cwd, "tracked.txt"), "later edit\n");
+    await submitSuccess(second.child, "SECOND REVIEW");
+    await second.pending;
+
+    const original = readSavedReviewConversations(branch).conversations[0]?.latest;
+    const latest = readSavedReviewConversations(reviewRunEntries(current)).conversations[0]?.latest;
+    expect(original?.round).toMatchObject({
+      target: { fromCommit: base, toCommit: before },
+      matchesCommit: true,
+      lastFullCheckpointId: original?.checkpointId,
+    });
+    expect(latest?.assignment).toEqual(original?.assignment);
+    expect(latest?.round).toMatchObject({
+      target: { fromCommit: base, toCommit: after, includeUncommittedChanges: true },
+      matchesCommit: true,
+      lastFullCheckpointId: latest?.checkpointId,
+    });
+
+    const entry = reviewRunEntries(current).at(-1);
+    if (entry?.type !== "message" || entry.message.role !== "toolResult")
+      throw new Error("Missing result");
+    const saved = resultsOf(entry.message)[0]?.checkpoint as {
+      version: number;
+      round?: { lastFullCheckpointId: string };
+    };
+    if (!saved.round) throw new Error("Missing snapshot");
+    saved.round.lastFullCheckpointId = "wrong-round";
+    const restore = () => readSavedReviewConversations(reviewRunEntries(current)).conversations[0];
+    expect(restore()?.unavailableReason).toMatch(/snapshot/i);
+    delete saved.round;
+    saved.version = 2;
+    expect(restore()?.latest?.checkpointId).toBe(latest?.checkpointId);
+    expect(restore()?.latest?.round).toBeUndefined();
+    const third = await startReview(current, { tasks: [{ continue: { conversationId } }] }, 2);
+    inspectTarget(third.child, "tracked.txt", "later edit\n");
+    await submitSuccess(third.child, "THIRD REVIEW");
+    await third.pending;
+    expect(restore()?.latest?.round).toMatchObject({ matchesCommit: false });
+  });
+
   it("pins the original base after its ref moves and reports a new blocker in a changed caller", async () => {
     const current = await startHarness();
     const cwd = current.ctx.cwd;
@@ -126,10 +189,10 @@ describe("Change Review Follow-ups", () => {
       findings: [expect.objectContaining({ title: "Caller passes an unexpected argument" })],
       checkpoint: { parentCheckpointId: firstCheckpoint.checkpointId },
     });
-    const followCheckpoint = followResults[0]?.checkpoint as {
-      assignment?: Record<string, unknown>;
-    };
-    expect(followCheckpoint.assignment).toEqual(firstAssignment);
+    expect(followResults[0]?.checkpoint).toMatchObject({
+      assignment: firstAssignment,
+      round: { matchesCommit: false },
+    });
     const snapshot = (
       followUp.details as {
         snapshot?: {
@@ -249,14 +312,9 @@ describe("Change Review Follow-ups", () => {
     if (entry?.type !== "message" || entry.message.role !== "toolResult") {
       throw new Error("Missing stored Review result.");
     }
-    const task = (
-      entry.message.details as {
-        results: Array<{
-          checkpoint: { assignment: { resolvedTarget: { fromCommit?: string } } };
-        }>;
-      }
-    ).results[0];
-    if (!task) throw new Error("Missing stored checkpoint.");
+    const task = resultsOf(entry.message)[0] as {
+      checkpoint: { assignment: { resolvedTarget: { fromCommit?: string } } };
+    };
     task.checkpoint.assignment.resolvedTarget.fromCommit = "f".repeat(40);
     const children = current.children.length;
     await expect(

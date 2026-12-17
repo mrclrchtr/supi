@@ -45,12 +45,22 @@ export interface ReviewCheckpointResult {
   readonly reconciliation?: ReviewFindingReconciliation[];
 }
 
+/** Frozen evidence for one round, independent of the original assignment. */
+export interface ReviewedSnapshot {
+  readonly target: ResolvedReviewTarget;
+  readonly diffHash: string;
+  /** Equality at freeze time only. Check commit availability again before reconstruction. */
+  readonly matchesCommit: boolean;
+}
+
 /**
  * Saved Reviewer Session context and durable assignment for one completed Review Task.
  * Stored only in parent tool-result details, never in model-facing result content.
  */
 export interface ReviewCheckpoint {
-  readonly version: 2;
+  readonly version: 2 | 3;
+  /** Absent on legacy checkpoints; never infer a follow-up snapshot from its assignment. */
+  readonly round?: ReviewedSnapshot & { readonly lastFullCheckpointId: string };
   readonly checkpointId: string;
   readonly conversationId: string;
   readonly taskId: string;
@@ -89,6 +99,8 @@ export interface ReviewPreparedCapture {
   readonly repositoryRoot: string;
   readonly requestedTarget: ReviewTargetSpec;
   readonly resolvedTarget: ResolvedReviewTarget;
+  readonly matchesCommit: boolean;
+  readonly diffHash: string;
   readonly criteriaDigests: ReadonlyMap<string, string>;
   readonly criteriaIdentities: ReadonlyMap<string, ReviewCriteriaIdentity>;
 }

@@ -63,6 +63,8 @@ const prepared = {
   repositoryRoot: "/repo",
   requestedTarget: {},
   resolvedTarget: { toCommit: "a".repeat(40), includeUncommittedChanges: true },
+  diffHash: details.snapshot.diffHash,
+  matchesCommit: true,
   criteriaDigests: new Map([["state", "d".repeat(64)]]),
   criteriaIdentities: new Map([["state", criteriaIdentity]]),
 };

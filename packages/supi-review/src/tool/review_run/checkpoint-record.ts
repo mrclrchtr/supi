@@ -11,9 +11,10 @@ import type {
   ReviewTask,
 } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../names.ts";
-import { REVIEW_CHECKPOINT_VERSION, REVIEW_CONVERSATION_PREFIX, stableJson } from "./checkpoint.ts";
+import { REVIEW_CONVERSATION_PREFIX, stableJson } from "./checkpoint.ts";
 import { validateStoredPredecessorReconciliation } from "./checkpoint-reconciliation.ts";
 import { canonicalResult, validateCheckpointResult } from "./checkpoint-result.ts";
+import { normalizeResolvedTarget, validateRound } from "./checkpoint-round.ts";
 import type { ReviewCheckpoint, ReviewTaskAssignment } from "./checkpoint-types.ts";
 import { validateStoredCriteriaIdentity } from "./criteria-identity-record.ts";
 import { isRecord } from "./submission-fields.ts";
@@ -58,7 +59,7 @@ export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
     checkpointIds: new Set(),
   };
   for (const entry of branch) {
-    for (const result of storedReviewResults(entry)) processStoredResult(index, result);
+    processEntry(index, entry);
   }
   return {
     conversations: [...index.conversations.values()],
@@ -66,17 +67,23 @@ export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
   };
 }
 
-function storedReviewResults(entry: SessionEntry): Record<string, unknown>[] {
-  if (entry.type !== "message" || entry.message.role !== "toolResult") return [];
-  if (entry.message.isError || !CHECKPOINT_TOOL_NAMES.has(entry.message.toolName)) return [];
+function processEntry(index: ReviewCheckpointIndex, entry: SessionEntry): void {
+  if (entry.type !== "message" || entry.message.role !== "toolResult") return;
+  if (entry.message.isError || !CHECKPOINT_TOOL_NAMES.has(entry.message.toolName)) return;
   const details = entry.message.details;
-  if (!isRecord(details) || !Array.isArray(details.results)) return [];
-  return details.results.filter(
-    (result): result is Record<string, unknown> => isRecord(result) && "checkpoint" in result,
-  );
+  if (!isRecord(details) || !Array.isArray(details.results)) return;
+  for (const result of details.results) {
+    if (isRecord(result) && "checkpoint" in result) {
+      processStoredResult(index, result, details.snapshot);
+    }
+  }
 }
 
-function processStoredResult(index: ReviewCheckpointIndex, result: Record<string, unknown>): void {
+function processStoredResult(
+  index: ReviewCheckpointIndex,
+  result: Record<string, unknown>,
+  snapshot: unknown,
+): void {
   const raw = isRecord(result.checkpoint) ? result.checkpoint : undefined;
   const conversationId =
     typeof raw?.conversationId === "string"
@@ -86,7 +93,7 @@ function processStoredResult(index: ReviewCheckpointIndex, result: Record<string
         : undefined;
   if (!conversationId) return;
   const conversation = getConversation(index, conversationId);
-  const shape = validateCheckpointShape(result, conversationId);
+  const shape = validateCheckpointShape(result, conversationId, snapshot);
   if (typeof raw?.checkpointId === "string") index.checkpointIds.add(raw.checkpointId);
   if ("error" in shape) {
     invalidate(conversation, shape.error);
@@ -199,14 +206,12 @@ function invalidate(conversation: MutableReviewConversation, reason: string): vo
 function validateCheckpointShape(
   result: Record<string, unknown>,
   expectedConversationId: string,
+  snapshot: unknown,
 ): { record: ReviewCheckpoint } | { error: string } {
   if (!isRecord(result.checkpoint)) {
     return { error: "Saved Review context record is invalid." };
   }
   const raw = result.checkpoint;
-  if (raw.version !== REVIEW_CHECKPOINT_VERSION) {
-    return { error: "Saved Review context uses an unsupported checkpoint version." };
-  }
   if (
     !validCheckpointHeader(raw, result, expectedConversationId) ||
     raw.runStatus !== "completed" ||
@@ -216,6 +221,8 @@ function validateCheckpointShape(
   }
   const assignment = validateAssignment(raw.assignment, raw.taskId as string);
   if ("error" in assignment) return assignment;
+  const metadata = validateRound(raw, assignment.assignment, snapshot);
+  if ("error" in metadata) return metadata;
   const criteriaIdentity = validateStoredCriteriaIdentity(raw.criteriaIdentity);
   if ("error" in criteriaIdentity) return criteriaIdentity;
   if ((criteriaIdentity.identity.profile?.id ?? undefined) !== assignment.assignment.task.profile) {
@@ -235,7 +242,7 @@ function validateCheckpointShape(
   }
   return {
     record: {
-      version: REVIEW_CHECKPOINT_VERSION,
+      ...metadata,
       checkpointId: raw.checkpointId as string,
       conversationId: expectedConversationId,
       taskId: raw.taskId as string,
@@ -337,24 +344,4 @@ function validAssignmentHeader(raw: Record<string, unknown>): boolean {
     typeof raw.criteriaDigest === "string" &&
     /^[0-9a-f]{64}$/u.test(raw.criteriaDigest)
   );
-}
-
-function normalizeResolvedTarget(value: unknown): ResolvedReviewTarget {
-  if (!isRecord(value)) throw new Error("Invalid resolved Review Target.");
-  const raw = value;
-  if (
-    typeof raw.toCommit !== "string" ||
-    !raw.toCommit ||
-    raw.toCommit.length > 128 ||
-    typeof raw.includeUncommittedChanges !== "boolean" ||
-    (raw.fromCommit !== undefined &&
-      (typeof raw.fromCommit !== "string" || !raw.fromCommit || raw.fromCommit.length > 128))
-  ) {
-    throw new Error("Invalid resolved Review Target.");
-  }
-  return {
-    ...(raw.fromCommit === undefined ? {} : { fromCommit: raw.fromCommit }),
-    toCommit: raw.toCommit,
-    includeUncommittedChanges: raw.includeUncommittedChanges,
-  };
 }

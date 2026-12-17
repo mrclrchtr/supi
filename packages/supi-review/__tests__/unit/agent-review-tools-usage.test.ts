@@ -111,6 +111,8 @@ function withReviewCapture<T>(request: RunReviewInput, outcome: T): T {
     repositoryRoot: "/repo",
     requestedTarget: request.target,
     resolvedTarget: details.snapshot.target,
+    diffHash: details.snapshot.diffHash,
+    matchesCommit: true,
     criteriaDigests: new Map(taskIds.map((id) => [id, "d".repeat(64)])),
     criteriaIdentities: new Map(
       taskIds.map((id) => [
