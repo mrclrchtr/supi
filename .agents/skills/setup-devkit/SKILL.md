@@ -27,6 +27,8 @@ Check versions on every run, even for exact pins. Compare the repository's versi
 
 For each upgrade, read the release notes for every version after the current one through the target, including intermediate releases. Use [devkit releases](https://github.com/mrclrchtr/devkit/releases) (`vX.Y.Z` for npm, `pkl-vX.Y.Z` for the Hook Baseline), [hk releases](https://github.com/jdx/hk/releases) and [gitleaks releases](https://github.com/gitleaks/gitleaks/releases). Check breaking changes, deprecations and new requirements against the repository. If a version or release notes cannot be verified, flag the gap and defer the affected upgrade and changes that depend on it.
 
+Record evidence for the optional features in area 6. In step 2, propose only those that fit the repository and ask before enabling each one. Declining an optional feature does not block the upgrade.
+
 Done when every version comparison and upgrade impact is recorded, every area has a state, the start is recorded, every step, hook, rule, and script the standard would remove or replace is named with what it does, and every index-only step and gitleaks finding (area 4) is named. For area 5, record each test or script that reads the local Renovate configuration and the settings it needs. For area 7, account for every job, including why each exception stays.
 
 ## 2. Show and ask
@@ -95,7 +97,7 @@ A repository that gets its first `package.json` here pins its runtime and packag
 
 A repository that stays without `package.json` (step 2): `[tools]` in the mise configuration pins `node` (an existing pin, or an exact version 22.12.0 or newer) and `"npm:@mrclrchtr/devkit"` at the exact current version, followed by `mise install`; see `docs/reference/hook-baseline.md`, section "Without package.json".
 
-`devkit.toml` holds only values that differ from the defaults; `docs/reference/configuration.md` lists the keys. Without such values there is no file.
+`devkit.toml` holds only values that differ from the defaults; `docs/reference/configuration.md` lists the keys. Without such values there is no file. Commit the CLI upgrade before adding new tables or keys: older versions reject unknown settings. Verify support in the installed version's reference or its release notes, not just on `main`.
 
 Check: `<pm> exec devkit --version` prints the pinned version. Use that installation's `--help` and command help for areas 4, 6 and 7: the reference on `main` can be newer. Use only commands and options it lists.
 
@@ -188,17 +190,29 @@ Check: from the repository root, `npx --yes --package renovate -- renovate-confi
 
 ### 6. Agent workflow
 
-When `<pm> exec devkit land --help` names `land.check`, set `check = "mise exec -- hk check --all --quiet"` under `[land]` in `devkit.toml`. Treat a different existing check as a replacement in step 2: preserve its checks in `hk.pkl` or keep the maintainer's chosen command. Older versions require the explicit check below.
+The standard setup configures Land to run the full shared checks. When `<pm> exec devkit land --help` names `land.check`, set `check = "mise exec -- hk check --all --quiet"` under `[land]` in `devkit.toml`. Older versions require the explicit check below.
+
+Treat a different existing check as a replacement in step 2: preserve its checks in `hk.pkl` or keep the maintainer's chosen command. Keep a narrower Land check only if the repository separately reviewed and adopted it and the evidence still meets [ADR 0006](https://github.com/mrclrchtr/devkit/blob/main/docs/adr/0006-land-check-coverage.md). Otherwise propose restoring full coverage.
+
+Optional features, only with approval in step 2 and verified support in the installed version:
+
+- **Local capacity.** If competing local checks cause delays or failures, propose a Pitchfork reservation for the heavy phase only, outside CI. Follow `docs/reference/capacity.md` and verify the live budget with `<pm> exec devkit capacity status`. For existing reservations, check whether the runner knows its worker limit. If so, propose reporting it via `DEVKIT_CAPACITY_WORKERS` on the reservation command only. Verify the limit in `capacity stats` after a run; leave runner settings unchanged.
+- **Revert guard.** If updates to generated files have triggered false alarms, propose the narrowest repository-relative Git globs for `land.revert-exclude` (`docs/reference/land.md`). Show which tracked files match and explain that the guard also ignores real rollbacks and deletions of those files.
 
 Target, in `AGENTS.md` or `CLAUDE.md`, whichever the repository has (`AGENTS.md` when it has neither):
 
 - Work in a Numbered Worktree: `<pm> exec devkit worktree add`; in an existing one, first `git merge --ff-only main`.
-- Before landing, run the code-review skill on the branch against `main`.
+- Seek independent design review before implementing architecture decisions that are expensive to reverse.
+- Before landing, assess the combined change from the edits and check results already in context. Fill gaps with a diff summary and selected hunks.
+- Run the code-review skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes. Include examples of risks specific to the repository when writing this rule. Let the skill select the review axes even without an originating issue.
+- A clean rebase needs no second review. If the rebase conflicts, review the resolution before landing again.
 - When available, use `<pm> exec devkit worktree list` to find checkouts, `<pm> exec devkit status` to inspect the current one and `<pm> exec devkit worktree setup` there to retry a failed install after fixing its cause. If the install failed before linking devkit, stay in the new worktree and run `worktree setup` with the absolute path to the original checkout's `node_modules/.bin/devkit`.
-- Land with `<pm> exec devkit land`. When its help lists `--no-rebase`, land rebases automatically: put all checks a rebase invalidates inside land or pass `--no-rebase` to preserve prior verification. Add `--expect <n>` for multiple intended commits (on older versions, always). Without `land.check`, append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
+- Land with `<pm> exec devkit land`. When its help lists `--no-rebase`, use the default automatic rebase. Run checks that a rebase can invalidate inside Land. Pass `--no-rebase` only if a review or a check outside Land depends on the exact `main` commit. Add `--expect <n>` for multiple intended commits (on older versions, always). Without `land.check`, append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
 - For a read-only preview, add `--dry-run` when supported. `--plan` can perform a real rebase.
 
-For GitHub Issues, when `<pm> exec devkit github issues publish --help` lists `--schema`, add the following guidance to the repository's issue tracker instructions (usually `docs/agents/issue-tracker.md`), or to the agent file above if there are none. Use the repository's actual command and make this batch workflow an exception to any `gh`-only rule. Preserve approval and target checks.
+For GitHub Issues, update the repository's issue tracker instructions (usually `docs/agents/issue-tracker.md`), or the agent file above if there are none. Before closing each issue after landing, comment on what changed and its impact. Preserve the repository's approval, target and closure rules.
+
+For repositories using GitHub Issues where `<pm> exec devkit github issues publish --help` lists `--schema`, also add the following guidance there. Use the repository's actual command and make this batch workflow an exception to any `gh`-only rule.
 
 > To publish multiple approved sub-issues under one existing parent, get the format with `<pm> exec devkit github issues publish --schema`. Check the target and dependencies with `<pm> exec devkit github issues publish batch.json --dry-run`, then publish without `--dry-run`. After a partial failure, keep the batch and state files and follow the [recovery instructions](https://github.com/mrclrchtr/devkit/blob/main/docs/reference/github.md#devkit-github-issues-publish) before using `--resume`.
 
@@ -212,7 +226,7 @@ Remove only the worktree this check created, from the main checkout with `<pm> e
 
 ### 7. CI
 
-Target: one GitHub Actions job on every pull request and push to `main` runs the landing's checks, as in `docs/reference/ci.md`: checkout with `fetch-depth: 0`, mise, the frozen install (none without `package.json`), then
+Target: one GitHub Actions job on every pull request and push to `main` runs the full shared checks even when Land runs a subset, as in `docs/reference/ci.md`: checkout with `fetch-depth: 0`, mise, the frozen install (none without `package.json`), then
 
 - `mise exec -- <pm> exec devkit commits check --from "$FROM_SHA" --to "$TO_SHA"` (without `package.json`: `mise exec -- devkit commits check ...`), which runs the `commit-msg` hook on every message and the `pre-push` hook (the secret scan) over the range;
 - `mise exec -- hk check --all` with `HK_CACHE: "0"` in that step's `env` so CI verifies the tree independently of local result caching.
@@ -223,7 +237,7 @@ During the survey, first list each workflow's triggers and filters, then each jo
 
 Map each existing CI job:
 
-- A check that the landing's check runs (lint, format, typecheck, fast tests, workflow lint) moves into the `check` hook or the top-level `steps` of `hk.pkl`, and its CI job or step goes; CI runs it through `hk check --all`.
+- A shared check (lint, format, typecheck, fast tests, workflow lint) moves into the `check` hook or the top-level `steps` of `hk.pkl`, and its CI job or step goes; CI runs it through `hk check --all`.
 - A commit-message check in CI (commitlint over a range, a shell loop over the commits) goes; `devkit commits check` replaces it.
 - A secret scan of the repository's own goes once `devkit commits check` runs.
 - A job that needs its own environment (an operating-system matrix, a database, end-to-end tests, a deployment, a release) stays.
