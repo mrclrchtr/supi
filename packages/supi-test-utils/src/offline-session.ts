@@ -21,7 +21,8 @@ import {
 } from "@earendil-works/pi-ai";
 import {
   type AgentSession,
-  createAgentSession,
+  createAgentSessionFromServices,
+  createAgentSessionRuntime,
   createCodemodeExtension,
   DefaultResourceLoader,
   type ExtensionFactory,
@@ -67,6 +68,7 @@ export interface OfflineSession {
   runScript(code: string, options?: CallToolOptions): Promise<ToolResultMessage>;
   /** Resolve a registered tool through Pi's renderer chain without drawing a screen. */
   resolveToolRenderers(name: string): ToolRenderers | undefined;
+  /** Await Pi's session_shutdown handlers before removing a helper-owned workspace. */
   dispose(): Promise<void>;
 }
 
@@ -103,16 +105,42 @@ export async function createOfflineSession(
     extensionFactories: [createCodemodeExtension(), ...options.extensionFactories],
   });
   await resourceLoader.reload();
-  const { session } = await createAgentSession({
+  const services = {
     cwd,
     agentDir,
-    model: faux.getModel(),
     modelRuntime,
     settingsManager,
     resourceLoader,
-    sessionManager: SessionManager.inMemory(cwd),
-  });
-  await session.bindExtensions(options.bindings ?? {});
+    diagnostics: [],
+  };
+  const runtime = await createAgentSessionRuntime(
+    async ({ sessionManager, sessionStartEvent }) => ({
+      ...(await createAgentSessionFromServices({
+        services,
+        model: faux.getModel(),
+        sessionManager,
+        sessionStartEvent,
+      })),
+      services,
+      diagnostics: services.diagnostics,
+    }),
+    { cwd, agentDir, sessionManager: SessionManager.inMemory(cwd) },
+  );
+  const { session } = runtime;
+  let disposal: Promise<void> | undefined;
+  const dispose = () => {
+    disposal ??= runtime.dispose().finally(async () => {
+      if (ownsCwd) await rm(cwd, { recursive: true, force: true });
+    });
+    return disposal;
+  };
+  try {
+    await session.bindExtensions(options.bindings ?? {});
+  } catch (error) {
+    // Binding can fail after session_start has already acquired resources.
+    await dispose();
+    throw error;
+  }
 
   let calls = 0;
   const callTool = async (
@@ -145,9 +173,6 @@ export async function createOfflineSession(
     runScript: (code, callOptions) => callTool("codemode", { code }, callOptions),
     resolveToolRenderers: (name) =>
       session.extensionRunner.resolveToolRenderers(name, () => session.getToolDefinition(name)),
-    dispose: async () => {
-      session.dispose();
-      if (ownsCwd) await rm(cwd, { recursive: true, force: true });
-    },
+    dispose,
   };
 }
