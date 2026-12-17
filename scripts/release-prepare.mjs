@@ -63,7 +63,8 @@ function setVersion(path, version) {
   return true;
 }
 
-function latestTag() {
+/** Highest stable release version reachable from HEAD, without the v prefix. */
+export function latestTag() {
   const tags = git("tag", "--list", "v*.*.*", "--merged", "HEAD")
     .split("\n")
     .map((tag) => tag.slice(1))

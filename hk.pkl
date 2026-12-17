@@ -66,10 +66,12 @@ steps = (devkit.steps) {
 
 // append-only keeps pnpm's log readable without a TTY; hk prints it after the hook run.
 hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) {
-  // The check of `devkit land` and CI (`hk check --all`): workspace-wide checks that need
-  // only the files. Real language-server tests and package staging stay CI jobs of their own.
+  // The check of `devkit land` and CI (`hk check --all`). Real language-server tests and
+  // package staging stay CI jobs of their own.
   ["check"] {
     steps {
+      // The verification checkout includes full history and tags.
+      ["changelog-history"] { check = "node scripts/check-changelog-history.mjs" }
       ["typecheck"] { check = "pnpm -s typecheck:ai" }
       ["terraform"] { check = "pnpm -s terraform:check" }
       ["skills"] { check = "pnpm -s skills:check" }

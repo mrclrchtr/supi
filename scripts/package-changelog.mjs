@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const VERSION = "(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)";
 const HEADING = new RegExp(`^## (?:\\[(${VERSION})\\]|(${VERSION}))$`);
@@ -27,7 +28,7 @@ function readEntries(content, path) {
       const match = HEADING.exec(line.trimEnd());
       if (!match) throw new Error(`${path}: invalid version heading: ${line}`);
       const version = match[1] ?? match[2];
-      current = { version, parts: numericVersion(version), lines: [] };
+      current = { heading: line, version, parts: numericVersion(version), lines: [] };
       entries.push(current);
     } else if (!current && /^\s*[-+*]\s+/.test(line)) {
       throw new Error(`${path}: changelog bullet before the first version heading`);
@@ -80,12 +81,37 @@ function rejectRepeatedBullets(entry, path) {
   }
 }
 
+/** A package may skip releases, so even a new section at the shared tag is a history edit. */
+function validateHistory(entries, path, { version, content }) {
+  const cutoff = numericVersion(version);
+  const published = content === null ? [] : readEntries(content, path);
+  const pending = entries.filter((entry) => compareVersions(entry.parts, cutoff) > 0);
+  if (!isDeepStrictEqual(entries.slice(pending.length), published)) {
+    throw new Error(
+      `${path}: restore published sections from v${version} and put new notes under a newer heading`,
+    );
+  }
+
+  // A union merge can also copy released bullets above an otherwise intact history.
+  const releasedLines = new Set(published.flatMap((entry) => entry.lines));
+  for (const entry of pending) {
+    for (const line of entry.lines) {
+      if (/^[-+*] /.test(line) && releasedLines.has(line)) {
+        throw new Error(
+          `${path}: ${entry.version} repeats a published bullet from v${version}: ${line.slice(0, 100)}`,
+        );
+      }
+    }
+  }
+}
+
 /**
  * Validate a public Extension Package's own, regular CHANGELOG.md; other packages are exempt.
  * Development may prepare future entries. Notes use numeric release headings because Pi compares
  * numeric version cores only. A prerelease cannot publish notes for its not-yet-released stable core.
+ * The history check supplies the latest stable tag's version and file content (null for a new file).
  */
-export function validatePackageChangelog(packageDir, manifest, { release = false } = {}) {
+export function validatePackageChangelog(packageDir, manifest, { release = false, history } = {}) {
   if (
     manifest.private === true ||
     !Array.isArray(manifest.pi?.extensions) ||
@@ -107,6 +133,7 @@ export function validatePackageChangelog(packageDir, manifest, { release = false
     });
   }
   const entries = readEntries(content, path);
+  if (history) validateHistory(entries, path, history);
   if (!release) return;
   const comparison = compareVersions(entries[0].parts, numericVersion(manifest.version));
   const prerelease = manifest.version.split("+")[0].includes("-");
