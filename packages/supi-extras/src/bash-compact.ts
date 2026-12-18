@@ -1,11 +1,22 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, truncateToWidth } from "@earendil-works/pi-tui";
 import { devkitLand } from "./bash-devkit-land.ts";
 
 interface BashState {
   bashCall?: Component;
   bashResult?: Component;
-  bashCompact?: boolean;
+}
+
+type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
+
+function compactSummary(args: unknown, context: RenderContext) {
+  if (context.expanded) return;
+  // A pre-execution abort also produces a final error. On replay the session
+  // may have moved, so only trust a target written in the command itself.
+  if (!context.executionStarted && (context.isPartial || context.isError)) return;
+  const command = (args as { command?: unknown } | undefined)?.command;
+  if (typeof command !== "string") return;
+  return devkitLand(command, context.executionStarted ? context.cwd : undefined);
 }
 
 /** Keep Pi's renderers active for timer cleanup and expansion. Each slot must
@@ -20,13 +31,7 @@ export default function bashCompact(pi: ExtensionAPI): void {
       renderCall(args, theme, context) {
         const state = context.state as BashState;
         state.bashCall = renderCall(args, theme, { ...context, lastComponent: state.bashCall });
-        const command = (args as { command?: unknown } | undefined)?.command;
-        const summary =
-          !context.expanded &&
-          (context.executionStarted || !context.isPartial) &&
-          typeof command === "string" &&
-          devkitLand(command, context.cwd);
-        state.bashCompact = !!summary;
+        const summary = compactSummary(args, context);
         if (!summary) return state.bashCall;
         const status = context.isPartial
           ? theme.fg("warning", "⠋")
@@ -42,7 +47,7 @@ export default function bashCompact(pi: ExtensionAPI): void {
           ...context,
           lastComponent: state.bashResult,
         });
-        return state.bashCompact ? new Container() : state.bashResult;
+        return compactSummary(context.args, context) ? new Container() : state.bashResult;
       },
     };
   });

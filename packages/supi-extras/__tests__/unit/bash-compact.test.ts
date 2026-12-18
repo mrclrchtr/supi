@@ -8,14 +8,40 @@ type Context = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 const theme = createMarkedTheme() as never;
 const land = "node bin/devkit.mjs land --compact";
 
-function row(command: string) {
+function resolver() {
   const pi = createPiMock();
   bashCompact(pi);
-  const resolve = pi.toolRenderers[0] as (name: string, next: () => ToolRenderers) => ToolRenderers;
-  const renderer = resolve("bash", () => ({
-    renderCall: (args) => new Text((args as { command: string }).command, 0, 0),
-    renderResult: (result) =>
-      new Text(result.content[0]?.type === "text" ? result.content[0].text : "", 0, 0),
+  return pi.toolRenderers[0] as (name: string, next: () => ToolRenderers) => ToolRenderers;
+}
+
+it("leaves other tools' renderers untouched", () => {
+  const native = {
+    renderCall: () => new Text("read", 0, 0),
+    renderResult: () => new Text("result", 0, 0),
+  };
+  expect(resolver()("read", () => native)).toBe(native);
+});
+
+function row(command: string) {
+  let nativeCall: Text | undefined;
+  let nativeResult: Text | undefined;
+  let lastCall: Context["lastComponent"];
+  let lastResult: Context["lastComponent"];
+  const renderer = resolver()("bash", () => ({
+    renderCall(args, _theme, ctx) {
+      expect(ctx.lastComponent).toBe(nativeCall);
+      nativeCall = new Text((args as { command: string }).command, 0, 0);
+      return nativeCall;
+    },
+    renderResult(result, _options, _theme, ctx) {
+      expect(ctx.lastComponent).toBe(nativeResult);
+      nativeResult = new Text(
+        result.content[0]?.type === "text" ? result.content[0].text : "",
+        0,
+        0,
+      );
+      return nativeResult;
+    },
   }));
   const state = {};
   return (overrides: Partial<Context> = {}) => {
@@ -38,25 +64,36 @@ function row(command: string) {
       keyHint: (_key, description) => description,
       ...overrides,
     };
-    const call = renderer.renderCall!({ command }, theme, ctx);
-    const output = renderer.renderResult!(
+    lastCall = renderer.renderCall!({ command }, theme, { ...ctx, lastComponent: lastCall });
+    lastResult = renderer.renderResult!(
       { content: [{ type: "text", text: "checks passed" }], details: undefined },
       ctx,
       theme,
-      ctx,
+      { ...ctx, lastComponent: lastResult },
     );
-    return [...call.render(100), ...output.render(100)].map((line) => line.trimEnd()).join("\n");
+    return [...lastCall.render(100), ...lastResult.render(100)]
+      .map((line) => line.trimEnd())
+      .join("\n");
   };
 }
 
 it.each([land, "pnpm exec devkit land --expect 1", "devkit land"])(
-  "shows the current worktree on replay: %s",
+  "shows the current directory only for live calls: %s",
   (command) => {
+    const completed = row(command)({ isPartial: false });
+    expect(completed).toContain("devkit-wt1");
+    expect(completed).toContain("✓");
     const replay = row(command)({ executionStarted: false, argsComplete: false, isPartial: false });
-    expect(replay).toContain("devkit-wt1");
-    expect(replay).toContain("✓");
+    expect(replay).not.toContain("devkit-wt1");
   },
 );
+
+it("keeps a literal replay target but not a failure summary without execution evidence", () => {
+  const command = `cd ../devkit-wt2 && ${land}`;
+  const replay = { executionStarted: false, argsComplete: false, isPartial: false };
+  expect(row(command)(replay)).toContain("✓");
+  expect(row(command)({ ...replay, isError: true })).toContain(command);
+});
 
 it("keeps the original call until execution and restores both slots on expansion", () => {
   const render = row(land);
