@@ -5,10 +5,35 @@ import {
   changelogHeadingError,
   isBreaking,
   isFeature,
+  remoteTagFailureHint,
   topHeading,
 } from "../changelog-headings.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
+
+it.each([
+  [{ code: "ETIMEDOUT", stderr: "Could not read from remote repository" }, "timed out"],
+  [{ stderr: "git@github.com: Permission denied (publickey)." }, "SSH"],
+  [
+    {
+      stderr: "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+    },
+    "credentials",
+  ],
+  [
+    {
+      stderr:
+        "fatal: unable to access 'https://token@example.com': Could not resolve host: example.com",
+    },
+    "network",
+  ],
+  [{ stderr: "remote: Repository not found." }, "URL"],
+  [{ stderr: "unexpected error: https://token@example.com" }, "git ls-remote"],
+])("provides safe recovery guidance for remote tag failures (%#)", (cause, expected) => {
+  const hint = remoteTagFailureHint(cause);
+  expect(hint).toContain(expected);
+  expect(hint).not.toContain("token");
+});
 
 // All packages share one release version, so notes prepared for the next release must share
 // one heading. A heading renamed in some changelogs (for example 17.1.0 → 18.0.0 after a

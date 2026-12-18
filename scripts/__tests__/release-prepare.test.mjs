@@ -180,6 +180,7 @@ describe("release preparation", { timeout: 20_000 }, () => {
     const offline = check();
     expect(offline.status).toBe(1);
     expect(offline.stderr).toContain("Cannot verify v6.3.1 on origin");
+    expect(offline.stderr).toContain("origin URL");
   });
 
   it("drafts no package notes for commits that only edit its changelog", () => {

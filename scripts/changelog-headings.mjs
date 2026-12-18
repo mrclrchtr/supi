@@ -94,6 +94,34 @@ function pendingRelease(version) {
   return subjects.split("\n").includes(subject) && !hasRemoteTag([tag]);
 }
 
+/** Return actionable hints without echoing Git stderr, which can contain credentials. */
+export function remoteTagFailureHint({ code, stderr = "" }) {
+  if (code === "ETIMEDOUT" || /timed out/i.test(stderr)) {
+    return "The connection timed out. Check network connectivity and retry.";
+  }
+  if (/permission denied \(publickey/i.test(stderr)) {
+    return "SSH authentication failed. Check your SSH agent and repository access.";
+  }
+  if (
+    /authentication failed|could not read (username|password)|terminal prompts disabled|error: (401|403)\b/i.test(
+      stderr,
+    )
+  ) {
+    return "Check Git credentials and repository access for non-interactive commands.";
+  }
+  if (
+    /could not resolve|failed to connect|connection (refused|reset)|network is unreachable/i.test(
+      stderr,
+    )
+  ) {
+    return "Check the network connection, DNS and proxy settings.";
+  }
+  if (/does not appear to be a git repository|repository .*not found/i.test(stderr)) {
+    return "Check the origin URL and repository access.";
+  }
+  return "Run git ls-remote --refs --tags origin to diagnose the Git failure.";
+}
+
 /** Check exact tag refs without fetching or prompting for credentials. */
 export function hasRemoteTag(tags) {
   try {
@@ -105,15 +133,14 @@ export function hasRemoteTag(tags) {
           encoding: "utf8",
           timeout: 10000,
           stdio: "pipe",
-          env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+          env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
         },
       ).trim(),
     );
   } catch (cause) {
-    throw new Error(
-      `Cannot verify ${tags.join(", ")} on origin. Check connectivity and run git fetch origin --tags before retrying.`,
-      { cause },
-    );
+    throw new Error(`Cannot verify ${tags.join(", ")} on origin. ${remoteTagFailureHint(cause)}`, {
+      cause,
+    });
   }
 }
 
