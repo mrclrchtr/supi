@@ -15,7 +15,7 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 - Seek independent design review before implementing architecture decisions that are expensive to reverse.
 - Land finished work yourself with `pnpm exec devkit land --expect <n>` from the branch worktree. Use the default automatic rebase. For multiple commits, add `--each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI checks only the tip. If landing fails, stop and report.
 - Before landing, assess the combined change from the edits and check results already in context. Fill gaps with a diff summary and selected hunks.
-- Run the `code-review` skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes (e.g. concurrent session writes, installer migrations, breaking tool APIs). Let the skill select the review axes even without an issue. Resolve findings before landing.
+- Use this review policy even when the `implement` skill calls for a review. Run the `code-review` skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes (e.g. concurrent session writes, installer migrations, breaking tool APIs). Let the skill select the review axes even without an issue. Resolve findings before landing.
 - A clean rebase needs no second review. If the rebase conflicts, review the resolution before landing again.
 - Run checks that a rebase can invalidate inside Land. If review or external checks depend on the exact base, run `land --plan --expect <n>` first (with `--each` for multiple commits), then run the applicable review and checks. Land with `--no-rebase` instead of `--each`. If `main` moves, repeat the plan and any affected review or checks.
 - For a read-only preview use `--dry-run`, not `--plan`. See `pnpm exec devkit land --help` and `node_modules/@mrclrchtr/devkit/docs/reference/land.md` for details. Add fast checks to the `check` hook in `hk.pkl` so CI runs them too.
@@ -67,6 +67,8 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 - Import cycles can corrupt TypeBox schemas at module evaluation (`undefined` bindings), producing misleading "must have type 'object'" errors. Inspect the wire payload. `noImportCycles` is enforced; keep spec imports in leaf modules (`input.ts`, shared constants). `noImportCycles` counts `export ... from` re-exports, not `import type`; delete dead type re-exports rather than suppressing.
 
 ## Tests
+
+- For a clear regression, treat existing test seams as pre-agreed when following `tdd`. Confirm new seams or ambiguous behavior with the user before writing tests.
 
 - Before adding, changing, reviewing or removing tests, or changing shared config, public exports, state shapes or behavior-switching environment variables, follow [Testing](docs/conventions/testing.md) for coverage, mocks and verification.
 
