@@ -13,11 +13,27 @@ it("limits slow test exclusions to unrelated changes in the final local Land che
   using git = vi
     .spyOn(childProcess, "execFileSync")
     .mockReturnValue("docs/guide.md\0packages/supi-web/src/web.ts\0");
-  const selected = await exclusions();
-  expect(selected).toContain("packages/supi-review/__tests__/integration/review-workflow.test.ts");
-  expect(selected).toContain(
-    "packages/supi-agent/__tests__/integration/worktree-delegation.test.ts",
+  const { env } = await vitestInvocation("test:ai", [], land);
+  expect(git).toHaveBeenCalledWith(
+    "git",
+    expect.arrayContaining(["diff", "--no-renames", "refs/heads/main", "HEAD"]),
+    expect.anything(),
   );
+  // Check discovery, not just launcher flags: project excludes can override CLI options.
+  const files = spawnSync(
+    process.execPath,
+    ["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--project=unit"],
+    {
+      env: { ...process.env, ...env, CI: "" },
+      encoding: "utf8",
+    },
+  );
+  expect(files.status, files.stderr).toBe(0);
+  expect(files.stdout).toContain("review-workflow-start-boundary.test.ts");
+  expect(files.stdout).not.toContain("review-workflow.test.ts");
+  expect(files.stdout).not.toMatch(/[/\\]worktree-delegation\.test\.ts/);
+  expect(await exclusions({ DEVKIT_LAND_ACTIVE: "1" })).toBeUndefined();
+  expect((await vitestInvocation("test:all:ai", [], land)).env.SUPI_LAND_EXCLUDE).toBeUndefined();
   expect(await exclusions({ ...land, CI: "true" })).toBeUndefined();
   expect(await exclusions(land, ["review-workflow"])).toBeUndefined();
   git.mockReturnValue("packages/supi-review/src/index.ts\0");
