@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/to-tickets/SKILL.md b/skills/engineering/to-tickets/SKILL.md
---- a/skills/engineering/to-tickets/SKILL.md
-+++ b/skills/engineering/to-tickets/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -36,5 +36,7 @@
  </vertical-slice-rules>
 

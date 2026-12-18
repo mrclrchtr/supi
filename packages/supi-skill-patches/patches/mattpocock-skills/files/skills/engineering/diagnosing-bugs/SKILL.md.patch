@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/diagnosing-bugs/SKILL.md b/skills/engineering/diagnosing-bugs/SKILL.md
---- a/skills/engineering/diagnosing-bugs/SKILL.md
-+++ b/skills/engineering/diagnosing-bugs/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -7,7 +7,7 @@
 
  A discipline for hard bugs. Skip phases only when explicitly justified.

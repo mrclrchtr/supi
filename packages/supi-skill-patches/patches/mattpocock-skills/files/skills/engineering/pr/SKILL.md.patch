@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/pr/SKILL.md b/skills/engineering/pr/SKILL.md
---- a/skills/engineering/pr/SKILL.md
-+++ b/skills/engineering/pr/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -34,7 +34,7 @@
 
  ## Sections

@@ -5,13 +5,10 @@ Maintenance boundary for the root skills.sh catalog.
 ## Language
 
 **Upstream Skill Set**:
-A third-party collection consumed from a pinned release.
+A third-party collection consumed from a pinned commit.
 
 **Skill Patch Fragment**:
-The change for one upstream file. Fragments are the source of truth for SuPi compatibility changes.
-
-**Combined Patch**:
-The generated patch that pnpm applies when one or more fragments are active.
+The change for one upstream file, with diff paths relative to the skill directory. Fragments are the source of truth for SuPi compatibility changes.
 
 **Skill Mirror**:
 The committed root `skills/` catalog: only patched upstream skills are generated under `skills/<group>/`, while SuPi-owned skills are maintained directly under `skills/<name>/`. Each selected group is replaced as one unit. skills.sh installs skills from this catalog.

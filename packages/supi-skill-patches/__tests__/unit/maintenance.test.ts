@@ -1,60 +1,28 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import {
-  normalizePatchText,
-  validatePatchBundle,
-  writePatchBundle,
-} from "../../src/patch-bundle.ts";
-import { validateSkillMirror } from "../../src/skill-mirror.ts";
+import { expect, it } from "vitest";
+import { resolveSkillPaths } from "../../src/mise-skills.ts";
 
-describe("skill patch maintenance", () => {
-  it("normalizes patch text to match the repo whitespace hook", () => {
-    expect(
-      normalizePatchText("diff --git a/f b/f\nindex 1..2 100644\n@@ -1 +1 @@\n-a \n+a\n \n"),
-    ).toBe("diff --git a/f b/f\nindex 1..2 100644\n@@ -1 +1 @@\n-a\n+a\n\n");
-    // Stable across repeated calls: composing regenerates identical bytes.
-    expect(normalizePatchText(normalizePatchText(" a \nb \n"))).toBe(
-      normalizePatchText(" a \nb \n"),
-    );
-  });
+const commit = "4cf254eb8ad1036500595515332f8b3030c25cce";
+const skill = {
+  name: "grilling",
+  version: "4cf254eb8ad1",
+  tool: "github:mattpocock/skills",
+  path: "/patched/grilling",
+};
 
-  it("repairs dirty fragments without rewriting canonical files or changing the patch hash", ({
-    onTestFinished,
-  }) => {
-    const root = mkdtempSync(join(tmpdir(), "skill-patches-"));
-    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-    mkdirSync(join(root, "files"));
-    const dirty = join(root, "files", "a.patch");
-    const clean = join(root, "files", "b.patch");
-    const combined = join(root, "combined.patch");
-    writeFileSync(dirty, "+a \n");
-    writeFileSync(clean, "+b\n");
-    writeFileSync(combined, "+a\n+b\n");
-    for (const path of [clean, combined]) utimesSync(path, 1000, 1000);
+it("selects only the requested patched skill from mise's mixed listing", () => {
+  expect(
+    resolveSkillPaths([{ ...skill, name: "mise", tool: "mise" }, skill], ["grilling"], commit),
+  ).toEqual(new Map([["grilling", skill.path]]));
+});
 
-    expect(validatePatchBundle(root)).toEqual([expect.stringContaining("a.patch")]);
-    expect(readFileSync(dirty, "utf8")).toBe("+a \n");
-    writePatchBundle(root);
-    expect(readFileSync(dirty, "utf8")).toBe("+a\n");
-    expect(validatePatchBundle(root)).toEqual([]);
-    for (const path of [clean, combined]) expect(statSync(path).mtimeMs).toBe(1_000_000);
-  });
-
-  it("keeps the combined pnpm patch equal to its per-file fragments", () => {
-    expect(validatePatchBundle()).toEqual([]);
-  });
-
-  it("keeps root skills synchronized with the patched dependency", () => {
-    expect(validateSkillMirror()).toEqual([]);
-  });
+it.each(
+  [
+    [],
+    [skill, skill],
+    [{ ...skill, version: "deadbeefdead" }],
+    [{ ...skill, tool: "github:other/skills" }],
+    [{ ...skill, path: null }],
+  ].map((rows) => ({ rows })),
+)("rejects missing, ambiguous or stale mise results: $rows", ({ rows }) => {
+  expect(() => resolveSkillPaths(rows, ["grilling"], commit)).toThrow(/grilling/);
 });

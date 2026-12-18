@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -15,10 +16,11 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkFiles } from "./file-walk.ts";
+import { loadUpstream } from "./mise-skills.ts";
 
 interface UpstreamInventory {
   repository: string;
-  /** Upstream commit SHA on `main` that the dependency pins. */
+  /** Upstream commit SHA on `main` pinned by Renovate. */
   commit: string;
   includedGroups: Record<string, true>;
   groups: Record<string, string[]>;
@@ -37,11 +39,6 @@ const skillsRoot = join(workspaceRoot, "skills");
 const skillMarketplaceManifestPath = join(workspaceRoot, ".claude-plugin/marketplace.json");
 const legacySkillPluginManifestPath = join(workspaceRoot, ".claude-plugin/plugin.json");
 const inventoryPath = join(packageRoot, "upstream.json");
-const upstreamRoot = dirname(
-  createRequire(import.meta.url).resolve("mattpocock-skills/package.json"),
-);
-const upstreamSkillsRoot = join(upstreamRoot, "skills");
-const licensePath = join(upstreamRoot, "LICENSE");
 const upstreamLicenseName = "LICENSE.mattpocock";
 /**
  * SuPi-owned skills for Pi extension developers. They are published in a separate
@@ -51,37 +48,6 @@ const developerSkillNames = new Set(["pi-tui-design"]);
 
 function readInventory(): UpstreamInventory {
   return JSON.parse(readFileSync(inventoryPath, "utf8")) as UpstreamInventory;
-}
-
-function groupNames(): string[] {
-  return readdirSync(upstreamSkillsRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort((left, right) => left.localeCompare(right));
-}
-
-function skillNames(group: string): string[] {
-  const directory = join(upstreamSkillsRoot, group);
-  return readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(directory, entry.name, "SKILL.md")))
-    .map((entry) => entry.name)
-    .sort((left, right) => left.localeCompare(right));
-}
-
-function discoverGroups(groupNames: string[]): Record<string, string[]> {
-  return Object.fromEntries(groupNames.map((group) => [group, skillNames(group)]));
-}
-
-function dependencyCommit(): string {
-  const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as {
-    devDependencies?: Record<string, string>;
-  };
-  const specifier = manifest.devDependencies?.["mattpocock-skills"];
-  const commit = specifier?.split("#")[1];
-  if (!commit || !/^[0-9a-f]{40}$/.test(commit)) {
-    throw new Error("mattpocock-skills must pin a full Git commit SHA");
-  }
-  return commit;
 }
 
 function relativeFiles(directory: string): string[] {
@@ -240,100 +206,94 @@ function validateSkillMarketplaceManifest(
   return ["Generated skills marketplace manifest is stale: .claude-plugin/marketplace.json"];
 }
 
-/** Replace generated groups with patched skills, preserving directly owned root skills. */
-export function syncSkillMirror(): void {
-  const inventory = readInventory();
-  const groups = discoverGroups(groupNames());
-  const includedGroups = includedGroupNames(inventory);
-  for (const group of includedGroups) {
-    for (const name of patchedSkillNames(group)) {
-      if (!groups[group]?.includes(name))
-        throw new Error(`Patched upstream skill disappeared: ${group}/${name}`);
+function copySkills(
+  stagingRoot: string,
+  skills: Map<string, string>,
+  upstream: ReturnType<typeof loadUpstream>,
+) {
+  const { paths, groups, license } = upstream;
+  for (const [name, group] of skills) {
+    const source = paths.get(name);
+    if (!source || !groups[group].includes(name) || !hasNamedFile(source, "SKILL.md"))
+      throw new Error(`Missing upstream skill: ${group}/${name}`);
+    const target = join(stagingRoot, group, name);
+    // mise's cache is read-only. Publish ordinary writable copies, never cache links.
+    for (const path of relativeFiles(source)) {
+      const file = join(target, path);
+      mkdirSync(dirname(file), { recursive: true });
+      cpSync(join(source, path), file);
+      chmodSync(file, statSync(file).mode | 0o200);
     }
+    if (!hasSkillLicense(target)) writeFileSync(join(target, upstreamLicenseName), license);
   }
-  mkdirSync(skillsRoot, { recursive: true });
-  mkdirSync(dirname(skillMarketplaceManifestPath), { recursive: true });
-
-  const stagingRoot = mkdtempSync(join(workspaceRoot, ".supi-skills-sync-"));
-  try {
-    for (const group of includedGroups) {
-      const target = join(stagingRoot, group);
-      mkdirSync(target, { recursive: true });
-      for (const name of patchedSkillNames(group)) {
-        const skillTarget = join(target, name);
-        cpSync(join(upstreamSkillsRoot, group, name), skillTarget, { recursive: true });
-        if (!hasSkillLicense(skillTarget)) {
-          cpSync(licensePath, join(skillTarget, upstreamLicenseName));
-        }
-      }
-    }
-    for (const group of includedGroups) {
-      rmSync(join(skillsRoot, group), { recursive: true, force: true });
-      renameSync(join(stagingRoot, group), join(skillsRoot, group));
-    }
-  } finally {
-    rmSync(stagingRoot, { recursive: true, force: true });
-  }
-
-  rmSync(legacySkillPluginManifestPath, { force: true });
-  writeFileSync(skillMarketplaceManifestPath, formatSkillMarketplaceManifest(inventory, groups));
-  writeFileSync(
-    inventoryPath,
-    formatInventory({
-      repository: inventory.repository,
-      commit: dependencyCommit(),
-      includedGroups: inventory.includedGroups,
-      groups,
-    }),
-  );
 }
 
-function validateGroup(group: string, names: string[]): string[] {
-  const source = join(upstreamSkillsRoot, group);
-  const target = join(skillsRoot, group);
-  if (!existsSync(target)) return [`Missing root skill group: ${group}`];
-
-  const generatedLicenses = new Set(
-    names
-      .filter((name) => !hasSkillLicense(join(source, name)))
-      .map((name) => join(name, upstreamLicenseName)),
-  );
-  const sourceFiles = names
-    .flatMap((name) => relativeFiles(join(source, name)).map((path) => join(name, path)))
-    .sort();
-  const targetFiles = relativeFiles(target).filter((path) => !generatedLicenses.has(path));
-  const errors =
-    JSON.stringify(sourceFiles) === JSON.stringify(targetFiles)
-      ? []
-      : [`File inventory differs for skill group: ${group}`];
-
-  for (const path of sourceFiles) {
-    const targetPath = join(target, path);
-    if (existsSync(targetPath) && !sameFile(join(source, path), targetPath)) {
-      errors.push(`Generated skill group file is stale: ${group}/${path}`);
-    }
-  }
-  for (const name of names) {
-    if (hasSkillLicense(join(source, name))) continue;
-    const targetLicense = join(target, name, upstreamLicenseName);
-    if (!existsSync(targetLicense) || !sameFile(licensePath, targetLicense)) {
-      errors.push(`Upstream license is stale for skill: ${group}/${name}`);
+function checkStaged(
+  stagingRoot: string,
+  inventory: UpstreamInventory,
+  groups: UpstreamInventory["groups"],
+) {
+  const includedGroups = includedGroupNames(inventory);
+  const errors = validateSkillMarketplaceManifest(inventory, groups);
+  if (JSON.stringify(groups) !== JSON.stringify(inventory.groups))
+    errors.push("Upstream added or removed skills; run skills:sync and review the inventory");
+  for (const group of includedGroups) {
+    const source = join(stagingRoot, group);
+    const target = join(skillsRoot, group);
+    const files = relativeFiles(source);
+    if (!existsSync(target) || JSON.stringify(files) !== JSON.stringify(relativeFiles(target)))
+      errors.push(`File inventory differs for skill group: ${group}`);
+    for (const path of files) {
+      if (!sameFile(join(source, path), join(target, path)))
+        errors.push(`Generated skill group file is stale: ${group}/${path}`);
     }
   }
   return errors;
 }
 
-/** Return drift between the pinned dependency and the committed skills catalog. */
-export function validateSkillMirror(): string[] {
+/** Stage the same files for sync and check, before touching any committed group. */
+function stageMirror(apply: boolean): string[] {
   const inventory = readInventory();
-  const actualGroups = discoverGroups(groupNames());
-  const inventoryErrors =
-    JSON.stringify(actualGroups) === JSON.stringify(inventory.groups)
-      ? []
-      : ["Upstream added or removed stable skills; run skills:sync and review the inventory"];
-  const skillErrors = includedGroupNames(inventory).flatMap((group) =>
-    validateGroup(group, patchedSkillNames(group)),
-  );
-  const manifestErrors = validateSkillMarketplaceManifest(inventory, actualGroups);
-  return [...inventoryErrors, ...skillErrors, ...manifestErrors];
+  const includedGroups = includedGroupNames(inventory);
+  const skills = new Map<string, string>();
+  for (const group of includedGroups) {
+    if (!/^[a-z0-9-]+$/.test(group)) throw new Error(`Invalid group: ${group}`);
+    for (const name of patchedSkillNames(group)) {
+      if (skills.has(name)) throw new Error(`Duplicate mise skill: ${name}`);
+      skills.set(name, group);
+    }
+  }
+  const upstream = loadUpstream(packageRoot, inventory, skills);
+  const { groups } = upstream;
+  const stagingRoot = mkdtempSync(join(workspaceRoot, ".supi-skills-sync-"));
+  try {
+    for (const group of includedGroups) {
+      if (!Object.hasOwn(groups, group)) throw new Error(`Missing upstream group: ${group}`);
+      mkdirSync(join(stagingRoot, group));
+    }
+    copySkills(stagingRoot, skills, upstream);
+    if (!apply) return checkStaged(stagingRoot, inventory, groups);
+    const manifest = formatSkillMarketplaceManifest(inventory, groups);
+    mkdirSync(dirname(skillMarketplaceManifestPath), { recursive: true });
+    for (const group of includedGroups) {
+      rmSync(join(skillsRoot, group), { recursive: true, force: true });
+      renameSync(join(stagingRoot, group), join(skillsRoot, group));
+    }
+    rmSync(legacySkillPluginManifestPath, { force: true });
+    writeFileSync(skillMarketplaceManifestPath, manifest);
+    writeFileSync(inventoryPath, formatInventory({ ...inventory, groups }));
+    return [];
+  } finally {
+    rmSync(stagingRoot, { recursive: true, force: true });
+  }
+}
+
+/** Replace generated groups with patched skills, preserving directly owned root skills. */
+export function syncSkillMirror(): void {
+  stageMirror(true);
+}
+
+/** Return drift between the pinned upstream and the committed skills catalog. */
+export function validateSkillMirror(): string[] {
+  return stageMirror(false);
 }

@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/implement/SKILL.md b/skills/engineering/implement/SKILL.md
---- a/skills/engineering/implement/SKILL.md
-+++ b/skills/engineering/implement/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -8,10 +8,10 @@
 
  If the user passes a ticket reference, fetch it (and its spec, if any) from the issue tracker and state its title before starting. If the reference is ambiguous, ask.

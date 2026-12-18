@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/code-review/SKILL.md b/skills/engineering/code-review/SKILL.md
---- a/skills/engineering/code-review/SKILL.md
-+++ b/skills/engineering/code-review/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -1,15 +1,16 @@
  ---
  name: code-review

@@ -69,9 +69,6 @@ function fixture() {
     '{"commit":"1111111111111111111111111111111111111111"}\n',
   );
   write(".claude-plugin/marketplace.json", '{"plugins":[]}\n');
-  for (const agent of [".agents", ".claude", ".pi"]) {
-    write(`${agent}/skills/.gitignore`, "# pnpm\n/old-name\n");
-  }
   write("README.md", "Outside the generated catalog\n");
   write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   git(["add", "."]);
@@ -135,15 +132,15 @@ describe("skill sync workflow", () => {
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
     expect(generateJob).toContain(
-      "startsWith(github.event.pull_request.head.ref, 'renovate/mattpocock-skills-')",
+      "github.event.pull_request.head.ref == 'renovate/mattpocock-skills-digest'",
     );
     expect(generateJob).toContain("ref: ${{ github.event.pull_request.head.sha }}");
     expect(generateJob).toContain("persist-credentials: false");
     expect(generateJob).not.toContain("secrets.");
     expect(generateJob).not.toContain("continue-on-error:");
-    expect(generateJob.indexOf("uses: ./.github/actions/setup-pnpm")).toBeLessThan(
-      generateJob.indexOf("pnpm skills:sync"),
-    );
+    const setup = generateJob.split("pnpm skills:sync")[0];
+    expect(setup).toContain("uses: ./.github/actions/setup-pnpm");
+    expect(setup).toMatch(/uses: jdx\/mise-action@[a-f0-9]{40}/);
     expect(command(generateJob, "Regenerate and check skills")).toBe(
       "pnpm skills:sync\npnpm skills:check",
     );
@@ -183,9 +180,6 @@ describe("skill sync workflow", () => {
       '{"commit":"2222222222222222222222222222222222222222"}\n',
     );
     repo.write(".claude-plugin/marketplace.json", '{"plugins":["new"]}\n');
-    for (const agent of [".agents", ".claude", ".pi"]) {
-      repo.write(`${agent}/skills/.gitignore`, "# pnpm\n/new-name\n");
-    }
     repo.write(".pi/skills/local.md", "Local file\n");
     repo.write("README.md", "Unrelated change\n");
     repo.write("pnpm-lock.yaml", "Unrelated lockfile change\n");
@@ -198,10 +192,7 @@ describe("skill sync workflow", () => {
     expect(committed.status, committed.stderr).toBe(0);
     expect(repo.git(["diff", "--name-status", repo.sha])).toBe(
       [
-        "M\t.agents/skills/.gitignore",
         "M\t.claude-plugin/marketplace.json",
-        "M\t.claude/skills/.gitignore",
-        "M\t.pi/skills/.gitignore",
         "M\tpackages/supi-skill-patches/upstream.json",
         "M\tskills/engineering/keep/SKILL.md",
         "D\tskills/engineering/remove/SKILL.md",
@@ -220,7 +211,7 @@ describe("skill sync workflow", () => {
     expect(repo.git(["diff", "--cached", "--name-only"])).toBe("");
   });
 
-  it.each(["README.md", "pnpm-lock.yaml", ".github/workflows/ci.yml", ".pi/skills/local.md"])(
+  it.each(["README.md", "pnpm-lock.yaml", ".github/workflows/ci.yml", ".pi/skills/.gitignore"])(
     "rejects a patch that changes %s",
     (path) => {
       const repo = fixture();
@@ -232,16 +223,6 @@ describe("skill sync workflow", () => {
       expect(repo.git(["rev-parse", "HEAD"])).toBe(repo.sha);
     },
   );
-
-  it("rejects deletion of a tracked skill ignore file", () => {
-    const repo = fixture();
-    rmSync(join(repo.cwd, ".pi/skills/.gitignore"));
-    savePatchAndReset(repo);
-    const result = repo.run(commit);
-    expect(result.status).toBe(1);
-    expect(result.stdout).toContain("Missing skill ignore file: .pi/skills/.gitignore");
-    expect(repo.git(["rev-parse", "HEAD"])).toBe(repo.sha);
-  });
 
   it("rejects a rename from outside the generated output", () => {
     const repo = fixture();
@@ -307,12 +288,27 @@ describe("skill sync workflow", () => {
     expect(rule.automerge).toBe(false);
     expect(rule.groupName).toBeNull();
     expect(rule.matchDepNames).toEqual(["mattpocock-skills"]);
-    expect(rule.matchPackageNames).toBeUndefined();
+    expect(rule.branchTopic).toBe("mattpocock-skills-digest");
   });
 
-  it("leaves the upstream commit pin to the npm manager alone", () => {
-    // A second manager on the same specifier opens a duplicate PR without the lockfile.
-    const patterns = (renovate.customManagers ?? []).flatMap((entry) => entry.managerFilePatterns);
-    expect(patterns.filter((pattern) => pattern.includes("supi-skill-patches"))).toEqual([]);
+  it("tracks the upstream main branch through a single commit digest", () => {
+    const path = "packages/supi-skill-patches/upstream.json";
+    const source = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    const managers = renovate.customManagers.filter((entry) =>
+      entry.managerFilePatterns.some((pattern) => new RegExp(pattern.slice(1, -1)).test(path)),
+    );
+    expect(managers).toHaveLength(1);
+    const [manager] = managers;
+    expect(manager).toMatchObject({
+      customType: "regex",
+      datasourceTemplate: "git-refs",
+      depNameTemplate: "mattpocock-skills",
+      packageNameTemplate: "https://github.com/mattpocock/skills",
+      currentValueTemplate: "main",
+    });
+    const matches = manager.matchStrings.flatMap((pattern) => [
+      ...source.matchAll(new RegExp(pattern, "g")),
+    ]);
+    expect(matches.map((match) => match.groups.currentDigest)).toEqual([JSON.parse(source).commit]);
   });
 });

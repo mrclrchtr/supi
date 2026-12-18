@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/improve-codebase-architecture/SKILL.md b/skills/engineering/improve-codebase-architecture/SKILL.md
---- a/skills/engineering/improve-codebase-architecture/SKILL.md
-+++ b/skills/engineering/improve-codebase-architecture/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -11,7 +11,7 @@
  This command is _informed_ by the project's domain model and built on a shared design vocabulary:
 

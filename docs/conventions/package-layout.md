@@ -160,7 +160,7 @@ When multiple SuPi packages need the same path, URI, config, or session helper s
 | `supi-lsp` | hybrid large-package layout with `client/`, `config/`, `diagnostics/`, `manager/`, `provider/`, `session/` |
 | `supi-pi-patches` | flat: one module per patch, registered together by `registerPiPatches()` |
 | `supi-review` | per-tool `tool/review_run/`, `tool/review_audit/` + shared tool modules; `tool/agent_result/` and `tool/agent_cancel/` hold only the Background Review result format; `background/` owns the batch handle, owner wiring, and status; keep package domains (`audit/`, `target/`, `history/`) |
-| `supi-skill-patches` | private maintenance package: flat patch, upstream sync, and root skill catalog validation |
+| `supi-skill-patches` | private maintenance package: mise patches, upstream sync, and root skill catalog validation |
 | `supi-skills` | flat skill controls and input shortcuts domain |
 | `supi-test-utils` | stay flat utility package |
 | `supi-tree-sitter` | hybrid: root surfaces + `tool/` + `session/` |

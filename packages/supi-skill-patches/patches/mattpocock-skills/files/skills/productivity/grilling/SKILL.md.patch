@@ -1,6 +1,6 @@
-diff --git a/skills/productivity/grilling/SKILL.md b/skills/productivity/grilling/SKILL.md
---- a/skills/productivity/grilling/SKILL.md
-+++ b/skills/productivity/grilling/SKILL.md
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
 @@ -7,19 +7,7 @@
 
  Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.

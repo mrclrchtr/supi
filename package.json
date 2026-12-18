@@ -55,8 +55,6 @@
     "declarations:check": "node scripts/prompt-cost.mjs --max-declaration-chars 20000 --max-codemode-chars 700",
     "skills:check": "pnpm --filter @mrclrchtr/supi-skill-patches check",
     "docs:links": "devkit docs links",
-    "skills:patches:compose": "pnpm --filter @mrclrchtr/supi-skill-patches patches:compose",
-    "skills:patches:split": "pnpm --filter @mrclrchtr/supi-skill-patches patches:split",
     "skills:sync": "pnpm --filter @mrclrchtr/supi-skill-patches skills:sync",
     "release:prepare": "node scripts/release-prepare.mjs",
     "pack:check": "node scripts/pack-all.mjs",

@@ -18,7 +18,7 @@ jobs:
     if: >-
       github.event.pull_request.user.login == 'renovate[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.event.pull_request.head.ref, 'renovate/mattpocock-skills-')
+      github.event.pull_request.head.ref == 'renovate/mattpocock-skills-digest'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -34,6 +34,13 @@ jobs:
       - name: Set up workspace dependencies
         uses: ./.github/actions/setup-pnpm
 
+      - name: Set up mise for skill synchronization
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.10
+          install: false
+          cache: false
+
       - name: Regenerate and check skills
         run: |
           pnpm skills:sync
@@ -42,8 +49,7 @@ jobs:
       - name: Collect generated changes
         id: changes
         run: |
-          git add -- skills/ packages/supi-skill-patches/upstream.json .claude-plugin/marketplace.json \
-            .agents/skills/.gitignore .claude/skills/.gitignore .pi/skills/.gitignore
+          git add -- skills/ packages/supi-skill-patches/upstream.json .claude-plugin/marketplace.json
           if git diff --cached --quiet; then
             exit 0
           fi
@@ -93,13 +99,11 @@ jobs:
           while IFS= read -r -d '' path; do
             case "$path" in
               skills/*|packages/supi-skill-patches/upstream.json|.claude-plugin/marketplace.json) ;;
-              .agents/skills/.gitignore|.claude/skills/.gitignore|.pi/skills/.gitignore) ;;
               *) echo "::error::Unexpected generated path: $path"; exit 1 ;;
             esac
             mode=$(git --literal-pathspecs ls-files --stage -- "$path" | cut -d ' ' -f 1)
-            case "$mode:$path" in
-              :.*/skills/.gitignore) echo "::error::Missing skill ignore file: $path"; exit 1 ;;
-              :*|100644:*|100755:*) ;;
+            case "$mode" in
+              ''|100644|100755) ;;
               *) echo "::error::Generated path is not a regular file: $path"; exit 1 ;;
             esac
           done < <(git diff --cached --no-renames --name-only -z)

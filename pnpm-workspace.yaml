@@ -64,15 +64,3 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-tui@1.9.0'
   # Our own package is exempt in every version (CLAUDE.md, Development model).
   - '@mrclrchtr/devkit'
-
-patchedDependencies:
-  # Apply the patch to new upstream versions and fail when it no longer applies.
-  "mattpocock-skills@*": packages/supi-skill-patches/patches/mattpocock-skills/combined.patch
-permissions:
-  mattpocock-skills@git+https://github.com/mattpocock/skills.git:
-    skills: true
-skills:
-  dirs:
-    - .agents/skills
-    - .claude/skills
-    - .pi/skills

@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/code-review/agents/openai.yaml b/skills/engineering/code-review/agents/openai.yaml
---- a/skills/engineering/code-review/agents/openai.yaml
-+++ b/skills/engineering/code-review/agents/openai.yaml
+diff --git a/agents/openai.yaml b/agents/openai.yaml
+--- a/agents/openai.yaml
++++ b/agents/openai.yaml
 @@ -1,3 +1,3 @@
  interface:
    display_name: "Code Review"

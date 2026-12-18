@@ -5,11 +5,10 @@ import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 
 const patchPaths = [
-  "packages/supi-skill-patches/patches/mattpocock-skills/combined.patch",
   "packages/supi-skill-patches/patches/mattpocock-skills/files/skills/engineering/code-review/SKILL.md.patch",
 ];
 
-it("keeps pnpm patches at LF when Git uses CRLF for other text files", () => {
+it("keeps skill patches at LF when Git uses CRLF for other text files", () => {
   const root = mkdtempSync(join(tmpdir(), "supi-patch-checkout-"));
   const git = (args) =>
     execFileSync("git", ["-c", "core.autocrlf=true", ...args], {

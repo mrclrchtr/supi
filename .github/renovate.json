@@ -11,6 +11,17 @@
   "lockFileMaintenance": {
     "enabled": true
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^packages\\/supi-skill-patches\\/upstream\\.json$/"],
+      "matchStrings": ["\"commit\"\\s*:\\s*\"(?<currentDigest>[a-f0-9]{40})\""],
+      "currentValueTemplate": "main",
+      "depNameTemplate": "mattpocock-skills",
+      "packageNameTemplate": "https://github.com/mattpocock/skills",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
   "packageRules": [
     {
       "groupName": "terraform",
@@ -27,6 +38,7 @@
     {
       "description": "Require review for upstream skill synchronization",
       "matchDepNames": ["mattpocock-skills"],
+      "branchTopic": "mattpocock-skills-digest",
       "minimumReleaseAge": null,
       "groupName": null,
       "automerge": false

@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/domain-modeling/ADR-FORMAT.md b/skills/engineering/domain-modeling/ADR-FORMAT.md
---- a/skills/engineering/domain-modeling/ADR-FORMAT.md
-+++ b/skills/engineering/domain-modeling/ADR-FORMAT.md
+diff --git a/ADR-FORMAT.md b/ADR-FORMAT.md
+--- a/ADR-FORMAT.md
++++ b/ADR-FORMAT.md
 @@ -24,7 +24,12 @@ Only include these when they add genuine value. Most ADRs won't need them.
  ## When a decision changes
 

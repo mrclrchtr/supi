@@ -1,6 +1,6 @@
-diff --git a/skills/engineering/codebase-design/DESIGN-IT-TWICE.md b/skills/engineering/codebase-design/DESIGN-IT-TWICE.md
---- a/skills/engineering/codebase-design/DESIGN-IT-TWICE.md
-+++ b/skills/engineering/codebase-design/DESIGN-IT-TWICE.md
+diff --git a/DESIGN-IT-TWICE.md b/DESIGN-IT-TWICE.md
+--- a/DESIGN-IT-TWICE.md
++++ b/DESIGN-IT-TWICE.md
 @@ -27,7 +27,7 @@
  - Agent 3: "Optimise for the most common caller: make the default case trivial."
  - Agent 4 (if applicable): "Design around ports & adapters for cross-seam dependencies."
