@@ -46,7 +46,10 @@ Decide whether to run **States** before dispatch. Inspect the diff from step 1, 
 
 Call `review_run` directly as a top-level tool, never through Codemode. Run one Review with parallel `mode: "change"` tasks, one per selected axis. Set each task's `id` and `profile` to the exact axis ID: `standards`, `spec` or `states`. If the user or project explicitly selects another profile for an axis, use that profile instead. Report unavailable or invalid selections; never silently substitute a different profile.
 
-Default to the full change: set `target.workingTree.from` to `git merge-base <fixed-point> HEAD`. Keep all applicable axes and criteria even for a narrow fix review.
+Default to the full change: resolve `to` with `git rev-parse HEAD` and `from` with `git merge-base <fixed-point> <to>`. Keep all applicable axes and criteria even for a narrow fix review. Before dispatch, run `git status --porcelain --untracked-files=normal` and stop if it fails.
+
+- Empty output: set `target.committed.from` and `target.committed.to` to the resolved SHAs.
+- Any staged, unstaged or untracked changes: set `target.workingTree.from` to the resolved `from` SHA so the review includes them.
 
 Before repeating a review, state the previous and proposed targets (base, tip and uncommitted changes), material differences and why you need the full change or only the fix diff. Use a fresh full review for an independent reassessment or when a required full review would otherwise continue a conversation pinned to a narrower base. For a fresh repeat, use the previous tip as `from` for a nonempty fix review only when no full review is required, repository and user instructions allow it, every currently applicable axis completed in the previous review (even with findings), the reviewed snapshot exactly matched that commit, it is an ancestor of HEAD, base and requirements are unchanged, and the affected scope is clear. Include staged, unstaged and untracked changes. Otherwise use the full change, including when evidence is incomplete or history was rewritten.
 
