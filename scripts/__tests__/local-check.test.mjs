@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
-import { vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
+import { needsTerraform, vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
 
 it("limits slow test exclusions to unrelated changes in the final local Land check", async () => {
   const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
@@ -55,6 +55,31 @@ it("limits slow test exclusions to unrelated changes in the final local Land che
     throw new Error("missing main");
   });
   expect(await exclusions()).toBeUndefined();
+});
+
+it("skips Terraform only for independent changes during the final local Land check", () => {
+  const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
+  const unrelated = "packages/supi-web/src/web.ts\0docs/guide.md\0scripts/test-profile.mjs\0";
+  using git = vi.spyOn(childProcess, "execFileSync").mockReturnValue(unrelated);
+  expect(needsTerraform(land)).toBe(false);
+  expect(needsTerraform({ ...land, CI: "true" })).toBe(true);
+  expect(needsTerraform({ DEVKIT_LAND_ACTIVE: "1" })).toBe(true);
+  for (const path of [
+    "infra/env/prod/main.tf",
+    ".mise.toml",
+    "hk.pkl",
+    "package.json",
+    "unknown",
+  ]) {
+    git.mockReturnValue(`${unrelated}${path}\0`);
+    expect(needsTerraform(land)).toBe(true);
+  }
+  git.mockReturnValue("");
+  expect(needsTerraform(land)).toBe(true);
+  git.mockImplementation(() => {
+    throw new Error("missing main");
+  });
+  expect(needsTerraform(land)).toBe(true);
 });
 
 const pilot = { SUPI_CAPACITY: "1" };

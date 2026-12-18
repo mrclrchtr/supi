@@ -30,7 +30,10 @@ npm publishing and trusted publishers.
 
 Run `mise install` and `pnpm terraform:check` from the repository root.
 Formatting, backend-free initialization, validation and mocked plans need
-no credentials. The check runs under `hk check`. Run `pnpm terraform:lock`
+no credentials. CI and direct `hk check` runs always check infrastructure.
+The final local Land check skips OpenTofu only for known unrelated changes
+listed in `scripts/local-check.mjs`. Unknown paths or a failed Git diff run
+the check. Run `pnpm terraform:lock`
 after changing the provider pin and review the lock file for Linux x64 and
 macOS arm64. Renovate groups OpenTofu and provider updates as `terraform`.
 

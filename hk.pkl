@@ -73,7 +73,7 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
       // The verification checkout includes full history and tags.
       ["changelog-history"] { check = "node scripts/check-changelog-history.mjs" }
       ["typecheck"] { check = "pnpm -s typecheck:ai" }
-      ["terraform"] { check = "pnpm -s terraform:check" }
+      ["terraform"] { check = "node scripts/local-check.mjs terraform" }
       ["skills"] { check = "pnpm -s skills:check" }
       ["declarations"] { check = "pnpm -s declarations:check" }
       ["wasm"] { check = "pnpm -s --filter @mrclrchtr/supi-tree-sitter check:all-wasm" }

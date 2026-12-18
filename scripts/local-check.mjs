@@ -120,16 +120,40 @@ function affected(pkg, changed, seen = new Set()) {
 }
 
 /** Only Land's final check has a rebased, committed range. Keep both sides of renames. */
-function landExclusions() {
+function landChanges(env) {
+  if (env.CI || env.DEVKIT_LAND_ACTIVE !== "1" || !env.DEVKIT_LAND_METRICS_FILE) return null;
   try {
     const diff = childProcess.execFileSync(
       "git",
       ["diff", "--name-only", "-z", "--no-renames", "refs/heads/main", "HEAD", "--"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     );
-    if (!diff) return [];
+    const paths = diff.split("\0").filter(Boolean);
+    return paths.length ? paths : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Only skip known independent trees. New paths and root tooling changes require OpenTofu. */
+export function needsTerraform(env) {
+  const paths = landChanges(env);
+  return (
+    !paths ||
+    paths.some(
+      (path) =>
+        !/^(?:packages|docs|skills|assets|screenshots|scripts\/__tests__)\//.test(path) &&
+        !/^(?:[^/]+\.md|vitest\.config\.ts|scripts\/test-profile\.mjs)$/.test(path),
+    )
+  );
+}
+
+function landExclusions(env) {
+  const paths = landChanges(env);
+  if (!paths) return [];
+  try {
     const changed = new Set();
-    for (const path of diff.split("\0").filter(Boolean)) {
+    for (const path of paths) {
       if (/^(docs\/.*|[^/]+)\.md$/.test(path)) continue;
       const match = /^packages\/(supi-[a-z-]+)\/(.+)$/.exec(path);
       if (!match || match[2] === "package.json" || !existsSync(`packages/${match[1]}/package.json`))
@@ -154,14 +178,8 @@ export async function vitestInvocation(profile, args, env) {
     env = { ...env };
     delete env.SUPI_LAND_EXCLUDE;
   }
-  if (
-    profile === "test:ai" &&
-    !args.length &&
-    !env.CI &&
-    env.DEVKIT_LAND_ACTIVE === "1" &&
-    env.DEVKIT_LAND_METRICS_FILE
-  ) {
-    const exclusions = landExclusions();
+  if (profile === "test:ai" && !args.length) {
+    const exclusions = landExclusions(env);
     if (exclusions.length) env = { ...env, SUPI_LAND_EXCLUDE: exclusions.join(":") };
   }
   if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
@@ -245,7 +263,11 @@ async function launch(program, args, env) {
 
 if (import.meta.main) {
   const [profile, ...args] = process.argv.slice(2);
-  if (profile === "check") {
+  if (profile === "terraform") {
+    if (needsTerraform(process.env)) {
+      process.exitCode = await launch("pnpm", ["-s", "terraform:check"], process.env);
+    }
+  } else if (profile === "check") {
     process.exitCode = await withProgress(process.env, (env) =>
       launch("mise", ["exec", "--", "hk", "check", "--all", ...args], env),
     );
