@@ -163,6 +163,14 @@ The human surface has two independent parts:
 
 Do not parse Markdown `content` to recover structured facts. It is valid to pass `content` to a Markdown component for body rendering. Markdown and TUI are independent projections of the same underlying result evidence. See [Tool package architecture](tool-architecture.md) for the result-assembly rule.
 
+### Program-specific Bash views
+
+Treat expansion as a way to inspect diagnostics, not as a switch for what the model receives.
+
+- **Collapsed:** Show the operation, target and status. Add elapsed time, phase or a short failure reason when reliable and space permits. Never hide additional shell actions behind a summary.
+- **Expanded:** Keep the original command and available raw output. Show phase history and failure details when supplied. If logs are retained separately, show how to inspect them on demand. Distinguish missing or truncated output from an empty log.
+- **Model:** A renderer must not change execution or the tool result. Collapsing output saves screen space, not model context. When designing a CLI integration, prefer a compact structured result with access to verbose logs on demand. Do not fetch logs automatically on expansion or replay.
+
 ## Shell, fallback, and component rules
 
 - Pi wraps ordinary tool renderer output in a default `Box` with padding and background. Do not add outer padding. For `Text`, use `(0, 0)` unless the tool uses `renderShell: "self"`.
