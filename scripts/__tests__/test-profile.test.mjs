@@ -21,14 +21,15 @@ describe("Vitest profiles", () => {
   it("ranks packages and files separately against all timed assertions before truncation", () => {
     const first = file("/runner/packages/supi-web/a.test.ts", 10, 20);
     first.assertionResults.push({ status: "skipped" });
-    const output = formatReport(
-      run(
-        first,
-        file("C:\\repo\\packages\\supi-web\\b.test.ts", 25),
-        file("scripts/check.test.mjs", 45),
-      ),
-      1,
+    const report = run(
+      first,
+      file("C:\\repo\\packages\\supi-web\\b.test.ts", 25),
+      file("scripts/check.test.mjs", 45),
     );
+    const options = profileOptions(["--report", "ci.json"]);
+    expect(options).toEqual({ report: "ci.json", top: 20 });
+    expect(formatReport(report, options.top)).toMatch(/45\.0% +\(workspace\)/);
+    const output = formatReport(report, 1);
     expect(output).toMatch(/55\.0% +supi-web/);
     expect(output).toMatch(/45\.0% +scripts\/check.test.mjs/);
     expect(output).not.toContain("a.test.ts");
