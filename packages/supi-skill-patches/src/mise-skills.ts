@@ -32,7 +32,10 @@ export function resolveSkillPaths(
       !row.path ||
       !isAbsolute(row.path)
     ) {
-      throw new Error(`Expected one installed mise skill ${name} at ${commit}`);
+      const found = matches.map(({ tool, version, path }) => ({ tool, version, path }));
+      throw new Error(
+        `Expected one installed mise skill ${name} from ${source} at ${commit} with an absolute path; found ${JSON.stringify(found)}`,
+      );
     }
     paths.set(name, row.path);
   }
