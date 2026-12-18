@@ -115,6 +115,7 @@ describe("release preparation", { timeout: 20_000 }, () => {
     expect(root).toContain("repair verification failure");
     expect(root).not.toContain("add a feature");
     expect(packageDrafts).not.toContain("add a feature");
+    expect(packageDrafts).toContain("git log --oneline v6.3.1..HEAD -- packages/");
     expect(packageDrafts).toContain("repair verification failure");
   });
 

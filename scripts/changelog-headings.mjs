@@ -94,39 +94,36 @@ function pendingRelease(version) {
   return subjects.split("\n").includes(subject) && !hasRemoteTag([tag]);
 }
 
-function transientTagFailure({ code, stderr = "" }) {
-  if (code === "ETIMEDOUT" || /timed out/i.test(stderr)) {
-    return "The connection timed out. Check network connectivity and retry.";
-  }
-  if (
-    /could not resolve|failed to connect|connection (refused|reset|closed)|network is unreachable|temporary failure in name resolution|error: (502|503|504)\b/i.test(
-      stderr,
-    )
-  ) {
-    return "Check the network connection, DNS and proxy settings.";
-  }
-}
-
-/** Return actionable hints without echoing Git stderr, which can contain credentials. */
-export function remoteTagFailureHint(failure) {
-  const { stderr = "" } = failure;
+function remoteTagFailure({ code, stderr = "" }) {
   if (/permission denied \(publickey/i.test(stderr)) {
-    return "SSH authentication failed. Check your SSH agent and repository access.";
+    return { hint: "SSH authentication failed. Check your SSH agent and repository access." };
   }
   if (
     /authentication failed|could not read (username|password)|terminal prompts disabled|error: (401|403)\b/i.test(
       stderr,
     )
   ) {
-    return "Check Git credentials and repository access for non-interactive commands.";
+    return { hint: "Check Git credentials and repository access for non-interactive commands." };
+  }
+  if (code === "ETIMEDOUT" || /timed out/i.test(stderr)) {
+    return { hint: "The connection timed out. Check network connectivity and retry.", retry: true };
+  }
+  if (
+    /could not resolve|failed to connect|connection (refused|reset|closed)|network is unreachable|temporary failure in name resolution|remote end hung up|curl (52|55|56|92)\b|error: 5\d\d\b/i.test(
+      stderr,
+    )
+  ) {
+    return { hint: "Check the network connection, DNS and proxy settings.", retry: true };
   }
   if (/does not appear to be a git repository|repository .*not found/i.test(stderr)) {
-    return "Check the origin URL and repository access.";
+    return { hint: "Check the origin URL and repository access." };
   }
-  return (
-    transientTagFailure(failure) ??
-    "Run git ls-remote --refs --tags origin to diagnose the Git failure."
-  );
+  return { hint: "Run git ls-remote --refs --tags origin to diagnose the Git failure." };
+}
+
+/** Return actionable hints without echoing Git stderr, which can contain credentials. */
+export function remoteTagFailureHint(failure) {
+  return remoteTagFailure(failure).hint;
 }
 
 /** Retry a transient lookup once. An unknown tag state must block preparation and hooks. */
@@ -149,9 +146,10 @@ export function hasRemoteTag(tags) {
         }).trim(),
       );
     } catch (cause) {
-      if (attempt === 1 && transientTagFailure(cause)) continue;
+      const { hint, retry } = remoteTagFailure(cause);
+      if (attempt === 1 && retry) continue;
       throw new Error(
-        `Cannot verify ${tags.join(", ")} on origin${attempt === 2 ? " after one retry" : ""}. ${remoteTagFailureHint(cause)}`,
+        `Cannot verify ${tags.join(", ")} on origin${attempt === 2 ? " after one retry" : ""}. ${hint}`,
         { cause },
       );
     }

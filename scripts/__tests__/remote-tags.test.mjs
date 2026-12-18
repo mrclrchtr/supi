@@ -19,8 +19,10 @@ it("uses the tag result after a transient connection failure", () => {
 
 it.each([
   [{ code: "ETIMEDOUT" }, "timed out", 2],
-  [{ stderr: "Permission denied (publickey)." }, "authentication", 1],
+  [{ stderr: "Permission denied (publickey). Connection closed" }, "authentication", 1],
   [{ stderr: "Connection refused" }, "connection", 2],
+  [{ stderr: "RPC failed; curl 56 Recv failure" }, "connection", 2],
+  [{ stderr: "The requested URL returned error: 500" }, "connection", 2],
   [{ stderr: "unexpected failure" }, "Git", 1],
 ])("blocks unverifiable tags on %j", (failure, reason, attempts) => {
   execFileSync.mockImplementation(() => {

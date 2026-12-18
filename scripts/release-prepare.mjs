@@ -268,6 +268,7 @@ export function prepareRelease({ version: requested = "" } = {}) {
     version,
     previous,
     range,
+    pending,
     reprepared,
     changed,
     draft: draft || "(no new release-relevant commits)",
@@ -310,6 +311,13 @@ function report(result) {
     "Changes in the commit range above by Extension Package or bundled library:",
     "",
   );
+  if (result.pending) {
+    const history = result.previous ? `v${result.previous}..HEAD` : "HEAD";
+    lines.push(
+      `Earlier package drafts are omitted. If notes were incomplete, review the full release with \`git log --oneline ${history} -- packages/\`.`,
+      "",
+    );
+  }
   if (result.packages.length === 0)
     lines.push("No release-relevant package changes in this range.", "");
   for (const { title, shared, sections } of groupedDrafts(result.packages)) {

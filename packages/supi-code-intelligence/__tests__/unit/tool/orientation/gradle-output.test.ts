@@ -406,7 +406,7 @@ it.each(["oversized", "timeout"] as const)(
     const helper =
       mode === "oversized"
         ? "process.stdout.write(Buffer.alloc(1_048_577));"
-        : `require("node:fs").writeFileSync(${JSON.stringify(started)}, ""); process.stdin.resume();`;
+        : `require("node:fs").writeFileSync(${JSON.stringify(started)}, String(process.pid)); setTimeout(() => {}, 30_000);`;
     mkdirSync(join(javaHome, "bin"), { recursive: true });
     writeFileSync(
       join(javaHome, "bin/java"),
@@ -422,11 +422,16 @@ it.each(["oversized", "timeout"] as const)(
       try {
         await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 5000 });
       } finally {
-        vi.advanceTimersByTime(30_000);
+        // Include the grace period for a helper that ignores cancellation.
+        vi.advanceTimersByTime(31_000);
         vi.useRealTimers();
       }
     }
     const result = await pending;
+    if (mode === "timeout") {
+      const pid = Number(readFileSync(started, "utf8"));
+      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/));
+    }
     expect(result.content).toContain(`${mode}:`);
     expect(result.content).toContain("notes.txt");
     expect(result.content).toContain("Model query execution is unknown.");
