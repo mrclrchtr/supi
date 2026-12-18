@@ -94,11 +94,22 @@ function pendingRelease(version) {
   return subjects.split("\n").includes(subject) && !hasRemoteTag([tag]);
 }
 
-/** Return actionable hints without echoing Git stderr, which can contain credentials. */
-export function remoteTagFailureHint({ code, stderr = "" }) {
+function transientTagFailure({ code, stderr = "" }) {
   if (code === "ETIMEDOUT" || /timed out/i.test(stderr)) {
     return "The connection timed out. Check network connectivity and retry.";
   }
+  if (
+    /could not resolve|failed to connect|connection (refused|reset|closed)|network is unreachable|temporary failure in name resolution|error: (502|503|504)\b/i.test(
+      stderr,
+    )
+  ) {
+    return "Check the network connection, DNS and proxy settings.";
+  }
+}
+
+/** Return actionable hints without echoing Git stderr, which can contain credentials. */
+export function remoteTagFailureHint(failure) {
+  const { stderr = "" } = failure;
   if (/permission denied \(publickey/i.test(stderr)) {
     return "SSH authentication failed. Check your SSH agent and repository access.";
   }
@@ -109,38 +120,41 @@ export function remoteTagFailureHint({ code, stderr = "" }) {
   ) {
     return "Check Git credentials and repository access for non-interactive commands.";
   }
-  if (
-    /could not resolve|failed to connect|connection (refused|reset)|network is unreachable/i.test(
-      stderr,
-    )
-  ) {
-    return "Check the network connection, DNS and proxy settings.";
-  }
   if (/does not appear to be a git repository|repository .*not found/i.test(stderr)) {
     return "Check the origin URL and repository access.";
   }
-  return "Run git ls-remote --refs --tags origin to diagnose the Git failure.";
+  return (
+    transientTagFailure(failure) ??
+    "Run git ls-remote --refs --tags origin to diagnose the Git failure."
+  );
 }
 
-/** Check exact tag refs without fetching or prompting for credentials. */
+/** Retry a transient lookup once. An unknown tag state must block preparation and hooks. */
 export function hasRemoteTag(tags) {
-  try {
-    return Boolean(
-      execFileSync(
-        "git",
-        ["ls-remote", "--refs", "--tags", "origin", ...tags.map((tag) => `refs/tags/${tag}`)],
-        {
+  const args = [
+    "ls-remote",
+    "--refs",
+    "--tags",
+    "origin",
+    ...tags.map((tag) => `refs/tags/${tag}`),
+  ];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return Boolean(
+        execFileSync("git", args, {
           encoding: "utf8",
           timeout: 10000,
           stdio: "pipe",
           env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
-        },
-      ).trim(),
-    );
-  } catch (cause) {
-    throw new Error(`Cannot verify ${tags.join(", ")} on origin. ${remoteTagFailureHint(cause)}`, {
-      cause,
-    });
+        }).trim(),
+      );
+    } catch (cause) {
+      if (attempt === 1 && transientTagFailure(cause)) continue;
+      throw new Error(
+        `Cannot verify ${tags.join(", ")} on origin${attempt === 2 ? " after one retry" : ""}. ${remoteTagFailureHint(cause)}`,
+        { cause },
+      );
+    }
   }
 }
 
