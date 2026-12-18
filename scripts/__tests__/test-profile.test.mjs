@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { matchingRows, profileOptions, summarizeRuns } from "../test-profile.mjs";
+import { formatReport, matchingRows, profileOptions, summarizeRuns } from "../test-profile.mjs";
 
 function file(name, ...durations) {
   return {
@@ -18,6 +18,23 @@ function file(name, ...durations) {
 const run = (...testResults) => ({ testResults, metrics: { wallMs: 100 } });
 
 describe("Vitest profiles", () => {
+  it("ranks packages and files separately against all timed assertions before truncation", () => {
+    const first = file("/runner/packages/supi-web/a.test.ts", 10, 20);
+    first.assertionResults.push({ status: "skipped" });
+    const output = formatReport(
+      run(
+        first,
+        file("C:\\repo\\packages\\supi-web\\b.test.ts", 25),
+        file("scripts/check.test.mjs", 45),
+      ),
+      1,
+    );
+    expect(output).toMatch(/55\.0% +supi-web/);
+    expect(output).toMatch(/45\.0% +scripts\/check.test.mjs/);
+    expect(output).not.toContain("a.test.ts");
+    expect(() => formatReport(run(file("bad", -1)), 1)).toThrow(/duration/);
+  });
+
   it("aligns reordered files and repeated parameterized titles without counting skips", () => {
     const first = file("a.test.ts", 9, 20);
     first.assertionResults.push({ fullName: "pending", status: "skipped" });
@@ -58,6 +75,10 @@ describe("Vitest profiles", () => {
 
   it("rejects invalid budgets, unsupported baselines and forwarded Vitest flags", () => {
     for (const args of [
+      ["--top", "2"],
+      ["--report", "ci.json", "--top", "0"],
+      ["--report", "ci.json", "--runs", "3"],
+      ["--report", "ci.json", "filter"],
       ["--workers", "0"],
       ["--runs", "1.5"],
       ["--compare", "HEAD"],

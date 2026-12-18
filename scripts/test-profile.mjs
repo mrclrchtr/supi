@@ -14,7 +14,8 @@ import { parseArgs } from "node:util";
 import { loadIntervals, readCounters } from "./language-baseline/runner-load.mjs";
 
 const usage =
-  "pnpm test:profile [--runs N] [--workers N] [--processes] [--compare main] [file filters...]";
+  "pnpm test:profile [--runs N] [--workers N] [--processes] [--compare main] [file filters...]\n" +
+  "pnpm test:profile --report vitest-results.json [--top N]";
 const key = ({ report, location, name }) => JSON.stringify([report, location, name]);
 
 function summarize(samplesMs) {
@@ -239,22 +240,78 @@ function display(current, baseline) {
   }
 }
 
+function timedAssertions(file) {
+  let sum = null;
+  for (const test of file.assertionResults) {
+    if (test.duration == null && !["passed", "failed"].includes(test.status)) continue;
+    if (!Number.isFinite(test.duration) || test.duration < 0) {
+      throw new Error(`Invalid assertion duration in ${file.name}`);
+    }
+    sum = (sum ?? 0) + test.duration;
+  }
+  return sum;
+}
+
+/** Rank timed assertions in a saved Vitest JSON report, independent of the runner's checkout path. */
+export function formatReport(report, top) {
+  const packages = new Map();
+  const files = new Map();
+  let total = 0;
+  if (!Array.isArray(report?.testResults)) throw new Error("Expected a Vitest JSON report.");
+  for (const file of report.testResults) {
+    const path = file.name.replaceAll("\\", "/");
+    const location = path.match(/(?:^|\/)(packages\/[^/]+\/.+|scripts\/.+)$/)?.[1] ?? path;
+    const pkg = location.startsWith("packages/") ? location.split("/")[1] : "(workspace)";
+    const ms = timedAssertions(file);
+    if (ms === null) continue;
+    files.set(location, (files.get(location) ?? 0) + ms);
+    packages.set(pkg, (packages.get(pkg) ?? 0) + ms);
+    total += ms;
+  }
+  if (!files.size) throw new Error("No timed assertions in Vitest report.");
+  const lines = [`Summed assertion time: ${total.toFixed(2)} ms (not wall time)`];
+  function rank(label, rows) {
+    lines.push(`${label}:`);
+    for (const [name, ms] of [...rows].sort((a, b) => b[1] - a[1]).slice(0, top)) {
+      const percent = total ? (100 * ms) / total : 0;
+      lines.push(`  ${ms.toFixed(2).padStart(10)} ms  ${percent.toFixed(1).padStart(5)}%  ${name}`);
+    }
+  }
+  rank("Packages", packages);
+  rank("Files", files);
+  return lines.join("\n");
+}
+
 /** Parse profiler options without forwarding arbitrary flags to the test runner. */
 export function profileOptions(args) {
   const { values, positionals: filters } = parseArgs({
     args,
     allowPositionals: true,
     options: {
-      runs: { type: "string", default: "3" },
-      workers: { type: "string", default: "1" },
+      report: { type: "string" },
+      top: { type: "string" },
+      runs: { type: "string" },
+      workers: { type: "string" },
       compare: { type: "string" },
       processes: { type: "boolean" },
       help: { type: "boolean" },
     },
   });
   if (values.help) return { help: true };
-  const runs = Number(values.runs);
-  const workers = Number(values.workers);
+  if (values.report !== undefined || values.top !== undefined) {
+    const top = Number(values.top ?? 20);
+    if (
+      !values.report ||
+      !Number.isSafeInteger(top) ||
+      top < 1 ||
+      filters.length ||
+      Object.keys(values).some((key) => key !== "report" && key !== "top")
+    )
+      throw new Error(usage);
+    return { report: values.report, top };
+  }
+  const runs = Number(values.runs ?? 3);
+  const workers = Number(values.workers ?? 1);
   if (
     ![runs, workers].every((n) => Number.isSafeInteger(n) && n > 0) ||
     (values.compare !== undefined && values.compare !== "main") ||
@@ -267,6 +324,10 @@ export function profileOptions(args) {
 function main() {
   const options = profileOptions(process.argv.slice(2));
   if (options.help) return console.log(usage);
+  if (options.report) {
+    const report = JSON.parse(readFileSync(options.report, "utf8"));
+    return console.log(formatReport(report, options.top));
+  }
   const { runs, workers, filters } = options;
   const before = options.compare && checkout(mainCheckout(), true);
   const after = checkout(process.cwd());

@@ -68,7 +68,7 @@ Use `pnpm test:ai` directly for the full landing suite. CI, explicit filters, pr
 - `--processes` counts Git starts through PATH and Node processes that inherit NODE_OPTIONS (including Vitest, excluding worker threads). The probes add overhead. Compare like with like.
 - Compare CPU time (user + system) separately from elapsed time. Busy cores measure the whole host. File times span the first test start to the last finish, excluding initial imports and suite setup. A range wider than half the median is marked `wide`; repeat under comparable load before attributing a small change to the code.
 - The printed directory under `.scratch/` holds raw samples and summaries in `current.json` and, for comparisons, `main.json`. The test rows follow Octalog's `test:benchmark:compare` format with no artificial load. Identical titles within a file are paired by occurrence.
-- In CI the `conventional-commits` job saves the landing suite's Vitest JSON from `hk check --all` for 14 days. Download it with `gh run download <run-id> -n vitest-results`. Inspect `testResults[].assertionResults[].duration` for individual test times in milliseconds.
+- In CI the `conventional-commits` job saves the landing suite's Vitest JSON from `hk check --all` for 14 days. Download it with `gh run download <run-id> -n vitest-results`. Run `pnpm test:profile --report vitest-results.json --top 20` to rank packages and files without starting tests. Each list defaults to 20 rows. Percentages use the sum of all timed assertions in the report, not elapsed time or CPU time. Files outside `packages/` count towards `(workspace)`.
 
 ## Spill-file tests
 
