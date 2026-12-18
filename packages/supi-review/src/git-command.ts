@@ -59,18 +59,23 @@ export function runGitWithInput(
   options: { indexFile?: GitIndex; signal?: AbortSignal } = {},
 ): Promise<string> {
   return new Promise((resolveOutput, rejectOutput) => {
+    let inputError: Error | undefined;
     const child = execFile(
       "git",
       args,
       gitOptions(cwd, options.indexFile, options.signal),
       (error, stdout) => {
-        if (error) {
-          rejectOutput(error);
+        if (error || inputError) {
+          rejectOutput(error ?? inputError);
           return;
         }
         resolveOutput(stdout);
       },
     );
+    // Git can exit before reading stdin. Preserve its diagnostic and exit code over EPIPE.
+    child.stdin?.on("error", (error) => {
+      inputError = error;
+    });
     child.stdin?.end(input);
   });
 }
