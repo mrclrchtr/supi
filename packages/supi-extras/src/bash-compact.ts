@@ -1,8 +1,10 @@
 import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, truncateToWidth } from "@earendil-works/pi-tui";
+import { type Component, Container, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
 import { devkitLand } from "./bash-devkit-land.ts";
 
 interface BashState {
+  bashStartedAt?: number;
   bashCall?: Component;
   bashResult?: Component;
 }
@@ -19,6 +21,26 @@ function compactSummary(args: unknown, context: RenderContext) {
   return devkitLand(command, context.executionStarted ? context.cwd : undefined);
 }
 
+/** Land targets are ASCII. Keep the worktree number even when the name must shrink. */
+function compactLine(prefix: string, target: string, elapsed: string, width: number) {
+  const available = width - visibleWidth(prefix);
+  if (available < 2) return truncateToWidth(prefix + target, width, "…");
+  if (target.length <= available) {
+    return prefix + target + (target.length + visibleWidth(elapsed) <= available ? elapsed : "");
+  }
+  const suffix = target.match(/-wt\d+$/)?.[0].length ?? 0;
+  const tail = Math.min(available - 1, Math.max(suffix, Math.floor(available / 2)));
+  return `${prefix}${target.slice(0, available - tail - 1)}…${target.slice(-tail)}`;
+}
+
+/** Pi's Bash timer already invalidates the row every second, even without output. */
+function runningSeconds(context: RenderContext, state: BashState) {
+  if (!context.executionStarted || !context.isPartial) return;
+  const now = performance.now();
+  state.bashStartedAt ??= now;
+  return Math.floor((now - state.bashStartedAt) / 1000);
+}
+
 /** Keep Pi's renderers active for timer cleanup and expansion. Each slot must
  * receive its own previous native component, never the compact replacement. */
 export default function bashCompact(pi: ExtensionAPI): void {
@@ -31,15 +53,24 @@ export default function bashCompact(pi: ExtensionAPI): void {
       renderCall(args, theme, context) {
         const state = context.state as BashState;
         state.bashCall = renderCall(args, theme, { ...context, lastComponent: state.bashCall });
+        const seconds = runningSeconds(context, state);
         const summary = compactSummary(args, context);
         if (!summary) return state.bashCall;
-        const status = context.isPartial
-          ? theme.fg("warning", "⠋")
-          : context.isError
-            ? theme.fg("error", "✗")
-            : theme.fg("success", "✓");
-        const line = `${status} ${theme.fg("toolTitle", summary.operation)} · ${summary.target}`;
-        return { render: (width) => [truncateToWidth(line, width, "…")], invalidate() {} };
+        const status =
+          seconds !== undefined
+            ? theme.fg(
+                "warning",
+                BRAILLE_SPINNER_FRAMES[seconds % BRAILLE_SPINNER_FRAMES.length] ?? "⠋",
+              )
+            : context.isError
+              ? theme.fg("error", "✗")
+              : theme.fg("success", "✓");
+        const elapsed = seconds === undefined ? "" : theme.fg("muted", ` · ${seconds}s`);
+        const prefix = `${status} ${theme.fg("toolTitle", summary.operation)} · `;
+        return {
+          render: (width) => [compactLine(prefix, summary.target, elapsed, width)],
+          invalidate() {},
+        };
       },
       renderResult(result, options, theme, context) {
         const state = context.state as BashState;

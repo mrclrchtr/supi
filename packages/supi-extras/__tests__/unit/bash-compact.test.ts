@@ -1,11 +1,11 @@
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
-import { createMarkedTheme, createPiMock } from "@mrclrchtr/supi-test-utils";
-import { expect, it } from "vitest";
+import { Text, visibleWidth } from "@earendil-works/pi-tui";
+import { createPiMock } from "@mrclrchtr/supi-test-utils";
+import { expect, it, vi } from "vitest";
 import bashCompact from "../../src/bash-compact.ts";
 
 type Context = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
-const theme = createMarkedTheme() as never;
+const theme = { fg: (_color: string, value: string) => value } as never;
 const land = "node bin/devkit.mjs land --compact";
 
 function resolver() {
@@ -44,7 +44,7 @@ function row(command: string) {
     },
   }));
   const state = {};
-  return (overrides: Partial<Context> = {}) => {
+  return (overrides: Partial<Context> = {}, width = 100) => {
     const ctx: Context = {
       args: { command },
       toolCallId: "t1",
@@ -71,7 +71,7 @@ function row(command: string) {
       theme,
       { ...ctx, lastComponent: lastResult },
     );
-    return [...lastCall.render(100), ...lastResult.render(100)]
+    return [...lastCall.render(width), ...lastResult.render(width)]
       .map((line) => line.trimEnd())
       .join("\n");
   };
@@ -121,6 +121,37 @@ it.each([
   expect(original).toContain(command);
   expect(original).toContain("checks passed");
 });
+
+it("advances the spinner and elapsed time across expansion, then stops on completion", () => {
+  vi.useFakeTimers();
+  try {
+    const render = row(land);
+    expect(render()).toContain("0s");
+    vi.advanceTimersByTime(1000);
+    render({ expanded: true });
+    vi.advanceTimersByTime(1000);
+    const running = render();
+    expect(running).toContain("2s");
+    expect(running).not.toContain("⠋");
+    const final = render({ isPartial: false });
+    expect(final).toContain("✓");
+    expect(final).not.toContain("2s");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([true, false])(
+  "preserves the worktree number before the timer in a narrow row (partial: %s)",
+  (isPartial) => {
+    const render = row(`cd ../long-project-wt123 && ${land}`);
+    const narrow = render({ isPartial }, 24);
+    expect(visibleWidth(narrow)).toBeLessThanOrEqual(24);
+    expect(narrow).toContain("devkit land");
+    expect(narrow).toMatch(/l.*….*-wt123$/);
+    expect(render({ isPartial }, 100)).toContain("long-project-wt123");
+  },
+);
 
 it("shows the target and waits for a final result even when checks report success", () => {
   const render = row(`cd ../devkit-wt2 && ${land}`);
