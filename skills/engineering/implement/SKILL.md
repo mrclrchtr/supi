@@ -14,4 +14,4 @@ Use the smallest check that validates each change. Keep tests focused during dev
 
 Once done, use `read` to load the `commit` skill's `SKILL.md` and follow it to commit your work to the current branch.
 
-Then use `read` to load the `code-review` skill's `SKILL.md` and follow it to review all commits made in this session. Commit any fixes on top, again following the `commit` skill.
+Follow the repository's review policy. If the policy requires a review or the user requests one, use `read` to load the `code-review` skill's `SKILL.md` and follow it. Commit any fixes on top using the `commit` skill.
