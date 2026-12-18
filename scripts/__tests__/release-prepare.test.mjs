@@ -114,8 +114,7 @@ describe("release preparation", { timeout: 20_000 }, () => {
     const [root, packageDrafts] = result.stdout.split("## Package drafts");
     expect(root).toContain("repair verification failure");
     expect(root).not.toContain("add a feature");
-    // Package notes may still be missing, so package drafts cover the whole release.
-    expect(packageDrafts).toContain("add a feature");
+    expect(packageDrafts).not.toContain("add a feature");
     expect(packageDrafts).toContain("repair verification failure");
   });
 
@@ -188,7 +187,7 @@ describe("release preparation", { timeout: 20_000 }, () => {
     change("docs.txt", "fix: repair the root");
     const result = prepare();
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("No Extension Package has release-relevant commits.");
+    expect(result.stdout).toContain("No release-relevant package changes in this range.");
   });
 
   it("stops before editing when published headings lack local tags", () => {

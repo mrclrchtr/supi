@@ -155,12 +155,10 @@ function draftPackage(dir, releaseArgs, tag) {
 }
 
 /**
- * Package notes may still be missing from an earlier attempt, so drafts span the whole release.
  * Library packages have no changelog; their drafts name the Extension Packages that bundle them,
  * because a library change reaches users only through those packages' notes.
  */
-function packageDrafts(previous, tag) {
-  const releaseArgs = previous ? [`v${previous}..HEAD`] : ["--unreleased"];
+function packageDrafts(releaseArgs, tag) {
   const all = publicPackages();
   const extensions = all.filter(isExtensionPackage);
   const packages = [];
@@ -241,9 +239,7 @@ function untaggedPackageHeadings(version) {
 
 /**
  * Prepare a SuPi release in the working tree for agent editing. Never commits, tags, or pushes.
- * Re-preparing an untagged version keeps the edited changelog section and drafts only root
- * commits added since the previous Release Commit for that version. Package drafts always span
- * all commits since the latest tag.
+ * Re-preparing keeps curated notes and drafts only changes since the matching Release Commit.
  */
 export function prepareRelease({ version: requested = "" } = {}) {
   requireCleanMain();
@@ -257,13 +253,8 @@ export function prepareRelease({ version: requested = "" } = {}) {
   requireNoOtherPendingSection(first, version, previous);
   const reprepared = first === version;
 
-  const draft = cliff(
-    ...(range ? [range] : ["--unreleased"]),
-    "--tag",
-    tag,
-    "--strip",
-    "all",
-  ).trim();
+  const releaseArgs = range ? [range] : ["--unreleased"];
+  const draft = cliff(...releaseArgs, "--tag", tag, "--strip", "all").trim();
   if (!reprepared && !draft) {
     throw new Error(`No release-relevant commits since ${previous ? `v${previous}` : "the start"}`);
   }
@@ -280,7 +271,7 @@ export function prepareRelease({ version: requested = "" } = {}) {
     reprepared,
     changed,
     draft: draft || "(no new release-relevant commits)",
-    packages: packageDrafts(previous, tag),
+    packages: packageDrafts(releaseArgs, tag),
     untaggedHeadings,
   };
 }
@@ -316,11 +307,11 @@ function report(result) {
   lines.push(
     "## Package drafts",
     "",
-    `Commits since ${result.previous ? `v${result.previous}` : "the start"} touching each Extension Package or bundled library:`,
+    "Changes in the commit range above by Extension Package or bundled library:",
     "",
   );
   if (result.packages.length === 0)
-    lines.push("No Extension Package has release-relevant commits.", "");
+    lines.push("No release-relevant package changes in this range.", "");
   for (const { title, shared, sections } of groupedDrafts(result.packages)) {
     lines.push(`### ${shared ? "Shared: " : ""}${title}`, "");
     for (const [section, notes] of sections) lines.push(section, ...notes);
