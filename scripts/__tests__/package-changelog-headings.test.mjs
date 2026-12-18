@@ -5,7 +5,7 @@ import {
   changelogHeadingError,
   isBreaking,
   isFeature,
-  remoteTagFailureHint,
+  remoteTagFailure,
   topHeading,
 } from "../changelog-headings.mjs";
 
@@ -30,7 +30,7 @@ it.each([
   [{ stderr: "remote: Repository not found." }, "URL"],
   [{ stderr: "unexpected error: https://token@example.com" }, "git ls-remote"],
 ])("provides safe recovery guidance for remote tag failures (%#)", (cause, expected) => {
-  const hint = remoteTagFailureHint(cause);
+  const { hint } = remoteTagFailure(cause);
   expect(hint).toContain(expected);
   expect(hint).not.toContain("token");
 });

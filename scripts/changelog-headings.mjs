@@ -94,7 +94,8 @@ function pendingRelease(version) {
   return subjects.split("\n").includes(subject) && !hasRemoteTag([tag]);
 }
 
-function remoteTagFailure({ code, stderr = "" }) {
+/** Classify retryable failures without exposing Git stderr, which can contain credentials. */
+export function remoteTagFailure({ code, stderr = "" }) {
   if (/permission denied \(publickey/i.test(stderr)) {
     return { hint: "SSH authentication failed. Check your SSH agent and repository access." };
   }
@@ -119,11 +120,6 @@ function remoteTagFailure({ code, stderr = "" }) {
     return { hint: "Check the origin URL and repository access." };
   }
   return { hint: "Run git ls-remote --refs --tags origin to diagnose the Git failure." };
-}
-
-/** Return actionable hints without echoing Git stderr, which can contain credentials. */
-export function remoteTagFailureHint(failure) {
-  return remoteTagFailure(failure).hint;
 }
 
 /** Retry a transient lookup once. An unknown tag state must block preparation and hooks. */
