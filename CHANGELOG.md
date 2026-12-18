@@ -8,6 +8,7 @@ SuPi 21.1.0 makes repeat reviews clearer, releases language servers after interr
 
 - Reviewers now use the calling session’s instruction file names and automatic exclusions without granting trust to the temporary workspace ([#756](https://github.com/mrclrchtr/supi/issues/756)).
 - Review Follow-ups now check evidence from the current round even when a tool call reuses an ID from an earlier round ([#887](https://github.com/mrclrchtr/supi/issues/887)).
+- If Git exits before reading all input, reviews now report the Git failure instead of crashing with `EPIPE`.
 - The `code-review` skill now explains what changed since the last review and why it checks the full change or just the fix. A fix-only verdict no longer counts as a required full integration review ([#843](https://github.com/mrclrchtr/supi/issues/843)).
 - Agents and reviewers now release language servers if extension setup fails or is canceled. Other sessions using the same server stay connected ([#881](https://github.com/mrclrchtr/supi/issues/881)).
 

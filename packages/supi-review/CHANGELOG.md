@@ -4,6 +4,7 @@
 
 - Reviewers now use the calling session’s instruction file names and automatic exclusions without granting trust to the temporary workspace ([#756](https://github.com/mrclrchtr/supi/issues/756)).
 - Review Follow-ups now check evidence from the current round even when a tool call reuses an ID from an earlier round ([#887](https://github.com/mrclrchtr/supi/issues/887)).
+- If Git exits before reading all input, reviews now report the Git failure instead of crashing with `EPIPE`.
 
 - A reviewer that fails or is canceled during extension setup no longer holds the review workspace’s language servers open after the last reviewer exits ([#881](https://github.com/mrclrchtr/supi/issues/881)).
 
