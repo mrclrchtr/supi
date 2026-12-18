@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
+import childProcess, { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, openSync, readSync, rmSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -78,9 +78,92 @@ async function resolveWorkerLimit(profile, args, env) {
   }
 }
 
+// Individual integration files above 5 s in CI run 50263407018. New tests run by default.
+const slowFiles = {
+  "supi-agent": ["worktree-delegation"],
+  "supi-review": [
+    "background-review",
+    "background-review-collection",
+    "background-review-lifecycle",
+    "background-review-visibility",
+    "review-feedback-report",
+    "review-follow-up",
+    "review-follow-up-background",
+    "review-follow-up-change",
+    "review-follow-up-criteria",
+    "review-follow-up-multi-task",
+    "review-follow-up-production",
+    "review-follow-up-reconciliation",
+    "review-pilot-measurement",
+    "review-pilot-recovery",
+    "review-scope",
+    "review-workflow",
+    "verification-delta",
+  ],
+};
+
+/** Include test helpers and child-process dependencies, not just imports visible to Vitest. */
+function affected(pkg, changed, seen = new Set()) {
+  if (changed.has(pkg)) return true;
+  if (seen.has(pkg)) return false;
+  seen.add(pkg);
+  const manifest = JSON.parse(readFileSync(`packages/${pkg}/package.json`, "utf8"));
+  const deps = {
+    ...manifest.dependencies,
+    ...manifest.devDependencies,
+    ...manifest.peerDependencies,
+    ...manifest.optionalDependencies,
+  };
+  return Object.keys(deps).some(
+    (name) => name.startsWith("@mrclrchtr/supi-") && affected(name.split("/")[1], changed, seen),
+  );
+}
+
+/** Only Land's final check has a rebased, committed range. Keep both sides of renames. */
+function landExclusions() {
+  try {
+    const diff = childProcess.execFileSync(
+      "git",
+      ["diff", "--name-only", "-z", "--no-renames", "refs/heads/main", "HEAD", "--"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    if (!diff) return [];
+    const changed = new Set();
+    for (const path of diff.split("\0").filter(Boolean)) {
+      if (/^(docs\/.*|[^/]+)\.md$/.test(path)) continue;
+      const match = /^packages\/(supi-[a-z-]+)\/(.+)$/.exec(path);
+      if (!match || match[2] === "package.json" || !existsSync(`packages/${match[1]}/package.json`))
+        return [];
+      changed.add(match[1]);
+    }
+    return Object.entries(slowFiles).flatMap(([pkg, files]) =>
+      affected(pkg, changed)
+        ? []
+        : files.map((file) => `packages/${pkg}/__tests__/integration/${file}.test.ts`),
+    );
+  } catch {
+    return [];
+  }
+}
+
 /** Command and environment for a single suite, including both worker groups for test:all. */
 export async function vitestInvocation(profile, args, env) {
   const run = ["node_modules/vitest/vitest.mjs", "run", ...profiles[profile], ...args];
+  // The selection belongs to this invocation only, never to a parent shell or check.
+  if (env.SUPI_LAND_EXCLUDE !== undefined) {
+    env = { ...env };
+    delete env.SUPI_LAND_EXCLUDE;
+  }
+  if (
+    profile === "test:ai" &&
+    !args.length &&
+    !env.CI &&
+    env.DEVKIT_LAND_ACTIVE === "1" &&
+    env.DEVKIT_LAND_METRICS_FILE
+  ) {
+    const exclusions = landExclusions();
+    if (exclusions.length) env = { ...env, SUPI_LAND_EXCLUDE: exclusions.join(":") };
+  }
   if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
   const workers = await resolveWorkerLimit(profile, args, env);
   return {

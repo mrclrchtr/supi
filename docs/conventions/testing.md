@@ -55,6 +55,12 @@ Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm
 - If the budget is missing or a wait times out, inspect `pnpm exec devkit capacity status` and fix the supervisor or wait for holders to finish. Admission waits at most ten minutes; an earlier enclosing deadline still applies. Use Ctrl-C to cancel a waiter. After SIGTERM a cancelled entry can remain visible until capacity frees up; check the queue before retrying. After SIGKILL or supervisor loss, check for surviving workers before retrying: reservations are cooperative.
 - Review like profiles with `pnpm exec devkit capacity stats --days 14 --json` after 20 complete observations. Keep the pilot opt-in until the joint measurements and release requirements in [#861](https://github.com/mrclrchtr/supi/issues/861) are met.
 
+## Local Land test selection
+
+Only the final local Land check may omit individual slow Agent and Review integration files listed in `scripts/local-check.mjs`. It compares local main to HEAD, including both sides of renames. Root and docs Markdown are independent; package changes run the slow files for each affected package and its consumers, including transitive development dependencies. Keep subprocess and fixture dependencies declared. Manifest changes, unknown paths and failed selection run the full landing suite.
+
+Use `pnpm test:ai` directly for the full landing suite. CI, explicit filters, profiling, server checks and capacity admission are unchanged.
+
 ## Profiling test cost
 
 - `pnpm test:profile worktree-delegation` runs matching files from the landing suite (no `servers`) three times sequentially with one worker. Omit the filter for the whole suite. Set `--runs N` and `--workers N` to change the sample count and worker budget. Requires macOS or Linux with `/usr/bin/time`.

@@ -1,10 +1,45 @@
-import { spawnSync } from "node:child_process";
+import childProcess, { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
+
+it("limits slow test exclusions to unrelated changes in the final local Land check", async () => {
+  const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
+  const exclusions = async (env = land, args = []) =>
+    (await vitestInvocation("test:ai", args, env)).env.SUPI_LAND_EXCLUDE;
+  using git = vi
+    .spyOn(childProcess, "execFileSync")
+    .mockReturnValue("docs/guide.md\0packages/supi-web/src/web.ts\0");
+  const selected = await exclusions();
+  expect(selected).toContain("packages/supi-review/__tests__/integration/review-workflow.test.ts");
+  expect(selected).toContain(
+    "packages/supi-agent/__tests__/integration/worktree-delegation.test.ts",
+  );
+  expect(await exclusions({ ...land, CI: "true" })).toBeUndefined();
+  expect(await exclusions(land, ["review-workflow"])).toBeUndefined();
+  git.mockReturnValue("packages/supi-review/src/index.ts\0");
+  expect(await exclusions()).not.toContain("review-workflow");
+  expect(await exclusions()).toContain("worktree-delegation");
+  for (const path of [
+    "packages/supi-core/src/index.ts",
+    "packages/supi-pi-patches/src/index.ts",
+    "packages/supi-agent/__tests__/integration/worktree-delegation.test.ts",
+    "packages/supi-web/package.json",
+    "pnpm-lock.yaml",
+    "vitest.config.ts",
+    "unknown",
+  ]) {
+    git.mockReturnValue(`docs/guide.md\0${path}\0`);
+    expect(await exclusions()).toBeUndefined();
+  }
+  git.mockImplementation(() => {
+    throw new Error("missing main");
+  });
+  expect(await exclusions()).toBeUndefined();
+});
 
 const pilot = { SUPI_CAPACITY: "1" };
 const cli = fileURLToPath(new URL("../local-check.mjs", import.meta.url));

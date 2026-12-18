@@ -73,6 +73,12 @@ const piRuntimeTests = [
 const unitPool = "threads";
 
 // Every option lives here: Vitest runs from the repository root and ignores package-level configs.
+const landExclusions =
+  !process.env.CI && process.env.DEVKIT_LAND_ACTIVE === "1" && process.env.DEVKIT_LAND_METRICS_FILE
+    ? (process.env.SUPI_LAND_EXCLUDE?.split(":") ?? [])
+    : [];
+delete process.env.SUPI_LAND_EXCLUDE;
+
 export default defineConfig({
   test: {
     testTimeout: 5000,
@@ -114,7 +120,8 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["**/*.test.{ts,mjs}"],
-          exclude: [...serverTests, ...piRuntimeTests],
+          // Project-level excludes override Vitest's CLI --exclude.
+          exclude: [...serverTests, ...piRuntimeTests, ...landExclusions],
           pool: unitPool,
           // Each test file re-imports its dependencies. Pi alone is about 1,700 modules, so
           // pre-bundle it and TypeBox into single files (cached in node_modules/.vite).
