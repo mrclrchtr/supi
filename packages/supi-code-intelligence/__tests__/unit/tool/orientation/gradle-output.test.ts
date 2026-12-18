@@ -402,15 +402,31 @@ it.each(["oversized", "timeout"] as const)(
   "bounds the actual helper process on %s output or execution",
   async (mode) => {
     const javaHome = join(home, "fake-java");
+    const started = join(home, "helper-started");
+    const helper =
+      mode === "oversized"
+        ? "process.stdout.write(Buffer.alloc(1_048_577));"
+        : `require("node:fs").writeFileSync(${JSON.stringify(started)}, ""); process.stdin.resume();`;
     mkdirSync(join(javaHome, "bin"), { recursive: true });
     writeFileSync(
       join(javaHome, "bin/java"),
-      `#!${process.execPath}\nif (process.argv.includes('-version')) process.stderr.write('openjdk version "21.0.13"');\nelse ${mode === "oversized" ? "process.stdout.write(Buffer.alloc(1_048_577));" : "setTimeout(() => {}, 30000);"}\n`,
+      `#!${process.execPath}\nif (process.argv.includes('-version')) process.stderr.write('openjdk version "21.0.13"');\nelse { ${helper} }\n`,
       { mode: 0o755 },
     );
     vi.stubEnv("JAVA_HOME", javaHome);
     const { orient } = setup(queryGradleModel);
-    const result = await orient({}, Date.now() + (mode === "timeout" ? 500 : 1500));
+    // Real process startup must not consume the deadline intended for the model query.
+    if (mode === "timeout") vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const pending = orient({}, Date.now() + 30_000);
+    if (mode === "timeout") {
+      try {
+        await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 5000 });
+      } finally {
+        vi.advanceTimersByTime(30_000);
+        vi.useRealTimers();
+      }
+    }
+    const result = await pending;
     expect(result.content).toContain(`${mode}:`);
     expect(result.content).toContain("notes.txt");
     expect(result.content).toContain("Model query execution is unknown.");
