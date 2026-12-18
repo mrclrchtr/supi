@@ -1,5 +1,20 @@
 # Changelog
 
+## [21.1.0](https://github.com/mrclrchtr/supi/compare/v21.0.0...v21.1.0) (2026-12-18)
+
+SuPi 21.1.0 makes repeat reviews clearer, releases language servers after interrupted startup, and shows `devkit land` progress in collapsed Bash rows.
+
+### Reviews & Agents
+
+- Reviewers now use the calling session’s instruction file names and automatic exclusions without granting trust to the temporary workspace ([#756](https://github.com/mrclrchtr/supi/issues/756)).
+- Review Follow-ups now check evidence from the current round even when a tool call reuses an ID from an earlier round ([#887](https://github.com/mrclrchtr/supi/issues/887)).
+- The `code-review` skill now explains what changed since the last review and why it checks the full change or just the fix. A fix-only verdict no longer counts as a required full integration review ([#843](https://github.com/mrclrchtr/supi/issues/843)).
+- Agents and reviewers now release language servers if extension setup fails or is canceled. Other sessions using the same server stay connected ([#881](https://github.com/mrclrchtr/supi/issues/881)).
+
+### Bash
+
+- Collapsed rows for simple `devkit land` calls show the target worktree and status. While the command runs, they show elapsed time when space permits and prioritize the worktree number in narrow terminals. On replay, failed calls and commands without an explicit target keep the original Bash view ([#896](https://github.com/mrclrchtr/supi/issues/896)).
+
 ## [21.0.0](https://github.com/mrclrchtr/supi/compare/v20.3.0...v21.0.0) (2026-12-16)
 
 SuPi 21 lets reviewers recheck fixes, keeps global settings separate for each Pi agent directory, and opens images from any tool in macOS Preview.

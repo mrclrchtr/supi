@@ -2,7 +2,7 @@
 
 ## [21.1.0]
 
-- Collapsed Bash rows now show the target worktree and running, success, or failure status for simple `devkit land` calls. While running, the row shows elapsed time when space permits. Narrow rows prioritize the worktree number. Expand the row to see the original command and output.
+- Collapsed Bash rows now show the target worktree and running, success, or failure status for simple `devkit land` calls. While running, the row shows elapsed time when space permits. Narrow rows prioritize the worktree number. Expand the row to see the original command and output. On replay, failed calls and commands without an explicit target keep the original Bash view.
 
 ## [21.0.0]
 
