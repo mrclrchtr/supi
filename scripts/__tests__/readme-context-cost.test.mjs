@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripFrontmatter } from "@earendil-works/pi-coding-agent";
@@ -70,11 +71,66 @@ const extensionPackages = readdirSync(join(ROOT, "packages"))
   .map((entry) => ({ ...entry, pkg: JSON.parse(readFileSync(join(entry.dir, "package.json"))) }))
   .filter(({ pkg }) => !pkg.private && pkg.pi?.extensions?.length > 0);
 
+/** Only the leading estimate is the package total; later numbers include shared and opt-in costs. */
+function primaryCost(cell) {
+  if (EMPTY_COST.test(cell)) return 0;
+  const match = /^~([\d,]+) tokens\b/.exec(cell);
+  if (!match) throw new Error(`Missing primary context cost: ${cell}`);
+  return Number(match[1].replaceAll(",", ""));
+}
+
 const rootLines = readFileSync(join(ROOT, "README.md"), "utf-8").split("\n");
+
+/** Vitest supplies a private PI_CODING_AGENT_DIR. Measure once for all package rows. */
+let costs;
+function declarationCosts() {
+  if (!costs) {
+    const report = execFileSync(process.execPath, ["scripts/prompt-cost.mjs", "--tui", "--json"], {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    costs = new Map(JSON.parse(report).tools.map(({ name, total }) => [name, total / 4]));
+  }
+  return costs;
+}
 
 describe.each(extensionPackages)("$name README", ({ name, dir }) => {
   const readme = readFileSync(join(dir, "README.md"), "utf-8");
   const lines = readme.split("\n");
+  const details = tableRows(section(lines, "Context cost") ?? []).find(
+    ([label]) => label === "Every request",
+  )?.[1];
+  const total = details ? primaryCost(details) : 0;
+
+  // Use only declarations named in the default cost, counting shared tools once per package.
+  // Bash rules are prompt text, not the built-in declaration.
+  const tools = new Set([...(details?.matchAll(/`(\w+)`/g) ?? [])].map((match) => match[1]));
+  tools.delete("agy"); // External CLI required by consulting_run, not a Pi tool.
+  if (total && tools.size && !tools.has("bash")) {
+    it("matches the declared tools within 10% of the stated cost", (ctx) => {
+      const measured = declarationCosts();
+      const missing = [...tools].filter((tool) => !measured.has(tool));
+      if (tools.size === 1 && missing.includes("consulting_run")) {
+        ctx.skip("Consulting requires a signed-in Antigravity CLI");
+      }
+      let expected = total;
+      // Without a search provider, still check all unconditional Web tools.
+      if (missing.includes("web_search")) {
+        const share = /~([\d,]+) for `web_search`/.exec(details);
+        expect(share, "conditional web_search estimate").not.toBeNull();
+        expected -= Number(share[1].replaceAll(",", ""));
+      }
+      expect(
+        missing.filter((tool) => tool !== "web_search"),
+        "missing declarations",
+      ).toEqual([]);
+      const actual = [...tools].reduce((sum, tool) => sum + (measured.get(tool) ?? 0), 0);
+      expect(Math.abs(actual - expected), `stated ${expected}, measured ${actual}`).toBeLessThan(
+        expected * 0.1,
+      );
+    }, 65_000);
+  }
 
   it("starts with an At a glance block before Install", () => {
     const install = lines.indexOf("## Install");
@@ -120,10 +176,13 @@ describe.each(extensionPackages)("$name README", ({ name, dir }) => {
     expect(stale).toEqual([]);
   });
 
-  it("states every number of its root catalog row", () => {
+  it("matches the catalog total to At a glance and Every request, and lists the other costs", () => {
+    const overview = tableRows(lines).find(([label]) => label === "Context cost")?.[1];
     const row = rootLines.find((line) => line.startsWith(`| [\`${name}\`](packages/${name}/`));
     expect(row, `root README catalog row for ${name}`).toBeDefined();
     const costCell = tableRows([row ?? ""])[0]?.at(-1) ?? "";
+    expect(primaryCost(overview)).toBe(total);
+    expect(primaryCost(costCell)).toBe(total);
     const missing = [...costCell.matchAll(/~\d[\d,]*/g)]
       .map(([estimate]) => estimate)
       .filter((estimate) => !readme.includes(estimate));

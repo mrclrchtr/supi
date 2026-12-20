@@ -13,7 +13,7 @@ Lets the [Pi coding agent](https://github.com/earendil-works/pi) hand a task to 
 | | |
 |---|---|
 | For | The agent: `agent_run`, `agent_list`, `agent_result`, and `agent_cancel`. You: `/agents`, `/supi-plan-critique`, `/supi-agent-cleanup`, and an **Agent** page in `/supi-settings`. |
-| Context cost | ~1,200 tokens in every request (~200 shared with `supi-review`); each Agent Run uses its own context and model requests ([details](#context-cost)) |
+| Context cost | ~1,350 tokens in every request (~200 shared with `supi-review`); each Agent Run uses its own context and model requests ([details](#context-cost)) |
 | Needs | Nothing. Optional: `@mrclrchtr/supi-web` for Web tools in Agent Runs, a Git repository for parallel writers in worktrees. |
 | Status | Beta, not in the Recommended release stack |
 
@@ -257,7 +257,7 @@ The agent tools are part of every request; the Agent Runs themselves use their o
 
 | When | Cost |
 |---|---|
-| Every request | ~1,200 tokens: ~1,000 for `agent_run` and `agent_list`, and ~200 for `agent_result` and `agent_cancel`, which `supi-review` shares |
+| Every request | ~1,350 tokens: ~1,150 for `agent_run` and `agent_list`, and ~200 for `agent_result` and `agent_cancel`, which `supi-review` shares |
 | When used | Each task adds its final report, at most 16,000 bytes (~4,000 tokens); a longer report is saved to a temporary file that the agent reads from where the shown part ends; a background task also adds a one-line completion notice. A Plan Critique adds the critique as your next message |
 | Outside your conversation | Each Agent Run and each Plan Critique is a separate agent session with its own model requests, on the profile's or the session's model. With Debug logging and **Agent Run Retrospectives** on in `supi-debug`, each finished run makes one more request |
 

@@ -7,10 +7,16 @@
  *
  * Usage:
  *   node scripts/pi-rpc-probe.mjs [--cwd <dir>] [--tools review_run,agent_result] [--idle-ms 60000]
+ *     [--session <path|id>] [--extension <path> ...] [--model <provider/id>]
  *     [--abort-on-tool bash] [--answer confirm=yes --answer select=Allow ...] [--commands <regex>]
  *     [--exit-on <regex>] [--quiet-status] [--compact] [--events /tmp/events.jsonl] -- "prompt 1" "/some-command"
  *
  * - `--cwd` starts Pi in another directory; Pi loads the SuPi extensions of that working tree.
+ * - `--session` persists the conversation across probe runs instead of using `--no-session`.
+ *   Use a dedicated test session. Collect background results before exiting the process.
+ * - Repeat `--extension` to load only the listed extensions, including any required provider.
+ *   Pi resolves paths from the probe's working directory; use absolute paths with `--cwd`.
+ * - `--model` selects Pi's session model, not a separately configured reviewer model.
  * - `--answer` answers extension dialogs in request order: `confirm=yes|no`, `select=<label>` or
  *   `select=#<index>`, `input=<text>`, `editor=<text>`, or `cancel`. A dialog whose method does not
  *   match the next answer, or that arrives after the answers run out, is cancelled and reported, so a
@@ -36,6 +42,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     tools: { type: "string" },
+    session: { type: "string" },
+    extension: { type: "string", multiple: true, default: [] },
+    model: { type: "string" },
     "idle-ms": { type: "string", default: "60000" },
     "abort-on-tool": { type: "string" },
     events: { type: "string", default: "/tmp/pi-rpc-probe-events.jsonl" },
@@ -55,7 +64,14 @@ if (positionals.length === 0 && values.commands === undefined) {
 
 const idleMs = Number(values["idle-ms"]);
 const excerpt = Number(values.excerpt);
-const args = ["--mode", "rpc", "--no-session"];
+const args = ["--mode", "rpc"];
+if (values.session) args.push("--session", values.session);
+else args.push("--no-session");
+if (values.extension.length) {
+  args.push("--no-extensions");
+  for (const path of values.extension) args.push("--extension", path);
+}
+if (values.model) args.push("--model", values.model);
 if (values.tools) args.push("--tools", values.tools);
 const pi = spawn("pi", args, {
   stdio: ["pipe", "pipe", "inherit"],

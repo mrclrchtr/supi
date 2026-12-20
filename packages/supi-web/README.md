@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) reads public web pag
 | | |
 |---|---|
 | For | The agent: 4 tools. You: a **Web** page in `/supi-settings`. |
-| Context cost | ~1,100 tokens in every request ([details](#context-cost)) |
+| Context cost | ~1,000 tokens in every request ([details](#context-cost)) |
 | Needs | `CONTEXT7_API_KEY` for library docs. Optional: `bx` or `EXA_API_KEY` for web search, `FIRECRAWL_API_KEY` for Firecrawl. Page fetches need nothing. |
 | Status | Recommended release stack |
 

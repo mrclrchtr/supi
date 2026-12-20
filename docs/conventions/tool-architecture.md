@@ -134,7 +134,7 @@ Use structurally explicit inputs when one of several intents is valid. For model
 
 For example, a target selector may admit one of `handle`, `anchor`, `symbol`, or `file`, with each tool allowing only the branches it can honor. Do not accept contradictory flat fields and resolve them through precedence.
 
-Runtime validation still matters for direct tests and callers that bypass Pi schema validation.
+Runtime validation still matters for direct tests and callers that bypass Pi schema validation. For mixed batches, attribute validation errors to the invalid item. Test a valid selector followed by an invalid sibling.
 
 Keep the input vocabulary uniform across tools:
 
