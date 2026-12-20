@@ -2,6 +2,9 @@
   "name": "@mrclrchtr/supi-processes",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@mrclrchtr/supi-core": "workspace:*"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"

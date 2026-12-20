@@ -63,6 +63,12 @@ it("returns a handle before settlement and runs independent work across turns", 
     ready = resolve;
   });
   const { callTool, data, cwd } = await open((pi) => {
+    pi.on("tool_result", (event) => {
+      if (event.toolName !== "bash" || !event.parentToolCallId) return;
+      const value = event.structuredContent;
+      if (value && typeof value === "object" && "output" in value)
+        return { structuredContent: { ...value, output: "filtered" } };
+    });
     pi.on("tool_execution_update", (event) => {
       if (
         event.toolName === "bash" &&
@@ -83,11 +89,9 @@ it("returns a handle before settlement and runs independent work across turns", 
     const independent = await callTool("bash", { command: "printf independent" });
     expect(independent.content).toMatchObject([{ text: "independent" }]);
     expect(processId).not.toMatch(/^\d+$/);
-    expect(data(await callTool("process_result", { processId }))).toMatchObject({
-      processId,
-      status: "running",
-      output: "ready",
-    });
+    const live = await callTool("process_result", { processId });
+    expect(data(live)).toMatchObject({ processId, status: "running", output: "" });
+    expect(JSON.stringify(live.content)).not.toContain("ready");
   } finally {
     await writeFile(join(cwd, "release"), "");
   }
@@ -97,12 +101,18 @@ it("returns a handle before settlement and runs independent work across turns", 
     processId,
     status: "succeeded",
     exit_code: 0,
-    output: "ready",
+    output: "filtered",
   });
 });
 
 it("keeps identical output distinguishable through repeated settled Codemode collections", async () => {
   const { runScript, callTool, data } = await open();
+  const discovery = await runScript('return await api({ namespace: "process" })');
+  expect(discovery.isError).toBe(false);
+  const namespace = discovery.content.at(-1);
+  if (namespace?.type !== "text") throw new Error("Missing process namespace");
+  expect(namespace.text).toContain("process_start");
+  expect(namespace.text).toContain("process_result");
   const script = await runScript(`
     const starts = await Promise.all([0, 1].map(code =>
       tools.process_start({ command: "printf same; exit " + code })));
@@ -214,6 +224,45 @@ it.each(["disabled", "incompatible"])("does not execute with %s Bash", async (mo
   expect(existsSync(join(cwd, "forbidden"))).toBe(false);
 });
 
+it("links a truncated preview to the full filtered output, not Bash's raw spill", async () => {
+  const output = "filtered".repeat(8_000);
+  const { callTool, data } = await open((pi) => {
+    pi.on("tool_result", (event) => {
+      if (event.toolName === "bash")
+        return {
+          structuredContent: { output, exit_code: 0, truncated: false, wall_time_seconds: 0 },
+        };
+    });
+  });
+  const command = "printf '%60000s' sensitive";
+  const { processId } = data(await callTool("process_start", { command }));
+  const result = await callTool("process_result", { processId, wait: true });
+  const view = data(result);
+  expect(view).toMatchObject({ output, truncated: false, full_output_path: expect.any(String) });
+  if (!("full_output_path" in view) || typeof view.full_output_path !== "string")
+    throw new Error("Missing spill path");
+  expect(result.content).toMatchObject([{ text: expect.stringContaining(view.full_output_path) }]);
+  expect(await readFile(view.full_output_path, "utf8")).toBe(output);
+});
+
+it("reuses Bash's full output path when even the structured log is truncated", async () => {
+  let path: unknown;
+  const { callTool, data } = await open((pi) => {
+    pi.on("tool_result", (event) => {
+      const value = event.structuredContent;
+      if (event.toolName !== "bash") return;
+      if (value && typeof value === "object" && "full_output_path" in value)
+        path = value.full_output_path;
+    });
+  });
+  const command = "printf '%1100000s' tail";
+  const { processId } = data(await callTool("process_start", { command }));
+  const result = await callTool("process_result", { processId, wait: true });
+  if (typeof path !== "string") throw new Error("Missing Bash spill");
+  expect(data(result)).toMatchObject({ truncated: true, full_output_path: path });
+  expect(result.content).toMatchObject([{ text: expect.stringContaining(path) }]);
+});
+
 it("keeps the failure header ahead of a bounded log preview", async () => {
   const { callTool, data } = await open((pi) => {
     pi.on("tool_result", (event) => {
@@ -236,6 +285,7 @@ it("keeps the failure header ahead of a bounded log preview", async () => {
   if (block.type !== "text") throw new Error("Missing failure");
   expect(block.text.startsWith(processId)).toBe(true);
   expect(block.text.slice(0, 100)).toMatch(/failed.*exit_code=3/);
+  expect(block.text).toContain("disk full");
   expect(block.text.endsWith("tail")).toBe(true);
   expect(block.text.length).toBeLessThan(52_000);
 });

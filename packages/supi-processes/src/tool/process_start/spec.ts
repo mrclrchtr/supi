@@ -3,7 +3,16 @@ import { Type } from "typebox";
 import type { Processes } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
 import { description } from "./guidance.ts";
-import { launchResult, outputSchema } from "./result.ts";
+import { launchResult } from "./result.ts";
+
+const outputSchema = Type.Object(
+  {
+    processId: Type.String(),
+    status: Type.Literal("starting"),
+    label: Type.String(),
+  },
+  { additionalProperties: false },
+);
 
 const parameters = Type.Object(
   {

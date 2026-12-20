@@ -3,7 +3,21 @@ import { Type } from "typebox";
 import type { Processes } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
 import { description } from "./guidance.ts";
-import { outputSchema, processResult } from "./result.ts";
+import { processResult } from "./result.ts";
+
+const outputSchema = Type.Object(
+  {
+    processId: Type.String(),
+    status: Type.String({ enum: ["starting", "running", "succeeded", "failed", "error"] }),
+    exit_code: Type.Optional(Type.Integer()),
+    reason: Type.Optional(Type.String()),
+    output: Type.String(),
+    truncated: Type.Optional(Type.Boolean()),
+    full_output_error: Type.Optional(Type.String()),
+    full_output_path: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
 
 const parameters = Type.Object(
   {

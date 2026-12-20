@@ -14,7 +14,7 @@ export type View = {
   | { status: "error"; reason: string }
 );
 
-type Job = { current: View; settled: Promise<View> };
+type Job = { controller: AbortController; current: View; settled: Promise<View> };
 
 /** The nested call outlives the launcher. Its promise, not Pi's transcript snapshot, owns settlement. */
 export class Processes {
@@ -23,7 +23,12 @@ export class Processes {
   start(ctx: ExtensionToolContext, command: string, label?: string) {
     const processId = randomUUID();
     const current: View = { processId, status: "starting", output: "" };
-    const job: Job = { current, settled: run(ctx, command, current) };
+    const controller = new AbortController();
+    const job: Job = {
+      controller,
+      current,
+      settled: run(ctx, command, current, controller.signal),
+    };
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
       job.current = view;
@@ -96,7 +101,12 @@ function outcome(
   };
 }
 
-async function run(ctx: ExtensionToolContext, command: string, live: View): Promise<View> {
+async function run(
+  ctx: ExtensionToolContext,
+  command: string,
+  live: View,
+  signal: AbortSignal,
+): Promise<View> {
   const { processId } = live;
   try {
     if (!compatible(ctx)) {
@@ -106,12 +116,10 @@ async function run(ctx: ExtensionToolContext, command: string, live: View): Prom
       "bash",
       { command },
       {
-        signal: new AbortController().signal,
-        onUpdate(update) {
+        signal,
+        onUpdate() {
+          // Pi sends raw updates before tool_result redactions. Only expose progress to the model.
           live.status = "running";
-          live.output = update.content
-            .flatMap((part) => (part.type === "text" ? [part.text] : []))
-            .join("\n");
         },
       },
     );

@@ -626,6 +626,9 @@ importers:
 
   packages/supi-processes:
     dependencies:
+      '@mrclrchtr/supi-core':
+        specifier: workspace:*
+        version: link:../supi-core
       typebox:
         specifier: '*'
         version: 1.4.7
