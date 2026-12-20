@@ -24,16 +24,37 @@ const sourceSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const continueTaskSchema = Type.Object(
+const conversationId = Type.String({
+  minLength: 1,
+  maxLength: 128,
+  pattern: "\\S",
+  description: "Conversation reference from a completed review_run task.",
+});
+
+const callerDisposition = Type.Object(
   {
-    continue: Type.Object(
+    ref: Type.String({ maxLength: 32, pattern: REVIEW_FINDING_REFERENCE_PATTERN }),
+    status: Type.Enum(["fixed", "accepted"], { type: "string" }),
+    reason: Type.String({
+      maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
+      pattern: "\\S",
+    }),
+  },
+  { additionalProperties: false },
+);
+
+/** Partial assessment of one saved change assignment, never a full verdict. */
+export const verifyTaskSchema = Type.Object(
+  {
+    verify: Type.Object(
       {
-        conversationId: Type.String({
-          minLength: 1,
-          maxLength: 128,
-          pattern: "\\S",
-          description: "Conversation reference from a completed review_run task.",
-        }),
+        conversationId,
+        dispositions: Type.Optional(
+          Type.Array(callerDisposition, {
+            description:
+              "Claims only, not evidence. Use each predecessor reference (F1, …) at most once.",
+          }),
+        ),
       },
       { additionalProperties: false },
     ),
@@ -41,7 +62,18 @@ const continueTaskSchema = Type.Object(
   {
     additionalProperties: false,
     description:
-      "Review Follow-up: rerun one saved task on the current target with its original assignment.",
+      "Partially verify fixes and their effects for a completed change task. Never satisfies a full review.",
+  },
+);
+
+const continueTaskSchema = Type.Object(
+  {
+    continue: Type.Object({ conversationId }, { additionalProperties: false }),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Review Follow-up: fully reassess one saved task on the current target with its original assignment.",
   },
 );
 
@@ -103,10 +135,11 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
     },
   );
 
-  const tasks = Type.Array(Type.Union([reviewTaskSchema, continueTaskSchema]), {
+  const tasks = Type.Array(Type.Union([reviewTaskSchema, continueTaskSchema, verifyTaskSchema]), {
     minItems: 1,
     maxItems: 4,
-    description: "Fresh tasks or saved Review Follow-ups; results keep caller order.",
+    description:
+      "Fresh tasks, full follow-ups or partial verifications; results keep caller order.",
   });
   return Type.Object(
     {

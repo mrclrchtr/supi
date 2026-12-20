@@ -41,6 +41,10 @@ describe("Review Follow-ups through default production tooling", () => {
     expect(conversationId).toMatch(/^review-/);
 
     const startIndex = current.children.length;
+    await expect(
+      current.invoke("review_run", { mode: "foreground", tasks: [{ verify: { conversationId } }] }),
+    ).rejects.toThrow(/only to change-mode/);
+    expect(current.children).toHaveLength(startIndex);
     const pending = current.invoke("review_run", {
       mode: "foreground",
       target: {},

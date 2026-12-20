@@ -4,7 +4,6 @@ import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReviewCheckpoint } from "../../src/tool/review_run/checkpoint-types.ts";
-import * as execution from "../../src/tool/review_run/execute.ts";
 import { reviewHarness, waitForReviewers } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
@@ -32,30 +31,11 @@ const { inspectTarget, resultsOf, submitSuccess, verificationBaseline, submitVer
 const gaps = ["missing-context", "empty-delta"] as const;
 const resolved = [{ reference: "F1", disposition: "resolved", explanation: "Value replaced." }];
 
-// Keep the real launch entry, session-bound owner and claims. Only the test chooses the
-// internal execute function; the tool input remains an ordinary continuation.
-function routeVerificationCalls() {
-  const makeFull = execution.makeRunReviewExecute;
-  let requested: string | undefined;
-  vi.spyOn(execution, "makeRunReviewExecute").mockImplementation((options = {}) => {
-    const full = makeFull(options);
-    return (...args) => {
-      if (!requested) return full(...args);
-      const verify = execution.makeInternalVerificationExecute(options, new Map([[requested, {}]]));
-      return verify(...args);
-    };
+function verify(current: BackgroundHarness, conversationId: string, siblings: unknown[] = []) {
+  return current.invoke("review_run", {
+    mode: "background",
+    tasks: [{ verify: { conversationId } }, ...siblings],
   });
-  return async (current: BackgroundHarness, conversationId: string, siblings: unknown[] = []) => {
-    requested = conversationId;
-    try {
-      return await current.invoke("review_run", {
-        mode: "background",
-        tasks: [{ continue: { conversationId } }, ...siblings],
-      });
-    } finally {
-      requested = undefined;
-    }
-  };
 }
 
 async function escalate(
@@ -90,7 +70,6 @@ async function escalate(
 }
 
 it.each(gaps)("keeps %s escalation full-only across collection and restart", async (gap) => {
-  const verify = routeVerificationCalls();
   harness = await reviewHarness(sdk, {}, { persistentParent: true });
   const current = harness;
   const cwd = current.ctx.cwd;

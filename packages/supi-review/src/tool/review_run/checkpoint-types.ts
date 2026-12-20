@@ -88,7 +88,7 @@ export interface ReviewCheckpoint {
 export interface ReviewTaskContinuation {
   /** Latest validated round on the active branch. */
   readonly predecessor: ReviewCheckpoint;
-  /** Internal opt-in; absence always means a full reassessment. */
+  /** Only verify selects a partial assessment. Absence means full reassessment. */
   readonly verification?: {
     readonly dispositions?: readonly {
       readonly ref: string;

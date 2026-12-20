@@ -71,6 +71,27 @@ describe("agent review schemas", () => {
     ).toBe(false);
   });
 
+  it("accepts verify only as a standalone saved task selection", () => {
+    const verify = { conversationId: "review-1" };
+    expect(Value.Check(runReviewSchema, { tasks: [{ verify }] })).toBe(true);
+    for (const task of [
+      { verify, continue: verify },
+      { verify, mode: "change", id: "replacement" },
+      { verify: { ...verify, instructions: "Different assignment" } },
+      { verify: { ...verify, dispositions: [{ ref: "F1", status: "resolved", reason: "Done" }] } },
+    ]) {
+      expect(Value.Check(runReviewSchema, { tasks: [task] })).toBe(false);
+    }
+  });
+
+  it("reports an invalid sibling instead of blaming a valid verification", () => {
+    expect(() =>
+      parseRunReviewToolInput({
+        tasks: [{ verify: { conversationId: "review-1" } }, { id: "missing-mode" }],
+      }),
+    ).toThrow(/mode is required/);
+  });
+
   it("guides compact inline handoffs without advertising unavailable profiles", () => {
     const schema = JSON.parse(JSON.stringify(runReviewSchema));
     expect(Object.keys(schema.properties)).toEqual([

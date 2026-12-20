@@ -97,7 +97,7 @@ function verificationPacket(input: VerificationInput) {
   return { ...packet, prompt, packetHash: sha256(prompt) };
 }
 
-/** Assemble an internal verification session without activating a caller-facing task variant. */
+/** Prepare the partial assessment with fresh evidence and caller claims kept separate. */
 export function prepareVerification(input: VerificationInput) {
   const references = [...input.targets, ...(input.accepted ?? [])].map((item) => item.reference);
   if (new Set(references).size !== references.length)

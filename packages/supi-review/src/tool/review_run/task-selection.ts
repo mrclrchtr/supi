@@ -23,6 +23,7 @@ export interface ResolvedReviewSelection {
 interface ResolvedTaskEntry {
   readonly task: ReviewTask;
   readonly resolution?: ResolvedReviewFollowUp;
+  readonly verification?: ReviewTaskContinuation["verification"];
 }
 
 interface ContinuedBatchMetadata {
@@ -52,7 +53,9 @@ function resolveTaskEntries(
       scope: { provided: parsed.scopeProvided, value: parsed.scope },
     });
     if (resolution.kind === "invalid") throw new Error(resolution.reason);
-    entries.push({ task: resolution.assignment.task, resolution });
+    const verification = selection.kind === "verification" ? selection.verification : undefined;
+    if (verification) assertVerificationAllowed(resolution.predecessor);
+    entries.push({ task: resolution.assignment.task, resolution, verification });
   }
   return entries;
 }
@@ -123,6 +126,7 @@ function continuationFor(
     if (!resolution) continue;
     tasks.set(resolution.assignment.task.id, {
       conversationId: resolution.conversationId,
+      ...(entry.verification && { verification: entry.verification }),
       parentCheckpointId: resolution.parentCheckpointId,
       predecessor: resolution.predecessor,
       baseContext: resolution.baseContext,
@@ -135,34 +139,8 @@ function continuationFor(
   return { repositoryRoot, tasks };
 }
 
-/** Internal opt-in keyed by saved conversation, not by caller-supplied task id. */
-export type VerificationRequests = ReadonlyMap<
-  string,
-  NonNullable<ReviewTaskContinuation["verification"]>
->;
-
-/** Never silently replace a rejected verification with a paid full reassessment. */
-export function applyVerificationRequests(
-  selection: ResolvedReviewSelection,
-  requests: VerificationRequests,
-): ResolvedReviewSelection {
-  if (!requests.size) return selection;
-  const continuation = selection.continuation;
-  const tasks = new Map(continuation?.tasks);
-  const pending = new Map(requests);
-  for (const [id, task] of tasks) {
-    const verification = pending.get(task.conversationId);
-    if (!verification) continue;
-    assertVerificationAllowed(task.predecessor);
-    pending.delete(task.conversationId);
-    tasks.set(id, { ...task, verification });
-  }
-  if (!continuation || pending.size) throw new Error("Unknown verification conversation.");
-  return { ...selection, continuation: { ...continuation, tasks } };
-}
-
 function followUpConversationIds(parsed: ParsedRunReviewInput): string[] {
-  return parsed.tasks.flatMap((task) => (task.kind === "follow-up" ? [task.conversationId] : []));
+  return parsed.tasks.flatMap((task) => (task.kind === "fresh" ? [] : [task.conversationId]));
 }
 
 /**

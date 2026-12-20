@@ -5,7 +5,8 @@ import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
-import { reviewInputSchemaFor } from "./schemas.ts";
+import type { ReviewTaskContinuation } from "./checkpoint-types.ts";
+import { reviewInputSchemaFor, verifyTaskSchema } from "./schemas.ts";
 
 function endpointSchema() {
   return Type.String({
@@ -100,12 +101,21 @@ export interface FollowUpTaskSelection {
   readonly conversationId: string;
 }
 
+interface VerificationTaskSelection {
+  readonly kind: "verification";
+  readonly verification: NonNullable<ReviewTaskContinuation["verification"]>;
+  readonly conversationId: string;
+}
+
 export interface FreshTaskSelection {
   readonly kind: "fresh";
   readonly task: ReviewTask;
 }
 
-export type RunReviewTaskSelection = FreshTaskSelection | FollowUpTaskSelection;
+export type RunReviewTaskSelection =
+  | FreshTaskSelection
+  | FollowUpTaskSelection
+  | VerificationTaskSelection;
 
 /** Validated Review request before branch-dependent task selection resolution. */
 export interface ParsedRunReviewInput {
@@ -184,6 +194,11 @@ export function isFollowUpTask(task: Record<string, unknown>): boolean {
   return Object.hasOwn(task, "continue") && task.continue !== undefined && task.continue !== null;
 }
 
+/** Recognize a verification selector even while its arguments are streaming. */
+export function isVerificationTask(task: Record<string, unknown>): boolean {
+  return Object.hasOwn(task, "verify") && task.verify !== undefined && task.verify !== null;
+}
+
 function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error | undefined {
   if (!Array.isArray(tasks)) return undefined;
   for (const task of tasks) {
@@ -203,6 +218,11 @@ function singleTaskInputError(
   }
   if ("criteriaOnly" in task || "scope" in task) {
     return new Error("Review task Finding Scope is removed; set mode to change or state.");
+  }
+  if (isVerificationTask(task)) {
+    return Value.Check(verifyTaskSchema, task)
+      ? undefined
+      : new Error("Use verify alone with a conversationId and optional dispositions.");
   }
   const isFollowUp = isFollowUpTask(task);
   if (!("mode" in task) && !isFollowUp) {
@@ -253,12 +273,20 @@ function normalizeTarget(target: ReviewTargetSpec | undefined): ReviewTargetSpec
 
 function visibleConversationId(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error("Review Follow-up conversationId must contain visible text.");
+    throw new Error("Review conversationId must contain visible text.");
   }
   return value.trim();
 }
 
 function parseTaskSelection(task: Record<string, unknown>): RunReviewTaskSelection {
+  if (isVerificationTask(task) && Value.Check(verifyTaskSchema, task)) {
+    const { conversationId, ...verification } = task.verify;
+    return {
+      kind: "verification",
+      conversationId: visibleConversationId(conversationId),
+      verification,
+    };
+  }
   if (!isFollowUpTask(task)) {
     if (!("mode" in task) || task.mode === undefined) {
       throw new Error("Review task mode is required: change or state.");
@@ -285,7 +313,7 @@ export function parseRunReviewToolInput(
   const normalizedTarget = normalizeTarget(parsed.target);
   const scopeProvided = parsed.paths !== undefined;
   const scope = normalizeReviewScope(parsed.paths ? { paths: parsed.paths } : undefined);
-  if (!tasks.some((task) => task.kind === "follow-up")) {
+  if (tasks.every((task) => task.kind === "fresh")) {
     const endpoints = reviewTargetEndpoints(normalizedTarget);
     const change = tasks.some((task) => task.kind === "fresh" && task.task.mode === "change");
     if (!change && endpoints.from !== undefined) {

@@ -151,7 +151,6 @@ const complete = {
   ],
 };
 
-// Until activation, exercise the reviewer-visible packet and terminal tool, not a public verify task.
 function reviewer(options: Partial<Parameters<typeof prepareVerification>[0]> = {}) {
   const prepared = prepareVerification({ ...fixture.input, ...options });
   const messages = [

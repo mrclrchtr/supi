@@ -4,7 +4,6 @@ import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import { readSavedReviewConversations } from "../../src/tool/review_run/checkpoint-record.ts";
-import { makeInternalVerificationExecute } from "../../src/tool/review_run/execute.ts";
 import { finding, reviewerInputsForChild, reviewHarness } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
@@ -60,22 +59,14 @@ async function initialReview(recovery = false) {
   };
   const original = latest();
   const { conversationId } = original;
-  const params = { tasks: [{ continue: { conversationId } }] };
-  const tool = getTool(current.pi, "review_run");
-  const full = tool.execute;
-  function selectVerification() {
-    Object.assign(tool, {
-      execute: makeInternalVerificationExecute({}, new Map([[conversationId, {}]])),
-    });
-  }
+  const params = { tasks: [{ verify: { conversationId } }] };
   function next(label: string, verification = true) {
     writeFileSync(join(cwd, "tracked.txt"), `${label}\n`);
     git(cwd, "commit", "-am", label);
-    if (verification) selectVerification();
-    else tool.execute = full;
-    return startReview(current, params, current.children.length);
+    const request = verification ? params : { tasks: [{ continue: { conversationId } }] };
+    return startReview(current, request, current.children.length);
   }
-  return { current, latest, original, base, next, params, selectVerification };
+  return { current, latest, original, base, next, params };
 }
 
 const resolved = {
@@ -87,6 +78,35 @@ async function verify(child: ControlledChild, fields: Record<string, unknown>) {
   await submitVerification(child, fields);
   child.finish("Checked tracked.txt");
 }
+
+it("validates caller claims before dispatch and passes them to the reviewer without closing F1", async () => {
+  const { current, original } = await initialReview();
+  const { conversationId } = original;
+  const claim = { ref: "F1", status: "fixed", reason: "Replaced the original tracked value." };
+  const request = (dispositions: (typeof claim)[]) => ({
+    tasks: [{ verify: { conversationId, dispositions } }],
+  });
+  const count = current.children.length;
+  writeFileSync(join(current.ctx.cwd, "tracked.txt"), "C\n");
+  for (const claims of [[claim, claim], [{ ...claim, ref: "F2" }]]) {
+    await expect(
+      current.invoke("review_run", { mode: "foreground", ...request(claims) }),
+    ).rejects.toThrow(/caller disposition/i);
+  }
+  expect(current.children).toHaveLength(count);
+  const { child, pending } = await startReview(current, request([claim]), count);
+  expect(child.session.prompt.mock.calls[0]?.[0]).toContain(claim.reason);
+  inspectTarget(child, "tracked.txt", "C\n");
+  await verify(child, {
+    reconciliation: [
+      { ...resolved, disposition: "unverified", explanation: "Missing caller evidence" },
+    ],
+  });
+  expect(resultsOf(await pending)[0]).toMatchObject({
+    assessment: "verification",
+    outcome: "incomplete",
+  });
+});
 
 it("uses B→C and C→D for verification, carries F1 and returns to A→E for a full review", async () => {
   const { current, original, base, latest, next } = await initialReview();
@@ -317,7 +337,7 @@ it("rejects tampered verification records even if both saved copies agree", asyn
 });
 
 it("isolates escalation from a sibling session branch", async () => {
-  const { current, next, params, selectVerification } = await initialReview();
+  const { current, next, params } = await initialReview();
   const before = current.manager.getLeafId();
   const c = await next("C");
   inspectTarget(c.child, "tracked.txt", "C\n");
@@ -338,7 +358,6 @@ it("isolates escalation from a sibling session branch", async () => {
   await verify(d.child, {});
   expect(resultsOf(await d.pending)[0]).toMatchObject({ outcome: "verified" });
   current.manager.branch(after);
-  selectVerification();
   await expect(current.invoke("review_run", { mode: "foreground", ...params })).rejects.toThrow(
     /full review/i,
   );
@@ -364,7 +383,7 @@ it("does not advance on cancellation and retries from the same commit", async ()
 it.each(["missing-context", "empty-delta"])(
   "keeps escalation and F1 despite %s, then allows verification after a full reassessment",
   async (gap) => {
-    const { current, original, next, params, selectVerification } = await initialReview();
+    const { current, original, next, params } = await initialReview();
     const c = await next("C");
     inspectTarget(c.child, "tracked.txt", "C\n");
     const manager = c.child.session.sessionManager;
@@ -388,7 +407,6 @@ it.each(["missing-context", "empty-delta"])(
       entries: [],
       leafId: original.leafId,
     });
-    selectVerification();
     await expect(current.invoke("review_run", { mode: "foreground", ...params })).rejects.toThrow(
       /full review/i,
     );

@@ -24,7 +24,7 @@ import type {
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
 import { formatChangedCriteria, formatTargetDivergence, workspaceEndpoints } from "./format.ts";
-import { isFollowUpTask } from "./input-schema.ts";
+import { isFollowUpTask, isVerificationTask } from "./input-schema.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
 import { pendingReviewTasks } from "./structured.ts";
 
@@ -94,16 +94,22 @@ function formatRequestedTarget(target: unknown): string {
   return `requested target: ${endpoints.join(" · ")} · uncommitted changes excluded`;
 }
 
-function followUpLabel(count: number): string {
-  return count === 1 ? "Review Follow-up" : `${count} Review Follow-ups`;
+function savedTaskLabel(count: number, label: string): string {
+  if (!count) return "";
+  return count === 1 ? label : `${count} ${label}s`;
 }
 
-function taskCallFacts(tasks: unknown): { modes: string; followUps: number } {
-  if (!Array.isArray(tasks)) return { modes: "task modes: unspecified", followUps: 0 };
+function taskCallFacts(tasks: unknown): { modes: string; inherited: string } {
+  if (!Array.isArray(tasks)) return { modes: "task modes: unspecified", inherited: "" };
   const modes = new Set<string>();
   let followUps = 0;
+  let verifications = 0;
   for (const task of tasks) {
     if (!isRecord(task)) continue;
+    if (isVerificationTask(task)) {
+      verifications++;
+      continue;
+    }
     if (isFollowUpTask(task)) {
       followUps++;
       continue;
@@ -111,34 +117,40 @@ function taskCallFacts(tasks: unknown): { modes: string; followUps: number } {
     if (task.mode === "change" || task.mode === "state") modes.add(task.mode);
   }
   const orderedModes = ["change", "state"].filter((mode) => modes.has(mode));
-  if (followUps > 0) orderedModes.push(`inherited from ${followUpLabel(followUps)}`);
+  const inherited = [
+    savedTaskLabel(followUps, "Review Follow-up"),
+    savedTaskLabel(verifications, "Fix Verification"),
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  if (inherited) orderedModes.push(`inherited from ${inherited}`);
   return {
     modes:
       orderedModes.length > 0
         ? `task modes: ${orderedModes.join(", ")}`
         : "task modes: unspecified",
-    followUps,
+    inherited,
   };
 }
 
-function formatCallScope(paths: unknown, followUps: number): string {
+function formatCallScope(paths: unknown, inherited: string): string {
   const scope =
     Array.isArray(paths) && paths.every((path): path is string => typeof path === "string")
       ? { paths }
       : undefined;
   if (scope) return formatScopeCount(scope);
-  if (followUps > 0) return `scope: inherited from ${followUpLabel(followUps)}`;
+  if (inherited) return `scope: inherited from ${inherited}`;
   return formatScopeCount(undefined);
 }
 
 /** Render requested Review Target facts, task-owned Review Modes, and Review Scope. */
 export function renderRunCall(args: unknown, theme: Theme): Text {
   const params = isRecord(args) ? args : {};
-  const { modes, followUps } = taskCallFacts(params.tasks);
+  const { modes, inherited } = taskCallFacts(params.tasks);
   const detail = [
     formatRequestedTarget(params.target),
     modes,
-    formatCallScope(params.paths, followUps),
+    formatCallScope(params.paths, inherited),
   ].join(" · ");
   return renderReviewToolCall(REVIEW_RUN_TOOL_NAME, "review", theme, detail);
 }

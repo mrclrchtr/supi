@@ -75,7 +75,7 @@ How much of the assigned **Review Target** the reviewer reassesses: the full ass
 _Avoid_: Review Scope, Review Mode
 
 **Fix Verification**:
-A partial assessment of a completed `change` task using its **Review Conversation**. It checks predecessor findings, carried obligations, changes and affected interactions against fresh evidence. It never satisfies a full review requirement. See the [internal contract](docs/adr/0025-separate-fix-verification-from-full-assessment.md).
+A partial assessment of a completed `change` task using its **Review Conversation**. It checks predecessor findings, carried obligations, changes and affected interactions against fresh evidence. It never satisfies a full review requirement. See the [assessment rules](docs/adr/0025-separate-fix-verification-from-full-assessment.md).
 _Avoid_: Review Follow-up, Finding Verification, fix-only verdict
 
 **Verification Delta**:
@@ -161,7 +161,7 @@ A Review whose caller waits until every Review Task is terminal and receives the
 _Avoid_: synchronous review, blocking review
 
 **Review Indicator**:
-The single footer entry that shows Reviews of the current session branch: running Reviews with finished-task progress first, then a Background Review whose result awaits collection, otherwise the latest Review that produced at least one Task Verdict, shown as per-verdict counts. It never combines verdicts into one judgment and does not show whether the checkout changed since that Review.
+The single footer entry that shows Reviews of the current session branch: running Reviews with finished-task progress first, then a Background Review whose result awaits collection, otherwise the latest Review with separate counts for **Task Verdicts** and **Verification Outcomes**. It never combines verdicts into one judgment and does not show whether the checkout changed since that Review.
 _Avoid_: review badge, reviewed flag, freshness indicator, aggregate verdict
 
 **Reviewer Packet**:

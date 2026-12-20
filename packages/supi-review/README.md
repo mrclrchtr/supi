@@ -8,12 +8,12 @@
 
 [![GitHub stars](https://img.shields.io/github/stars/mrclrchtr/supi)](https://github.com/mrclrchtr/supi/stargazers) [![npm downloads](https://img.shields.io/npm/dm/@mrclrchtr/supi-review)](https://www.npmjs.com/package/@mrclrchtr/supi-review)
 
-The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four independent reviewers that inspect one frozen copy of your Git changes against criteria you name, such as your coding standards or an issue. Each reviewer returns its own findings and verdict, while you and the agent continue to work. You can continue one completed reviewer on a new frozen copy to check fixes; fresh reviews remain the default.
+The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four independent reviewers that inspect one frozen copy of your Git changes against criteria you name, such as your coding standards or an issue. After a change review, you can ask the same reviewer to reassess the full assignment or check just the fixes and their effects.
 
 | | |
 |---|---|
 | For | The agent: 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,450 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
+| Context cost | ~1,700 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -108,7 +108,7 @@ In print and JSON mode, reviews run in the foreground.
 
 ### Results
 
-Each task gets its own verdict. The package does not combine them into one judgment:
+Each full assessment gets its own verdict. [Fix Verification](#fix-verification) returns a partial result instead. The package does not combine them into one judgment:
 
 - **issues**: at least one finding blocks acceptance
 - **incomplete**: the reviewer could not cover all criteria
@@ -121,7 +121,7 @@ When a review has findings, the agent asks you what to verify or fix. Change thi
 
 ### Review follow-ups
 
-A completed task result includes a conversation reference (`conversationId`) when its Reviewer Session captured usable context for a checkpoint. To have the same reviewer check revised work, ask the agent to follow up on that reviewer, or pass `tasks: [{ continue: { conversationId } }]` to `review_run` with a new target. Fresh reviews stay the default: use a fresh review for independent judgment, a different comparison base or changed task inputs, and follow up only to have the same reviewer recheck earlier findings. Failed, canceled and timed-out tasks have no conversation reference. A completed task whose Reviewer Session captured no usable context keeps its report and verdict without a conversation reference.
+A completed task result includes a conversation reference (`conversationId`) when its Reviewer Session captured usable context for a checkpoint. To have the same reviewer reassess the **entire original assignment**, ask the agent to follow up on that reviewer, or pass `tasks: [{ continue: { conversationId } }]` to `review_run` with a new target. Fresh reviews stay the default: use a fresh review for independent judgment, a different comparison base or changed task inputs, and follow up only to have the same reviewer recheck earlier findings. Failed, canceled and timed-out tasks have no conversation reference. A completed task whose Reviewer Session captured no usable context keeps its report and verdict without a conversation reference.
 
 - **Selection and scope.** A follow-up keeps the original task id, mode, instructions, profile, sources, scope, shared context and repository; `continue` tasks accept no other task fields. A Review can mix follow-ups with fresh tasks. A fresh sibling on the same target inherits only the batch scope and shared context, never another reviewer's history. Follow-ups in one Review must agree on repository, scope and shared context, and change follow-ups share one pinned before commit.
 - **Targets and criteria.** The Review freezes a new target, then reads the current profile contents, criteria sources and repository instruction files. For a `change` follow-up, omit `from` from the target or supply a ref that still resolves to the original before commit; a different or unavailable base needs a fresh review, and an empty change fails. A `state` follow-up stays state-only and rejects `from`. Changed, added or removed criteria and instruction files appear in the packet and report for both modes; missing or unusable required inputs fail and keep the earlier conversation usable.
@@ -129,9 +129,25 @@ A completed task result includes a conversation reference (`conversationId`) whe
 - **Collection and history.** In the background, collect a completed Review with `agent_result` before you continue one of its tasks. Each collection marks task results as new or repeated on the current branch. Repeated results keep their original assessment without adding usage or advancing the conversation again. A failed, canceled or timed-out follow-up keeps the previous conversation usable. A completed follow-up that captured no usable context still reports its verdict and findings without a conversation reference, releases its predecessor for a retry, and leaves siblings unaffected. A pending background follow-up blocks another advance only on the branch where it launched; returning to that branch blocks again until collection. The latest conversation on the active session branch can continue after you reopen the session and follows Pi's branches, forks and clones; a reference that is off-branch or whose saved data is missing or damaged fails instead of starting a fresh reviewer.
 - **Evidence.** Earlier messages, tool results and reported test claims are history, not current Target Evidence. The reviewer inspects the new frozen target for the whole assignment, including callers and regressions outside the earlier fix. A direct follow-up that submits without current Target Evidence gets one correction before the task fails. The Post-Review Policy still applies: verify current findings against your live checkout.
 
+### Fix Verification
+
+Ask “Check the pagination fix and its effects with the same reviewer.” For a completed `change` task (including the `states` profile), the agent can call `review_run` like this:
+
+```json
+{"tasks":[{"verify":{"conversationId":"review-123","dispositions":[{"ref":"F1","status":"fixed","reason":"Validate before pagination."}]}}]}
+```
+
+Use the latest conversation on this branch. Collect background results first with `agent_result`. Optional `dispositions` explain which findings you consider `fixed` or `accepted`. Give each reference once. These claims do not change the assignment or prove a fix. The reviewer needs evidence of authorization to accept a limitation and does not count it as fixed.
+
+The reviewer checks earlier findings, unresolved evidence gaps and all changes since the last reviewed snapshot, including effects on unchanged callers, dependencies and criteria. For example, after a full A→B review and a B→C verification, the next verification checks C→D in the context of A→D. A later `continue` at E reassesses A→E.
+
+**Partial results never count as a full pass.** The report distinguishes what was checked from what was not reassessed. A blocker gives `issues`; otherwise a coverage or evidence gap gives `incomplete`. With neither, the result is `verified`, even if advisory findings remain. If the reviewer cannot bound the impact, `full_review_required` takes priority. Another verification is blocked until a full reassessment, even after a reload. No review restarts automatically.
+
+The `code-review` skill can choose verification only when the previous review covered all applicable axes, the assignment and requirements remain compatible, the exact previous snapshot is an ancestor commit and the impact is bounded. An earlier snapshot with uncommitted edits needs a full review. Without a checkpoint, the skill can instead review a bounded fix diff from the exact previous commit under the same safeguards. That review covers only the diff. Use a fresh full review for independent judgment or a changed base or assignment. A required full integration review and a `state` audit always need full coverage.
+
 ### See progress
 
-- **Footer.** One entry shows the running reviews (`⠋ review 1/3`), a finished background review that the agent did not collect yet (`review ready`), or the verdict counts of the latest review (`review ✗1 ?1 ⚠1 ✓2`: issues, incomplete, pass with findings, pass). Without the SuPi footer, Pi's status line shows the same text.
+- **Footer.** One entry shows the running reviews (`⠋ review 1/3`), a finished background review that the agent did not collect yet (`review ready`), or the verdict counts of the latest review (`review ✗1 ?1 ⚠1 ✓2`: issues, incomplete, pass with findings, pass). The footer counts partial outcomes separately. Without the SuPi footer, Pi's status line shows the same text.
 - **`/agents`.** Shows each reviewer session with its status and transcript. You can stop one reviewer there; the other tasks continue. This viewer is shared with `supi-agent`.
 
 ### What reviewers can do
@@ -183,10 +199,10 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 | When | Cost |
 |---|---|
-| Every request | ~1,450 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,200 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~1,700 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,450 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback`, after you turn on **Review pilot**; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
-| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
+| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
 
 To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
 

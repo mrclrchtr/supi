@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.2.0]
+
+- Ask the same reviewer to check fixes and their effects with `review_run` → `verify`. The `code-review` skill can select this for eligible change tasks. Results are partial, never a full pass. Existing calls need no changes: `continue` still reassesses the full assignment ([#890](https://github.com/mrclrchtr/supi/issues/890)).
+
 ## [21.1.0]
 
 - Reviewers now use the calling session’s instruction file names and automatic exclusions without granting trust to the temporary workspace ([#756](https://github.com/mrclrchtr/supi/issues/756)).

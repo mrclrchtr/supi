@@ -241,6 +241,11 @@ describe("review_run TUI", () => {
 
   it.each([
     [
+      "a partial verification",
+      { tasks: [{ verify: { conversationId: "review-abc" } }] },
+      ["task modes: inherited from Fix Verification", "scope: inherited from Fix Verification"],
+    ],
+    [
       "a follow-up only",
       { target: {}, tasks: [{ continue: { conversationId: "review-abc" } }] },
       ["task modes: inherited from Review Follow-up", "scope: inherited from Review Follow-up"],

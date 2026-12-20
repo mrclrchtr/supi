@@ -4,7 +4,7 @@ status: accepted
 
 # Separate Fix Verification from full assessment
 
-[#879](https://github.com/mrclrchtr/supi/issues/879) needs the previous reviewer's context without repeating the entire assignment. This is an internal contract until activation. It does not add a Review Mode or change existing calls.
+[#879](https://github.com/mrclrchtr/supi/issues/879) needs the previous reviewer's context without repeating the entire assignment. [#890](https://github.com/mrclrchtr/supi/issues/890) exposes Fix Verification as an explicit `review_run` task, not a new Review Mode.
 
 ## Decision
 
@@ -17,7 +17,7 @@ Keep three choices distinct:
 A task selects exactly one form: fresh, `continue` or `verify`. Reject mixed forms and assignment overrides. A Review Follow-up (`continue`) always reassesses the full assignment. Only a completed `change` task qualifies for `verify`, including a States profile in change mode. A `state` audit can only continue in full.
 
 ```json
-{"verify":{"conversationId":"review-123","dispositions":[{"ref":"F1","status":"fixed","reason":"Validate before pagination."}]}}
+{"tasks":[{"verify":{"conversationId":"review-123","dispositions":[{"ref":"F1","status":"fixed","reason":"Validate before pagination."}]}}]}
 ```
 
 Optional caller dispositions name a unique predecessor reference, a claim (`fixed` or `accepted`) and a reason. Reject unknown or duplicate references. Claims are round context, not evidence or assignment edits. Never infer closure from omission.
@@ -55,4 +55,4 @@ Derive structured output, model text and UI from the same validated facts, never
 
 Advisory paths cannot narrow a full assignment. A smaller fresh diff remains useful without a checkpoint but loses continuity. A flag that silently narrows `continue` risks misrepresenting a mandatory review.
 
-The package exports its extension, not these internal types. The internal checkpoint format can evolve without activating a new caller-facing task. At activation preserve existing inputs and full results. Audit consumers that assume every completed task carries a verdict. If activation breaks a public contract, require a major release, a `BREAKING CHANGE` footer and a migration in the package changelog.
+Existing fresh and `continue` inputs and full results need no migration. Callers that request `verify` must distinguish partial outcomes from full verdicts, including in mixed batches. The package exports its extension, not the internal checkpoint types.
