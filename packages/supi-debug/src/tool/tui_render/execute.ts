@@ -71,6 +71,7 @@ export function makeTuiRenderExecute(
     };
     const capture = captureToolRow({
       selection,
+      running: params.running,
       renderers: observed.renderers,
       theme: ctx.ui.theme,
       ...view,

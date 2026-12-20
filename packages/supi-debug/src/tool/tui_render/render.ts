@@ -69,6 +69,15 @@ function summaryLine(details: TuiRenderDetails, theme: Theme): string {
       : `#${details.index} back of ${details.matchCount}`;
   const view = `${details.toolName} · ${position} · ${details.expanded ? "expanded" : "collapsed"} · ${details.width} cols · ${details.format}`;
   const flags: string[] = [];
+  if (details.running) {
+    const { applied, elapsedMs } = details.running;
+    flags.push(
+      theme.fg(
+        "warning",
+        `simulated running · ${applied ? `${elapsedMs}ms` : "elapsed time unavailable"}`,
+      ),
+    );
+  }
   for (const slot of ["call", "result"] as const) {
     if (details.renderer[slot] === "fallback") flags.push(theme.fg("warning", `${slot} fallback`));
   }

@@ -1,5 +1,6 @@
 import { initTheme, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { RUNNING_PREVIEW, type RunningPreviewState } from "@mrclrchtr/supi-core/running-preview";
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { Value } from "typebox/value";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -92,6 +93,102 @@ describe("tui_render tool", () => {
       lines: expect.arrayContaining([" v1 [success]3[/success]"]),
     });
     expect(result.details).not.toHaveProperty("lines");
+  });
+
+  it("simulates a started call without exposing or replacing the final error", async () => {
+    const { run, ctx } = setup(() => ({
+      renderCall: (_args, _theme, context) =>
+        new Text(
+          context.executionStarted &&
+            context.argsComplete &&
+            context.isPartial &&
+            !context.isError &&
+            context.durationMs === undefined
+            ? "pending"
+            : "not running",
+          0,
+          0,
+        ),
+      renderResult: (result) => new Text(`output: ${JSON.stringify(result.details)}`, 0, 0),
+    }));
+    const branch = entries("c1", 42);
+    Object.assign(branch[1]!.message, { isError: true, durationMs: 9000 });
+    const context = ctx(branch);
+    const target = { toolCallId: "c1" };
+    const preview = (await run({ target, running: { elapsedMs: 2000 }, width: 80 }, context)) as {
+      structuredContent: unknown;
+    };
+    expect(
+      Value.Check(tuiRenderOutputSchema, JSON.parse(JSON.stringify(preview.structuredContent))),
+    ).toBe(true);
+    expect(preview).toMatchObject({
+      content: [{ text: expect.stringMatching(/simulated.*running/is) }],
+      structuredContent: {
+        isError: false,
+        running: { elapsedMs: 2000, applied: false },
+        renderer: { result: "not-rendered" },
+        shell: { background: "toolPendingBg" },
+        lines: expect.arrayContaining([" pending"]),
+      },
+    });
+    expect(JSON.stringify(preview)).not.toMatch(/output:|42|9000|result isError/);
+    expect(await run({ target }, context)).toMatchObject({
+      structuredContent: {
+        isError: true,
+        lines: expect.arrayContaining([expect.stringContaining("42")]),
+      },
+    });
+  });
+
+  it("keeps the marked frame and its applied time after cleanup", async () => {
+    const { run } = setup(() => ({
+      renderCall(_args, t, context) {
+        const preview = (context.state as RunningPreviewState)[RUNNING_PREVIEW];
+        if (!preview || !context.executionStarted || !context.isPartial) return new Text("", 0, 0);
+        preview.applied = true;
+        return new Text(t.fg("warning", String(preview.elapsedMs)), 0, 0);
+      },
+    }));
+    expect(
+      await run({
+        target: { toolCallId: "c1" },
+        running: { elapsedMs: 2000 },
+        width: 26,
+        format: "marked",
+      }),
+    ).toMatchObject({
+      structuredContent: {
+        running: { elapsedMs: 2000, applied: true },
+        lines: expect.arrayContaining([" [warning]2000[/warning]"]),
+      },
+    });
+  });
+
+  it("stops a call renderer's timer even if its preview fails to draw", async () => {
+    vi.useFakeTimers();
+    try {
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const { run } = setup(() => ({
+        renderCall(_args, _theme, context) {
+          if (context.executionStarted && context.isPartial) {
+            timer ??= setInterval(context.invalidate, 1000);
+          } else if (timer) clearInterval(timer);
+          return {
+            invalidate() {},
+            render() {
+              throw new Error("draw failed");
+            },
+          };
+        },
+      }));
+      await expect(
+        run({ target: { toolCallId: "c1" }, running: { elapsedMs: 0 } }),
+      ).rejects.toThrow("draw failed");
+      expect(timer).toBeDefined();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the row's blank padding in lines but not in the model text", async () => {

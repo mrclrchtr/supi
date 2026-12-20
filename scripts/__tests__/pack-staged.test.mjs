@@ -115,6 +115,7 @@ const CORE_EXPORTS = {
   "./session": "./src/session.ts",
   "./settings": "./src/settings.ts",
   "./spill": "./src/spill.ts",
+  "./running-preview": "./src/running-preview.ts",
   "./spinner-frames": "./src/spinner-frames.ts",
   "./status-spinner": "./src/status-spinner.ts",
   "./terminal": "./src/terminal.ts",

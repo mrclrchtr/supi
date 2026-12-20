@@ -51,6 +51,7 @@ Import from a domain subpath, so your extension loads only what it uses. `@mrclr
 | `./footer-registry` | Show text in the SuPi footer, with a status-line fallback | `footerContributions`, `createFooterStatus()`, `FOOTER_INVALIDATE_EVENT` |
 | `./terminal` | Set terminal titles and signal waiting or done | `formatTitle()`, `signalWaiting()`, `signalDone()`, `signalBell()`, `detectTerminalHost()` |
 | `./status-spinner` | Show an animated status while work runs | `StatusSpinner` |
+| `./running-preview` | Read the simulated elapsed time from Pi row state and report whether the renderer used it | `RUNNING_PREVIEW`, `RunningPreviewState` |
 | `./spinner-frames` | Use the shared spinner frames | `BRAILLE_SPINNER_FRAMES`, `SPINNER_INTERVAL_MS` |
 | `./tui` | Render terminal lists and action menus in the SuPi style | `formatTuiTitleLine()`, `renderSelectableRow()`, `renderDescriptionViewport()`, `renderTuiHintLine()`, `createSelectListMenu()` |
 | `./report` | Render themed text reports | `formatReportTitle()`, `formatSectionHeader()`, `formatKeyValueLine()`, `formatColumns()`, `wrapReportText()`, `clampReportWidth()` |

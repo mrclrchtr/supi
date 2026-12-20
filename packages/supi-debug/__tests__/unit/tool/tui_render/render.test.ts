@@ -52,6 +52,13 @@ function renderResult(
 }
 
 describe("tui_render transcript renderers", () => {
+  it("labels simulated previews without presenting unsupported time as observed", () => {
+    const text = renderResult(false, { running: { elapsedMs: 2000, applied: false } });
+    expect(text).toContain("simulated running");
+    expect(text).toContain("elapsed time unavailable");
+    expect(text).not.toContain("2000");
+  });
+
   it("summarizes the call by target and view", () => {
     const call = renderers()
       .renderCall?.(

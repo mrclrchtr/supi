@@ -19,14 +19,17 @@ export type RendererSlot = (typeof RENDERER_SLOTS)[number];
 export const SHELL_KINDS = ["default", "self", "fallback"] as const;
 export type ShellKind = (typeof SHELL_KINDS)[number];
 
-/** Theme background tokens of a finished row's frame. */
-export const SHELL_BACKGROUNDS = ["toolSuccessBg", "toolErrorBg"] as const;
+/** Theme background tokens of a row's frame. */
+export const SHELL_BACKGROUNDS = ["toolSuccessBg", "toolErrorBg", "toolPendingBg"] as const;
 export type ShellBackground = (typeof SHELL_BACKGROUNDS)[number];
 
 /** Render width bounds; the default is the terminal width clamped to them, or 100 without one. */
 export const TUI_RENDER_MIN_WIDTH = 20;
 export const TUI_RENDER_MAX_WIDTH = 400;
 export const TUI_RENDER_DEFAULT_WIDTH = 100;
+
+/** Time requested for a simulated running row, never the recorded duration. */
+export const elapsedMsSchema = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 
 /** Parameter schema for tui_render, shared by its spec and execution. */
 export const tuiRenderParameters = Type.Object(
@@ -55,6 +58,16 @@ export const tuiRenderParameters = Type.Object(
         maxProperties: 1,
         additionalProperties: false,
       },
+    ),
+    running: Type.Optional(
+      Type.Object(
+        { elapsedMs: elapsedMsSchema },
+        {
+          additionalProperties: false,
+          description:
+            "Simulate execution before output. Only supporting renderers apply elapsedMs.",
+        },
+      ),
     ),
     expanded: Type.Optional(
       Type.Boolean({ description: "Render the expanded view. Default: collapsed." }),

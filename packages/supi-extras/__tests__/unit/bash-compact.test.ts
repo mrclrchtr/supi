@@ -1,5 +1,6 @@
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Text, visibleWidth } from "@earendil-works/pi-tui";
+import { RUNNING_PREVIEW } from "@mrclrchtr/supi-core/running-preview";
 import { createPiMock } from "@mrclrchtr/supi-test-utils";
 import { expect, it, vi } from "vitest";
 import bashCompact from "../../src/bash-compact.ts";
@@ -120,6 +121,21 @@ it.each([
   const original = row(command)();
   expect(original).toContain(command);
   expect(original).toContain("checks passed");
+});
+
+it("uses simulated time only for the compact running Land view", () => {
+  const render = row(land);
+  const preview = { elapsedMs: 0, applied: false };
+  const state = { [RUNNING_PREVIEW]: preview };
+  expect(render({ state, expanded: true })).toContain(land);
+  expect(preview.applied).toBe(false);
+  expect(render({ state })).toMatch(/⠋.*0s/);
+  preview.elapsedMs = 2000;
+  expect(render({ state })).toMatch(/⠹.*2s/);
+  const narrow = render({ state }, 26);
+  expect(narrow).toMatch(/⠹.*devkit-wt1/);
+  expect(narrow).not.toContain("2s");
+  expect(preview.applied).toBe(true);
 });
 
 it("advances the spinner and elapsed time across expansion, then stops on completion", () => {

@@ -71,9 +71,13 @@ export function buildTuiRenderResult(
   view: TuiRenderView,
   capture: CaptureResult,
 ): TuiRenderToolResult {
+  const isError = !capture.running && selection.isError;
   const header = [
+    ...(capture.running
+      ? [`Simulated running call · requested ${capture.running.elapsedMs}ms · before output`]
+      : []),
     describeSelection(selection, view),
-    describeRenderers(capture, selection.isError),
+    describeRenderers(capture, isError),
   ];
   for (const error of capture.rendererErrors) {
     header.push(
@@ -100,7 +104,8 @@ export function buildTuiRenderResult(
     toolCallId: selection.toolCallId,
     index: selection.index,
     matchCount: selection.matchCount,
-    isError: selection.isError,
+    isError,
+    ...(capture.running && { running: capture.running }),
     ...view,
     renderer: capture.renderer,
     shell: capture.shell,

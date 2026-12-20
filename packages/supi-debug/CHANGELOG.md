@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.2.0]
+
+- Preview a running tool call with `tui_render` without executing it again. With SuPi Extras, check the compact Bash Land spinner at a chosen elapsed time ([#899](https://github.com/mrclrchtr/supi/issues/899)).
+
 ## [21.0.0]
 
 - **Breaking:** Global **Debug** and **Cache Forensics** settings, including the legacy `cache-monitor` section, now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.

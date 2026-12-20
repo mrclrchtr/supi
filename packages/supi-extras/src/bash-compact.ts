@@ -1,9 +1,10 @@
 import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { RUNNING_PREVIEW, type RunningPreviewState } from "@mrclrchtr/supi-core/running-preview";
 import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
 import { devkitLand } from "./bash-devkit-land.ts";
 
-interface BashState {
+interface BashState extends RunningPreviewState {
   bashStartedAt?: number;
   bashCall?: Component;
   bashResult?: Component;
@@ -34,8 +35,13 @@ function compactLine(prefix: string, target: string, elapsed: string, width: num
 }
 
 /** Pi's Bash timer already invalidates the row every second, even without output. */
-function runningSeconds(context: RenderContext, state: BashState) {
+function runningSeconds(context: RenderContext, state: BashState, compact: boolean) {
   if (!context.executionStarted || !context.isPartial) return;
+  const preview = state[RUNNING_PREVIEW];
+  if (preview) {
+    preview.applied = compact;
+    return Math.floor(preview.elapsedMs / 1000);
+  }
   const now = performance.now();
   state.bashStartedAt ??= now;
   return Math.floor((now - state.bashStartedAt) / 1000);
@@ -53,8 +59,8 @@ export default function bashCompact(pi: ExtensionAPI): void {
       renderCall(args, theme, context) {
         const state = context.state as BashState;
         state.bashCall = renderCall(args, theme, { ...context, lastComponent: state.bashCall });
-        const seconds = runningSeconds(context, state);
         const summary = compactSummary(args, context);
+        const seconds = runningSeconds(context, state, !!summary);
         if (!summary) return state.bashCall;
         const status =
           seconds !== undefined

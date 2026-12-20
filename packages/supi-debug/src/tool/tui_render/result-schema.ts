@@ -1,5 +1,6 @@
 import { type Static, Type } from "typebox";
 import {
+  elapsedMsSchema,
   RENDERER_SLOTS,
   RENDERER_SOURCES,
   SHELL_BACKGROUNDS,
@@ -16,10 +17,22 @@ export const tuiRenderOutputSchema = Type.Object({
   index: Type.Integer({ minimum: 0, description: "0 = latest result of this tool." }),
   matchCount: Type.Integer({ minimum: 1, description: "Results of this tool on the branch." }),
   isError: Type.Boolean(),
+  running: Type.Optional(
+    Type.Object(
+      {
+        elapsedMs: elapsedMsSchema,
+        applied: Type.Boolean({ description: "The call renderer used the simulated time." }),
+      },
+      { description: "Simulated running call, not a recording." },
+    ),
+  ),
   format: Type.Enum(TUI_RENDER_FORMATS, { type: "string" }),
   width: Type.Integer({ minimum: 1 }),
   expanded: Type.Boolean(),
-  renderer: Type.Object({ call: rendererSourceSchema, result: rendererSourceSchema }),
+  renderer: Type.Object({
+    call: rendererSourceSchema,
+    result: Type.Enum([...RENDERER_SOURCES, "not-rendered"] as const, { type: "string" }),
+  }),
   shell: Type.Object({
     kind: Type.Enum(SHELL_KINDS, { type: "string" }),
     background: Type.Optional(Type.Enum(SHELL_BACKGROUNDS, { type: "string" })),

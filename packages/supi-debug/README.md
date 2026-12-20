@@ -61,6 +61,8 @@ The opt-in `tui_render` tool lets the agent check its own changes to a tool rend
 
 Turn on **Debug → TUI Render Tool** in `/supi-settings`. Then ask, for example: "Render the last `code_health` result expanded and check that errors use the error color." After you change a renderer, run `/reload`; the next render uses the new code.
 
+You can also ask: "Show the last Bash Land call as if it had run for two seconds without output." With SuPi Extras, the compact Land row uses that time for its spinner and counter. Other views report when they cannot show the requested time. This simulation does not replay the original output or test live timer updates.
+
 ### Find prompt-cache regressions
 
 Pi shows live cache statistics; turn on Pi's `notices.cacheMisses` setting for cache-miss notices in the transcript. This package adds two views:

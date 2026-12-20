@@ -1,7 +1,7 @@
 // Prompt guidance and tool description for the tui_render tool.
 
 export const toolDescription =
-  "Render a tool result from the current session branch as Pi's TUI shows it, using the tool's real renderers and theme: collapsed or expanded, at a given width, as plain text, raw ANSI, or theme-token markers. Reads stored results only; it never runs the rendered tool. Use it to check or debug how any tool's output looks, for example after changing a renderer and running /reload.";
+  "Render a stored tool call from the current branch with Pi's real TUI renderers and theme. Shows the final result by default, or simulates a running call before output. Never reruns the tool. Use after /reload to check renderer changes.";
 
 export const promptSnippet = "see how a tool result renders in the TUI";
 
