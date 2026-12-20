@@ -379,6 +379,19 @@ it("bounds background Bash without Extras and rejects invalid deadlines before l
   expect(started).toMatchObject({ timeout: 600 });
   const result = await callTool("process_result", { processId: started.processId, wait: true });
   expect(data(result)).toMatchObject({ status: "failed", exit_code: 2 });
+
+  const dir = join(cwd, ".pi", "supi");
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ "bash-timeout": { defaultTimeout: 2147484 } }),
+  );
+  const rejected = await callTool("process_start", { command: "touch invalid" });
+  expect(rejected.isError).toBe(true);
+  expect(rejected.content).toMatchObject([
+    { text: expect.stringContaining("bash-timeout.defaultTimeout") },
+  ]);
+  expect(existsSync(join(cwd, "invalid"))).toBe(false);
 });
 
 it.each([false, true])(
@@ -411,7 +424,17 @@ it.each([false, true])(
         { text: expect.stringMatching(/timed_out.*partial/s) },
       ]);
     }
-    expect(getDebugEvents({ category: "bash-timeout" }).events).toHaveLength(guard ? 2 : 0);
+    const events = getDebugEvents({ category: "bash-timeout" }).events;
+    expect(events).toHaveLength(guard ? 2 : 0);
+    if (guard) {
+      const diagnostics = events.map((event) => event.data);
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ timeoutSeconds: 0.25, injected: true }),
+      );
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ timeoutSeconds: 0.15, injected: false }),
+      );
+    }
     expect((await callTool("bash", { command: "sleep 0.55", timeout: 2 })).isError).toBe(false);
     expect(existsSync(join(cwd, "survived"))).toBe(false);
   },

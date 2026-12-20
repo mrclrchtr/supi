@@ -5,6 +5,7 @@
 // the configured default into bash calls without `timeout`, and records Debug
 // events when a timeout fires so the default can be tuned from real data.
 
+import type { AsyncLocalStorage } from "node:async_hooks";
 import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { loadSupiConfig } from "./config/config.ts";
 import { type SupiProjectTrust, supiProjectTrust } from "./config/project-trust.ts";
@@ -133,10 +134,18 @@ export function registerBashTimeoutGuard(pi: ExtensionAPI, options: BashTimeoutG
   pi.on("tool_call", async (event, ctx) => {
     if (!isToolCallEventType("bash", event)) return;
     const input = event.input;
-    const injected = input.timeout === undefined || input.timeout === null;
-    if (injected) {
+    const missing = input.timeout === undefined || input.timeout === null;
+    if (missing) {
       input.timeout = loadBashTimeoutConfig(ctx.cwd, trust(ctx)).defaultTimeout;
     }
+    // A nested caller may have already applied the default. This private hint
+    // affects diagnostics only, never the deadline or foreground calls.
+    const defaults = (globalThis as Record<symbol, AsyncLocalStorage<string> | undefined>)[
+      Symbol.for("@mrclrchtr/supi-core/default-bash-timeout-parent")
+    ];
+    const injected =
+      missing ||
+      (event.parentToolCallId !== undefined && defaults?.getStore() === event.parentToolCallId);
     const command = typeof input.command === "string" ? input.command : "";
     const now = Date.now();
 

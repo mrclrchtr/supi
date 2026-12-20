@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 
@@ -7,6 +8,15 @@ import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 /** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
 export const maxTimeoutSeconds = 2_147_483_647 / 1000;
 
+const exited = ["succeeded", "failed"] as const;
+const terminated = ["error", "timed_out", "canceled"] as const;
+const active = ["starting", "running", "stopping"] as const;
+
+/** Stop requests move starting and running commands to stopping before returning. */
+export const stopStatuses = ["stopping", ...exited, ...terminated] as const;
+/** All observable process states. */
+export const resultStatuses = [...active, ...exited, ...terminated] as const;
+
 /** A process snapshot, including only log metadata authorized by Bash. */
 export type View = {
   processId: string;
@@ -15,10 +25,17 @@ export type View = {
   full_output_error?: string;
   full_output_path?: string;
 } & (
-  | { status: "starting" | "running" | "stopping" }
-  | { status: "succeeded" | "failed"; exit_code: number }
-  | { status: "error" | "timed_out" | "canceled"; reason: string }
+  | { status: (typeof active)[number] }
+  | { status: (typeof exited)[number]; exit_code: number }
+  | { status: (typeof terminated)[number]; reason: string }
 );
+
+// Pi clones tool arguments before tool_call. Carry provenance separately,
+// scoped to this launch and shared with the guard across bundled Core copies.
+const key = Symbol.for("@mrclrchtr/supi-core/default-bash-timeout-parent");
+const shared = globalThis as Record<symbol, AsyncLocalStorage<string> | undefined>;
+shared[key] ??= new AsyncLocalStorage<string>();
+const defaults = shared[key];
 
 type Job = { controller: AbortController; current: View; settled: Promise<View> };
 
@@ -26,21 +43,28 @@ type Job = { controller: AbortController; current: View; settled: Promise<View> 
 export class Processes {
   private readonly jobs = new Map<string, Job>();
 
-  start(ctx: ExtensionToolContext, request: { command: string; label?: string; timeout?: number }) {
+  start(
+    parentId: string,
+    ctx: ExtensionToolContext,
+    request: { command: string; label?: string; timeout?: number },
+  ) {
     const {
       command,
       label,
       timeout = loadBashTimeoutConfig(ctx.cwd, supiProjectTrust(ctx)).defaultTimeout,
     } = request;
-    if (!Number.isFinite(timeout) || timeout <= 0 || timeout > maxTimeoutSeconds)
-      throw new Error("Invalid Bash timeout in seconds");
+    if (!Number.isFinite(timeout) || timeout <= 0 || timeout > maxTimeoutSeconds) {
+      const field = request.timeout === undefined ? "bash-timeout.defaultTimeout" : "timeout";
+      throw new Error(`${field} must be positive and at most ${maxTimeoutSeconds} seconds`);
+    }
     const processId = randomUUID();
     const current: View = { processId, status: "starting", output: "" };
     const controller = new AbortController();
+    const launch = () => run(ctx, { command, timeout }, current, controller.signal);
     const job: Job = {
       controller,
       current,
-      settled: run(ctx, { command, timeout }, current, controller.signal),
+      settled: request.timeout === undefined ? defaults.run(parentId, launch) : launch(),
     };
     this.jobs.set(processId, job);
     void job.settled.then((view) => {

@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { Processes } from "../../session.ts";
+import { type Processes, stopStatuses } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
 import { description } from "./guidance.ts";
 import { stopResult } from "./result.ts";
@@ -20,9 +20,7 @@ export const stopSpec = {
   outputSchema: Type.Object(
     {
       processId: Type.String(),
-      status: Type.String({
-        enum: ["stopping", "canceled", "timed_out", "succeeded", "failed", "error"],
-      }),
+      status: Type.String({ enum: stopStatuses }),
     },
     { additionalProperties: false },
   ),
