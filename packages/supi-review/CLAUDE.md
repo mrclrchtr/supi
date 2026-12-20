@@ -24,4 +24,5 @@ The Review Engine owns target resolution, canonical packets and hashes, frozen w
 
 - Exercise `runReview` with real temporary Git repositories and a fake Reviewer Session. For recovery, model switching or collection start with `__tests__/helpers/background-review.ts` and `__tests__/integration/background-review-collection.test.ts`.
 - Test follow-ups through the default registered extension harness (`review-follow-up*.test.ts`, including `integration/review-follow-up-production.test.ts`). Assert reports, reviewer-visible restored context, errors and workspace lifetime, not private helpers or exact prompt wording.
+- Before activation, select internal dispatch in the existing extension harness (`verification-progress.test.ts`, `verification-background.test.ts`). Keep production registration unchanged. At activation, test the registered route separately.
 - Check materialization and cleanup against real Git, including marker recognition by runtime inventory and cleanup. Exercise headless registration and provider-host leases at their boundaries.

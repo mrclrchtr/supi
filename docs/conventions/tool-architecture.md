@@ -124,7 +124,9 @@ Markdown, native script, and TUI adapters consume canonical assembly independent
 
 Keep caller selection and collection limits separate from text/TUI preview reductions. Each representation's counts describe its own list. A complete native list must not carry a shortened text preview's omitted count; an unknown collection remainder remains unknown. Health returns every collected diagnostic-file/server entry (with its per-file message limit); Refactor Plan returns every proposed edit; Orientation retains the focus, ordering, caller cap, and collection limits independently of text budgets. Snapshot references describe captured observations, not refresh operations.
 
-The Pi adapter forwards `outputSchema` and `structuredContent` unchanged, including through child profiles. Preserve UI/state fields consumed by hooks (for example Apply recovery's `details.data.changedFiles`). Hooks replacing `content` must also replace `structuredContent` or Pi removes it. See [Execution and Results](../pi/tool-guidance.md#execution-and-results) for failure routing and schema-validation responsibility. Test actual registrations for schema validity and JSON round-tripping; test the real default codemode route separately. Pi does not validate output schemas at runtime.
+The Pi adapter forwards `outputSchema` and `structuredContent` unchanged, including through child profiles. Preserve UI/state fields consumed by hooks (for example Apply recovery's `details.data.changedFiles`). Hooks replacing `content` must also replace `structuredContent` or Pi removes it. See [Execution and Results](../pi/tool-guidance.md#execution-and-results) for failure routing and schema-validation responsibility. Pi does not validate output schemas at runtime.
+
+Structured output and tool exposure are independent. Test schema conformance and JSON round-tripping on the registered tool. For callable tools, also test the real default Codemode route. For `model-only` tools, verify structured results directly and confirm that Codemode cannot call them.
 
 ## Schemas and exact-one inputs
 
