@@ -1,4 +1,4 @@
-import { writeSpillFile } from "@mrclrchtr/supi-core/spill";
+import { clipUtf16Prefix, writeSpillFile } from "@mrclrchtr/supi-core/spill";
 import type { Batch } from "./structured.ts";
 
 /** One successful wrapper result even if individual commands failed. */
@@ -56,8 +56,7 @@ export function commandResult(data: Record<string, unknown> | undefined, message
   const output = typeof data.output === "string" ? data.output : "";
   const limit = data.exit_code === 0 ? 500 : 2000;
   const clipped = output.length > limit;
-  // In Unicode mode a complete pair matches as one code point, not a surrogate.
-  const preview = clipped ? output.slice(0, limit).replace(/\p{Surrogate}$/u, "") : output;
+  const preview = clipUtf16Prefix(output, limit);
   return {
     status: "executed" as const,
     exit_code: data.exit_code,

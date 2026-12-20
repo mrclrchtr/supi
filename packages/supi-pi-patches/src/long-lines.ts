@@ -8,7 +8,7 @@
 // docs/ops/tool-fallback-bench/output-size.md).
 
 import type { CodemodeToolDetails, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { writeSpillFile } from "@mrclrchtr/supi-core/spill";
+import { clipUtf16Prefix, writeSpillFile } from "@mrclrchtr/supi-core/spill";
 
 /** Longest line a result keeps, including the marker of a cut line. */
 export const MAX_LINE_CHARS = 2000;
@@ -25,9 +25,7 @@ export function limitLines(text: string, keepTail = false): { text: string; cut:
     const kept = MAX_LINE_CHARS - MARKER_ROOM;
     // Codemode serializes a returned array on one line. Keep the trailing diagnostics
     // and drop any half of a surrogate pair at either cut.
-    const head = keepTail
-      ? line.slice(0, kept / 2).replace(/\p{Surrogate}$/u, "")
-      : line.slice(0, kept);
+    const head = clipUtf16Prefix(line, keepTail ? kept / 2 : kept);
     const tail = keepTail ? line.slice(-kept / 2).replace(/^\p{Surrogate}/u, "") : "";
     return `${head} … [+${line.length - head.length - tail.length} characters]${tail}`;
   });

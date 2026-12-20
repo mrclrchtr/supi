@@ -16,6 +16,13 @@ import {
   truncateHead,
 } from "@earendil-works/pi-coding-agent";
 
+/** Clip a tool preview to a UTF-16 code unit budget without splitting a surrogate pair. */
+export function clipUtf16Prefix(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  // In Unicode mode a complete pair matches as one code point, not a surrogate.
+  return text.slice(0, Math.max(0, limit)).replace(/\p{Surrogate}$/u, "");
+}
+
 /** Input for {@link writeSpillFile}. */
 export interface SpillFileOptions {
   /** Producer id used as sub-directory, e.g. `"agent"`. Lowercase letters, digits, and dashes. */

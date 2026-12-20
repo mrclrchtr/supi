@@ -1,3 +1,4 @@
+import { clipUtf16Prefix } from "@mrclrchtr/supi-core/spill";
 import { classifyDiagnosticCoverage, type DiagnosticCoverage } from "../../diagnostics/coverage.ts";
 import type { HealthDiagnosticScope } from "../../session/health-types.ts";
 import type { CodeIntelResult } from "../../types/index.ts";
@@ -50,10 +51,7 @@ export function boundModelContent(
 
 function shorten(value: string, limit: number): string {
   if (value.length <= limit) return value;
-  let end = Math.max(0, limit - 15);
-  const unit = value.charCodeAt(end - 1);
-  if (unit >= 0xd800 && unit <= 0xdbff) end--;
-  return `${value.slice(0, end)}… [shortened]`;
+  return `${clipUtf16Prefix(value, limit - 15)}… [shortened]`;
 }
 
 function shortFact(value: string, limit: number): string {

@@ -83,6 +83,16 @@ describe("registerLongLineLimit", () => {
     expect(patch.content[1]?.text).not.toMatch(/\p{Surrogate}/u);
   });
 
+  it("counts the whole emoji as omitted when a Bash line would split it", async () => {
+    const prefix = "x".repeat(1967);
+    const line = `${prefix}🚀${"y".repeat(40)}`;
+    const [preview] = await throughHooks({
+      toolName: "bash",
+      content: [{ type: "text", text: line }],
+    });
+    expect(preview?.text).toBe(`${prefix} … [+42 characters]`);
+  });
+
   it("cuts long lines of a bash result once and says how to see more", async () => {
     const image = { type: "image" };
     const content = await throughHooks(

@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.2.0]
+
+- Long Bash lines no longer show half an emoji when the preview ends inside a UTF-16 surrogate pair.
+
 ## [20.3.0]
 
 - Successful Codemode scripts now report nonzero Bash exits and rejected Bash calls by call number across all tools, without revealing commands or output ([#816](https://github.com/mrclrchtr/supi/issues/816)).
