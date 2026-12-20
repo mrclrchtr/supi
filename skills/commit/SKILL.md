@@ -14,7 +14,11 @@ Reuse established task context, repository conventions, and checks for unchanged
 
 2. **Stage.** Stage only the complete, coherent task change. Preserve unrelated work; ask before altering unrelated staged changes, and never include them in the candidate. When unstaged line counts exceed the task's edits in a file, stage only task hunks. Ask if scope or grouping is unclear. If nothing suitable remains, report it and stop.
 
-3. **Audit.** Read the full staged patch once and run `git diff --cached --check`. Check for credentials and local secret files; stop and ask without exposing secret values. Honor required validation, reusing results for unchanged content. Reinspect only changes introduced after this audit.
+3. **Audit.** Read the full staged patch once. Use summaries, stats, and filtered excerpts for navigation only.
+
+   If output is truncated, read the missing content from saved output or retrieve the same patch in bounded sections. Stop before committing and report any gap if you cannot establish complete coverage.
+
+   Run `git diff --cached --check`. Check for credentials and local secret files; stop and ask without exposing secret values. Honor required validation, reusing results for unchanged content. Reinspect only changes introduced after this audit.
 
 4. **Message.** Follow recent repository style and explicit requirements. Use a concise subject; add a body only for useful rationale, constraints, or follow-ups. Include existing issue references, never invented ones.
 
