@@ -23,8 +23,12 @@ export function processResult(view: View) {
         : "";
   const live = view.status === "starting" || view.status === "running";
   const preview = truncateTail(view.output);
-  const structuredContent = preview.truncated ? withSpill(view) : { ...view };
-  let notice = live ? " [output pending final Bash result]" : "";
+  const structuredContent = live
+    ? { ...view, output: preview.content, ...(preview.truncated && { truncated: true }) }
+    : preview.truncated
+      ? withSpill(view)
+      : { ...view };
+  let notice = live ? " [live snapshot]" : "";
   if (preview.truncated || view.truncated || view.full_output_error) {
     const { full_output_path, full_output_error } = structuredContent;
     notice = full_output_path

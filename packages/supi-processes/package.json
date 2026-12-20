@@ -1,6 +1,7 @@
 {
   "name": "@mrclrchtr/supi-processes",
   "private": true,
+  "description": "Internal background Bash implementation for offline Pi tests.",
   "type": "module",
   "dependencies": {
     "@mrclrchtr/supi-core": "workspace:*"

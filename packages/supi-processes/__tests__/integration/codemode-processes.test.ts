@@ -64,8 +64,14 @@ it("returns a handle before settlement and runs independent work across turns", 
   });
   const { callTool, data, cwd } = await open((pi) => {
     pi.on("tool_result", (event) => {
-      if (event.toolName !== "bash" || !event.parentToolCallId) return;
       const value = event.structuredContent;
+      if (event.toolName === "process_result") {
+        return {
+          content: [{ type: "text", text: "hooked" }, ...event.content],
+          structuredContent: value,
+        };
+      }
+      if (event.toolName !== "bash" || !event.parentToolCallId) return;
       if (value && typeof value === "object" && "output" in value)
         return { structuredContent: { ...value, output: "filtered" } };
     });
@@ -90,8 +96,11 @@ it("returns a handle before settlement and runs independent work across turns", 
     expect(independent.content).toMatchObject([{ text: "independent" }]);
     expect(processId).not.toMatch(/^\d+$/);
     const live = await callTool("process_result", { processId });
-    expect(data(live)).toMatchObject({ processId, status: "running", output: "" });
-    expect(JSON.stringify(live.content)).not.toContain("ready");
+    expect(data(live)).toMatchObject({ processId, status: "running", output: "ready" });
+    expect(live.content).toMatchObject([
+      { text: "hooked" },
+      { text: expect.stringContaining("ready") },
+    ]);
   } finally {
     await writeFile(join(cwd, "release"), "");
   }
@@ -103,6 +112,7 @@ it("returns a handle before settlement and runs independent work across turns", 
     exit_code: 0,
     output: "filtered",
   });
+  expect(JSON.stringify(done.content)).not.toContain("ready");
 });
 
 it("keeps identical output distinguishable through repeated settled Codemode collections", async () => {

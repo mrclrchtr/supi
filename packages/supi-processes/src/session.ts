@@ -117,9 +117,13 @@ async function run(
       { command },
       {
         signal,
-        onUpdate() {
-          // Pi sends raw updates before tool_result redactions. Only expose progress to the model.
+        onUpdate(update) {
+          // Bash snapshots overlap and precede its final tool_result filters.
+          // Live reads go through process_result's own hooks; settlement replaces this view.
           live.status = "running";
+          live.output = update.content
+            .flatMap((part) => (part.type === "text" ? [part.text] : []))
+            .join("\n");
         },
       },
     );

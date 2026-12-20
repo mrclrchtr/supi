@@ -34,6 +34,7 @@ const SPECIAL_NAMES = {
 };
 const PACKAGE_KINDS = {
   installer: "SUPI CLI",
+  processes: "INTERNAL TESTS",
   "skill-patches": "SUPI MAINTENANCE",
   "test-utils": "SUPI TEST LIBRARY",
 };
@@ -52,6 +53,7 @@ const SOCIAL_BADGES = {
   installer: ["Project & Global", "Change Preview", "Presets"],
   lsp: ["Symbol Queries", "Diagnostics", "Edit Plans"],
   "pi-patches": ["Bash Diagnostics", "Output Limits", "Write Guard"],
+  processes: ["Offline Pi", "Bash", "Codemode"],
   "prompt-improver": ["Model Choice", "Clarifications", "Draft Review"],
   "prompt-suggestions": ["Ghost Text", "Tab to Insert", "Esc to Hide"],
   review: ["Parallel Reviews", "Custom Criteria", "Follow-ups"],
@@ -111,6 +113,7 @@ const SOCIAL_TAGLINES = {
     "Spot failed Bash calls in codemode and block",
     "writes that include a read truncation notice.",
   ],
+  processes: ["Exercise background Bash commands and", "their results in offline Pi sessions."],
   "prompt-improver": [
     "Have a model clarify and rewrite your draft.",
     "You decide what to send and when.",
