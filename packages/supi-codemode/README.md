@@ -41,6 +41,8 @@ return batch.results.filter(r => r.status !== "executed" || r.exit_code !== 0);
 
 Results follow input order and distinguish exit codes from refused calls and execution failures such as timeouts or interruptions. The caller decides which exits are expected.
 
+Pi validates the whole batch before running any commands. An empty list or a timeout of `"bad"` rejects the entire request, and the validation error can include the submitted commands. A numeric timeout of `0` passes that check but Bash rejects just that command; the others still run.
+
 ## Context cost
 
 The namespace introduces the tool to Codemode. The [root README](../../README.md#context-cost) explains how the estimates are made.

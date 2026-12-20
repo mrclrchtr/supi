@@ -1,6 +1,20 @@
 import { expect, it, vi } from "vitest";
 import { commandResult } from "../../src/tool/bash_batch/result.ts";
 
+it.each([
+  [0, 500],
+  [7, 2000],
+])("keeps Unicode pairs intact at the preview limit for exit %i", (exit_code, limit) => {
+  const prefix = "x".repeat(limit - 1);
+  const data = { exit_code, full_output_path: "/original" };
+  expect(commandResult({ ...data, output: `${prefix}🚀` }, "")).toMatchObject({
+    output: prefix,
+    clipped: true,
+  });
+  const fits = `${prefix.slice(1)}🚀`;
+  expect(commandResult({ ...data, output: `${fits}x` }, "")).toMatchObject({ output: fits });
+});
+
 it("preserves Bash's file instead of saving incomplete output", () => {
   const data = {
     exit_code: 0,

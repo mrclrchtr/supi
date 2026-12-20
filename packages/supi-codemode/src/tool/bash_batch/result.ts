@@ -56,10 +56,12 @@ export function commandResult(data: Record<string, unknown> | undefined, message
   const output = typeof data.output === "string" ? data.output : "";
   const limit = data.exit_code === 0 ? 500 : 2000;
   const clipped = output.length > limit;
+  // In Unicode mode a complete pair matches as one code point, not a surrogate.
+  const preview = clipped ? output.slice(0, limit).replace(/\p{Surrogate}$/u, "") : output;
   return {
     status: "executed" as const,
     exit_code: data.exit_code,
-    ...(output && { output: output.slice(0, limit) }),
+    ...(output && { output: preview }),
     ...(clipped && { clipped: true as const }),
     ...(typeof data.truncated === "boolean" && { truncated: data.truncated }),
     ...(typeof data.wall_time_seconds === "number" && {
