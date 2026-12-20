@@ -23,6 +23,22 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.
 
+## Devkit
+
+Run `pnpm exec devkit <command>`. See `pnpm exec devkit --help` for all commands and `pnpm exec devkit <command> --help` for options.
+
+| Command | Use it to |
+| --- | --- |
+| `doctor` | Diagnose tools, hooks and GitHub access. Add `--standard` to compare repository settings and versions. |
+| `status`, `worktree list` | Check overlapping changes, the Land lock and sibling worktrees. |
+| `worktree add`, `worktree setup`, `worktree remove` | Create a checkout, retry setup or remove a landed checkout. |
+| `land`, `land stats` | Land on local `main` or investigate slow landings. |
+| `capacity status`, `capacity stats` | Inspect the local queue or compare past CPU reservations and usage. |
+| `commit-msg`, `commits check` | Validate one message file or check messages and secrets across a commit range. |
+| `docs links` | Check Markdown links and repository paths. |
+| `github run watch`, `github run failures`, `ci stats` | Follow CI, inspect failures or compare job and step timings. |
+| `github issues publish` | Publish approved sub-issues in dependency order (see [issue tracker](docs/agents/issue-tracker.md)). |
+
 ## Pi docs-first rule
 
 - Before changing or advising on Pi behavior, read the relevant installed Pi docs (`README.md`, `docs/`, `examples/`) and linked `.md` references. They are in `node_modules/@earendil-works/pi-coding-agent/` at the root of each worktree, the Pi version SuPi targets; use this copy in place of the paths in the system prompt's `<docs>` section. Start with `node_modules/@earendil-works/pi-coding-agent/docs/index.md`; never assume APIs or conventions from memory.
