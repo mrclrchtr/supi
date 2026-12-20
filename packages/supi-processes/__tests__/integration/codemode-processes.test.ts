@@ -234,6 +234,48 @@ it.each(["disabled", "incompatible"])("does not execute with %s Bash", async (mo
   expect(existsSync(join(cwd, "forbidden"))).toBe(false);
 });
 
+it("distinguishes live preview truncation from a save error on complete output", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { callTool, data } = await open((pi) => {
+    pi.registerTool({
+      name: "bash",
+      label: "Bash",
+      description: "Bash with a long live update",
+      parameters: Type.Object({ command: Type.String() }),
+      outputSchema: Type.Object({ output: Type.String(), exit_code: Type.Number() }),
+      async execute(_id, _args, _signal, onUpdate) {
+        onUpdate?.({ content: [{ type: "text", text: "x".repeat(60_000) }], details: undefined });
+        await gate;
+        return {
+          content: [{ type: "text", text: "done" }],
+          structuredContent: { output: "done", exit_code: 0, full_output_error: "disk full" },
+          details: undefined,
+        };
+      },
+    });
+  });
+  const { processId } = data(await callTool("process_start", { command: "true" }));
+  try {
+    const live = await callTool("process_result", { processId });
+    expect(data(live)).toMatchObject({ status: "running", truncated: true });
+    const block = live.content[0];
+    if (block.type !== "text") throw new Error("Missing snapshot");
+    expect(block.text).toContain("live snapshot");
+    expect(block.text).toContain("truncated");
+    expect(block.text).not.toContain("no Bash spill");
+  } finally {
+    release();
+  }
+  const done = await callTool("process_result", { processId, wait: true });
+  const block = done.content[0];
+  if (block.type !== "text") throw new Error("Missing result");
+  expect(block.text).toContain("disk full");
+  expect(block.text).not.toContain("truncated");
+});
+
 it("links a truncated preview to the full filtered output, not Bash's raw spill", async () => {
   const output = "filtered".repeat(8_000);
   const { callTool, data } = await open((pi) => {

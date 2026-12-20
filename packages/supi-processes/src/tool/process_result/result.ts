@@ -13,6 +13,16 @@ function withSpill(view: View): View {
   }
 }
 
+function outputNotice(view: View, live: boolean, truncated: boolean) {
+  if (live) return truncated ? " [live snapshot; truncated]" : " [live snapshot]";
+  const { full_output_path, full_output_error } = view;
+  if (!truncated)
+    return full_output_error ? ` [could not save full output: ${full_output_error}]` : "";
+  return full_output_path
+    ? ` [truncated; full output: ${full_output_path}]`
+    : ` [truncated; full output unavailable: ${full_output_error ?? "no Bash spill"}]`;
+}
+
 /** Put the outcome before the log even for empty output. */
 export function processResult(view: View) {
   const outcome =
@@ -28,13 +38,7 @@ export function processResult(view: View) {
     : preview.truncated
       ? withSpill(view)
       : { ...view };
-  let notice = live ? " [live snapshot]" : "";
-  if (preview.truncated || view.truncated || view.full_output_error) {
-    const { full_output_path, full_output_error } = structuredContent;
-    notice = full_output_path
-      ? ` [truncated; full output: ${full_output_path}]`
-      : ` [truncated; full output unavailable: ${full_output_error ?? "no Bash spill"}]`;
-  }
+  const notice = outputNotice(structuredContent, live, preview.truncated || !!view.truncated);
   const text = `${view.processId} ${view.status}${outcome}${notice}\n${preview.content}`;
   return {
     content: [{ type: "text" as const, text }],
