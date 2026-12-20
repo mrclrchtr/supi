@@ -163,7 +163,12 @@ function storedTaskResult(
   });
   if (!checkpoint)
     return unavailableTaskResult(resultWithReferences, context ? "empty-delta" : "missing-context");
-  return { ...resultWithReferences, conversationId: plan.conversationId, checkpoint };
+  return {
+    ...resultWithReferences,
+    conversationId: plan.conversationId,
+    checkpoint,
+    matchesCommit: checkpoint.round?.matchesCommit === true,
+  };
 }
 
 /** Attach per-task checkpoints to one completed Review result without dropping sibling reports. */

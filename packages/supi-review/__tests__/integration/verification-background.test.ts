@@ -102,6 +102,17 @@ it.each(gaps)("keeps %s escalation full-only across collection and restart", asy
   const collect = () => current.invoke("agent_result", { batchId, wait: true }, { endTurn: false });
   const discarded = await current.invoke("agent_result", { batchId, wait: true }, false);
   expect(resultsOf(discarded)[0]?.checkpoint).toBeDefined();
+  const conversationHints = (report: typeof discarded) =>
+    report.content.flatMap((part) =>
+      part.type === "text"
+        ? part.text.split("\n").filter((line) => line.startsWith("Conversation:"))
+        : [],
+    );
+  const hints = conversationHints(discarded);
+  expect(hints).toHaveLength(2);
+  expect(hints[0]).toContain("continue:");
+  expect(hints[0]).not.toContain("verify:");
+  expect(hints[1]).toContain("verify:");
   await current.endTurn();
   await expect(verify(current, conversationId)).rejects.toThrow(/agent_result/i);
 
@@ -153,6 +164,7 @@ it.each(gaps)("keeps %s escalation full-only across collection and restart", asy
     /ORIGINAL REVIEWER HISTORY|UNSAVED REVIEWER HISTORY|packetHash|checkpointId/,
   );
   expect(JSON.stringify(repeat.content)).toContain("full_review_required");
+  expect(conversationHints(repeat)).toEqual(hints);
   expect(resultsOf(repeat).filter((task) => task.checkpoint)).toHaveLength(0);
   await expect(verify(current, conversationId)).rejects.toThrow(/full review/i);
 

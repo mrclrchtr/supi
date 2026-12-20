@@ -102,7 +102,10 @@ it("validates caller claims before dispatch and passes them to the reviewer with
       { ...resolved, disposition: "unverified", explanation: "Missing caller evidence" },
     ],
   });
-  expect(resultsOf(await pending)[0]).toMatchObject({
+  const dirty = await pending;
+  expect(JSON.stringify(dirty.content)).toContain("continue:");
+  expect(JSON.stringify(dirty.content)).not.toContain("verify:");
+  expect(resultsOf(dirty)[0]).toMatchObject({
     assessment: "verification",
     outcome: "incomplete",
   });
@@ -152,6 +155,8 @@ it("uses B→C and C→D for verification, carries F1 and returns to A→E for a
   });
   expect(JSON.stringify(data)).not.toContain(decision);
   expect(JSON.stringify(delivered.content)).toContain("Reviewed state:");
+  expect(JSON.stringify(delivered.content)).toContain("verify:");
+  expect(JSON.stringify(delivered.content)).toContain("continue:");
   const verified = resultsOf(delivered)[0];
   expect(verified).toMatchObject({ outcome: "verified", obligations: [] });
   expect(verified).not.toHaveProperty("verdict");

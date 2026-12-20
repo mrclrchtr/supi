@@ -145,4 +145,6 @@ export interface ReviewCheckpointPlan {
 /** Stored Review task result with private checkpoint data outside model content. */
 export type ReviewStoredTaskResult = ReviewTaskResult & {
   checkpoint?: ReviewCheckpoint;
+  /** Retain the frozen snapshot fact for hints when a repeat omits the private checkpoint. */
+  readonly matchesCommit?: boolean;
 };

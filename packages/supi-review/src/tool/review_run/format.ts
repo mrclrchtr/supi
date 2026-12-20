@@ -18,11 +18,23 @@ import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
 import { assessmentDetails, assessmentOverview } from "./assessment-format.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
+import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
 import { pendingReviewTasks } from "./structured.ts";
 
-/** Shared one-line Review Follow-up selector guidance for reports and TUI details. */
-export const REVIEW_FOLLOW_UP_HINT = `continue with ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }]`;
+/** Repeated collections keep the conversation ID but may predate a newer checkpoint. */
+export function continuationHint(result: ReviewStoredTaskResult): string {
+  const full = `If latest on this branch: ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }] for full reassessment`;
+  if (
+    result.mode !== "change" ||
+    !result.matchesCommit ||
+    result.status !== "completed" ||
+    requiresFullReview(result)
+  ) {
+    return full;
+  }
+  return `${full} or [{ verify: { conversationId } }] for partial fix checks only`;
+}
 
 /** Explain why a completed task preserved its report without a continuation checkpoint. */
 export function formatCheckpointUnavailable(reason: ReviewCheckpointUnavailableReason): string {
@@ -227,7 +239,7 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
   const lines = ["", `## ${result.taskId}`, `Review Mode: ${result.mode}`];
   if (result.conversationId) {
     lines.push(
-      `Conversation: ${result.conversationId} (Review Follow-up: ${REVIEW_FOLLOW_UP_HINT})`,
+      `Conversation: ${result.conversationId} (Review Follow-up: ${continuationHint(result)})`,
     );
   }
   if (result.checkpointUnavailable) {

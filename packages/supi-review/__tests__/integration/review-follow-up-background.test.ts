@@ -188,6 +188,8 @@ describe("background Review Follow-up collection", () => {
     expect(containingLine(report, "[F1]", "Alpha issue")).toContain("blocking");
     expect(report).toContain(`Conversation: ${alphaConversation}`);
     expect(report).toContain(`Conversation: ${betaConversation}`);
+    expect(report).toContain("continue:");
+    expect(report).not.toContain("verify:");
     expect(report).not.toContain("tracked.txt should not say frozen");
     expect(JSON.stringify(collected.content)).not.toContain("ALPHA EVIDENCE");
     expect(JSON.stringify(collected.content)).not.toContain("BETA EVIDENCE");

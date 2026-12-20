@@ -11,9 +11,9 @@ import { formatEvidenceBadge } from "@mrclrchtr/supi-core/evidence-badge";
 import { assessmentDetails, assessmentHighlights } from "../tool/review_run/assessment-format.ts";
 import { getChildDiagnosticErrorRows } from "../tool/review_run/child-failures.ts";
 import {
+  continuationHint,
   findingReferences,
   formatCheckpointUnavailable,
-  REVIEW_FOLLOW_UP_HINT,
   type ReconciliationEntryFacts,
   reconciliationFacts,
 } from "../tool/review_run/format.ts";
@@ -353,7 +353,7 @@ export function buildTaskSection(
   if (result.conversationId) {
     container.addChild(
       new Text(
-        theme.fg("dim", `conversation: ${result.conversationId} · ${REVIEW_FOLLOW_UP_HINT}`),
+        theme.fg("dim", `conversation: ${result.conversationId} · ${continuationHint(result)}`),
         1,
         0,
       ),
