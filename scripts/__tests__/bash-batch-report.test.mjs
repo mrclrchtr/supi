@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compare, measure } from "../bash-batch-report.mjs";
+import { compare, measure, measureActive } from "../bash-batch-report.mjs";
 
 function script(id, code) {
   return {
@@ -61,6 +61,63 @@ it("counts a nested batch and its outer text once, including paths, and retains 
     paths: 1,
     followupReads: 1,
     resultChars: { count: 1, median: result.length },
+  });
+});
+
+it("requires stable registration and prompt evidence, independent of helper use", () => {
+  const status = {
+    type: "custom",
+    customType: "supi-status",
+    data: {
+      type: "supi_status",
+      version: 2,
+      phase: "resources_discover",
+      tools: { registered: ["bash_batch", "bash", "codemode"] },
+    },
+  };
+  const system = (patch) => ({ type: "message", message: { role: "system", ...patch } });
+  const start = system({
+    toolsAdded: [{ name: "bash" }, { name: "codemode" }],
+    sections: {
+      codemode:
+        "<codemode>\n- batch: Run independent Bash commands in parallel with compact results.\n</codemode>",
+    },
+  });
+  const manual = script(
+    "manual",
+    'Promise.allSettled(["a","b"].map(command => tools.bash({command})))',
+  );
+  const helper = script("helper", 'tools.bash_batch({commands:["a","b"]})');
+  function session(...entries) {
+    return [
+      { type: "session" },
+      ...entries.map((entry, i) => ({
+        type: "message",
+        id: String(i),
+        parentId: i ? String(i - 1) : null,
+        ...entry,
+      })),
+    ];
+  }
+  const unknown = [
+    session(start, helper),
+    session(status, helper, start),
+    session(status, start, helper, system({ sections: { codemode: null } })),
+    session(status, start, system({ toolsRemoved: [{ name: "bash" }] }), helper),
+    session(status, start, status, helper),
+    session(status, start, { ...helper, parentId: "0" }),
+  ];
+  expect(measureActive(unknown).after).toBeUndefined();
+  expect(
+    measureActive([
+      ...unknown,
+      null,
+      session(status, start, system({ sections: { cwd: "changed" } }), manual),
+      session(status, start, { message: { role: "assistant", content: [] } }),
+    ]),
+  ).toMatchObject({
+    coverage: { confirmed: 2, excluded: 7, unparsable: 1 },
+    after: { eligible: 1, helperCalls: 0, adoption: 0 },
   });
 });
 

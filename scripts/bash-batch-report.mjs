@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -127,6 +128,87 @@ export function compare(before, after) {
   };
 }
 
+function registered(status) {
+  const names = status?.tools?.registered;
+  return (
+    status?.type === "supi_status" &&
+    status.version === 2 &&
+    status.phase === "resources_discover" &&
+    Array.isArray(names) &&
+    names.includes("bash_batch")
+  );
+}
+
+function stableLoadout({ toolsAdded = [], toolsRemoved = [], sections = {} }, first) {
+  if (!Array.isArray(toolsAdded) || !Array.isArray(toolsRemoved) || !sections) return false;
+  if (toolsRemoved.some((tool) => ["bash", "codemode", "bash_batch"].includes(tool?.name)))
+    return false;
+  if (
+    first &&
+    !["bash", "codemode"].every((name) => toolsAdded.some((tool) => tool?.name === name))
+  )
+    return false;
+  // Pi lists only the namespace at the default inline budget. Never infer
+  // registration from that line alone, or from the assistant's calls.
+  if (!first && !Object.hasOwn(sections, "codemode")) return true;
+  return (
+    typeof sections.codemode === "string" &&
+    sections.codemode.split("\n").some((line) => line.startsWith("- batch: "))
+  );
+}
+
+// Only fresh, linear sessions: a fork or a second load could inherit stale proof.
+function confirmed([header, ...entries]) {
+  if (header?.type !== "session" || header.parentSession) return false;
+  if (!entries.every((entry, i) => entry?.id && entry.parentId === (i ? entries[i - 1].id : null)))
+    return false;
+  const snapshots = entries.filter(
+    (entry) => entry.type === "custom" && entry.customType === "supi-status",
+  );
+  if (snapshots.length !== 1 || !registered(snapshots[0].data)) return false;
+  const systems = entries.filter(
+    (entry) => entry.type === "message" && entry.message?.role === "system",
+  );
+  const first = entries.indexOf(systems[0]);
+  if (first < entries.indexOf(snapshots[0])) return false;
+  if (entries.slice(0, first).some((entry) => entry.message?.role === "assistant")) return false;
+  return systems.every((entry, i) => stableLoadout(entry.message, i === 0));
+}
+
+/** Select files before measuring usage, including sessions with no calls at all. */
+export function measureActive(sessions) {
+  const coverage = { confirmed: 0, excluded: 0, unparsable: 0 };
+  function* selected() {
+    for (const entries of sessions) {
+      if (entries === null) coverage.unparsable++;
+      if (entries === null || !confirmed(entries)) {
+        coverage.excluded++;
+        continue;
+      }
+      coverage.confirmed++;
+      yield entries;
+    }
+  }
+  const after = measure(selected());
+  return { coverage, after: coverage.confirmed ? after : undefined };
+}
+
+function* activeLogs(dirs) {
+  for (const dir of dirs) {
+    for (const file of sessionFiles(dir)) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      let entries;
+      try {
+        entries = lines.filter(Boolean).map((line) => JSON.parse(line));
+      } catch {
+        // A missing patch could otherwise leave stale availability in force.
+        entries = null;
+      }
+      yield entries;
+    }
+  }
+}
+
 function* logs(dirs) {
   for (const dir of dirs) {
     for (const file of sessionFiles(dir))
@@ -150,6 +232,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     parseTime(values.since, "since"),
     parseTime(values.until, "until"),
   );
-  const after = values["active-dir"] && measure(logs(values["active-dir"]));
-  console.log(JSON.stringify({ before, after, targets: after && compare(before, after) }, null, 2));
+  const { coverage, after } = values["active-dir"]
+    ? measureActive(activeLogs(values["active-dir"]))
+    : {};
+  console.log(
+    JSON.stringify({ before, coverage, after, targets: after && compare(before, after) }, null, 2),
+  );
 }
