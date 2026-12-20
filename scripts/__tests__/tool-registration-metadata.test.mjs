@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { quietMaxListenersWarnings } from "../quiet-max-listeners.mjs";
-import { toolDirectories } from "./helpers/tool-audit.mjs";
+import { reviewChildSpecs, toolDirectories } from "./helpers/tool-audit.mjs";
 
 const PACKAGES = new URL("../../packages", import.meta.url).pathname;
 /** Registered tools this session cannot load, with where they are checked instead. */
@@ -39,6 +39,80 @@ function toolPackages() {
     .sort();
 }
 const HINTS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"];
+
+// Use the audit tables as the independent expectation, not another list of tool names.
+function table(header) {
+  const doc = new URL("../../docs/conventions/tool-architecture.md", import.meta.url);
+  const blocks = readFileSync(doc, "utf8").split(/\r?\n\s*\r?\n/);
+  const block = blocks.find((text) => text.startsWith(header));
+  expect(block, `Missing tool-architecture.md table: ${header}`).toBeDefined();
+  return block
+    .split(/\r?\n/)
+    .slice(2)
+    .map((row) =>
+      row
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim().replaceAll("`", "")),
+    );
+}
+
+function documentedAnnotations() {
+  const annotations = new Map();
+  for (const [names, ...cells] of table("| Tool | RO | Destr. | Idem. | Open |")) {
+    const hints = Object.fromEntries(
+      HINTS.map((hint, index) => {
+        expect(["✓", "–"], `${names} ${hint}`).toContain(cells[index]);
+        return [hint, cells[index] === "✓"];
+      }),
+    );
+    for (const name of names.split(/,\s*/)) {
+      expect(annotations.has(name), `Duplicate annotation row for ${name}`).toBe(false);
+      annotations.set(name, hints);
+    }
+  }
+  return annotations;
+}
+
+// Use registration where available and the actual specs for child-only and CLI-gated tools.
+async function checkAnnotations(registered) {
+  const expected = documentedAnnotations();
+  const tools = [...registered, ...(await reviewChildSpecs())];
+  for (const { pkg, name, path } of toolDirectories) {
+    if (tools.some((tool) => tool.name === name)) continue;
+    // Private offline fixtures are outside the published metadata contract.
+    if (JSON.parse(readFileSync(join(PACKAGES, pkg, "package.json"), "utf8")).private) continue;
+    const module = await import(`${path}/spec.ts`);
+    const spec = Object.values(module).find((value) => value?.name === name);
+    expect(spec, `${pkg}/${name} spec`).toBeDefined();
+    tools.push(spec);
+  }
+  for (const { name, annotations } of tools) {
+    expect(expected.has(name), `Undocumented annotations for ${name}`).toBe(true);
+    expect(annotations, `${name} annotations`).toMatchObject(expected.get(name));
+    expected.delete(name);
+  }
+  expect([...expected.keys()], "Stale annotation rows").toEqual([]);
+}
+
+function documentedNamespaces() {
+  const namespaces = new Map();
+  for (const [namespace, pkg, names] of table("| Namespace | Package | Tools |")) {
+    for (const pattern of names.split(/,\s*/)) {
+      const matches = toolDirectories.filter(
+        ({ pkg: owner, name }) =>
+          owner === pkg &&
+          (pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern),
+      );
+      expect(matches, `Unknown namespace entry ${pkg}/${pattern}`).not.toHaveLength(0);
+      for (const { name } of matches) {
+        expect(namespaces.has(name), `Duplicate namespace for ${name}`).toBe(false);
+        namespaces.set(name, namespace);
+      }
+    }
+  }
+  return namespaces;
+}
 
 describe("registered tool metadata", () => {
   it("forwards annotations and owners to every tool and one shared namespace to script-callable tools", {
@@ -106,6 +180,8 @@ describe("registered tool metadata", () => {
       const supi = tools.filter((tool) => tool.name !== "codemode");
       expect(supi.length).toBeGreaterThanOrEqual(20);
 
+      const expectedNamespaces = documentedNamespaces();
+      await checkAnnotations(supi);
       const namespaces = new Map();
       for (const tool of supi) {
         const owner = getToolOwner(tool.name);
@@ -113,29 +189,21 @@ describe("registered tool metadata", () => {
         expect(audited, `${tool.name} missing from schema and prompt audits`).toContain(
           `${owner}/${tool.name}`,
         );
-        for (const hint of HINTS) {
-          expect(typeof tool.annotations?.[hint], `${tool.name} ${hint}`).toBe("boolean");
-        }
         if (tool.exposure === "model-only") {
           // Codemode never lists model-only tools, so they stay ungrouped.
           expect(tool.namespace, `${tool.name} namespace`).toBeUndefined();
           continue;
         }
         expect(tool.namespace?.description, `${tool.name} namespace`).toEqual(expect.any(String));
+        expect(tool.namespace.name, `${tool.name} namespace`).toBe(
+          expectedNamespaces.get(tool.name),
+        );
+        expectedNamespaces.delete(tool.name);
         const shared = namespaces.get(tool.namespace.name) ?? tool.namespace;
         expect(tool.namespace, `${tool.name} shares its package namespace`).toBe(shared);
         namespaces.set(tool.namespace.name, shared);
       }
-      expect([...namespaces.keys()].sort((a, b) => a.localeCompare(b))).toEqual([
-        "batch",
-        "cache",
-        "code",
-        "context",
-        "debug",
-        "recovery",
-        "review",
-        "web",
-      ]);
+      expect([...expectedNamespaces], "Unregistered documented namespaces").toEqual([]);
     } finally {
       session?.dispose();
       rmSync(directory, { recursive: true, force: true });

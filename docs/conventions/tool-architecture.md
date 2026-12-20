@@ -232,7 +232,7 @@ Audit the effects, not the name:
 | `agent_result` | – | – | ✓ | – | Stores collected Delegation and Review results, checkpoints, and Usage in the session once; repeated collection adds nothing. |
 | `agent_cancel` | – | – | ✓ | – | Stops background Delegation Tasks and Reviews; repeated requests are harmless. |
 | `ask_user` | ✓ | – | ✓ | – | Shows a form to the user. It records only form metadata outside the model context. |
-| `consulting_run` | – | – | – | ✓ | Sends the prompt, and optionally workspace evidence, to an external agent with web access. Saves a continuation handle in the session. |
+| `consulting_run` | – | ✓ | – | ✓ | Sends the prompt to an external agent with web access that can run commands and change files in the selected directories. Saves a continuation handle in the session. |
 
 ## Current code-intelligence example
 
