@@ -12,7 +12,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) wastes fewer calls a
 
 | | |
 |---|---|
-| For | The agent: short prompt rules, Bash diagnostics in `codemode`, a limit on `bash` results, a guard on `write`, and two Codemode recovery tools. You: nothing to operate. |
+| For | The agent: short prompt rules, Bash diagnostics in `codemode`, line limits on `bash` and `codemode` results, a guard on `write`, and two Codemode recovery tools. You: nothing to operate. |
 | Context cost | ~80 tokens in every request while `bash` is active; ~30 more for recovery tools in Codemode; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
 | Needs | Nothing. The Jev guidance needs OpenRouter credentials and Pi's `codemode` tool. |
 | Status | Recommended release stack |
@@ -36,6 +36,7 @@ Pi's own rules stay in place:
 | Jev guidance | `codemode` is active and `openrouter/~typesafe/jev-latest` has credentials at session start | Two sentences after the `codemode` description: a question about which of many texts are of a kind is a classification to run with Jev on each full text, and Jev is fast and costs almost nothing. A short `<jev_classification>` section shows the `models.classify` call. |
 | Bash diagnostics | A `codemode` script succeeds but a `bash` call exits with a nonzero code or is rejected | The call number across all tools in the script and the exit code or rejection status, without commands or output. Expected results such as `grep` finding no matches are reported without failing the script. |
 | Long line limit | The agent calls `bash` directly | Every result line longer than 2,000 characters is cut and marked with the number of characters left out, plus a note on how to print a part of the line. Pi limits the lines and bytes of an output, but not the length of one line. Calls from a `codemode` script keep their full lines. The transcript shows the cut result. |
+| Codemode preview | A script prints or returns a line longer than 2,000 characters | The preview keeps both ends of the line and marks how much was omitted. The agent can recover the full text from the file named in the result. If SuPi cannot save the text, it leaves Pi's result intact. Scripts still work with the original values. |
 | Truncated write guard | `write` is called, directly or from a `codemode` script | A `write` is blocked when a line of its content is the continuation note of a shortened `read` result, such as `[2212 more lines in file. Use offset=31 to continue.]`. Such content was built from part of a file, and writing it would drop the rest. The reason suggests `edit` or a complete `read`. A note quoted inside other text does not count. |
 
 The prompt text does not change during a session, so the prompt cache keeps working. The package never registers or turns on `codemode`.
