@@ -299,7 +299,7 @@ async function runToolResultHandlers(
   },
 ): Promise<{ result: AgentToolResult<Record<string, unknown>>; isError: boolean }> {
   let result = call.result;
-  let isError = false;
+  let isError = result.isError ?? false;
   for (const handler of pi.handlers.get("tool_result") ?? []) {
     const patch = (await handler(
       {
@@ -308,6 +308,7 @@ async function runToolResultHandlers(
         toolCallId: call.toolCallId,
         input: call.params,
         content: result.content,
+        structuredContent: result.structuredContent,
         details: result.details,
         isError,
         usage: result.usage,
@@ -316,6 +317,9 @@ async function runToolResultHandlers(
     )) as ToolResultEventResult | undefined;
     if (!patch) continue;
     result = { ...result, ...patch } as AgentToolResult<Record<string, unknown>>;
+    if (patch.content !== undefined && patch.structuredContent === undefined) {
+      delete result.structuredContent;
+    }
     isError = patch.isError ?? isError;
   }
   return { result, isError };
@@ -366,14 +370,13 @@ function parentTurns(pi: PiMock, current: () => ExtensionContext, usage: Usage) 
         const hooked = await runToolResultHandlers(pi, ctx, { toolCallId, name, params, result });
         if (settings.persist !== false) {
           const patch = settings.resultHook?.(hooked.result);
-          // Pi preserves original Usage and details unless a result hook replaces them.
+          // Pi persists ToolResultMessage fields, not the live structured result.
           entryIds.push(
             manager.appendMessage({
               role: "toolResult",
               toolCallId,
               toolName: name,
-              ...hooked.result,
-              ...patch,
+              content: patch?.content ?? hooked.result.content,
               usage: patch?.usage ?? hooked.result.usage,
               details: patch?.details ?? hooked.result.details,
               isError: patch?.isError ?? hooked.isError,
