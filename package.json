@@ -77,7 +77,7 @@
     "@earendil-works/pi-ai": "1.9.0",
     "@earendil-works/pi-coding-agent": "1.9.0",
     "@earendil-works/pi-tui": "1.9.0",
-    "@mrclrchtr/devkit": "4.0.0",
+    "@mrclrchtr/devkit": "5.0.0",
     "@mrclrchtr/supi-test-utils": "workspace:*",
     "@pnpm/exportable-manifest": "1000.4.2",
     "@types/node": "26.6.11",
