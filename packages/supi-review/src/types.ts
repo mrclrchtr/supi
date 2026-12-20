@@ -18,6 +18,8 @@ import type {
 } from "./reconciliation-types.ts";
 import type { ReviewThinkingLevel } from "./thinking.ts";
 import type { InstructionFileUsage } from "./tool/review_run/instruction-usage.ts";
+import type { prepareVerification } from "./tool/review_run/verification-protocol.ts";
+import type { VerificationSubmission } from "./tool/review_run/verification-submission.ts";
 import type { ReviewWorkspaceCleanupWarning } from "./workspace/review-workspace.ts";
 
 /** A full Git commit id after target resolution. */
@@ -183,6 +185,8 @@ export interface ReviewSubmission {
 }
 
 export interface NormalizedReviewSubmission extends ReviewSubmission {
+  /** Evidence linking previously accepted limitations to new full-review findings. */
+  reopened?: VerificationSubmission["reopened"];
   verdict: TaskVerdict;
   findingCounts: FindingCounts;
   reconciliation?: ReviewFindingReconciliation[];
@@ -271,6 +275,8 @@ export interface ReviewerInvocation {
   captureContext?: boolean;
   /** The retained packet itself includes the complete selected target content. */
   packetContainsTarget?: boolean;
+  /** Internal verification protocol and terminal tools for this partial assessment only. */
+  verification?: Pick<ReturnType<typeof prepareVerification>, "systemPrompt" | "submissionTools">;
   /** Additional attributable comparison, including changes reverted relative to the original base. */
   verificationDelta?: { readonly fromCommit: string; readonly changes: readonly ReviewChange[] };
   /** Workspace-relative saved patch, absent for state reviews. */
@@ -315,7 +321,12 @@ export interface ReviewerInvocation {
 
 export type ReviewerExtensionSetStatus = "active" | "degraded" | "unobserved";
 
-export type ReviewerRunResult = ChildRunOutcome<ReviewSubmission> & {
+/** Full submissions still need verdict derivation; verification is normalized at submission. */
+export type ReviewerSubmission =
+  | (ReviewSubmission & { assessment?: "full" })
+  | VerificationSubmission;
+
+export type ReviewerRunResult = ChildRunOutcome<ReviewerSubmission> & {
   modelId: string;
   requestedThinkingLevel: ReviewThinkingLevel;
   effectiveThinkingLevel: ModelThinkingLevel;
@@ -360,18 +371,11 @@ interface ReviewTaskResultIdentity {
 
 export type ReviewTaskResult = ReviewTaskResultIdentity &
   (
-    | {
+    | ({
         status: "completed";
-        verdict: TaskVerdict;
-        findingCounts: FindingCounts;
-        summary: string;
-        findings: ReviewFinding[];
-        /** Stable per-task finding references parallel to findings, such as F1; assigned at result assembly. */
+        /** Stable per-task finding references parallel to findings, assigned at result assembly. */
         findingReferences?: string[];
-        criteriaCoverage: CriteriaCoverage;
-        reconciliation?: ReviewFindingReconciliation[];
-        obligations?: ReviewObligation[];
-      }
+      } & ((NormalizedReviewSubmission & { assessment?: "full" }) | VerificationSubmission))
     | {
         status: "failed";
         failureCode: ChildFailureCode;

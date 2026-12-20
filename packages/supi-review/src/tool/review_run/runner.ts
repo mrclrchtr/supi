@@ -16,6 +16,7 @@ import type {
   ReviewerExtensionSetStatus,
   ReviewerInvocation,
   ReviewerRunResult,
+  ReviewerSubmission,
   ReviewSubmission,
 } from "../../types.ts";
 import { runIsolatedChild } from "./child-session.ts";
@@ -88,9 +89,9 @@ function auditOutcome(result: ReviewerRunResult): {
 }
 
 function withEvidenceFailureReason(
-  outcome: ChildRunOutcome<ReviewSubmission>,
+  outcome: ChildRunOutcome<ReviewerSubmission>,
   terminal: ReviewRecoveryTerminalState,
-): ChildRunOutcome<ReviewSubmission> {
+): ChildRunOutcome<ReviewerSubmission> {
   if (
     terminal.evidencePhase !== "rejected" ||
     outcome.kind !== "failed" ||
@@ -199,6 +200,7 @@ function reviewerProtocolPrompt(
   retrospective: ReturnType<typeof reviewerRetrospective>,
   webTools: readonly string[],
 ): string {
+  if (invocation.verification) return invocation.verification.systemPrompt;
   return buildReviewerSystemPrompt(
     invocation.dependencyBootstrapConfigured,
     invocation.reviewerCodemodeEnabled,
@@ -214,17 +216,30 @@ function submissionNormalization(invocation: ReviewerInvocation) {
   return invocation.reconciliation ? { reconciliation: invocation.reconciliation } : {};
 }
 
-/** Require current Target Evidence for direct follow-up submissions. */
-function recoveryTerminalState(
+/** Both assessment scopes share a single terminal state across investigation and recovery. */
+function reviewerTools(
   invocation: ReviewerInvocation,
-  currentSession: () => AgentRunSessionView | undefined,
-): ReviewRecoveryTerminalState {
-  if (!invocation.context) return {};
+  session: () => AgentRunSessionView | undefined,
+) {
+  if (invocation.verification) {
+    return invocation.verification.submissionTools(
+      () => session()?.messages ?? [],
+      invocation.signal,
+    );
+  }
+  const submission: { value?: ReviewSubmission } = {};
+  const terminal: ReviewRecoveryTerminalState = {};
+  if (invocation.context) {
+    terminal.requiresCurrentEvidence = async (id) => {
+      const active = session();
+      return active ? hasEvidenceBeforeSubmission(invocation, active.messages, id) : true;
+    };
+  }
   return {
-    requiresCurrentEvidence: async (callId: string) => {
-      const active = currentSession();
-      return active ? hasEvidenceBeforeSubmission(invocation, active.messages, callId) : true;
-    },
+    submission,
+    terminal,
+    tool: createReviewSubmissionTool(submission, terminal, submissionNormalization(invocation)),
+    decline: createReviewRecoveryDeclineTool(terminal),
   };
 }
 
@@ -288,33 +303,26 @@ export async function runReviewer(
       diagnostics: createEarlyCancellationDiagnostics(),
     };
   }
-  const holder: { value?: ReviewSubmission } = {};
   let session: AgentRunSessionView | undefined;
-  const recoveryTerminal = recoveryTerminalState(invocation, () => session);
-  const submit = createReviewSubmissionTool(
-    holder,
-    recoveryTerminal,
-    submissionNormalization(invocation),
-  );
-  const decline = createReviewRecoveryDeclineTool(recoveryTerminal);
+  const { submission, terminal, tool, decline } = reviewerTools(invocation, () => session);
   const observation: ReviewerSessionObservation = {
     reviewerExtensionSetStatus: "unobserved",
     warnings: [],
   };
   const webTools = invocation.reviewerWebTools?.toolNames ?? [];
-  const originalTools = investigationTools(invocation, webTools, submit.name);
+  const originalTools = investigationTools(invocation, webTools, tool.name);
   const runDisplay = reviewerRunDisplay(invocation, effectiveThinkingLevel, originalTools);
   const retrospective = reviewerRetrospective(invocation, runDisplay);
   const protocolPrompt = reviewerProtocolPrompt(invocation, retrospective, webTools);
   const recovery = new ReviewRecoveryPolicy({
     invocation,
     requestedThinkingLevel,
-    submission: holder,
-    terminal: recoveryTerminal,
+    submission,
+    terminal,
     trace: () => observation.trace,
   });
 
-  const outcome = await runIsolatedChild<ReviewSubmission>({
+  const outcome = await runIsolatedChild<ReviewerSubmission>({
     cwd: invocation.cwd,
     ...(invocation.context ? { context: invocation.context } : {}),
     ...(invocation.captureContext ? { captureContext: true } : {}),
@@ -330,9 +338,9 @@ export async function runReviewer(
     signal: invocation.signal,
     tools: [...originalTools, decline.name],
     initialActiveTools: originalTools,
-    customTools: [submit, decline],
-    holder,
-    declineHolder: recoveryTerminal,
+    customTools: [tool, decline],
+    holder: submission,
+    declineHolder: terminal,
     continuation: recovery.continuation,
     ...(retrospective ? { retrospective } : {}),
     ...(invocation.recoveryModel
@@ -349,6 +357,7 @@ export async function runReviewer(
     displayResult: (result) => {
       if (result.kind === "failed") return { failureCode: result.failureCode };
       if (result.kind !== "success") return {};
+      if (result.value.assessment === "verification") return {};
       const submission = normalizeReviewSubmission(
         result.value as Parameters<typeof normalizeReviewSubmission>[0],
         submissionNormalization(invocation),
@@ -373,7 +382,7 @@ export async function runReviewer(
   const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
   if (recoveryObservation) recoveryObservation.recovery = recovery.pilotObservation();
   const result: ReviewerRunResult = {
-    ...withEvidenceFailureReason(outcome, recoveryTerminal),
+    ...withEvidenceFailureReason(outcome, terminal),
     modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,
     requestedThinkingLevel,
     effectiveThinkingLevel: recovery.inspector?.thinkingLevel ?? effectiveThinkingLevel,

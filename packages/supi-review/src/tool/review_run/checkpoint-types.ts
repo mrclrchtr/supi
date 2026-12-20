@@ -1,5 +1,6 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
+import type { AcceptedLimitation, AssessmentResult } from "../../assessment.ts";
 import type { ReviewCriteriaIdentity } from "../../criteria-types.ts";
 import type {
   ReviewFindingReconciliation,
@@ -16,6 +17,7 @@ import type {
   ReviewTaskResult,
   TaskVerdict,
 } from "../../types.ts";
+import type { VerificationSubmission } from "./verification-submission.ts";
 
 /** Durable original assignment retained across Review Follow-ups. */
 export interface ReviewTaskAssignment {
@@ -30,8 +32,7 @@ export interface ReviewTaskAssignment {
 }
 
 /** Result fields retained from a completed Review Task for later reconciliation. */
-export interface ReviewCheckpointResult {
-  readonly verdict: TaskVerdict;
+export type ReviewCheckpointResult = {
   readonly summary: string;
   readonly findings: ReviewFinding[];
   readonly criteriaCoverage: CriteriaCoverage;
@@ -39,11 +40,20 @@ export interface ReviewCheckpointResult {
   readonly findingReferences: string[];
   /** First finding reference number available to the next follow-up after this round. */
   readonly nextFindingNumber: number;
-  /** Unverified obligations carried into the next follow-up round. */
+  /** Binding carry-forward, independent of tentative closures in an escalation. */
   readonly obligations: ReviewObligation[];
-  /** Separate reconciliation submitted by a follow-up; absent on fresh Reviews. */
-  readonly reconciliation?: ReviewFindingReconciliation[];
-}
+  /** Closed, authorized history, never an open reconciliation target. */
+  readonly accepted?: readonly AcceptedLimitation[];
+} & (
+  | {
+      readonly assessment?: "full";
+      readonly reopened?: VerificationSubmission["reopened"];
+      readonly verdict: TaskVerdict;
+      readonly reconciliation?: ReviewFindingReconciliation[];
+    }
+  | (Extract<AssessmentResult, { assessment: "verification" }> &
+      Pick<VerificationSubmission, "reopened">)
+);
 
 /** Frozen evidence for one round, independent of the original assignment. */
 export interface ReviewedSnapshot {
@@ -58,7 +68,7 @@ export interface ReviewedSnapshot {
  * Stored only in parent tool-result details, never in model-facing result content.
  */
 export interface ReviewCheckpoint {
-  readonly version: 2 | 3;
+  readonly version: 2 | 3 | 4;
   /** Absent on legacy checkpoints; never infer a follow-up snapshot from its assignment. */
   readonly round?: ReviewedSnapshot & { readonly lastFullCheckpointId: string };
   readonly checkpointId: string;
@@ -76,6 +86,16 @@ export interface ReviewCheckpoint {
 
 /** Follow-up state passed to one Review Task's Reviewer Session. */
 export interface ReviewTaskContinuation {
+  /** Latest validated round on the active branch. */
+  readonly predecessor: ReviewCheckpoint;
+  /** Internal opt-in; absence always means a full reassessment. */
+  readonly verification?: {
+    readonly dispositions?: readonly {
+      readonly ref: string;
+      readonly status: "fixed" | "accepted";
+      readonly reason: string;
+    }[];
+  };
   readonly conversationId: string;
   readonly parentCheckpointId: string;
   readonly baseContext: AgentRunContext;
@@ -111,6 +131,8 @@ export interface ReviewRunCapture {
 
 /** Plan for attaching one task's stored checkpoint to its completed result. */
 export interface ReviewCheckpointPlan {
+  /** Supplies the last full identity and carried state on continuation. */
+  readonly predecessor?: ReviewCheckpoint;
   readonly taskId: string;
   readonly conversationId: string;
   readonly parentCheckpointId: string | null;

@@ -58,6 +58,13 @@ function cacheHitRate(tokens: ReviewProgress["tokens"]): number | undefined {
   return denominator > 0 ? Math.round((cacheRead / denominator) * 100) : undefined;
 }
 
+function assessmentSummary(result: ReviewTaskDebugSummaryInput["result"]) {
+  if (result.status !== "completed") return { label: result.status, fields: {} };
+  return result.assessment === "verification"
+    ? { label: result.outcome, fields: { outcome: result.outcome } }
+    : { label: result.verdict, fields: { verdict: result.verdict } };
+}
+
 /**
  * Record one compact per-task Review Debug Summary event.
  *
@@ -71,6 +78,7 @@ export function recordReviewTaskDebugSummary(input: ReviewTaskDebugSummaryInput)
   const observedTokens = input.progress?.tokens ?? diagnostics?.tokens;
   const tokens = resolveDebugTokens(observedTokens, result.usage);
   const hitRate = cacheHitRate(tokens);
+  const assessment = assessmentSummary(result);
   const data = {
     taskId: input.taskId,
     mode: input.mode,
@@ -82,7 +90,7 @@ export function recordReviewTaskDebugSummary(input: ReviewTaskDebugSummaryInput)
     requestedThinkingLevel: result.requestedThinkingLevel,
     effectiveThinkingLevel: result.effectiveThinkingLevel,
     reviewerExtensionSetStatus: input.reviewerExtensionSetStatus,
-    ...(result.status === "completed" ? { verdict: result.verdict } : {}),
+    ...assessment.fields,
     ...(result.status === "failed" ? { failureCode: result.failureCode } : {}),
     ...(result.status === "timeout" ? { timeoutMs: result.timeoutMs } : {}),
     turns: input.progress?.turns ?? diagnostics?.turns ?? 0,
@@ -99,7 +107,7 @@ export function recordReviewTaskDebugSummary(input: ReviewTaskDebugSummaryInput)
     source: "supi-review",
     level: result.status === "completed" ? "info" : "warning",
     category: "review-task",
-    message: `Review task ${input.taskId} ${result.status === "completed" ? result.verdict : result.status}`,
+    message: `Review task ${input.taskId} ${assessment.label}`,
     data,
   });
 }

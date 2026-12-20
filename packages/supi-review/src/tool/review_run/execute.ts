@@ -33,8 +33,10 @@ import {
   type ReviewCheckpointAssembly,
 } from "./result.ts";
 import {
+  applyVerificationRequests,
   type ResolvedReviewSelection,
   resolveSelectionWithPendingClaims,
+  type VerificationRequests,
 } from "./task-selection.ts";
 import { prepareReview, type RunReviewInput, runReview } from "./workflow.ts";
 
@@ -193,11 +195,13 @@ function acquireFollowUpClaims(input: {
   return acquired;
 }
 
+type DispatchOptions = RunReviewExecuteOptions & { readonly requests: VerificationRequests };
+
 async function runForegroundReview(input: {
   readonly parsed: ParsedRunReviewInput;
   readonly callId: string;
   readonly followUpClaims: ReviewFollowUpClaims;
-  readonly executeOptions: RunReviewExecuteOptions;
+  readonly executeOptions: DispatchOptions;
   readonly config: ReviewConfig;
   readonly ignoredProjectKeys: readonly string[];
   readonly signal?: AbortSignal;
@@ -216,7 +220,10 @@ async function runForegroundReview(input: {
     ctx,
   } = input;
   const branch = ctx.sessionManager.getBranch();
-  const selection = resolveSelectionWithPendingClaims(parsed, branch, followUpClaims);
+  const selection = applyVerificationRequests(
+    resolveSelectionWithPendingClaims(parsed, branch, followUpClaims),
+    executeOptions.requests,
+  );
   const claims = acquireFollowUpClaims({ followUpClaims, selection, callId, branch });
   const capture: ReviewRunCapture = {};
   let run: ReviewIndicatorRun | undefined;
@@ -268,7 +275,7 @@ async function runBackgroundReviewCall(input: {
   readonly parsed: ParsedRunReviewInput;
   readonly followUpClaims: ReviewFollowUpClaims;
   readonly callId: string;
-  readonly options: RunReviewExecuteOptions;
+  readonly options: DispatchOptions;
   readonly config: ReviewConfig;
   readonly ignoredProjectKeys: readonly string[];
   readonly signal?: AbortSignal;
@@ -277,7 +284,10 @@ async function runBackgroundReviewCall(input: {
   const { parsed, followUpClaims, callId, options, config, ignoredProjectKeys, signal, ctx } =
     input;
   const branch = ctx.sessionManager.getBranch();
-  const selection = resolveSelectionWithPendingClaims(parsed, branch, followUpClaims);
+  const selection = applyVerificationRequests(
+    resolveSelectionWithPendingClaims(parsed, branch, followUpClaims),
+    options.requests,
+  );
   const claims = acquireFollowUpClaims({
     followUpClaims,
     selection,
@@ -311,6 +321,15 @@ async function runBackgroundReviewCall(input: {
 
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
 export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): ToolExecute {
+  return makeInternalVerificationExecute(options, new Map());
+}
+
+/** Internal dispatch seam. The registered tool never supplies verification requests. */
+export function makeInternalVerificationExecute(
+  settings: RunReviewExecuteOptions,
+  requests: VerificationRequests,
+): ToolExecute {
+  const options = { ...settings, requests };
   const followUpClaims = options.followUpClaims ?? new ReviewFollowUpClaims();
   // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
   return async (callId, params, signal, onUpdate, ctx) => {

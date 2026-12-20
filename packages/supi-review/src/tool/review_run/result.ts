@@ -75,6 +75,7 @@ function checkpointPlans(
         taskId: task.id,
         conversationId: continued.conversationId,
         parentCheckpointId: continued.parentCheckpointId,
+        predecessor: continued.predecessor,
         baseContext: continued.baseContext,
         assignment: continued.assignment,
         nextFindingNumber: continued.nextFindingNumber,
@@ -130,6 +131,7 @@ function storedTaskResult(
     resultWithReferences,
     findingReferences,
     plan.nextFindingNumber + result.findings.length,
+    plan.predecessor,
   );
   if (!checkpointResult) {
     throw new Error(`Completed Review Task "${result.taskId}" has no durable checkpoint result.`);
@@ -140,10 +142,10 @@ function storedTaskResult(
     throw new Error(`Missing Review Criteria identity for Review Task "${result.taskId}".`);
   }
   const context = taskContext(capture, result.taskId);
-  if (!context) return unavailableTaskResult(resultWithReferences, "missing-context");
   const checkpoint = createReviewCheckpoint({
     context,
     baseContext: plan.baseContext,
+    predecessor: plan.predecessor,
     conversationId: plan.conversationId,
     parentCheckpointId: plan.parentCheckpointId,
     taskId: plan.taskId,
@@ -152,7 +154,8 @@ function storedTaskResult(
     criteriaIdentity,
     result: checkpointResult,
   });
-  if (!checkpoint) return unavailableTaskResult(resultWithReferences, "empty-delta");
+  if (!checkpoint)
+    return unavailableTaskResult(resultWithReferences, context ? "empty-delta" : "missing-context");
   return { ...resultWithReferences, conversationId: plan.conversationId, checkpoint };
 }
 

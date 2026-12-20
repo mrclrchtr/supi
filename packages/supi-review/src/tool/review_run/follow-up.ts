@@ -15,6 +15,7 @@ export { type ReviewAdvanceClaim, ReviewFollowUpClaims } from "./follow-up-claim
 /** A valid Review Follow-up target resolved from the active parent branch. */
 export interface ResolvedReviewFollowUp {
   readonly kind: "resolved";
+  readonly predecessor: ReviewCheckpoint;
   readonly conversationId: string;
   readonly parentCheckpointId: string;
   readonly baseContext: AgentRunContext;
@@ -92,6 +93,7 @@ export function resolveReviewFollowUp(input: ResolveReviewFollowUpInput): Review
   const { targets, nextFindingNumber } = reconciliationTargets(saved.latest);
   return {
     kind: "resolved",
+    predecessor: saved.latest,
     conversationId: input.conversationId,
     parentCheckpointId: saved.latest.checkpointId,
     baseContext: saved.context,

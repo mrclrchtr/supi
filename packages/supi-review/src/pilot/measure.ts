@@ -91,7 +91,7 @@ function taskObservation(
     modelId: result.modelId,
     requestedThinkingLevel: result.requestedThinkingLevel,
     effectiveThinkingLevel: result.effectiveThinkingLevel,
-    ...(result.status === "completed"
+    ...(result.status === "completed" && result.assessment !== "verification"
       ? {
           verdict: result.verdict,
           criteriaCoverage: result.criteriaCoverage.status,

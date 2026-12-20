@@ -38,7 +38,7 @@ export function reviewVerdictCounts(details: unknown): ReviewVerdictCounts | und
   const counts: ReviewVerdictCounts = {};
   let any = false;
   for (const result of details.results as readonly ReviewTaskResult[]) {
-    if (result.status !== "completed") continue;
+    if (result.status !== "completed" || result.assessment === "verification") continue;
     counts[result.verdict] = (counts[result.verdict] ?? 0) + 1;
     any = true;
   }

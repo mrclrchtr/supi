@@ -41,7 +41,8 @@ export function finding(title: string, overrides: FindingOverrides = {}): Review
 
 /** Narrow a test result to its completed variant. */
 export function completedResult(result: ReviewBatchDetails["results"][number] | undefined) {
-  if (result?.status !== "completed") throw new Error("Missing completed result.");
+  if (result?.status !== "completed" || result.assessment === "verification")
+    throw new Error("Missing full assessment.");
   return result;
 }
 

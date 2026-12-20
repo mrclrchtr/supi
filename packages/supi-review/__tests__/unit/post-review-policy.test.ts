@@ -130,7 +130,8 @@ describe("post-review policy", () => {
   it("does not trigger for carried obligations with zero current findings", () => {
     const details = withFollowUpData(makeDetails({ findings: false }));
     const [result] = details.results;
-    if (result?.status !== "completed") throw new Error("Missing completed result.");
+    if (result?.status !== "completed" || result.assessment === "verification")
+      throw new Error("Missing full assessment.");
     const obligationsOnly: ReviewBatchDetails = {
       ...details,
       results: [{ ...result, verdict: "incomplete" }],

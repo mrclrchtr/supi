@@ -46,7 +46,7 @@ export function validateRound(
   const invalid = { error: "Saved Review checkpoint snapshot is invalid." };
   const round = raw.round;
   if (raw.version === 2) return round === undefined ? { version: 2 } : invalid;
-  if (raw.version !== REVIEW_CHECKPOINT_VERSION) {
+  if (raw.version !== 3 && raw.version !== REVIEW_CHECKPOINT_VERSION) {
     return { error: "Saved Review context uses an unsupported checkpoint version." };
   }
   if (!isRecord(round) || !isRecord(snapshot)) return invalid;
@@ -66,7 +66,13 @@ export function validateRound(
     typeof round.diffHash !== "string" ||
     !/^[0-9a-f]{64}$/u.test(round.diffHash) ||
     round.diffHash !== snapshot.diffHash ||
-    round.lastFullCheckpointId !== raw.checkpointId ||
+    typeof round.lastFullCheckpointId !== "string" ||
+    (!(
+      raw.version === REVIEW_CHECKPOINT_VERSION &&
+      isRecord(raw.result) &&
+      raw.result.assessment === "verification"
+    ) &&
+      round.lastFullCheckpointId !== raw.checkpointId) ||
     typeof round.matchesCommit !== "boolean" ||
     !validMatch(target, round.matchesCommit, snapshot.changes)
   )
@@ -77,7 +83,7 @@ export function validateRound(
       target,
       diffHash: round.diffHash,
       matchesCommit: round.matchesCommit,
-      lastFullCheckpointId: raw.checkpointId as string,
+      lastFullCheckpointId: round.lastFullCheckpointId,
     },
   };
 }

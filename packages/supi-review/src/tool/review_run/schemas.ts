@@ -333,3 +333,12 @@ export const verificationSubmissionSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
+/** Full reassessments with closed history may reopen a limitation, never accept a new one. */
+export const reassessmentSubmissionSchema = Type.Object(
+  {
+    ...reviewFollowUpSubmissionSchema.properties,
+    reopened: verificationSubmissionSchema.properties.reopened,
+  },
+  { additionalProperties: false },
+);

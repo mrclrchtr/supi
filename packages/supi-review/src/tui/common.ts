@@ -50,6 +50,16 @@ export function formatVerdictBadge(verdict: TaskVerdict, theme: Theme): string {
   return theme.fg("error", theme.bold("ISSUES"));
 }
 
+/** Partial assessments have no verdict and must never render as a full pass. */
+export function formatAssessmentBadge(
+  result: Extract<ReviewTaskResult, { status: "completed" }>,
+  theme: Theme,
+): string {
+  return result.assessment === "verification"
+    ? theme.fg("warning", `Verification: ${result.outcome}`)
+    : formatVerdictBadge(result.verdict, theme);
+}
+
 /** Colored status label for non-completed task results. */
 export function formatStatusLabel(
   status: "failed" | "canceled" | "timeout",
@@ -295,7 +305,7 @@ export function buildTaskSection(
   // Header
   const verdictOrStatus =
     result.status === "completed"
-      ? formatVerdictBadge(result.verdict, theme)
+      ? formatAssessmentBadge(result, theme)
       : theme.fg(
           "warning",
           formatStatusLabel(

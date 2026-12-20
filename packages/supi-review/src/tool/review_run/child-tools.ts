@@ -5,7 +5,11 @@ import type { ReviewReconciliationContext } from "../../reconciliation-types.ts"
 import type { ReviewSubmission } from "../../types.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 import { normalizeDeclineReason } from "./recovery.ts";
-import { reviewFollowUpSubmissionSchema, reviewSubmissionSchema } from "./schemas.ts";
+import {
+  reassessmentSubmissionSchema,
+  reviewFollowUpSubmissionSchema,
+  reviewSubmissionSchema,
+} from "./schemas.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 
 const declineReviewRecoverySchema = Type.Object(
@@ -122,7 +126,11 @@ export function createReviewSubmissionTool(
   options: { readonly reconciliation?: ReviewReconciliationContext } = {},
 ) {
   const spec = REVIEW_CHILD_TOOL_SPECS.submitReview;
-  const parameters = options.reconciliation ? reviewFollowUpSubmissionSchema : spec.parameters;
+  const parameters = options.reconciliation?.accepted?.length
+    ? reassessmentSubmissionSchema
+    : options.reconciliation
+      ? reviewFollowUpSubmissionSchema
+      : spec.parameters;
   const normalizeOptions = normalizationOptions(options);
   return defineTool<typeof parameters, ReviewSubmission | { reason: string }>({
     ...spec,

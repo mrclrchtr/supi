@@ -1,3 +1,4 @@
+import type { AcceptedLimitation } from "./assessment.ts";
 import type { ReviewFinding } from "./types.ts";
 
 /** Allowed dispositions of one predecessor finding, in provider-schema order. */
@@ -77,6 +78,8 @@ export interface ReviewObligation {
 /** Predecessor findings and obligations to reconcile for one follow-up task. */
 export interface ReviewReconciliationContext {
   readonly targets: readonly ReviewPredecessorFinding[];
+  /** Previously authorized limitations, separate from open targets. */
+  readonly accepted?: readonly AcceptedLimitation[];
 }
 
 /** Collect reference strings from stored predecessor entries without throwing on malformed data. */
@@ -105,7 +108,7 @@ export function validateFindingReferences(
   value: unknown,
   findingCount: number,
   followUp: {
-    readonly reconciliation?: readonly ReviewFindingReconciliation[];
+    readonly reconciliation?: readonly Pick<ReviewFindingReconciliation, "reference">[];
     readonly obligations?: readonly ReviewObligation[];
   } = {},
 ): FindingReferencesValidation {

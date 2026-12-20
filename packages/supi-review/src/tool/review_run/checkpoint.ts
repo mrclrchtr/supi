@@ -13,17 +13,19 @@ import {
   type ReviewInstructionFiles,
 } from "../../target/instruction-files.ts";
 import type { ReviewMode, ReviewTask, ReviewTaskResult } from "../../types.ts";
+import { requiresFullReview, verificationCheckpointResult } from "./checkpoint-carry.ts";
 import type {
   ReviewCheckpoint,
   ReviewCheckpointResult,
   ReviewedSnapshot,
   ReviewTaskAssignment,
 } from "./checkpoint-types.ts";
+import { reconcileLimitations } from "./limitations.ts";
 
 /** Review conversation references are distinct from Delegation conversation references. */
 export const REVIEW_CONVERSATION_PREFIX = "review-";
 /** Version of the stored Review checkpoint record and its validation. */
-export const REVIEW_CHECKPOINT_VERSION = 3;
+export const REVIEW_CHECKPOINT_VERSION = 4;
 
 /** Generate a review-specific conversation reference. */
 export function newReviewConversationId(): string {
@@ -97,6 +99,7 @@ export function reviewCriteriaDigest(
 
 /** Build one checkpoint delta and retain the completed task result beside it. */
 export function createReviewCheckpoint(input: {
+  readonly predecessor?: ReviewCheckpoint;
   readonly context: AgentRunContext | undefined;
   readonly baseContext: AgentRunContext | undefined;
   readonly conversationId: string;
@@ -108,17 +111,26 @@ export function createReviewCheckpoint(input: {
   readonly result: ReviewCheckpointResult;
 }): ReviewCheckpoint | undefined {
   const delta = contextDelta(input.context, input.baseContext);
-  if (!delta) return undefined;
+  const escalation = requiresFullReview(input.result);
+  if (!delta && !(escalation && input.baseContext)) {
+    return undefined;
+  }
   const checkpointId = randomUUID();
+  const lastFullCheckpointId =
+    input.result.assessment === "verification"
+      ? input.predecessor?.round?.lastFullCheckpointId
+      : checkpointId;
+  if (!lastFullCheckpointId) throw new Error("Missing last full Review checkpoint.");
   return {
     version: REVIEW_CHECKPOINT_VERSION,
     checkpointId,
-    round: { ...input.snapshot, lastFullCheckpointId: checkpointId },
+    round: { ...input.snapshot, lastFullCheckpointId },
     conversationId: input.conversationId,
     taskId: input.taskId,
     parentCheckpointId: input.parentCheckpointId,
-    entries: delta.entries,
-    leafId: delta.leafId,
+    // An escalation binds the next round even if the reviewer produced no usable delta.
+    entries: delta?.entries ?? [],
+    leafId: delta ? delta.leafId : (input.baseContext?.leafId ?? null),
     runStatus: "completed",
     assignment: input.assignment,
     criteriaIdentity: input.criteriaIdentity,
@@ -143,9 +155,20 @@ export function reviewCheckpointResult(
   result: ReviewTaskResult,
   findingReferences: readonly string[],
   nextFindingNumber: number,
+  predecessor?: ReviewCheckpoint,
 ): ReviewCheckpointResult | undefined {
   if (result.status !== "completed") return undefined;
+  if (result.assessment === "verification") {
+    return verificationCheckpointResult(result, findingReferences, nextFindingNumber, predecessor);
+  }
+  const { accepted, reopened } = reconcileLimitations(
+    predecessor?.result.accepted,
+    result.reopened,
+    result.findings,
+  );
   return {
+    ...(accepted.length ? { accepted: structuredClone(accepted) } : {}),
+    ...(reopened.length ? { reopened: structuredClone(reopened) } : {}),
     verdict: result.verdict,
     summary: result.summary,
     findings: result.findings.map(cloneFinding),

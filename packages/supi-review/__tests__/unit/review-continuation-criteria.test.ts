@@ -106,12 +106,40 @@ const snapshot: ReviewSnapshot = {
   stats: { files: 0, additions: 0, deletions: 0 },
 };
 
+function withPredecessor(
+  task: Omit<ReviewTaskContinuation, "predecessor">,
+): ReviewTaskContinuation {
+  return {
+    ...task,
+    predecessor: {
+      version: 2,
+      checkpointId: task.parentCheckpointId,
+      conversationId: task.conversationId,
+      taskId: task.assignment.task.id,
+      parentCheckpointId: null,
+      ...task.baseContext,
+      runStatus: "completed",
+      assignment: task.assignment,
+      criteriaIdentity: task.criteriaIdentity,
+      result: {
+        summary: "Reviewed",
+        findings: [],
+        findingReferences: [],
+        nextFindingNumber: 1,
+        obligations: [],
+        criteriaCoverage: { status: "complete" },
+        verdict: "pass",
+      },
+    },
+  };
+}
+
 function continuationFor(
   task: ReviewTask,
   taskCriteria: TaskCriteria | undefined,
   instructionFiles: ReviewInstructionFiles,
 ) {
-  const taskContinuation: ReviewTaskContinuation = {
+  const taskContinuation = withPredecessor({
     conversationId: "review-conversation",
     parentCheckpointId: "checkpoint",
     baseContext: { entries: [], leafId: null },
@@ -126,7 +154,7 @@ function continuationFor(
     criteriaIdentity: buildReviewCriteriaIdentity(task, taskCriteria, instructionFiles),
     reconciliationTargets: [],
     nextFindingNumber: 1,
-  };
+  });
   return {
     repositoryRoot: "/repo",
     tasks: new Map([[task.id, taskContinuation]]),
@@ -412,7 +440,7 @@ describe("Review Criteria follow-up changes", () => {
       tasks: new Map([
         [
           "change",
-          {
+          withPredecessor({
             conversationId: "review-conversation",
             parentCheckpointId: "checkpoint",
             baseContext: { entries: [], leafId: null },
@@ -427,7 +455,7 @@ describe("Review Criteria follow-up changes", () => {
             criteriaIdentity: baselineIdentity,
             reconciliationTargets: [],
             nextFindingNumber: 1,
-          },
+          }),
         ],
       ]),
     };

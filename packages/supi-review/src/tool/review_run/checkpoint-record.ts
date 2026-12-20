@@ -12,8 +12,9 @@ import type {
 } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { REVIEW_CONVERSATION_PREFIX, stableJson } from "./checkpoint.ts";
+import { requiresFullReview } from "./checkpoint-carry.ts";
 import { validateStoredPredecessorReconciliation } from "./checkpoint-reconciliation.ts";
-import { canonicalResult, validateCheckpointResult } from "./checkpoint-result.ts";
+import { validateResults } from "./checkpoint-result.ts";
 import { normalizeResolvedTarget, validateRound } from "./checkpoint-round.ts";
 import type { ReviewCheckpoint, ReviewTaskAssignment } from "./checkpoint-types.ts";
 import { validateStoredCriteriaIdentity } from "./criteria-identity-record.ts";
@@ -93,7 +94,11 @@ function processStoredResult(
         : undefined;
   if (!conversationId) return;
   const conversation = getConversation(index, conversationId);
-  const shape = validateCheckpointShape(result, conversationId, snapshot);
+  const predecessor =
+    typeof raw?.parentCheckpointId === "string"
+      ? index.checkpoints.get(raw.parentCheckpointId)?.record
+      : undefined;
+  const shape = validateCheckpointShape(result, conversationId, snapshot, predecessor);
   if (typeof raw?.checkpointId === "string") index.checkpointIds.add(raw.checkpointId);
   if ("error" in shape) {
     invalidate(conversation, shape.error);
@@ -207,6 +212,7 @@ function validateCheckpointShape(
   result: Record<string, unknown>,
   expectedConversationId: string,
   snapshot: unknown,
+  predecessor: ReviewCheckpoint | undefined,
 ): { record: ReviewCheckpoint } | { error: string } {
   if (!isRecord(result.checkpoint)) {
     return { error: "Saved Review context record is invalid." };
@@ -228,18 +234,13 @@ function validateCheckpointShape(
   if ((criteriaIdentity.identity.profile?.id ?? undefined) !== assignment.assignment.task.profile) {
     return { error: "Saved Review checkpoint criteria identity does not match its assignment." };
   }
-  const checkpointResult = validateCheckpointResult(raw.result, false, true);
-  if ("error" in checkpointResult) return checkpointResult;
-  const storedResult = validateCheckpointResult(result, true, false);
-  if ("error" in storedResult) return storedResult;
-  if (canonicalResult(checkpointResult.result) !== canonicalResult(storedResult.result)) {
-    return { error: "Saved Review checkpoint does not match its completed task result." };
-  }
-  const findingReferences = checkpointResult.result.findingReferences;
-  const nextFindingNumber = checkpointResult.result.nextFindingNumber;
-  if (findingReferences === undefined || nextFindingNumber === undefined) {
-    return { error: "Saved Review checkpoint result is invalid." };
-  }
+  const validated = validateResults(raw, result, predecessor, metadata.round);
+  if ("error" in validated) return validated;
+  if (
+    (raw.entries as unknown[]).length === 0 &&
+    !(requiresFullReview(validated.result) && raw.leafId === predecessor?.leafId)
+  )
+    return { error: "Saved Review context has no usable reviewer entries." };
   return {
     record: {
       ...metadata,
@@ -252,18 +253,7 @@ function validateCheckpointShape(
       runStatus: "completed",
       assignment: assignment.assignment,
       criteriaIdentity: criteriaIdentity.identity,
-      result: {
-        verdict: checkpointResult.result.verdict,
-        summary: checkpointResult.result.summary,
-        findings: checkpointResult.result.findings,
-        criteriaCoverage: checkpointResult.result.criteriaCoverage,
-        findingReferences,
-        nextFindingNumber,
-        obligations: checkpointResult.result.obligations,
-        ...(checkpointResult.result.reconciliation
-          ? { reconciliation: checkpointResult.result.reconciliation }
-          : {}),
-      },
+      result: validated.result,
     },
   };
 }
@@ -287,7 +277,6 @@ function validCheckpointHeader(
     result.conversationId === expectedConversationId &&
     validParentCheckpointId(raw.parentCheckpointId) &&
     Array.isArray(raw.entries) &&
-    raw.entries.length > 0 &&
     (raw.leafId === null || typeof raw.leafId === "string")
   );
 }

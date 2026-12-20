@@ -1,3 +1,4 @@
+import type { AcceptedLimitation } from "../assessment.ts";
 import { formatCriteriaChange } from "../criteria-change-format.ts";
 import type { ReviewCriteriaChange } from "../criteria-types.ts";
 import type { ReviewPredecessorFinding } from "../reconciliation-types.ts";
@@ -140,6 +141,8 @@ export interface ReviewPacketWorkspace {
   instructionFiles?: ReviewInstructionFiles;
   /** Predecessor findings and carried obligations to reconcile in a Review Follow-up. */
   reconciliationTargets?: readonly ReviewPredecessorFinding[];
+  /** Authorized limitations remain closed history, separate from open targets. */
+  accepted?: readonly AcceptedLimitation[];
   /** Shared context was preserved from an earlier Review Task and is historical context. */
   sharedContextPreserved?: boolean;
 }
@@ -347,6 +350,14 @@ export function buildReviewPacket(
   parts.push(...criteriaSection(task, workspace?.criteria, workspace?.criteriaChanges));
   if (task.instructions) parts.push("", "## Task instructions", task.instructions.trim());
   parts.push(...reconciliationSection(workspace?.reconciliationTargets ?? []));
+  if (workspace?.accepted?.length) {
+    parts.push(
+      "",
+      "## Previously accepted limitations",
+      "Closed history, not reconciliation targets. To reopen a limitation, link its reference in reopened to a 1-based currentFinding and supply newEvidence invalidating the decision.",
+      JSON.stringify(workspace.accepted),
+    );
+  }
   if (change) {
     parts.push(
       "",

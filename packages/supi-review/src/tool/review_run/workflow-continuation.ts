@@ -4,10 +4,70 @@ import { resolveReviewCriteria } from "../../target/criteria.ts";
 import { buildReviewCriteriaIdentity, diffReviewCriteria } from "../../target/criteria-changes.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
 import type { ReviewInput, ReviewScope, ReviewSnapshot } from "../../types.ts";
-import type { ReviewWorkspaceCleanupWarning } from "../../workspace/review-workspace.ts";
+import type {
+  ReviewWorkspace,
+  ReviewWorkspaceCleanupWarning,
+} from "../../workspace/review-workspace.ts";
 import { reviewCriteriaDigest } from "./checkpoint.ts";
+import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation } from "./checkpoint-types.ts";
+import { buildVerificationDelta } from "./verification-delta.ts";
+import { prepareVerification } from "./verification-protocol.ts";
+import type { RunReviewInput } from "./workflow.ts";
 import { reviewWorkspaceCleanupReason } from "./workflow-target.ts";
+
+/** Validate every requested verification against the frozen index before any bootstrap or fan-out. */
+export async function prepareVerifications(
+  input: RunReviewInput,
+  snapshot: ReviewSnapshot,
+  workspace: ReviewWorkspace,
+  criteria: Extract<Awaited<ReturnType<typeof resolvePreparedCriteria>>, { kind: "ready" }>,
+) {
+  const verifications = new Map<string, ReturnType<typeof prepareVerification>>();
+  for (const [id, task] of input.continuation?.tasks ?? []) {
+    if (!task.verification) continue;
+    const { predecessor, assignment } = task;
+    const { result } = predecessor;
+    assertVerificationAllowed(predecessor);
+    const criteriaIdentity = criteria.criteriaIdentities.get(id);
+    if (!criteriaIdentity) throw new Error("Missing verification criteria identity.");
+    const evidence = await buildVerificationDelta({
+      predecessor,
+      assignment,
+      snapshot,
+      workspace,
+      criteriaIdentity,
+      signal: input.signal,
+    }).catch(() => {
+      // Git diagnostics may contain private workspace paths or target content.
+      throw new Error("Could not reconstruct the Verification Delta.");
+    });
+    if (evidence.kind !== "ready") throw new Error(`Full review required: ${evidence.reason}`);
+    verifications.set(
+      id,
+      prepareVerification({
+        evidence,
+        assignment,
+        model: input.reviewerModel,
+        context: task.baseContext,
+        cwd: workspace.cwd,
+        reviewerCodemodeEnabled: input.reviewerCodemodeEnabled,
+        retrospectiveEnabled: Boolean(input.registry),
+        webToolNames: input.reviewerWebTools?.toolNames,
+        workspace: {
+          dependencyBootstrapRan: Boolean(input.bootstrapCommand?.trim()),
+          targetDiff: workspace.targetDiff,
+          instructionFiles: criteria.selection.instructionFiles,
+          criteria: criteria.selection.criteria.get(id),
+        },
+        targets: task.reconciliationTargets,
+        accepted: result.accepted,
+        dispositions: task.verification.dispositions,
+      }),
+    );
+  }
+  return verifications;
+}
 
 function requiredProjectProfileIds(
   continuation: ReviewRunContinuation | undefined,

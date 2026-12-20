@@ -4,8 +4,8 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import {
   buildTaskSection,
+  formatAssessmentBadge,
   formatStatusLabel,
-  formatVerdictBadge,
   renderError,
   renderPartial,
   renderReviewToolCall,
@@ -35,7 +35,7 @@ function formatTaskCollapsed(result: ReviewTaskResult, theme: Theme): string {
   const criteriaLabel = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
   if (result.status === "completed") {
     const findingLabel = countLabel(result.findings.length, "finding");
-    return `${result.taskId}: ${formatVerdictBadge(result.verdict, theme)}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${findingLabel}${warningLabel}`)}`;
+    return `${result.taskId}: ${formatAssessmentBadge(result, theme)}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${findingLabel}${warningLabel}`)}`;
   }
   const label = formatStatusLabel(
     result.status,

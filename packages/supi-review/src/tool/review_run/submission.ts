@@ -3,6 +3,7 @@ import type {
   ReviewReconciliationContext,
 } from "../../reconciliation-types.ts";
 import type { NormalizedReviewSubmission } from "../../types.ts";
+import { reconcileLimitations } from "./limitations.ts";
 import { deriveFollowUpVerdict, normalizeFollowUpReconciliation } from "./reconciliation.ts";
 import {
   type NormalizedSubmissionFields,
@@ -13,6 +14,7 @@ import {
 /** Raw follow-up submission input including predecessor reconciliation. */
 export type NormalizedReviewSubmissionInput = ReviewSubmissionInput & {
   reconciliation?: readonly ReviewFindingDisposition[];
+  reopened?: NormalizedReviewSubmission["reopened"];
 };
 
 /** Options for validating a follow-up submission against predecessor findings. */
@@ -40,8 +42,14 @@ export function normalizeReviewSubmission(
       findings: fields.findings,
       targets: options.reconciliation.targets,
     });
+    const { reopened } = reconcileLimitations(
+      options.reconciliation.accepted,
+      submission.reopened,
+      fields.findings,
+    );
     return {
       ...fields,
+      ...(reopened.length ? { reopened } : {}),
       verdict: deriveFollowUpVerdict(fields.findingCounts, fields.criteriaCoverage, obligations),
       reconciliation,
       obligations,

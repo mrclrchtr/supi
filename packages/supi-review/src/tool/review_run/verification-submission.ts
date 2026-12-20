@@ -12,7 +12,8 @@ import {
   type ReviewRecoveryTerminalState,
 } from "./child-tools.ts";
 import { hasEvidenceBeforeSubmission } from "./inspection.ts";
-import { normalizeFollowUpReconciliation, sameFinding } from "./reconciliation.ts";
+import { reconcileLimitations } from "./limitations.ts";
+import { normalizeFollowUpReconciliation } from "./reconciliation.ts";
 import { verificationSubmissionSchema as parameters } from "./schemas.ts";
 import { normalizeSubmissionFields, type ReviewSubmissionInput } from "./submission-fields.ts";
 
@@ -97,40 +98,26 @@ function reconcile(
   };
 }
 
-/** Historical decisions stay closed unless the reviewer cites a specific change in evidence. */
-function limitations(
-  context: ReconciliationContext,
-  reopened: NonNullable<Input["reopened"]>,
-  findings: ReturnType<typeof normalizeSubmissionFields>["findings"],
-) {
-  const remaining = new Map(context.accepted.map((entry) => [entry.reference, entry]));
-  for (const entry of reopened) {
-    if (!remaining.delete(entry.reference) || !findings[entry.currentFinding - 1])
-      throw new Error("Reopening requires a unique accepted reference and an existing finding.");
-  }
-  return [...remaining.values()];
-}
-
 function normalize(args: Input, context: ReconciliationContext) {
   const fields = normalizeSubmissionFields(args as ReviewSubmissionInput);
   const { reconciliation, obligations } = reconcile(args.reconciliation, context, fields.findings);
-  const reopened = args.reopened ?? [];
-  const accepted = [
-    ...limitations(context, reopened, fields.findings),
-    ...reconciliation.filter((entry) => entry.disposition === "accepted"),
-  ];
-  for (const entry of accepted) {
-    if (fields.findings.some((finding) => sameFinding(entry.finding, finding)))
-      throw new Error("Reporting an accepted limitation requires new evidence.");
-  }
+  const { accepted, reopened } = reconcileLimitations(
+    context.accepted,
+    args.reopened,
+    fields.findings,
+    reconciliation.filter((entry) => entry.disposition === "accepted"),
+  );
   const result = assessVerification({
     coverage: focusedCoverage(args.coverage),
     criteriaCoverage: fields.criteriaCoverage,
     findings: fields.findings,
     reconciliation,
   });
-  return { ...result, ...fields, obligations, accepted, reopened };
+  return { ...result, ...fields, reconciliation, obligations, accepted, reopened };
 }
+
+/** Validated partial assessment, including derived outcome and current finding counts. */
+export type VerificationSubmission = ReturnType<typeof normalize>;
 
 /** Investigation and recovery share a model-only terminal pair and the current packet evidence gate. */
 export function verificationSubmissionTools(
@@ -141,8 +128,8 @@ export function verificationSubmissionTools(
   const terminal: ReviewRecoveryTerminalState = {
     requiresCurrentEvidence: (id) => hasEvidenceBeforeSubmission(invocation, messages(), id),
   };
-  const submission: { value?: ReturnType<typeof normalize> } = {};
-  const tool = defineTool<typeof parameters, ReturnType<typeof normalize> | { reason: string }>({
+  const submission: { value?: VerificationSubmission } = {};
+  const tool = defineTool<typeof parameters, VerificationSubmission | { reason: string }>({
     ...REVIEW_CHILD_TOOL_SPECS.submitReview,
     parameters,
     execute: async (id, args) => {

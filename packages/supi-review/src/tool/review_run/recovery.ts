@@ -15,7 +15,7 @@ import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { clampReviewThinkingLevel, type ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewerInvocation,
-  ReviewSubmission,
+  ReviewerSubmission,
   SubmissionRecovery,
   SubmissionRecoveryAttempt,
 } from "../../types.ts";
@@ -34,10 +34,17 @@ const RECOVERY_PROMPT = [
   "You must call exactly one of these terminal tools.",
 ].join(" ");
 
+function inspectionPrompt(invocation: ReviewerInvocation) {
+  const scope = invocation.verification
+    ? "Fix Verification in this frozen workspace, not a full reassessment."
+    : "inspection of the original Review Task in this frozen workspace. Apply all original criteria.";
+  return `Start a fresh ${scope} Ignore prior conclusions. Before submitting, establish current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`;
+}
+
 interface ReviewRecoveryPolicyOptions {
   invocation: ReviewerInvocation;
   requestedThinkingLevel: ReviewThinkingLevel;
-  submission: { value?: ReviewSubmission };
+  submission: { value?: ReviewerSubmission };
   terminal: ReviewRecoveryTerminalState;
   trace?: () => ReviewAuditTraceCollector | undefined;
 }
@@ -166,7 +173,7 @@ export class ReviewRecoveryPolicy {
         modelId: fallback.canonicalId,
       };
       return {
-        prompt: `Start a fresh inspection of the original Review Task in this frozen workspace. Apply all original criteria. Ignore prior conclusions. Before submitting, establish current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`,
+        prompt: inspectionPrompt(invocation),
         activeTools: context.session.getActiveToolNames(),
         thinkingLevel: this.#retry.thinkingLevel,
         model: { modelId: fallback.canonicalId, value: fallback.model },

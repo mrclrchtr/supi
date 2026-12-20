@@ -1,4 +1,3 @@
-import type { ReviewFindingReconciliation } from "../../reconciliation-types.ts";
 import type { ReviewFinding } from "../../types.ts";
 import type { ReviewCheckpoint } from "./checkpoint-types.ts";
 import { sameFinding } from "./reconciliation.ts";
@@ -24,7 +23,7 @@ function expectedPredecessorFindings(
 }
 
 function validateReconciliationEntry(
-  entry: ReviewFindingReconciliation,
+  entry: { reference: string; finding: ReviewFinding },
   expected: ReadonlyMap<string, ReviewFinding>,
   seen: Set<string>,
 ): string | undefined {

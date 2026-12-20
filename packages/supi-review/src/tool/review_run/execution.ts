@@ -34,11 +34,13 @@ import type {
   ReviewTask,
   ReviewTaskResult,
 } from "../../types.ts";
+import type { ReviewRunContinuation } from "./checkpoint-types.ts";
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
 import { applyTaskCriteriaChanges } from "./task-criteria.ts";
 import { reconciliationInput, toTaskResult, unexpectedTaskResult } from "./task-result.ts";
+import type { prepareVerification } from "./verification-protocol.ts";
 
 /** One task's compact state while a review batch is still running. */
 export interface ReviewExecutionPartialTaskState {
@@ -128,12 +130,10 @@ export interface ReviewTaskExecution {
   readonly batch?: ReviewExecutionBatch;
   /** Opt-in pilot measurement of each task's execution interval. */
   readonly pilot?: ReviewPilotRun;
-  /** Restored Reviewer Session context per follow-up task; omitted for fresh tasks. */
-  readonly taskContexts?: ReadonlyMap<string, AgentRunContext>;
-  /** Predecessor reconciliation context per follow-up task; omitted for fresh tasks. */
-  readonly taskReconciliation?: ReadonlyMap<string, ReviewReconciliationContext>;
-  /** Batch shared context was preserved from an earlier Review Task. */
-  readonly sharedContextPreserved?: boolean;
+  /** Restored context, open targets and closed history per continued task. */
+  readonly continuation?: ReviewRunContinuation;
+  /** Prevalidated packets and terminal tools for explicitly selected partial tasks. */
+  readonly verifications?: ReadonlyMap<string, ReturnType<typeof prepareVerification>>;
   /** Private capture of each finalized Reviewer Session context; never serialized. */
   readonly onTaskContext?: (taskId: string, context: AgentRunContext | undefined) => void;
 }
@@ -181,7 +181,7 @@ function taskPacketWorkspace(
 ): { packetWorkspace: ReviewPacketWorkspace; indexedInstructionPaths: string[] } {
   const { targetDiff, instructionFiles } = execution;
   const files = instructionFiles ? instructionFilesForMode(instructionFiles, task.mode) : undefined;
-  const reconciliation = execution.taskReconciliation?.get(task.id);
+  const continuation = execution.continuation?.tasks.get(task.id);
   const criteriaChanges = execution.criteriaChanges?.get(task.id);
   return {
     packetWorkspace: {
@@ -189,9 +189,10 @@ function taskPacketWorkspace(
       ...(targetDiff ? { targetDiff } : {}),
       dependencyBootstrapRan: execution.dependencyBootstrapConfigured ?? false,
       ...(files ? { instructionFiles: files } : {}),
-      ...(reconciliation?.targets.length ? { reconciliationTargets: reconciliation.targets } : {}),
+      reconciliationTargets: continuation?.reconciliationTargets,
+      accepted: continuation?.predecessor.result.accepted,
       ...(criteriaChanges !== undefined ? { criteriaChanges } : {}),
-      ...(execution.sharedContextPreserved ? { sharedContextPreserved: true } : {}),
+      ...(execution.continuation ? { sharedContextPreserved: true } : {}),
     },
     indexedInstructionPaths: files?.indexed.map((file) => file.path) ?? [],
   };
@@ -203,8 +204,6 @@ function taskInvocation(input: {
   readonly task: ReviewTask;
   readonly packet: ReturnType<typeof buildReviewPacket>;
   readonly packetWorkspace: ReviewPacketWorkspace;
-  readonly batch?: ReviewExecutionBatch;
-  readonly restoredContext?: AgentRunContext;
   readonly reconciliation?: ReviewReconciliationContext;
   readonly knownInstructionPaths: readonly string[];
   readonly indexedInstructionPaths: readonly string[];
@@ -216,18 +215,19 @@ function taskInvocation(input: {
     task,
     packet,
     packetWorkspace,
-    batch,
-    restoredContext,
     reconciliation,
     knownInstructionPaths,
     indexedInstructionPaths,
     onProgress,
   } = input;
+  const verification = execution.verifications?.get(task.id);
   return {
     ...reviewerOptions,
+    verification,
+    verificationDelta: verification?.invocation.verificationDelta,
     task,
     prompt: packet.prompt,
-    ...(restoredContext ? { context: restoredContext } : {}),
+    context: execution.continuation?.tasks.get(task.id)?.baseContext,
     ...reconciliationInput(reconciliation),
     ...(execution.onTaskContext ? { captureContext: true } : {}),
     packetContainsTarget: packet.packetContainsTarget,
@@ -235,7 +235,7 @@ function taskInvocation(input: {
     packetHash: packet.packetHash,
     ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
     ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
-    ...runKeyFor(batch, task.id),
+    ...runKeyFor(execution.batch, task.id),
     onProgress,
   };
 }
@@ -304,7 +304,9 @@ export async function executeReviewTasks(
   return Promise.all(
     review.tasks.map(async (task) => {
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
-      const packet = buildReviewPacket(snapshot, review, scope, task, model, packetWorkspace);
+      const packet =
+        execution.verifications?.get(task.id)?.packet ??
+        buildReviewPacket(snapshot, review, scope, task, model, packetWorkspace);
       const packetBytes = Buffer.byteLength(packet.prompt, "utf8");
       const startedAt = Date.now();
       const debugSummary = (
@@ -329,8 +331,8 @@ export async function executeReviewTasks(
         content: [{ type: "text", text: `Task ${task.id} started` }],
         details: progressDetails(),
       });
-      const restoredContext = execution.taskContexts?.get(task.id);
-      const reconciliation = execution.taskReconciliation?.get(task.id);
+      const { reconciliationTargets: targets, accepted } = packetWorkspace;
+      const reconciliation = targets && { targets, accepted };
       const pilotRecovery: ReviewerRecoveryObservation | undefined = execution.pilot
         ? {}
         : undefined;
@@ -352,8 +354,6 @@ export async function executeReviewTasks(
         task,
         packet,
         packetWorkspace,
-        ...(batch ? { batch } : {}),
-        ...(restoredContext ? { restoredContext } : {}),
         ...(reconciliation ? { reconciliation } : {}),
         knownInstructionPaths,
         indexedInstructionPaths,

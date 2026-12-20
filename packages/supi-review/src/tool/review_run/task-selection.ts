@@ -2,6 +2,7 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
 import { stableJson } from "./checkpoint.ts";
+import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation, ReviewTaskContinuation } from "./checkpoint-types.ts";
 import {
   type ResolvedReviewFollowUp,
@@ -123,6 +124,7 @@ function continuationFor(
     tasks.set(resolution.assignment.task.id, {
       conversationId: resolution.conversationId,
       parentCheckpointId: resolution.parentCheckpointId,
+      predecessor: resolution.predecessor,
       baseContext: resolution.baseContext,
       assignment: resolution.assignment,
       reconciliationTargets: resolution.reconciliationTargets,
@@ -131,6 +133,32 @@ function continuationFor(
     });
   }
   return { repositoryRoot, tasks };
+}
+
+/** Internal opt-in keyed by saved conversation, not by caller-supplied task id. */
+export type VerificationRequests = ReadonlyMap<
+  string,
+  NonNullable<ReviewTaskContinuation["verification"]>
+>;
+
+/** Never silently replace a rejected verification with a paid full reassessment. */
+export function applyVerificationRequests(
+  selection: ResolvedReviewSelection,
+  requests: VerificationRequests,
+): ResolvedReviewSelection {
+  if (!requests.size) return selection;
+  const continuation = selection.continuation;
+  const tasks = new Map(continuation?.tasks);
+  const pending = new Map(requests);
+  for (const [id, task] of tasks) {
+    const verification = pending.get(task.conversationId);
+    if (!verification) continue;
+    assertVerificationAllowed(task.predecessor);
+    pending.delete(task.conversationId);
+    tasks.set(id, { ...task, verification });
+  }
+  if (!continuation || pending.size) throw new Error("Unknown verification conversation.");
+  return { ...selection, continuation: { ...continuation, tasks } };
 }
 
 function followUpConversationIds(parsed: ParsedRunReviewInput): string[] {

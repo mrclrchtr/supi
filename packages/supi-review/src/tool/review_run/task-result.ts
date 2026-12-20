@@ -39,21 +39,14 @@ export function toTaskResult(
     ...(result.audit ? { audit: result.audit } : {}),
   };
   if (result.kind === "success") {
+    if (result.value.assessment === "verification") {
+      return { status: "completed", ...identity, ...result.value };
+    }
     const normalized = normalizeReviewSubmission(
       result.value as Parameters<typeof normalizeReviewSubmission>[0],
       reconciliation ? { reconciliation } : {},
     );
-    return {
-      status: "completed",
-      ...identity,
-      verdict: normalized.verdict,
-      findingCounts: normalized.findingCounts,
-      summary: normalized.summary,
-      findings: normalized.findings,
-      criteriaCoverage: normalized.criteriaCoverage,
-      ...(normalized.reconciliation ? { reconciliation: normalized.reconciliation } : {}),
-      ...(normalized.obligations ? { obligations: normalized.obligations } : {}),
-    };
+    return { status: "completed", ...identity, ...normalized };
   }
   if (result.kind === "failed") {
     return { status: "failed", ...identity, ...failureDetails(result) };

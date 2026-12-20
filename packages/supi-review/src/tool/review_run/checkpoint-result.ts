@@ -5,15 +5,104 @@ import {
   validateFindingReferences,
 } from "../../reconciliation-types.ts";
 import type { CriteriaCoverage, ReviewFinding, TaskVerdict } from "../../types.ts";
-import { stableJson } from "./checkpoint.ts";
+import { REVIEW_CHECKPOINT_VERSION, stableJson } from "./checkpoint.ts";
+import { requiresFullReview } from "./checkpoint-carry.ts";
+import type { ReviewCheckpoint, ReviewCheckpointResult } from "./checkpoint-types.ts";
+import { validateVerificationResult } from "./checkpoint-verification.ts";
+import { reconcileLimitations } from "./limitations.ts";
 import { deriveFollowUpVerdict, normalizeStoredFollowUpData } from "./reconciliation.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 import { isRecord } from "./submission-fields.ts";
 
+/** A partial round must descend from the last recorded full review via exact predecessors. */
+function mayVerify(predecessor: ReviewCheckpoint, round: ReviewCheckpoint["round"]): boolean {
+  const { result } = predecessor;
+  return (
+    predecessor.round?.matchesCommit === true &&
+    predecessor.assignment.task.mode === "change" &&
+    !requiresFullReview(result) &&
+    round?.lastFullCheckpointId === predecessor.round.lastFullCheckpointId
+  );
+}
+
+/** Compare both durable copies and validate the assessment transition against its parent. */
+export function validateResults(
+  raw: Record<string, unknown>,
+  result: Record<string, unknown>,
+  predecessor: ReviewCheckpoint | undefined,
+  round: ReviewCheckpoint["round"],
+): { result: ReviewCheckpointResult } | { error: string } {
+  const invalid = { error: "Saved Review checkpoint does not match its completed task result." };
+  if (!isRecord(raw.result)) return invalid;
+  if (
+    predecessor?.result.assessment === "verification" &&
+    raw.version !== REVIEW_CHECKPOINT_VERSION
+  )
+    return invalid;
+  if (raw.result.assessment === "verification") {
+    if (
+      raw.version !== REVIEW_CHECKPOINT_VERSION ||
+      result.mode !== "change" ||
+      !predecessor ||
+      !mayVerify(predecessor, round)
+    )
+      return { error: "Saved Review checkpoint has invalid verification ancestry." };
+    return validateVerificationResult(result, raw.result, predecessor);
+  }
+  return validateFullResult(raw.result, result, predecessor, raw.version);
+}
+
+function validateFullResult(
+  stored: Record<string, unknown>,
+  result: Record<string, unknown>,
+  predecessor: ReviewCheckpoint | undefined,
+  version: unknown,
+): { result: ReviewCheckpointResult } | { error: string } {
+  const invalid = { error: "Saved Review checkpoint does not match its completed task result." };
+  const checkpointResult = validateCheckpointResult(stored, false, true);
+  if ("error" in checkpointResult) return checkpointResult;
+  const storedResult = validateCheckpointResult(result, true, false);
+  if ("error" in storedResult) return storedResult;
+  const { findingReferences, nextFindingNumber } = checkpointResult.result;
+  let history: ReturnType<typeof reconcileLimitations>;
+  try {
+    history = reconcileLimitations(
+      predecessor?.result.accepted,
+      result.reopened,
+      storedResult.result.findings,
+    );
+  } catch {
+    return invalid;
+  }
+  const accepted = history.accepted.length ? history.accepted : undefined;
+  if (
+    canonicalResult(checkpointResult.result) !== canonicalResult(storedResult.result) ||
+    !findingReferences ||
+    nextFindingNumber === undefined ||
+    ((version === REVIEW_CHECKPOINT_VERSION || result.findingReferences !== undefined) &&
+      stableJson(result.findingReferences) !== stableJson(findingReferences)) ||
+    stableJson(stored.accepted) !== stableJson(accepted) ||
+    stableJson(stored.reopened) !== stableJson(result.reopened) ||
+    (result.reopened !== undefined &&
+      (version !== REVIEW_CHECKPOINT_VERSION || !history.reopened.length)) ||
+    result.accepted !== undefined
+  )
+    return invalid;
+  return {
+    result: {
+      ...checkpointResult.result,
+      findingReferences,
+      nextFindingNumber,
+      ...(accepted ? { accepted } : {}),
+      ...(history.reopened.length ? { reopened: history.reopened } : {}),
+    },
+  };
+}
+
 const VERDICTS = new Set<TaskVerdict>(["pass", "pass_with_findings", "issues", "incomplete"]);
 
 /** Validated result fields shared by checkpoint records and model-facing task results. */
-export interface ValidatedTaskResult {
+interface ValidatedTaskResult {
   readonly verdict: TaskVerdict;
   readonly summary: string;
   readonly findings: ReviewFinding[];
@@ -27,7 +116,7 @@ export interface ValidatedTaskResult {
 }
 
 /** Canonical JSON of the durable result fields a checkpoint and its stored result must share. */
-export function canonicalResult(result: ValidatedTaskResult): string {
+function canonicalResult(result: ValidatedTaskResult): string {
   return stableJson({
     verdict: result.verdict,
     summary: result.summary,
@@ -86,7 +175,7 @@ function validateNextFindingNumber(
  * Validate a stored result or checkpoint record result, normalize its findings and follow-up data,
  * derive the follow-up verdict, and on request require consistent finding references and numbering.
  */
-export function validateCheckpointResult(
+function validateCheckpointResult(
   value: unknown,
   requireStatus: boolean,
   requireFindingReferences: boolean,
@@ -97,6 +186,9 @@ export function validateCheckpointResult(
     return { error: "Saved Review checkpoint result is invalid." };
   }
   if (
+    (raw.assessment !== undefined && raw.assessment !== "full") ||
+    "outcome" in raw ||
+    "coverage" in raw ||
     typeof raw.verdict !== "string" ||
     !VERDICTS.has(raw.verdict as TaskVerdict) ||
     typeof raw.summary !== "string" ||

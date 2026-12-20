@@ -20,6 +20,9 @@ interface VerificationInput {
   readonly assignment: ReviewTaskAssignment;
   readonly model: ReviewModelSelection;
   readonly context: AgentRunContext;
+  readonly reviewerCodemodeEnabled?: boolean;
+  readonly retrospectiveEnabled?: boolean;
+  readonly webToolNames?: readonly string[];
   readonly cwd: string;
   readonly workspace: Pick<
     ReviewPacketWorkspace,
@@ -113,9 +116,9 @@ export function prepareVerification(input: VerificationInput) {
   const systemPrompt = [
     buildReviewerSystemPrompt(
       input.workspace.dependencyBootstrapRan,
-      false,
-      false,
-      [],
+      input.reviewerCodemodeEnabled,
+      input.retrospectiveEnabled,
+      input.webToolNames,
       input.cwd,
       false,
       input.targets.length > 0,
@@ -131,9 +134,9 @@ export function prepareVerification(input: VerificationInput) {
     packet,
     systemPrompt,
     invocation,
-    submissionTools: (messages: () => AgentRunSessionView["messages"]) =>
+    submissionTools: (messages: () => AgentRunSessionView["messages"], signal?: AbortSignal) =>
       verificationSubmissionTools(
-        invocation,
+        { ...invocation, signal },
         {
           targets: input.targets,
           sources: authorizationSources(input),

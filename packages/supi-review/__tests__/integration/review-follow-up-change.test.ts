@@ -85,6 +85,8 @@ describe("Change Review Follow-ups", () => {
       throw new Error("Missing result");
     const saved = resultsOf(entry.message)[0]?.checkpoint as {
       version: number;
+      checkpointId: string;
+      result: Record<string, unknown>;
       round?: { lastFullCheckpointId: string };
     };
     if (!saved.round) throw new Error("Missing snapshot");
@@ -94,8 +96,18 @@ describe("Change Review Follow-ups", () => {
     await expect(current.invoke("review_run", { mode: "foreground", tasks })).rejects.toThrow(
       /snapshot/i,
     );
-    delete saved.round;
-    saved.version = 2;
+    saved.round.lastFullCheckpointId = saved.checkpointId;
+    for (const version of [3, 2]) {
+      saved.version = version;
+      if (version === 2) delete saved.round;
+      expect(restore()?.latest?.version).toBe(version);
+      expect(restore()?.unavailableReason).toBeUndefined();
+      for (const copy of [saved.result, resultsOf(entry.message)[0] as Record<string, unknown>]) {
+        copy.outcome = "verified";
+        expect(restore()?.unavailableReason).toMatch(/checkpoint/i);
+        delete copy.outcome;
+      }
+    }
     expect(restore()?.latest?.checkpointId).toBe(latest?.checkpointId);
     expect(restore()?.latest?.round).toBeUndefined();
     const third = await startReview(current, { tasks }, 2);

@@ -36,13 +36,14 @@ import {
   type ReviewExecutionBatch,
   type ReviewExecutionUpdate,
 } from "./execution.ts";
-import { resolvePreparedCriteria } from "./workflow-continuation.ts";
+import { prepareVerifications, resolvePreparedCriteria } from "./workflow-continuation.ts";
 import {
   bootstrapReviewWorkspace,
   captureReviewerAuxiliaryModels,
   materializeReviewWorkspaceWithScope,
   resolveReviewInput,
   reviewModeSnapshot,
+  reviewWorkspaceCleanupReason,
   targetRuleError,
 } from "./workflow-target.ts";
 
@@ -110,6 +111,8 @@ export interface PreparedReview {
   /** Structured criteria differences against the predecessor checkpoint, for follow-ups. */
   readonly criteriaChanges?: ReadonlyMap<string, readonly ReviewCriteriaChange[]>;
   readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
+  /** Internal verification packets validated before the shared bootstrap. */
+  readonly verifications?: Awaited<ReturnType<typeof prepareVerifications>>;
   /** Opt-in pilot measurement of this Review; absent when not opted in. */
   readonly pilot?: ReviewPilotRun;
 }
@@ -186,12 +189,23 @@ async function prepareReviewCore(
     trust,
     projectProfileIds: input.projectProfileIds,
     snapshot,
-    ...(input.continuation ? { continuation: input.continuation } : {}),
-    ...(input.capture ? { capture: true } : {}),
-    ...(input.signal ? { signal: input.signal } : {}),
+    continuation: input.continuation,
+    capture: Boolean(input.capture),
+    signal: input.signal,
   });
   if (preparedCriteria.kind === "invalid") return preparedCriteria;
   const { selection, criteriaDigests, criteriaIdentities, criteriaChanges } = preparedCriteria;
+
+  let verifications: Awaited<ReturnType<typeof prepareVerifications>>;
+  try {
+    verifications = await prepareVerifications(input, snapshot, workspace, preparedCriteria);
+    input.signal?.throwIfAborted();
+  } catch (error) {
+    const warning = await workspace.cleanup();
+    input.signal?.throwIfAborted();
+    const reason = error instanceof Error ? error.message : "Could not prepare Fix Verification.";
+    return { kind: "invalid", reason: reviewWorkspaceCleanupReason(reason, warning) };
+  }
 
   let dependencyBootstrapConfigured: boolean;
   try {
@@ -232,7 +246,8 @@ async function prepareReviewCore(
       workspace,
       dependencyBootstrapConfigured,
       ...selection,
-      ...(criteriaChanges ? { criteriaChanges } : {}),
+      verifications,
+      criteriaChanges,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
       ...(pilot ? { pilot } : {}),
     },
@@ -280,23 +295,8 @@ export async function executePreparedReview(
         targetDiff: workspace.targetDiff,
         batch: control.batch,
         pilot,
-        ...(request.continuation
-          ? {
-              sharedContextPreserved: true,
-              taskContexts: new Map(
-                [...request.continuation.tasks].map(([taskId, continuation]) => [
-                  taskId,
-                  continuation.baseContext,
-                ]),
-              ),
-              taskReconciliation: new Map(
-                [...request.continuation.tasks].map(([taskId, continuation]) => [
-                  taskId,
-                  { targets: continuation.reconciliationTargets },
-                ]),
-              ),
-            }
-          : {}),
+        continuation: request.continuation,
+        verifications: prepared.verifications,
         ...(request.capture
           ? {
               onTaskContext: (taskId: string, context: AgentRunContext | undefined) => {

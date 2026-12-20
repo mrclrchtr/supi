@@ -1,3 +1,4 @@
+import type { AcceptedLimitation } from "../../assessment.ts";
 import { formatCriteriaChange } from "../../criteria-change-format.ts";
 import {
   type ReviewFindingDispositionKind,
@@ -108,7 +109,7 @@ function appendTaskStatus(
 /** Renderer-neutral facts of one predecessor reconciliation row. */
 export interface ReconciliationEntryFacts {
   readonly referenceLabel: string;
-  readonly disposition: ReviewFindingDispositionKind;
+  readonly disposition: ReviewFindingDispositionKind | "accepted";
   readonly title: string;
   readonly explanation: string;
   readonly carriedLabel: string;
@@ -129,7 +130,7 @@ export function findingReferences(result: ReviewTaskResult): readonly string[] |
 }
 
 function reconciliationEntryFacts(
-  entry: ReviewFindingReconciliation,
+  entry: ReviewFindingReconciliation | AcceptedLimitation,
   findings: readonly ReviewFinding[],
   references: readonly string[] | undefined,
 ): ReconciliationEntryFacts {
@@ -237,7 +238,12 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
     return lines;
   }
 
-  lines.push(`Verdict: ${result.verdict.toUpperCase()}`, formatFindingCounts(result.findingCounts));
+  lines.push(
+    result.assessment === "verification"
+      ? `Partial verification: ${result.outcome}`
+      : `Verdict: ${result.verdict.toUpperCase()}`,
+    formatFindingCounts(result.findingCounts),
+  );
   if (result.criteriaCoverage.status === "incomplete") {
     lines.push(`Criteria coverage: incomplete — ${result.criteriaCoverage.reason}`);
   }

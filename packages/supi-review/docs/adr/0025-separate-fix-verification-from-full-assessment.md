@@ -43,8 +43,16 @@ Persist reviewer escalation as full-only until a full reassessment. Deterministi
 
 Read valid legacy full results as full, never infer a later snapshot from the original assignment. Keep full follow-ups available even when verification lacks evidence. Reject stored mixed results and inconsistent derived outcomes. Keep partial outcomes separate from verdicts in mixed batches, collection, rendering, counts and diagnostics.
 
+### Delivery and escalation
+
+Persist the assessment decision separately from the availability of new Reviewer Session messages, in the same branch-scoped checkpoint chain. A delivered escalation with missing context or an empty delta reuses the last usable context. Releasing the predecessor instead would let a retry bypass the required full assessment. Only a stored full reassessment clears that restriction.
+
+Keep the submitted reconciliation for reporting. When impact is unbounded, it cannot discharge earlier open findings or obligations. Carry those into the full reassessment alongside new findings, without duplicating linked targets. Retain authorized limitations as closed history unless reopened with new evidence.
+
+Derive structured output, model text and UI from the same validated facts, never from rendered text. Project only public fields. Structured results do not change the model-only exposure of `review_run` or `agent_result`.
+
 ## Alternatives and compatibility
 
 Advisory paths cannot narrow a full assignment. A smaller fresh diff remains useful without a checkpoint but loses continuity. A flag that silently narrows `continue` risks misrepresenting a mandatory review.
 
-The package exports its extension, not these internal types. No schema, stored format or public behavior changes in this step. At activation preserve existing inputs and full results. Audit consumers that assume every completed task carries a verdict. If activation breaks a public contract, require a major release, a `BREAKING CHANGE` footer and a migration in the package changelog.
+The package exports its extension, not these internal types. The internal checkpoint format can evolve without activating a new caller-facing task. At activation preserve existing inputs and full results. Audit consumers that assume every completed task carries a verdict. If activation breaks a public contract, require a major release, a `BREAKING CHANGE` footer and a migration in the package changelog.
