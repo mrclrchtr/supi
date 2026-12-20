@@ -1,5 +1,7 @@
-import { createPiMock } from "@mrclrchtr/supi-test-utils";
-import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createPiMock, getHandlerOrThrow } from "@mrclrchtr/supi-test-utils";
+import { describe, expect, it, vi } from "vitest";
 import { cutNote, MAX_LINE_CHARS, registerLongLineLimit } from "../../src/long-lines.ts";
 
 type Block = { type: string; text?: string };
@@ -22,6 +24,65 @@ async function throughHooks(
 const LONG = "x".repeat(MAX_LINE_CHARS * 3);
 
 describe("registerLongLineLimit", () => {
+  it("leaves the original Codemode result intact when it cannot save the full text", async () => {
+    const content = [
+      { type: "text", text: "header" },
+      { type: "text", text: LONG },
+    ];
+    for (const key of ["TMPDIR", "TMP", "TEMP"])
+      vi.stubEnv(key, join(import.meta.filename, "missing"));
+    try {
+      expect(await throughHooks({ toolName: "codemode", content })).toBe(content);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps Pi's spill failure visible without saving a partial preview as full output", async () => {
+    const warning =
+      "Warning: truncated output (original token count: 30000)\nTotal output lines: 1";
+    const footer = "[Could not save the full output: disk full]";
+    const content = [
+      { type: "text", text: "header" },
+      {
+        type: "text",
+        text: `${warning}\n\n${LONG}…27000 tokens truncated…${LONG}\n\n${footer}\n[Image (image/png, 68 B) could not be saved: disk full]`,
+      },
+      { type: "image" },
+    ];
+    const preview = await throughHooks({ toolName: "codemode", content }, 2);
+    expect(preview).toHaveLength(content.length);
+    expect(preview[1]?.text).toContain(footer);
+    expect(preview[1]?.text).not.toContain(LONG);
+  });
+
+  it("keeps images, structured values and whole characters around a Codemode cut", async () => {
+    const pi = createPiMock();
+    registerLongLineLimit(pi);
+    const result = getHandlerOrThrow(pi, "tool_result");
+    const image = { type: "image" };
+    const original = `a${"😀".repeat(3000)}b`;
+    const label = "[Image saved to /tmp/test.png (image/png, 68 B)]";
+    const content = [
+      { type: "text", text: "header" },
+      { type: "text", text: `${original}\n${label}` },
+      image,
+      { type: "text", text: "cache hit" },
+    ];
+    const event = { toolName: "codemode", content, structuredContent: { count: 3 } };
+    expect(await throughHooks({ ...event, parentToolCallId: "parent" })).toBe(content);
+    const patch = (await result(event, {})) as {
+      content: Block[];
+      details: { fullOutputPath: string };
+    };
+    expect(patch).toMatchObject({ structuredContent: event.structuredContent });
+    expect(patch.content[2]).toBe(image);
+    expect(patch.content[1]?.text).toMatch(/^a😀+.*😀+b\n/u);
+    expect(patch.content[1]?.text).toContain(label);
+    expect(await readFile(patch.details.fullOutputPath, "utf8")).toBe(`${original}\ncache hit`);
+    expect(patch.content[1]?.text).not.toMatch(/\p{Surrogate}/u);
+  });
+
   it("cuts long lines of a bash result once and says how to see more", async () => {
     const image = { type: "image" };
     const content = await throughHooks(

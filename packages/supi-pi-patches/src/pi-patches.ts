@@ -9,15 +9,16 @@ import { registerTruncatedWriteGuard } from "./truncated-write.ts";
 /**
  * Register every Pi patch: prompt rules that correct recurring model mistakes with Pi's built-in
  * tools, Jev guidance while Pi's codemode is selected, Bash diagnostics for scripts,
- * the limit for long lines in bash results, and the guard against writing content built from a
- * shortened read. Each patch is idempotent, so several registrations in one session are harmless.
+ * line limits for bash and codemode, and the guard against writing content built from a shortened
+ * read. Each patch is idempotent, so several registrations in one session are harmless.
  * Usable directly as a child-session extension factory.
  */
 export function registerPiPatches(pi: ExtensionAPI): void {
   registerShellHints(pi);
   registerJevGuidance(pi);
+  // Save script output before adding Bash diagnostics to the preview.
+  registerLongLineLimit(pi);
   registerCodemodeBashDiagnostics(pi);
   registerBashHints(pi);
-  registerLongLineLimit(pi);
   registerTruncatedWriteGuard(pi);
 }

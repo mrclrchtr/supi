@@ -1,8 +1,45 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 import registerPiPatches from "../../src/extension.ts";
+import { MAX_LINE_CHARS } from "../../src/long-lines.ts";
+
+it.each([
+  { size: 6000, array: false, prefix: [] },
+  { size: 80000, array: true, prefix: [] },
+  {
+    size: 6001,
+    array: false,
+    prefix: ["Warning: truncated output", "[Could not save the full output: disk full]"],
+  },
+])(
+  "bounds a $size-character line only in the final Codemode preview",
+  async ({ size, array, prefix }) => {
+    const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
+    try {
+      const lines = [...prefix, "x".repeat(size), "cache hit"];
+      await writeFile(join(offline.cwd, "log"), lines.join("\n"));
+      const result = await offline.runScript(`
+      const { output } = await tools.bash({ command: "cat log" });
+      return ${array ? 'output.split("\\n")' : "output"};
+    `);
+      expect(result.isError).toBe(false);
+      const preview = result.content.map((x) => (x.type === "text" ? x.text : "")).join("");
+      expect(Math.max(...preview.split("\n").map((line) => line.length))).toBeLessThanOrEqual(
+        MAX_LINE_CHARS,
+      );
+      expect(preview).toContain("cache hit");
+      expect(preview).toContain("characters");
+      const path = (result.details as { fullOutputPath?: string }).fullOutputPath;
+      assert(path);
+      expect(preview).toContain(path);
+      expect(await readFile(path, "utf8")).toBe(array ? JSON.stringify(lines) : lines.join("\n"));
+    } finally {
+      await offline.dispose();
+    }
+  },
+);
 
 it("continues at the first unread line without exposing a read footer or looping on a wide line", async () => {
   const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
