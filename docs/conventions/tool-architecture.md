@@ -195,6 +195,7 @@ Pi passes both fields through `pi.getAllTools()` and does not enforce them ([Too
 | --- | --- | --- |
 | `code` | `supi-code-intelligence` | `code_*` |
 | `web` | `supi-web` | `web_*` |
+| `batch` | `supi-codemode` | `bash_batch` |
 | `recovery` | `supi-pi-patches` | `read_page`, `failed_script` |
 | `review` | `supi-review` | `review_audit` |
 | `debug` | `supi-debug` | `debug`, `tui_render` |
@@ -218,6 +219,7 @@ Audit the effects, not the name:
 | `web_fetch_md`, `web_search`, `web_docs_search`, `web_docs_fetch` | ✓ | – | ✓ | ✓ | Public web, Firecrawl, bx search, and Context7. Large results spill to temp files. |
 | `debug`, `cache_forensics`, `context_report` | ✓ | – | ✓ | – | Read live state or past session logs. Large results spill to temp files. |
 | `tui_render` | ✓ | – | ✓ | – | Renders a stored tool result through its TUI renderers in memory. It never runs the rendered tool. |
+| `bash_batch` | – | ✓ | – | ✓ | Delegates to Bash; commands can change files and reach the network. |
 | `read_page` | ✓ | – | ✓ | – | Delegates text reads to the session's `read` tool. |
 | `failed_script` | ✓ | – | ✓ | – | Reads only failed script source on the current session branch. |
 | `review_audit` | ✓ | – | ✓ | – | Reads replays. A read prunes only expired SuPi-owned replay files. |

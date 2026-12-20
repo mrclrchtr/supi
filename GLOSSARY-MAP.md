@@ -7,6 +7,7 @@ Multi-context monorepo. Each package is an independent context with its own `GLO
 - [supi-ask-user](./packages/supi-ask-user/GLOSSARY.md)
 - [supi-code-intelligence](./packages/supi-code-intelligence/GLOSSARY.md)
 - [supi-code-runtime](./packages/supi-code-runtime/GLOSSARY.md)
+- [supi-codemode](./packages/supi-codemode/GLOSSARY.md) — [Codemode extensions vs. Pi patches](./docs/adr/0035-codemode-as-separate-package.md)
 - [supi-consulting](./packages/supi-consulting/GLOSSARY.md)
 - [supi-context](./packages/supi-context/GLOSSARY.md)
 - [supi-core](./packages/supi-core/GLOSSARY.md)

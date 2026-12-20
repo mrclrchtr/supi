@@ -51,3 +51,104 @@ export function codemodeBashExecutions(code) {
   visit(source);
   return results;
 }
+
+function keyOf(node) {
+  return node && ts.isStringLiteralLike(node) ? node.text : undefined;
+}
+
+function arraySize(node) {
+  return node && ts.isArrayLiteralExpression(node) && !node.elements.some(ts.isSpreadElement)
+    ? node.elements.length
+    : 0;
+}
+
+// A saved wrapper is data, never executable. Only recognize a single bash map, not
+// arbitrary functions that happen to mention bash alongside other tools.
+function bashWrapper(source) {
+  if (!source?.includes("Promise.allSettled")) return false;
+  const body = ts.createSourceFile("wrapper.js", source, ts.ScriptTarget.Latest, true);
+  const calls = [];
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText().startsWith("tools."))
+      calls.push(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(body);
+  if (calls.length !== 1 || calls[0].expression.getText() !== "tools.bash") return false;
+  const map = ts.findAncestor(
+    calls[0],
+    (n) => ts.isCallExpression(n) && n.expression.getText().endsWith(".map"),
+  );
+  return !!map && map.parent.expression?.getText() === "Promise.allSettled";
+}
+
+function loadedKey(node) {
+  if (!ts.isCallExpression(node) || node.expression.getText() !== "eval") return;
+  const [load] = node.arguments;
+  if (load && ts.isCallExpression(load) && load.expression.getText() === "load")
+    return keyOf(load.arguments[0]);
+}
+
+/** Static batch evidence for one script. Keep the wrapper keys local to one session. */
+export function batchEvidence(code, wrappers) {
+  const source = ts.createSourceFile("call.js", code, ts.ScriptTarget.Latest, true);
+  const groups = new Map();
+  const batches = [];
+  const reads = [];
+  let bash = 0;
+  let other = false;
+  let saved = false;
+  function remember([arg, value]) {
+    const key = keyOf(arg);
+    if (key === undefined) return;
+    if (bashWrapper(keyOf(value))) wrappers.add(key);
+    else wrappers.delete(key);
+  }
+
+  function inspect(call) {
+    const name = call.expression.getText();
+    const [arg] = call.arguments;
+    if (name === "store") return remember(call.arguments);
+    if (wrappers.has(loadedKey(call.expression))) {
+      saved = true;
+      bash += arraySize(arg);
+      groups.set(call, arraySize(arg));
+      return;
+    }
+    if (
+      !ts.isPropertyAccessExpression(call.expression) ||
+      call.expression.expression.getText() !== "tools"
+    )
+      return;
+    inspectTool(call, name, arg);
+  }
+
+  function inspectTool(call, name, arg) {
+    if (name === "tools.bash") {
+      const count = commands(arg).length;
+      bash += count;
+      const group = ts.findAncestor(
+        call,
+        (n) =>
+          ts.isCallExpression(n) &&
+          ["Promise.allSettled", "Promise.all"].includes(n.expression.getText()),
+      );
+      if (group) groups.set(group, (groups.get(group) ?? 0) + count);
+      return;
+    }
+    const field = (key) =>
+      arg &&
+      ts.isObjectLiteralExpression(arg) &&
+      arg.properties.find((p) => p.name?.text === key)?.initializer;
+    if (name === "tools.bash_batch") batches.push(arraySize(field("commands")));
+    else other = true;
+    if (name === "tools.read") reads.push(keyOf(field("path")));
+  }
+  function visit(node) {
+    if (ts.isCallExpression(node)) inspect(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  const pure = !other && !batches.length && bash >= 2 && [...groups.values()].includes(bash);
+  return { bash, batches, reads, saved, pure, other };
+}

@@ -22,6 +22,7 @@ export const catalog = [
   item("agent", "Background and parallel Agent Runs, plan critique", ["Beta", "Agent", "Human"]),
   item("ask-user", "Structured choice and text forms", ["Agent"], true),
   item("code-intelligence", "Code navigation, diagnostics, and refactoring", ["Agent"], true),
+  item("codemode", "Batch independent Bash calls in Codemode", ["Beta", "Agent"]),
   item("consulting", "Bounded external agent consultations", ["Beta", "Opt-in", "Agent"]),
   item("context", "Context pressure and token-use reports", ["Human"], true),
   item("debug", "Debug events, cache forensics, and tool feedback", ["DevTool"]),

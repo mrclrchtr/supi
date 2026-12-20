@@ -127,6 +127,7 @@ describe("registered tool metadata", () => {
         namespaces.set(tool.namespace.name, shared);
       }
       expect([...namespaces.keys()].sort((a, b) => a.localeCompare(b))).toEqual([
+        "batch",
         "cache",
         "code",
         "context",

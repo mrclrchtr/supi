@@ -109,6 +109,7 @@ Use the `@mrclrchtr/` namespace for each package below.
 | `supi-agent` | No |
 | `supi-ask-user` | Yes |
 | `supi-code-intelligence` | Yes |
+| `supi-codemode` | No |
 | `supi-consulting` | No |
 | `supi-context` | Yes |
 | `supi-debug` | No |

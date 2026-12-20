@@ -44,6 +44,7 @@ const SOCIAL_BADGES = {
   "ask-user": ["Keyboard Forms", "Multi-Select", "Comments"],
   "code-intelligence": ["Symbol Graphs", "Refactor Plans", "AST Search"],
   "code-runtime": ["Typed Providers", "Shared Registry", "Code Facts"],
+  codemode: ["Parallel Bash", "Exit Codes", "Full Output"],
   consulting: ["Source Tracking", "Web Research", "Follow-ups"],
   context: ["Token Breakdown", "Tool Costs", "Headroom"],
   core: ["Project Trust", "Settings Pages", "Debug Events"],
@@ -88,6 +89,10 @@ const SOCIAL_TAGLINES = {
   "code-runtime": [
     "Connect LSP and Tree-sitter providers through",
     "one shared registry for each workspace.",
+  ],
+  codemode: [
+    "Run independent Bash commands in parallel.",
+    "Get compact results and keep the full output.",
   ],
   consulting: ["Ask another model to check your approach.", "See which sources it actually read."],
   context: [

@@ -1,0 +1,181 @@
+import { writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { answerAgentRunChildQueries } from "@mrclrchtr/supi-core/session";
+import patches from "@mrclrchtr/supi-pi-patches/extension";
+import {
+  createOfflineSession,
+  type OfflineSession,
+  type OfflineSessionOptions,
+} from "@mrclrchtr/supi-test-utils/session";
+import { expect, it, onTestFinished, vi } from "vitest";
+import extension from "../../src/extension.ts";
+
+async function open(options: Partial<OfflineSessionOptions> = {}) {
+  const offline = await createOfflineSession({ extensionFactories: [extension], ...options });
+  onTestFinished(offline.dispose);
+  return offline;
+}
+
+type ScriptResult = Awaited<ReturnType<OfflineSession["runScript"]>>;
+
+function output(result: ScriptResult) {
+  return result.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+}
+
+function returned(result: ScriptResult) {
+  const text = output(result);
+  expect(result.isError, text).toBe(false);
+  const json = text.split("\n").find((line) => line.startsWith("{"));
+  if (!json) throw new Error(text);
+  return JSON.parse(json);
+}
+
+it("runs Bash calls in parallel under their batch parent and returns silent exits and blocks in input order", async () => {
+  const offline = await open({
+    extensionFactories: [
+      extension,
+      patches,
+      (pi) => {
+        pi.on("tool_call", (event) => {
+          if (event.toolName === "bash" && event.input.command === "echo blocked") {
+            return { block: true, reason: "private refusal" };
+          }
+        });
+      },
+    ],
+  });
+  const calls: { name: string; id: string; parent?: string }[] = [];
+  offline.session.subscribe((event) => {
+    if (event.type === "tool_execution_start") {
+      calls.push({ name: event.toolName, id: event.toolCallId, parent: event.parentToolCallId });
+    }
+    // Release the first command only after the second has finished, without timing assumptions.
+    if (
+      event.type === "tool_execution_end" &&
+      event.toolName === "bash" &&
+      event.result.structuredContent?.exit_code === 7
+    ) {
+      writeFileSync(join(offline.cwd, "ready"), "");
+    }
+  });
+  const result = await offline.runScript(`
+    return JSON.stringify(await tools.bash_batch({ commands: [
+      { command: "while [ ! -f ready ]; do sleep 0.02; done", timeout: 3, label: "first" },
+      "exit 7", "echo blocked", "printf sibling"
+    ] }));
+  `);
+  expect(returned(result).results).toMatchObject([
+    { index: 0, label: "first", status: "executed", exit_code: 0 },
+    { index: 1, status: "executed", exit_code: 7 },
+    { index: 2, status: "rejected" },
+    { index: 3, status: "executed", exit_code: 0, output: "sibling" },
+  ]);
+  const batch = calls.find((call) => call.name === "bash_batch");
+  expect(batch?.parent).toBe(result.toolCallId);
+  expect(calls.filter((call) => call.name === "bash").map((call) => call.parent)).toEqual(
+    Array(4).fill(batch?.id),
+  );
+  expect(output(result)).not.toMatch(/Bash diagnostics|echo blocked|exit 7|private refusal/);
+});
+
+it("keeps compact previews and readable full output for both batch clipping and Pi truncation", async () => {
+  const offline = await open();
+  vi.stubEnv("TMPDIR", offline.cwd);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const result = await offline.runScript(`
+    return JSON.stringify(await tools.bash_batch({ commands: [
+      "printf '%0600d' 0", "printf '%01100000d' 0; exit 9"
+    ] }));
+  `);
+  const { results } = returned(result);
+  expect(results).toMatchObject([
+    { exit_code: 0, clipped: true, output: "0".repeat(500), truncated: false },
+    { exit_code: 9, clipped: true, output: "0".repeat(2000), truncated: true },
+  ]);
+  expect(await readFile(results[0].full_output_path, "utf8")).toBe("0".repeat(600));
+  expect(await readFile(results[1].full_output_path, "utf8")).toBe("0".repeat(1_100_000));
+});
+
+it("rejects invalid timeouts without losing other commands", async () => {
+  const offline = await open();
+  const result = await offline.runScript(`return JSON.stringify(await tools.bash_batch({ commands: [
+    {command:"true",timeout:0}, {command:"true",timeout:3000000}, "true"
+  ] }));`);
+  expect(returned(result).results).toMatchObject([
+    { status: "rejected" },
+    { status: "rejected" },
+    { status: "executed", exit_code: 0 },
+  ]);
+});
+
+it("uses callable Bash in an ambient Codemode-only session and isolates command timeouts", async () => {
+  const offline = await open({
+    settings: { codemode: { mode: "only" } },
+    extensionFactories: [
+      (pi) => {
+        answerAgentRunChildQueries(pi.events);
+      },
+      extension,
+    ],
+  });
+  const declared: string[] = [];
+  const result = await offline.runScript(
+    `return JSON.stringify(await tools.bash_batch({ commands: [
+      { command: "sleep 3", timeout: 1 }, "printf done"
+    ] }));`,
+    {
+      onRequest: ({ messages }) => {
+        for (const message of messages) {
+          if (message.role === "system")
+            declared.push(...(message.toolsAdded ?? []).map((tool) => tool.name));
+        }
+      },
+    },
+  );
+  expect(declared).toContain("codemode");
+  expect(declared).not.toContain("bash");
+  expect(declared).not.toContain("bash_batch");
+  expect(returned(result).results).toMatchObject([
+    { status: "failed", reason: "timeout" },
+    { status: "executed", exit_code: 0, output: "done" },
+  ]);
+});
+
+it("cannot use the helper to bypass a session without Bash", async () => {
+  const offline = await open({ settings: { defaultTools: ["codemode"] } });
+  expect(offline.session.getCallableToolNames()).not.toContain("bash");
+  const result = await offline.runScript(
+    `return JSON.stringify(await tools.bash_batch({ commands: ["printf bypass"] }));`,
+  );
+  expect(returned(result).results).toMatchObject([{ status: "rejected" }]);
+});
+
+it("keeps completed items on the nested batch but cannot return them through an aborted script", async () => {
+  const offline = await open();
+  let partial: unknown;
+  offline.session.subscribe((event) => {
+    if (event.type !== "tool_execution_end") return;
+    if (event.toolName === "bash" && !event.isError) void offline.session.abort();
+    if (event.toolName === "bash_batch") partial = event.result.structuredContent;
+  });
+  const result = await offline.runScript(`
+    text("before batch");
+    return await tools.bash_batch({ commands: ["printf completed-item", "sleep 3"] });
+  `);
+  expect(result.isError).toBe(true);
+  expect(output(result)).toContain("before batch");
+  expect(output(result)).toContain("Script aborted");
+  expect(output(result)).not.toContain("completed-item");
+  await vi.waitFor(() =>
+    expect(partial).toMatchObject({
+      aborted: true,
+      results: [
+        { status: "executed", output: "completed-item" },
+        { status: "failed", reason: "aborted" },
+      ],
+    }),
+  );
+});

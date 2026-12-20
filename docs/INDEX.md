@@ -52,6 +52,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [ADR 0028: SuPi project config trust](adr/0028-supi-project-config-trust.md) — everything under `.pi/supi/` applies only in trusted projects; sections declare trust-exempt keys and reads require a trust decision.
 - [ADR 0033: Shared input owner](adr/0033-shared-input-owner.md) — one Pi editor for the optional frame and prompt suggestions.
 - [ADR 0034: Global SuPi config follows Pi's active agent directory](adr/0034-global-config-follows-pi-agent-directory.md) — global config uses `<agent-dir>/supi/config.json`; no fallback to or copy from `~/.pi/agent/supi/config.json`.
+- [ADR 0035: Codemode as a separate package](adr/0035-codemode-as-separate-package.md) — optional script helpers independent of Pi patches.
 - [Code Intelligence: bounded workspace observations](../packages/supi-code-intelligence/docs/adr/0003-bounded-workspace-orientation.md) — generic inventories, native declarations, output budgets, captured results, and instruction delivery.
 - `agents/` — issue tracker and triage workflow for agent work in this repo.
 
@@ -67,6 +68,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [Declaration size breakdown](../scripts/declaration-size.mjs) — codemode declaration characters of one exported output schema per property path, including candidate schemas; use it to choose which unions to merge.
 - [Language server memory and lifetime](ops/lsp-memory.md) — TypeScript warm-up, idle memory, reuse latency, and Agent Run shutdown probes.
 - [Code tool usage report](ops/code-tool-usage.md) — session-log report of `code_*` result status, size, and the agent's next call, with interpretation limits.
+- [Bash batch report](ops/bash-batch-report.md) — local before/after session cohorts, wrapper and helper adoption, result sizes and follow-up reads.
 - [Agent Run routing report](ops/agent-run-routing.md) — session-log export and Jev classification of which profile the parent picks for which kind of Delegation Task, with the baseline before the `explore`/`general` roles.
 - [Agent Run usage report](ops/agent-run-usage.md) — session-log report of deduplicated Agent Run and Plan Critic checkpoints plus local reviewer replays: tool counts, heuristic test/typecheck/build calls per profile, repeated commands, and coverage limits.
 - [Review pilot report](ops/review-pilot-report.md) — opt-in local comparison of reviewer models from saved pilot measurements and Finding Assessments: comparison groups, usefulness denominators, session-branch divergence, recovery, timing, and interpretation limits.

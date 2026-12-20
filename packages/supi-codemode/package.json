@@ -1,0 +1,67 @@
+{
+  "name": "@mrclrchtr/supi-codemode",
+  "version": "21.1.0",
+  "description": "Run independent Bash commands in Pi Codemode with compact results and recoverable output",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mrclrchtr/supi.git",
+    "directory": "packages/supi-codemode"
+  },
+  "homepage": "https://github.com/mrclrchtr/supi/tree/main/packages/supi-codemode#readme",
+  "bugs": {
+    "url": "https://github.com/mrclrchtr/supi/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "pi-extension",
+    "codemode",
+    "bash"
+  ],
+  "type": "module",
+  "files": [
+    "CHANGELOG.md",
+    "src/**/*.ts",
+    "!__tests__"
+  ],
+  "dependencies": {
+    "@mrclrchtr/supi-core": "workspace:*"
+  },
+  "bundledDependencies": [
+    "@mrclrchtr/supi-core"
+  ],
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.9.0",
+    "@mrclrchtr/supi-pi-patches": "workspace:*",
+    "@mrclrchtr/supi-test-utils": "workspace:*",
+    "@types/node": "26.6.11",
+    "vitest": "5.1.2"
+  },
+  "pi": {
+    "extensions": [
+      "./src/extension.ts"
+    ],
+    "image": "https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-codemode/assets/social-preview.png"
+  },
+  "exports": {
+    "./extension": "./src/extension.ts",
+    "./package.json": "./package.json"
+  }
+}

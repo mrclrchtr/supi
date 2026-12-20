@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.json",
+  "include": ["**/*.ts", "../src/**/*.ts"],
+  "exclude": [],
+  "references": [
+    {
+      "path": "../../supi-test-utils"
+    }
+  ]
+}
