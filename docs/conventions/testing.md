@@ -34,6 +34,8 @@ Use judgment rather than blanket bans on mocks, literals, static checks, or unit
 
 ## Pi resource loading
 
+Put tests that call `offline.runScript()` in `packages/<pkg>/__tests__/integration/*codemode*.test.ts`. This selects the `pi-runtime` project, which loads Pi without pre-bundling. A missing `deps_ssr/worker.js` usually means the test ran in `unit`; rename the file before debugging the sandbox. See [the project patterns](../../scripts/pi-runtime-tests.mjs).
+
 Use `createOfflineSession` from `@mrclrchtr/supi-test-utils/session` to exercise registered tools through Pi's prompt path without a model network request. The [offline Review example](../../scripts/__tests__/offline-review.test.mjs) scripts a single Reviewer's `read` and `submit_review` calls, binds a TUI context, and resolves the registered `review_run` renderers before calling `tui_render`. Scripted responses are shared in request order; use the controlled background harness when concurrent sessions need independent replies.
 
 Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot find module '../dist/babel.cjs'`). A test of resource discovery asserts the discovered path in `getExtensions().extensions` or `getExtensions().errors`, not a loaded factory. Load real extension behavior through inline `extensionFactories`, or probe it with `pnpm exec jiti .scratch/<name>.mjs`.

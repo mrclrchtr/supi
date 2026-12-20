@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "vitest/config";
+import { piRuntimeTests } from "./scripts/pi-runtime-tests.mjs";
 
 // Collect test temp files under one fixed directory instead of thousands of top-level $TMPDIR
 // entries (#597). It must stay outside any Git repository, because workspace fixtures would
@@ -57,14 +58,6 @@ function isBenignVscodeJsonRpcShutdownNoise(error: unknown): boolean {
 const serverTests = [
   "packages/supi-lsp/__tests__/integration/**/*.test.ts",
   "packages/supi-code-intelligence/__tests__/integration/substrate/lsp/**/*.test.ts",
-];
-
-// Tests that run Pi's codemode. Pi locates its codemode worker and QuickJS WASM relative to its own
-// module files, so these tests need the installed package rather than the pre-bundled copy.
-const piRuntimeTests = [
-  "packages/*/__tests__/integration/*codemode*.test.ts",
-  "packages/supi-agent-runtime/__tests__/integration/auxiliary-model-authority.test.ts",
-  "packages/supi-review/__tests__/integration/discovery-tools.test.ts",
 ];
 
 // Worker threads start faster than forks. They cannot call process.chdir(), and their process.env
