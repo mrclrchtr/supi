@@ -22,9 +22,13 @@ it("cancels an active version preflight through the command boundary", {
   const controller = new AbortController();
   const pending = requirePi(runner, files.project, controller.signal);
   try {
-    await Promise.race([waitForFile(join(files.agentDir, "version-ready")), pending]);
+    await waitForFile(
+      join(files.agentDir, "version-ready"),
+      pending.then(() => "version check completed"),
+    );
   } finally {
     controller.abort();
+    await Promise.allSettled([pending]);
   }
   await expect(pending).rejects.toThrow(/Cancelled/);
 });
@@ -48,10 +52,17 @@ it("cancels the command tree through an npm-style Pi shim", { timeout: 10_000 },
     cwd: files.project,
     signal: controller.signal,
   });
-  await waitForFile(join(files.agentDir, "descendant-ready"));
-  controller.abort();
-  const result = await pending;
-  expect(result.code).toBe(130);
+  let exitCode: number;
+  try {
+    await waitForFile(
+      join(files.agentDir, "descendant-ready"),
+      pending.then(({ code, output }) => `exit ${code}: ${output}`),
+    );
+  } finally {
+    controller.abort();
+    exitCode = (await pending).code;
+  }
+  expect(exitCode).toBe(130);
   await delay(800);
   expect(existsSync(join(files.agentDir, "orphan-write"))).toBe(false);
 });
@@ -89,9 +100,17 @@ it.skipIf(process.platform === "win32")(
       child.once("close", resolve);
       child.once("error", reject);
     });
-    await waitForFile(join(files.agentDir, "version-ready"));
-    child.kill("SIGTERM");
-    expect(await closed).toBe(130);
+    let exitCode: number | null;
+    try {
+      await waitForFile(
+        join(files.agentDir, "version-ready"),
+        closed.then((code) => `exit ${code}: ${text}`),
+      );
+    } finally {
+      child.kill("SIGTERM");
+      exitCode = await closed;
+    }
+    expect(exitCode).toBe(130);
     expect(text).toContain("Cancelled");
   },
 );

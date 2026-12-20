@@ -32,12 +32,24 @@ export function writePiShim(directory: string, script: string): string {
   return path;
 }
 
-export async function waitForFile(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (existsSync(path)) return;
-    await delay(10);
+/** Wait for the process to be ready for cancellation, not just for it to start. */
+export async function waitForFile(path: string, exit: Promise<string>): Promise<void> {
+  const controller = new AbortController();
+  const deadline = performance.now() + 5_000;
+  async function poll() {
+    while (!existsSync(path)) {
+      if (performance.now() >= deadline)
+        throw new Error(`Fixture did not create ${path} within 5s`);
+      await delay(10, undefined, { signal: controller.signal });
+    }
   }
-  throw new Error(`Fixture did not create ${path}`);
+  try {
+    const status = await Promise.race([poll(), exit]);
+    if (status !== undefined)
+      throw new Error(`Fixture exited before readiness at ${path}: ${status}`);
+  } finally {
+    controller.abort();
+  }
 }
 
 export function fixture() {
