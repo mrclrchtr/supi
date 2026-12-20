@@ -624,6 +624,25 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/supi-processes:
+    dependencies:
+      typebox:
+        specifier: '*'
+        version: 1.4.7
+    devDependencies:
+      '@earendil-works/pi-coding-agent':
+        specifier: 1.9.0
+        version: 1.9.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.1)
+      '@mrclrchtr/supi-test-utils':
+        specifier: workspace:*
+        version: link:../supi-test-utils
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/supi-prompt-improver:
     dependencies:
       '@earendil-works/pi-ai':
