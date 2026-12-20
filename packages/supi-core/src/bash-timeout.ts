@@ -5,7 +5,7 @@
 // the configured default into bash calls without `timeout`, and records Debug
 // events when a timeout fires so the default can be tuned from real data.
 
-import type { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { loadSupiConfig } from "./config/config.ts";
 import { type SupiProjectTrust, supiProjectTrust } from "./config/project-trust.ts";
@@ -60,6 +60,16 @@ export function loadBashTimeoutConfig(cwd: string, trust: SupiProjectTrust): Bas
       ? raw.defaultTimeout
       : BASH_TIMEOUT_DEFAULTS.defaultTimeout,
   };
+}
+
+// Pi clones tool arguments. Share diagnostic provenance across bundled Core copies instead.
+const parentKey = Symbol.for("@mrclrchtr/supi-core/default-bash-timeout-parent");
+const shared = globalThis as Record<symbol, AsyncLocalStorage<string> | undefined>;
+
+/** Attribute a nested Bash call's pre-applied default to its parent without changing the deadline. */
+export function withInheritedBashTimeout<T>(parentId: string, launch: () => T): T {
+  shared[parentKey] ??= new AsyncLocalStorage<string>();
+  return shared[parentKey].run(parentId, launch);
 }
 
 /** Where the guard runs; recorded in Debug events. */
@@ -138,14 +148,10 @@ export function registerBashTimeoutGuard(pi: ExtensionAPI, options: BashTimeoutG
     if (missing) {
       input.timeout = loadBashTimeoutConfig(ctx.cwd, trust(ctx)).defaultTimeout;
     }
-    // A nested caller may have already applied the default. This private hint
-    // affects diagnostics only, never the deadline or foreground calls.
-    const defaults = (globalThis as Record<symbol, AsyncLocalStorage<string> | undefined>)[
-      Symbol.for("@mrclrchtr/supi-core/default-bash-timeout-parent")
-    ];
     const injected =
       missing ||
-      (event.parentToolCallId !== undefined && defaults?.getStore() === event.parentToolCallId);
+      (event.parentToolCallId !== undefined &&
+        shared[parentKey]?.getStore() === event.parentToolCallId);
     const command = typeof input.command === "string" ? input.command : "";
     const now = Date.now();
 

@@ -1,8 +1,7 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 
-import { loadBashTimeoutConfig } from "@mrclrchtr/supi-core/bash-timeout";
+import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi-core/bash-timeout";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 
 /** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
@@ -29,13 +28,6 @@ export type View = {
   | { status: (typeof exited)[number]; exit_code: number }
   | { status: (typeof terminated)[number]; reason: string }
 );
-
-// Pi clones tool arguments before tool_call. Carry provenance separately,
-// scoped to this launch and shared with the guard across bundled Core copies.
-const key = Symbol.for("@mrclrchtr/supi-core/default-bash-timeout-parent");
-const shared = globalThis as Record<symbol, AsyncLocalStorage<string> | undefined>;
-shared[key] ??= new AsyncLocalStorage<string>();
-const defaults = shared[key];
 
 type Job = { controller: AbortController; current: View; settled: Promise<View> };
 
@@ -64,7 +56,8 @@ export class Processes {
     const job: Job = {
       controller,
       current,
-      settled: request.timeout === undefined ? defaults.run(parentId, launch) : launch(),
+      settled:
+        request.timeout === undefined ? withInheritedBashTimeout(parentId, launch) : launch(),
     };
     this.jobs.set(processId, job);
     void job.settled.then((view) => {

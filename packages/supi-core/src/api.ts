@@ -6,8 +6,19 @@
 // For lighter imports, use one of the domain subpaths directly
 // (e.g. @mrclrchtr/supi-core/config, @mrclrchtr/supi-core/context).
 
-// biome-ignore lint/performance/noReExportAll: intentional convenience barrel
-export * from "./bash-timeout.ts";
+// Keep nested timeout attribution local to the Bash timeout subpath.
+export {
+  BASH_TIMEOUT_CONFIG,
+  BASH_TIMEOUT_DEBUG_CATEGORY,
+  BASH_TIMEOUT_DEFAULTS,
+  BASH_TIMEOUT_RETRY_DEBUG_CATEGORY,
+  type BashTimeoutConfig,
+  type BashTimeoutGuardOptions,
+  type BashTimeoutOrigin,
+  bashTimeoutRule,
+  loadBashTimeoutConfig,
+  registerBashTimeoutGuard,
+} from "./bash-timeout.ts";
 // biome-ignore lint/performance/noReExportAll: intentional convenience barrel
 export * from "./config.ts";
 // biome-ignore lint/performance/noReExportAll: intentional convenience barrel
