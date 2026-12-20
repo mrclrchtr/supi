@@ -173,6 +173,44 @@ it("stops when configured hooks cannot be verified by the legacy fallback", () =
   expect(result.stdout).not.toContain("pre-commit: absent");
 });
 
+it("pages one stable staged patch losslessly, preferring file boundaries", () => {
+  const { cwd, env, git } = fixture();
+  const audit = (...args) =>
+    spawnSync("sh", [join(script, "..", "audit.sh"), ...args], { cwd, env, encoding: "utf8" });
+  expect(audit().status).not.toBe(0);
+  writeFileSync(join(cwd, "a space"), "one\n".repeat(350));
+  writeFileSync(join(cwd, "b"), "two\n".repeat(350));
+  writeFileSync(join(cwd, "c"), "three\n".repeat(1100) + "🌲".repeat(10000));
+  git("add", ".");
+  writeFileSync(join(cwd, "b"), "unstaged");
+  const expected = `${git("diff", "--cached")}\n`;
+  let patch = "";
+  let id;
+  let pages;
+  for (let page = 1; page === 1 || page <= pages; page++) {
+    const result = page === 1 ? audit() : audit(String(page), id);
+    expect(result.status, result.stderr).toBe(0);
+    const header = result.stdout.match(/^Patch ([a-f0-9]+) page (\d+)\/(\d+)\n/);
+    expect(header).not.toBeNull();
+    id ??= header[1];
+    pages ??= Number(header[3]);
+    expect(header.slice(1)).toEqual([id, String(page), String(pages)]);
+    const body = result.stdout.slice(header[0].length);
+    if (page === 2) expect(body).toMatch(/^diff --git a\/b b\/b/);
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(16000);
+    expect(body.split("\n").length).toBeLessThanOrEqual(501);
+    patch += body;
+  }
+  expect(patch).toBe(expected);
+  const pastEnd = audit(String(pages + 1), id);
+  expect(pastEnd.status).not.toBe(0);
+  expect(pastEnd.stderr).toContain(`exceeds ${pages} pages`);
+  git("add", "b");
+  const stale = audit("2", id);
+  expect(stale.status).not.toBe(0);
+  expect(stale.stdout).toBe("");
+});
+
 it("rejects a directory outside a Git working tree", () => {
   const { inspect } = fixture();
   const outside = mkdtempSync(join(tmpdir(), "commit-inspect-outside-"));
