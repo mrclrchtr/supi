@@ -31,7 +31,8 @@ export function processResult(view: View) {
       : "reason" in view
         ? ` ${view.reason}`
         : "";
-  const live = view.status === "starting" || view.status === "running";
+  const live =
+    view.status === "starting" || view.status === "running" || view.status === "stopping";
   const preview = truncateTail(view.output);
   const structuredContent = live
     ? { ...view, output: preview.content, ...(preview.truncated && { truncated: true }) }
@@ -44,6 +45,6 @@ export function processResult(view: View) {
     content: [{ type: "text" as const, text }],
     structuredContent,
     details: undefined,
-    isError: view.status === "error" || view.status === "failed",
+    isError: "reason" in view || view.status === "failed",
   };
 }

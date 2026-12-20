@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { Processes } from "../../session.ts";
+import { maxTimeoutSeconds, type Processes } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
 import { description } from "./guidance.ts";
 import { launchResult } from "./result.ts";
@@ -10,6 +10,7 @@ const outputSchema = Type.Object(
     processId: Type.String(),
     status: Type.Literal("starting"),
     label: Type.String(),
+    timeout: Type.Number(),
   },
   { additionalProperties: false },
 );
@@ -18,6 +19,13 @@ const parameters = Type.Object(
   {
     command: Type.String({ pattern: "\\S" }),
     label: Type.Optional(Type.String()),
+    timeout: Type.Optional(
+      Type.Number({
+        exclusiveMinimum: 0,
+        maximum: maxTimeoutSeconds,
+        description: "Bash timeout in seconds",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -39,8 +47,8 @@ export const startSpec = {
   },
   createExecute(session: Processes): ToolDefinition<typeof parameters>["execute"] {
     // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
-    return async (_id, { command, label }, _signal, _update, ctx) => {
-      return launchResult(session.start(ctx, command, label));
+    return async (_id, request, _signal, _update, ctx) => {
+      return launchResult(session.start(ctx, request));
     };
   },
 };

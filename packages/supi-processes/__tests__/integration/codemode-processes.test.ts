@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { registerBashTimeoutGuard } from "@mrclrchtr/supi-core/bash-timeout";
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -244,7 +250,7 @@ it("distinguishes live preview truncation from a save error on complete output",
       name: "bash",
       label: "Bash",
       description: "Bash with a long live update",
-      parameters: Type.Object({ command: Type.String() }),
+      parameters: Type.Object({ command: Type.String(), timeout: Type.Optional(Type.Number()) }),
       outputSchema: Type.Object({ output: Type.String(), exit_code: Type.Number() }),
       async execute(_id, _args, _signal, onUpdate) {
         onUpdate?.({ content: [{ type: "text", text: "x".repeat(60_000) }], details: undefined });
@@ -355,6 +361,133 @@ it("shares an empty terminal result between concurrent waiters without rerunning
   expect(first).toMatchObject({ status: "succeeded", exit_code: 0, output: "" });
   expect(second).toEqual(first);
   expect(await readFile(join(cwd, "runs"), "utf8")).toBe("x");
+});
+
+it("bounds background Bash without Extras and rejects invalid deadlines before launch", async () => {
+  const { callTool, data, cwd } = await open();
+  for (const timeout of [0, -1, 2147484]) {
+    expect((await callTool("process_start", { command: "touch invalid", timeout })).isError).toBe(
+      true,
+    );
+  }
+  expect(existsSync(join(cwd, "invalid"))).toBe(false);
+  const started = data(
+    await callTool("process_start", {
+      command: "echo 'Command timed out after 600 seconds'; exit 2",
+    }),
+  );
+  expect(started).toMatchObject({ timeout: 600 });
+  const result = await callTool("process_result", { processId: started.processId, wait: true });
+  expect(data(result)).toMatchObject({ status: "failed", exit_code: 2 });
+});
+
+it.each([false, true])(
+  "enforces inherited and explicit Bash timeouts with Extras guard=%s",
+  async (guard) => {
+    configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+    onTestFinished(resetDebugRegistry);
+    const { callTool, data, cwd } = await open((pi) => {
+      if (guard) registerBashTimeoutGuard(pi, { origin: "session" });
+    });
+    const dir = join(cwd, ".pi", "supi");
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, "config.json"),
+      JSON.stringify({ "bash-timeout": { defaultTimeout: 0.25 } }),
+    );
+    for (const timeout of [undefined, 0.15]) {
+      const command = "sh -c 'printf partial; sleep 0.5; touch survived' & wait";
+      const start = data(await callTool("process_start", { command, ...(timeout && { timeout }) }));
+      expect(start).toMatchObject({ timeout: timeout ?? 0.25 });
+      const result = await callTool("process_result", { processId: start.processId, wait: true });
+      expect(result.isError).toBe(true);
+      expect(data(result)).toMatchObject({
+        status: "timed_out",
+        output: "partial",
+        reason: expect.stringContaining("timed out"),
+      });
+      expect(data(result)).not.toHaveProperty("exit_code");
+      expect(result.content).toMatchObject([
+        { text: expect.stringMatching(/timed_out.*partial/s) },
+      ]);
+    }
+    expect(getDebugEvents({ category: "bash-timeout" }).events).toHaveLength(guard ? 2 : 0);
+    expect((await callTool("bash", { command: "sleep 0.55", timeout: 2 })).isError).toBe(false);
+    expect(existsSync(join(cwd, "survived"))).toBe(false);
+  },
+);
+
+it("keeps a stop during Bash startup pending until cleanup, then retains cancellation", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { callTool, data, cwd } = await open((pi) => {
+    pi.on("tool_call", async (event) => {
+      if (event.toolName === "bash") await gate;
+    });
+  });
+  const { processId } = data(await callTool("process_start", { command: "touch unwanted" }));
+  try {
+    expect((await callTool("process_stop", { processId, all: true })).isError).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      expect(data(await callTool("process_stop", { processId }))).toEqual({
+        processId,
+        status: "stopping",
+      });
+    }
+    expect(data(await callTool("process_result", { processId }))).toMatchObject({
+      status: "stopping",
+    });
+  } finally {
+    release();
+  }
+  const done = await callTool("process_result", { processId, wait: true });
+  expect(done.isError).toBe(true);
+  expect(data(done), JSON.stringify(done.content)).toMatchObject({
+    status: "canceled",
+    output: "",
+  });
+  expect(data(done)).not.toHaveProperty("exit_code");
+  expect(done.content).toMatchObject([{ text: expect.stringContaining("canceled") }]);
+  expect(data(await callTool("process_stop", { processId }))).toEqual({
+    processId,
+    status: "canceled",
+  });
+  expect(data(await callTool("process_result", { processId }))).toEqual(data(done));
+  expect(existsSync(join(cwd, "unwanted"))).toBe(false);
+});
+
+it("releases a Codemode waiter and stops only the selected Bash child", async () => {
+  let ready!: () => void;
+  const output = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  const { callTool, data, runScript, cwd } = await open((pi) => {
+    pi.on("tool_execution_update", (event) => {
+      if (event.toolName === "bash" && event.partialResult.content[0]?.text === "ready") ready();
+    });
+  });
+  const command = "sh -c 'printf ready; sleep 0.6; touch survived' & wait";
+  const { processId } = data(await callTool("process_start", { command, timeout: 3 }));
+  await output;
+  const script = await runScript(`
+    const processId = "${processId}";
+    const other = await tools.process_start({ command: "sleep 0.7; printf sibling" });
+    const waiting = tools.process_result({ processId, wait: true });
+    const stop = await tools.process_stop({ processId });
+    const done = await tools.process_result({ processId: other.processId, wait: true });
+    return JSON.stringify([stop, await waiting, done, await tools.process_stop({ processId: other.processId })]);
+  `);
+  const block = script.content.at(-1);
+  if (block?.type !== "text") throw new Error("Missing Codemode output");
+  expect(JSON.parse(block.text)).toMatchObject([
+    { processId, status: "stopping" },
+    { processId, status: "canceled", output: "ready" },
+    { status: "succeeded", output: "sibling", exit_code: 0 },
+    { status: "succeeded" },
+  ]);
+  expect(existsSync(join(cwd, "survived"))).toBe(false);
 });
 
 it("rejects blank and malformed commands before Bash", async () => {

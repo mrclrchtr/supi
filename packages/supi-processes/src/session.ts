@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 
+import { loadBashTimeoutConfig } from "@mrclrchtr/supi-core/bash-timeout";
+import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
+
+/** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
+export const maxTimeoutSeconds = 2_147_483_647 / 1000;
+
 /** A process snapshot, including only log metadata authorized by Bash. */
 export type View = {
   processId: string;
@@ -9,9 +15,9 @@ export type View = {
   full_output_error?: string;
   full_output_path?: string;
 } & (
-  | { status: "starting" | "running" }
+  | { status: "starting" | "running" | "stopping" }
   | { status: "succeeded" | "failed"; exit_code: number }
-  | { status: "error"; reason: string }
+  | { status: "error" | "timed_out" | "canceled"; reason: string }
 );
 
 type Job = { controller: AbortController; current: View; settled: Promise<View> };
@@ -20,14 +26,21 @@ type Job = { controller: AbortController; current: View; settled: Promise<View> 
 export class Processes {
   private readonly jobs = new Map<string, Job>();
 
-  start(ctx: ExtensionToolContext, command: string, label?: string) {
+  start(ctx: ExtensionToolContext, request: { command: string; label?: string; timeout?: number }) {
+    const {
+      command,
+      label,
+      timeout = loadBashTimeoutConfig(ctx.cwd, supiProjectTrust(ctx)).defaultTimeout,
+    } = request;
+    if (!Number.isFinite(timeout) || timeout <= 0 || timeout > maxTimeoutSeconds)
+      throw new Error("Invalid Bash timeout in seconds");
     const processId = randomUUID();
     const current: View = { processId, status: "starting", output: "" };
     const controller = new AbortController();
     const job: Job = {
       controller,
       current,
-      settled: run(ctx, command, current, controller.signal),
+      settled: run(ctx, { command, timeout }, current, controller.signal),
     };
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
@@ -36,8 +49,20 @@ export class Processes {
     return {
       processId,
       status: "starting" as const,
+      timeout,
       label: label?.trim() || command.trim().slice(0, 60),
     };
+  }
+
+  stop(processId: string) {
+    const job = this.jobs.get(processId);
+    if (!job) throw new Error("Unknown process");
+    const { current } = job;
+    if (current.status === "starting" || current.status === "running") {
+      current.status = "stopping";
+      job.controller.abort();
+    }
+    return { processId, status: current.status };
   }
 
   async result(processId: string, wait = false) {
@@ -59,6 +84,7 @@ function compatible(ctx: ExtensionToolContext) {
   const code = fieldType(bash?.outputSchema, "exit_code");
   return (
     fieldType(bash?.parameters, "command") === "string" &&
+    fieldType(bash?.parameters, "timeout") === "number" &&
     fieldType(bash?.outputSchema, "output") === "string" &&
     (code === "number" || code === "integer")
   );
@@ -67,6 +93,8 @@ function compatible(ctx: ExtensionToolContext) {
 /** Never reconstruct an exit from log text or fall back to unredacted updates after a result hook. */
 function outcome(
   processId: string,
+  timeout: number,
+  stopped: boolean,
   { result, isError }: Awaited<ReturnType<ExtensionToolContext["executeTool"]>>,
 ): View {
   const data = result.structuredContent;
@@ -92,18 +120,33 @@ function outcome(
   const text = result.content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n");
-  const reason = isError ? text.trim().split("\n").at(-1) : undefined;
+  if (isError) return bashFailure(processId, text, timeout, stopped);
+  return { processId, status: "error", reason: "No reliable Bash outcome", output: text };
+}
+
+/** Pi appends a blank line and a diagnostic. Only recognize the actual deadline
+ * or a confirmed abort, never infer either from ordinary command output. */
+function bashFailure(processId: string, text: string, timeout: number, stopped: boolean): View {
+  const separator = text.lastIndexOf("\n\n");
+  const output = separator < 0 ? "" : text.slice(0, separator);
+  const reason = separator < 0 ? text : text.slice(separator + 2);
+  const deadline = `Command timed out after ${timeout} seconds`;
+  if (reason === deadline || reason.startsWith(`${deadline}. The shell exited`))
+    return { processId, status: "timed_out", reason, output };
+  if (stopped && (reason === "Command aborted" || reason === "Operation aborted"))
+    return { processId, status: "canceled", reason, output };
+  const last = text.trim().split("\n").at(-1);
   return {
     processId,
     status: "error",
-    reason: reason?.slice(0, 512) || "No reliable Bash outcome",
-    output: text === reason ? "" : text,
+    reason: last?.slice(0, 512) || "No reliable Bash outcome",
+    output: text === last ? "" : text,
   };
 }
 
 async function run(
   ctx: ExtensionToolContext,
-  command: string,
+  input: { command: string; timeout: number },
   live: View,
   signal: AbortSignal,
 ): Promise<View> {
@@ -112,22 +155,18 @@ async function run(
     if (!compatible(ctx)) {
       throw new Error("Session Bash is unavailable or incompatible");
     }
-    const call = await ctx.executeTool(
-      "bash",
-      { command },
-      {
-        signal,
-        onUpdate(update) {
-          // Bash snapshots overlap and precede its final tool_result filters.
-          // Live reads go through process_result's own hooks; settlement replaces this view.
-          live.status = "running";
-          live.output = update.content
-            .flatMap((part) => (part.type === "text" ? [part.text] : []))
-            .join("\n");
-        },
+    const call = await ctx.executeTool("bash", input, {
+      signal,
+      onUpdate(update) {
+        // Bash snapshots overlap and precede its final tool_result filters.
+        // Live reads go through process_result's own hooks; settlement replaces this view.
+        if (!signal.aborted) live.status = "running";
+        live.output = update.content
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join("\n");
       },
-    );
-    return outcome(processId, call);
+    });
+    return outcome(processId, input.timeout, signal.aborted, call);
   } catch (error) {
     return { processId, status: "error", reason: String(error), output: "" };
   }

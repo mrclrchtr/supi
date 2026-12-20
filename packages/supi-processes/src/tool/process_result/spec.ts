@@ -8,7 +8,18 @@ import { processResult } from "./result.ts";
 const outputSchema = Type.Object(
   {
     processId: Type.String(),
-    status: Type.String({ enum: ["starting", "running", "succeeded", "failed", "error"] }),
+    status: Type.String({
+      enum: [
+        "starting",
+        "running",
+        "stopping",
+        "canceled",
+        "succeeded",
+        "failed",
+        "timed_out",
+        "error",
+      ],
+    }),
     exit_code: Type.Optional(Type.Integer()),
     reason: Type.Optional(Type.String()),
     output: Type.String(),
