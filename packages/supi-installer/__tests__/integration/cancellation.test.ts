@@ -14,20 +14,19 @@ it("cancels an active version preflight through the command boundary", {
 }, async () => {
   const files = fixture();
   roots.push(files.root);
-  const command = writePiShim(
-    join(files.root, "bin"),
-    fileURLToPath(new URL("../fixtures/pi.mjs", import.meta.url)),
-  );
   const runner = createPiRunner({
-    command,
+    command: process.execPath,
+    prefix: [fileURLToPath(new URL("../fixtures/pi.mjs", import.meta.url))],
     env: { ...process.env, PI_CODING_AGENT_DIR: files.agentDir, FIXTURE_VERSION_WAIT: "1" },
   });
   const controller = new AbortController();
   const pending = requirePi(runner, files.project, controller.signal);
-  const rejected = expect(pending).rejects.toThrow(/Cancelled/);
-  await waitForFile(join(files.agentDir, "version-ready"));
-  controller.abort();
-  await rejected;
+  try {
+    await Promise.race([waitForFile(join(files.agentDir, "version-ready")), pending]);
+  } finally {
+    controller.abort();
+  }
+  await expect(pending).rejects.toThrow(/Cancelled/);
 });
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
