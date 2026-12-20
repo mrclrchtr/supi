@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-
 import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi-core/bash-timeout";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
+import { liveOutput, settledOutput } from "./snapshots.ts";
 
 /** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
 export const maxTimeoutSeconds = 2_147_483_647 / 1000;
@@ -21,6 +21,8 @@ export type View = {
   processId: string;
   output: string;
   truncated?: boolean;
+  output_notice?: string;
+  firstLine?: number;
   full_output_error?: string;
   full_output_path?: string;
 } & (
@@ -29,7 +31,13 @@ export type View = {
   | { status: (typeof terminated)[number]; reason: string }
 );
 
-type Job = { controller: AbortController; current: View; settled: Promise<View> };
+type Progress = (view: View) => void;
+type Job = {
+  controller: AbortController;
+  current: View;
+  settled: Promise<View>;
+  listeners: Set<Progress>;
+};
 
 /** The nested call outlives the launcher. Its promise, not Pi's transcript snapshot, owns settlement. */
 export class Processes {
@@ -52,10 +60,10 @@ export class Processes {
     const processId = randomUUID();
     const current: View = { processId, status: "starting", output: "" };
     const controller = new AbortController();
-    const launch = () => run(ctx, { command, timeout }, current, controller.signal);
+    const state = { listeners: new Set<Progress>(), controller, current };
+    const launch = () => run(ctx, { command, timeout }, state);
     const job: Job = {
-      controller,
-      current,
+      ...state,
       settled:
         request.timeout === undefined ? withInheritedBashTimeout(parentId, launch) : launch(),
     };
@@ -82,10 +90,18 @@ export class Processes {
     return { processId, status: current.status };
   }
 
-  async result(processId: string, wait = false) {
+  async result(processId: string, wait = false, progress?: Progress) {
     const job = this.jobs.get(processId);
     if (!job) throw new Error("Unknown process");
-    return wait ? job.settled : job.current;
+    if (!wait) return { ...job.current };
+    if (!progress || "exit_code" in job.current || "reason" in job.current) return job.settled;
+    progress(job.current);
+    job.listeners.add(progress);
+    try {
+      return await job.settled;
+    } finally {
+      job.listeners.delete(progress);
+    }
   }
 }
 
@@ -164,26 +180,28 @@ function bashFailure(processId: string, text: string, timeout: number, stopped: 
 async function run(
   ctx: ExtensionToolContext,
   input: { command: string; timeout: number },
-  live: View,
-  signal: AbortSignal,
+  { current: live, controller, listeners }: Omit<Job, "settled">,
 ): Promise<View> {
   const { processId } = live;
   try {
     if (!compatible(ctx)) {
       throw new Error("Session Bash is unavailable or incompatible");
     }
+    const { signal } = controller;
     const call = await ctx.executeTool("bash", input, {
       signal,
       onUpdate(update) {
         // Bash snapshots overlap and precede its final tool_result filters.
         // Live reads go through process_result's own hooks; settlement replaces this view.
         if (!signal.aborted) live.status = "running";
-        live.output = update.content
+        const text = update.content
           .flatMap((part) => (part.type === "text" ? [part.text] : []))
           .join("\n");
+        liveOutput(live, text, update.details);
+        for (const listener of listeners) listener(live);
       },
     });
-    return outcome(processId, input.timeout, signal.aborted, call);
+    return settledOutput(outcome(processId, input.timeout, signal.aborted, call));
   } catch (error) {
     return { processId, status: "error", reason: String(error), output: "" };
   }

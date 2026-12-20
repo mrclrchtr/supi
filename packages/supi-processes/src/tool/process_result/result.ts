@@ -1,21 +1,13 @@
-import { truncateTail } from "@earendil-works/pi-coding-agent";
-import { writeSpillFile } from "@mrclrchtr/supi-core/spill";
+import { truncateHead, truncateTail } from "@earendil-works/pi-coding-agent";
 import type { View } from "../../session.ts";
 
-/** Only spill complete, post-hook output. Bash details may still point to unfiltered data. */
-function withSpill(view: View): View {
-  if (view.truncated || view.full_output_path || view.full_output_error) return { ...view };
-  try {
-    const path = writeSpillFile({ owner: "processes", name: "output.txt", content: view.output });
-    return { ...view, full_output_path: path };
-  } catch (error) {
-    return { ...view, full_output_error: String(error) };
-  }
-}
-
 function outputNotice(view: View, live: boolean, truncated: boolean) {
-  if (live) return truncated ? " [live snapshot; truncated]" : " [live snapshot]";
   const { full_output_path, full_output_error } = view;
+  if (live) {
+    const file = full_output_path ? `; full output: ${full_output_path}` : "";
+    const error = full_output_error ? `; could not save full output: ${full_output_error}` : "";
+    return ` [live snapshot${truncated ? "; truncated" : ""}${file}${error}]`;
+  }
   if (!truncated)
     return full_output_error ? ` [could not save full output: ${full_output_error}]` : "";
   return full_output_path
@@ -24,23 +16,24 @@ function outputNotice(view: View, live: boolean, truncated: boolean) {
 }
 
 /** Put the outcome before the log even for empty output. */
-export function processResult(view: View) {
+export function processResult(view: View, direction: "head" | "tail") {
+  const live =
+    view.status === "starting" || view.status === "running" || view.status === "stopping";
   const outcome =
     "exit_code" in view
       ? ` exit_code=${view.exit_code}`
       : "reason" in view
         ? ` ${view.reason}`
         : "";
-  const live =
-    view.status === "starting" || view.status === "running" || view.status === "stopping";
-  const preview = truncateTail(view.output);
-  const structuredContent = live
-    ? { ...view, output: preview.content, ...(preview.truncated && { truncated: true }) }
-    : preview.truncated
-      ? withSpill(view)
-      : { ...view };
+  const preview = direction === "head" ? truncateHead(view.output) : truncateTail(view.output);
+  const { firstLine: _firstLine, ...structuredContent } = view;
   const notice = outputNotice(structuredContent, live, preview.truncated || !!view.truncated);
-  const text = `${view.processId} ${view.status}${outcome}${notice}\n${preview.content}`;
+  const diagnostic = preview.firstLineExceedsLimit
+    ? " [first requested line exceeds display limit]"
+    : view.output_notice
+      ? ` [${view.output_notice}]`
+      : "";
+  const text = `${view.processId} ${view.status}${outcome}${notice}${diagnostic}\n${preview.content}`;
   return {
     content: [{ type: "text" as const, text }],
     structuredContent,

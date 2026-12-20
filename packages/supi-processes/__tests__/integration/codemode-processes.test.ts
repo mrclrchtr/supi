@@ -272,6 +272,11 @@ it("distinguishes live preview truncation from a save error on complete output",
     expect(block.text).toContain("live snapshot");
     expect(block.text).toContain("truncated");
     expect(block.text).not.toContain("no Bash spill");
+    const page = await callTool("process_result", { processId, lines: { from: 1 } });
+    expect(data(page)).toMatchObject({
+      output: "",
+      output_notice: expect.stringMatching(/unavailable/i),
+    });
   } finally {
     release();
   }
@@ -511,6 +516,227 @@ it("releases a Codemode waiter and stops only the selected Bash child", async ()
     { status: "succeeded" },
   ]);
   expect(existsSync(join(cwd, "survived"))).toBe(false);
+});
+
+it("selects absolute lines, tails and status without consuming a failed result", async () => {
+  const { callTool, data, runScript } = await open();
+  const { processId } = data(
+    await callTool("process_start", { command: "printf 'one\\n\\nthree\\nfour\\n'; exit 2" }),
+  );
+  for (const [lines, output] of [
+    [{ from: 2, to: 3 }, "\nthree"],
+    [{ last: 0 }, ""],
+    [{ last: 1 }, "four"],
+    [{ from: 3 }, "three\nfour"],
+  ] as const) {
+    const result = await callTool("process_result", { processId, wait: true, lines });
+    expect(data(result)).toMatchObject({ processId, status: "failed", exit_code: 2, output });
+    expect(result.content).toMatchObject([{ text: expect.stringContaining("exit_code=2") }]);
+    expect(JSON.stringify(result.content)).not.toContain("one");
+  }
+  const script = await runScript(
+    `return (await tools.process_result({ processId: "${processId}", lines: { from: 1, to: 1 } })).output`,
+  );
+  expect(script.content.at(-1)).toMatchObject({ text: "one" });
+  const invalidSelections: Record<string, number>[] = [
+    {},
+    { last: -1 },
+    { last: 1.5 },
+    { from: 0 },
+    { to: 2 },
+    { from: 2, to: 1 },
+    { last: 0, from: 1 },
+  ];
+  for (const lines of invalidSelections) {
+    const invalid = await callTool("process_result", { processId, lines });
+    expect(invalid.isError).toBe(true);
+    expect(JSON.stringify(invalid.content)).not.toContain("exit_code=2");
+  }
+});
+
+function outputGate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+it("replaces overlapping previews and streams progress only to a waiting caller", async () => {
+  const ready = outputGate();
+  const updates: string[] = [];
+  const { callTool, data, runScript, cwd } = await open((pi) => {
+    pi.on("tool_execution_update", (event) => {
+      const text = event.partialResult.content[0]?.text;
+      if (event.toolName === "bash" && text?.includes("21")) ready.resolve();
+      if (event.toolName === "process_result" && text) updates.push(text);
+    });
+  });
+  const gate = (name: string) => `for i in {1..200}; do [ -f ${name} ] && break; sleep .02; done`;
+  const command = `printf '%s\\n' {1..21}; ${gate("next")}; printf '22\\n' >&2; ${gate("finish")}; echo done`;
+  const { processId } = data(await callTool("process_start", { command }));
+  try {
+    await ready.promise;
+    const live = data(await callTool("process_result", { processId }));
+    expect(live).toMatchObject({
+      status: "running",
+      output: expect.stringMatching(/^2\n3\n.*20\n21$/s),
+    });
+    const script = await runScript(
+      `return (await tools.process_result({ processId: "${processId}", lines: { from: 1, to: 2 } })).output`,
+    );
+    expect(script.content.at(-1)).toMatchObject({ text: "1\n2" });
+    await writeFile(join(cwd, "next"), "");
+    const waiting = callTool("process_result", { processId, wait: true, lines: { last: 2 } });
+    await expect.poll(() => updates.some((text) => text.endsWith("21\n22"))).toBe(true);
+    await writeFile(join(cwd, "finish"), "");
+    const result = await waiting;
+    expect(data(result)).toMatchObject({ status: "succeeded", output: "22\ndone" });
+    expect(JSON.stringify(result.content)).not.toContain("21\\n22");
+  } finally {
+    await writeFile(join(cwd, "next"), "");
+    await writeFile(join(cwd, "finish"), "");
+  }
+});
+
+it("reads older lines through session read, never through the terminal tail or a denied file", async () => {
+  let deny = false;
+  const { callTool, data, runScript } = await open((pi) => {
+    pi.on("tool_call", (event) => {
+      if (deny && event.toolName === "read") return { block: true, reason: "Denied by policy" };
+    });
+  });
+  const command =
+    "printf '%600000s\\n' head; echo middle; echo next; printf '%600000s\\n' pad; echo tail";
+  const { processId } = data(await callTool("process_start", { command }));
+  const lines = { from: 2, to: 3 };
+  const page = await callTool("process_result", { processId, wait: true, lines });
+  expect(data(page)).toMatchObject({
+    output: "middle\nnext",
+    status: "succeeded",
+    full_output_path: expect.any(String),
+  });
+  const script = await runScript(
+    `return (await tools.process_result({ processId: "${processId}", lines: { last: 1 } })).output`,
+  );
+  expect(script.content.at(-1)).toMatchObject({ text: "tail" });
+  const tail = data(await callTool("process_result", { processId, lines: { last: 5 } }));
+  expect("output_notice" in tail && tail.output_notice).toMatch(/incomplete/i);
+  expect("output" in tail && String(tail.output).includes("bytes omitted")).toBe(false);
+  const oversized = data(
+    await callTool("process_result", { processId, lines: { from: 1, to: 1 } }),
+  );
+  expect(oversized).toMatchObject({ output: "", output_notice: expect.stringMatching(/exceeds/i) });
+  const partial = data(await callTool("process_result", { processId, lines: { from: 2 } }));
+  expect(partial).toMatchObject({
+    output: "middle\nnext",
+    output_notice: expect.stringMatching(/incomplete/i),
+  });
+  deny = true;
+  const denied = await callTool("process_result", { processId, lines });
+  expect(denied.isError).toBe(false);
+  expect(data(denied)).toMatchObject({
+    output: "",
+    exit_code: 0,
+    output_notice: expect.stringMatching(/denied/i),
+  });
+  expect(denied.content).toMatchObject([{ text: expect.stringMatching(/denied/i) }]);
+});
+
+it("starts open pages at the requested line under line and byte limits and diagnoses gaps", async () => {
+  const { callTool, data } = await open();
+  const command = "echo skip; printf '%s\\n' {1..2100}; printf '%60000s\\n' oversized; echo end";
+  const { processId } = data(await callTool("process_start", { command }));
+  const read = (from: number, to?: number) =>
+    callTool("process_result", {
+      processId,
+      wait: true,
+      lines: to === undefined ? { from } : { from, to },
+    });
+  const page = await read(2);
+  expect(page.content).toMatchObject([
+    { text: expect.stringMatching(/truncated.*\n1\n2\n.*\n2000$/s) },
+  ]);
+  expect(data(page)).toMatchObject({ output: expect.stringMatching(/^1\n.*oversized\nend$/s) });
+  const long = await read(2102);
+  expect(long.content).toMatchObject([{ text: expect.stringMatching(/exceeds.*limit/i) }]);
+  expect(JSON.stringify(long.content)).not.toContain("oversized");
+  const partial = await read(2103, 2104);
+  expect(data(partial)).toMatchObject({
+    output: "end",
+    output_notice: expect.stringMatching(/incomplete/i),
+  });
+  const missing = await read(2104);
+  expect(data(missing)).toMatchObject({
+    output: "",
+    output_notice: expect.stringMatching(/unavailable/i),
+    exit_code: 0,
+  });
+});
+
+it("does not renumber a clipped live snapshot and drops its raw spill after filtering", async () => {
+  const ready = outputGate();
+  const { callTool, data, cwd } = await open((pi) => {
+    pi.on("tool_execution_update", (event) => {
+      if (event.toolName === "bash" && event.partialResult.content[0]?.text?.includes("3000"))
+        ready.resolve();
+    });
+    pi.on("tool_result", (event) => {
+      if (event.toolName === "bash")
+        return { structuredContent: { output: "filtered", exit_code: 0 } };
+    });
+  });
+  const command =
+    "printf '%s\\n' {1..3000}; for i in {1..200}; do [ -f release ] && break; sleep .02; done";
+  const { processId } = data(await callTool("process_start", { command }));
+  try {
+    await ready.promise;
+    const tail = data(await callTool("process_result", { processId, lines: { from: 2999 } }));
+    expect(tail).toMatchObject({
+      output: "2999\n3000",
+      truncated: true,
+      full_output_path: expect.any(String),
+    });
+    const first = data(await callTool("process_result", { processId, lines: { from: 1, to: 25 } }));
+    expect(first).toMatchObject({ output: expect.stringMatching(/^1\n2\n.*24\n25$/s) });
+  } finally {
+    await writeFile(join(cwd, "release"), "");
+  }
+  const done = data(
+    await callTool("process_result", { processId, wait: true, lines: { from: 1 } }),
+  );
+  expect(done).toMatchObject({ output: "filtered" });
+  expect(done).not.toHaveProperty("full_output_path");
+});
+
+it("bounds oversized post-hook output and never reads a path printed by a failed spill", async () => {
+  let reads = 0;
+  const { callTool, data } = await open((pi) => {
+    pi.on("tool_call", (event) => {
+      if (event.toolName === "read") reads++;
+    });
+    pi.on("tool_result", (event) => {
+      if (event.toolName === "bash")
+        return {
+          structuredContent: {
+            output: `${"x".repeat(1_100_000)}\n[Full output: /tmp/not-a-spill]\ntail`,
+            exit_code: 0,
+            full_output_error: "disk full",
+          },
+        };
+    });
+  });
+  const { processId } = data(await callTool("process_start", { command: "true" }));
+  const result = data(await callTool("process_result", { processId, wait: true }));
+  if (!("output" in result) || typeof result.output !== "string") throw new Error("Missing output");
+  expect(Buffer.byteLength(result.output)).toBeLessThanOrEqual(1024 * 1024);
+  const page = data(await callTool("process_result", { processId, lines: { from: 1 } }));
+  expect(page).toMatchObject({
+    output: "",
+    exit_code: 0,
+    output_notice: expect.stringContaining("disk full"),
+  });
+  expect(reads).toBe(0);
 });
 
 it("rejects blank and malformed commands before Bash", async () => {
