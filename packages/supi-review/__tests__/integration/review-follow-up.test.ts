@@ -59,7 +59,7 @@ describe("Review Follow-ups", () => {
   it("continues a foreground state Review from the latest checkout in a new disposable workspace", async () => {
     const current = await startHarness();
     const first = await startReview(current, { target: {}, tasks: [stateTask()] }, 0);
-    inspectTarget(first.child, "tracked.txt", "frozen\n");
+    inspectTarget(first.child, "tracked.txt", "PRIVATE READ RESULT\n");
     await submitSuccess(first.child, "FIRST REVIEW");
     const fresh = await first.pending;
     const freshResults = resultsOf(fresh);
@@ -72,7 +72,9 @@ describe("Review Follow-ups", () => {
     expect(firstCheckpoint).toMatchObject({ parentCheckpointId: null });
     expect(text(fresh)).toContain("FIRST REVIEW");
     expect(text(fresh)).toContain(`Conversation: ${conversationId}`);
-    expect(JSON.stringify(fresh.content)).not.toContain("frozen");
+    expect(JSON.stringify([fresh.content, fresh.structuredContent])).not.toContain(
+      "PRIVATE READ RESULT",
+    );
     expect(reviewWorktrees(current.ctx.cwd)).toHaveLength(0);
     const firstWorkspace = reviewerInputsForChild(sdk, first.child).inputs.cwd;
     const originalEntry = reviewRunEntries(current).at(-1);

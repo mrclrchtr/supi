@@ -17,6 +17,7 @@ import {
 } from "../helpers/background-review.ts";
 import { reviewWorktrees } from "../helpers/git.ts";
 import { flushTasks, pilotRecords } from "../helpers/review-pilot.ts";
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -45,6 +46,37 @@ async function start(ids = ["alpha", "beta"], review: Record<string, unknown> = 
   return { current: harness, batchId: (started.details as { batchId: string }).batchId };
 }
 
+it("projects foreground progress without exposing the assignment or reviewer session", async () => {
+  harness = await reviewHarness(sdk);
+  const current = harness;
+  const tool = getTool(current.pi, "review_run");
+  const updates: unknown[] = [];
+  const pending = tool.execute(
+    "foreground",
+    {
+      mode: "foreground",
+      tasks: [task("alpha")],
+      sharedContext: "PRIVATE ASSIGNMENT",
+    },
+    undefined,
+    (update: unknown) => updates.push(update),
+    current.ctx,
+  );
+  await waitForReviewers(current, 1, pending);
+  await submitReview(sdk, current, "alpha");
+  const result = await pending;
+  expect(updates.length).toBeGreaterThan(0);
+  for (const update of updates) {
+    const data = expectStructuredContent(tool, update);
+    expect(data).toMatchObject({ kind: "review-progress", tasks: [{ taskId: "alpha" }] });
+    expect(JSON.stringify(data)).not.toContain("PRIVATE ASSIGNMENT");
+  }
+  expect(expectStructuredContent(tool, result)).toMatchObject({
+    complete: true,
+    results: [{ assessment: "full", verdict: "pass" }],
+  });
+});
+
 describe("collecting a Background Review", () => {
   it("returns finished task results before completion without the Post-Review Policy", async () => {
     const { current, batchId } = await start();
@@ -52,6 +84,16 @@ describe("collecting a Background Review", () => {
     await vi.waitFor(() => expect(current.child("alpha").runtime.dispose).toHaveBeenCalled());
 
     const partial = await current.invoke("agent_result", { batchId });
+    const tool = getTool(current.pi, "agent_result");
+    expect(tool).toMatchObject({ exposure: "model-only" });
+    expect(expectStructuredContent(tool, partial)).toMatchObject({
+      kind: "review",
+      batchId,
+      complete: false,
+      delivery: [{ taskId: "alpha", status: "new" }],
+      results: [{ taskId: "alpha", assessment: "full", verdict: "issues" }],
+      pending: [{ taskId: "beta" }],
+    });
     const report = text(partial);
     expect(report).toContain("still running");
     expect(report).toContain("## alpha");
@@ -76,6 +118,18 @@ describe("collecting a Background Review", () => {
     expect(current.pi.messages[0]).toMatchObject({ details: { taskIds: ["alpha", "beta"] } });
 
     const complete = await current.invoke("agent_result", { batchId });
+    const delivery = [
+      { taskId: "alpha", status: "repeat" },
+      { taskId: "beta", status: "new" },
+    ];
+    expect(complete.details.delivery).toEqual(delivery);
+    expect(expectStructuredContent(tool, complete)).toMatchObject({
+      kind: "review",
+      batchId,
+      complete: true,
+      delivery,
+      results: [{ verdict: "issues" }, { verdict: "pass" }],
+    });
     expect(text(complete)).toContain("## alpha");
     expect(text(complete)).toContain("The configured Post-Review Policy is `verify`");
     // Usage already reported by the partial collection is not reported again.
@@ -106,7 +160,7 @@ describe("collecting a Background Review", () => {
     expect(lines.slice((output.nextOffset ?? 1) - 1).join("\n")).toContain("end 8.");
   });
 
-  it("returns the same report to repeated and concurrent collections and reports Usage once", async () => {
+  it("preserves assessment facts across repeated and concurrent collections and reports Usage once", async () => {
     const { current, batchId } = await start();
     await submitReview(sdk, current, "alpha", [finding]);
     await submitReview(sdk, current, "beta");
@@ -121,7 +175,16 @@ describe("collecting a Background Review", () => {
     const collections = [...concurrent, repeated];
     const reports = collections.map(text);
     expect(reports[0]).toContain("## alpha");
-    expect(new Set(reports).size).toBe(1);
+    expect(reports[2]).not.toBe(reports[0]);
+    expect(repeated.details.delivery).toEqual([
+      { taskId: "alpha", status: "repeat" },
+      { taskId: "beta", status: "repeat" },
+    ]);
+    const tool = getTool(current.pi, "agent_result");
+    const original = expectStructuredContent(tool, concurrent[0]);
+    for (const result of collections.slice(1)) {
+      expect(expectStructuredContent(tool, result).results).toEqual(original.results);
+    }
     const tokens = collections.map((result) => result.usage?.totalTokens ?? 0);
     expect(tokens.reduce((sum, value) => sum + value, 0)).toBe(30);
     expect(tokens[2]).toBe(0);
@@ -187,9 +250,9 @@ describe("collecting a Background Review", () => {
       wait: true,
     });
     expect(text(collected)).toMatch(/## blind\n[^#]*Status: failed/);
-    expect(text(collected)).toMatch(/## inspected\n[^#]*Verdict: PASS/);
+    expect(text(collected)).toMatch(/inspected.*Verdict: PASS/);
     expect(text(collected)).toMatch(/## outside\n[^#]*Status: failed/);
-    expect(text(collected)).toMatch(/## tracked\n[^#]*Verdict: PASS/);
+    expect(text(collected)).toMatch(/tracked.*Verdict: PASS/);
     const directory = join(current.agentDir, "supi-review", "audits");
     const audits = readdirSync(directory).filter((name) => name.endsWith(".json"));
     expect(audits).toHaveLength(tasks.length);
@@ -223,7 +286,7 @@ describe("collecting a Background Review", () => {
     const collected = await current.invoke("agent_result", { batchId, wait: true });
     const report = text(collected);
     expect(report).toContain("# Review Finished");
-    expect(report).toMatch(/## alpha\n[^#]*Verdict: ISSUES/);
+    expect(report).toMatch(/alpha.*Verdict: ISSUES/);
     expect(report).toMatch(/## beta\n[^#]*Status: failed/);
     expect(report).toMatch(/## gamma\n[^#]*Status: canceled/);
     expect(report).toContain("Some Review Tasks did not complete.");
@@ -331,6 +394,10 @@ describe("collecting a Background Review", () => {
         return result;
       });
     await vi.waitFor(() => expect(updates).toHaveLength(1));
+    expect(expectStructuredContent(tool, updates[0])).toMatchObject({
+      kind: "review-progress",
+      batchId,
+    });
     expect(updates[0]?.details).toMatchObject({
       batchId,
       complete: false,
@@ -486,7 +553,7 @@ describe("measuring a Background Review", () => {
     for (const collected of collections.slice(1)) {
       expect(collected.details).toMatchObject({ batchId, complete: true, executionId });
     }
-    expect(new Set(collections.slice(1).map(text)).size).toBe(1);
+    expect(repeated.details.delivery).toMatchObject([{ status: "repeat" }, { status: "repeat" }]);
     expect(partial.usage?.totalTokens).toBe(15);
     expect(
       collections.slice(1).reduce((total, result) => total + (result.usage?.totalTokens ?? 0), 0),

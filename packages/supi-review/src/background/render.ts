@@ -10,16 +10,17 @@ const firstText = (content: unknown): string => {
 };
 
 /**
- * Render a Background Review `agent_result`: the Review report once complete, else the status line
- * that leads a partial report or a `wait` progress update.
+ * Show delivered tasks even while siblings run. A wait update has only a status line.
  */
 export function renderReviewCollection(
   result: AgentToolResult<unknown>,
   options: { expanded: boolean; isPartial: boolean },
   theme: Theme,
 ) {
-  const details = result.details as { complete?: unknown } | undefined;
-  if (details?.complete === true) return renderRunResult(result, options, theme);
+  const details = result.details as { kind?: unknown } | undefined;
+  if (details?.kind === "review-batch" && !options.isPartial) {
+    return renderRunResult(result, options, theme);
+  }
   return new Text(theme.fg("dim", firstText(result.content).split("\n", 1)[0] ?? ""), 0, 0);
 }
 

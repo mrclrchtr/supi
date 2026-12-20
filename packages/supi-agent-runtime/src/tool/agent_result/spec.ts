@@ -1,5 +1,7 @@
 import { Type } from "typebox";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
+import { delegationResultSchema } from "./delegation-schema.ts";
+import { reviewCollectionSchema } from "./review-schema.ts";
 
 /** Canonical public interface for background result collection. */
 export const agentResultSpec = {
@@ -13,6 +15,7 @@ export const agentResultSpec = {
     openWorldHint: false,
   },
   exposure: "model-only",
+  outputSchema: Type.Union([reviewCollectionSchema, delegationResultSchema]),
   executionMode: "sequential",
   parameters: Type.Object(
     {

@@ -69,6 +69,7 @@ export type {
   AgentRunTranscriptStatusSnapshot,
 } from "./session/transcript-store.ts";
 export { AgentRunTranscriptCapture, AgentRunTranscriptStore } from "./session/transcript-store.ts";
+export { type ReviewOutput, reviewRunOutputSchema } from "./tool/agent_result/review-schema.ts";
 export type {
   AgentRunContext,
   AgentRunContinuation,

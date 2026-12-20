@@ -1,9 +1,13 @@
+import { carriesOnEscalation } from "../../assessment.ts";
 import type { ReviewObligation } from "../../reconciliation-types.ts";
+import type { ReviewTaskResult } from "../../types.ts";
 import type { ReviewCheckpoint, ReviewCheckpointResult } from "./checkpoint-types.ts";
 import type { VerificationSubmission } from "./verification-submission.ts";
 
 /** Reviewer escalation is a binding decision, unlike an unavailable pre-dispatch delta. */
-export function requiresFullReview(result: ReviewCheckpointResult): boolean {
+export function requiresFullReview(
+  result: ReviewCheckpointResult | Extract<ReviewTaskResult, { status: "completed" }>,
+): boolean {
   return result.assessment === "verification" && result.outcome === "full_review_required";
 }
 
@@ -29,7 +33,7 @@ function escalationObligations(
   const prior = new Map(predecessor.result.obligations.map((item) => [item.reference, item]));
   const obligations: ReviewObligation[] = [];
   for (const entry of result.reconciliation) {
-    if (entry.disposition === "open" || entry.disposition === "accepted") continue;
+    if (!carriesOnEscalation(entry)) continue;
     const { reference, finding } = entry;
     obligations.push(
       prior.get(reference) ?? {

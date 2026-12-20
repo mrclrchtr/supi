@@ -133,6 +133,7 @@ function hasCompleteResults(completion: ReviewPilotCompletionRecord): boolean {
   return completion.tasks.every(
     (task) =>
       task.status === "completed" &&
+      task.verificationOutcome === undefined &&
       task.criteriaCoverage === "complete" &&
       task.findings !== undefined,
   );

@@ -6,7 +6,13 @@ import type {
 } from "@mrclrchtr/supi-test-utils/background";
 import { controlledUsage } from "@mrclrchtr/supi-test-utils/background";
 import { expect } from "vitest";
-import { reviewerInputsForChild, task, waitForReviewerStartup } from "./background-review.ts";
+import {
+  finding,
+  reviewerInputsForChild,
+  task,
+  waitForReviewerStartup,
+} from "./background-review.ts";
+import { git } from "./git.ts";
 
 /** Change Review Task builder shared by follow-up tests. */
 export const changeTask = (id = "change") => task(id, "change");
@@ -58,6 +64,34 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     appendTool(child, "read", { path }, content);
   }
 
+  async function submitFields(child: ControlledChild, fields: Record<string, unknown>) {
+    const { inputs } = reviewerInputsForChild(sdk, child);
+    const tool = inputs.customTools.find((candidate) => candidate.name === "submit_review");
+    if (!tool) throw new Error("Missing submit_review.");
+    return tool.execute(
+      `submit-${++messageCounter}`,
+      fields as never,
+      undefined,
+      undefined,
+      undefined as never,
+    );
+  }
+
+  async function submitVerification(child: ControlledChild, fields: Record<string, unknown>) {
+    const result = await submitFields(child, {
+      summary: "Checked tracked.txt",
+      findings: [],
+      criteriaCoverage: { status: "complete" },
+      reconciliation: [
+        { reference: "F1", disposition: "resolved", explanation: "The frozen value was removed." },
+      ],
+      coverage: { status: "complete", checked: "Value replacement", excluded: "Other files" },
+      ...fields,
+    });
+    expect(result).toMatchObject({ details: { assessment: "verification" } });
+    return result;
+  }
+
   // biome-ignore lint/complexity/useMaxParams: test helper mirrors submit_review fields.
   async function submit(
     child: ControlledChild,
@@ -66,21 +100,12 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     reconciliation?: unknown[],
     criteriaCoverage: unknown = { status: "complete" },
   ) {
-    const { inputs } = reviewerInputsForChild(sdk, child);
-    const tool = inputs.customTools.find((candidate) => candidate.name === "submit_review");
-    if (!tool) throw new Error("Missing submit_review.");
-    return tool.execute(
-      `submit-${++messageCounter}`,
-      {
-        summary,
-        findings,
-        criteriaCoverage,
-        ...(reconciliation !== undefined ? { reconciliation } : {}),
-      } as never,
-      undefined,
-      undefined,
-      undefined as never,
-    );
+    return submitFields(child, {
+      summary,
+      findings,
+      criteriaCoverage,
+      ...(reconciliation !== undefined ? { reconciliation } : {}),
+    });
   }
 
   // biome-ignore lint/complexity/useMaxParams: test helper mirrors submit_review fields.
@@ -116,6 +141,20 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     return { pending, child: await waitForChild(current, childIndex, pending) };
   }
 
+  // Establish a real A→B predecessor with one finding before choosing a delivery path.
+  async function verificationBaseline(current: BackgroundHarness, task = changeTask()) {
+    const base = git(current.ctx.cwd, "rev-parse", "HEAD");
+    git(current.ctx.cwd, "commit", "-am", "B");
+    const first = await startReview(
+      current,
+      { target: { committed: { from: base } }, tasks: [task] },
+      0,
+    );
+    inspectTarget(first.child);
+    await submitSuccess(first.child, "ORIGINAL REVIEWER HISTORY", [finding]);
+    return { base, original: first.child, report: await first.pending };
+  }
+
   function resultsOf(result: { details?: unknown }) {
     return (result.details as { results: Array<Record<string, unknown>> }).results;
   }
@@ -138,6 +177,8 @@ export function createReviewFollowUpHelpers(sdk: ControlledSdk) {
     inspectTarget,
     submit,
     submitSuccess,
+    verificationBaseline,
+    submitVerification,
     startReview,
     resultsOf,
     reviewRunEntries,

@@ -18,31 +18,41 @@ import type {
   ReviewTaskResult,
 } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../names.ts";
+import { assessmentHighlights, deliveryLabel } from "./assessment-format.ts";
 import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
-import { formatChangedCriteria, formatTargetDivergence } from "./format.ts";
+import { formatChangedCriteria, formatTargetDivergence, workspaceEndpoints } from "./format.ts";
 import { isFollowUpTask } from "./input-schema.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
+import { pendingReviewTasks } from "./structured.ts";
 
 function countLabel(count: number, singular: string): string {
   return count > 0 ? ` · ${count} ${singular}${count === 1 ? "" : "s"}` : "";
 }
 
-function formatTaskCollapsed(result: ReviewTaskResult, theme: Theme): string {
+function formatTaskCollapsed(
+  result: ReviewTaskResult,
+  details: ReviewBatchDetails,
+  theme: Theme,
+): string {
+  const delivery = deliveryLabel(details, result.taskId);
   const warningLabel = countLabel(result.capabilityWarnings?.length ?? 0, "capability warning");
   const criteriaLabel = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
   if (result.status === "completed") {
     const findingLabel = countLabel(result.findings.length, "finding");
-    return `${result.taskId}: ${formatAssessmentBadge(result, theme)}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${findingLabel}${warningLabel}`)}`;
+    return [
+      `${result.taskId}: ${formatAssessmentBadge(result, theme)}${delivery}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${findingLabel}${warningLabel}`)}`,
+      ...assessmentHighlights(result).map((line) => theme.fg("warning", `  ${line}`)),
+    ].join("\n");
   }
   const label = formatStatusLabel(
     result.status,
     result.status === "failed" ? result.failureCode : undefined,
     result.status === "timeout" ? result.timeoutMs : undefined,
   );
-  return `${result.taskId}: ${theme.fg("warning", label)}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${warningLabel}`)}`;
+  return `${result.taskId}: ${theme.fg("warning", label)}${delivery}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${warningLabel}`)}`;
 }
 
 function formatScopeCount(scope: ReviewScope | undefined): string {
@@ -264,6 +274,8 @@ function renderBackgroundStart(
     .join(` ${theme.fg("dim", "·")} `);
   const lines = [`${theme.fg("warning", "● Background Review started")} ${tasks}`];
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
+  if (details.workspaceReceipt)
+    lines.push(theme.fg("dim", workspaceEndpoints(details.workspaceReceipt)));
   if (expanded)
     lines.push(
       theme.fg(
@@ -274,17 +286,36 @@ function renderBackgroundStart(
   return new Text(lines.join("\n"), 0, 0);
 }
 
+function runningLabel(details: ReviewBatchDetails): string | undefined {
+  if (!("complete" in details) || details.complete !== false) return undefined;
+  const pending = pendingReviewTasks(details);
+  if (!pending.length) return "Finalizing Review";
+  return `Review still running: ${pending.map((task) => task.taskId).join(", ")}`;
+}
+
+function frozenWorkspace(details: ReviewBatchDetails): string {
+  const receipt = details.workspaceReceipt;
+  return `Frozen workspace: ${receipt.status} · ${workspaceEndpoints(receipt)} · live checkout may differ`;
+}
+
 function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
-  const tasks = details.results
-    .map((result) => formatTaskCollapsed(result, theme))
-    .join(` ${theme.fg("dim", "·")} `);
+  const running = runningLabel(details);
+  const tasks = details.results.map((result) => formatTaskCollapsed(result, details, theme));
   const anyChange = details.results.some((result) => result.mode === "change");
   const { additions, deletions, files } = details.snapshot.stats;
   const targetDetail = anyChange
     ? `${files} file${files !== 1 ? "s" : ""} · +${additions.toLocaleString("en-US")} / -${deletions.toLocaleString("en-US")}`
     : "frozen after state";
   return new Text(
-    `${tasks}\n${theme.fg("dim", `${details.snapshot.title} · ${formatScopeCount(details.scope)} (${targetDetail})`)}`,
+    [
+      ...(running ? [theme.fg("warning", running)] : []),
+      ...tasks,
+      theme.fg("dim", frozenWorkspace(details)),
+      theme.fg(
+        "dim",
+        `${details.snapshot.title} · ${formatScopeCount(details.scope)} (${targetDetail})`,
+      ),
+    ].join("\n"),
     0,
     0,
   );
@@ -292,23 +323,28 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
 
 function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   const container = new Container();
-  container.addChild(new Text(theme.fg("accent", theme.bold("Review Finished")), 1, 0));
+  const heading = runningLabel(details) ?? "Review Finished";
+  container.addChild(new Text(theme.fg("accent", theme.bold(heading)), 1, 0));
   container.addChild(new Spacer(1));
   container.addChild(
     new Text(`${theme.fg("dim", "target:")} ${theme.fg("muted", details.snapshot.title)}`, 1, 0),
   );
   container.addChild(new Text(theme.fg("dim", `focus: ${formatScopeCount(details.scope)}`), 1, 0));
-  const receipt = details.workspaceReceipt;
-  container.addChild(
-    new Text(
-      theme.fg(
-        "dim",
-        `workspace: ${receipt.status} · from ${receipt.fromCommit ?? "none"} · to ${receipt.toCommit} · ${receipt.includeUncommittedChanges ? "filesystem frozen" : "committed state"}`,
+  container.addChild(new Text(theme.fg("dim", frozenWorkspace(details)), 1, 0));
+  if (details.output?.truncated) {
+    container.addChild(
+      new Text(
+        theme.fg(
+          "warning",
+          details.output.fullOutputPath
+            ? `Report truncated · full report: ${details.output.fullOutputPath}`
+            : "Report truncated · full report unavailable",
+        ),
+        1,
+        0,
       ),
-      1,
-      0,
-    ),
-  );
+    );
+  }
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) container.addChild(new Text(theme.fg("warning", `target: ${divergence}`), 1, 0));
   for (const notice of formatChangedCriteria(details.results)) {
@@ -324,7 +360,14 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   for (const result of details.results) {
     container.addChild(new Spacer(1));
     container.addChild(
-      new Text(theme.fg("accent", theme.bold(`${result.taskId} (${result.mode})`)), 1, 0),
+      new Text(
+        theme.fg(
+          "accent",
+          theme.bold(`${result.taskId} (${result.mode})${deliveryLabel(details, result.taskId)}`),
+        ),
+        1,
+        0,
+      ),
     );
     container.addChild(new Text(theme.fg("dim", "─".repeat(40)), 1, 0));
     buildTaskSection(container, result, theme);

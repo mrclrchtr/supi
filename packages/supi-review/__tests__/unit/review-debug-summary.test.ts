@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { recordReviewTaskDebugSummary } from "../../src/tool/review_run/debug-summary.ts";
 import type { ReviewTaskResult } from "../../src/types.ts";
 
-const completedResult: ReviewTaskResult = {
+const completedResult = {
   taskId: "spec",
   mode: "state",
   packetHash: "h".repeat(64),
@@ -25,7 +25,7 @@ const completedResult: ReviewTaskResult = {
   summary: "Clean.",
   findings: [],
   criteriaCoverage: { status: "complete" },
-};
+} satisfies ReviewTaskResult;
 
 const input = {
   taskId: "spec",
@@ -61,6 +61,36 @@ describe("recordReviewTaskDebugSummary", () => {
         usage: expect.objectContaining({ reasoning: 25 }),
       }),
     });
+  });
+
+  it("labels incomplete verification without logging a verdict or private scope", () => {
+    configureDebugRegistry({ enabled: true });
+    const { verdict: _, ...common } = completedResult;
+    recordReviewTaskDebugSummary({
+      ...input,
+      result: {
+        ...common,
+        assessment: "verification",
+        outcome: "incomplete",
+        coverage: {
+          status: "incomplete",
+          checked: "PRIVATE",
+          excluded: "PRIVATE",
+          reason: "PRIVATE",
+        },
+        reconciliation: [],
+        obligations: [],
+        accepted: [],
+        reopened: [],
+      },
+    });
+    const event = getDebugEvents({ source: "supi-review" }).events[0];
+    expect(event).toMatchObject({
+      message: expect.stringContaining("verification"),
+      data: { assessment: "verification", outcome: "incomplete" },
+    });
+    expect(event?.data).not.toHaveProperty("verdict");
+    expect(JSON.stringify(event)).not.toContain("PRIVATE");
   });
 
   it("uses final result usage when progress has no usage", () => {

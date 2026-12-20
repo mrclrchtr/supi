@@ -3,12 +3,56 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import agentExtension from "@mrclrchtr/supi-agent/extension";
 import { createOfflineSession, type OfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it } from "vitest";
 import { LocalReviewAuditStore } from "../../src/audit/local-review-audit-store.ts";
+import reviewExtension from "../../src/extension.ts";
 import { registerReviewAuditTool } from "../../src/tool/review_audit/register.ts";
 import { reviewAuditSpec } from "../../src/tool/review_audit/spec.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
+
+it.each(["agent", "review"])(
+  "keeps structured orchestration tools out of Codemode with %s registered first",
+  async (first) => {
+    const cwd = await mkdtemp(join(tmpdir(), "supi-review-tools-"));
+    let offline: OfflineSession | undefined;
+    try {
+      offline = await createOfflineSession({
+        cwd,
+        extensionFactories:
+          first === "review"
+            ? [reviewExtension, agentExtension]
+            : [agentExtension, reviewExtension],
+      });
+      for (const name of ["review_run", "agent_result"]) {
+        expect(offline.session.getToolDefinition(name)).toMatchObject({
+          exposure: "model-only",
+          outputSchema: expect.any(Object),
+        });
+      }
+      const collector = offline.session.getToolDefinition("agent_result");
+      for (const kind of ["review-progress", "delegation-progress"]) {
+        expectStructuredContent(collector, {
+          structuredContent: {
+            kind,
+            batchId: "batch",
+            tasks: [],
+            ...(kind === "delegation-progress" && { completedCount: 0, totalCount: 1 }),
+          },
+        });
+      }
+      const result = await offline.runScript(
+        'return ["review_run" in tools, "agent_result" in tools];',
+      );
+      expect(textContent(result)).toContain("[false,false]");
+      expect(result.isError).toBe(false);
+    } finally {
+      await offline?.dispose();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
 
 function textContent(result: ToolResultMessage): string {
   return result.content

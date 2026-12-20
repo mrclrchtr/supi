@@ -1,17 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReviewCheckpoint } from "../../src/tool/review_run/checkpoint-types.ts";
 import * as execution from "../../src/tool/review_run/execute.ts";
-import {
-  finding,
-  reviewerInputsForChild,
-  reviewHarness,
-  waitForReviewers,
-} from "../helpers/background-review.ts";
+import { reviewHarness, waitForReviewers } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -30,7 +27,8 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const { inspectTarget, resultsOf, submitSuccess } = createReviewFollowUpHelpers(sdk);
+const { inspectTarget, resultsOf, submitSuccess, verificationBaseline, submitVerification } =
+  createReviewFollowUpHelpers(sdk);
 const gaps = ["missing-context", "empty-delta"] as const;
 const resolved = [{ reference: "F1", disposition: "resolved", explanation: "Value replaced." }];
 
@@ -66,27 +64,16 @@ async function escalate(
   gap: (typeof gaps)[number],
 ) {
   inspectTarget(child, "tracked.txt", "fixed\n");
-  const { inputs } = reviewerInputsForChild(sdk, child);
-  const submit = inputs.customTools.find((tool) => tool.name === "submit_review");
-  if (!submit) throw new Error("Missing submit_review.");
-  const result = await submit.execute(
-    "escalate",
-    {
-      summary: "Unable to bound downstream impact.",
-      findings: [],
-      reconciliation: resolved,
-      criteriaCoverage: { status: "complete" },
-      coverage: {
-        status: "unbounded",
-        checked: "Value replacement",
-        excluded: "Dynamic callers",
-        reason: "Cannot identify all consumers.",
-      },
-    } as never,
-    undefined,
-    undefined,
-    undefined as never,
-  );
+  const result = await submitVerification(child, {
+    summary: "Unable to bound downstream impact.",
+    reconciliation: resolved,
+    coverage: {
+      status: "unbounded",
+      checked: "Value replacement",
+      excluded: "Dynamic callers",
+      reason: "Cannot identify all consumers.",
+    },
+  });
   expect(result.details).toMatchObject({ outcome: "full_review_required" });
 
   // Fail capture only after the actual submission has passed its current-evidence gate.
@@ -107,18 +94,8 @@ it.each(gaps)("keeps %s escalation full-only across collection and restart", asy
   harness = await reviewHarness(sdk, {}, { persistentParent: true });
   const current = harness;
   const cwd = current.ctx.cwd;
-  const base = git(cwd, "rev-parse", "HEAD");
-  git(cwd, "commit", "-am", "first change");
-  const first = current.invoke("review_run", {
-    mode: "foreground",
-    target: { committed: { from: base } },
-    tasks: [changeTask()],
-  });
-  await waitForReviewers(current, 1, first);
-  const original = current.child("change");
-  inspectTarget(original);
-  await submitSuccess(original, "ORIGINAL REVIEWER HISTORY", [finding]);
-  const prior = resultsOf(await first)[0]?.checkpoint as ReviewCheckpoint;
+  const { original, report } = await verificationBaseline(current);
+  const prior = resultsOf(report)[0]?.checkpoint as ReviewCheckpoint;
   expect(prior).toMatchObject({ result: { findingReferences: ["F1"] } });
   const { conversationId } = prior;
   writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
@@ -129,6 +106,10 @@ it.each(gaps)("keeps %s escalation full-only across collection and restart", asy
     changeTask("failed"),
   ]);
   const batchId = started.details.batchId;
+  expect(expectStructuredContent(getTool(current.pi, "review_run"), started)).toMatchObject({
+    kind: "review-start",
+    batchId,
+  });
   await waitForReviewers(current, 3);
   const fresh = current.child("fresh");
   const failed = current.child("failed");
@@ -155,7 +136,7 @@ it.each(gaps)("keeps %s escalation full-only across collection and restart", asy
       outcome: "full_review_required",
     });
     expect(partial).not.toHaveProperty("verdict");
-    expect(sibling).toMatchObject({ taskId: "fresh", verdict: "pass" });
+    expect(sibling).toMatchObject({ taskId: "fresh", assessment: "full", verdict: "pass" });
     expect(failure).toMatchObject({ taskId: "failed", status: "failed" });
     expect(failure?.checkpoint).toBeUndefined();
   }
@@ -173,6 +154,26 @@ it.each(gaps)("keeps %s escalation full-only across collection and restart", asy
     result: { assessment: "verification", outcome: "full_review_required" },
   });
   const repeat = await current.invoke("agent_result", { batchId });
+  const output = expectStructuredContent(getTool(current.pi, "agent_result"), repeat);
+  expect(output).toMatchObject({
+    delivery: [{ status: "repeat" }, { status: "repeat" }, { status: "repeat" }],
+    results: [
+      {
+        assessment: "verification",
+        outcome: "full_review_required",
+        coverage: { excluded: "Dynamic callers" },
+        reconciliation: [
+          { reference: "F1", disposition: "resolved", carried: true, blocksAcceptance: true },
+        ],
+      },
+      { assessment: "full", verdict: "pass" },
+      { status: "failed" },
+    ],
+  });
+  expect(JSON.stringify(output)).not.toMatch(
+    /ORIGINAL REVIEWER HISTORY|UNSAVED REVIEWER HISTORY|packetHash|checkpointId/,
+  );
+  expect(JSON.stringify(repeat.content)).toContain("full_review_required");
   expect(resultsOf(repeat).filter((task) => task.checkpoint)).toHaveLength(0);
   await expect(verify(current, conversationId)).rejects.toThrow(/full review/i);
 

@@ -73,7 +73,8 @@ function formatTaskStatus(status) {
 function formatOutcomes(outcomes) {
   return (
     `clean ${outcomes.clean}, findings ${outcomes.findings}, incomplete ${outcomes.incomplete}, ` +
-    `failed ${outcomes.failed}, canceled ${outcomes.canceled}, timeout ${outcomes.timeout}`
+    `failed ${outcomes.failed}, canceled ${outcomes.canceled}, timeout ${outcomes.timeout}` +
+    (outcomes.verification ? `; partial verification ${formatCounts(outcomes.verification)}` : "")
   );
 }
 
@@ -191,6 +192,9 @@ function printReport(report) {
       tasks.comparisons.map((group) => ({
         ...groupColumns(group.comparison),
         tasks: group.total,
+        ...(group.outcomes.verification && {
+          "partial verification": formatCounts(group.outcomes.verification),
+        }),
         clean: group.outcomes.clean,
         findings: group.outcomes.findings,
         incomplete: group.outcomes.incomplete,

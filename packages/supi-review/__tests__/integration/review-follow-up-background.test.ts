@@ -5,6 +5,7 @@ import {
   getDebugEvents,
   subscribeDebugPersistence,
 } from "@mrclrchtr/supi-core/debug";
+import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,6 +17,7 @@ import {
 import { git, reviewWorktrees } from "../helpers/git.ts";
 import { containingLine } from "../helpers/review-fixtures.ts";
 import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -196,8 +198,15 @@ describe("background Review Follow-up collection", () => {
       current.invoke("agent_result", { batchId }, { endTurn: false }),
     ]);
     await current.endTurn();
-    expect(text(repeatA)).toBe(report);
-    expect(text(repeatB)).toBe(report);
+    const tool = getTool(current.pi, "agent_result");
+    const original = expectStructuredContent(tool, collected);
+    expect(JSON.stringify(original)).not.toMatch(
+      /ALPHA EVIDENCE|BETA EVIDENCE|packetHash|checkpointId/,
+    );
+    for (const repeat of [repeatA, repeatB]) {
+      expect(expectStructuredContent(tool, repeat).results).toEqual(original.results);
+      expect(text(repeat)).toMatch(/alpha.*repeat/i);
+    }
     expect(resultsOf(repeatA)[0]?.conversationId).toBe(alphaConversation);
     expect(resultsOf(repeatA)[0]?.findingReferences).toEqual(["F1"]);
     expect(resultsOf(repeatA)[0]?.checkpoint).toBeUndefined();
@@ -229,8 +238,26 @@ describe("background Review Follow-up collection", () => {
       checkpoint: { parentCheckpointId: alphaCheckpoint.checkpointId },
     });
 
+    const followData = expectStructuredContent(getTool(current.pi, "review_run"), continued);
+    expect(followData).toMatchObject({
+      workspaceReceipt: {
+        toCommit: git(cwd, "rev-parse", "HEAD"),
+        includeUncommittedChanges: true,
+      },
+      results: [{ assessment: "full", verdict: "pass" }],
+    });
+    expect(text(continued)).toContain("Reviewed state:");
     // A late repeat of the original collection does not rewind the newer checkpoint.
     const late = await current.invoke("agent_result", { batchId });
+    expect(late.usage).toBeUndefined();
+    expect(expectStructuredContent(tool, late)).toEqual({
+      ...original,
+      delivery: [
+        { taskId: "alpha", status: "repeat" },
+        { taskId: "beta", status: "repeat" },
+      ],
+    });
+    expect(text(late)).toContain("Reviewed state:");
     expect(resultsOf(late)[0]?.conversationId).toBe(alphaConversation);
     expect(resultsOf(late)[0]?.checkpoint).toBeUndefined();
     const { pending: secondFollowUp, child: secondChild } = await startForegroundFollowUp(
@@ -312,7 +339,9 @@ describe("background Review Follow-up collection", () => {
       checkpoint: { parentCheckpointId: firstCheckpoint.checkpointId },
     });
     const repeated = await current.invoke("agent_result", { batchId: successor.batchId });
-    expect(text(repeated)).toBe(text(successorCollected));
+    expect(repeated.structuredContent).toMatchObject({
+      results: (successorCollected.structuredContent as { results: unknown }).results,
+    });
     expect(resultsOf(repeated)[0]?.checkpoint).toBeUndefined();
 
     // A failed background successor releases the lock and keeps the previous checkpoint.
@@ -437,7 +466,9 @@ describe("background Review Follow-up collection", () => {
 
     // A late repeat stays stable and does not leak retrospective content.
     const late = await current.invoke("agent_result", { batchId: initial.batchId });
-    expect(text(late)).toBe(text(collected));
+    expect(late.structuredContent).toMatchObject({
+      results: (collected.structuredContent as { results: unknown }).results,
+    });
     expect(JSON.stringify(late)).not.toContain("DISTINCTIVE RETROSPECTIVE ANSWER");
     expect(resultsOf(late)[0]?.checkpoint).toBeUndefined();
 

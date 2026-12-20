@@ -8,6 +8,7 @@ import { makeInternalVerificationExecute } from "../../src/tool/review_run/execu
 import { finding, reviewerInputsForChild, reviewHarness } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -22,8 +23,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
-const { inspectTarget, resultsOf, reviewRunEntries, startReview, submitSuccess } =
-  createReviewFollowUpHelpers(sdk);
+const {
+  inspectTarget,
+  resultsOf,
+  reviewRunEntries,
+  startReview,
+  submitSuccess,
+  verificationBaseline,
+  submitVerification,
+} = createReviewFollowUpHelpers(sdk);
 
 const decision = "Alice accepts the frozen value for this release.";
 
@@ -40,19 +48,10 @@ async function initialReview(recovery = false) {
     const fallback = { ...current.ctx.model, id: "fallback" };
     current.ctx.modelRegistry.getAvailable = () => [fallback];
   }
-  const base = git(cwd, "rev-parse", "HEAD");
-  git(cwd, "commit", "-am", "B");
-  const first = await startReview(
-    current,
-    {
-      target: { committed: { from: base } },
-      tasks: [{ ...changeTask(), instructions: `Review the value.\n${decision}` }],
-    },
-    0,
-  );
-  inspectTarget(first.child);
-  await submitSuccess(first.child, "Original assessment", [finding]);
-  await first.pending;
+  const { base } = await verificationBaseline(current, {
+    ...changeTask(),
+    instructions: `Review the value.\n${decision}`,
+  });
   const latest = () => {
     const saved = readSavedReviewConversations(reviewRunEntries(current)).conversations[0];
     if (!saved?.latest || saved.unavailableReason)
@@ -85,29 +84,12 @@ const resolved = {
   explanation: "The frozen value was removed.",
 };
 async function verify(child: ControlledChild, fields: Record<string, unknown>) {
-  const { inputs } = reviewerInputsForChild(sdk, child);
-  const tool = inputs.customTools.find((candidate) => candidate.name === "submit_review");
-  if (!tool) throw new Error("Missing verification submission tool");
-  const result = await tool.execute(
-    "submit",
-    {
-      summary: "Checked tracked.txt",
-      findings: [],
-      criteriaCoverage: { status: "complete" },
-      reconciliation: [resolved],
-      coverage: { status: "complete", checked: "Value replacement", excluded: "Other files" },
-      ...fields,
-    } as never,
-    undefined,
-    undefined,
-    undefined as never,
-  );
-  expect(result).toMatchObject({ details: { assessment: "verification" } });
+  await submitVerification(child, fields);
   child.finish("Checked tracked.txt");
 }
 
 it("uses B→C and C→D for verification, carries F1 and returns to A→E for a full review", async () => {
-  const { original, base, latest, next } = await initialReview();
+  const { current, original, base, latest, next } = await initialReview();
   const c = await next("C");
   expect(c.child.session.prompt.mock.calls[0]?.[0]).toContain(
     `git diff --cached ${original.round?.target.toCommit} --`,
@@ -131,7 +113,26 @@ it("uses B→C and C→D for verification, carries F1 and returns to A→E for a
   );
   inspectTarget(d.child, "tracked.txt", "D\n");
   await verify(d.child, {});
-  const verified = resultsOf(await d.pending)[0];
+  const delivered = await d.pending;
+  const data = expectStructuredContent(getTool(current.pi, "review_run"), delivered);
+  expect(data).toMatchObject({
+    complete: true,
+    workspaceReceipt: {
+      fromCommit: base,
+      toCommit: git(current.ctx.cwd, "rev-parse", "HEAD"),
+      includeUncommittedChanges: true,
+    },
+    results: [
+      {
+        assessment: "verification",
+        outcome: "verified",
+        coverage: { checked: "Value replacement", excluded: "Other files" },
+      },
+    ],
+  });
+  expect(JSON.stringify(data)).not.toContain(decision);
+  expect(JSON.stringify(delivered.content)).toContain("Reviewed state:");
+  const verified = resultsOf(delivered)[0];
   expect(verified).toMatchObject({ outcome: "verified", obligations: [] });
   expect(verified).not.toHaveProperty("verdict");
   expect(latest().round?.lastFullCheckpointId).toBe(original.checkpointId);
@@ -223,7 +224,23 @@ it("retains authorized limitations across recovery, verification and a full revi
       },
     ],
   });
-  expect(resultsOf(await c.pending)[0]).toMatchObject({
+  const delivered = await c.pending;
+  expect(delivered.structuredContent).toMatchObject({
+    results: [
+      {
+        accepted: [
+          {
+            reference: "F1",
+            title: finding.title,
+            blocksAcceptance: true,
+            explanation: "Authorized exception",
+          },
+        ],
+      },
+    ],
+  });
+  expect(JSON.stringify(delivered.structuredContent)).not.toContain(decision);
+  expect(resultsOf(delivered)[0]).toMatchObject({
     outcome: "verified",
     submissionRecovery: { status: "succeeded" },
   });
@@ -262,7 +279,7 @@ it("retains authorized limitations across recovery, verification and a full revi
   await expect(submit([])).rejects.toThrow(/new evidence/i);
   await submit(reopened);
   f.child.finish("Reopened F1");
-  await f.pending;
+  expect((await f.pending).structuredContent).toMatchObject({ results: [{ reopened }] });
   expect(latest().result.accepted).toBeUndefined();
   expect(latest().result).toMatchObject({ reopened, findingReferences: ["F2"], verdict: "issues" });
 });

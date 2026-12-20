@@ -1,4 +1,4 @@
-import type { AcceptedLimitation } from "../../assessment.ts";
+import { type AcceptedLimitation, carriesOnEscalation } from "../../assessment.ts";
 import { formatCriteriaChange } from "../../criteria-change-format.ts";
 import {
   type ReviewFindingDispositionKind,
@@ -16,7 +16,10 @@ import type {
 } from "../../types.ts";
 import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
+import { assessmentDetails, assessmentOverview } from "./assessment-format.ts";
+import { requiresFullReview } from "./checkpoint-carry.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
+import { pendingReviewTasks } from "./structured.ts";
 
 /** Shared one-line Review Follow-up selector guidance for reports and TUI details. */
 export const REVIEW_FOLLOW_UP_HINT = `continue with ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }]`;
@@ -171,9 +174,13 @@ export function reconciliationFacts(
   if (reconciliation.length === 0) {
     return (result.obligations ?? []).map(carriedObligationFacts);
   }
-  return reconciliation.map((entry) =>
-    reconciliationEntryFacts(entry, result.findings, references),
-  );
+  const escalated = requiresFullReview(result);
+  return reconciliation.map((entry) => {
+    const facts = reconciliationEntryFacts(entry, result.findings, references);
+    return escalated && carriesOnEscalation(entry)
+      ? { ...facts, carriedLabel: " (reassess in full)" }
+      : facts;
+  });
 }
 
 function appendReconciliation(
@@ -238,12 +245,7 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
     return lines;
   }
 
-  lines.push(
-    result.assessment === "verification"
-      ? `Partial verification: ${result.outcome}`
-      : `Verdict: ${result.verdict.toUpperCase()}`,
-    formatFindingCounts(result.findingCounts),
-  );
+  lines.push(formatFindingCounts(result.findingCounts));
   if (result.criteriaCoverage.status === "incomplete") {
     lines.push(`Criteria coverage: incomplete — ${result.criteriaCoverage.reason}`);
   }
@@ -252,20 +254,27 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
       `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
     );
   }
-  lines.push("", result.summary);
+  lines.push(...assessmentDetails(result), "", result.summary);
   const stableReferences = findingReferences(result);
   appendCurrentFindings(lines, result, references, stableReferences);
   appendReconciliation(lines, result, stableReferences);
   return lines;
 }
 
+/** Render the actual frozen endpoints, not requested revisions or the current checkout. */
+export function workspaceEndpoints(receipt: ReviewBatchDetails["workspaceReceipt"]): string {
+  return [
+    `from ${receipt.fromCommit ?? "none"}`,
+    `to ${receipt.toCommit}`,
+    receipt.includeUncommittedChanges ? "uncommitted changes included" : "committed state only",
+  ].join(" · ");
+}
+
 /** One-line Review Workspace Receipt: the exact frozen state the Reviewers inspected. */
 export function formatWorkspaceReceipt(receipt: ReviewBatchDetails["workspaceReceipt"]): string {
   return [
     `Workspace receipt: ${receipt.status}`,
-    `from ${receipt.fromCommit ?? "none"}`,
-    `to ${receipt.toCommit}`,
-    receipt.includeUncommittedChanges ? "uncommitted changes included" : "committed state only",
+    workspaceEndpoints(receipt),
     `${receipt.changedPathCount} changed paths`,
     receipt.observedDiffHash,
   ].join(" · ");
@@ -304,14 +313,18 @@ export function formatReviewBatch(
   const executionId = details.executionId;
   const references = Boolean(executionId);
   const lines = [
-    options.running ? "# Review Still Running" : "# Review Finished",
+    options.running
+      ? pendingReviewTasks(details).length
+        ? "# Review Still Running"
+        : "# Finalizing Review"
+      : "# Review Finished",
     "",
     ...(references ? [`Review ID: ${executionId}`] : []),
-    `Target: ${details.snapshot.title}`,
-    `Focus: ${formatScopeFocus(details.scope)}`,
     formatWorkspaceReceipt(details.workspaceReceipt),
   ];
   if (options.reviewedStateNote) lines.push(options.reviewedStateNote);
+  lines.push(...assessmentOverview(details));
+  lines.push(`Target: ${details.snapshot.title}`, `Focus: ${formatScopeFocus(details.scope)}`);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) lines.push(`Target warning: ${divergence}`);
   lines.push(...formatChangedCriteria(details.results));

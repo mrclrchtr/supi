@@ -1,12 +1,21 @@
 import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { DelegationController, ManagedBatch } from "../../delegation/controller.ts";
-import { buildCollectedResult } from "./result.ts";
+import { buildCollectedResult, publicTaskProgress } from "./result.ts";
 
 /** Live batch progress streamed while `agent_result` waits for a Delegation Batch. */
 export function delegationProgress(batch: ManagedBatch): AgentToolResult<Record<string, unknown>> {
+  const { batchId } = batch.handle;
+  const progress = batch.handle.progress();
   return {
     content: [{ type: "text", text: "Waiting for Agent Run results…" }],
-    details: { batchId: batch.handle.batchId, ...batch.handle.progress() },
+    details: { batchId, ...progress },
+    structuredContent: {
+      kind: "delegation-progress",
+      batchId,
+      completedCount: progress.completedCount,
+      totalCount: progress.totalCount,
+      tasks: progress.tasks.map(publicTaskProgress),
+    },
   };
 }
 

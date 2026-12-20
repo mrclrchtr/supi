@@ -173,7 +173,8 @@ function findingCountsMatchFindings(
 ): boolean {
   let blocking = 0;
   const byImpact = { low: 0, medium: 0, high: 0 };
-  for (const finding of findings) {
+  for (const [index, finding] of findings.entries()) {
+    if (finding.position !== index) return false;
     if (finding.blocksAcceptance) blocking++;
     byImpact[finding.impact]++;
   }
@@ -232,33 +233,31 @@ function isRecovery(value: unknown): value is ReviewPilotRecoveryObservation {
   return value.status === recoveryObservationStatus(value.attempts);
 }
 
-function hasCompletedFindingData(
-  findingCounts: unknown,
-  findings: unknown,
-  verdict: TaskVerdict,
-  criteriaCoverage: "complete" | "incomplete",
-): boolean {
-  if ((findingCounts === undefined) !== (findings === undefined)) return false;
-  if (findingCounts === undefined || findings === undefined) return true;
+function isCompletedTaskObservation(value: Record<string, unknown>): boolean {
+  const { verdict, verificationOutcome, criteriaCoverage, findingCounts, findings } = value;
+  if (value.failureCode !== undefined || !isCriteriaCoverageStatus(criteriaCoverage)) return false;
+  // Legacy full assessments may lack finding metadata.
+  if (findingCounts === undefined && findings === undefined) {
+    return verificationOutcome === undefined && isTaskVerdict(verdict);
+  }
   if (!isFindingCounts(findingCounts)) return false;
   if (!Array.isArray(findings) || !findings.every(isFindingObservation)) return false;
-  if (!findings.every((finding, index) => finding.position === index)) return false;
+  if (!findingCountsMatchFindings(findingCounts, findings)) return false;
+  if (verificationOutcome === undefined) {
+    return verdict === expectedVerdict(findingCounts, criteriaCoverage);
+  }
+  if (verdict !== undefined) return false;
+  if (verificationOutcome === "full_review_required") return true;
+  if (findingCounts.blocking > 0) return verificationOutcome === "issues";
   return (
-    findingCountsMatchFindings(findingCounts, findings) &&
-    verdict === expectedVerdict(findingCounts, criteriaCoverage)
+    verificationOutcome === "incomplete" ||
+    (verificationOutcome === "verified" && criteriaCoverage === "complete")
   );
-}
-
-function isCompletedTaskObservation(value: Record<string, unknown>): boolean {
-  if (value.failureCode !== undefined) return false;
-  const verdict = value.verdict;
-  const criteriaCoverage = value.criteriaCoverage;
-  if (!isTaskVerdict(verdict) || !isCriteriaCoverageStatus(criteriaCoverage)) return false;
-  return hasCompletedFindingData(value.findingCounts, value.findings, verdict, criteriaCoverage);
 }
 
 function isIncompleteTaskObservation(value: Record<string, unknown>): boolean {
   if (
+    value.verificationOutcome !== undefined ||
     value.verdict !== undefined ||
     value.criteriaCoverage !== undefined ||
     value.findingCounts !== undefined ||

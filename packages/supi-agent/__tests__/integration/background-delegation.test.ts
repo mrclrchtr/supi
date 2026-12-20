@@ -1,4 +1,6 @@
 import { getTool } from "@mrclrchtr/supi-test-utils";
+import type { TSchema } from "typebox";
+import { Value } from "typebox/value";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RegisteredAgentRunTool, render, theme } from "../helpers/agent-run-fixtures.ts";
 import { backgroundHarness, task } from "../helpers/background-harness.ts";
@@ -31,9 +33,29 @@ describe("background delegation through registered tools", () => {
       complete: false,
       pending: [expect.objectContaining({ taskId: "slow" })],
     });
+    const { outputSchema } = getTool(harness.pi, "agent_result") as unknown as {
+      outputSchema: TSchema;
+    };
+    const data = JSON.parse(JSON.stringify(first.structuredContent));
+    expect(Value.Check(outputSchema, data)).toBe(true);
+    expect(data).toMatchObject({
+      kind: "delegation",
+      batchId,
+      complete: false,
+      alreadyCollected: false,
+      tasks: [{ taskId: "fast", status: "completed", finalText: "Fast result" }],
+      pending: [{ taskId: "slow" }],
+    });
+    expect(JSON.stringify(data)).not.toMatch(
+      /checkpoint|conversationViews|finalTextFull|fullTextPath|recentActivity|taskMetadata|usageReceipt/,
+    );
+    expect(
+      Value.Check(outputSchema, { ...data, tasks: [{ ...data.tasks[0], checkpoint: {} }] }),
+    ).toBe(false);
     expect(first.usage?.totalTokens).toBe(15);
     expect(JSON.stringify(first.content)).not.toContain("Already collected");
     const repeated = await harness.invoke("agent_result", { batchId });
+    expect(repeated.structuredContent).toMatchObject({ alreadyCollected: true, tasks: data.tasks });
     expect(repeated.usage).toBeUndefined();
     expect(JSON.stringify(repeated.content)).toContain("Already collected; no new Usage.");
     expect(JSON.stringify(repeated.content)).toContain("Fast result");
@@ -56,6 +78,36 @@ describe("background delegation through registered tools", () => {
         "Already collected; no new Usage.",
       );
     }
+  });
+
+  it("streams public task progress matching the registered result schema", async () => {
+    harness = await backgroundHarness(sdk);
+    const {
+      details: { batchId },
+    } = await harness.invoke("agent_run", { tasks: [task()] });
+    await vi.waitFor(() => expect(harness?.children[0]?.session.isStreaming).toBe(true));
+    const tool = getTool(harness.pi, "agent_result");
+    const { outputSchema } = tool as unknown as { outputSchema: TSchema };
+    const updates: unknown[] = [];
+    const waiting = tool.execute(
+      "wait",
+      { batchId, wait: true },
+      undefined,
+      (update: { structuredContent: unknown }) => updates.push(update.structuredContent),
+      harness.ctx,
+    );
+    harness.child("one").finish("Done");
+    await waiting;
+    const progress = JSON.parse(JSON.stringify(updates[0]));
+    expect(Value.Check(outputSchema, progress)).toBe(true);
+    expect(progress).toMatchObject({
+      kind: "delegation-progress",
+      batchId,
+      totalCount: 1,
+      completedCount: 0,
+      tasks: [{ taskId: "one" }],
+    });
+    expect(progress.tasks[0]).not.toHaveProperty("recentActivity");
   });
 
   it("does not label an empty pending collection as already collected", async () => {

@@ -1,4 +1,5 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssessmentResult } from "../assessment.ts";
 import type { ReviewThinkingLevel } from "../thinking.ts";
 import type {
   ChildFailureCode,
@@ -107,8 +108,10 @@ export interface ReviewPilotTaskObservation {
   requestedThinkingLevel: ReviewThinkingLevel;
   /** Effective level clamped for the resulting model. */
   effectiveThinkingLevel: ModelThinkingLevel;
-  /** Present only for completed tasks; never fabricated for a failure. */
+  /** Present only for completed full assessments. */
   verdict?: TaskVerdict;
+  /** Mutually exclusive with verdict; no private scope or reconciliation text. */
+  verificationOutcome?: AssessmentResult["outcome"];
   /** Criteria Coverage status only, without its reason text. */
   criteriaCoverage?: CriteriaCoverage["status"];
   findingCounts?: FindingCounts;

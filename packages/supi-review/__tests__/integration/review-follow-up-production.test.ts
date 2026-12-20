@@ -34,7 +34,7 @@ describe("Review Follow-ups through default production tooling", () => {
       { target: {}, tasks: [{ ...stateTask("alpha"), instructions: "Review alpha carefully." }] },
       0,
     );
-    inspectTarget(ready.child, "tracked.txt", "frozen\n");
+    inspectTarget(ready.child, "tracked.txt", "PRIVATE READ RESULT\n");
     await submitSuccess(ready.child, "ALPHA FIRST", [finding]);
     const first = await ready.pending;
     const conversationId = resultsOf(first)[0]?.conversationId as string;
@@ -57,7 +57,7 @@ describe("Review Follow-ups through default production tooling", () => {
     const fresh = children.find((child) => child !== continued);
     if (!continued || !fresh) throw new Error("Missing mixed Reviewer children.");
     expect(JSON.stringify(fresh.session.sessionManager.getEntries())).not.toContain("ALPHA FIRST");
-    inspectTarget(continued, "tracked.txt", "frozen\n");
+    inspectTarget(continued, "tracked.txt", "PRIVATE READ RESULT\n");
     await submitSuccess(
       continued,
       "ALPHA SECOND",
@@ -83,7 +83,9 @@ describe("Review Follow-ups through default production tooling", () => {
     expect(report).toContain(`## fresh`);
     expect(report).toContain(`Conversation: ${freshConversation}`);
     expect(JSON.stringify(mixed.content)).not.toContain("ALPHA FIRST");
-    expect(JSON.stringify(mixed.content)).not.toContain("frozen");
+    expect(JSON.stringify([mixed.content, mixed.structuredContent])).not.toContain(
+      "PRIVATE READ RESULT",
+    );
     expect(reviewWorktrees(cwd)).toHaveLength(0);
   });
 

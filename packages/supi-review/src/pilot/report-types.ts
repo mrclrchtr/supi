@@ -1,6 +1,6 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ReviewMode, SubmissionRecoveryAttempt } from "../types.ts";
-import type { ReviewPilotRecoveryAttemptKind } from "./records.ts";
+import type { ReviewPilotRecoveryAttemptKind, ReviewPilotTaskObservation } from "./records.ts";
 
 /** Time window of a local Review pilot report; epoch milliseconds, `since` inclusive, `until` exclusive. */
 export interface ReviewPilotReportWindow {
@@ -48,6 +48,10 @@ export interface ReviewPilotTaskStatusCounts {
 
 /** Outcome partition of observed Review Tasks, separating clean and incomplete work from non-success. */
 export interface ReviewPilotTaskOutcomes {
+  /** Counts of partial assessments, omitted when none were observed. */
+  readonly verification?: Partial<
+    Record<NonNullable<ReviewPilotTaskObservation["verificationOutcome"]>, number>
+  >;
   /** Completed with complete Criteria Coverage and the `pass` Task Verdict. */
   readonly clean: number;
   /** Completed with complete Criteria Coverage and findings. */

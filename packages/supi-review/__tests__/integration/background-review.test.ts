@@ -145,7 +145,7 @@ describe("Background Review through registered tools", () => {
     const result = await running;
     expect(text(result)).toContain("Verdict: ISSUES");
     expect(text(result)).toContain("The configured Post-Review Policy is `verify`");
-    expect(text(result)).not.toContain("live checkout may differ");
+    expect(text(result)).toContain("live checkout may differ");
     expect(result.usage?.totalTokens).toBe(15);
     expect(current.pi.messages).toHaveLength(0);
   });

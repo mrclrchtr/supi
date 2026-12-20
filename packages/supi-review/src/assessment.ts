@@ -34,6 +34,14 @@ export type AssessmentResult =
   | { readonly assessment: "full"; readonly verdict: TaskVerdict; readonly outcome?: never }
   | VerificationResult;
 
+/** Unbounded impact leaves even locally resolved findings due for full reassessment.
+ * Open links already have a current finding; accepted limitations remain authorized. */
+export function carriesOnEscalation(
+  entry: ReviewFindingReconciliation | AcceptedLimitation,
+): boolean {
+  return entry.disposition !== "open" && entry.disposition !== "accepted";
+}
+
 /** Derive from validated current evidence, not caller dispositions or historical severity. */
 export function assessVerification({
   criteriaCoverage,

@@ -404,6 +404,8 @@ export interface TextPageReference {
 
 export interface ReviewBatchDetails {
   kind: "review-batch";
+  /** Per-collection visibility on the active branch, independent of Usage and checkpoints. */
+  delivery?: { taskId: string; status: "new" | "repeat" }[];
   /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */
   executionId?: string;
   snapshot: ReviewSnapshotSummary;

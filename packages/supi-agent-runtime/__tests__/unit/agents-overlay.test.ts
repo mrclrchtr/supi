@@ -228,6 +228,24 @@ describe("AgentsDialog", () => {
     expect(text).toContain("Result: The path check misses a traversal case.");
   });
 
+  it("keeps a partial outcome distinct from a verdict in the preview and conversation", () => {
+    const review = makeAgentsRun({
+      kind: "Reviewer",
+      label: "change verification",
+      active: false,
+      status: "completed",
+      result: { display: { outcome: "partial verification: full review required" } },
+    });
+    const dialog = new AgentsDialog(data({ runs: [review] }), dependencies());
+    dialog.handleInput("\t");
+    for (const key of ["", "\n"]) {
+      if (key) dialog.handleInput(key);
+      const text = dialog.render(160).join("\n");
+      expect(text).toContain("partial verification: full review required");
+      expect(text).not.toContain("verdict");
+    }
+  });
+
   it("opens a full-width conversation and returns to the list before it closes", () => {
     const done = vi.fn();
     const dialog = new AgentsDialog(data(), dependencies({ done }));

@@ -115,6 +115,9 @@ describe("the Review Indicator", () => {
     const batchId = await startReview(current, ["alpha", "beta"]);
     await waitForReviewers(current, 2);
     await submitReview(sdk, current, "alpha", [finding]);
+    await vi.waitFor(() => expect(statusLine(current)).toContain("review 1/2"));
+    await current.invoke("agent_result", { batchId });
+    expect(statusLine(current)).toContain("review 1/2");
     await submitReview(sdk, current, "beta");
     await vi.waitFor(() => expect(statusLine(current)).toBe("review ready"));
 

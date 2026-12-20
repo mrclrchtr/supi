@@ -1,7 +1,9 @@
 import { validateToolArguments } from "@earendil-works/pi-ai";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { type Theme, truncateHead } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
+import { renderReviewCollection } from "../../src/background/render.ts";
+import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
 import { renderRunCall, renderRunResult } from "../../src/tool/review_run/render.ts";
 import { reviewRunSpec } from "../../src/tool/review_run/spec.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../src/types.ts";
@@ -67,6 +69,110 @@ const details: ReviewBatchDetails = {
 };
 
 describe("review_run TUI", () => {
+  it("keeps partial escalation and delivery visible before long sibling reports", () => {
+    const { verdict: _verdict, ...base } = completedResult(details.results[0]);
+    const partial: ReviewTaskResult = {
+      ...base,
+      taskId: "fixes",
+      mode: "change",
+      assessment: "verification",
+      outcome: "full_review_required",
+      coverage: {
+        status: "unbounded",
+        reason: "Unknown callers",
+        checked: "Parser",
+        excluded: "Consumers",
+      },
+      summary: "Further inspection needed.",
+      findings: [finding("Parser regression", { blocksAcceptance: true })],
+      findingCounts: {
+        total: 1,
+        blocking: 1,
+        nonBlocking: 0,
+        byImpact: { high: 0, medium: 1, low: 0 },
+      },
+      obligations: [],
+      reconciliation: [
+        {
+          reference: "F2",
+          disposition: "resolved",
+          explanation: "Local fix confirmed.",
+          finding: finding("Old blocker", { blocksAcceptance: true }),
+        },
+      ],
+      accepted: [
+        {
+          reference: "F1",
+          disposition: "accepted",
+          explanation: "Legacy support waived.",
+          authorization: "private quote",
+          finding: finding("Old limitation"),
+        },
+      ],
+      reopened: [],
+    };
+    const batch: ReviewBatchDetails = {
+      ...details,
+      workspaceReceipt: {
+        ...details.workspaceReceipt,
+        toCommit: "b".repeat(40),
+        includeUncommittedChanges: false,
+      },
+      review: {
+        tasks: [...details.review.tasks, { id: "fixes", mode: "change", instructions: "Verify" }],
+      },
+      results: [partial],
+    };
+    const collection = {
+      ...batch,
+      complete: false,
+      delivery: [{ taskId: "fixes", status: "repeat" as const }],
+    };
+    const mixed = {
+      ...collection,
+      complete: true,
+      results: [{ ...completedResult(details.results[0]), summary: "x\n".repeat(2500) }, partial],
+      delivery: [...collection.delivery, { taskId: "state", status: "new" as const }],
+    };
+    const head = truncateHead(formatReviewBatch(mixed));
+    expect(head.truncated).toBe(true);
+    expect(containingLine(head.content, "state", "new")).toContain("PASS");
+    expect(containingLine(head.content, "fixes", "repeat")).toContain("full_review_required");
+    expect(head.content).toContain("Parser regression");
+    expect(head.content).toContain("Consumers");
+    expect(containingLine(head.content, "Old blocker")).toMatch(/reassess/i);
+
+    for (const expanded of [false, true]) {
+      const options = { expanded, isPartial: false };
+      const foreground = renderRunResult({ details: batch }, options, theme).render(240).join("\n");
+      const background = renderReviewCollection(
+        { content: [], details: collection },
+        options,
+        theme,
+      )
+        .render(240)
+        .join("\n");
+      expect(background).toMatch(/still running/i);
+      expect(background).toContain("repeat");
+      expect(background).toContain("state");
+      expect(background).not.toContain("Review Finished");
+      expect(foreground).not.toContain("repeat");
+      for (const output of [foreground, background, formatReviewBatch(batch)]) {
+        expect(output).toMatch(/partial verification/i);
+        expect(output).toContain("full_review_required");
+        expect(output).not.toContain("PASS");
+        expect(output).toContain("Parser regression");
+        expect(output).toContain("Unknown callers");
+        expect(output).toContain("Consumers");
+        expect(output).toContain("1 accepted");
+        expect(output).toContain("b".repeat(40));
+        expect(output).toContain("committed state only");
+        expect(output).not.toContain("private quote");
+      }
+      expect(background.includes("Legacy support waived")).toBe(expanded);
+    }
+  });
+
   it.each([
     [
       "a current filesystem state batch",

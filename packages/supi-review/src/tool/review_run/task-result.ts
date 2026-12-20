@@ -46,7 +46,7 @@ export function toTaskResult(
       result.value as Parameters<typeof normalizeReviewSubmission>[0],
       reconciliation ? { reconciliation } : {},
     );
-    return { status: "completed", ...identity, ...normalized };
+    return { status: "completed", ...identity, assessment: "full", ...normalized };
   }
   if (result.kind === "failed") {
     return { status: "failed", ...identity, ...failureDetails(result) };

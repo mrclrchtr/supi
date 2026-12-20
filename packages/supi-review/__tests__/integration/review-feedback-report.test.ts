@@ -175,7 +175,7 @@ describe("Review report finding references", () => {
     expect(pilotRecords(current.manager.getBranch())[0]?.executionId).toBe(executionId);
 
     const repeated = await current.invoke("agent_result", { batchId });
-    expect(text(repeated)).toBe(completeReport);
+    expect(text(repeated)).toContain(`Pass executionId ${JSON.stringify(executionId)}`);
     expect((repeated.details as { executionId?: string }).executionId).toBe(executionId);
   });
 
@@ -367,6 +367,13 @@ describe("post-review feedback behavior", () => {
   it("never adds a feedback request to a partial collection even when the Review is measured", () => {
     const result = collectReviewBatch(partialBatch(measuredFindingReview), "/repo");
     expect(text(result)).toContain("Review ID: execution-partial");
+    expect(text(result)).toMatch(/finalizing/i);
+    expect(text(result)).not.toMatch(/still running/i);
+    expect(result.structuredContent).toMatchObject({
+      complete: false,
+      phase: "finalizing",
+      pending: [],
+    });
     expect(text(result)).toContain("[alpha#0] Bug");
     expect(text(result)).not.toContain("review_feedback");
     expect(text(result)).not.toContain("The configured Post-Review Policy is");

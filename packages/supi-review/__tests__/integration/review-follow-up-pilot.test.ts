@@ -95,7 +95,8 @@ describe("Review Follow-up pilot interaction", () => {
     });
 
     const repeated = await current.invoke("agent_result", { batchId: firstDetails.batchId });
-    expect(text(repeated)).toBe(firstReport);
+    expect(text(repeated)).toContain(PREDECESSOR_TITLE);
+    expect(repeated.details).toMatchObject({ delivery: [{ taskId: "alpha", status: "repeat" }] });
     expect(JSON.stringify(pilotRecords(current.manager.getBranch()))).toBe(
       JSON.stringify(afterCollection),
     );
@@ -198,7 +199,10 @@ describe("Review Follow-up pilot interaction", () => {
     const repeatedFollow = await current.invoke("agent_result", {
       batchId: followDetails.batchId,
     });
-    expect(text(repeatedFollow)).toBe(followText);
+    expect(text(repeatedFollow)).toContain(CURRENT_TITLE);
+    expect(repeatedFollow.details).toMatchObject({
+      delivery: [{ taskId: "alpha", status: "repeat" }],
+    });
     expect(pilotRecords(current.manager.getBranch())).toHaveLength(followRecords.length);
     expect(readReviewPilotReport({ sessionsDir: join(cwd, "sessions") }).reviews).toMatchObject({
       starts: 2,

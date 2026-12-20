@@ -32,6 +32,7 @@ import {
   buildRunResult,
   type ReviewCheckpointAssembly,
 } from "./result.ts";
+import { reviewProgressOutput } from "./structured.ts";
 import {
   applyVerificationRequests,
   type ResolvedReviewSelection,
@@ -149,7 +150,13 @@ function makeForegroundUpdate(
 ): ReviewExecutionUpdate {
   const wrapped: ReviewExecutionUpdate = (result) => {
     run?.update(result.details);
-    onUpdate?.(result);
+    if (onUpdate) {
+      const update = {
+        ...result,
+        structuredContent: reviewProgressOutput(input.review.tasks, result.details),
+      };
+      onUpdate(update);
+    }
   };
   wrapped({
     content: [{ type: "text", text: "Starting review…" }],

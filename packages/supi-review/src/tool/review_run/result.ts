@@ -30,7 +30,12 @@ import {
   type ReviewBatchFormatOptions,
 } from "./format.ts";
 import { withPostReviewInstruction } from "./post-policy.ts";
+import { reviewReportOutput, reviewStartOutput } from "./structured.ts";
 import type { PreparedReview, runReview } from "./workflow.ts";
+
+/** All delivered assessments describe the original frozen snapshot, including repeat reads. */
+export const REVIEWED_STATE_NOTE =
+  "Reviewed state: the frozen Review Workspace in the receipt above. The live checkout may differ since the Review started; check each finding against it before acting.";
 
 /** Completed variant of the review_run workflow outcome. */
 export type CompletedReviewOutcome = Extract<
@@ -53,6 +58,8 @@ export interface ReviewCheckpointAssembly {
 /** Options for assembling one completed Review result. */
 export interface BuildRunResultOptions extends ReviewRunResultOptions {
   readonly checkpoints?: ReviewCheckpointAssembly;
+  /** Background identity and branch-specific delivery metadata; never part of a checkpoint. */
+  readonly collection?: { batchId: string; delivery: NonNullable<ReviewBatchDetails["delivery"]> };
   /** Preassembled results for one collection after checkpoint payload selection. */
   readonly storedResults?: readonly ReviewStoredTaskResult[];
 }
@@ -200,14 +207,21 @@ export function buildRunResult(
   cwd: string,
   options: BuildRunResultOptions = {},
 ): AgentToolResult<ReviewRunResultDetails> {
-  const { checkpoints, storedResults, feedbackAvailable, ...format } = options;
+  const { checkpoints, storedResults, feedbackAvailable, collection, ...format } = options;
   const results: ReviewStoredTaskResult[] = storedResults
     ? [...storedResults]
     : checkpoints
       ? [...assembleReviewStoredResults(outcome, checkpoints)]
       : outcome.details.results;
-  const baseDetails = { ...outcome.details, results };
-  const output = createReviewReport(formatReviewBatch(baseDetails, format), cwd);
+  const baseDetails = {
+    ...outcome.details,
+    results,
+    ...(collection && { delivery: collection.delivery }),
+  };
+  const output = createReviewReport(
+    formatReviewBatch(baseDetails, { reviewedStateNote: REVIEWED_STATE_NOTE, ...format }),
+    cwd,
+  );
   const details: ReviewRunResultDetails = { ...baseDetails, output: output.reference };
   const text = withPostReviewInstruction(output.text, postReviewPolicy, details, {
     output: output.reference,
@@ -216,6 +230,10 @@ export function buildRunResult(
   return {
     content: [{ type: "text", text }],
     details,
+    structuredContent: reviewReportOutput(
+      details,
+      collection && { batchId: collection.batchId, complete: true },
+    ),
     ...(outcome.usage ? { usage: outcome.usage } : {}),
   };
 }
@@ -256,6 +274,7 @@ export function buildBackgroundStartResult(
   ].join("\n");
   return {
     content: [{ type: "text", text }],
+    structuredContent: reviewStartOutput(handle.batchId, prepared.workspace.receipt, tasks),
     details: {
       mode: "background",
       batchId: handle.batchId,

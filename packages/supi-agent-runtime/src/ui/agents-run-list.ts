@@ -72,6 +72,7 @@ export function runListPreview(run: AgentsOverlayRun): string[] {
       ? undefined
       : `${display.findingCount} findings${display.blockingFindingCount ? `, ${display.blockingFindingCount} blocking` : ""}`;
   const review = [
+    display?.outcome,
     target ? `Target: ${target}` : undefined,
     display?.verdict ? `verdict ${display.verdict}` : undefined,
     findings,
@@ -101,6 +102,7 @@ function matchesQuery(run: AgentsOverlayRun, query: string): boolean {
     run.display?.target,
     run.result?.display?.target,
     run.result?.display?.verdict,
+    run.result?.display?.outcome,
     run.result?.finalText,
     ...(run.recentActivity ?? []),
   ]

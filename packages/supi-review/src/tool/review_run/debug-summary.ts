@@ -61,7 +61,10 @@ function cacheHitRate(tokens: ReviewProgress["tokens"]): number | undefined {
 function assessmentSummary(result: ReviewTaskDebugSummaryInput["result"]) {
   if (result.status !== "completed") return { label: result.status, fields: {} };
   return result.assessment === "verification"
-    ? { label: result.outcome, fields: { outcome: result.outcome } }
+    ? {
+        label: `partial verification: ${result.outcome}`,
+        fields: { assessment: result.assessment, outcome: result.outcome },
+      }
     : { label: result.verdict, fields: { verdict: result.verdict } };
 }
 

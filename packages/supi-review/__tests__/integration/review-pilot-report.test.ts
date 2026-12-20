@@ -925,6 +925,63 @@ describe("Review pilot baseline report", () => {
     expect(report.reviews).toMatchObject({ starts: 0, completions: 0, missingCompletions: 0 });
   });
 
+  it("retains mixed completions without counting verification as a full verdict or yield", async () => {
+    const cwd = tempDir("supi-review-report-repo-");
+    initializeRepository(cwd);
+    const sessionsDir = tempDir("supi-review-report-sessions-");
+    const manager = SessionManager.create(cwd, sessionsDir);
+    manager.appendMessage({ role: "user", content: "Review", timestamp: 1 });
+    const session = createPiSessionBoundary(
+      { appendEntry: (customType, data) => manager.appendCustomEntry(customType, data) },
+      () => ({ sessionManager: manager }),
+    );
+    mocks.runReviewer.mockImplementation(async ({ task: { id } }: { task: { id: string } }) => {
+      const completed = completedRunResult(id);
+      if (id === "full") return completed;
+      return {
+        ...completed,
+        value: {
+          ...completed.value,
+          assessment: "verification",
+          outcome: "verified",
+          coverage: { status: "complete", checked: "PRIVATE", excluded: "PRIVATE" },
+          findingCounts: {
+            total: 0,
+            blocking: 0,
+            nonBlocking: 0,
+            byImpact: { low: 0, medium: 0, high: 0 },
+          },
+          reconciliation: [],
+          accepted: [],
+          reopened: [],
+          obligations: [],
+        },
+      };
+    });
+    writeFileSync(join(cwd, "fix.ts"), "export const fixed = true;\n");
+    await runReview({
+      cwd,
+      target: {},
+      review: {
+        tasks: [
+          { id: "full", mode: "state", instructions: "Review state." },
+          { id: "partial", mode: "change", instructions: "Verify fixes." },
+        ],
+      },
+      reviewerModel,
+      pilot: { session },
+    });
+    const report = readReviewPilotReport({ sessionsDir });
+    expect(report.coverage.invalidRecords).toBe(0);
+    expect(report.tasks).toMatchObject({
+      total: 2,
+      status: { completed: 2 },
+      outcomes: { clean: 1, findings: 0, incomplete: 0, verification: { verified: 1 } },
+      usefulness: { reviews: 0 },
+    });
+    expect(JSON.stringify(manager.getBranch())).not.toContain("PRIVATE");
+  });
+
   it("feeds a real foreground Review saved session into the report without changing the history", async () => {
     const cwd = tempDir("supi-review-report-repo-");
     initializeRepository(cwd);

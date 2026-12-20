@@ -26,6 +26,8 @@ export interface AgentRunDisplayDetails {
   readonly target?: string;
   readonly batchLabel?: string;
   readonly verdict?: string;
+  /** Caller-labeled assessment that is not a full verdict. */
+  readonly outcome?: string;
   readonly findingCount?: number;
   readonly blockingFindingCount?: number;
   /** Caller-owned background Usage state; the runtime only renders it. */

@@ -1,6 +1,7 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
+import type { AssessmentResult } from "../assessment.ts";
 import type { ReviewSnapshotSummary, ReviewTask, ReviewWorkspaceReceipt } from "../types.ts";
 
 const OMIT = Symbol("omit-audit-value");
@@ -66,7 +67,13 @@ export interface ReviewAuditRecordInput {
   packetHash: string;
   snapshot: ReviewSnapshotSummary;
   workspaceReceipt: ReviewWorkspaceReceipt;
-  outcome: { kind: string; failureCode?: string; timeoutMs?: number };
+  outcome: {
+    kind: string;
+    failureCode?: string;
+    timeoutMs?: number;
+    /** Partial assessment only; never a full verdict. */
+    verificationOutcome?: AssessmentResult["outcome"];
+  };
   trace: ReviewAuditTrace;
   messages: ReplayValue[];
 }

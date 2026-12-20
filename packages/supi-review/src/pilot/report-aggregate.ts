@@ -4,6 +4,7 @@ import type {
   ReviewPilotRate,
   ReviewPilotRecoveryGrouping,
   ReviewPilotTaskMetrics,
+  ReviewPilotTaskOutcomes,
   ReviewPilotTimingSummary,
 } from "./report-types.ts";
 
@@ -14,6 +15,7 @@ export interface TaskMetricsAccumulator {
   failed: number;
   canceled: number;
   timeout: number;
+  verification?: ReviewPilotTaskOutcomes["verification"];
   clean: number;
   findings: number;
   incomplete: number;
@@ -62,6 +64,7 @@ export function finalizeTaskMetrics(metrics: TaskMetricsAccumulator): ReviewPilo
       timeout: metrics.timeout,
     },
     outcomes: {
+      ...(metrics.verification ? { verification: metrics.verification } : {}),
       clean: metrics.clean,
       findings: metrics.findings,
       incomplete: metrics.incomplete,
@@ -84,7 +87,11 @@ export function addTaskMetrics(
   switch (task.status) {
     case "completed":
       metrics.completed++;
-      if (task.criteriaCoverage === "incomplete" || task.verdict === "incomplete") {
+      if (task.verificationOutcome) {
+        metrics.verification ??= {};
+        const counts = metrics.verification;
+        counts[task.verificationOutcome] = (counts[task.verificationOutcome] ?? 0) + 1;
+      } else if (task.criteriaCoverage === "incomplete" || task.verdict === "incomplete") {
         metrics.incomplete++;
       } else if (task.verdict === "pass") {
         metrics.clean++;

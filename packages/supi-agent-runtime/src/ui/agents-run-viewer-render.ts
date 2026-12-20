@@ -31,6 +31,7 @@ export function formatRunConversationHeading(
   const target = run.result?.display?.target ?? run.display?.target;
   const verdict = run.result?.display?.verdict;
   const review = [
+    run.result?.display?.outcome,
     target ? `target ${target}` : undefined,
     verdict ? `verdict ${verdict}` : undefined,
   ]

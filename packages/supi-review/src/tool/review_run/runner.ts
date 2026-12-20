@@ -6,7 +6,10 @@ import {
   createEarlyCancellationDiagnostics,
 } from "@mrclrchtr/supi-agent-runtime/api";
 import { HEADLESS_INSPECTION_TOOL_NAMES } from "@mrclrchtr/supi-code-intelligence/headless";
-import { ReviewAuditTraceCollector } from "../../audit/review-audit.ts";
+import {
+  type ReviewAuditRecordInput,
+  ReviewAuditTraceCollector,
+} from "../../audit/review-audit.ts";
 import { summarizeReviewSnapshot } from "../../git.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../../thinking.ts";
@@ -67,7 +70,7 @@ function reviewerRunDisplay(
     batchId: invocation.runGroupId ?? randomUUID(),
     taskId: invocation.task.id,
     kind: "Reviewer",
-    label: `${invocation.task.mode} review`,
+    label: `${invocation.task.mode} ${invocation.verification ? "verification" : "review"}`,
     cwd: invocation.cwd,
     modelId: invocation.model.canonicalId,
     thinkingLevel,
@@ -78,11 +81,10 @@ function reviewerRunDisplay(
   };
 }
 
-function auditOutcome(result: ReviewerRunResult): {
-  kind: string;
-  failureCode?: string;
-  timeoutMs?: number;
-} {
+function auditOutcome(result: ReviewerRunResult): ReviewAuditRecordInput["outcome"] {
+  if (result.kind === "success" && result.value.assessment === "verification") {
+    return { kind: result.kind, verificationOutcome: result.value.outcome };
+  }
   if (result.kind === "failed") return { kind: result.kind, failureCode: result.failureCode };
   if (result.kind === "timeout") return { kind: result.kind, timeoutMs: result.timeoutMs };
   return { kind: result.kind };
@@ -357,16 +359,20 @@ export async function runReviewer(
     displayResult: (result) => {
       if (result.kind === "failed") return { failureCode: result.failureCode };
       if (result.kind !== "success") return {};
-      if (result.value.assessment === "verification") return {};
-      const submission = normalizeReviewSubmission(
-        result.value as Parameters<typeof normalizeReviewSubmission>[0],
-        submissionNormalization(invocation),
-      );
+      const submission =
+        result.value.assessment === "verification"
+          ? result.value
+          : normalizeReviewSubmission(
+              result.value as Parameters<typeof normalizeReviewSubmission>[0],
+              submissionNormalization(invocation),
+            );
       return {
         finalText: submission.summary,
         display: {
           target: invocation.snapshot.title,
-          verdict: submission.verdict,
+          ...("assessment" in submission && submission.assessment === "verification"
+            ? { outcome: `partial verification: ${submission.outcome.replaceAll("_", " ")}` }
+            : { verdict: submission.verdict }),
           findingCount: submission.findingCounts.total,
           blockingFindingCount: submission.findingCounts.blocking,
         },

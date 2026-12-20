@@ -8,6 +8,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatEvidenceBadge } from "@mrclrchtr/supi-core/evidence-badge";
+import { assessmentDetails, assessmentHighlights } from "../tool/review_run/assessment-format.ts";
 import { getChildDiagnosticErrorRows } from "../tool/review_run/child-failures.ts";
 import {
   findingReferences,
@@ -56,7 +57,7 @@ export function formatAssessmentBadge(
   theme: Theme,
 ): string {
   return result.assessment === "verification"
-    ? theme.fg("warning", `Verification: ${result.outcome}`)
+    ? theme.fg("warning", `Partial verification: ${result.outcome}`)
     : formatVerdictBadge(result.verdict, theme);
 }
 
@@ -296,12 +297,7 @@ function appendFindings(
   }
 }
 
-/** Build an expanded-view section for a single review task result. */
-export function buildTaskSection(
-  container: Container,
-  result: ReviewTaskResult,
-  theme: Theme,
-): void {
+function appendTaskHeader(container: Container, result: ReviewTaskResult, theme: Theme): void {
   // Header
   const verdictOrStatus =
     result.status === "completed"
@@ -330,6 +326,20 @@ export function buildTaskSection(
   if (findingCount) headerParts.push(theme.fg("muted", findingCount));
   container.addChild(new Text(headerParts.join("  "), 1, 0));
 
+  if (result.status === "completed") {
+    for (const line of assessmentHighlights(result)) {
+      container.addChild(new Text(theme.fg("warning", line), 1, 0));
+    }
+  }
+}
+
+/** Build an expanded-view section for a single review task result. */
+export function buildTaskSection(
+  container: Container,
+  result: ReviewTaskResult,
+  theme: Theme,
+): void {
+  appendTaskHeader(container, result, theme);
   const metaParts = [
     theme.fg("dim", `model: ${result.modelId}`),
     theme.fg("dim", `hash: ${result.packetHash.slice(0, 12)}…`),
@@ -379,5 +389,8 @@ export function buildTaskSection(
   }
 
   appendFindings(container, result, theme, stableReferences);
+  for (const line of assessmentDetails(result)) {
+    container.addChild(new Text(theme.fg("muted", line), 1, 0));
+  }
   appendReconciliation(container, result, theme, stableReferences);
 }

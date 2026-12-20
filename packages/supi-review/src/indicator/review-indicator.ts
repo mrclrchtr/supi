@@ -7,10 +7,10 @@ import { loadReviewAvailabilityConfig } from "../config.ts";
 import type { ReviewExecutionProgressDetails } from "../tool/review_run/execution.ts";
 import {
   formatReviewIndicator,
+  type ReviewAssessmentCounts,
   type ReviewIndicatorState,
-  type ReviewVerdictCounts,
   readReviewToolResult,
-  reviewVerdictCounts,
+  reviewAssessmentCounts,
   summarizeReviewBranch,
 } from "./state.ts";
 
@@ -49,7 +49,7 @@ type BatchOwnerAccess = () => ReviewBatchOwner | undefined;
 class ReviewIndicatorController implements ReviewIndicator {
   readonly #batchOwner: BatchOwnerAccess;
   readonly #runs = new Set<() => ReviewRunProgress>();
-  #latest: ReviewVerdictCounts | undefined;
+  #latest: ReviewAssessmentCounts | undefined;
   #collected = new Set<string>();
   #ready: string[] = [];
   #enabled = true;
@@ -173,7 +173,7 @@ class ReviewIndicatorController implements ReviewIndicator {
         (batch) =>
           batch.mode === "background" &&
           !this.#collected.has(batch.handle.batchId) &&
-          reviewVerdictCounts(batch.handle.outcome()?.details) !== undefined &&
+          reviewAssessmentCounts(batch.handle.outcome()?.details) !== undefined &&
           owner.isOnBranch(batch),
       )
       .map((batch) => batch.handle.batchId);
@@ -183,7 +183,7 @@ class ReviewIndicatorController implements ReviewIndicator {
 /**
  * Register the Review Indicator: one footer entry for the session branch's Reviews. It shows
  * running Reviews first, then completed Background Reviews awaiting collection, otherwise the
- * Task Verdict counts of the latest Review with a Task Verdict. It does not emit `supi:working`;
+ * latest full verdicts and partial outcomes separately. It does not emit `supi:working`;
  * the session stays free during a Background Review.
  */
 export function registerReviewIndicator(

@@ -1,3 +1,4 @@
+import { reviewRunOutputSchema } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { runReviewSchema, runReviewSchemaFor } from "./input-schema.ts";
@@ -23,6 +24,7 @@ export const reviewRunSpec = {
     openWorldHint: true,
   },
   parameters: runReviewSchema,
+  outputSchema: reviewRunOutputSchema,
   // Start Reviews only through direct model calls.
   exposure: "model-only",
 } as const;

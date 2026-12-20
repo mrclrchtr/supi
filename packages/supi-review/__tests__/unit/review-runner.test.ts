@@ -217,53 +217,79 @@ describe("runReviewer", () => {
     expect(onProgress).toHaveBeenCalledWith({ turns: 1, toolUses: 0, toolErrors: 1 });
   });
 
-  it("persists an opted-in local replay without provider thinking", async () => {
-    const create = vi.fn().mockResolvedValue({
-      artifactId: "review-audit-11111111-1111-1111-1111-111111111111",
-      expiresAt: "2026-01-08T00:00:00.000Z",
-    });
-    const view = createView();
-    mocks.runIsolatedChild.mockImplementation(async (config) => {
-      const cleanup = config.onSessionCreated?.(view);
-      cleanup?.();
-      return {
-        kind: "success",
-        value: { summary: "Done", findings: [], criteriaCoverage: { status: "complete" } },
-      };
-    });
+  it.each(["full", "verification"])(
+    "persists an opted-in %s replay without provider thinking",
+    async (assessment) => {
+      const create = vi.fn().mockResolvedValue({
+        artifactId: "review-audit-11111111-1111-1111-1111-111111111111",
+        expiresAt: "2026-01-08T00:00:00.000Z",
+      });
+      const view = createView();
+      mocks.runIsolatedChild.mockImplementation(async (config) => {
+        const cleanup = config.onSessionCreated?.(view);
+        cleanup?.();
+        return {
+          kind: "success",
+          value: {
+            summary: "Done",
+            findings: [],
+            criteriaCoverage: { status: "complete" },
+            ...(assessment === "verification"
+              ? {
+                  assessment,
+                  outcome: "full_review_required",
+                  coverage: { status: "unbounded", reason: "private" },
+                  findingCounts: { total: 0, blocking: 0 },
+                }
+              : {}),
+          },
+        };
+      });
 
-    const result = await runReviewer({
-      ...invocation,
-      audit: {
-        store: { create } as never,
-        workspaceReceipt: {
-          status: "verified",
-          fromCommit: "a".repeat(40),
-          toCommit: "a".repeat(40),
-          includeUncommittedChanges: true,
-          expectedWorkspaceHead: "a".repeat(40),
-          observedWorkspaceHead: "a".repeat(40),
-          expectedDiffHash: "b".repeat(64),
-          observedDiffHash: "b".repeat(64),
-          changedPathCount: 1,
+      const result = await runReviewer({
+        ...invocation,
+        audit: {
+          store: { create } as never,
+          workspaceReceipt: {
+            status: "verified",
+            fromCommit: "a".repeat(40),
+            toCommit: "a".repeat(40),
+            includeUncommittedChanges: true,
+            expectedWorkspaceHead: "a".repeat(40),
+            observedWorkspaceHead: "a".repeat(40),
+            expectedDiffHash: "b".repeat(64),
+            observedDiffHash: "b".repeat(64),
+            changedPathCount: 1,
+          },
         },
-      },
-    });
+      });
 
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        packet: "exact packet bytes",
-        packetHash: "c".repeat(64),
-        thinkingLevel: "off",
-        requestedThinkingLevel: "max",
-      }),
-    );
-    expect(JSON.stringify(create.mock.calls[0]?.[0])).not.toContain("private");
-    expect(create.mock.calls[0]?.[0].messages).toEqual([
-      { role: "assistant", content: [{ type: "text", text: "visible" }] },
-    ]);
-    expect(result.audit?.artifactId).toMatch(/^review-audit-/);
-  });
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          packet: "exact packet bytes",
+          packetHash: "c".repeat(64),
+          thinkingLevel: "off",
+          requestedThinkingLevel: "max",
+        }),
+      );
+      expect(JSON.stringify(create.mock.calls[0]?.[0])).not.toContain("private");
+      expect(create.mock.calls[0]?.[0].messages).toEqual([
+        { role: "assistant", content: [{ type: "text", text: "visible" }] },
+      ]);
+      if (assessment === "verification") {
+        expect(create.mock.calls[0]?.[0].outcome).toEqual({
+          kind: "success",
+          verificationOutcome: "full_review_required",
+        });
+        const config = mocks.runIsolatedChild.mock.calls[0]?.[0];
+        const display = config.displayResult(result).display;
+        expect(display.outcome).toMatch(/partial verification.*full review required/i);
+        expect(display).not.toHaveProperty("verdict");
+        expect(JSON.stringify(display)).not.toContain("private");
+      }
+      expect(result.audit?.artifactId).toMatch(/^review-audit-/);
+    },
+  );
 
   it("wires the review tool allowlist and isolated prompt through the runtime adapter", async () => {
     await runReviewer({

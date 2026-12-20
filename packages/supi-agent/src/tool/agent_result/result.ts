@@ -1,11 +1,42 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { CompletionNotice, CompletionNoticeTarget } from "@mrclrchtr/supi-agent-runtime/api";
 import type {
+  BatchTaskProgress,
   BatchTaskResult,
   BatchTaskStatus,
   DelegationBatchHandle,
 } from "../agent_run/batch-types.ts";
 import { buildAgentRunResult } from "../agent_run/result.ts";
+
+/** Only public task facts belong in structured results, never child activity or checkpoints. */
+export function publicTaskProgress(task: BatchTaskProgress | BatchTaskResult) {
+  const { taskId, profileId, conversationId, status, turns, toolUses } = task;
+  return { taskId, profileId, conversationId, status, turns, toolUses };
+}
+
+function publicResult(task: BatchTaskResult) {
+  const { createdWorktree, workingDirectory, sharedWorktree, failureCode, failureSummary } = task;
+  return {
+    ...publicTaskProgress(task),
+    modelTruncated: task.modelTruncated,
+    ...(task.status === "completed" && task.finalText !== undefined
+      ? { finalText: task.finalText }
+      : {}),
+    ...(failureCode ? { failureCode } : {}),
+    ...(failureSummary ? { failureSummary } : {}),
+    ...(workingDirectory ? { workingDirectory } : {}),
+    ...(sharedWorktree ? { sharedWorktree } : {}),
+    ...(createdWorktree
+      ? {
+          createdWorktree: {
+            branch: createdWorktree.branch,
+            baseCommit: createdWorktree.baseCommit,
+            parentUncommitted: createdWorktree.parentUncommitted,
+          },
+        }
+      : {}),
+  };
+}
 
 /** Build a bounded snapshot. The collected flag applies to available results, not pending tasks. */
 export function buildCollectedResult(
@@ -23,14 +54,15 @@ export function buildCollectedResult(
     : "All task results are ready.";
   const introduction = alreadyCollected ? `Already collected; no new Usage.\n${status}` : status;
   const result = buildAgentRunResult(outcome, undefined, introduction);
+  const collection = { batchId: handle.batchId, complete: pending.length === 0, alreadyCollected };
   return {
     ...result,
-    details: {
-      ...result.details,
-      batchId: handle.batchId,
-      complete: pending.length === 0,
-      alreadyCollected,
-      pending,
+    details: { ...result.details, ...collection, pending },
+    structuredContent: {
+      kind: "delegation",
+      ...collection,
+      pending: pending.map(publicTaskProgress),
+      tasks: outcome.results.map(publicResult),
     },
   };
 }

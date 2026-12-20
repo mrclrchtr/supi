@@ -2,10 +2,12 @@ import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-ag
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
-import type { ReviewTaskResult } from "../../types.ts";
+import { reviewBatchToolResult } from "../../review-session-entry.ts";
+import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { formatReviewBatch } from "../review_run/format.ts";
-import { buildRunResult } from "../review_run/result.ts";
+import { buildRunResult, REVIEWED_STATE_NOTE } from "../review_run/result.ts";
+import { reviewReportOutput } from "../review_run/structured.ts";
 import { createReviewReport } from "../review-report.ts";
 
 /**
@@ -13,9 +15,32 @@ import { createReviewReport } from "../review-report.ts";
  * Completion Notice. The runtime owns the tool; Review supplies these results as batch owner.
  */
 
-/** Note on every collected report: findings describe the frozen state, not the live checkout. */
-export const REVIEWED_STATE_NOTE =
-  "Reviewed state: the frozen Review Workspace in the receipt above. The live checkout may differ since the Review started; check each finding against it before acting.";
+/**
+ * Early reports deliver results but intentionally leave tasks[] empty for Completion Notices.
+ * Only successful stored reads on this branch count, even for tasks without Usage or a checkpoint.
+ */
+function deliveryFor(
+  batchId: string,
+  results: readonly ReviewTaskResult[],
+  branch: readonly SessionEntry[] = [],
+): NonNullable<ReviewBatchDetails["delivery"]> {
+  const seen = new Set<string>();
+  for (const entry of branch) {
+    const saved = reviewBatchToolResult(entry);
+    if (
+      !saved ||
+      saved.isError ||
+      saved.toolName !== AGENT_RESULT_TOOL_NAME ||
+      saved.details.batchId !== batchId
+    )
+      continue;
+    for (const task of saved.details.results) {
+      if (task && typeof task === "object" && "taskId" in task && typeof task.taskId === "string")
+        seen.add(task.taskId);
+    }
+  }
+  return results.map(({ taskId }) => ({ taskId, status: seen.has(taskId) ? "repeat" : "new" }));
+}
 
 /** Build the single Completion Notice of a Review: identifiers and terminal status only. */
 export function buildReviewCompletionNotice(
@@ -42,9 +67,12 @@ function reviewTaskStates(handle: ReviewBatchHandle) {
   });
 }
 
-function stillRunningLine(handle: ReviewBatchHandle): string {
-  const states = reviewTaskStates(handle);
-  return `Background Review ${handle.batchId} is still running: ${states.map((task) => `${task.taskId} (${task.status})`).join(", ")}. The Post-Review Policy applies only to the complete report: wait for the Completion Notice or use wait: true; do not poll.`;
+function stillRunningLine(
+  handle: ReviewBatchHandle,
+  states: ReturnType<typeof reviewTaskStates>,
+): string {
+  const phase = states.some((task) => task.status === "running") ? "still running" : "finalizing";
+  return `Background Review ${handle.batchId} is ${phase}: ${states.map((task) => `${task.taskId} (${task.status})`).join(", ")}. The Post-Review Policy applies only to the complete report: wait for the Completion Notice or use wait: true; do not poll.`;
 }
 
 /** Status-only `agent_result` progress while a `wait: true` collection blocks. */
@@ -52,9 +80,15 @@ export function reviewBatchProgress(
   batch: ReviewRunBatch,
 ): AgentToolResult<Record<string, unknown>> {
   const { handle } = batch;
+  const taskStates = reviewTaskStates(handle);
   return {
-    content: [{ type: "text", text: stillRunningLine(handle) }],
-    details: { batchId: handle.batchId, complete: false, taskStates: reviewTaskStates(handle) },
+    content: [{ type: "text", text: stillRunningLine(handle, taskStates) }],
+    structuredContent: {
+      kind: "review-progress",
+      batchId: handle.batchId,
+      tasks: taskStates,
+    },
+    details: { batchId: handle.batchId, complete: false, taskStates },
   };
 }
 
@@ -90,7 +124,10 @@ export function collectReviewBatch(
         ? batch.data.prepareCollection?.(options.callId, outcome, options.branch)
         : undefined;
     const result = buildRunResult(outcome, batch.data.postReviewPolicy, cwd, {
-      reviewedStateNote: REVIEWED_STATE_NOTE,
+      collection: {
+        batchId: handle.batchId,
+        delivery: deliveryFor(handle.batchId, outcome.details.results, options.branch),
+      },
       ...(options.feedbackAvailable === undefined
         ? {}
         : { feedbackAvailable: options.feedbackAvailable }),
@@ -98,6 +135,7 @@ export function collectReviewBatch(
     });
     return {
       content: result.content,
+      structuredContent: result.structuredContent,
       details: {
         ...result.details,
         batchId: handle.batchId,
@@ -106,13 +144,19 @@ export function collectReviewBatch(
       },
     };
   }
-  const details = handle.partialDetails();
+  const partial = handle.partialDetails();
+  const taskStates = reviewTaskStates(handle);
+  const details = {
+    ...partial,
+    delivery: deliveryFor(handle.batchId, partial.results, options.branch),
+  };
   const output = createReviewReport(
     formatReviewBatch(details, { reviewedStateNote: REVIEWED_STATE_NOTE, running: true }),
     cwd,
   );
   return {
-    content: [{ type: "text", text: `${stillRunningLine(handle)}\n\n${output.text}` }],
+    structuredContent: reviewReportOutput(details, { batchId: handle.batchId, complete: false }),
+    content: [{ type: "text", text: `${stillRunningLine(handle, taskStates)}\n\n${output.text}` }],
     details: {
       ...details,
       output: output.reference,
@@ -121,7 +165,7 @@ export function collectReviewBatch(
       // Only the complete report counts as collected: the Completion Notice still names every
       // task, and the report with the Post-Review Policy stays due. Usage receipts are separate.
       tasks: [],
-      taskStates: reviewTaskStates(handle),
+      taskStates,
     },
   };
 }

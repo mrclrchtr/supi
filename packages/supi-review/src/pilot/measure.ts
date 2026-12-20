@@ -91,9 +91,11 @@ function taskObservation(
     modelId: result.modelId,
     requestedThinkingLevel: result.requestedThinkingLevel,
     effectiveThinkingLevel: result.effectiveThinkingLevel,
-    ...(result.status === "completed" && result.assessment !== "verification"
+    ...(result.status === "completed"
       ? {
-          verdict: result.verdict,
+          ...(result.assessment === "verification"
+            ? { verificationOutcome: result.outcome }
+            : { verdict: result.verdict }),
           criteriaCoverage: result.criteriaCoverage.status,
           findingCounts: {
             ...result.findingCounts,
