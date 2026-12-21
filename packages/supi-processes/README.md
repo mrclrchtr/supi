@@ -8,7 +8,7 @@ Let the agent run a benchmark while it works on something else. Follow the logs 
 
 | | |
 |---|---|
-| For | The agent: 4 tools. You: live activity and `/supi-processes`. |
+| For | You and your agent: live activity and `/supi-processes` for you, 4 tools for the agent. |
 | Context cost | ~550 tokens in every request ([details](#context-cost)) |
 | Needs | Pi's Bash tool in a TUI or RPC session |
 | Status | Beta |
