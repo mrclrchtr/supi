@@ -52,10 +52,18 @@ export function processRenderers(
       );
     },
     renderResult(result, { expanded, isPartial }, theme, context) {
-      const facts = summary(result.details as ProcessDetails | undefined);
-      const state = context.isError ? "Error" : isPartial ? "Live" : "";
+      const details = result.details as ProcessDetails | undefined;
+      const facts = summary(details);
+      const canceled =
+        facts &&
+        details &&
+        typeof details === "object" &&
+        "status" in details &&
+        details.status === "canceled";
+      const showError = context.isError && !canceled;
+      const state = showError ? "Error" : isPartial ? "Live" : "";
       const title = [state, facts].filter(Boolean).join(" · ") || "Done";
-      const color = context.isError ? "error" : isPartial ? "warning" : "muted";
+      const color = showError ? "error" : isPartial ? "warning" : "muted";
       return new Text(
         theme.fg(color, title) + (expanded ? expandedBody(result.content) : ""),
         0,

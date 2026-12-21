@@ -72,10 +72,18 @@ it("renders direct tool status without copying the log into collapsed rows or st
   };
   expect(render(launch)).toContain("starting");
   const result = await callTool("process_result", { processId, wait: true });
-  expect(render(result)).toMatch(/failed.*7/);
+  expect(render(result)).toMatch(/\[error\]Error.*failed.*7/);
   expect(render(result)).not.toContain("private");
   expect(JSON.stringify(result.details)).not.toContain("private");
   expect(render(result, true)).toContain("private");
+  const canceled = { ...result, details: { processId, status: "canceled" } };
+  expect(canceled.isError).toBe(true);
+  for (const expanded of [false, true]) {
+    const row = render(canceled, expanded);
+    expect(row).toContain(`[muted]${processId.slice(0, 8)} canceled`);
+    if (expanded) expect(row).toContain("private");
+    else expect(row).not.toContain("private");
+  }
   expect(render(await callTool("process_stop", { processId }))).toContain("failed");
   expect(render(await callTool("process_list", {}))).toContain("1");
   expect(render(await callTool("process_stop", { processId: "unknown" }))).toMatch(/error/i);
