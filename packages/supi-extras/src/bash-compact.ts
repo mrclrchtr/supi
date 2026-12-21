@@ -1,10 +1,18 @@
-import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
+import {
+  type Component,
+  Container,
+  Text,
+  truncateToWidth,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { RUNNING_PREVIEW, type RunningPreviewState } from "@mrclrchtr/supi-core/running-preview";
 import { BRAILLE_SPINNER_FRAMES } from "@mrclrchtr/supi-core/spinner-frames";
 import { devkitLand } from "./bash-devkit-land.ts";
+import { landProgress } from "./bash-devkit-land-events.ts";
 
 interface BashState extends RunningPreviewState {
+  progress?: Omit<ReturnType<typeof landProgress>, "history">;
   bashStartedAt?: number;
   bashCall?: Component;
   bashResult?: Component;
@@ -12,22 +20,33 @@ interface BashState extends RunningPreviewState {
 
 type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
-function compactSummary(args: unknown, context: RenderContext) {
-  if (context.expanded) return;
+function landSummary(args: unknown, context: RenderContext) {
   // A pre-execution abort also produces a final error. On replay the session
   // may have moved, so only trust a target written in the command itself.
-  if (!context.executionStarted && (context.isPartial || context.isError)) return;
+  if (!context.expanded && !context.executionStarted && (context.isPartial || context.isError))
+    return;
   const command = (args as { command?: unknown } | undefined)?.command;
   if (typeof command !== "string") return;
-  return devkitLand(command, context.executionStarted ? context.cwd : undefined);
+  return devkitLand(
+    command,
+    context.executionStarted || context.expanded ? context.cwd : undefined,
+  );
 }
 
 /** Land targets are ASCII. Keep the worktree number even when the name must shrink. */
-function compactLine(prefix: string, target: string, elapsed: string, width: number) {
+function compactLine(
+  prefix: string,
+  target: string,
+  { detail, elapsed }: { detail: string; elapsed: string },
+  width: number,
+) {
   const available = width - visibleWidth(prefix);
   if (available < 2) return truncateToWidth(prefix + target, width, "…");
   if (target.length <= available) {
-    return prefix + target + (target.length + visibleWidth(elapsed) <= available ? elapsed : "");
+    const room = available - target.length;
+    if (visibleWidth(detail + elapsed) <= room) return prefix + target + detail + elapsed;
+    if (detail && visibleWidth(detail) <= room) return prefix + target + detail;
+    return prefix + target + (visibleWidth(elapsed) <= room ? elapsed : "");
   }
   const suffix = target.match(/-wt\d+$/)?.[0].length ?? 0;
   const tail = Math.min(available - 1, Math.max(suffix, Math.floor(available / 2)));
@@ -47,6 +66,22 @@ function runningSeconds(context: RenderContext, state: BashState, compact: boole
   return Math.floor((now - state.bashStartedAt) / 1000);
 }
 
+function statusIcon(
+  theme: Theme,
+  seconds: number | undefined,
+  failed: boolean,
+  confirmed: boolean,
+) {
+  if (seconds !== undefined) {
+    return theme.fg(
+      "warning",
+      BRAILLE_SPINNER_FRAMES[seconds % BRAILLE_SPINNER_FRAMES.length] ?? "⠋",
+    );
+  }
+  if (failed) return theme.fg("error", "✗");
+  return confirmed ? theme.fg("success", "✓") : theme.fg("warning", "·");
+}
+
 /** Keep Pi's renderers active for timer cleanup and expansion. Each slot must
  * receive its own previous native component, never the compact replacement. */
 export default function bashCompact(pi: ExtensionAPI): void {
@@ -59,22 +94,24 @@ export default function bashCompact(pi: ExtensionAPI): void {
       renderCall(args, theme, context) {
         const state = context.state as BashState;
         state.bashCall = renderCall(args, theme, { ...context, lastComponent: state.bashCall });
-        const summary = compactSummary(args, context);
+        const summary = context.expanded ? undefined : landSummary(args, context);
         const seconds = runningSeconds(context, state, !!summary);
         if (!summary) return state.bashCall;
-        const status =
-          seconds !== undefined
-            ? theme.fg(
-                "warning",
-                BRAILLE_SPINNER_FRAMES[seconds % BRAILLE_SPINNER_FRAMES.length] ?? "⠋",
-              )
-            : context.isError
-              ? theme.fg("error", "✗")
-              : theme.fg("success", "✓");
-        const elapsed = seconds === undefined ? "" : theme.fg("muted", ` · ${seconds}s`);
-        const prefix = `${status} ${theme.fg("toolTitle", summary.operation)} · `;
+        // Pi builds the call slot first. Read this snapshot's result only at paint time.
         return {
-          render: (width) => [compactLine(prefix, summary.target, elapsed, width)],
+          render(width) {
+            const progress = summary.jsonl ? state.progress : undefined;
+            const status = statusIcon(
+              theme,
+              seconds,
+              context.isError || !!progress?.failed,
+              !summary.jsonl || !!progress?.landed,
+            );
+            const elapsed = seconds === undefined ? "" : theme.fg("muted", ` · ${seconds}s`);
+            const prefix = `${status} ${theme.fg("toolTitle", summary.operation)} · `;
+            const detail = progress?.label ? ` · ${progress.label}` : "";
+            return [compactLine(prefix, summary.target, { detail, elapsed }, width)];
+          },
           invalidate() {},
         };
       },
@@ -84,7 +121,19 @@ export default function bashCompact(pi: ExtensionAPI): void {
           ...context,
           lastComponent: state.bashResult,
         });
-        return compactSummary(context.args, context) ? new Container() : state.bashResult;
+        const summary = landSummary(context.args, context);
+        if (!summary) return state.bashResult;
+        if (!summary.jsonl) return context.expanded ? state.bashResult : new Container();
+        const output = result.content.find((block) => block.type === "text")?.text ?? "";
+        const details = result.details as { truncation?: unknown } | undefined;
+        const { history, ...progress } = landProgress(output, context, !!details?.truncation);
+        state.progress = progress;
+        const view = new Container();
+        if (context.expanded) {
+          view.addChild(new Text([...history, theme.fg("muted", "Raw output")].join("\n"), 0, 0));
+          view.addChild(state.bashResult);
+        }
+        return view;
       },
     };
   });

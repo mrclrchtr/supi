@@ -1,5 +1,9 @@
 # Changelog
 
+## [21.2.0]
+
+- `devkit land --jsonl` shows live phases, lock waits, retries and failure reasons in Bash rows. Expand for warnings, diagnostic paths and available check output. Add `--compact` to omit check logs from both Pi and the model.
+
 ## [21.1.0]
 
 - Collapsed Bash rows now show the target worktree and running, success, or failure status for simple `devkit land` calls. While running, the row shows elapsed time when space permits. Narrow rows prioritize the worktree number. Expand the row to see the original command and output. On replay, failed calls and commands without an explicit target keep the original Bash view.

@@ -45,7 +45,12 @@ function row(command: string) {
     },
   }));
   const state = {};
-  return (overrides: Partial<Context> = {}, width = 100) => {
+  return (
+    overrides: Partial<Context> = {},
+    width = 100,
+    text = "checks passed",
+    details?: unknown,
+  ) => {
     const ctx: Context = {
       args: { command },
       toolCallId: "t1",
@@ -67,7 +72,7 @@ function row(command: string) {
     };
     lastCall = renderer.renderCall!({ command }, theme, { ...ctx, lastComponent: lastCall });
     lastResult = renderer.renderResult!(
-      { content: [{ type: "text", text: "checks passed" }], details: undefined },
+      { content: [{ type: "text", text }], details },
       ctx,
       theme,
       { ...ctx, lastComponent: lastResult },
@@ -116,11 +121,100 @@ it.each([
   "devkit land --dry-run",
   'devkit land --each "pnpm test"',
   "devkit land --expect $(echo 1)",
+  "devkit land --jsonl --compact && git push",
+  "devkit land --jsonl --expect $(echo 1)",
+  "devkit land --jsonl\necho done",
+  "devkit land --jsonl -- --compact",
+  "devkit land --jsonl --each 'pnpm test'",
   "git status",
 ])("keeps the Bash view for %s", (command) => {
   const original = row(command)();
   expect(original).toContain(command);
   expect(original).toContain("checks passed");
+});
+
+const structured = "pnpm exec devkit land --jsonl --compact --expect 1";
+const phase = '{"v":1,"type":"phase","phase":"check","attempt":1}\n';
+const landed = `{"v":1,"type":"result","outcome":"landed","commit":"${"a".repeat(40)}"}\n`;
+const done = { isPartial: false };
+
+it("uses complete snapshot records and waits for Bash before confirming a landing", () => {
+  const render = row(structured);
+  expect(render({}, 100, phase.slice(0, -1))).not.toContain("check");
+  expect(render({}, 100, phase + landed.slice(0, 12))).toMatch(/devkit-wt1.*check.*0s/);
+  expect(render({}, 100, phase + landed)).not.toMatch(/✓|landed/);
+  expect(render(done, 100, phase + landed)).toMatch(/✓.*landed/);
+  expect(render({ ...done, isError: true }, 100, landed)).toContain("✗");
+  for (const output of [
+    phase,
+    landed.trimEnd(),
+    `${landed}{`,
+    `bad\n${landed}`,
+    landed.replace('"v":1', '"v":2'),
+    landed + landed,
+  ]) {
+    expect(render(done, 100, output)).toMatch(/unconfirmed/i);
+  }
+  expect(render(done, 100, landed, { truncation: { truncated: true } })).not.toContain("✓");
+});
+
+it("tracks lock position and retries and distinguishes previews from landings", () => {
+  const render = row("devkit land --jsonl");
+  const wait = '{"v":1,"type":"wait","resource":"land-lock"}\n';
+  const queue = `${wait}{"v":1,"type":"queue","position":2,"total":3}\n`;
+  expect(render({}, 100, wait)).toContain("lock");
+  expect(render({}, 100, queue)).toContain("2/3");
+  expect(render({}, 100, `${queue}{"v":1,"type":"retry","attempt":2}\n`)).toMatch(/retry.*2/);
+  for (const [mode, outcome] of [
+    ["plan", "planned"],
+    ["dry-run", "dry-run"],
+  ]) {
+    const result = row(`devkit land --${mode} --jsonl`)(
+      done,
+      100,
+      `{"v":1,"type":"result","outcome":"${outcome}"}\n`,
+    );
+    expect(result).toContain(outcome);
+    expect(result).not.toMatch(/✓|landed/);
+  }
+});
+
+it("retains failure guidance, warnings, history and raw output on expansion", () => {
+  const render = row(structured);
+  const warning = '{"v":1,"type":"warning","code":"log-incomplete","message":"Incomplete log."}\n';
+  const failure =
+    '{"v":1,"type":"result","phase":"check","outcome":"failed","code":"check-failed","message":"Inspect the log.","log":"logs/check","report":"logs/report","mainMoved":true}\n';
+  const output = `${phase + warning + failure}\nCommand exited with code 1`;
+  expect(render(done, 100, phase + failure)).toMatch(/✗.*check-failed/);
+  expect(render({ ...done, isError: true }, 100, output)).toMatch(/✗.*check-failed/);
+  const expanded = render({ ...done, isError: true, expanded: true }, 300, output);
+  const [summary, raw] = expanded.split("Raw output");
+  expect(summary).toContain(structured);
+  expect(summary).toMatch(/check.*attempt 1/);
+  for (const fact of [
+    "Incomplete log.",
+    "Inspect the log.",
+    "logs/check",
+    "logs/report",
+    "main moved",
+  ])
+    expect(summary).toContain(fact);
+  expect(raw).toContain(failure.trim());
+});
+
+it("joins untrusted log chunks per stream without executing controls or interpreting events", () => {
+  const render = row("devkit land --jsonl");
+  const log = (stream: string, text: string) =>
+    `${JSON.stringify({ v: 1, type: "log", stream, text })}\n`;
+  const output =
+    phase + log("stdout", "hello\x1b[") + log("stderr", landed) + log("stdout", "2J world\r!");
+  expect(render(done, 100, output)).toContain("unconfirmed");
+  const expanded = render({ ...done, expanded: true }, 300, output);
+  expect(expanded).toContain("hello world");
+  expect(expanded).not.toContain("\x1b[2J");
+  expect(expanded).not.toContain("\r");
+  expect(expanded).toContain(landed.trim());
+  expect(render(done, 100, `${output}{"v":1,"type":"future"}\n${landed}`)).toContain("✓");
 });
 
 it("uses simulated time only for the compact running Land view", () => {

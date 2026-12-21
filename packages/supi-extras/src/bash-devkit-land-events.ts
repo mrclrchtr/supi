@@ -1,0 +1,158 @@
+import { stripVTControlCharacters } from "node:util";
+
+type Event = Record<string, unknown>;
+interface Snapshot {
+  current: string;
+  outcome?: string;
+  reason?: string;
+  history: string[];
+  logs?: { stdout: string; stderr: string };
+}
+
+function identifier(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z][a-z0-9-]*$/.test(value);
+}
+
+function positive(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function plain(text: string) {
+  return stripVTControlCharacters(text).replace(/(?!\n)\p{Cc}/gu, " ");
+}
+
+function record(line: string): Event | undefined {
+  try {
+    const event = JSON.parse(line);
+    if (event?.v === 1 && typeof event.type === "string" && event.type) return event;
+  } catch {
+    // A clipped snapshot or a Bash diagnostic need not be JSON.
+  }
+  return undefined;
+}
+
+const phases = new Set([
+  "preflight",
+  "lock",
+  "validate",
+  "rebase",
+  "revert-guard",
+  "pre-commit",
+  "check",
+  "post-check",
+  "fast-forward",
+]);
+
+function step({ type, phase, attempt, resource, position, total }: Event) {
+  switch (type) {
+    case "phase":
+      if (typeof phase !== "string" || !phases.has(phase)) return;
+      if (attempt === undefined) return phase;
+      if (positive(attempt)) return `${phase} · attempt ${attempt}`;
+      return;
+    case "wait":
+      if (resource === "land-lock") return "waiting for lock";
+      return;
+    case "queue":
+      if (positive(position) && positive(total) && position <= total)
+        return `waiting for lock (${position}/${total})`;
+      return;
+    case "retry":
+      if (positive(attempt)) return `retry · attempt ${attempt}`;
+      return;
+    default:
+      return ""; // Unknown v1 events do not change progress.
+  }
+}
+
+function diagnostics(history: string[], event: Event) {
+  if (event.mainMoved === true) history.push("main moved. Check status before retrying.");
+  for (const key of ["log", "report"]) {
+    const path = event[key];
+    if (typeof path === "string")
+      history.push(`${key} (relative to Git common directory): ${plain(path)}`);
+  }
+}
+
+function terminal(state: Snapshot, event: Event) {
+  const { outcome, commit, code, message, phase } = event;
+  if (outcome === "failed") {
+    if (!identifier(code) || !identifier(phase) || typeof message !== "string") return false;
+    state.reason = code;
+    state.history.push(`Failed during ${phase}: ${code} · ${plain(message)}`);
+    diagnostics(state.history, event);
+  } else if (outcome === "landed") {
+    if (typeof commit !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) return false;
+  } else if (outcome !== "planned" && outcome !== "dry-run") return false;
+  state.outcome = outcome;
+  return true;
+}
+
+function consume(state: Snapshot, event: Event) {
+  const { code, message, stream, text } = event;
+  switch (event.type) {
+    case "result":
+      return terminal(state, event);
+    case "warning":
+      if (!identifier(code) || typeof message !== "string") return false;
+      state.history.push(`Warning: ${code} · ${plain(message)}`);
+      return true;
+    case "log":
+      if ((stream !== "stdout" && stream !== "stderr") || typeof text !== "string") return false;
+      if (state.logs) state.logs[stream] += text;
+      return true;
+    default: {
+      const label = step(event);
+      if (label) {
+        state.current = label;
+        state.history.push(label);
+      }
+      return label !== undefined;
+    }
+  }
+}
+
+function appendLogs(history: string[], logs: Snapshot["logs"]) {
+  // Chunks can split terminal escapes. Join per stream before sanitizing and quoting.
+  for (const [stream, value] of Object.entries(logs ?? {})) {
+    if (value) history.push(`${stream} (check output):\n${plain(value).replace(/^/gm, "│ ")}`);
+  }
+}
+
+function parseSnapshot(state: Snapshot, output: string) {
+  const lines = output.split("\n");
+  let valid = !lines.pop();
+  for (const line of lines) {
+    const event = record(line);
+    if (!event || state.outcome || !consume(state, event)) valid = false;
+  }
+  return valid;
+}
+
+/** Pi sends bounded snapshots, not deltas. Only LF commits a Devkit record.
+ * Keep useful diagnostics from incomplete snapshots but never certify a landing from one. */
+export function landProgress(
+  output: string,
+  context: { isPartial: boolean; isError: boolean; expanded: boolean },
+  truncated: boolean,
+) {
+  const state: Snapshot = { current: "", history: [] };
+  if (context.expanded) state.logs = { stdout: "", stderr: "" };
+  const valid = parseSnapshot(state, output) && !truncated;
+  const { history, logs, outcome, reason } = state;
+  const failed = context.isError || !!reason;
+  let label = state.current;
+  if (!context.isPartial) {
+    label = valid && outcome ? outcome : "unconfirmed";
+    if (failed) label = reason ?? "failed";
+    history.push(`Result: ${label}`);
+  }
+  if (truncated) history.push("Output truncated; earlier events may be missing.");
+  appendLogs(history, logs);
+  return {
+    label,
+    failed,
+    landed: !context.isPartial && !failed && valid && outcome === "landed",
+    history,
+  };
+}
