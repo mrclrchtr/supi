@@ -4,8 +4,9 @@ import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { hasCompatibleBash } from "./bash-compatibility.ts";
 import { processLimit } from "./config.ts";
-import { CompletionNotices } from "./notices.ts";
+import { CompletionNotices, type SendNotice } from "./notices.ts";
 import { liveOutput, settledOutput } from "./snapshots.ts";
+import type { StartRequest } from "./tool/process_start/spec.ts";
 
 /** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
 export const maxTimeoutSeconds = 2_147_483_647 / 1000;
@@ -65,7 +66,7 @@ export class Processes {
   private parent?: AbortSignal;
   private paused = false;
   private closed = false;
-  constructor(send: (view: View) => void) {
+  constructor(send: SendNotice) {
     this.notices = new CompletionNotices(() => this.deliveryPaused, send);
   }
 
@@ -161,11 +162,7 @@ export class Processes {
 
   private readonly slots = new Set<View>();
 
-  start(
-    parentId: string,
-    ctx: ExtensionToolContext,
-    request: { command: string; label?: string; timeout?: number },
-  ) {
+  start(parentId: string, ctx: ExtensionToolContext, request: StartRequest) {
     const {
       command,
       label,
@@ -191,6 +188,8 @@ export class Processes {
       });
       throw new Error(`Background process limit ${limit} reached: ${summary.join(", ")}`);
     }
+    if (request.notifyOn !== undefined)
+      state.listeners.add(this.notices.watch(owner, request.notifyOn, ctx));
     this.slots.add(current);
     const launch = () => run(ctx, { command, timeout }, state);
     const job: Job = Object.assign(state, {
@@ -203,6 +202,7 @@ export class Processes {
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
       this.slots.delete(current);
+      state.listeners.clear();
       job.current = view;
       job.finished = Date.now();
       job.order = ++this.completed;
@@ -262,6 +262,7 @@ export class Processes {
   private requestStop(job: Job) {
     const { current } = job;
     if (current.status === "starting" || current.status === "running") {
+      this.notices.abandon(current.processId);
       current.status = "stopping";
       job.controller.abort();
     }

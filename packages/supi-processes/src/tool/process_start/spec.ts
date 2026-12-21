@@ -1,8 +1,10 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
 import { maxTimeoutSeconds, type Processes } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
 import { description } from "./guidance.ts";
+import { notifyOn } from "./input.ts";
 import { launchResult } from "./result.ts";
 
 const outputSchema = Type.Object(
@@ -17,6 +19,7 @@ const outputSchema = Type.Object(
 
 const parameters = Type.Object(
   {
+    notifyOn: Type.Optional(notifyOn),
     command: Type.String({ pattern: "\\S" }),
     label: Type.Optional(Type.String()),
     timeout: Type.Optional(
@@ -29,6 +32,9 @@ const parameters = Type.Object(
   },
   { additionalProperties: false },
 );
+
+/** Validated process_start arguments. */
+export type StartRequest = Static<typeof parameters>;
 
 /** A launch may have all the effects of Bash. */
 export const startSpec = {
@@ -44,6 +50,14 @@ export const startSpec = {
     destructiveHint: true,
     idempotentHint: false,
     openWorldHint: true,
+  },
+  prepareArguments(args: unknown) {
+    // Reject non-boolean repeat values before Pi can coerce them.
+    if (!Value.Check(parameters, args))
+      throw new Error(
+        "Invalid process_start arguments: check command, label, timeout and notifyOn",
+      );
+    return args;
   },
   createExecute(session: Processes): ToolDefinition<typeof parameters>["execute"] {
     // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature

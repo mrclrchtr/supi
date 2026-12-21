@@ -1,32 +1,72 @@
 import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { View } from "./session.ts";
+import { type Match, watchOutput } from "./tool/process_start/input.ts";
 
-type Completion = { launchId: string; outerId: string; view: View };
+type Notice = { launchId: string; outerId: string; view: View };
+type Pending = Notice & { matches: Match[] };
+
+/** Live hints and terminal notices use the same ownership and delivery gates. */
+export type SendNotice = (view: View, matches: Match[]) => void;
 
 /** Join terminal results and reads with their stored outer calls before steering Pi. */
 export class CompletionNotices {
-  private readonly pending = new Map<string, Completion>();
+  private readonly pending = new Map<string, Pending>();
+  private readonly windows = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly reads = new Map<string, Set<string>>();
   private wake?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly paused: () => boolean,
-    private readonly send: (view: View) => void,
+    private readonly send: SendNotice,
   ) {}
 
   cancel() {
     clearTimeout(this.wake);
     this.wake = undefined;
+    for (const timer of this.windows.values()) clearTimeout(timer);
+    this.windows.clear();
     this.pending.clear();
     this.reads.clear();
   }
 
   abandon(processId: string) {
+    clearTimeout(this.windows.get(processId));
+    this.windows.delete(processId);
     this.pending.delete(processId);
   }
 
-  ready(completion: Completion, ctx: ExtensionContext) {
-    this.pending.set(completion.view.processId, completion);
+  watch(
+    owner: Omit<Notice, "view">,
+    rules: Parameters<typeof watchOutput>[0],
+    ctx: ExtensionContext,
+  ) {
+    const observe = watchOutput(rules);
+    return (view: View) => {
+      if (view.status !== "running") return;
+      const matches = observe(view);
+      if (matches.length) this.matched({ ...owner, view }, matches, ctx);
+    };
+  }
+
+  private matched(notice: Notice, matches: Match[], ctx: ExtensionContext) {
+    const id = notice.view.processId;
+    const pending = this.pending.get(id) ?? { ...notice, matches: [] };
+    for (const match of matches) {
+      const previous = pending.matches.find((item) => item.rule === match.rule);
+      if (previous) {
+        previous.count += match.count;
+        previous.last = match.last;
+      } else pending.matches.push(match);
+    }
+    this.pending.set(id, pending);
+    if (!this.windows.has(id) && ctx.isIdle()) this.scheduleWake(ctx);
+  }
+
+  ready(completion: Notice, ctx: ExtensionContext) {
+    const id = completion.view.processId;
+    const matches = this.pending.get(id)?.matches ?? [];
+    this.abandon(id);
+    this.pending.set(id, { ...completion, matches });
     if (ctx.isIdle()) this.scheduleWake(ctx);
   }
 
@@ -52,7 +92,12 @@ export class CompletionNotices {
       return;
     if (isError && value.status === "succeeded") return;
     const completion = this.pending.get(value.processId);
-    if (!completion || value.status !== completion.view.status) return;
+    if (
+      !completion ||
+      completion.view.status === "running" ||
+      value.status !== completion.view.status
+    )
+      return;
     // Failed commands already set isError. A hook can replace the visible outcome
     // with a denial while explicitly preserving the original structured snapshot.
     if (typeof text !== "string" || !text.startsWith(`${value.processId} ${value.status}`)) return;
@@ -83,10 +128,20 @@ export class CompletionNotices {
     if (this.paused() || !this.pending.size) return;
     const branch = ctx.sessionManager.getBranch();
     const results = this.reconcile(branch);
-    for (const { launchId, outerId, view } of this.pending.values()) {
+    for (const { launchId, outerId, view, matches } of this.pending.values()) {
       if (!results.has(outerId) || !branch.some((entry) => entry.id === launchId)) continue;
-      this.pending.delete(view.processId);
-      this.send(view);
+      const id = view.processId;
+      if (this.windows.has(id)) continue;
+      this.pending.delete(id);
+      if (view.status === "running") {
+        // Start the window at delivery, not while waiting for the launch receipt.
+        const timer = setTimeout(() => {
+          this.windows.delete(id);
+          if (this.pending.has(id) && ctx.isIdle()) this.deliver(ctx);
+        }, 15_000);
+        this.windows.set(id, timer);
+      }
+      this.send(view, matches);
     }
   }
 }

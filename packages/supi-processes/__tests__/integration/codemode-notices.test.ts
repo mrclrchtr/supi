@@ -1,5 +1,6 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
+import { Type } from "typebox";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { processes } from "../../src/processes.ts";
 
@@ -22,6 +23,158 @@ async function open(factory: ExtensionFactory = processes) {
       .flatMap((entry) => (entry.type === "custom_message" ? [entry.content] : []));
   return { ...offline, notices, errors };
 }
+
+it("rejects a bad notifyOn sibling before calling Bash", async () => {
+  const commands: unknown[] = [];
+  const { callTool } = await open((pi) => {
+    pi.on("tool_call", (event) => {
+      if (event.toolName === "bash") commands.push(event.input);
+    });
+    return processes(pi);
+  });
+  const invalid: Record<string, string | number>[] = [
+    {},
+    { text: "" },
+    { text: "ok", regex: "ok" },
+    { regex: "(?=ready)" },
+    { regex: "[" },
+    { text: "x".repeat(513) },
+    { text: "ready", repeat: 42 },
+    { text: "ready", repeat: "true" },
+  ];
+  for (const rule of invalid) {
+    const result = await callTool("process_start", {
+      command: "true",
+      notifyOn: [{ text: "ok" }, rule],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining("notifyOn") });
+  }
+  expect(commands).toEqual([]);
+  const valid = await callTool("process_start", {
+    command: "true",
+    notifyOn: [{ regex: "ready [0-9]+" }],
+  });
+  expect(valid.isError).toBe(false);
+  expect(commands).toHaveLength(1);
+});
+
+async function watching() {
+  const streams = new Map<string, { update(text: string): void; finish(): void }>();
+  const offline = await open((pi) => {
+    pi.registerTool({
+      name: "bash",
+      label: "Bash",
+      description: "Controlled live snapshots",
+      parameters: Type.Object({ command: Type.String(), timeout: Type.Optional(Type.Number()) }),
+      outputSchema: Type.Object({ output: Type.String(), exit_code: Type.Number() }),
+      async execute(_id, { command }, signal, onUpdate) {
+        await new Promise<void>((finish) => {
+          signal?.addEventListener("abort", () => finish(), { once: true });
+          streams.set(command, {
+            update(text) {
+              onUpdate?.({ content: [{ type: "text", text }], details: undefined });
+            },
+            finish,
+          });
+        });
+        return {
+          content: [{ type: "text", text: "private" }],
+          structuredContent: { output: "private", exit_code: 3 },
+          details: undefined,
+        };
+      },
+    });
+    pi.on("tool_result", (event) => {
+      if (event.toolName === "bash")
+        return {
+          content: [{ type: "text", text: "filtered" }],
+          structuredContent: { output: "filtered", exit_code: 3 },
+        };
+    });
+    return processes(pi);
+  });
+  async function start(command: string) {
+    const launch = await offline.callTool("process_start", {
+      command,
+      notifyOn: [{ text: "private." }, { regex: "private[.] [0-9]+$", repeat: true }],
+    });
+    const block = launch.content[0];
+    const stream = streams.get(command);
+    if (!stream || block.type !== "text" || launch.isError) throw Error("Missing stream");
+    return { ...stream, processId: block.text.split(" ")[0] };
+  }
+  return { ...offline, start };
+}
+
+it("reports live matches before Bash filters settlement and folds new matching lines into completion", async () => {
+  const { start, notices, session, callTool } = await watching();
+  const { update, finish, processId } = await start("watch");
+  const line = "private. 5";
+  update("privateX 5\nPRIVATE. 5\npriv");
+  update(`privateX 5\nPRIVATE. 5\n${line}`);
+  await vi.waitFor(() => expect(notices()).toHaveLength(1));
+  await session.waitForIdle();
+  expect(notices()[0]).toContain(processId);
+  expect(notices()[0]).toContain("rule 1: 1 (line 3)");
+  expect(notices()[0]).toContain("rule 2: 1 (line 3)");
+  const next = `privateX 5\nPRIVATE. 5\n${line}\n${line}\n`;
+  update(next);
+  update(next);
+  update(next + line);
+  finish();
+  await vi.waitFor(() => expect(notices()).toHaveLength(2));
+  await session.waitForIdle();
+  expect(notices()[1]).toContain("failed exit_code=3");
+  expect(notices()[1]).toContain("rule 2: 2 (first line 4, last line 5)");
+  expect(notices()[1]).not.toContain("rule 1");
+  const messages = session.sessionManager.getBranch().filter((e) => e.type === "custom_message");
+  expect(JSON.stringify(messages)).not.toContain("private");
+  const result = await callTool("process_result", { processId });
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining("filtered") });
+});
+
+it("groups repeats for 15 seconds per process and drops pending hints on stop or branch loss", async () => {
+  const { start, notices, session, callTool } = await watching();
+  const before = session.sessionManager.appendCustomEntry("before", {});
+  const first = await start("first");
+  const second = await start("second");
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    const advance = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      await session.waitForIdle();
+    };
+    const line = "private. 5\n";
+    first.update(line);
+    await advance(0);
+    expect(notices()).toHaveLength(1);
+    first.update(line.repeat(2));
+    second.update(line);
+    await advance(0);
+    expect(notices()).toHaveLength(2);
+    expect(notices()[1]).toContain(second.processId);
+    first.update(line.repeat(3));
+    await advance(14_999);
+    expect(notices()).toHaveLength(2);
+    await advance(1);
+    expect(notices()[2]).toContain("rule 2: 2 (first line 2, last line 3)");
+    await advance(15_000);
+    expect(notices()).toHaveLength(3);
+    first.update(line.repeat(4));
+    await callTool("process_stop", { processId: first.processId });
+    expect(notices()).toHaveLength(3);
+    second.update(line.repeat(2));
+    const original = session.sessionManager.getLeafId();
+    if (!original) throw Error("Missing branch");
+    await session.navigateTree(before);
+    await session.navigateTree(original);
+    await advance(15_000);
+    expect(notices()).toHaveLength(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("steers once after the outer launch even when an instant command finishes inside a failed script", async () => {
   const { runScript, notices, session } = await open();

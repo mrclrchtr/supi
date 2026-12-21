@@ -11,37 +11,46 @@ import { stopSpec } from "./tool/process_stop/spec.ts";
 import { registerViewer } from "./viewer.ts";
 
 const noticeType = "supi-process-complete";
+const matchType = "supi-process-match";
 
 /** Internal factory, loaded only by offline sessions until activation. */
 export const processes: ExtensionFactory = (pi) => {
   registerProcessSettings(pi);
-  pi.registerMessageRenderer<{ processId: string; status: string; exit_code?: number }>(
-    noticeType,
-    ({ details }, _options, theme) => ({
-      invalidate() {},
-      render(width) {
-        const exit = details?.exit_code === undefined ? "" : ` (exit ${details.exit_code})`;
-        const label = details
-          ? `Process ${details.processId.slice(0, 8)} ${details.status}${exit}`
-          : "Process finished";
-        return [renderTuiHintLine([label], theme, width)];
-      },
-    }),
-  );
-  const session = new Processes((view) => {
+  for (const type of [noticeType, matchType])
+    pi.registerMessageRenderer<{ processId: string; status: string; exit_code?: number }>(
+      type,
+      ({ details }, _options, theme) => ({
+        invalidate() {},
+        render(width) {
+          const exit = details?.exit_code === undefined ? "" : ` (exit ${details.exit_code})`;
+          const label = details
+            ? `Process ${details.processId.slice(0, 8)} ${type === matchType ? "log match" : details.status}${exit}`
+            : "Process finished";
+          return [renderTuiHintLine([label], theme, width)];
+        },
+      }),
+    );
+  const session = new Processes((view, matches) => {
+    const live = view.status === "running";
+    const hints = matches.map(({ rule, count, first, last }) => {
+      const lines = first === last ? `line ${first}` : `first line ${first}, last line ${last}`;
+      return `rule ${rule}: ${count} (${lines})`;
+    });
+    const summary = hints.length ? ` Log matches: ${hints.join("; ")}.` : "";
     const exit = "exit_code" in view ? ` exit_code=${view.exit_code}` : "";
     // sendMessage returns void. Only immediate failures reach this catch; Pi reports
     // later failures via send_message and may already have stored the notice. Never retry.
     try {
       pi.sendMessage(
         {
-          customType: noticeType,
+          customType: live ? matchType : noticeType,
           details: {
             processId: view.processId,
             status: view.status,
+            ...(matches.length && { matches }),
             ...("exit_code" in view && { exit_code: view.exit_code }),
           },
-          content: `Process ${view.processId} ${view.status}${exit}. Collect with process_result({processId: "${view.processId}"}).`,
+          content: `Process ${view.processId} ${view.status}${exit}.${summary} Collect with process_result({processId: "${view.processId}"}).`,
           display: true,
         },
         { deliverAs: "steer", triggerTurn: true },
@@ -73,7 +82,11 @@ export const processes: ExtensionFactory = (pi) => {
   pi.on("context", (event) => {
     let visible: Set<string> | undefined;
     const messages = event.messages.filter((message) => {
-      if (message.role !== "custom" || message.customType !== noticeType) return true;
+      if (
+        message.role !== "custom" ||
+        (message.customType !== noticeType && message.customType !== matchType)
+      )
+        return true;
       visible ??= session.visibleProcesses();
       const { details } = message;
       return (

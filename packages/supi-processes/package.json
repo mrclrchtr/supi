@@ -4,7 +4,8 @@
   "description": "Internal background Bash implementation for offline Pi tests.",
   "type": "module",
   "dependencies": {
-    "@mrclrchtr/supi-core": "workspace:*"
+    "@mrclrchtr/supi-core": "workspace:*",
+    "re2js": "2.11.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
