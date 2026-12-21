@@ -99,7 +99,7 @@ describe("release registry state", { timeout: 15_000 }, () => {
     const result = await run("--wait", "6.3.1", "--timeout", "0");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("test-app: 6.3.0 (6.3.1 visible)");
-    expect(result.stderr).toContain("test-core: no latest (6.3.1 not visible)");
+    expect(result.stderr).toContain("test-core: package not visible (6.3.1 not visible)");
   });
 
   it("fails with the lagging packages after the timeout", async () => {

@@ -232,7 +232,7 @@ describe("release and publishing authorization", () => {
     const index = steps.findIndex((step) => step.includes("scripts/publish-released.mjs"));
     expect(index).toBeGreaterThan(0);
     expect(steps[index]).toContain("id: release-packages");
-    const upload = steps[index + 1];
+    const upload = steps.slice(index + 1).find((step) => step.includes("actions/upload-artifact@"));
     expect(upload).toContain("if: failure() && steps.release-packages.outputs.bootstrap_dir != ''");
     expect(upload).toMatch(/uses: actions\/upload-artifact@[a-f0-9]{40}/);
     expect(upload).toContain("name: npm-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}");

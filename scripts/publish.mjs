@@ -67,7 +67,9 @@ function validatePackageDir(packageDir) {
 
 /** Keep first publications and automatic releases on the same prerelease tag. */
 export function prereleaseTag(version) {
-  return version.split("+")[0].includes("-") ? `release-${version}` : undefined;
+  // npm rejects '+' in dist-tags.
+  const [core] = version.split("+");
+  return core.includes("-") ? `release-${core}` : undefined;
 }
 
 async function main() {

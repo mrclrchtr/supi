@@ -64,8 +64,8 @@ if (sorted.length !== pkgMap.size) {
 const tarballDir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "supi-publish-"));
 let readyForUpload = false;
 
-/** Let npm resolve SemVer ranges; only E404 means no matching published version. */
-function registryVersions(spec) {
+/** Only E404 denotes absence; a bare package without a latest tag returns empty stdout. */
+function npmView(spec) {
   let output;
   try {
     output = execFileSync("npm", ["view", spec, "version", "--json"], {
@@ -79,9 +79,26 @@ function registryVersions(spec) {
     } catch {
       // Network/authentication/invalid responses must not authorize a publish or latest update.
     }
-    if (code === "E404") return [];
+    if (code === "E404") return null;
     throw error;
   }
+  return output;
+}
+
+function packageExists(name) {
+  const output = npmView(name);
+  if (output === null) return false;
+  if (!output.trim()) return true;
+  const version = JSON.parse(output);
+  if (typeof version !== "string" || !version.trim())
+    throw new Error(`Invalid registry version for ${name}`);
+  return true;
+}
+
+/** Let npm resolve SemVer ranges. Exact and range queries require a version on success. */
+function registryVersions(spec) {
+  const output = npmView(spec);
+  if (output === null) return [];
   const response = JSON.parse(output);
   const versions = Array.isArray(response) ? response : [response];
   if (versions.length && versions.every((version) => typeof version === "string" && version.trim()))
@@ -153,7 +170,7 @@ async function publishAll() {
       continue;
     }
     // A missing version alone does not mean the package needs a first publication.
-    if (!registryVersions(name).length) missing.push(path);
+    if (!packageExists(name)) missing.push(path);
     else pending.push(path);
   }
   if (missing.length) return blockForBootstrap(missing);
@@ -164,7 +181,9 @@ async function publishAll() {
     const { name, version } = pkgMap.get(path);
     const tag =
       prereleaseTag(version) ??
-      (registryVersions(`${name}@>${version}`).length > 0 ? `release-${version}` : "latest");
+      (registryVersions(`${name}@>${version}`).length > 0
+        ? `release-${version.split("+")[0]}`
+        : "latest");
     return { path, name, version, tag };
   });
   for (const { path, name, version, tag } of plan) {

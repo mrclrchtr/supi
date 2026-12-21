@@ -80,6 +80,12 @@ export default defineConfig({
     // Leave CPU headroom for other worktrees during local land checks.
     maxWorkers: !process.env.CI && availableParallelism() > 4 ? 4 : undefined,
     env: {
+      // Release fixtures must never append to a real Actions step or retain runner artifacts.
+      GITHUB_OUTPUT: "",
+      GITHUB_STEP_SUMMARY: "",
+      GITHUB_RUN_ID: "",
+      GITHUB_RUN_ATTEMPT: "",
+      RUNNER_TEMP: "",
       TMPDIR: testTmpDir,
       TMP: testTmpDir,
       TEMP: testTmpDir,

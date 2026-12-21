@@ -80,7 +80,8 @@ async function pendingStatus(name, version) {
     else if (!response.ok) visibility = `HTTP ${response.status}`;
     else
       visibility = (await response.json()).version === version ? "visible" : "unexpected response";
-    return `${latest ?? "no latest"} (${version} ${visibility})`;
+    const tag = latest === null ? "package not visible" : (latest ?? "no latest");
+    return `${tag} (${version} ${visibility})`;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

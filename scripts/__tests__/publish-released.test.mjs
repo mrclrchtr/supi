@@ -292,7 +292,7 @@ describe("release publication", { timeout: 15_000 }, () => {
     }
   });
 
-  it("skips an existing target version but publishes a missing target version", () => {
+  it("skips an existing version and publishes a new version for a package without latest", () => {
     const result = fixture.run({
       TEST_NPM_EXISTING: JSON.stringify(["@mrclrchtr/test-core@6.3.1", "@mrclrchtr/test-app"]),
     });
@@ -377,7 +377,7 @@ describe("release publication", { timeout: 15_000 }, () => {
     const published = fixture.events().filter((entry) => entry.args[0] === "publish");
     expect(published).toHaveLength(2);
     for (const event of published) {
-      expect(event.args.slice(-2)).toEqual(["--tag", "release-7.0.0-rc.1+build.2"]);
+      expect(event.args.slice(-2)).toEqual(["--tag", "release-7.0.0-rc.1"]);
     }
 
     const bootstrap = fixture.run({
@@ -387,7 +387,7 @@ describe("release publication", { timeout: 15_000 }, () => {
     });
     expect(bootstrap.status).toBe(1);
     const summary = readFileSync(fixture.env.GITHUB_STEP_SUMMARY, "utf8");
-    expect(summary.match(/--tag release-7\.0\.0-rc\.1\+build\.2/g)).toHaveLength(2);
+    expect(summary.match(/--tag release-7\.0\.0-rc\.1\s/g)).toHaveLength(2);
   });
 
   it("retries a transient publication failure once and continues the release", () => {
