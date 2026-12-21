@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripFrontmatter } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
+import { catalog } from "../../packages/supi-installer/src/catalog.mjs";
 
 /**
  * Mechanical README rules from `docs/conventions/package-readme.md` and the root-catalog step of
@@ -132,6 +133,30 @@ describe.each(extensionPackages)("$name README", ({ name, dir }) => {
     }, 65_000);
   }
 
+  const catalogRow = rootLines.find((line) => line.startsWith(`| [\`${name}\`](packages/${name}/`));
+  const cells = tableRows([catalogRow ?? ""])[0] ?? [];
+
+  it("matches the installer audience in both README For cells", () => {
+    const entry = catalog.find((item) => item.name === name && !item.obsolete);
+    expect(entry, "installer catalog entry").toBeDefined();
+    const agent = entry.labels.includes("Agent");
+    const human = entry.labels.includes("Human");
+    if (!agent && !human) {
+      expect(entry.labels).toContain("DevTool");
+      return;
+    }
+
+    const [audience, prefix] =
+      agent && human
+        ? ["You and the agent", "You and your agent:"]
+        : human
+          ? ["You", "You:"]
+          : ["Agent", "The agent:"];
+    expect(cells[2], "root README For").toBe(audience);
+    const overview = tableRows(lines).find(([label]) => label === "For")?.[1];
+    expect(overview?.slice(0, prefix.length), "package README For").toBe(prefix);
+  });
+
   it("starts with an At a glance block before Install", () => {
     const install = lines.indexOf("## Install");
     const labels = tableRows(lines.slice(0, install === -1 ? undefined : install)).map(
@@ -178,9 +203,8 @@ describe.each(extensionPackages)("$name README", ({ name, dir }) => {
 
   it("matches the catalog total to At a glance and Every request, and lists the other costs", () => {
     const overview = tableRows(lines).find(([label]) => label === "Context cost")?.[1];
-    const row = rootLines.find((line) => line.startsWith(`| [\`${name}\`](packages/${name}/`));
-    expect(row, `root README catalog row for ${name}`).toBeDefined();
-    const costCell = tableRows([row ?? ""])[0]?.at(-1) ?? "";
+    expect(catalogRow, `root README catalog row for ${name}`).toBeDefined();
+    const costCell = cells.at(-1) ?? "";
     expect(primaryCost(overview)).toBe(total);
     expect(primaryCost(costCell)).toBe(total);
     const missing = [...costCell.matchAll(/~\d[\d,]*/g)]

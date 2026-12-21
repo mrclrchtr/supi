@@ -37,7 +37,7 @@ A library README replaces 5 to 10 with its public API: entry points, contracts, 
 | Status | Recommended release stack |
 ```
 
-- **For** says who uses the package and through what: the agent (tools, prompt rules), you (commands, shortcuts, terminal UI), or both. It matches the Agent/Human labels in the catalog.
+- **For** says who uses the package and through what: the agent (tools, prompt rules), you (commands, shortcuts, terminal UI), or both. Start with `The agent:`, `You:`, or `You and your agent:` to match the installer’s Agent, Human, or combined labels. The root catalog uses `Agent`, `You`, or `You and the agent`. Describe secondary interactions after the prefix.
 - **Context cost** is the every-request number (see [Token estimates](#token-estimates)), or "None", plus the short form of an outside-model cost when there is one.
 - **Needs** lists binaries, services, credentials, or other SuPi packages, and marks optional ones. Use "Nothing" when the package works alone.
 - **Status** comes from the catalog: Recommended release stack, Beta, DevTool, or opt-in.

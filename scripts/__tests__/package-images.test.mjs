@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { hasPreviewStamp, previewTargets, renderPreview } from "../generate-social-previews.mjs";
 
@@ -21,11 +21,11 @@ it.each([".", ...packages])("%s publishes its current social preview", (director
     expect(manifest.pi.image).toBe(url);
   }
   const { fingerprint } = renderPreview(directory === "." ? undefined : manifest);
+  const target = directory === "." ? "--root" : basename(directory);
+  const regenerate = `Regenerate ${directory}/${asset} with node scripts/generate-social-previews.mjs ${target}`;
+  expect(existsSync(resolve(base, asset)), regenerate).toBe(true);
   const png = readFileSync(resolve(base, asset));
-  expect(
-    hasPreviewStamp(png, fingerprint),
-    `Regenerate ${directory}/${asset} with node scripts/generate-social-previews.mjs`,
-  ).toBe(true);
+  expect(hasPreviewStamp(png, fingerprint), regenerate).toBe(true);
 });
 
 it("selects only requested banners and builds the contact sheet from all existing images", () => {

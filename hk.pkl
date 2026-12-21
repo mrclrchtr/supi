@@ -66,6 +66,22 @@ steps = (devkit.steps) {
 
 // append-only keeps pnpm's log readable without a TTY; hk prints it after the hook run.
 hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) {
+  // Land and CI already run this test in the full suite.
+  ["pre-commit"] {
+    steps {
+      ["social-previews"] {
+        glob = List(
+          "package.json",
+          "packages/*/package.json",
+          "scripts/generate-social-previews.mjs",
+          "assets/social-preview.png",
+          "packages/*/assets/social-preview.png"
+        )
+        check = "pnpm exec vitest run scripts/__tests__/package-images.test.mjs --reporter=agent"
+      }
+    }
+  }
+
   // The check of `devkit land` and CI (`hk check --all`). Real language-server tests and
   // package staging stay CI jobs of their own.
   ["check"] {

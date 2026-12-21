@@ -12,7 +12,7 @@ Lets the [Pi coding agent](https://github.com/earendil-works/pi) hand a task to 
 
 | | |
 |---|---|
-| For | The agent: `agent_run`, `agent_list`, `agent_result`, and `agent_cancel`. You: `/agents`, `/supi-plan-critique`, `/supi-agent-cleanup`, and an **Agent** page in `/supi-settings`. |
+| For | You and your agent: the agent uses `agent_run`, `agent_list`, `agent_result`, and `agent_cancel`. You use `/agents`, `/supi-plan-critique`, `/supi-agent-cleanup`, and an **Agent** page in `/supi-settings`. |
 | Context cost | ~1,350 tokens in every request (~200 shared with `supi-review`); each Agent Run uses its own context and model requests ([details](#context-cost)) |
 | Needs | Nothing. Optional: `@mrclrchtr/supi-web` for Web tools in Agent Runs, a Git repository for parallel writers in worktrees. |
 | Status | Beta, not in the Recommended release stack |

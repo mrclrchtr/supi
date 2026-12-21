@@ -12,7 +12,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 
 | | |
 |---|---|
-| For | The agent: 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You: a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
+| For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
 | Context cost | ~1,700 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
