@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /** Read-only inventory of structured Review results in parent Pi sessions. */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { parseTime, readEntries, sessionFiles } from "./agent-run-routing.mjs";
+import { reviewerReplayLookup, toolCallsOf } from "./agent-run-usage/analysis.mjs";
+import { defaultAuditsDir, readReviewerRecords } from "./agent-run-usage.mjs";
 
 function key(value) {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
@@ -80,22 +83,68 @@ function changeKey(diff) {
   return typeof diff === "string" && diff ? key(diff) : null;
 }
 
-function* reports(file) {
+function collectPilot(entry, pilots) {
+  if (entry?.type !== "custom" || entry.customType !== "supi-review-pilot") return;
+  const record = entry.data;
+  if (
+    record?.version === 1 &&
+    record.kind === "review-completion" &&
+    record.executionId &&
+    Array.isArray(record.tasks)
+  )
+    pilots.set(record.executionId, record);
+}
+
+function resultBytes(content) {
+  if (
+    !Array.isArray(content) ||
+    !content.every((item) => item?.type === "text" && typeof item.text === "string")
+  )
+    return null;
+  return content.reduce((sum, item) => sum + Buffer.byteLength(item.text), 0);
+}
+
+function validDelivery(id, time, details) {
+  return (
+    typeof id === "string" &&
+    id &&
+    Number.isFinite(time) &&
+    Array.isArray(details?.results) &&
+    Array.isArray(details.review?.tasks)
+  );
+}
+
+function* reports(file, benchmark) {
   const entries = readEntries(
     file,
-    (line) => line.includes('"review-batch"') || line.includes('"session"'),
+    (line) =>
+      line.includes('"review-batch"') ||
+      line.includes('"session"') ||
+      (benchmark && line.includes('"supi-review-pilot"')),
   );
   const cwd = entries.find((entry) => entry?.type === "session")?.cwd;
   for (const entry of entries) {
+    if (benchmark) collectPilot(entry, benchmark.pilots);
     const message = entry?.message;
     const id = deliveryId(message);
-    if (typeof id !== "string" || !id) continue;
+    const time = Date.parse(entry?.timestamp);
+    if (!validDelivery(id, time, message?.details)) continue;
     const { results, review, snapshot } = message.details;
-    if (!Array.isArray(results) || !Array.isArray(review?.tasks)) continue;
+    if (benchmark) {
+      yield {
+        id: key(id),
+        time,
+        executionId: message.details.executionId,
+        resultBytes: resultBytes(message.content),
+        tasks: results
+          .filter((result) => result?.taskId)
+          .map((result) => benchmarkTask(result, review.tasks, benchmark.replay(result))),
+      };
+      continue;
+    }
     const completed = results.filter((result) => result?.status === "completed");
     const root = recordedRoot(completed) ?? cwd;
-    const time = Date.parse(entry.timestamp);
-    if (!completed.length || typeof root !== "string" || !Number.isFinite(time)) continue;
+    if (!completed.length || typeof root !== "string") continue;
     yield {
       id: key(id),
       repository: repository(root),
@@ -165,11 +214,135 @@ export function reviewHistory(dir, { repo, since, until, profile, sample } = {})
   };
 }
 
+function benchmarkTask(result, tasks, replay) {
+  const { profile, tokens, cost } = taskRow(result, tasks);
+  const { input, output, cacheRead, cacheWrite } = result.usage ?? {};
+  return {
+    taskId: result.taskId,
+    status: result.status,
+    profile,
+    modelId: result.modelId ?? null,
+    thinking: result.effectiveThinkingLevel ?? null,
+    tokens,
+    cost,
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    tokensWithoutCacheReads:
+      Number.isFinite(tokens) && Number.isFinite(cacheRead) && tokens >= cacheRead
+        ? tokens - cacheRead
+        : null,
+    replay,
+    retries: result.submissionRecovery?.attempts?.length,
+  };
+}
+
+function distribution(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  return {
+    ...metric(sorted),
+    missing: values.length - sorted.length,
+    p90: sorted[Math.ceil(sorted.length * 0.9) - 1] ?? null,
+  };
+}
+
+function summarize(tasks) {
+  const { modelId, profile, thinking } = tasks[0];
+  const summary = {
+    modelId,
+    profile,
+    thinking,
+    tasks: tasks.length,
+    missingReplays: tasks.filter((task) => !task.replay).length,
+  };
+  for (const status of ["completed", "failed", "timeout", "canceled"])
+    summary[status] = tasks.filter((task) => task.status === status).length;
+  for (const field of [
+    "durationMs",
+    "traceMs",
+    "toolCalls",
+    "retries",
+    "tokens",
+    "tokensWithoutCacheReads",
+    "input",
+    "output",
+    "cacheRead",
+    "cacheWrite",
+    "cost",
+  ]) {
+    summary[field] = distribution(tasks.map((task) => task[field]));
+  }
+  return summary;
+}
+
+function benchmarkRows(dir, ids, audits, pilots) {
+  const replay = reviewerReplayLookup(readReviewerRecords(audits), (record) => ({
+    toolCalls:
+      Array.isArray(record.messages) && record.messages.length
+        ? toolCallsOf(record.messages.map((message) => ({ message }))).length
+        : null,
+    traceMs: record.trace?.durationMs,
+  }));
+  const unique = new Map();
+  for (const file of sessionFiles(dir)) {
+    for (const row of reports(file, { pilots, replay })) {
+      if (ids && !ids.has(row.id)) continue;
+      const previous = unique.get(row.id);
+      if (!previous || row.time < previous.time) unique.set(row.id, row);
+    }
+  }
+  return [...unique.values()];
+}
+
+function groupTasks(rows, pilots) {
+  const groups = new Map();
+  for (const row of rows) {
+    const pilot = pilots.get(row.executionId);
+    row.batchMs = pilot?.durationMs;
+    for (const task of row.tasks) {
+      const observation = pilot?.tasks.find((item) => item.taskId === task.taskId);
+      task.durationMs = observation?.durationMs;
+      task.toolCalls = task.replay?.toolCalls;
+      task.traceMs = task.replay?.traceMs;
+      task.retries = observation ? (observation.recovery?.attempts.length ?? 0) : task.retries;
+      const group = JSON.stringify([task.modelId, task.profile, task.thinking]);
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(task);
+    }
+  }
+  return [...groups.values()].map(summarize);
+}
+
+/** Select by first complete delivery, not replay creation or pilot settlement. */
+function benchmarkReport(dir, cohort, audits, { since, until }) {
+  const ids = cohort === "all" ? null : new Set(readFileSync(cohort, "utf8").trim().split(/\s+/));
+  if (ids && [...ids].some((id) => !/^[a-f0-9]{16}$/.test(id)))
+    throw new Error("Expected delivery IDs in cohort file");
+  const pilots = new Map();
+  const rows = benchmarkRows(dir, ids, audits, pilots)
+    .filter((row) => row.time >= since && row.time < until)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const groups = groupTasks(rows, pilots);
+  return {
+    since: new Date(since).toISOString(),
+    until: new Date(until).toISOString(),
+    deliveries: rows.length,
+    unmatched: ids ? ids.size - rows.length : 0,
+    ...(ids ? {} : { ids: rows.map((row) => row.id) }),
+    batchMs: distribution(rows.map((row) => row.batchMs)),
+    resultBytes: distribution(rows.map((row) => row.resultBytes)),
+    groups,
+  };
+}
+
 function main() {
   const string = { type: "string" };
   const { values } = parseArgs({
     options: {
       "sessions-dir": string,
+      "audits-dir": string,
+      benchmark: string,
       repo: string,
       since: string,
       until: string,
@@ -180,7 +353,7 @@ function main() {
   });
   if (values.help) {
     process.stdout.write(
-      "node scripts/review-history.mjs [--sessions-dir PATH] [--repo PATH] [--since DATE|Nd] [--until DATE|Nd] [--profile ID] [--sample N-per-repository]\n",
+      "node scripts/review-history.mjs [--sessions-dir PATH] [--repo PATH] [--since DATE|Nd] [--until DATE|Nd] [--profile ID] [--sample N-per-repository] [--benchmark all|IDS_FILE --since DATE --until DATE [--audits-dir PATH]]\n",
     );
     return;
   }
@@ -196,6 +369,25 @@ function main() {
     values["sessions-dir"] ??
     process.env.PI_CODING_AGENT_SESSION_DIR ??
     join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"), "sessions");
+  if (values.benchmark !== undefined) {
+    if (
+      !values.benchmark ||
+      !Number.isFinite(since) ||
+      !Number.isFinite(until) ||
+      values.repo ||
+      values.profile ||
+      sample
+    )
+      throw new Error("--benchmark requires --since and --until instead of inventory filters");
+    const report = benchmarkReport(
+      dir,
+      values.benchmark,
+      values["audits-dir"] ?? defaultAuditsDir(),
+      { since, until },
+    );
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    return;
+  }
   process.stdout.write(
     `${JSON.stringify(reviewHistory(dir, { ...values, since, until, sample }), null, 2)}\n`,
   );

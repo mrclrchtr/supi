@@ -279,6 +279,28 @@ export function analyzeSessions(sessions, { since, until } = {}) {
   };
 }
 
+/** Match only explicitly linked replays. Project each record before retaining it. */
+export function reviewerReplayLookup(records, project) {
+  const index = new Map();
+  for (const record of records) {
+    if (reviewRecordStatus(record) !== "valid") continue;
+    const { artifactId, task, packetHash } = record;
+    if (!index.has(artifactId))
+      index.set(artifactId, { id: task?.id, packetHash, value: project(record) });
+  }
+  return (result) => {
+    const replay = index.get(result.audit?.artifactId);
+    if (
+      !replay ||
+      replay.id !== result.taskId ||
+      !replay.packetHash ||
+      replay.packetHash !== result.packetHash
+    )
+      return;
+    return replay.value;
+  };
+}
+
 function reviewRecordStatus(record, since, until) {
   if (!record || typeof record !== "object") return "invalid";
   if (record.format !== "supi-review-audit/v1") return "invalid";

@@ -37,7 +37,8 @@ function defaultSessionsDir() {
   return resolve(process.env.PI_CODING_AGENT_SESSION_DIR ?? join(defaultAgentDir(), "sessions"));
 }
 
-function defaultAuditsDir() {
+/** Default local reviewer replay directory. */
+export function defaultAuditsDir() {
   return resolve(join(defaultAgentDir(), "supi-review", "audits"));
 }
 
@@ -154,7 +155,8 @@ function printReport(report) {
   printReviewerSection(report);
 }
 
-function* readReviewerRecords(auditsDir, since) {
+/** Stream replay files without retaining transcripts across records. */
+export function* readReviewerRecords(auditsDir, since) {
   if (!existsSync(auditsDir)) return;
   for (const name of readdirSync(auditsDir)) {
     if (!name.endsWith(".json")) continue;

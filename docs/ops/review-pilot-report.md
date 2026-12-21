@@ -18,6 +18,21 @@ node scripts/review-history.mjs --profile states --since 2026-12-01 --until 2027
 - Totals cover selected tasks, not whole sessions. Token and cost summaries show sample count, sum, median, maximum and high outliers (above Q3 + 1.5 × IQR using medians of the two halves, at least four values). A zero cost without provider confirmation is missing, not free. Costs can be estimates. Findings are raw counts, not confirmed or unique fixes. No matching tasks or missing counts give a null total.
 - Output contains timestamps and opaque identifiers, never paths, prompts, finding text or tool output. Treat the metadata as local; identifiers are stable, not anonymous.
 
+## Benchmark a fixed cohort
+
+Use a dedicated local session directory for each controlled workload. Enable the pilot for task and batch timings and local reviewer replays for tool counts. Keep both inputs private and unchanged, including replays that would otherwise expire. Example (UTC, exclusive end):
+
+```bash
+node scripts/review-history.mjs --sessions-dir .scratch/sessions --audits-dir .scratch/audits --since 2026-12-20 --until 2026-12-22 --benchmark all > .scratch/inventory.json
+jq -r '.ids[]' .scratch/inventory.json > .scratch/cohort.txt
+node scripts/review-history.mjs --sessions-dir .scratch/sessions --audits-dir .scratch/audits --since 2026-12-20 --until 2026-12-22 --benchmark .scratch/cohort.txt
+```
+
+- Freeze the cohort before judging findings. Use `--sample` above to select **source changes**, not benchmark executions. Keep all planned attempts, including failures. Record repository, risk, revision, packet hash, criteria, tool access, model version, thinking, repetition, order and concurrency locally. Rotate model order. Separate unmatched conditions, follow-ups and protocol or packet experiments from baseline. Report planned runs without deliveries separately: the inventory sees only foreground results and complete background collections, not uncollected or partial-only batches.
+- The file lists distinct delivery IDs (whitespace-separated). Only the first complete delivery counts, even across copied sessions. `unmatched` counts requested IDs absent from the window. Run separate cohorts per workload/model for batch comparisons. `batchMs` uses pilot execution IDs and excludes collection delay; `resultBytes` counts UTF-8 bytes of caller-visible text once per delivery, not structured details or spilled files.
+- Task groups use resulting model, effective thinking and profile. Usage includes recovery; costs follow the inventory rules. `input` excludes cache reads and writes. `durationMs` uses pilot task observations, not the narrower replay `traceMs`. Recovery attempts come from the pilot or recorded submission recovery; absent evidence stays missing. Tool counts require replay messages matched by artifact ID, task ID and packet hash. Inspect long tails locally with the replay timeline; never discard slow or failed attempts.
+- Each distribution reports observed and missing counts, median, nearest-rank P90, maximum, sum and high outliers. Compare paired changes, not raw finding counts. Blind model identities, verify findings against the frozen code, merge duplicate causes and check independently established blockers. Separate rejected from unassessed findings. Publish aggregates and limitations only, never IDs or replay contents.
+
 ## Usage
 
 ```bash

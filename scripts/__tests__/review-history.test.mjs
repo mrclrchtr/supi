@@ -34,6 +34,106 @@ function report(day, changes = {}) {
   };
 }
 
+it("benchmarks mixed axes once per collection and distinguishes missing replays from zero calls", () => {
+  const dir = mkdtempSync(join(tmpdir(), "benchmark-"));
+  try {
+    const delivery = report(2, {
+      modelId: "vendor/model",
+      audit: { artifactId: "private-a" },
+      packetHash: "hash",
+      usage: { totalTokens: 140, input: 20, cacheRead: 100, cacheWrite: 10, output: 10 },
+    });
+    const { message } = delivery;
+    message.toolName = "agent_result";
+    message.content = [{ type: "text", text: "ä!" }];
+    const { details } = message;
+    Object.assign(details, { complete: true, batchId: "private-b", executionId: "private-e" });
+    details.review.tasks.push({ id: "second", profile: "spec" });
+    details.results.push({
+      taskId: "second",
+      status: "timeout",
+      modelId: "vendor/model",
+      audit: { artifactId: "missing" },
+    });
+    const pilot = {
+      type: "custom",
+      customType: "supi-review-pilot",
+      data: {
+        version: 1,
+        kind: "review-completion",
+        executionId: "private-e",
+        durationMs: 120,
+        tasks: [{ taskId: "private-id", durationMs: 90 }],
+      },
+    };
+    const entries = [report(1), pilot, delivery, delivery];
+    writeFileSync(
+      join(dir, "session.jsonl"),
+      entries.map((entry) => JSON.stringify(entry)).join("\n"),
+    );
+    writeFileSync(
+      join(dir, "audit.json"),
+      JSON.stringify({
+        format: "supi-review-audit/v1",
+        artifactId: "private-a",
+        createdAt: delivery.timestamp,
+        task: { id: "private-id" },
+        packetHash: "hash",
+        messages: [{ role: "assistant", content: [{ type: "toolCall", name: "private-tool" }] }],
+      }),
+    );
+    const cohort = join(dir, "cohort.txt");
+    const id = reviewHistory(dir).reviews.at(-1).id;
+    writeFileSync(cohort, `${id}\n${id}\n0000000000000000\n`);
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [
+          "scripts/review-history.mjs",
+          "--sessions-dir",
+          dir,
+          "--audits-dir",
+          dir,
+          "--benchmark",
+          cohort,
+          "--since",
+          "2026-01-01",
+          "--until",
+          "2026-02-01",
+        ],
+        { encoding: "utf8" },
+      );
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toEqual(run().stdout);
+    expect(result.stdout).not.toContain("private");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      unmatched: 1,
+      deliveries: 1,
+      resultBytes: { samples: 1, total: 3 },
+      batchMs: { median: 120 },
+      groups: expect.arrayContaining([
+        expect.objectContaining({
+          profile: "states",
+          modelId: "vendor/model",
+          toolCalls: expect.objectContaining({ total: 1 }),
+          durationMs: expect.objectContaining({ p90: 90 }),
+          tokensWithoutCacheReads: expect.objectContaining({ total: 40 }),
+        }),
+        expect.objectContaining({
+          profile: "spec",
+          timeout: 1,
+          missingReplays: 1,
+          toolCalls: expect.objectContaining({ total: null }),
+          durationMs: expect.objectContaining({ missing: 1 }),
+        }),
+      ]),
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 function history(entries, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), "review-history-"));
   try {
