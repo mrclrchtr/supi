@@ -11,15 +11,17 @@ Bring the repository onto the devkit standard: a new one gets each area's target
 
 devkit's reference has the details, one file per topic. The `docs/reference/` paths below are devkit's, not this repository's: read them under <https://github.com/mrclrchtr/devkit/tree/main>, or under `node_modules/@mrclrchtr/devkit/` once area 3 has installed devkit there. `<pm> exec devkit` below runs the repository's devkit: use `pnpm exec devkit`, `bun x --no-install devkit`, or `npm exec -- devkit` to pass options to devkit; in a repository without `package.json` it stands for `mise exec -- devkit`.
 
+**Evidence throughout setup:** Capture verbose output (stdout and stderr) and save the command's exit status before filtering. A successful filter cannot make a failed check pass. Select evidence from the original output, then limit what you display to 500 characters per line and 8 KiB per output. Recover missing details from the original in smaller slices. Summarize configuration by field and release notes by version and impact, keeping every required version, migration and removal check.
+
 ## 1. Survey
 
 **Before the survey:** if the repository has a local `main` branch, run `git merge --ff-only main`. If the branches have diverged, ask the maintainer whether to rebase onto `main`; stop if they decline. On any other failure, stop and report the error.
 
-Start the survey only when `HEAD` contains the tip of `main` or there is no local `main` branch.
+Once `HEAD` contains local `main` (or there is no local `main`), record the starting state before the survey. In a Git worktree, run the installed devkit's `status` once if available. Use the local executable (`node_modules/.bin/devkit` or the already installed mise tool); never fetch or install it for this check. Record commits ahead of local `main` separately from uncommitted changes, even when the worktree is clean. Use `git status --short` and, when both refs exist, `git log --oneline main..HEAD` to fill gaps. Keep this prior work separate from setup commits and landing decisions.
 
 If devkit is already installed, check its `doctor --help` without fetching or installing it. When it lists `--standard`, run `<pm> exec devkit doctor --standard` once. Reuse its version targets and findings for areas 1–6, keeping newer pins. Read the report even on exit 0: verify unavailable evidence (`?`) and fill gaps manually. If the command is absent or fails, survey manually as below. In either case, inspect custom behavior, release notes and migration impact yourself; hook registration alone does not prove what runs.
 
-For each remaining check, select the relevant keys or sections first (for example, just `[install]` in `bunfig.toml`). Use an available parser or read the range between section headings. Expand only to resolve a question, following references into scripts and shared configuration. If output is truncated, narrow the query and recover the missing evidence.
+For each remaining check, select the relevant keys or sections first (for example, just `[install]` in `bunfig.toml`). Use an available parser or read the range between section headings. Expand only to resolve a question, following references into scripts and shared configuration.
 
 Record each area's state: *matches*, *missing*, or the list of deviations. Record also the repository's start: no Git repository (then there are no tracked files to scan for area 4), a trunk named `main`, or another trunk name; whether `origin` is on GitHub; and whether `package.json` exists.
 
@@ -55,7 +57,7 @@ Done when each applied pin matches its target and each area and migration passes
 
 ## 4. Report
 
-Report per area: changed, kept by the maintainer's answer, or already matching, and the output of each check. List deferred upgrades and migrations with the reason. Name each check that could not run as open, with what runs it later.
+Report per area: changed, kept by the maintainer's answer, or already matching, and each check's result with supporting evidence. List deferred upgrades and migrations with the reason. Name each check that could not run as open, with what runs it later.
 
 ## Areas
 
@@ -93,9 +95,9 @@ Keep the repository's other excludes. Check: area 3 installs the current devkit 
 
 Target: a devDependency at the exact current version (`npm view @mrclrchtr/devkit@latest version`). Pass `@mrclrchtr/devkit@<target>` to `pnpm add -D --save-exact`, `bun add -d --exact`, or `npm install -D --save-exact`.
 
-A repository that gets its first `package.json` here pins its runtime and package manager first, in `[tools]` of the mise configuration at what `mise latest <tool>` prints: `node` (22.12.0 or newer) and `pnpm` or `bun`; npm comes with `node`. Then it runs `mise install` and the install command through `mise exec --`. An existing repository keeps how it provides them.
+A repository that gets its first `package.json` here pins its runtime and package manager first, in `[tools]` of the mise configuration at what `mise latest <tool>` prints: `node` (26.15.0 or newer) and `pnpm` or `bun`; npm comes with `node`. Then it runs `mise install` and the install command through `mise exec --`. An existing repository keeps how it provides them. If it runs devkit on Node.js, verify that its version satisfies devkit's `engines.node` before installing.
 
-A repository that stays without `package.json` (step 2): `[tools]` in the mise configuration pins `node` (an existing pin, or an exact version 22.12.0 or newer) and `"npm:@mrclrchtr/devkit"` at the exact current version, followed by `mise install`; see `docs/reference/hook-baseline.md`, section "Without package.json".
+A repository that stays without `package.json` (step 2): `[tools]` in the mise configuration pins `node` (an exact version 26.15.0 or newer) and `"npm:@mrclrchtr/devkit"` at the exact current version, followed by `mise install`; see `docs/reference/hook-baseline.md`, section "Without package.json".
 
 `devkit.toml` holds only values that differ from the defaults; `docs/reference/configuration.md` lists the keys. Without such values there is no file. Commit the CLI upgrade before adding new tables or keys: older versions reject unknown settings. Verify support in the installed version's reference or its release notes, not just on `main`.
 
@@ -167,7 +169,7 @@ Run hk through `mise exec --`. Before the area 4 commit:
 2. `hk run pre-commit --all --plan` lists the repository's own steps and the baseline's, and none of the removed ones.
 3. With a change staged, `hk run pre-commit` passes.
 4. No step in `steps` reads only the index, except the baseline's `gitleaks`: a passing run does not show a step that checked nothing.
-5. `hk check --all` passes. For newly cached checks, repeat it unchanged and confirm hk reports `passed before, unchanged` for each one.
+5. `hk check --all` passes. For newly cached checks, repeat with `hk check --all -v` on unchanged inputs. Require exit 0 and a cache hit for each new step. Match the exact step name in hk's step field and `passed before, unchanged` on the same line, not `cache` in debug output. Emit only the step name and diagnostic.
 6. `mise run hooks` installs the Git hooks including pre-push (look for active registrations with `git hook list <event>`, or executable hook files on older Git).
 7. Use a temporary message file for both probes. Require a nonzero exit and the named diagnostic for each rejection: a repository hook can fail before commitlint runs.
    - **Baseline rule:** `<pm> exec devkit commit-msg <file>` rejects `ci!: test` with `breaking-type-enum`.
@@ -201,12 +203,14 @@ Optional features, only with approval in step 2 and verified support in the inst
 
 Target, in `AGENTS.md` or `CLAUDE.md`, whichever the repository has (`AGENTS.md` when it has neither):
 
-- Work in a Numbered Worktree: `<pm> exec devkit worktree add`; in an existing one, first `git merge --ff-only main`.
+- Open the workflow with a short overview: devkit manages Git worktrees, checks commits and repository setup, and lands changes on local `main`. For GitHub Actions projects, include `<pm> exec devkit ci stats --workflow <file>` (job and step timings) once in that overview if the installed CLI lists it. Replace `<file>` with the repository's CI workflow filename. Point agents to `<pm> exec devkit --help` for available commands and `<pm> exec devkit <command> --help` for options. Use the repository's actual invocation throughout.
+- For configuration and workflow details, point agents to the bundled `node_modules/@mrclrchtr/devkit/docs/reference/`. For a mise-only install, tell them to find `docs/reference/` under `mise where npm:@mrclrchtr/devkit` instead.
+- Work in a Numbered Worktree: `<pm> exec devkit worktree add`; in an existing one, first `git merge --ff-only main`, then run `<pm> exec devkit status` once when installed. Account for existing commits and local changes before starting work.
 - Seek independent design review before implementing architecture decisions that are expensive to reverse.
 - Before landing, assess the combined change from the edits and check results already in context. Fill gaps with a diff summary and selected hunks.
 - Run the code-review skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes. Include examples of risks specific to the repository when writing this rule. Let the skill select the review axes even without an originating issue.
 - A clean rebase needs no second review. If the rebase conflicts, review the resolution before landing again.
-- When available, use `<pm> exec devkit worktree list` to find checkouts, `<pm> exec devkit status` to inspect the current one and `<pm> exec devkit worktree setup` there to retry a failed install after fixing its cause. If the install failed before linking devkit, stay in the new worktree and run `worktree setup` with the absolute path to the original checkout's `node_modules/.bin/devkit`.
+- When available, use `<pm> exec devkit worktree list` to find checkouts and `<pm> exec devkit worktree setup` there to retry a failed install after fixing its cause. If the install failed before linking devkit, stay in the new worktree and run `worktree setup` with the absolute path to the original checkout's `node_modules/.bin/devkit`.
 - Land with `<pm> exec devkit land`. When its help lists `--no-rebase`, use the default automatic rebase. Run checks that a rebase can invalidate inside Land. Pass `--no-rebase` only if a review or a check outside Land depends on the exact `main` commit. Add `--expect <n>` for multiple intended commits (on older versions, always). Without `land.check`, append `-- "mise exec -- hk check --all --quiet"`. Put further checks in the `check` hook of `hk.pkl` so CI runs them too (area 7).
 - For a read-only preview, add `--dry-run` when supported. `--plan` can perform a real rebase.
 
