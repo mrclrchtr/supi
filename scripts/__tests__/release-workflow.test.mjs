@@ -226,6 +226,21 @@ describe("release and publishing authorization", () => {
     expect(condition("create-release", { ...manual, tag: "v6.3.1" })).toBe(false);
   });
 
+  it("uploads only the verified bootstrap directory after a blocked publish and keeps CI red", () => {
+    const publish = job("publish");
+    const steps = publish.split("\n      - name: ");
+    const index = steps.findIndex((step) => step.includes("scripts/publish-released.mjs"));
+    expect(index).toBeGreaterThan(0);
+    expect(steps[index]).toContain("id: release-packages");
+    const upload = steps[index + 1];
+    expect(upload).toContain("if: failure() && steps.release-packages.outputs.bootstrap_dir != ''");
+    expect(upload).toMatch(/uses: actions\/upload-artifact@[a-f0-9]{40}/);
+    expect(upload).toContain("name: npm-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}");
+    expect(upload).toContain("path: ${{ steps.release-packages.outputs.bootstrap_dir }}/*.tgz");
+    expect(upload).toContain("if-no-files-found: error");
+    expect(publish).not.toContain("continue-on-error");
+  });
+
   it("retains the npm trusted-publisher identity, host, and verified SHA handoff", () => {
     const publish = job("publish");
     expect(publish).toMatch(/^ {4}runs-on: ubuntu-latest$/m);

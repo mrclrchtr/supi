@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { packStaged } from "./pack-staged.mjs";
 import { validateReleaseCheckout } from "./release-validation.mjs";
 import { verifyTarball } from "./verify-tarball.mjs";
@@ -60,7 +60,8 @@ if (sorted.length !== pkgMap.size) {
   process.exit(1);
 }
 
-const tarballDir = mkdtempSync(join(tmpdir(), "supi-publish-"));
+const tarballDir = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "supi-publish-"));
+let readyForUpload = false;
 
 /** Let npm resolve SemVer ranges; only E404 means no matching published version. */
 function registryVersions(spec) {
@@ -80,34 +81,93 @@ function registryVersions(spec) {
     if (code === "E404") return [];
     throw error;
   }
-  const versions = JSON.parse(output);
-  if (typeof versions === "string") return [versions];
-  if (Array.isArray(versions) && versions.every((version) => typeof version === "string"))
+  const response = JSON.parse(output);
+  const versions = Array.isArray(response) ? response : [response];
+  if (versions.length && versions.every((version) => typeof version === "string" && version.trim()))
     return versions;
   throw new Error(`Invalid registry versions response for ${spec}`);
 }
 
+async function packVerified(path) {
+  const { name, version } = pkgMap.get(path);
+  console.log(`Packing ${name}@${version} from staged copy ...`);
+  const tarballPath = await packStaged(resolve(path), { outDir: tarballDir });
+  verifyTarball(tarballPath, { release: true });
+  return tarballPath;
+}
+
+/** Expose the fresh directory to Actions only after the entire bootstrap set verifies. */
+async function blockForBootstrap(missing) {
+  const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, RELEASE_VERSION: version } = process.env;
+  const names = missing.map((path) => pkgMap.get(path).name);
+  const message = `npm bootstrap required for ${names.join(", ")}. No packages published.`;
+  console.error(`::error::${message}`);
+  process.exitCode = 1;
+  if (!process.env.GITHUB_OUTPUT) return;
+  if (!/^\d+$/.test(run) || !/^\d+$/.test(attempt)) throw new Error("Invalid Actions run identity");
+  const artifact = `npm-bootstrap-${run}-${attempt}`;
+  const commands = [
+    `mkdir ${artifact}`,
+    `gh run download ${run} --repo mrclrchtr/supi --name ${artifact} --dir ${artifact}`,
+  ];
+  // Leave npm's implicit latest guard in place if a newer stable release beats the operator.
+  const tag = version.split("+")[0].includes("-") ? ` --tag release-${version}` : "";
+  for (const path of missing) {
+    const { name } = pkgMap.get(path);
+    const file = basename(await packVerified(path));
+    if (!/^[\w.+-]+\.tgz$/.test(file)) throw new Error("Unsafe tarball filename");
+    commands.push(`npm publish ./${artifact}/${file} --access public${tag}`);
+    commands.push(`npm trust github ${name} --repo mrclrchtr/supi --file ci.yml --allow-publish`);
+  }
+  commands.push(
+    `gh workflow run ci.yml --repo mrclrchtr/supi --ref main -f publish_tag=v${version}`,
+  );
+  const summary = [
+    `## ${message}`,
+    "After artifact upload, sign in with npm 11.15+ and 2FA. Publish once, configure each trusted publisher, then resume CI:",
+    "```sh",
+    commands.join(" &&\n"),
+    "```",
+    "",
+  ].join("\n");
+  console.error(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  appendFileSync(process.env.GITHUB_OUTPUT, `bootstrap_dir=${tarballDir}\n`);
+  readyForUpload = true;
+}
+
 async function publishAll() {
+  const missing = [];
+  const pending = [];
   for (const path of sorted) {
     const pkg = pkgMap.get(path);
     const { name, version } = pkg;
 
+    if (!/^@mrclrchtr\/[a-z0-9][a-z0-9._-]*$/.test(name)) throw new Error("Unsafe package name");
     // Idempotent skip — handles retries without failing.
     if (registryVersions(`${name}@${version}`).includes(version)) {
       console.log(`${name}@${version} already published — skipping`);
       continue;
     }
-    // Publication is serialized across versions in CI. Older recovery and prereleases must
-    // not regress the shared latest dist-tag or hit npm's implicit-latest version guard.
+    // A missing version alone does not mean the package needs a first publication.
+    if (!registryVersions(name).length) missing.push(path);
+    else pending.push(path);
+  }
+  if (missing.length) return blockForBootstrap(missing);
+
+  // Resolve every dist-tag before the first write. Publication is serialized across versions
+  // in CI; older recovery and prereleases must not move latest backwards.
+  const plan = pending.map((path) => {
+    const { name, version } = pkgMap.get(path);
     const prerelease = version.split("+")[0].includes("-");
     const tag =
       prerelease || registryVersions(`${name}@>${version}`).length > 0
         ? `release-${version}`
         : "latest";
-
-    console.log(`Packing ${name}@${version} from staged copy ...`);
-    const tarballPath = await packStaged(resolve(path), { outDir: tarballDir });
-    verifyTarball(tarballPath, { release: true });
+    return { path, name, version, tag };
+  });
+  for (const { path, name, version, tag } of plan) {
+    const tarballPath = await packVerified(path);
 
     console.log(`Publishing ${name}@${version} from ${tarballPath} ...`);
     await publishTarball(name, version, [
@@ -154,5 +214,5 @@ async function publishTarball(name, version, args) {
 try {
   await publishAll();
 } finally {
-  rmSync(tarballDir, { recursive: true, force: true });
+  if (!readyForUpload) rmSync(tarballDir, { recursive: true, force: true });
 }

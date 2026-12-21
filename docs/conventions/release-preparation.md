@@ -70,15 +70,15 @@ flowchart TD
 | `release-validation.mjs --before-push` reports that `origin/main` advanced (push rejected) | `git rebase origin/main`, wait for CI on the new `origin/main` tip, cover its commits in the root and package notes, `git commit --amend --no-edit`, and rerun the check. |
 | Transient failure (runner, network) | Re-run failed jobs, or `gh workflow run ci.yml --ref main -f release_sha=<sha>`. |
 | Tag exists, release or publish missing | `release_sha` retry finishes the release; `publish_tag` retries npm only. |
-| Publish fails with `E404 Not Found - PUT` for a new package | See [New packages](#new-packages). |
+| Publish blocked for npm bootstrap or first publish returns `E404 Not Found - PUT` | See [New packages](#new-packages). |
 
 Never move or delete a tag. A tagged version is consumed; prepare a newer one.
 
 ### New packages
 
-CI publishes through npm trusted publishing, which can only publish packages that already exist on npm and trust this repository's `ci.yml`. The first release of a new public package therefore fails with `E404 Not Found - PUT`; packages that sort after it stay unpublished. The maintainer bootstraps it once:
+npm trusted publishing needs an existing package and a trusted publisher. Before writing to npm, CI checks every public package. If any are missing, the publish job stops red and provides a bootstrap artifact. This is a manual handoff, not a completed release.
 
-1. In a detached worktree at the tag (`git worktree add --detach <dir> vX.Y.Z`, then `pnpm install --frozen-lockfile`), run `node scripts/publish.mjs packages/<pkg>` to pack and verify, then `npm publish <tarball> --access public` with npm login and two-factor confirmation.
+1. Use the blocked run's download and publish commands for the verified tarballs. Check the release tag and package names, then publish only missing packages with npm login and two-factor confirmation. If the artifact expired, use a detached worktree at the tag (`git worktree add --detach <dir> vX.Y.Z`, then `pnpm install --frozen-lockfile` there). Run `node scripts/publish.mjs packages/<pkg> --bootstrap` for each missing package. It prints a shell-quoted publish command after release validation without publishing. If a just-published package still looks missing, wait for registry propagation instead of publishing it again.
 2. On npmjs.com, add the trusted publisher for the package: repository `mrclrchtr/supi`, workflow `ci.yml`.
 3. Retry the remaining packages with `gh workflow run ci.yml --ref main -f publish_tag=vX.Y.Z`; already published packages are skipped.
 

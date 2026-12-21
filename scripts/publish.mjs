@@ -12,11 +12,16 @@ import { verifyTarball } from "./verify-tarball.mjs";
 function parseArgs(argv) {
   const args = {
     publish: false,
+    bootstrap: false,
     packageDir: undefined,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
+    if (arg === "--bootstrap") {
+      args.bootstrap = true;
+      continue;
+    }
     if (arg === "--publish") {
       args.publish = true;
       continue;
@@ -30,8 +35,8 @@ function parseArgs(argv) {
     args.packageDir = resolve(arg);
   }
 
-  if (!args.packageDir) {
-    throw new Error("Usage: node scripts/publish.mjs <package-dir> [--publish]");
+  if (!args.packageDir || (args.publish && args.bootstrap)) {
+    throw new Error("Usage: node scripts/publish.mjs <package-dir> [--publish | --bootstrap]");
   }
 
   return args;
@@ -63,8 +68,9 @@ function validatePackageDir(packageDir) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   validatePackageDir(args.packageDir);
-  if (args.publish) {
-    const manifest = JSON.parse(readFileSync(join(args.packageDir, "package.json"), "utf8"));
+  const release = args.publish || args.bootstrap;
+  const manifest = JSON.parse(readFileSync(join(args.packageDir, "package.json"), "utf8"));
+  if (release) {
     validatePackageChangelog(args.packageDir, manifest, { release: true });
   }
 
@@ -75,7 +81,7 @@ async function main() {
   const tarballPath = await packStaged(args.packageDir, { outDir });
   console.log(`Packed: ${tarballPath}`);
 
-  verifyTarball(tarballPath, { release: args.publish });
+  verifyTarball(tarballPath, { release });
   console.log("Verified: OK");
 
   if (args.publish) {
@@ -84,6 +90,12 @@ async function main() {
       stdio: "inherit",
     });
     console.log("Published.");
+  } else if (args.bootstrap) {
+    const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+    const tag = manifest.version.split("+")[0].includes("-")
+      ? ` --tag ${quote(`release-${manifest.version}`)}`
+      : "";
+    console.log(`npm publish ${quote(tarballPath)} --access public${tag}`);
   } else {
     console.log(
       "Development package verified; publication additionally checks changelog versions.",

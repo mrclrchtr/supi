@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -176,6 +184,15 @@ describe("direct publication", () => {
 // These cases create and verify real archives across several subprocesses.
 describe("release publication", { timeout: 15_000 }, () => {
   useReleaseFixture();
+  beforeEach(() => {
+    fixture.env.GITHUB_RUN_ID = "123";
+    fixture.env.GITHUB_RUN_ATTEMPT = "2";
+    fixture.env.GITHUB_OUTPUT = join(fixture.cwd, "outputs");
+    fixture.env.GITHUB_STEP_SUMMARY = join(fixture.cwd, "summary");
+    fixture.env.RUNNER_TEMP = fixture.cwd;
+    // Bare specs model existing packages independent of the requested version.
+    fixture.env.TEST_NPM_EXISTING = JSON.stringify(["@mrclrchtr/test-core", "@mrclrchtr/test-app"]);
+  });
 
   it("checks all versions again when publication starts after validation", () => {
     const validation = fixture.run({}, { validateOnly: true });
@@ -187,25 +204,60 @@ describe("release publication", { timeout: 15_000 }, () => {
     ]);
   });
 
+  it("blocks every npm write when a later package needs its first publication", () => {
+    const result = fixture.run({ TEST_NPM_EXISTING: '["@mrclrchtr/test-core"]' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("@mrclrchtr/test-app");
+    expect(fixture.events().some(({ args }) => args[0] === "publish")).toBe(false);
+    expect(readFileSync(fixture.env.GITHUB_STEP_SUMMARY, "utf8")).not.toContain("test-core");
+  });
+
+  it("hands off all first publications in dependency order with exact recovery commands", () => {
+    const result = fixture.run({ TEST_NPM_EXISTING: "[]" });
+    expect(result.status).toBe(1);
+    expect(fixture.events().some(({ args }) => args[0] === "publish")).toBe(false);
+    const output = readFileSync(fixture.env.GITHUB_OUTPUT, "utf8");
+    const dir = output.match(/^bootstrap_dir=(.+)$/m)[1];
+    expect(readdirSync(dir).sort()).toEqual([
+      "-mrclrchtr-test-app-6.3.1.tgz",
+      "-mrclrchtr-test-core-6.3.1.tgz",
+    ]);
+    const summary = readFileSync(fixture.env.GITHUB_STEP_SUMMARY, "utf8");
+    expect(summary).toContain(
+      "gh run download 123 --repo mrclrchtr/supi --name npm-bootstrap-123-2 --dir npm-bootstrap-123-2",
+    );
+    expect(summary.match(/npm publish [^\n&]+/g).map((cmd) => cmd.trim())).toEqual([
+      "npm publish ./npm-bootstrap-123-2/-mrclrchtr-test-core-6.3.1.tgz --access public",
+      "npm publish ./npm-bootstrap-123-2/-mrclrchtr-test-app-6.3.1.tgz --access public",
+    ]);
+    for (const name of ["test-core", "test-app"]) {
+      expect(summary).toContain(
+        `npm trust github @mrclrchtr/${name} --repo mrclrchtr/supi --file ci.yml --allow-publish`,
+      );
+    }
+    expect(summary).toContain(
+      "gh workflow run ci.yml --repo mrclrchtr/supi --ref main -f publish_tag=v6.3.1",
+    );
+  });
+
+  it("withholds the whole artifact when the second archive fails verification", () => {
+    fixture.updateJson("packages/a-app/package.json", { description: "workspace: leaked" });
+    const result = fixture.run({ TEST_NPM_EXISTING: "[]" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("package.json with 'workspace:' protocol");
+    expect(existsSync(fixture.env.GITHUB_OUTPUT)).toBe(false);
+    expect(readdirSync(fixture.cwd).some((entry) => entry.startsWith("supi-publish-"))).toBe(false);
+  });
+
   it("publishes every public package at the release version in dependency order", () => {
     const result = fixture.run();
     expect(result.status, result.stderr).toBe(0);
     const events = fixture.events();
-    expect(events.map((event) => event.args[0])).toEqual([
-      "view",
-      "view",
+    expect(events.filter(({ args }) => args[0] !== "view").map(({ args }) => args[0])).toEqual([
       "pack",
       "publish",
-      "view",
-      "view",
       "pack",
       "publish",
-    ]);
-    expect(events.filter((event) => event.args[0] === "view").map((event) => event.args)).toEqual([
-      ["view", "@mrclrchtr/test-core@6.3.1", "version", "--json"],
-      ["view", "@mrclrchtr/test-core@>6.3.1", "version", "--json"],
-      ["view", "@mrclrchtr/test-app@6.3.1", "version", "--json"],
-      ["view", "@mrclrchtr/test-app@>6.3.1", "version", "--json"],
     ]);
     const published = events.filter((event) => event.args[0] === "publish");
     expect(published.map((event) => event.manifest)).toEqual([
@@ -230,14 +282,12 @@ describe("release publication", { timeout: 15_000 }, () => {
 
   it("skips an existing target version but publishes a missing target version", () => {
     const result = fixture.run({
-      TEST_NPM_EXISTING: JSON.stringify([
-        "@mrclrchtr/test-core@6.3.1",
-        "@mrclrchtr/test-app@6.3.0",
-      ]),
+      TEST_NPM_EXISTING: JSON.stringify(["@mrclrchtr/test-core@6.3.1", "@mrclrchtr/test-app"]),
     });
     expect(result.status, result.stderr).toBe(0);
     const events = fixture.events();
     expect(events.map((event) => event.args[0])).toEqual([
+      "view",
       "view",
       "view",
       "view",
@@ -251,7 +301,7 @@ describe("release publication", { timeout: 15_000 }, () => {
 
   it("recovers an older partial release without moving latest backwards", () => {
     const result = fixture.run({
-      TEST_NPM_EXISTING: JSON.stringify(["@mrclrchtr/test-core@6.3.1"]),
+      TEST_NPM_EXISTING: JSON.stringify(["@mrclrchtr/test-core@6.3.1", "@mrclrchtr/test-app"]),
       TEST_NPM_NEWER: JSON.stringify({ "@mrclrchtr/test-app": ["6.4.0", "7.0.0"] }),
     });
     expect(result.status, result.stderr).toBe(0);
@@ -259,6 +309,14 @@ describe("release publication", { timeout: 15_000 }, () => {
     expect(published).toHaveLength(1);
     expect(published[0].manifest).toMatchObject({ name: "@mrclrchtr/test-app", version: "6.3.1" });
     expect(published[0].args.slice(-2)).toEqual(["--tag", "release-6.3.1"]);
+  });
+
+  it("fails closed before publication on a malformed later registry response", () => {
+    const result = fixture.run({ TEST_NPM_NEWER: JSON.stringify({ "@mrclrchtr/test-app": [] }) });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Invalid registry versions response");
+    expect(fixture.events().some(({ args }) => args[0] === "publish")).toBe(false);
+    expect(existsSync(fixture.env.GITHUB_OUTPUT)).toBe(false);
   });
 
   it.each(["E403", "E500", "ENOTFOUND"])(
@@ -300,11 +358,24 @@ describe("release publication", { timeout: 15_000 }, () => {
         .map((event) => event.args[1]),
     ).toEqual([
       "@mrclrchtr/test-core@7.0.0-rc.1+build.2",
+      "@mrclrchtr/test-core",
       "@mrclrchtr/test-app@7.0.0-rc.1+build.2",
+      "@mrclrchtr/test-app",
     ]);
-    for (const event of fixture.events().filter((entry) => entry.args[0] === "publish")) {
+    const published = fixture.events().filter((entry) => entry.args[0] === "publish");
+    expect(published).toHaveLength(2);
+    for (const event of published) {
       expect(event.args.slice(-2)).toEqual(["--tag", "release-7.0.0-rc.1+build.2"]);
     }
+
+    const bootstrap = fixture.run({
+      RELEASE_SHA: fixture.git(["rev-parse", "HEAD"]),
+      RELEASE_VERSION: "7.0.0-rc.1+build.2",
+      TEST_NPM_EXISTING: "[]",
+    });
+    expect(bootstrap.status).toBe(1);
+    const summary = readFileSync(fixture.env.GITHUB_STEP_SUMMARY, "utf8");
+    expect(summary.match(/--tag release-7\.0\.0-rc\.1\+build\.2/g)).toHaveLength(2);
   });
 
   it("retries a transient publication failure once and continues the release", () => {
@@ -335,7 +406,10 @@ describe("release publication", { timeout: 15_000 }, () => {
     const result = fixture.run({ TEST_NPM_PUBLISH_FAIL: "true" });
     expect(result.status).toBe(1);
     const events = fixture.events();
-    expect(events.map((event) => event.args[0])).toEqual(["view", "view", "pack", "publish"]);
+    expect(events.filter(({ args }) => args[0] !== "view").map(({ args }) => args[0])).toEqual([
+      "pack",
+      "publish",
+    ]);
     expect(existsSync(events.at(-1).args[1])).toBe(false);
   });
 });

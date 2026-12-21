@@ -75,7 +75,7 @@ gh workflow run ci.yml --repo mrclrchtr/supi --ref main -f publish_tag=v1.2.3
 
 - Select only one retry input. Use the real Release Commit SHA or tag; do not delete/recreate releases or move tags.
 - Re-running an older Actions run retains its original workflow definition. Dispatch the current workflow on main to use the new flow.
-- The publisher skips package versions already on npm.
+- The publisher skips package versions already on npm. A missing package blocks the entire publish job before any npm write. Follow [New packages](release-preparation.md#new-packages) to bootstrap the verified artifacts before retrying.
 
 ## Runner policy
 

@@ -40,10 +40,11 @@ function publicPackageNames() {
 async function latestVersion(name) {
   const response = await fetch(`${registry}/${name.replace("/", "%2f")}`, {
     headers: { accept: "application/vnd.npm.install-v1+json" },
+    signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${name}: registry answered HTTP ${response.status}`);
-  return (await response.json())["dist-tags"]?.latest ?? null;
+  return (await response.json())["dist-tags"]?.latest;
 }
 
 async function latestVersions(names) {
@@ -66,29 +67,56 @@ async function reportMissing() {
   );
 }
 
+/** A version can be readable before the registry exposes the corresponding tag. */
+async function pendingStatus(name, version) {
+  try {
+    const latest = await latestVersion(name);
+    if (latest === version) return null;
+    const response = await fetch(`${registry}/${name}/${encodeURIComponent(version)}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    let visibility;
+    if (response.status === 404) visibility = "not visible";
+    else if (!response.ok) visibility = `HTTP ${response.status}`;
+    else
+      visibility = (await response.json()).version === version ? "visible" : "unexpected response";
+    return `${latest ?? "no latest"} (${version} ${visibility})`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 async function waitForLatest(version, timeoutSeconds, intervalSeconds) {
   const names = publicPackageNames();
   const deadline = Date.now() + timeoutSeconds * 1000;
+  let checking = names;
+  let previous;
   for (;;) {
-    let pending;
-    try {
-      pending = Object.entries(await latestVersions(names)).filter(
-        ([, latest]) => latest !== version,
-      );
-    } catch (error) {
-      // A registry hiccup during propagation is worth another poll, not a failed release check.
-      pending = [["registry", error instanceof Error ? error.message : String(error)]];
-    }
+    const statuses = await Promise.all(
+      checking.map(async (name) => [name, await pendingStatus(name, version)]),
+    );
+    const pending = statuses.filter(([, status]) => status !== null);
     if (pending.length === 0) {
+      // Recheck the whole release together: an earlier tag may have moved during polling.
+      if (checking !== names) {
+        checking = names;
+        continue;
+      }
       console.log(`All ${names.length} public packages have dist-tags.latest ${version}.`);
       return true;
     }
-    if (Date.now() + intervalSeconds * 1000 > deadline) {
-      console.error(
-        `After ${timeoutSeconds}s, dist-tags.latest is not ${version} for:\n${pending.map(([name, latest]) => `- ${name}: ${latest ?? "not on npm"}`).join("\n")}`,
-      );
+    const report = pending.map(([name, status]) => `- ${name}: ${status}`).join("\n");
+    if (Date.now() + intervalSeconds * 1000 >= deadline) {
+      console.error(`After ${timeoutSeconds}s, dist-tags.latest is not ${version} for:\n${report}`);
       return false;
     }
+    if (report !== previous) {
+      console.log(
+        `${names.length - pending.length}/${names.length} at ${version}; waiting for:\n${report}`,
+      );
+      previous = report;
+    }
+    checking = pending.map(([name]) => name);
     await new Promise((done) => setTimeout(done, intervalSeconds * 1000));
   }
 }

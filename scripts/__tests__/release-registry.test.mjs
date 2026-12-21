@@ -12,14 +12,20 @@ let registryUrl;
 /** dist-tags.latest per package name; an absent name answers 404. */
 let latest;
 let requests;
+let published;
 
 beforeEach(async () => {
   repo = createReleaseFixture();
   latest = {};
-  requests = 0;
+  requests = [];
+  published = new Set();
   server = createServer((request, response) => {
-    requests++;
     const name = decodeURIComponent(request.url.slice(1));
+    requests.push(name);
+    if (published.has(name)) {
+      response.writeHead(200).end(JSON.stringify({ version: name.split("/").at(-1) }));
+      return;
+    }
     if (!(name in latest)) {
       response.writeHead(404).end();
       return;
@@ -67,12 +73,25 @@ describe("release registry state", { timeout: 15_000 }, () => {
   it("polls until every package reports the released latest version", async () => {
     latest = { "@mrclrchtr/test-app": "6.3.1", "@mrclrchtr/test-core": "6.3.0" };
     server.on("request", () => {
-      // The second poll sees the late package.
-      if (requests === 2) latest["@mrclrchtr/test-core"] = "6.3.1";
+      // Keep the same stale tag for two polls before it catches up.
+      if (requests.filter((name) => name === "@mrclrchtr/test-core").length === 2) {
+        latest["@mrclrchtr/test-core"] = "6.3.1";
+      }
     });
     const result = await run("--wait", "6.3.1", "--interval", "0", "--timeout", "10");
     expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.match(/1\/2/g)).toHaveLength(1);
+    expect(requests.filter((name) => name === "@mrclrchtr/test-app")).toHaveLength(2);
     expect(result.stdout).toContain("All 2 public packages have dist-tags.latest 6.3.1.");
+  });
+
+  it("distinguishes a visible version from a missing version without accepting a stale tag", async () => {
+    latest = { "@mrclrchtr/test-app": "6.3.0" };
+    published.add("@mrclrchtr/test-app/6.3.1");
+    const result = await run("--wait", "6.3.1", "--timeout", "0");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("test-app: 6.3.0 (6.3.1 visible)");
+    expect(result.stderr).toContain("test-core: no latest (6.3.1 not visible)");
   });
 
   it("fails with the lagging packages after the timeout", async () => {

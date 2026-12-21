@@ -384,4 +384,13 @@ jobs:
       - name: Set up workspace dependencies
         uses: ./.github/actions/setup-pnpm
       - name: Publish released packages from staged tarballs
+        id: release-packages
         run: node .release-tools/scripts/publish-released.mjs
+      - name: Upload verified tarballs for first publication
+        if: failure() && steps.release-packages.outputs.bootstrap_dir != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-bootstrap-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.release-packages.outputs.bootstrap_dir }}/*.tgz
+          if-no-files-found: error
+          retention-days: 14
