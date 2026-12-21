@@ -1,6 +1,6 @@
 import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { type Match, watchOutput } from "./matches.ts";
 import type { View } from "./session.ts";
-import { type Match, watchOutput } from "./tool/process_start/input.ts";
 
 type Notice = { launchId: string; outerId: string; view: View };
 type Pending = Notice & { matches: Match[] };

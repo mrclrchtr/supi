@@ -48,7 +48,8 @@ it("rejects a bad notifyOn sibling before calling Bash", async () => {
       notifyOn: [{ text: "ok" }, rule],
     });
     expect(result.isError).toBe(true);
-    expect(result.content[0]).toMatchObject({ text: expect.stringContaining("notifyOn") });
+    const field = "repeat" in rule ? "/notifyOn/1/repeat" : "notifyOn";
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining(field) });
   }
   expect(commands).toEqual([]);
   const valid = await callTool("process_start", {

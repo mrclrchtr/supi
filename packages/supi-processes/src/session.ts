@@ -6,10 +6,7 @@ import { hasCompatibleBash } from "./bash-compatibility.ts";
 import { processLimit } from "./config.ts";
 import { CompletionNotices, type SendNotice } from "./notices.ts";
 import { liveOutput, settledOutput } from "./snapshots.ts";
-import type { StartRequest } from "./tool/process_start/spec.ts";
-
-/** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
-export const maxTimeoutSeconds = 2_147_483_647 / 1000;
+import { maxTimeoutSeconds, type StartRequest } from "./tool/process_start/input.ts";
 
 const exited = ["succeeded", "failed"] as const;
 const terminated = ["error", "timed_out", "canceled"] as const;

@@ -1,10 +1,10 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { type Static, Type } from "typebox";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { maxTimeoutSeconds, type Processes } from "../../session.ts";
+import type { Processes } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
 import { description } from "./guidance.ts";
-import { notifyOn } from "./input.ts";
+import { parameters } from "./input.ts";
 import { launchResult } from "./result.ts";
 
 const outputSchema = Type.Object(
@@ -16,25 +16,6 @@ const outputSchema = Type.Object(
   },
   { additionalProperties: false },
 );
-
-const parameters = Type.Object(
-  {
-    notifyOn: Type.Optional(notifyOn),
-    command: Type.String({ pattern: "\\S" }),
-    label: Type.Optional(Type.String()),
-    timeout: Type.Optional(
-      Type.Number({
-        exclusiveMinimum: 0,
-        maximum: maxTimeoutSeconds,
-        description: "Bash timeout in seconds",
-      }),
-    ),
-  },
-  { additionalProperties: false },
-);
-
-/** Validated process_start arguments. */
-export type StartRequest = Static<typeof parameters>;
 
 /** A launch may have all the effects of Bash. */
 export const startSpec = {
@@ -53,11 +34,9 @@ export const startSpec = {
   },
   prepareArguments(args: unknown) {
     // Reject non-boolean repeat values before Pi can coerce them.
-    if (!Value.Check(parameters, args))
-      throw new Error(
-        "Invalid process_start arguments: check command, label, timeout and notifyOn",
-      );
-    return args;
+    if (Value.Check(parameters, args)) return args;
+    const [error] = Value.Errors(parameters, args);
+    throw new Error(`Invalid process_start arguments${error.instancePath}: ${error.message}`);
   },
   createExecute(session: Processes): ToolDefinition<typeof parameters>["execute"] {
     // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
