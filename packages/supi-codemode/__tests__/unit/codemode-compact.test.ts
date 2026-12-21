@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { callDetail } from "../../src/codemode-call-detail.ts";
 import { createCodemodeCompactRenderers, hiddenSummary } from "../../src/codemode-compact.ts";
 import extension from "../../src/extension.ts";
-import { rememberBatch } from "../../src/tool/bash_batch/status.ts";
+import { BatchHistory } from "../../src/tool/bash_batch/status.ts";
 
 type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
 type RenderContext = Parameters<RenderResult>[3];
@@ -12,12 +12,12 @@ type RenderContext = Parameters<RenderResult>[3];
 const theme = createMarkedTheme() as never;
 const nativeComponent = { render: () => ["native"], invalidate() {} };
 
-function setup() {
+function setup(history = new BatchHistory()) {
   const native = {
     renderCall: vi.fn(() => nativeComponent),
     renderResult: vi.fn(() => nativeComponent),
   };
-  return { native, renderers: createCodemodeCompactRenderers(native) };
+  return { native, renderers: createCodemodeCompactRenderers(native, history) };
 }
 
 function context(overrides: Partial<RenderContext> = {}): RenderContext {
@@ -82,6 +82,38 @@ describe("codemode compact renderer", () => {
     expect(header?.render(10)).toEqual(["codemode ⚠"]);
   });
 
+  it("retains status when HTML export draws the call before the result", () => {
+    const { renderers } = setup();
+    const ctx = context();
+    renderers.renderCall?.({ code: "return 1" }, theme, ctx).render(100);
+    const lines = renderers
+      .renderResult?.(result as never, { expanded: false, isPartial: false }, theme, ctx)
+      .render(200);
+    expect(lines?.join("\n")).toContain("4 calls · 1 failed");
+  });
+
+  it("updates the header from running to success or failure", () => {
+    const { renderers } = setup();
+    const ctx = context();
+    const header = renderers.renderCall?.({ code: "return 1" }, theme, ctx);
+    for (const [isPartial, isError, expected] of [
+      [true, false, "… Running"],
+      [false, false, "✓"],
+      [false, true, "✗ Failed"],
+    ] as const) {
+      renderers.renderResult?.(
+        { content: [], details: undefined },
+        { expanded: false, isPartial },
+        theme,
+        {
+          ...ctx,
+          isError,
+        },
+      );
+      expect(header?.render(200)[0]).toContain(expected);
+    }
+  });
+
   it("shows a leading comment as the script's purpose without comment markers", () => {
     const { renderers } = setup();
     const render = (code: string) => renderers.renderCall?.({ code }, theme, context()).render(200);
@@ -137,8 +169,11 @@ describe("codemode compact renderer", () => {
     ]);
   });
 
-  function renderCalls(nested: { name: string; args: string; status: string }[]) {
-    const { renderers } = setup();
+  function renderCalls(
+    nested: { name: string; args: string; status: string }[],
+    history?: BatchHistory,
+  ) {
+    const { renderers } = setup(history);
     return (
       renderers
         .renderResult?.(
@@ -182,21 +217,24 @@ describe("codemode compact renderer", () => {
   it("keeps late failures visible and separates identical batches with different outcomes", () => {
     const commands = Array.from({ length: 10 }, (_, i) => `check ${i}`);
     const args = JSON.stringify({ commands });
-    const nested = ["failed", "ok", "again"].map((id) => {
-      rememberBatch(id, {
+    const history = new BatchHistory();
+    const nested = ["ok", "again", "failed", "other"].map((id) => {
+      history.remember(id, {
         results: commands.map((_, index) => ({
           index,
           status: "executed",
-          exit_code: id === "failed" && index === 9 ? 7 : 0,
+          exit_code: index === 9 ? (id === "failed" ? 7 : id === "other" ? 8 : 0) : 0,
         })),
       });
       return { id, name: "bash_batch", status: "ok", args };
     });
-    const lines = renderCalls(nested);
+    const lines = renderCalls(nested, history);
     expect(lines).toHaveLength(8);
-    expect(lines[0]).toContain("[warning]⚠");
+    expect(lines.filter((line) => line.includes("[warning]⚠"))).toHaveLength(2);
     expect(lines.join("\n")).toMatch(/check 9.*exit 7/);
-    expect(lines.at(-1)).toContain("×2");
+    expect(lines.join("\n")).toMatch(/check 9.*exit 8/);
+    expect(lines[0]).toContain("×2");
+    expect(renderCalls(nested).join("\n")).not.toContain("exit 7");
   });
 
   it("shows line breaks consistently for string and object commands", () => {

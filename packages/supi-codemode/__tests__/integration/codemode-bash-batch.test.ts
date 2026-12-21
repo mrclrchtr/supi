@@ -3,13 +3,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { answerAgentRunChildQueries } from "@mrclrchtr/supi-core/session";
 import patches from "@mrclrchtr/supi-pi-patches/extension";
+import { createMarkedTheme } from "@mrclrchtr/supi-test-utils";
 import {
   createOfflineSession,
   type OfflineSession,
   type OfflineSessionOptions,
 } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { groupCalls, nestedCalls } from "../../src/codemode-compact.ts";
 import extension from "../../src/extension.ts";
 
 async function open(options: Partial<OfflineSessionOptions> = {}) {
@@ -73,9 +73,16 @@ it("runs Bash calls in parallel under their batch parent and returns silent exit
     { index: 3, status: "executed", exit_code: 0, output: "sibling" },
   ]);
   const batch = calls.find((call) => call.name === "bash_batch");
-  expect(groupCalls(nestedCalls(result.details))).toMatchObject([
-    { name: "bash_batch", outcomes: [0, 7, "rejected", 0], detail: "4 commands · 2 failed" },
-  ]);
+  const renderer = offline.session.extensionRunner.resolveToolRenderers("codemode", () =>
+    offline.session.getToolDefinition("codemode"),
+  )?.renderResult;
+  const rows = renderer?.(
+    { content: result.content, details: result.details },
+    { expanded: false, isPartial: false },
+    createMarkedTheme() as never,
+    { state: {}, cwd: offline.cwd, keyText: () => "ctrl+o" } as never,
+  ).render(200);
+  expect(rows?.join("\n")).toMatch(/4 commands · 2 failed.*exit 7.*rejected/s);
   expect(batch?.parent).toBe(result.toolCallId);
   expect(calls.filter((call) => call.name === "bash").map((call) => call.parent)).toEqual(
     Array(4).fill(batch?.id),

@@ -20,8 +20,8 @@ import {
   loadCodemodeViewConfig,
   registerCodemodeViewSettings,
 } from "./codemode-compact-config.ts";
-import { commandRows, rightAlign, statusLine } from "./codemode-layout.ts";
-import { batchStatuses, type CommandStatus } from "./tool/bash_batch/status.ts";
+import { commandRows, rightAlign, scriptPurpose, statusLine } from "./codemode-layout.ts";
+import { BatchHistory, type CommandStatus } from "./tool/bash_batch/status.ts";
 
 /** Pi does not export `ToolRenderContext`; derive it from the renderer signature. */
 type ToolRenderContext = Parameters<NonNullable<ToolRenderers["renderResult"]>>[3];
@@ -45,6 +45,7 @@ interface ToolResultLike {
 }
 
 interface CompactState {
+  callDrawn?: boolean;
   header?: (width: number, label: string, title: string) => string;
   compactStartedAt?: number;
   compactTimer?: ReturnType<typeof setInterval>;
@@ -73,7 +74,7 @@ class Lines implements Component {
  * Pi resolves renderers when it builds a row, so toggling the setting affects
  * new rows and rows rebuilt on reload.
  */
-export default function codemodeCompact(pi: ExtensionAPI): void {
+export default function codemodeCompact(pi: ExtensionAPI, history: BatchHistory): void {
   let enabled = CODEMODE_VIEW_DEFAULTS.compact;
   let cwd: string | undefined;
   const refresh = () => {
@@ -91,7 +92,9 @@ export default function codemodeCompact(pi: ExtensionAPI): void {
       return native;
     }
     const tool = pi.getAllTools().find((info) => info.name === toolName);
-    return hasCodeInput(tool?.parameters) ? createCodemodeCompactRenderers(native) : native;
+    return hasCodeInput(tool?.parameters)
+      ? createCodemodeCompactRenderers(native, history)
+      : native;
   });
 }
 
@@ -113,7 +116,10 @@ function hasCodeInput(parameters: unknown): boolean {
  * component of a slot back as `lastComponent`, and the native renderer
  * expects its own `Container` there.
  */
-export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRenderers {
+export function createCodemodeCompactRenderers(
+  native: ToolRenderers,
+  history = new BatchHistory(),
+): ToolRenderers {
   return {
     renderShell: native.renderShell,
     renderCall(args, theme, context) {
@@ -130,7 +136,11 @@ export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRende
       const title = theme.fg("toolTitle", theme.bold("codemode"));
       const purpose = scriptPurpose(typeof code === "string" ? code : "");
       const label = purpose ? `${title}  ${theme.fg("text", purpose)}` : title;
-      return new Lines((width) => [state.header ? state.header(width, label, title) : label]);
+      state.callDrawn = false;
+      return new Lines((width) => {
+        state.callDrawn = true;
+        return [state.header ? state.header(width, label, title) : label];
+      });
     },
     renderResult(result, options, theme, context) {
       const state = context.state as CompactState;
@@ -145,13 +155,25 @@ export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRende
         if (context.expanded) return state.nativeResult;
       }
       const calls = nestedCalls(result.details);
-      state.header = (width, label, title) => {
-        const elapsed = elapsedText(state, partial, context);
-        const status = statusLine(
-          { calls, partial, isError: context.isError, elapsed },
+      // HTML export draws the call immediately, before the result is available.
+      const separateStatus = state.callDrawn;
+      const statusAt = (width: number) =>
+        statusLine(
+          {
+            calls,
+            partial,
+            isError: context.isError,
+            history,
+            elapsed:
+              separateStatus && !partial && context.durationMs === undefined
+                ? ""
+                : elapsedText(state, partial, context),
+          },
           theme,
-          width - visibleWidth(title) - 1,
+          width,
         );
+      state.header = (width, label, title) => {
+        const status = statusAt(width - visibleWidth(title) - 1);
         return rightAlign(
           width - visibleWidth(status) < visibleWidth(title) + 5 ? title : label,
           status,
@@ -159,26 +181,12 @@ export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRende
         );
       };
       return new Lines((width) => [
-        ...callRows(calls, theme, context, width),
+        ...callRows(groupCalls(calls, context.cwd, history), theme, context, width),
+        ...(separateStatus ? [statusAt(width)] : []),
         ...(partial ? [] : outputLine(result, context, theme)),
       ]);
     },
   };
-}
-
-// ---- call line ----
-
-function scriptPurpose(code: string): string | undefined {
-  const first = code
-    .split(/\r?\n/)
-    .find((line) => line.trim() && !line.trim().startsWith("// @options"));
-  return first ? commentText(first) : undefined;
-}
-
-/** Text of a `//`, `/*`, or `/**` comment line without its markers; undefined for code. */
-function commentText(line: string): string | undefined {
-  const match = /^\s*(?:\/\/+|\/\*+)\s*(.*?)\s*(?:\*+\/)?\s*$/.exec(line);
-  return match?.[1] || undefined;
 }
 
 // ---- nested calls ----
@@ -225,10 +233,11 @@ export interface CallGroup {
 function groupDetail(
   call: NestedCall,
   cwd: string,
+  history?: BatchHistory,
 ): Pick<CallGroup, "detail" | "commands" | "outcomes" | "failedCommands"> {
   if (call.name !== "bash_batch") return { detail: callDetail(call.args, call.name, cwd) };
   const commands = batchCommands(call.args);
-  const outcomes = call.id && call.status !== "running" ? batchStatuses(call.id) : undefined;
+  const outcomes = call.id && call.status !== "running" ? history?.get(call.id) : undefined;
   const failedCommands = outcomes?.filter((status) => status !== 0).length ?? 0;
   const count = commands?.length ?? outcomes?.length;
   const summary = count
@@ -243,10 +252,10 @@ function groupDetail(
 }
 
 /** Merge consecutive identical calls; order is preserved and durations are summed. */
-export function groupCalls(calls: NestedCall[], cwd = ""): CallGroup[] {
+export function groupCalls(calls: NestedCall[], cwd = "", history?: BatchHistory): CallGroup[] {
   const groups: CallGroup[] = [];
   for (const [index, call] of calls.entries()) {
-    const info = groupDetail(call, cwd);
+    const info = groupDetail(call, cwd, history);
     const error = call.status === "error" ? relativeError(text(call.error), cwd) : undefined;
     const last = groups.at(-1);
     if (
@@ -287,10 +296,8 @@ export function visibleGroups(groups: CallGroup[]): Set<number> {
     all.filter((index) => match(groups[index] as CallGroup));
   const notable = [
     ...withStatus(({ status }) => status === "running"),
-    ...withStatus(
-      ({ status, failedCommands }) =>
-        status === "error" || status === "cancelled" || !!failedCommands,
-    ),
+    ...withStatus(({ status }) => status === "error" || status === "cancelled"),
+    ...withStatus(({ status, failedCommands }) => status === "ok" && !!failedCommands),
   ].slice(0, budget);
   const remaining = budget - notable.length;
   const ok = withStatus(({ status, failedCommands }) => status === "ok" && !failedCommands);
@@ -298,12 +305,11 @@ export function visibleGroups(groups: CallGroup[]): Set<number> {
 }
 
 function callRows(
-  calls: NestedCall[],
+  groups: CallGroup[],
   theme: Theme,
   context: ToolRenderContext,
   width: number,
 ): string[] {
-  const groups = groupCalls(calls, context.cwd);
   const expandKey = context.keyText("app.tools.expand");
   const kept = visibleGroups(groups);
   const column =
@@ -316,9 +322,15 @@ function callRows(
   const firstHidden = groups.findIndex((_, index) => !kept.has(index));
   // Reserve every visible call and the hidden-calls marker before adding batch children.
   let spare = MAX_CALL_ROWS - kept.size - (hiddenGroups.length ? 1 : 0);
+  let reserved = groups.reduce(
+    (sum, group, index) =>
+      sum + (kept.has(index) && group.commands ? (group.failedCommands ?? 0) : 0),
+    0,
+  );
   return groups.flatMap((group, index) => {
     if (kept.has(index)) {
-      const children = commandRows(group, spare, theme, width);
+      if (group.commands) reserved -= group.failedCommands ?? 0;
+      const children = commandRows(group, Math.max(0, spare - reserved), theme, width);
       spare -= children.length;
       return [groupRow(group, theme, column), ...children];
     }

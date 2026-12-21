@@ -1,7 +1,23 @@
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { CallGroup, NestedCall } from "./codemode-compact.ts";
-import { batchStatuses, type CommandStatus } from "./tool/bash_batch/status.ts";
+import type { BatchHistory, CommandStatus } from "./tool/bash_batch/status.ts";
+
+// ---- call line ----
+
+/** Only a leading comment is a safe description of the script. */
+export function scriptPurpose(code: string): string | undefined {
+  const first = code
+    .split(/\r?\n/)
+    .find((line) => line.trim() && !line.trim().startsWith("// @options"));
+  return first ? commentText(first) : undefined;
+}
+
+/** Text of a `//`, `/*`, or `/**` comment line without its markers; undefined for code. */
+function commentText(line: string): string | undefined {
+  const match = /^\s*(?:\/\/+|\/\*+)\s*(.*?)\s*(?:\*+\/)?\s*$/.exec(line);
+  return match?.[1] || undefined;
+}
 
 /** Preserve the status suffix even when the description or command is long. */
 export function rightAlign(label: string, status: string, width: number): string {
@@ -28,7 +44,13 @@ function callSummary(calls: NestedCall[]): string[] {
 
 /** Prefer outcome and elapsed time over counts and cost on narrow screens. */
 export function statusLine(
-  params: { calls: NestedCall[]; partial: boolean; isError: boolean; elapsed: string },
+  params: {
+    history: BatchHistory;
+    calls: NestedCall[];
+    partial: boolean;
+    isError: boolean;
+    elapsed: string;
+  },
   theme: Theme,
   budget: number,
 ): string {
@@ -39,7 +61,7 @@ export function statusLine(
       call.status === "cancelled" ||
       (call.name === "bash_batch" &&
         call.id &&
-        batchStatuses(call.id)?.some((status) => status !== 0)),
+        params.history.get(call.id)?.some((status) => status !== 0)),
   );
   const [color, icon, word]: [ThemeColor, string, string] = partial
     ? ["warning", "…", "Running"]
@@ -77,16 +99,17 @@ export function commandRows(
     return { command, status, failed: status !== undefined && status !== 0, index };
   });
   const clipped = items.length > budget;
-  const limit = clipped ? Math.max(1, budget - 1) : items.length;
+  const failures = items.filter((item) => item.failed).length;
+  const limit = clipped ? (failures >= budget ? budget : budget - 1) : items.length;
   // Select failures first, but retain input order among the chosen commands.
   const selected = items
     .sort((a, b) => Number(b.failed) - Number(a.failed))
     .slice(0, limit)
     .sort((a, b) => a.index - b.index);
-  const more = clipped && budget > 1;
+  const more = clipped && limit < budget;
   const rows = selected.map(({ command, status, failed }, index) => {
     const branch = !more && index === selected.length - 1 ? "└" : "├";
-    const prefix = `    ${theme.fg("dim", branch)} `;
+    const prefix = `    ${theme.fg("dim", clipped && !more && index === selected.length - 1 ? "├ …" : branch)} `;
     const label = theme.fg("muted", command);
     if (status === undefined) return prefix + label;
     if (!failed) return `${prefix + theme.fg("success", "✓")} ${label}`;
