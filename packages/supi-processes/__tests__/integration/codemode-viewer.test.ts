@@ -49,7 +49,8 @@ async function open(...extensions: ExtensionFactory[]) {
 
 it("renders direct tool status without copying the log into collapsed rows or stored details", async () => {
   const { session, callTool } = await open();
-  const launch = await callTool("process_start", { command: "echo private; exit 7" });
+  const start = { command: "echo private; exit 7", label: "Failure probe", timeout: 720 };
+  const launch = await callTool("process_start", start);
   const block = launch.content[0];
   if (block.type !== "text") throw Error("missing launch");
   const processId = block.text.split(" ")[0];
@@ -57,10 +58,11 @@ it("renders direct tool status without copying the log into collapsed rows or st
   const render = (result: typeof launch, expanded = false) => {
     const tool = session.getToolDefinition(result.toolName);
     if (!tool?.renderResult || !tool.renderCall) throw Error("missing process renderer");
-    const context = { isError: result.isError } as never;
-    const header = tool.renderCall({ processId }, theme, context).render(100).join("");
+    const args = result === launch ? start : { processId };
+    const context = { isError: result.isError, args } as never;
+    const header = tool.renderCall(args, theme, context).render(100).join("");
     expect(header).toContain(result.toolName);
-    return tool
+    const body = tool
       .renderResult(
         { ...result, details: result.details },
         { expanded, isPartial: false },
@@ -69,8 +71,18 @@ it("renders direct tool status without copying the log into collapsed rows or st
       )
       .render(100)
       .join("\n");
+    return `${header}\n${body}`;
   };
-  expect(render(launch)).toContain("starting");
+  const compact = render(launch);
+  expect(compact).toContain(processId.slice(0, 8));
+  expect(compact).not.toContain(processId);
+  expect(compact).not.toContain("private");
+  expect(compact).toContain("timeout 12m");
+  const expandedLaunch = render(launch, true);
+  expect(expandedLaunch).toContain(start.command);
+  expect(expandedLaunch).toContain(processId);
+  expect(expandedLaunch.match(/starting/g)).toHaveLength(1);
+  expect(expandedLaunch.match(/Failure probe/g)).toHaveLength(1);
   const result = await callTool("process_result", { processId, wait: true });
   expect(render(result)).toMatch(/\[error\]Error.*failed.*7/);
   expect(render(result)).not.toContain("private");
