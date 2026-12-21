@@ -6,6 +6,7 @@
 
 ## Guidelines
 
+- Before changing which Pi settings `agent_run` inherits, read [Child session settings](../../docs/conventions/extension-runtime.md#child-session-settings).
 - Keep profile sources self-contained: package, global, and trusted-project directories retain partial manifests by Profile ID and resolve fields project → global → package.
 - Preserve invalid source diagnostics and skip that source as a whole; lower-precedence fields may supply the effective profile.
 - Keep catalogue choices fixed until the next `session_start`/reload. Apply the 32-ID limit after excluding disabled and invalid profiles; retain all discovered profiles in settings.

@@ -2,11 +2,19 @@
 
 ## Settings registry
 
+Before adding a SuPi setting or default, check whether Pi already controls the behavior. Prefer inheriting Pi's effective settings. Put personal preferences in the user's Pi settings; change a product default only when it should apply to all users.
+
 Register a `SettingsModule` with `registerSettings()` from `@mrclrchtr/supi-core/settings` during the extension factory. Use `defineConfigSettings()` for fixed config sections; catalog-backed/multi-store modules implement the interface directly.
 
 - Modules provide async `read()` and `apply()` and own persistence/refresh; the UI owns pending/error presentation.
 - Preserve explicit versus inherited/default values: Inherit/Reset deletes the scoped key.
 - Apply changes live where possible; a tool toggle follows [Setting-gated tools](tool-architecture.md#setting-gated-tools). A field read only at startup sets `requiresReload: true` (or `apply` returns `reloadRequired`) so `/supi-settings` offers the reload; never return an own "/reload" notice.
+
+## Child session settings
+
+- `pi.getSettings()` returns the parent session's effective settings, including project settings and overrides.
+- Isolated `agent_run` tasks start with in-memory settings. Copy only the settings the task should inherit. For example, `DelegationController` applies the parent's `retry` section when present and otherwise leaves Pi's retry defaults in effect.
+- Ambient profiles (`tools: "ambient"`) load Pi settings for the task's working directory, which can differ from the parent's. Preserve those settings rather than applying parent overrides.
 
 ## Events and sessions
 
