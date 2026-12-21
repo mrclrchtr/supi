@@ -5,7 +5,14 @@ interface Snapshot {
   current: string;
   outcome?: string;
   reason?: string;
-  history: string[];
+  commit?: string;
+  unknown?: boolean;
+  history: {
+    tone: "muted" | "warning" | "error" | "toolOutput";
+    text: string;
+    phases?: string[];
+    attempt?: number;
+  }[];
   logs?: { stdout: string; stderr: string };
 }
 
@@ -69,12 +76,16 @@ function progressLabel({ type, phase, attempt, resource, position, total }: Even
   }
 }
 
-function diagnostics(history: string[], event: Event) {
-  if (event.mainMoved === true) history.push("main moved. Check status before retrying.");
+function diagnostics(history: Snapshot["history"], event: Event) {
+  if (event.mainMoved === true)
+    history.push({ tone: "warning", text: "main moved. Check status before retrying." });
   for (const key of ["log", "report"]) {
     const path = event[key];
     if (typeof path === "string")
-      history.push(`${key} (relative to Git common directory): ${plain(path)}`);
+      history.push({
+        tone: "muted",
+        text: `${key} (relative to Git common directory): ${plain(path)}`,
+      });
   }
 }
 
@@ -83,10 +94,15 @@ function applyResult(state: Snapshot, event: Event) {
   if (outcome === "failed") {
     if (!identifier(code) || !identifier(phase) || typeof message !== "string") return false;
     state.reason = code === "landed" ? "main updated · finalization failed" : code;
-    state.history.push(`Failed during ${phase}: ${code} · ${plain(message)}`);
+    state.history.push({
+      tone: "error",
+      text: `Failed during ${phase}: ${code}\n${plain(message)}`,
+    });
+    if (!phases.has(phase)) state.unknown = true;
     diagnostics(state.history, event);
   } else if (outcome === "landed") {
     if (typeof commit !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) return false;
+    state.commit = commit;
   } else if (outcome !== "planned" && outcome !== "dry-run") return false;
   state.outcome = outcome;
   return true;
@@ -99,27 +115,48 @@ function consume(state: Snapshot, event: Event) {
       return applyResult(state, event);
     case "warning":
       if (!identifier(code) || typeof message !== "string") return false;
-      state.history.push(`Warning: ${code} · ${plain(message)}`);
+      state.history.push({ tone: "warning", text: `Warning: ${code} · ${plain(message)}` });
       return true;
     case "log":
       if ((stream !== "stdout" && stream !== "stderr") || typeof text !== "string") return false;
       if (state.logs) state.logs[stream] += text;
       return true;
-    default: {
-      const label = progressLabel(event);
-      if (label) {
-        state.current = label;
-        state.history.push(label);
-      }
-      return label !== undefined;
-    }
+    default:
+      return recordProgress(state, event);
   }
 }
 
-function appendLogs(history: string[], logs: Snapshot["logs"]) {
+function recordProgress(state: Snapshot, event: Event) {
+  const label = progressLabel(event);
+  if (label === undefined) return false;
+  if (!label) {
+    state.unknown = true;
+    return true;
+  }
+  state.current = label;
+  if (event.type === "phase" && identifier(event.phase)) {
+    const attempt = positive(event.attempt) ? event.attempt : undefined;
+    const last = state.history.at(-1);
+    if (last?.phases && last.attempt === attempt) last.phases.push(event.phase);
+    else
+      state.history.push({
+        tone: "muted",
+        text: attempt ? `Attempt ${attempt} · ` : "",
+        phases: [event.phase],
+        attempt,
+      });
+  } else {
+    state.history.push({ tone: "warning", text: label });
+  }
+  return true;
+}
+
+function appendLogs(history: Snapshot["history"], logs: Snapshot["logs"]) {
   // Chunks can split terminal escapes. Join per stream before sanitizing and quoting.
   for (const [stream, value] of Object.entries(logs ?? {})) {
-    if (value) history.push(`${stream} (check output):\n${plain(value).replace(/^/gm, "│ ")}`);
+    if (!value) continue;
+    history.push({ tone: "muted", text: `\n${stream} (check output)` });
+    history.push({ tone: "toolOutput", text: plain(value).replace(/^/gm, "│ ") });
   }
 }
 
@@ -144,6 +181,10 @@ function failureLabel(state: Snapshot, output: string) {
   return state.current ? `timeout · ${state.current}` : "timeout";
 }
 
+function needsRaw(state: Snapshot, valid: boolean, partial: boolean, error: boolean) {
+  return !valid || !!state.unknown || (!partial && !state.outcome) || (error && !state.reason);
+}
+
 /** Pi sends bounded snapshots, not deltas. Only LF commits a Devkit record.
  * Keep useful diagnostics from incomplete snapshots but never certify a landing from one. */
 export function landProgress(
@@ -153,21 +194,26 @@ export function landProgress(
 ) {
   const state: Snapshot = { current: "", history: [] };
   if (context.expanded) state.logs = { stdout: "", stderr: "" };
-  const valid = parseSnapshot(state, output) && !truncated;
+  // Pi appends the shell exit status outside the JSONL stream on failure.
+  const exit = context.isError ? /\n\n(Command exited with code \d+)$/.exec(output) : undefined;
+  const valid = parseSnapshot(state, exit ? output.slice(0, exit.index) : output) && !truncated;
   const { history, logs, outcome, reason } = state;
   const failed = context.isError || !!reason;
   let label = state.current;
   if (!context.isPartial) {
     label = valid && outcome ? outcome : "unconfirmed";
     if (failed) label = failureLabel(state, output);
-    history.push(`Result: ${label}`);
+    if (exit) history.push({ tone: "muted", text: exit[1] });
   }
-  if (truncated) history.push("Output truncated; earlier events may be missing.");
+  if (truncated)
+    history.push({ tone: "warning", text: "Output truncated; earlier events may be missing." });
   appendLogs(history, logs);
   return {
     label,
     failed,
     landed: !context.isPartial && !failed && valid && outcome === "landed",
+    commit: state.commit,
+    raw: needsRaw(state, valid, context.isPartial, context.isError),
     history,
   };
 }

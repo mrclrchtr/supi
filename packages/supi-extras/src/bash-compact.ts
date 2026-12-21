@@ -12,7 +12,7 @@ import { devkitLand } from "./bash-devkit-land.ts";
 import { landProgress } from "./bash-devkit-land-events.ts";
 
 interface BashState extends RunningPreviewState {
-  progress?: Omit<ReturnType<typeof landProgress>, "history">;
+  progress?: Pick<ReturnType<typeof landProgress>, "label" | "landed" | "failed">;
   bashStartedAt?: number;
   bashCall?: Component;
   bashResult?: Component;
@@ -90,6 +90,41 @@ function statusIcon(
   return confirmed ? theme.fg("success", "✓") : theme.fg("warning", "·");
 }
 
+/** A phase event records entry, not success. Only the final Bash result can confirm a landing. */
+function expandedLand(
+  progress: ReturnType<typeof landProgress>,
+  theme: Theme,
+  context: RenderContext,
+  target: string,
+): Component {
+  const state = context.state as BashState;
+  const seconds = runningSeconds(context, state, false);
+  const view = new Container();
+  view.addChild({
+    render(width) {
+      const { failed, landed, label, history, commit } = progress;
+      const icon = statusIcon(theme, seconds, failed, landed);
+      let title = theme.fg(failed ? "error" : "warning", label);
+      if (landed) title = theme.fg("success", `Landed · ${commit?.slice(0, 8)}`);
+      if (seconds !== undefined) {
+        title = [target, label === "" ? "Running" : label, `${seconds}s`]
+          .filter(Boolean)
+          .join(" · ");
+      }
+      const lines = [`${icon} ${title}`];
+      for (const row of history) {
+        const body = row.text + (row.phases?.join(" → ") ?? "");
+        lines.push(theme.fg(row.tone, body));
+      }
+      if (progress.raw) lines.push(theme.fg("muted", "\nRaw output"));
+      return new Text(lines.join("\n"), 0, 0).render(width);
+    },
+    invalidate() {},
+  });
+  if (progress.raw && state.bashResult) view.addChild(state.bashResult);
+  return view;
+}
+
 /** Keep Pi's renderers active for timer cleanup and expansion. Each slot must
  * receive its own previous native component, never the compact replacement. */
 export default function bashCompact(pi: ExtensionAPI): void {
@@ -135,14 +170,11 @@ export default function bashCompact(pi: ExtensionAPI): void {
         if (!summary.jsonl) return context.expanded ? state.bashResult : new Container();
         const output = result.content.find((block) => block.type === "text")?.text ?? "";
         const details = result.details as { truncation?: unknown } | undefined;
-        const { history, ...progress } = landProgress(output, context, !!details?.truncation);
-        state.progress = progress;
-        const view = new Container();
-        if (context.expanded) {
-          view.addChild(new Text([...history, theme.fg("muted", "Raw output")].join("\n"), 0, 0));
-          view.addChild(state.bashResult);
-        }
-        return view;
+        const progress = landProgress(output, context, !!details?.truncation);
+        const { label, failed, landed } = progress;
+        state.progress = { label, failed, landed };
+        if (!context.expanded) return new Container();
+        return expandedLand(progress, theme, context, summary.target);
       },
     };
   });

@@ -233,18 +233,47 @@ it("tracks lock position and retries and distinguishes previews from landings", 
   }
 });
 
-it("retains failure guidance, warnings, history and raw output on expansion", () => {
+it("groups phases by attempt and shows a short commit only after confirmed completion", () => {
+  const render = row(structured);
+  const output = phase.replace("check", "validate") + phase + landed;
+  const live = render({ expanded: true }, 100, output);
+  expect(live).toMatch(/devkit-wt1.*check.*0s/);
+  expect(live).not.toMatch(/✓|aaaaaaaa/);
+  const complete = render({ ...done, expanded: true }, 100, output);
+  expect(complete).toContain(structured);
+  expect(complete).toMatch(/✓.*Landed.*aaaaaaaa/);
+  expect(complete).toMatch(/Attempt 1.*validate.*check/);
+  expect(complete).not.toContain(landed.trim());
+});
+
+it("preserves raw evidence for unknown, incomplete and truncated snapshots", () => {
+  const render = row(structured);
+  const ctx = { ...done, expanded: true };
+  for (const output of [
+    phase,
+    landed.trimEnd(),
+    phase.replace("check", "future") + landed,
+    `{"v":1,"type":"future"}\n${landed}`,
+  ]) {
+    expect(render(ctx, 200, output)).toContain(output.trimEnd());
+  }
+  const clipped = render(ctx, 200, landed, { truncation: { truncated: true } });
+  expect(clipped).toContain(landed.trim());
+  expect(clipped).toContain("unconfirmed");
+});
+
+it("retains failure guidance, warnings and shell status without duplicate JSONL", () => {
   const render = row(structured);
   const warning = '{"v":1,"type":"warning","code":"log-incomplete","message":"Incomplete log."}\n';
   const failure =
     '{"v":1,"type":"result","phase":"check","outcome":"failed","code":"check-failed","message":"Inspect the log.","log":"logs/check","report":"logs/report","mainMoved":true}\n';
-  const output = `${phase + warning + failure}\nCommand exited with code 1`;
+  const output = `${phase + warning + failure}\n\nCommand exited with code 1`;
   expect(render(done, 100, phase + failure)).toMatch(/✗.*check-failed/);
   expect(render({ ...done, isError: true }, 100, output)).toMatch(/✗.*check-failed/);
   const expanded = render({ ...done, isError: true, expanded: true }, 300, output);
-  const [summary, raw] = expanded.split("Raw output");
-  expect(summary).toContain(structured);
-  expect(summary).toMatch(/check.*attempt 1/);
+  expect(expanded).toContain(structured);
+  expect(expanded).toMatch(/Attempt 1.*check/);
+  expect(expanded).toContain("Command exited with code 1");
   for (const fact of [
     "Incomplete log.",
     "Inspect the log.",
@@ -252,8 +281,8 @@ it("retains failure guidance, warnings, history and raw output on expansion", ()
     "logs/report",
     "main moved",
   ])
-    expect(summary).toContain(fact);
-  expect(raw).toContain(failure.trim());
+    expect(expanded).toContain(fact);
+  expect(expanded).not.toContain(failure.trim());
 });
 
 it("joins untrusted log chunks per stream without executing controls or interpreting events", () => {
