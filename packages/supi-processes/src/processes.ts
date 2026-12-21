@@ -8,6 +8,7 @@ import { listSpec } from "./tool/process_list/spec.ts";
 import { resultSpec } from "./tool/process_result/spec.ts";
 import { startSpec } from "./tool/process_start/spec.ts";
 import { stopSpec } from "./tool/process_stop/spec.ts";
+import { registerViewer } from "./viewer.ts";
 
 const noticeType = "supi-process-complete";
 
@@ -54,6 +55,7 @@ export const processes: ExtensionFactory = (pi) => {
       });
     }
   });
+  registerViewer(pi, session);
   pi.on("tool_call", (event, ctx) => {
     if (event.toolName === startSpec.name)
       session.prepare(event.toolCallId, event.parentToolCallId ?? event.toolCallId, ctx);

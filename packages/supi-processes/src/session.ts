@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi-core/bash-timeout";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
+import { hasCompatibleBash } from "./bash-compatibility.ts";
 import { processLimit } from "./config.ts";
 import { CompletionNotices } from "./notices.ts";
 import { liveOutput, settledOutput } from "./snapshots.ts";
@@ -44,6 +45,7 @@ type Job = {
   label: string;
   started: number;
   finished?: number;
+  lastOutput?: number;
   order?: number;
   controller: AbortController;
   current: View;
@@ -197,6 +199,9 @@ export class Processes {
       settled:
         request.timeout === undefined ? withInheritedBashTimeout(parentId, launch) : launch(),
     };
+    job.listeners.add((view) => {
+      if (view.output) job.lastOutput = Date.now();
+    });
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
       this.slots.delete(current);
@@ -214,8 +219,7 @@ export class Processes {
     };
   }
 
-  list() {
-    const now = Date.now();
+  private visibleJobs() {
     const running: Job[] = [];
     const recent: Job[] = [];
     const branch = this.branch();
@@ -225,12 +229,31 @@ export class Processes {
       else recent.push(job);
     }
     recent.sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
-    return running.concat(recent.slice(0, 10)).map(({ current, label, started, finished }) => ({
+    return running.concat(recent.slice(0, 10));
+  }
+
+  list() {
+    const now = Date.now();
+    return this.visibleJobs().map(({ current, label, started, finished }) => ({
       processId: current.processId,
       status: current.status,
       label,
       elapsedMs: Math.max(0, (finished ?? now) - started),
       ...("exit_code" in current && { exit_code: current.exit_code }),
+    }));
+  }
+
+  /** UI-only snapshots never count as collection or change process_list's payload. */
+  activity() {
+    const now = Date.now();
+    return this.visibleJobs().map(({ current, label, started, finished, lastOutput }) => ({
+      processId: current.processId,
+      status: current.status,
+      label,
+      elapsedMs: Math.max(0, (finished ?? now) - started),
+      lastOutput,
+      output: current.output,
+      active: isLive(current),
     }));
   }
 
@@ -272,24 +295,6 @@ export class Processes {
       if (progress) job.listeners.delete(progress);
     }
   }
-}
-
-function fieldType(schema: object | undefined, name: string) {
-  const fields = schema && "properties" in schema ? schema.properties : undefined;
-  if (!fields || typeof fields !== "object") return;
-  const field: unknown = Reflect.get(fields, name);
-  return field && typeof field === "object" && "type" in field ? field.type : undefined;
-}
-
-function compatible(ctx: ExtensionToolContext) {
-  const bash = ctx.tools.find((tool) => tool.name === "bash");
-  const code = fieldType(bash?.outputSchema, "exit_code");
-  return (
-    fieldType(bash?.parameters, "command") === "string" &&
-    fieldType(bash?.parameters, "timeout") === "number" &&
-    fieldType(bash?.outputSchema, "output") === "string" &&
-    (code === "number" || code === "integer")
-  );
 }
 
 /** Never reconstruct an exit from log text or fall back to unredacted updates after a result hook. */
@@ -370,7 +375,7 @@ async function run(
 ): Promise<View> {
   const { processId } = live;
   try {
-    if (!compatible(ctx)) {
+    if (!hasCompatibleBash(ctx)) {
       throw new Error("Session Bash is unavailable or incompatible");
     }
     const { signal } = controller;
