@@ -15,7 +15,7 @@ Let the agent run a benchmark while it works on something else. Follow the logs 
 
 ## Install
 
-Run `pi install npm:@mrclrchtr/supi-processes` and then `/reload`. Add `-l` for a project-only install. No other SuPi package is required. In the installer, select Processes or All, not Recommended.
+Run `pi install npm:@mrclrchtr/supi-processes` and then `/reload`. Add `-l` for a project-only install. No other SuPi package is required.
 
 ## Usage
 
