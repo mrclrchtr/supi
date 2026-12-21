@@ -1,4 +1,4 @@
-import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type { ExtensionFactory, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import { renderTuiHintLine } from "@mrclrchtr/supi-core/tui";
@@ -16,20 +16,22 @@ const matchType = "supi-process-match";
 /** Internal factory, loaded only by offline sessions until activation. */
 export const processes: ExtensionFactory = (pi) => {
   registerProcessSettings(pi);
-  for (const type of [noticeType, matchType])
-    pi.registerMessageRenderer<{ processId: string; status: string; exit_code?: number }>(
-      type,
-      ({ details }, _options, theme) => ({
-        invalidate() {},
-        render(width) {
-          const exit = details?.exit_code === undefined ? "" : ` (exit ${details.exit_code})`;
-          const label = details
-            ? `Process ${details.processId.slice(0, 8)} ${type === matchType ? "log match" : details.status}${exit}`
-            : "Process finished";
-          return [renderTuiHintLine([label], theme, width)];
-        },
-      }),
-    );
+  const renderNotice: MessageRenderer<{ processId: string; status: string; exit_code?: number }> = (
+    { customType, details },
+    _options,
+    theme,
+  ) => ({
+    invalidate() {},
+    render(width) {
+      const exit = details?.exit_code === undefined ? "" : ` (exit ${details.exit_code})`;
+      const label = details
+        ? `Process ${details.processId.slice(0, 8)} ${customType === matchType ? "log match" : details.status}${exit}`
+        : "Process finished";
+      return [renderTuiHintLine([label], theme, width)];
+    },
+  });
+  pi.registerMessageRenderer(noticeType, renderNotice);
+  pi.registerMessageRenderer(matchType, renderNotice);
   const session = new Processes((view, matches) => {
     const live = view.status === "running";
     const hints = matches.map(({ rule, count, first, last }) => {
@@ -41,18 +43,19 @@ export const processes: ExtensionFactory = (pi) => {
     // sendMessage returns void. Only immediate failures reach this catch; Pi reports
     // later failures via send_message and may already have stored the notice. Never retry.
     try {
-      pi.sendMessage(
-        {
-          customType: live ? matchType : noticeType,
-          details: {
-            processId: view.processId,
-            status: view.status,
-            ...(matches.length && { matches }),
-            ...("exit_code" in view && { exit_code: view.exit_code }),
-          },
-          content: `Process ${view.processId} ${view.status}${exit}.${summary} Collect with process_result({processId: "${view.processId}"}).`,
-          display: true,
+      const notice = {
+        details: {
+          processId: view.processId,
+          status: view.status,
+          ...(matches.length && { matches }),
+          ...("exit_code" in view && { exit_code: view.exit_code }),
         },
+        content: `Process ${view.processId} ${view.status}${exit}.${summary} Collect with process_result({processId: "${view.processId}"}).`,
+      };
+      pi.sendMessage(
+        live
+          ? { customType: matchType, display: true, ...notice }
+          : { customType: noticeType, display: true, ...notice },
         { deliverAs: "steer", triggerTurn: true },
       );
     } catch {
