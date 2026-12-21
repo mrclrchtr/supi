@@ -82,7 +82,7 @@ export default function agentExtension(pi: ExtensionAPI): void {
         },
       },
     });
-    controller = new DelegationController(registry, owned);
+    controller = new DelegationController(registry, owned, () => pi.getSettings?.().retry);
     registerAgentRunTool(pi, controller);
     registerAgentListTool(pi, controller);
     syncAgentRunTool(pi, ctx.cwd, supiProjectTrust(ctx));

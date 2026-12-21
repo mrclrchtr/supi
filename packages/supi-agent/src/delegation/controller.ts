@@ -1,4 +1,4 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, RetrySettings } from "@earendil-works/pi-coding-agent";
 import type { AgentRunRegistry, RunBatch, RunBatchOwner } from "@mrclrchtr/supi-agent-runtime/api";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadAgentConfig } from "../config.ts";
@@ -63,6 +63,7 @@ export class DelegationController {
   constructor(
     readonly registry: AgentRunRegistry,
     readonly batches: RunBatchOwner<DelegationBatchHandle, DelegationBatchData>,
+    private readonly parentRetry: () => RetrySettings | undefined,
   ) {}
 
   /** Reconcile checkpoint claims with the raw active branch. */
@@ -142,6 +143,15 @@ export class DelegationController {
       throw new Error(
         `Delegation Batch preflight failed:\n${preflight.errors.map((error) => error.message).join("\n")}`,
       );
+    }
+    const retry = this.parentRetry();
+    if (retry) {
+      for (const task of preflight.tasks) {
+        // Ambient profiles already load Pi settings for their own working directory.
+        if (task.profile.manifest.tools !== "ambient") {
+          task.inputs.settingsManager.applyOverrides({ retry });
+        }
+      }
     }
     return preflight.tasks;
   }

@@ -79,6 +79,30 @@ describe("registered agent_run boundary", () => {
     expect(schema.properties.tasks.items.properties.continue).toBeDefined();
   });
 
+  it("inherits only the parent's retry policy in isolated tasks", async () => {
+    const retry = { enabled: false, maxRetries: 7, provider: { maxRetries: 1 } };
+    const tool = await registerAgentRunToolForTest((pi) => {
+      pi.getSettings = () => ({ retry, defaultThinkingLevel: "high" });
+      agentExtension(pi);
+    }, shutdowns);
+    await tool.execute(
+      "call-1",
+      {
+        mode: "foreground",
+        tasks: [{ id: "task-1", new: { profile: "explore" }, instructions: "inspect" }],
+      },
+      undefined,
+      undefined,
+      context(),
+    );
+
+    const run: StartRegisteredAgentRunOptions<string> =
+      mocks.startRegisteredAgentRun.mock.calls[0]?.[0];
+    const settings = run.inputs.settingsManager.getSettings();
+    expect(settings.retry).toEqual(retry);
+    expect(settings.defaultThinkingLevel).toBeUndefined();
+  });
+
   it("rejects invalid input before starting a batch", async () => {
     const tool = await registeredTool();
     await expect(
