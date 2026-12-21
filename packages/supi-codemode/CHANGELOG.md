@@ -4,5 +4,4 @@
 
 - **Breaking:** Collapsed Codemode rows now show compact summaries by default, previously provided by `supi-extras`. **Migration:** Set `codemode-view.compact` to `false` to keep Pi's native view. Existing preferences still apply.
 - Collapsed Codemode rows now list Bash batch commands or their labels when space permits. Line breaks in commands appear as `↵`. The status icon applies to the whole batch.
-
 - Codemode now points the agent to `tools.bash_batch()` for independent Bash commands. Get ordered exit statuses and compact previews that keep Unicode characters intact, with links to the full text ([#900](https://github.com/mrclrchtr/supi/issues/900)).
