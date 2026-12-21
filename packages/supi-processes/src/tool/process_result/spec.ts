@@ -1,11 +1,10 @@
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { type Processes, resultStatuses } from "../../session.ts";
+import { resultStatuses } from "../../session.ts";
 import { processNamespace } from "../namespace.ts";
+import { createExecute } from "./execute.ts";
 import { description } from "./guidance.ts";
-import { parseLines, readRange, selectLines } from "./lines.ts";
-import { processResult } from "./result.ts";
+import { parameters } from "./input.ts";
 
 const outputSchema = Type.Object(
   {
@@ -18,28 +17,6 @@ const outputSchema = Type.Object(
     output_notice: Type.Optional(Type.String()),
     full_output_error: Type.Optional(Type.String()),
     full_output_path: Type.Optional(Type.String()),
-  },
-  { additionalProperties: false },
-);
-
-const parameters = Type.Object(
-  {
-    processId: Type.String({ minLength: 1 }),
-    wait: Type.Optional(Type.Boolean()),
-    lines: Type.Optional(
-      Type.Object(
-        {
-          last: Type.Optional(Type.Integer({ minimum: 0 })),
-          from: Type.Optional(Type.Integer({ minimum: 1 })),
-          to: Type.Optional(Type.Integer({ minimum: 1 })),
-        },
-        {
-          additionalProperties: false,
-          minProperties: 1,
-          description: "last (0 for status only), or one-based from with optional inclusive to.",
-        },
-      ),
-    ),
   },
   { additionalProperties: false },
 );
@@ -64,26 +41,5 @@ export const resultSpec = {
     idempotentHint: true,
     openWorldHint: false,
   },
-  createExecute(session: Processes): ToolDefinition<typeof parameters>["execute"] {
-    // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
-    return async (_id, { processId, wait, lines }, signal, update, ctx) => {
-      const selection = parseLines(lines);
-      const direction = selection && "from" in selection ? "head" : "tail";
-      const view = await session.result(
-        processId,
-        wait,
-        update &&
-          ((snapshot) => update(processResult(selectLines(snapshot, selection), direction))),
-      );
-      if (
-        view.truncated &&
-        selection &&
-        "from" in selection &&
-        (!view.firstLine || selection.from < view.firstLine)
-      ) {
-        return processResult(await readRange(view, selection, ctx, signal), direction);
-      }
-      return processResult(selectLines(view, selection), direction);
-    };
-  },
+  createExecute,
 };

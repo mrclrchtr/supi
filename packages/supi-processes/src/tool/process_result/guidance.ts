@@ -1,2 +1,2 @@
 export const description =
-  "Read a background process snapshot or set wait to true for its terminal outcome. Do not poll.";
+  "Read background output (default: last 20 lines while active, Bash limits once settled). Set wait to true for the terminal outcome. Do not poll.";

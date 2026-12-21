@@ -31,6 +31,11 @@ export type View = {
   | { status: (typeof terminated)[number]; reason: string }
 );
 
+/** A stop request remains live until Bash settles. */
+export function isLive(view: View) {
+  return active.some((status) => status === view.status);
+}
+
 type Progress = (view: View) => void;
 type Job = {
   controller: AbortController;
@@ -94,7 +99,7 @@ export class Processes {
     const job = this.jobs.get(processId);
     if (!job) throw new Error("Unknown process");
     if (!wait) return { ...job.current };
-    if (!progress || "exit_code" in job.current || "reason" in job.current) return job.settled;
+    if (!progress || !isLive(job.current)) return job.settled;
     progress(job.current);
     job.listeners.add(progress);
     try {
@@ -157,17 +162,34 @@ function outcome(
   return { processId, status: "error", reason: "No reliable Bash outcome", output: text };
 }
 
+/** Pi throws a formatted preview without structured metadata. Strip its footer,
+ * but never trust printed line numbers or paths, or restore a pre-hook spill. */
+function failureOutput(output: string) {
+  const footer =
+    /\n\n\[Showing (?:lines \d+-\d+ of \d+(?: \([^)\n]+ limit\))?|last [^\n]+? of line \d+ \(line is [^)\n]+\))\. (?:Full output: [^\n]+|Could not save the full output: ([^\n]+))\]$/.exec(
+      output,
+    );
+  if (!footer) return { output };
+  return {
+    output: output.slice(0, footer.index),
+    truncated: true,
+    ...(footer[1] && { full_output_error: footer[1] }),
+  };
+}
+
 /** Pi appends a blank line and a diagnostic. Only recognize the actual deadline
  * or a confirmed abort, never infer either from ordinary command output. */
 function bashFailure(processId: string, text: string, timeout: number, stopped: boolean): View {
   const separator = text.lastIndexOf("\n\n");
-  const output = separator < 0 ? "" : text.slice(0, separator);
+  const preview = failureOutput(separator < 0 ? "" : text.slice(0, separator));
   const reason = separator < 0 ? text : text.slice(separator + 2);
   const deadline = `Command timed out after ${timeout} seconds`;
   if (reason === deadline || reason.startsWith(`${deadline}. The shell exited`))
-    return { processId, status: "timed_out", reason, output };
+    return { processId, status: "timed_out", reason, ...preview };
   if (stopped && (reason === "Command aborted" || reason === "Operation aborted"))
-    return { processId, status: "canceled", reason, output };
+    return { processId, status: "canceled", reason, ...preview };
+  if ("truncated" in preview)
+    return { processId, status: "error", reason: reason.slice(0, 512), ...preview };
   const last = text.trim().split("\n").at(-1);
   return {
     processId,

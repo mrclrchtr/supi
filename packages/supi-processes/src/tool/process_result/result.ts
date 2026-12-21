@@ -1,5 +1,5 @@
 import { truncateHead, truncateTail } from "@earendil-works/pi-coding-agent";
-import type { View } from "../../session.ts";
+import { isLive, type View } from "../../session.ts";
 
 function outputNotice(view: View, live: boolean, truncated: boolean) {
   const { full_output_path, full_output_error } = view;
@@ -17,8 +17,7 @@ function outputNotice(view: View, live: boolean, truncated: boolean) {
 
 /** Put the outcome before the log even for empty output. */
 export function processResult(view: View, direction: "head" | "tail") {
-  const live =
-    view.status === "starting" || view.status === "running" || view.status === "stopping";
+  const live = isLive(view);
   const outcome =
     "exit_code" in view
       ? ` exit_code=${view.exit_code}`

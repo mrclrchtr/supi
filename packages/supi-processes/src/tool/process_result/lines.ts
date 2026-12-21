@@ -1,5 +1,5 @@
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import type { View } from "../../session.ts";
+import { isLive, type View } from "../../session.ts";
 
 /** Validated selection; absolute ranges are one-based and inclusive. */
 export type Lines = { last: number } | { from: number; to?: number };
@@ -113,10 +113,7 @@ function selectTail(view: View, last: number): View {
 
 /** A trailing newline terminates the last line rather than starting an empty one. */
 export function selectLines(view: View, lines?: Lines): View {
-  if (!lines)
-    return view.status === "starting" || view.status === "running" || view.status === "stopping"
-      ? selectTail(view, 20)
-      : view;
+  if (!lines) return isLive(view) ? selectTail(view, 20) : view;
   if ("last" in lines) return selectTail(view, lines.last);
   const first = view.firstLine ?? (view.truncated ? undefined : 1);
   if (!first || lines.from < first) return unavailable(view, "outside live snapshot");

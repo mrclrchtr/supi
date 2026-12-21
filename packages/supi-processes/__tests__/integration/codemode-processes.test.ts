@@ -562,6 +562,38 @@ function outputGate() {
   return { promise, resolve };
 }
 
+it.each(["timed_out", "canceled"])(
+  "keeps the clipped Bash error tail separate from absolute lines when %s",
+  async (status) => {
+    const ready = outputGate();
+    const { callTool, data } = await open((pi) => {
+      pi.on("tool_execution_update", (event) => {
+        if (event.toolName === "bash" && event.partialResult.content[0]?.text?.includes("end"))
+          ready.resolve();
+      });
+    });
+    const prefix = status === "timed_out" ? "printf '%s\\n' {1..3000}" : "printf '%60000s\\n' x";
+    const command = `${prefix}; printf end; sleep 10`;
+    const timeout = status === "timed_out" ? 1 : 5;
+    const { processId } = data(await callTool("process_start", { command, timeout }));
+    if (status === "canceled") {
+      await ready.promise;
+      await callTool("process_stop", { processId });
+    }
+    const tail = data(
+      await callTool("process_result", { processId, wait: true, lines: { last: 1 } }),
+    );
+    expect(tail).toMatchObject({ status, truncated: true, output: "end" });
+    expect(tail).not.toHaveProperty("full_output_path");
+    const first = data(await callTool("process_result", { processId, lines: { from: 1, to: 1 } }));
+    expect(first).toMatchObject({
+      status,
+      output: "",
+      output_notice: expect.stringMatching(/unavailable/i),
+    });
+  },
+);
+
 it("replaces overlapping previews and streams progress only to a waiting caller", async () => {
   const ready = outputGate();
   const updates: string[] = [];

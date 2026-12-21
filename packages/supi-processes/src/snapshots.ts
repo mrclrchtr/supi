@@ -27,7 +27,8 @@ function withSpill(view: View): View {
   }
 }
 
-/** Save the entire filtered result once, never a requested subset. */
+/** Settlement owns the spill decision for every later selection. Keep Bash's post-hook
+ * reference or save error; otherwise spill only complete filtered output, never a tail. */
 export function settledOutput(view: View): View {
   // Match Pi Bash's programmatic budget even if a hook replaces the entire output.
   const maxBytes = 1024 * 1024;
