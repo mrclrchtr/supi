@@ -1,20 +1,21 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionFactory, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { type Component, KeybindingsManager, TUI_KEYBINDINGS } from "@earendil-works/pi-tui";
 import { makeCtx } from "@mrclrchtr/supi-test-utils";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
+import { Type } from "typebox";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { processes } from "../../src/processes.ts";
 
-async function open() {
+async function open(...extensions: ExtensionFactory[]) {
   let component: Component | undefined;
   let screen = "";
   let widget = "";
   const requestRender = () => {
-    screen = component?.render(100).join("\n") ?? "";
+    screen = component?.render(160).join("\n") ?? "";
   };
-  const uiContext = makeCtx().ui as unknown as ExtensionUIContext;
+  const uiContext = makeCtx({}, { theme: "marked" }).ui as unknown as ExtensionUIContext;
   uiContext.setWidget = (_key, lines) => {
     widget = Array.isArray(lines) ? lines.join("\n") : "";
   };
@@ -34,7 +35,7 @@ async function open() {
     });
   const offline = await createOfflineSession({
     bindings: { mode: "tui", uiContext },
-    extensionFactories: [processes],
+    extensionFactories: [processes, ...extensions],
   });
   onTestFinished(() => offline.dispose());
   return {
@@ -78,6 +79,47 @@ it("follows a bounded live tail while idle and closes without stopping or adding
   );
 });
 
+it("shows late output activity when returning to a stopping process's branch", async () => {
+  let finish: (() => void) | undefined;
+  const { callTool, session, widget, show, screen, key } = await open((pi) => {
+    pi.registerTool({
+      name: "bash",
+      label: "Bash",
+      description: "Bash with output during shutdown",
+      parameters: Type.Object({ command: Type.String(), timeout: Type.Optional(Type.Number()) }),
+      outputSchema: Type.Object({ output: Type.String(), exit_code: Type.Number() }),
+      async execute(_id, _args, signal, onUpdate) {
+        signal?.addEventListener("abort", () => {
+          onUpdate?.({ content: [{ type: "text", text: "cleaning up" }], details: undefined });
+        });
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        throw new Error("Command aborted");
+      },
+    });
+  });
+  const before = session.sessionManager.appendCustomEntry("before", {});
+  try {
+    await callTool("process_start", { command: "build" });
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    const after = session.sessionManager.appendCustomEntry("after", {});
+    await session.navigateTree(before);
+    expect(widget()).toBe("");
+    await session.navigateTree(after);
+    const closed = show();
+    await vi.waitFor(() => expect(screen()).toContain("stopping"));
+    key("\r");
+    expect(screen()).toContain("cleaning up");
+    expect(widget()).toMatch(/stopping.*output \d+s ago/);
+    key("\x1b");
+    key("\x1b");
+    await closed;
+  } finally {
+    finish?.();
+  }
+});
+
 it("stops only the selected process after rows move and never retargets a stale confirmation", async () => {
   const { callTool, session, show, screen, widget, key, dispose } = await open();
   const start = (label: string) =>
@@ -98,7 +140,7 @@ it("stops only the selected process after rows move and never retargets a stale 
   key("x");
   key("y");
   key("\x1b");
-  expect(screen()).toMatch(/→.*canceled.*target/);
+  expect(screen()).toMatch(/→.*\[accent\]canceled.*target/);
   expect(screen()).toMatch(/running.*other/);
   expect(session.messages).toEqual(messages);
   key("\x1b[A");

@@ -4,7 +4,11 @@ import type {
   ExtensionUIContext,
 } from "@earendil-works/pi-coding-agent";
 import { matchesKey, stripTerminalSequences, truncateToWidth } from "@earendil-works/pi-tui";
-import { formatTuiTitleLine, renderTuiHintLine } from "@mrclrchtr/supi-core/tui";
+import {
+  formatTuiTitleLine,
+  renderSelectableRow,
+  renderTuiHintLine,
+} from "@mrclrchtr/supi-core/tui";
 import type { Processes } from "./session.ts";
 
 type Row = ReturnType<Processes["activity"]>[number];
@@ -14,12 +18,18 @@ function clean(text: string) {
   return stripTerminalSequences(text).replace(/\p{Cc}/gu, " ");
 }
 
+const idWidth = 8;
+
 function summary(row: Row) {
+  return `${row.processId.slice(0, idWidth)} ${activityText(row)}`;
+}
+
+function activityText(row: Row) {
   const age =
     row.lastOutput === undefined
       ? "—"
       : `${Math.max(0, Math.floor((Date.now() - row.lastOutput) / 1000))}s ago`;
-  return `${row.processId.slice(0, 8)} ${row.status} ${Math.floor(row.elapsedMs / 1000)}s · output ${age} · ${clean(row.label)}`;
+  return `${row.status} ${Math.floor(row.elapsedMs / 1000)}s · output ${age} · ${clean(row.label)}`;
 }
 
 function canStop(row?: Row) {
@@ -81,9 +91,18 @@ function viewer(session: Processes, ...[tui, theme, keys, done]: Parameters<Scre
           ? row.output.slice(-8192).trimEnd().split("\n").slice(-height).map(clean)
           : ["Process unavailable"];
       else
-        body = rows
-          .slice(offset, offset + height)
-          .map((item) => `${item === row ? "→" : " "} ${summary(item)}`);
+        body = rows.slice(offset, offset + height).map((item) =>
+          renderSelectableRow({
+            label: item.processId.slice(0, idWidth),
+            value: activityText(item),
+            indent: 2,
+            maxIndent: 2,
+            maxLabelWidth: idWidth,
+            width,
+            selected: item === row,
+            theme,
+          }),
+        );
       const hints = opened ? ["Esc back"] : ["↑↓ move", "Enter logs", "Esc close"];
       if (opened && canStop(row)) hints.unshift("x stop");
       return [

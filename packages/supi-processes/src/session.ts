@@ -40,17 +40,19 @@ export function isLive(view: View) {
 }
 
 type Progress = (view: View) => void;
-type Job = {
+type LiveState = {
+  current: View;
+  controller: AbortController;
+  listeners: Set<Progress>;
+  lastOutput?: number;
+};
+type Job = LiveState & {
   launchId: string;
   label: string;
   started: number;
   finished?: number;
-  lastOutput?: number;
   order?: number;
-  controller: AbortController;
-  current: View;
   settled: Promise<View>;
-  listeners: Set<Progress>;
 };
 
 /** The nested call outlives the launcher. Its promise, not Pi's transcript snapshot, owns settlement. */
@@ -191,16 +193,12 @@ export class Processes {
     }
     this.slots.add(current);
     const launch = () => run(ctx, { command, timeout }, state);
-    const job: Job = {
-      ...state,
+    const job: Job = Object.assign(state, {
       launchId: owner.launchId,
       label: label?.trim() || command.trim().slice(0, 60),
       started: Date.now(),
       settled:
         request.timeout === undefined ? withInheritedBashTimeout(parentId, launch) : launch(),
-    };
-    job.listeners.add((view) => {
-      if (view.output) job.lastOutput = Date.now();
     });
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
@@ -371,8 +369,9 @@ function bashFailure(processId: string, text: string, timeout: number, stopped: 
 async function run(
   ctx: ExtensionToolContext,
   input: { command: string; timeout: number },
-  { current: live, controller, listeners }: Pick<Job, "current" | "controller" | "listeners">,
+  state: LiveState,
 ): Promise<View> {
+  const { current: live, controller, listeners } = state;
   const { processId } = live;
   try {
     if (!hasCompatibleBash(ctx)) {
@@ -389,6 +388,7 @@ async function run(
           .flatMap((part) => (part.type === "text" ? [part.text] : []))
           .join("\n");
         liveOutput(live, text, update.details);
+        if (live.output) state.lastOutput = Date.now();
         for (const listener of listeners) listener(live);
       },
     });
