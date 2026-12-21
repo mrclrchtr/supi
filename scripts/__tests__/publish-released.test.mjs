@@ -294,6 +294,7 @@ describe("release publication", { timeout: 15_000 }, () => {
 
   it("skips an existing version and publishes a new version for a package without latest", () => {
     const result = fixture.run({
+      TEST_NPM_NO_LATEST: "@mrclrchtr/test-app",
       TEST_NPM_EXISTING: JSON.stringify(["@mrclrchtr/test-core@6.3.1", "@mrclrchtr/test-app"]),
     });
     expect(result.status, result.stderr).toBe(0);

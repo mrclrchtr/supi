@@ -102,6 +102,19 @@ describe("release registry state", { timeout: 15_000 }, () => {
     expect(result.stderr).toContain("test-core: package not visible (6.3.1 not visible)");
   });
 
+  it("reports tags that regressed while waiting for another package at timeout", async () => {
+    latest = { "@mrclrchtr/test-app": "6.3.1", "@mrclrchtr/test-core": "6.3.0" };
+    server.on("request", () => {
+      if (requests.filter((name) => name === "@mrclrchtr/test-core").length === 2) {
+        latest["@mrclrchtr/test-app"] = "6.3.0";
+      }
+    });
+    const result = await run("--wait", "6.3.1", "--interval", "0.2", "--timeout", "1");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("test-app: 6.3.0");
+    expect(result.stderr).toContain("test-core: 6.3.0");
+  });
+
   it("fails with the lagging packages after the timeout", async () => {
     latest = { "@mrclrchtr/test-app": "6.3.1", "@mrclrchtr/test-core": "6.3.0" };
     const result = await run("--wait", "6.3.1", "--interval", "0", "--timeout", "0");

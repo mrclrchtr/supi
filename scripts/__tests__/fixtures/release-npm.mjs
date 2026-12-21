@@ -39,8 +39,9 @@ switch (args[0]) {
       version = newer[args[1].split("@>")[0]];
     } else if (existing.includes(args[1])) {
       // A prerelease-only package has no default tag: npm view succeeds with empty stdout.
-      if (args[1].lastIndexOf("@") === 0) break;
-      version = args[1].slice(args[1].lastIndexOf("@") + 1);
+      if (args[1] === process.env.TEST_NPM_NO_LATEST) break;
+      const separator = args[1].lastIndexOf("@");
+      version = separator === 0 ? "6.3.0" : args[1].slice(separator + 1);
     }
     if (!version) fail("E404");
     console.log(args.includes("--json") ? JSON.stringify(version) : version);
