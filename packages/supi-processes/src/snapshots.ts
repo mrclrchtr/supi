@@ -6,14 +6,21 @@ import type { View } from "./session.ts";
 export function liveOutput(view: View, text: string, details?: BashToolDetails) {
   const snapshot = truncateTail(text);
   const truncation = details?.truncation ?? snapshot;
-  view.output = snapshot.content;
+  // truncateTail joins clipped rows without their final terminator. Restore
+  // it for a trailing blank row so selectors and matchers don't discard it.
+  view.output =
+    truncation.truncated &&
+    truncation.outputLines > 0 &&
+    (!snapshot.content || snapshot.content.endsWith("\n"))
+      ? `${snapshot.content}\n`
+      : snapshot.content;
   view.truncated = truncation.truncated;
   view.full_output_path = details?.fullOutputPath;
   view.full_output_error = details?.fullOutputError;
   // A partial oversized line is a tail preview, never an absolute range.
   view.firstLine = truncation.lastLinePartial
     ? undefined
-    : truncation.totalLines - snapshot.outputLines + 1;
+    : truncation.totalLines - truncation.outputLines + 1;
 }
 
 /** Only spill complete, post-hook output. Bash details may still point to unfiltered data. */

@@ -5,9 +5,12 @@ import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { hasCompatibleBash } from "./bash-compatibility.ts";
 import { processLimit } from "./config.ts";
 import { CompletionNotices, type SendNotice } from "./notices.ts";
+import { outcome } from "./outcome.ts";
+import { Previews } from "./previews.ts";
 import { liveOutput, settledOutput } from "./snapshots.ts";
 import { maxTimeoutSeconds, type StartRequest } from "./tool/process_start/input.ts";
 
+const watchdog = Symbol("process deadline");
 const exited = ["succeeded", "failed"] as const;
 const terminated = ["error", "timed_out", "canceled"] as const;
 const active = ["starting", "running", "stopping"] as const;
@@ -59,6 +62,7 @@ export class Processes {
   private manager?: ExtensionContext["sessionManager"];
   private readonly pending = new Map<string, { launchId: string; outerId: string }>();
   readonly notices: CompletionNotices;
+  private readonly previews = new Previews();
   private completed = 0;
   private parent?: AbortSignal;
   private paused = false;
@@ -79,6 +83,7 @@ export class Processes {
     }
     await Promise.all(Array.from(this.jobs.values(), (job) => job.settled));
     this.jobs.clear();
+    this.previews.close();
     this.manager = undefined;
   }
 
@@ -201,9 +206,11 @@ export class Processes {
       this.slots.delete(current);
       state.listeners.clear();
       job.current = view;
+      this.previews.retain(view);
       job.finished = Date.now();
       job.order = ++this.completed;
-      if (controller.signal.aborted || this.closed) return;
+      if (this.closed || (controller.signal.aborted && controller.signal.reason !== watchdog))
+        return;
       this.notices.ready({ ...owner, view }, ctx);
     });
     return {
@@ -240,6 +247,7 @@ export class Processes {
 
   /** UI-only snapshots never count as collection or change process_list's payload. */
   activity() {
+    const previews = this.previews;
     const now = Date.now();
     return this.visibleJobs().map(({ current, label, started, finished, lastOutput }) => ({
       processId: current.processId,
@@ -247,7 +255,9 @@ export class Processes {
       label,
       elapsedMs: Math.max(0, (finished ?? now) - started),
       lastOutput,
-      output: current.output,
+      get output() {
+        return previews.snapshot(current).output;
+      },
       active: isLive(current),
     }));
   }
@@ -272,7 +282,7 @@ export class Processes {
     options: { signal?: AbortSignal; progress?: Progress } = {},
   ) {
     const job = this.owned(processId);
-    if (!wait || job.finished !== undefined) return { ...job.current };
+    if (!wait || job.finished !== undefined) return this.previews.snapshot(job.current);
     const { signal, progress } = options;
     signal?.throwIfAborted();
     let abort!: () => void;
@@ -285,83 +295,12 @@ export class Processes {
         job.listeners.add(progress);
         progress(job.current);
       }
-      return await Promise.race([job.settled, interrupted]);
+      return this.previews.snapshot(await Promise.race([job.settled, interrupted]));
     } finally {
       signal?.removeEventListener("abort", abort);
       if (progress) job.listeners.delete(progress);
     }
   }
-}
-
-/** Never reconstruct an exit from log text or fall back to unredacted updates after a result hook. */
-function outcome(
-  processId: string,
-  timeout: number,
-  stopped: boolean,
-  { result, isError }: Awaited<ReturnType<ExtensionToolContext["executeTool"]>>,
-): View {
-  const data = result.structuredContent;
-  if (data && typeof data === "object" && "exit_code" in data) {
-    const { exit_code, output, truncated, full_output_error, full_output_path } = data;
-    if (
-      typeof exit_code === "number" &&
-      Number.isSafeInteger(exit_code) &&
-      typeof output === "string" &&
-      (exit_code !== 0 || !isError)
-    ) {
-      return {
-        processId,
-        status: exit_code === 0 ? "succeeded" : "failed",
-        exit_code,
-        output,
-        ...(typeof truncated === "boolean" && { truncated }),
-        ...(typeof full_output_error === "string" && { full_output_error }),
-        ...(typeof full_output_path === "string" && { full_output_path }),
-      };
-    }
-  }
-  const text = result.content
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("\n");
-  if (isError) return bashFailure(processId, text, timeout, stopped);
-  return { processId, status: "error", reason: "No reliable Bash outcome", output: text };
-}
-
-/** Pi throws a formatted preview without structured metadata. Strip its footer,
- * but never trust printed line numbers or paths, or restore a pre-hook spill. */
-function failureOutput(output: string) {
-  const footer =
-    /\n\n\[Showing (?:lines \d+-\d+ of \d+(?: \([^)\n]+ limit\))?|last [^\n]+? of line \d+ \(line is [^)\n]+\))\. (?:Full output: [^\n]+|Could not save the full output: ([^\n]+))\]$/.exec(
-      output,
-    );
-  if (!footer) return { output };
-  return {
-    output: output.slice(0, footer.index),
-    truncated: true,
-    ...(footer[1] && { full_output_error: footer[1] }),
-  };
-}
-
-/** Pi appends a blank line and a diagnostic. Only recognize the actual deadline
- * or a confirmed abort, never infer either from ordinary command output. */
-function bashFailure(processId: string, text: string, timeout: number, stopped: boolean): View {
-  const separator = text.lastIndexOf("\n\n");
-  const preview = failureOutput(separator < 0 ? "" : text.slice(0, separator));
-  const reason = separator < 0 ? text : text.slice(separator + 2);
-  const deadline = `Command timed out after ${timeout} seconds`;
-  if (reason === deadline || reason.startsWith(`${deadline}. The shell exited`))
-    return { processId, status: "timed_out", reason, ...preview };
-  if (stopped && (reason === "Command aborted" || reason === "Operation aborted"))
-    return { processId, status: "canceled", reason, ...preview };
-  if ("truncated" in preview)
-    return { processId, status: "error", reason: reason.slice(0, 512), ...preview };
-  const last = text.trim().split("\n").at(-1);
-  return {
-    processId,
-    status: "error",
-    reason: last?.slice(0, 512) || "No reliable Bash outcome",
-    output: text === last ? "" : text,
-  };
 }
 
 async function run(
@@ -371,11 +310,22 @@ async function run(
 ): Promise<View> {
   const { current: live, controller, listeners } = state;
   const { processId } = live;
+  const { signal } = controller;
+  // Give native Bash first chance to report its richer timeout diagnostic.
+  // A compatible replacement may accept timeout but only honor the signal.
+  const timer = setTimeout(
+    () => {
+      if (signal.aborted) return;
+      live.status = "stopping";
+      controller.abort(watchdog);
+    },
+    Math.min(input.timeout * 1000 + 250, maxTimeoutSeconds * 1000),
+  );
+  let view: View;
   try {
     if (!hasCompatibleBash(ctx)) {
       throw new Error("Session Bash is unavailable or incompatible");
     }
-    const { signal } = controller;
     const call = await ctx.executeTool("bash", input, {
       signal,
       onUpdate(update) {
@@ -390,8 +340,19 @@ async function run(
         for (const listener of listeners) listener(live);
       },
     });
-    return settledOutput(outcome(processId, input.timeout, signal.aborted, call));
+    view = outcome(processId, input.timeout, signal.aborted, call);
   } catch (error) {
-    return { processId, status: "error", reason: String(error), output: "" };
+    view = { processId, status: "error", reason: String(error), output: "" };
+  } finally {
+    clearTimeout(timer);
   }
+  if (signal.reason === watchdog && view.status !== "timed_out") {
+    const { exit_code: _, ...filtered }: View & { exit_code?: number } = view;
+    view = {
+      ...filtered,
+      status: "timed_out",
+      reason: `Command timed out after ${input.timeout} seconds`,
+    };
+  }
+  return settledOutput(view);
 }

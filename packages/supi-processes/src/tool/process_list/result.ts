@@ -1,4 +1,5 @@
 import type { Processes } from "../../session.ts";
+import type { ProcessDetails } from "../render.ts";
 
 /** Project the same bounded summaries to the model and Codemode. */
 export function listResult(processes: ReturnType<Processes["list"]>) {
@@ -9,6 +10,6 @@ export function listResult(processes: ReturnType<Processes["list"]>) {
   return {
     content: [{ type: "text" as const, text: lines.join("\n") || "No processes" }],
     structuredContent: { processes },
-    details: undefined,
+    details: { count: processes.length } satisfies ProcessDetails,
   };
 }

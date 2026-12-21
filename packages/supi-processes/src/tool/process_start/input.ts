@@ -27,6 +27,7 @@ export const parameters = Type.Object(
     notifyOn: Type.Optional(notifyOn),
     command: Type.String({ pattern: "\\S" }),
     label: Type.Optional(Type.String()),
+    // Match Pi Bash: seconds are a duration, including fractional seconds, not a count.
     timeout: Type.Optional(
       Type.Number({
         exclusiveMinimum: 0,

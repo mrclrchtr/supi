@@ -12,7 +12,7 @@ import { answerAgentRunChildQueries } from "@mrclrchtr/supi-core/session";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import processes from "../../src/extension.ts";
 
 it("keeps background tools out of ambient Agent Run children", async () => {
@@ -660,6 +660,36 @@ it("replaces overlapping previews and streams progress only to a waiting caller"
   }
 });
 
+it("caps authorized hook-expanded pages from the requested start without splitting UTF-8", async () => {
+  const { callTool, data } = await open((pi) => {
+    pi.on("tool_result", (event) => {
+      if (event.toolName === "bash")
+        return {
+          structuredContent: {
+            output: "tail",
+            truncated: true,
+            full_output_path: "page",
+            exit_code: 3,
+          },
+        };
+      if (event.toolName === "read") return { structuredContent: `start${"€".repeat(400000)}` };
+    });
+  });
+  const { processId } = data(await callTool("process_start", { command: "echo page > page" }));
+  const result = data(
+    await callTool("process_result", { processId, wait: true, lines: { from: 1 } }),
+  );
+  expect(result).toMatchObject({
+    status: "failed",
+    exit_code: 3,
+    output_notice: expect.stringMatching(/incomplete/i),
+  });
+  if (!("output" in result) || typeof result.output !== "string") throw Error("missing page");
+  expect(result.output.startsWith("start")).toBe(true);
+  expect(result.output.endsWith("€")).toBe(true);
+  expect(Buffer.byteLength(result.output)).toBeLessThanOrEqual(1024 * 1024);
+});
+
 it("reads older lines through session read, never through the terminal tail or a denied file", async () => {
   let deny = false;
   const { callTool, data, runScript } = await open((pi) => {
@@ -835,13 +865,46 @@ it("recovers a failed script's launch after compaction without listing its log",
   expect((await callTool("process_list", { extra: true })).isError).toBe(true);
 });
 
+it("preserves older outcomes and reports unavailable previews if session storage fails", async () => {
+  const { callTool, data, cwd } = await open();
+  vi.stubEnv("TMPDIR", join(cwd, "missing", "tmp"));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const first = data(await callTool("process_start", { command: "echo output; exit 3" }));
+  await callTool("process_result", { processId: first.processId, wait: true });
+  for (let n = 0; n < 10; n++) {
+    const { processId } = data(await callTool("process_start", { command: "echo later" }));
+    await callTool("process_result", { processId, wait: true });
+  }
+  expect(data(await callTool("process_result", { processId: first.processId }))).toMatchObject({
+    status: "failed",
+    exit_code: 3,
+    output_notice: expect.stringMatching(/unavailable/i),
+  });
+});
+
 it("limits finished summaries by settlement order without expiring older IDs or hiding active work", async () => {
-  const { runScript, callTool, data } = await open();
+  const { runScript, callTool, data } = await open((pi) => {
+    pi.on("tool_result", (event) => {
+      if (
+        event.toolName === "bash" &&
+        typeof event.input.command === "string" &&
+        event.input.command.startsWith("printf hidden")
+      )
+        return {
+          structuredContent: {
+            output: event.input.command.replace("printf hidden", "filtered"),
+            exit_code: 0,
+          },
+        };
+    });
+  });
   const script = await runScript(`
     const live = await tools.process_start({ command: "sleep 5" });
     const ids = [];
-    for (let n = 0; n < 11; n++) {
-      const { processId } = await tools.process_start({ command: "printf hidden", label: String(n) });
+    for (let n = 0; n < 12; n++) {
+      const { processId } = await tools.process_start({ command: "printf hidden"+n, label: String(n) });
       ids.push(processId);
       await tools.process_result({ processId, wait: true });
     }
@@ -855,13 +918,15 @@ it("limits finished summaries by settlement order without expiring older IDs or 
   const { ids, live, list } = JSON.parse(block.text);
   expect(list.processes.map((entry: { processId: string }) => entry.processId)).toEqual([
     live.processId,
-    ...ids.slice(1).reverse(),
+    ...ids.slice(2).reverse(),
   ]);
   expect(JSON.stringify(list)).not.toContain("hidden");
-  expect(data(await callTool("process_result", { processId: ids[0] }))).toMatchObject({
-    output: "hidden",
-    exit_code: 0,
-  });
+  for (const n of [0, 1, 0]) {
+    expect(data(await callTool("process_result", { processId: ids[n] }))).toMatchObject({
+      output: `filtered${n}`,
+      exit_code: 0,
+    });
+  }
 });
 
 it("stops a failed script's command off branch and isolates handles even in the same directory", async () => {

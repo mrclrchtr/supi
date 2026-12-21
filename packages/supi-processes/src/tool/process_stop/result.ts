@@ -1,4 +1,5 @@
 import type { Processes } from "../../session.ts";
+import type { ProcessDetails } from "../render.ts";
 
 /** Acknowledgement only; a stop request does not prove cancellation. */
 export function stopResult(stop: ReturnType<Processes["stop"]>) {
@@ -6,6 +7,6 @@ export function stopResult(stop: ReturnType<Processes["stop"]>) {
   return {
     content: [{ type: "text" as const, text: `${stop.processId} ${stop.status}: ${action}` }],
     structuredContent: stop,
-    details: undefined,
+    details: stop satisfies ProcessDetails,
   };
 }

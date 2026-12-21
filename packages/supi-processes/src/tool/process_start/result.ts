@@ -1,4 +1,5 @@
 import type { Processes } from "../../session.ts";
+import type { ProcessDetails } from "../render.ts";
 
 /** Confirmation, independent of how quickly Bash settles. */
 export function launchResult(start: ReturnType<Processes["start"]>) {
@@ -10,6 +11,10 @@ export function launchResult(start: ReturnType<Processes["start"]>) {
       },
     ],
     structuredContent: start,
-    details: undefined,
+    details: {
+      processId: start.processId,
+      status: start.status,
+      timeout: start.timeout,
+    } satisfies ProcessDetails,
   };
 }

@@ -59,7 +59,7 @@ export class CompletionNotices {
       } else pending.matches.push(match);
     }
     this.pending.set(id, pending);
-    if (!this.windows.has(id) && ctx.isIdle()) this.scheduleWake(ctx);
+    if (!this.windows.has(id)) this.scheduleWake(ctx);
   }
 
   ready(completion: Notice, ctx: ExtensionContext) {
@@ -67,21 +67,31 @@ export class CompletionNotices {
     const matches = this.pending.get(id)?.matches ?? [];
     this.abandon(id);
     this.pending.set(id, { ...completion, matches });
-    if (ctx.isIdle()) this.scheduleWake(ctx);
+    this.scheduleWake(ctx);
   }
 
-  /** Pi clears manual compaction after session_compact. Yield once, then recheck
-   * idle so a new prompt can claim the next boundary instead. */
+  /** Canceled tree summaries have no end event. Recheck only while a notice
+   * is pending; normal turn boundaries may consume it first. */
   scheduleWake(ctx: ExtensionContext) {
     if (this.paused() || this.wake || !this.pending.size) return;
-    this.wake = setTimeout(() => {
-      this.wake = undefined;
-      if (!this.paused() && ctx.isIdle()) this.deliver(ctx);
-    }, 0);
+    this.wake = setTimeout(
+      () => {
+        this.wake = undefined;
+        if (this.paused() || !this.pending.size) return;
+        if (ctx.isIdle()) this.deliver(ctx);
+        else this.scheduleWake(ctx);
+      },
+      ctx.isIdle() ? 0 : 100,
+    );
   }
 
   /** Record only terminal snapshots that survived the result hooks. */
-  readResult(outerId: string, value: unknown, isError: boolean, text: unknown) {
+  readResult(
+    outerId: string,
+    value: unknown,
+    isError: boolean,
+    content: { type: string; text?: string }[] | undefined,
+  ) {
     if (
       !value ||
       typeof value !== "object" ||
@@ -100,7 +110,8 @@ export class CompletionNotices {
       return;
     // Failed commands already set isError. A hook can replace the visible outcome
     // with a denial while explicitly preserving the original structured snapshot.
-    if (typeof text !== "string" || !text.startsWith(`${value.processId} ${value.status}`)) return;
+    const prefix = `${value.processId} ${value.status}`;
+    if (!content?.some((part) => part.type === "text" && part.text?.startsWith(prefix))) return;
     const reads = this.reads.get(outerId) ?? new Set<string>();
     reads.add(value.processId);
     this.reads.set(outerId, reads);
@@ -126,6 +137,8 @@ export class CompletionNotices {
   /** Only a stored outer result establishes the launch, including a failed script. */
   deliver(ctx: ExtensionContext) {
     if (this.paused() || !this.pending.size) return;
+    clearTimeout(this.wake);
+    this.wake = undefined;
     const branch = ctx.sessionManager.getBranch();
     const results = this.reconcile(branch);
     for (const { launchId, outerId, view, matches } of this.pending.values()) {
@@ -137,7 +150,10 @@ export class CompletionNotices {
         // Start the window at delivery, not while waiting for the launch receipt.
         const timer = setTimeout(() => {
           this.windows.delete(id);
-          if (this.pending.has(id) && ctx.isIdle()) this.deliver(ctx);
+          if (this.pending.has(id)) {
+            if (ctx.isIdle()) this.deliver(ctx);
+            else this.scheduleWake(ctx);
+          }
         }, 15_000);
         this.windows.set(id, timer);
       }

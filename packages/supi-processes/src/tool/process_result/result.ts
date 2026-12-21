@@ -1,5 +1,6 @@
 import { truncateHead, truncateTail } from "@earendil-works/pi-coding-agent";
 import { isLive, type View } from "../../session.ts";
+import type { ProcessDetails } from "../render.ts";
 
 function outputNotice(view: View, live: boolean, truncated: boolean) {
   const { full_output_path, full_output_error } = view;
@@ -36,7 +37,12 @@ export function processResult(view: View, direction: "head" | "tail") {
   return {
     content: [{ type: "text" as const, text }],
     structuredContent,
-    details: undefined,
+    details: {
+      processId: view.processId,
+      status: view.status,
+      ...("exit_code" in view && { exit_code: view.exit_code }),
+      truncated: preview.truncated || !!view.truncated,
+    } satisfies ProcessDetails,
     isError: "reason" in view || view.status === "failed",
   };
 }

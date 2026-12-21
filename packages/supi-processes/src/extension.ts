@@ -1,4 +1,5 @@
 import type { ExtensionFactory, MessageRenderer } from "@earendil-works/pi-coding-agent";
+import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
@@ -9,6 +10,7 @@ import { listSpec } from "./tool/process_list/spec.ts";
 import { resultSpec } from "./tool/process_result/spec.ts";
 import { startSpec } from "./tool/process_start/spec.ts";
 import { stopSpec } from "./tool/process_stop/spec.ts";
+import { processRenderers } from "./tool/render.ts";
 import { registerViewer } from "./viewer.ts";
 
 const noticeType = "supi-process-complete";
@@ -18,6 +20,7 @@ const matchType = "supi-process-match";
 const processes: ExtensionFactory = (pi) => {
   if (isAgentRunChild(pi)) return;
   registerProcessSettings(pi);
+  pi.on("session_start", (_event, ctx) => notifyIgnoredSupiProjectSettings(ctx));
   const renderNotice: MessageRenderer<{ processId: string; status: string; exit_code?: number }> = (
     { customType, details },
     _options,
@@ -81,7 +84,7 @@ const processes: ExtensionFactory = (pi) => {
         event.parentToolCallId ?? event.toolCallId,
         event.result?.structuredContent,
         event.isError,
-        event.result?.content?.[0]?.text,
+        event.result?.content,
       );
   });
   pi.on("context", (event) => {
@@ -126,13 +129,29 @@ const processes: ExtensionFactory = (pi) => {
     if (event.source !== "extension") session.resumeDelivery();
   });
   declareToolOwner(listSpec.name, "supi-processes");
-  pi.registerTool({ ...listSpec, execute: listSpec.createExecute(session) });
+  pi.registerTool({
+    ...listSpec,
+    ...processRenderers(listSpec.name),
+    execute: listSpec.createExecute(session),
+  });
   declareToolOwner(startSpec.name, "supi-processes");
-  pi.registerTool({ ...startSpec, execute: startSpec.createExecute(session) });
+  pi.registerTool({
+    ...startSpec,
+    ...processRenderers(startSpec.name),
+    execute: startSpec.createExecute(session),
+  });
   declareToolOwner(stopSpec.name, "supi-processes");
-  pi.registerTool({ ...stopSpec, execute: stopSpec.createExecute(session) });
+  pi.registerTool({
+    ...stopSpec,
+    ...processRenderers(stopSpec.name),
+    execute: stopSpec.createExecute(session),
+  });
   declareToolOwner(resultSpec.name, "supi-processes");
-  pi.registerTool({ ...resultSpec, execute: resultSpec.createExecute(session) });
+  pi.registerTool({
+    ...resultSpec,
+    ...processRenderers(resultSpec.name),
+    execute: resultSpec.createExecute(session),
+  });
 };
 
 export default processes;

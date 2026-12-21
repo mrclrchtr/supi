@@ -1,4 +1,4 @@
-import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { type ExtensionFactory, truncateTail } from "@earendil-works/pi-coding-agent";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Type } from "typebox";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -74,7 +74,11 @@ async function watching() {
           signal?.addEventListener("abort", () => finish(), { once: true });
           streams.set(command, {
             update(text) {
-              onUpdate?.({ content: [{ type: "text", text }], details: undefined });
+              const truncation = truncateTail(text);
+              onUpdate?.({
+                content: [{ type: "text", text: truncation.content }],
+                details: truncation.truncated ? { truncation } : undefined,
+              });
             },
             finish,
           });
@@ -95,9 +99,10 @@ async function watching() {
     });
     return processes(pi);
   });
-  async function start(command: string) {
+  async function start(command: string, timeout?: number) {
     const launch = await offline.callTool("process_start", {
       command,
+      ...(timeout && { timeout }),
       notifyOn: [{ text: "private." }, { regex: "private[.] [0-9]+$", repeat: true }],
     });
     const block = launch.content[0];
@@ -107,6 +112,35 @@ async function watching() {
   }
   return { ...offline, start };
 }
+
+it("enforces fractional deadlines even when a compatible Bash ignores timeout and returns an exit on abort", async () => {
+  const { start, notices, callTool, session } = await watching();
+  const { processId, finish } = await start("indefinite", 0.05);
+  try {
+    await vi.waitFor(() =>
+      expect(notices()).toEqual([expect.stringContaining(`${processId} timed_out`)]),
+    );
+    await session.waitForIdle();
+    const result = await callTool("process_result", { processId });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({
+      text: expect.stringMatching(/timed_out.*0\.05.*filtered/s),
+    });
+  } finally {
+    finish();
+  }
+});
+
+it("keeps the final blank line in clipped live ranges and match references", async () => {
+  const { start, notices, session, callTool } = await watching();
+  const { update, finish, processId } = await start("clipped");
+  update(`${"row\n".repeat(1999)}private. 5\n\n`);
+  await vi.waitFor(() => expect(notices()[0]).toContain("line 2000"));
+  await session.waitForIdle();
+  const page = await callTool("process_result", { processId, lines: { from: 2000, to: 2001 } });
+  expect(page.content[0]).toMatchObject({ text: expect.stringMatching(/\nprivate\. 5\n$/) });
+  finish();
+});
 
 it("reports live matches before Bash filters settlement and folds new matching lines into completion", async () => {
   const { start, notices, session, callTool } = await watching();
@@ -210,7 +244,12 @@ it("suppresses delivery after concurrent and repeated terminal reads including a
   expect(notices()).toEqual([]);
 });
 
-async function gated(command = "printf private", replace = false, timeout = 5) {
+async function gated(
+  command = "printf private",
+  replace: boolean | "prefix" = false,
+  timeout = 5,
+  cancelTree = false,
+) {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -242,12 +281,18 @@ async function gated(command = "printf private", replace = false, timeout = 5) {
     pi.on("session_before_tree", async ({ preparation }) => {
       if (!preparation.userWantsSummary) return;
       await finishDuringSummary();
+      if (cancelTree) return { cancel: true };
       return { summary: { summary: "Side branch" } };
     });
     pi.on("tool_execution_update", (event) => {
       if (event.toolName === "process_result") release();
     });
     pi.on("tool_result", (event) => {
+      if (replace === "prefix" && event.toolName === "process_result")
+        return {
+          content: [{ type: "text", text: "hooked" }, ...event.content],
+          structuredContent: event.structuredContent,
+        };
       if (replace && event.toolName === "process_result")
         return {
           isError: true,
@@ -283,10 +328,15 @@ it("wakes an idle session once despite a running read and list, without sending 
   expect(notices()).toHaveLength(1);
 });
 
-it.each(["compact", "tree"])(
+it.each(["compact", "tree", "canceled tree"])(
   "wakes after %s if completion occurred during summarization",
   async (operation) => {
-    const { session, processId, notices, wakes, callTool, errors } = await gated();
+    const { session, processId, notices, wakes, callTool, errors } = await gated(
+      undefined,
+      false,
+      5,
+      operation === "canceled tree",
+    );
     if (operation === "compact") {
       await callTool("process_list", {});
       await session.compact();
@@ -376,10 +426,10 @@ it("drops a completion racing parent abort, then allows a fresh launch on user i
 });
 
 it("suppresses a direct failed exit collected by a wait", async () => {
-  const { callTool, processId, notices } = await gated("exit 3");
+  const { callTool, processId, notices } = await gated("exit 3", "prefix");
   const failed = await callTool("process_result", { processId, wait: true });
   expect(failed.isError).toBe(true);
-  expect(failed.content[0]).toMatchObject({ text: expect.stringContaining("exit_code=3") });
+  expect(failed.content.at(-1)).toMatchObject({ text: expect.stringContaining("exit_code=3") });
   expect(notices()).toEqual([]);
 });
 

@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import {
   createSettingsContributionCollector,
   SUPI_SETTINGS_COLLECT_EVENT,
 } from "@mrclrchtr/supi-core/settings";
-import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
+import { makeCtx, markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it, onTestFinished, vi } from "vitest";
 import processes from "../../src/extension.ts";
@@ -16,9 +17,14 @@ async function open(cwd?: string) {
   });
   const settings = createSettingsContributionCollector();
   const ids = new Map<string, string>();
+  const warnings: string[] = [];
+  const uiContext = makeCtx().ui as unknown as ExtensionUIContext;
+  uiContext.notify = (message) => {
+    warnings.push(message);
+  };
   const offline = await createOfflineSession({
     cwd,
-    bindings: { mode: "rpc" },
+    bindings: { mode: "rpc", uiContext },
     extensionFactories: [
       processes,
       (pi) => {
@@ -50,7 +56,7 @@ async function open(cwd?: string) {
     if (!id) throw new Error(JSON.stringify(result.content));
     return id;
   }
-  return { ...offline, release, settings, start };
+  return { ...offline, release, settings, start, warnings };
 }
 
 it("applies trusted limits live without canceling work or sharing slots across sessions", async () => {
@@ -75,6 +81,9 @@ it("applies trusted limits live without canceling work or sharing slots across s
   };
   expect(await reject()).toContain("1 starting");
   const sibling = await open(cwd);
+  expect(sibling.warnings).toContainEqual(
+    expect.stringMatching(/processes.maxConcurrentProcesses.*\/trust/),
+  );
   sibling.release();
   const other = await sibling.start("true");
   expect((await sibling.callTool("process_result", { processId: other, wait: true })).isError).toBe(

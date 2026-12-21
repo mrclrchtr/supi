@@ -47,6 +47,40 @@ async function open(...extensions: ExtensionFactory[]) {
   };
 }
 
+it("renders direct tool status without copying the log into collapsed rows or stored details", async () => {
+  const { session, callTool } = await open();
+  const launch = await callTool("process_start", { command: "echo private; exit 7" });
+  const block = launch.content[0];
+  if (block.type !== "text") throw Error("missing launch");
+  const processId = block.text.split(" ")[0];
+  const theme = makeCtx({}, { theme: "marked" }).ui.theme as unknown as ExtensionUIContext["theme"];
+  const render = (result: typeof launch, expanded = false) => {
+    const tool = session.getToolDefinition(result.toolName);
+    if (!tool?.renderResult || !tool.renderCall) throw Error("missing process renderer");
+    const context = { isError: result.isError } as never;
+    const header = tool.renderCall({ processId }, theme, context).render(100).join("");
+    expect(header).toContain(result.toolName);
+    return tool
+      .renderResult(
+        { ...result, details: result.details },
+        { expanded, isPartial: false },
+        theme,
+        context,
+      )
+      .render(100)
+      .join("\n");
+  };
+  expect(render(launch)).toContain("starting");
+  const result = await callTool("process_result", { processId, wait: true });
+  expect(render(result)).toMatch(/failed.*7/);
+  expect(render(result)).not.toContain("private");
+  expect(JSON.stringify(result.details)).not.toContain("private");
+  expect(render(result, true)).toContain("private");
+  expect(render(await callTool("process_stop", { processId }))).toContain("failed");
+  expect(render(await callTool("process_list", {}))).toContain("1");
+  expect(render(await callTool("process_stop", { processId: "unknown" }))).toMatch(/error/i);
+});
+
 it("follows a bounded live tail while idle and closes without stopping or adding messages", async () => {
   const { callTool, runScript, session, cwd, show, screen, widget, key } = await open();
   const launch = await runScript(`

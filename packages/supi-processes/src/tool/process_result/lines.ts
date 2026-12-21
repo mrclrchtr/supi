@@ -57,6 +57,18 @@ export async function readRange(
     if (isError) return unavailable(view, "session read denied or failed");
     const page = result.structuredContent;
     if (typeof page !== "string") return unavailable(view, "no authorized text from read");
+    // Hooks may expand even a small authorized read beyond Bash's script budget.
+    const maxBytes = 1024 * 1024;
+    if (Buffer.byteLength(page) > maxBytes) {
+      const bytes = Buffer.from(page);
+      let end = maxBytes;
+      while ((bytes[end] & 0xc0) === 0x80) end--;
+      return {
+        ...view,
+        output: bytes.toString("utf8", 0, end),
+        output_notice: "Range incomplete: output byte limit",
+      };
+    }
     return spillPage(view, page, result.details, to === undefined ? undefined : to - from + 1);
   } catch {
     return unavailable(view, "session read failed");
