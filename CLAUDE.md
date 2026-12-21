@@ -12,7 +12,8 @@ Trunk-based: `main` is the only long-lived branch and every commit on it must be
 
 Prefer `pnpm exec devkit <command>` over ad-hoc scripts or `gh`. See `pnpm exec devkit --help` for diagnostics, capacity, commit checks, docs links, CI and issue batches. Propose landing fixes in [devkit](https://github.com/mrclrchtr/devkit).
 
-- Read-only: `status` or `worktree list`. For changes, use a numbered worktree on its own branch (`worktree add`); in an existing one, first `git merge --ff-only main`. Run `worktree remove <N>` from another checkout.
+- Read-only: `status` or `worktree list`. For changes, use a numbered worktree on its own branch (`worktree add`). Run `worktree remove <N>` from another checkout.
+- In an existing worktree, wait for `git merge --ff-only main` to succeed before reading repository instructions or source files for implementation. Re-read any previously inspected files the merge changed.
 - Fix install failures and retry `worktree setup` in the new worktree. If unlinked, use the original checkout's absolute path to `node_modules/.bin/devkit`.
 - Seek independent design review before implementing architecture decisions that are expensive to reverse.
 - Before landing, assess the combined edits and check results in context. Fill gaps with a diff summary and selected hunks.

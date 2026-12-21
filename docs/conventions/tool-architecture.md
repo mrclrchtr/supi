@@ -68,14 +68,14 @@ Each Pi context channel (`../pi/context-architecture.md`) maps to exactly one se
 | Result `details`, `pi.appendEntry`, spill files | Free | Result assembly; session code |
 | Transcript renderers, TUI components | Never sent | Presentation adapters |
 
-Metadata rules:
+### Metadata rules
 
 - Canonical names and labels are metadata and live in the tool's `spec.ts`; the prompt surface lives in the paired `guidance.ts`.
 - Do not split the prompt surface into per-field modules. `description`, `promptSnippet`, and `promptGuidelines` change together; the fields themselves are the fact homes.
 - Lazy tools that the model activates mid-session through a loader ship `description` only and omit `promptSnippet`/`promptGuidelines`. A tool gated by a session-start availability check (`consulting_run`) may ship them.
 - Prompt-surface config defaults derive from the same constants; keep them beside the content to prevent drift.
 
-Result rules:
+### Result rules
 
 - The result module is the sole producer of final `content`, native `structuredContent`, and UI/state `details`, and owns text truncation and spill-file policy. A per-tool `structured.ts` may own the allowlisted script projection; it consumes canonical facts, not rendered text or copied UI details.
 - Cut text output with `truncateHeadToSpill` from `@mrclrchtr/supi-core/spill`: it keeps the head within Pi's limits, spills the full output, and names the `read` offset to continue at. Call `writeSpillFile` directly only for content read whole (JSON) or a preview that is not a prefix of the spilled file.
