@@ -210,6 +210,9 @@ it("distinguishes finalization failure after updating main from a confirmed land
   expect(row(structured)({ ...done, isError: true }, 100, failure)).toMatch(
     /✗.*finalization failed/,
   );
+  const expanded = row(structured)({ ...done, isError: true, expanded: true }, 100, failure);
+  expect(expanded).toMatch(/✗.*main updated.*finalization failed.*fast-forward/);
+  expect(expanded).toContain("Inspect both worktrees.");
 });
 
 it("tracks lock position and retries and distinguishes previews from landings", () => {
@@ -239,10 +242,13 @@ it("groups phases by attempt and shows a short commit only after confirmed compl
   const live = render({ expanded: true }, 100, output);
   expect(live).toMatch(/devkit-wt1.*check.*0s/);
   expect(live).not.toMatch(/✓|aaaaaaaa/);
-  const complete = render({ ...done, expanded: true }, 100, output);
+  const complete = render({ ...done, expanded: true, durationMs: 12400 }, 100, output);
   expect(complete).toContain(structured);
   expect(complete).toMatch(/✓.*Landed.*aaaaaaaa/);
-  expect(complete).toMatch(/Attempt 1.*validate.*check/);
+  expect(complete).toContain("12.4s");
+  expect(complete).toMatch(/Attempt 1\n +validate.*check/);
+  const narrow = render({ ...done, expanded: true }, 20, output);
+  for (const line of narrow.split("\n")) expect(visibleWidth(line)).toBeLessThanOrEqual(20);
   expect(complete).not.toContain(landed.trim());
 });
 
@@ -262,17 +268,35 @@ it("preserves raw evidence for unknown, incomplete and truncated snapshots", () 
   expect(clipped).toContain("unconfirmed");
 });
 
+it("shows a preflight failure once, with the recorded duration", () => {
+  const output =
+    '{"v":1,"type":"phase","phase":"preflight"}\n' +
+    '{"v":1,"type":"result","outcome":"failed","phase":"preflight","code":"no-commits","message":"Nothing to land."}\n';
+  const expanded = row(structured)(
+    { ...done, expanded: true, isError: true, durationMs: 320 },
+    100,
+    output,
+  );
+  expect(expanded).toMatch(/Land failed.*preflight.*0\.3s/);
+  expect(expanded.match(/preflight/g)).toHaveLength(1);
+  expect(expanded.match(/no-commits/g)).toHaveLength(1);
+});
+
 it("retains failure guidance, warnings and shell status without duplicate JSONL", () => {
   const render = row(structured);
   const warning = '{"v":1,"type":"warning","code":"log-incomplete","message":"Incomplete log."}\n';
   const failure =
     '{"v":1,"type":"result","phase":"check","outcome":"failed","code":"check-failed","message":"Inspect the log.","log":"logs/check","report":"logs/report","mainMoved":true}\n';
-  const output = `${phase + warning + failure}\n\nCommand exited with code 1`;
+  const retry = '{"v":1,"type":"retry","attempt":2}\n';
+  const second = phase.replace('"attempt":1', '"attempt":2');
+  const output = `${phase + retry + second + warning + failure}\n\nCommand exited with code 1`;
   expect(render(done, 100, phase + failure)).toMatch(/✗.*check-failed/);
   expect(render({ ...done, isError: true }, 100, output)).toMatch(/✗.*check-failed/);
   const expanded = render({ ...done, isError: true, expanded: true }, 300, output);
   expect(expanded).toContain(structured);
-  expect(expanded).toMatch(/Attempt 1.*check/);
+  expect(expanded).toMatch(/Land failed.*check.*Attempt 2/);
+  expect(expanded).toMatch(/Attempt 1\n +check/);
+  expect(expanded.match(/check-failed/g)).toHaveLength(1);
   expect(expanded).toContain("Command exited with code 1");
   for (const fact of [
     "Incomplete log.",

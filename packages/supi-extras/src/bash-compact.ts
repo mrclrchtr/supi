@@ -90,9 +90,46 @@ function statusIcon(
   return confirmed ? theme.fg("success", "✓") : theme.fg("warning", "·");
 }
 
+type LandProgress = ReturnType<typeof landProgress>;
+
+function landHistory(history: LandProgress["history"], theme: Theme, width: number) {
+  const lines: string[] = [];
+  for (const row of history) {
+    if (row.text) lines.push(...new Text(theme.fg(row.tone, row.text), 0, 0).render(width));
+    if (!row.phases) continue;
+    const indent = row.attempt && width > 4 ? "  " : "";
+    const phases = new Text(theme.fg("muted", row.phases.join(" → ")), 0, 0);
+    for (const line of phases.render(width - indent.length)) lines.push(indent + line);
+  }
+  return lines;
+}
+
+function landHeading(
+  progress: LandProgress,
+  theme: Theme,
+  target: string,
+  { seconds, durationMs }: { seconds?: number; durationMs?: number },
+) {
+  const { failed, landed, label, commit, failureTitle } = progress;
+  const icon = statusIcon(theme, seconds, failed, landed);
+  if (seconds !== undefined) {
+    const current = failureTitle ?? (label === "" ? "Running" : label);
+    return `${icon} ${target} · ${current} · ${seconds}s`;
+  }
+  const title = landed
+    ? theme.fg("success", `Landed · ${commit?.slice(0, 8)}`)
+    : theme.fg(failed ? "error" : "warning", failureTitle ?? label);
+  // Match Bash's tenths of a second; the raw fallback already includes that duration.
+  const elapsed =
+    progress.raw || durationMs === undefined
+      ? ""
+      : theme.fg("muted", ` · ${(durationMs / 1000).toFixed(1)}s`);
+  return `${icon} ${title}${elapsed}`;
+}
+
 /** A phase event records entry, not success. Only the final Bash result can confirm a landing. */
 function expandedLand(
-  progress: ReturnType<typeof landProgress>,
+  progress: LandProgress,
   theme: Theme,
   context: RenderContext,
   target: string,
@@ -102,22 +139,19 @@ function expandedLand(
   const view = new Container();
   view.addChild({
     render(width) {
-      const { failed, landed, label, history, commit } = progress;
-      const icon = statusIcon(theme, seconds, failed, landed);
-      let title = theme.fg(failed ? "error" : "warning", label);
-      if (landed) title = theme.fg("success", `Landed · ${commit?.slice(0, 8)}`);
-      if (seconds !== undefined) {
-        title = [target, label === "" ? "Running" : label, `${seconds}s`]
-          .filter(Boolean)
-          .join(" · ");
-      }
-      const lines = [`${icon} ${title}`];
-      for (const row of history) {
-        const body = row.text + (row.phases?.join(" → ") ?? "");
-        lines.push(theme.fg(row.tone, body));
-      }
-      if (progress.raw) lines.push(theme.fg("muted", "\nRaw output"));
-      return new Text(lines.join("\n"), 0, 0).render(width);
+      const { history } = progress;
+      const heading = landHeading(progress, theme, target, {
+        seconds,
+        durationMs: context.durationMs,
+      });
+      const lines = [...new Text(heading, 0, 0).render(width)];
+      const indent = width > 4 ? "  " : "";
+      if (history.length) lines.push("");
+      for (const line of landHistory(history, theme, width - indent.length))
+        lines.push(indent + line);
+      if (progress.raw)
+        lines.push("", ...new Text(theme.fg("muted", "Raw output"), 0, 0).render(width));
+      return lines;
     },
     invalidate() {},
   });

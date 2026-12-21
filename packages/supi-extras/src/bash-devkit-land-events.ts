@@ -5,6 +5,7 @@ interface Snapshot {
   current: string;
   outcome?: string;
   reason?: string;
+  failureTitle?: string;
   commit?: string;
   unknown?: boolean;
   history: {
@@ -89,17 +90,38 @@ function diagnostics(history: Snapshot["history"], event: Event) {
   }
 }
 
+/** Move only the last occurrence into the failure heading, preserving earlier attempts. */
+function moveFailedPhaseToTitle({ history }: Snapshot, phase: string, heading: string) {
+  const title = `${heading} · ${phase}`;
+  let index = history.length - 1;
+  while (index >= 0 && !history[index].phases) index--;
+  const row = history[index];
+  if (row?.phases?.at(-1) !== phase) return title;
+  row.phases.pop();
+  if (row.phases.length) return title;
+  history.splice(index, 1);
+  return row.attempt ? `${title} · Attempt ${row.attempt}` : title;
+}
+
+function applyFailure(state: Snapshot, event: Event) {
+  const { code, message, phase } = event;
+  if (!identifier(code) || !identifier(phase) || typeof message !== "string") return false;
+  const updated = code === "landed";
+  state.reason = updated ? "main updated · finalization failed" : code;
+  state.failureTitle = moveFailedPhaseToTitle(state, phase, updated ? state.reason : "Land failed");
+  state.history.push({
+    tone: "error",
+    text: updated ? plain(message) : `${code}\n${plain(message)}`,
+  });
+  if (!phases.has(phase)) state.unknown = true;
+  diagnostics(state.history, event);
+  return true;
+}
+
 function applyResult(state: Snapshot, event: Event) {
-  const { outcome, commit, code, message, phase } = event;
+  const { outcome, commit } = event;
   if (outcome === "failed") {
-    if (!identifier(code) || !identifier(phase) || typeof message !== "string") return false;
-    state.reason = code === "landed" ? "main updated · finalization failed" : code;
-    state.history.push({
-      tone: "error",
-      text: `Failed during ${phase}: ${code}\n${plain(message)}`,
-    });
-    if (!phases.has(phase)) state.unknown = true;
-    diagnostics(state.history, event);
+    if (!applyFailure(state, event)) return false;
   } else if (outcome === "landed") {
     if (typeof commit !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) return false;
     state.commit = commit;
@@ -141,7 +163,7 @@ function recordProgress(state: Snapshot, event: Event) {
     else
       state.history.push({
         tone: "muted",
-        text: attempt ? `Attempt ${attempt} · ` : "",
+        text: attempt ? `Attempt ${attempt}` : "",
         phases: [event.phase],
         attempt,
       });
@@ -213,6 +235,7 @@ export function landProgress(
     failed,
     landed: !context.isPartial && !failed && valid && outcome === "landed",
     commit: state.commit,
+    failureTitle: state.failureTitle,
     raw: needsRaw(state, valid, context.isPartial, context.isError),
     history,
   };
