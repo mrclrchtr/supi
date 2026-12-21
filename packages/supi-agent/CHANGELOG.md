@@ -2,6 +2,8 @@
 
 ## [22.0.0]
 
+- `agent_result` now returns structured progress for pending tasks and results for completed tasks, including whether results were already collected ([#889](https://github.com/mrclrchtr/supi/issues/889)).
+
 - Isolated `agent_run` tasks now inherit the parent session’s Pi `retry` settings. Ambient profiles still use their working directory’s Pi settings ([#907](https://github.com/mrclrchtr/supi/issues/907)).
 
 ## [21.1.0]

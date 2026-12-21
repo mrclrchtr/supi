@@ -1,5 +1,33 @@
 # Changelog
 
+## [22.0.0](https://github.com/mrclrchtr/supi/compare/v21.1.0...v22.0.0) (2026-12-21)
+
+SuPi 22 adds background Bash commands, lets reviewers verify specific fixes, and moves compact Codemode rows from Extras to Codemode.
+
+### ⚠ BREAKING CHANGES
+
+- **Compact Codemode rows:** If you relied on Extras for compact rows, run `pi install npm:@mrclrchtr/supi-codemode` and then `/reload`. Codemode now enables compact rows by default. To keep Pi's native view, set `codemode-view.compact` to `false`. Existing preferences still apply.
+
+### Bash & Codemode
+
+- Start Bash commands in the background with `supi-processes`. Get notified when a command finishes or its output matches a rule. Use `/supi-processes` to follow logs or stop a command, and `process_result` to retrieve selected lines and the exit status ([#838](https://github.com/mrclrchtr/supi/issues/838), [#871](https://github.com/mrclrchtr/supi/issues/871)).
+- Run independent commands with `tools.bash_batch()` and get exit statuses and Unicode-safe previews in input order, with links to full output. Compact rows list commands or labels when space permits ([#900](https://github.com/mrclrchtr/supi/issues/900)).
+- With Pi Patches, long Codemode lines show both ends and a path to the full text. If a script fails, the recovery hint distinguishes discarded `store()` writes from tool calls that already took effect.
+- Extras shows live `devkit land --jsonl` phases, retries, per-commit checks and timeouts in Bash rows. Expand a row for timings, diagnostics and check output grouped by attempt ([#897](https://github.com/mrclrchtr/supi/issues/897)).
+
+### Reviews & Agents
+
+- Use `review_run` with `verify` to ask the same reviewer to check fixes and their effects on an eligible saved change review. Progress carries forward, but a partial check never counts as a full pass. Use `continue` for a full reassessment ([#888](https://github.com/mrclrchtr/supi/issues/888), [#890](https://github.com/mrclrchtr/supi/issues/890), [#905](https://github.com/mrclrchtr/supi/issues/905)).
+- `agent_result` returns structured task progress and results. Repeated review results are marked on the current branch without counting usage twice ([#889](https://github.com/mrclrchtr/supi/issues/889)).
+- If a review criteria section is missing, `review_run` suggests valid heading paths to copy into the retry ([#902](https://github.com/mrclrchtr/supi/issues/902)).
+- Isolated `agent_run` tasks inherit the parent session's Pi retry settings. Ambient profiles still use their working directory's settings ([#907](https://github.com/mrclrchtr/supi/issues/907)).
+
+### Skills & Debugging
+
+- The `implement` skill follows the repository's review policy. On a clean worktree, `code-review` reviews pinned commits.
+- The `commit` skill pages through large staged patches with a stable diff ID so you can check coverage before committing ([#895](https://github.com/mrclrchtr/supi/issues/895)).
+- Preview a running tool row at a chosen elapsed time with `tui_render` without executing the tool again ([#899](https://github.com/mrclrchtr/supi/issues/899)).
+
 ## [21.1.0](https://github.com/mrclrchtr/supi/compare/v21.0.0...v21.1.0) (2026-12-18)
 
 SuPi 21.1.0 makes repeat reviews clearer, releases language servers after interrupted startup, and shows `devkit land` progress in collapsed Bash rows.

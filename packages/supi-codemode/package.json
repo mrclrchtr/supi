@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-codemode",
-  "version": "21.1.0",
+  "version": "22.0.0",
   "description": "Compact Pi Codemode rows and parallel Bash commands with recoverable output",
   "license": "MIT",
   "repository": {

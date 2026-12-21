@@ -2,6 +2,8 @@
 
 ## [22.0.0]
 
+- Partial checks carry verification progress forward. `agent_result` marks each review result as new or repeated on the current branch, so collecting it again does not count usage twice ([#888](https://github.com/mrclrchtr/supi/issues/888), [#889](https://github.com/mrclrchtr/supi/issues/889)).
+
 - When a review criteria section is missing, `review_run` suggests heading paths you can copy into a retry without selecting the whole file ([#902](https://github.com/mrclrchtr/supi/issues/902)).
 
 - Review reports and expanded details now distinguish full reassessment from eligible partial fix checks. The options apply only to the latest result on the current branch ([#905](https://github.com/mrclrchtr/supi/issues/905)).

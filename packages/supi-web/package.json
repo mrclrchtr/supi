@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-web",
-  "version": "21.1.0",
+  "version": "22.0.0",
   "description": "Web fetch, web search, and Context7 docs for the Pi coding agent",
   "license": "MIT",
   "repository": {
