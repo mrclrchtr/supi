@@ -1,5 +1,6 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
+import { registerProcessSettings } from "./config.ts";
 import { Processes } from "./session.ts";
 import { listSpec } from "./tool/process_list/spec.ts";
 import { resultSpec } from "./tool/process_result/spec.ts";
@@ -8,6 +9,7 @@ import { stopSpec } from "./tool/process_stop/spec.ts";
 
 /** Internal factory, loaded only by offline sessions until activation. */
 export const processes: ExtensionFactory = (pi) => {
+  registerProcessSettings(pi);
   const session = new Processes();
   pi.on("tool_call", (event, ctx) => {
     if (event.toolName === startSpec.name)

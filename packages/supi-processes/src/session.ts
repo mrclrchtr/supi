@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi-core/bash-timeout";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
+import { processLimit } from "./config.ts";
 import { liveOutput, settledOutput } from "./snapshots.ts";
 
 /** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
@@ -138,6 +139,8 @@ export class Processes {
     this.owned(processId);
   }
 
+  private readonly slots = new Set<View>();
+
   start(
     parentId: string,
     ctx: ExtensionToolContext,
@@ -160,6 +163,15 @@ export class Processes {
     const current: View = { processId, status: "starting", output: "" };
     const controller = new AbortController();
     const state = { listeners: new Set<Progress>(), controller, current };
+    const limit = processLimit(ctx);
+    if (this.slots.size >= limit) {
+      const summary = active.map((status) => {
+        const count = [...this.slots].filter((view) => view.status === status).length;
+        return `${count} ${status}`;
+      });
+      throw new Error(`Background process limit ${limit} reached: ${summary.join(", ")}`);
+    }
+    this.slots.add(current);
     const launch = () => run(ctx, { command, timeout }, state);
     const job: Job = {
       ...state,
@@ -171,6 +183,7 @@ export class Processes {
     };
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
+      this.slots.delete(current);
       job.current = view;
       job.finished = Date.now();
       job.order = ++this.completed;
