@@ -2,10 +2,8 @@ import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { createMarkedTheme, createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { callDetail } from "../../src/codemode-call-detail.ts";
-import codemodeCompact, {
-  createCodemodeCompactRenderers,
-  hiddenSummary,
-} from "../../src/codemode-compact.ts";
+import { createCodemodeCompactRenderers, hiddenSummary } from "../../src/codemode-compact.ts";
+import extension from "../../src/extension.ts";
 
 type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
 type RenderContext = Parameters<RenderResult>[3];
@@ -275,7 +273,7 @@ describe("codemodeCompact registration", () => {
       },
     });
     pi.registerTool({ name: "codemode", parameters });
-    codemodeCompact(pi);
+    extension(pi);
     const native = { renderCall: () => nativeComponent, renderResult: () => nativeComponent };
     return { native, resolved: resolver?.("codemode", () => native) };
   }

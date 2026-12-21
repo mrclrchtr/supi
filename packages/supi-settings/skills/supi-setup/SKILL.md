@@ -101,7 +101,7 @@ Automatic LSP work already skips `.git`, `.cache`, `.pi`, `.pnpm`, `node_modules
 | `block-menu` | `supi-extras` |
 | `cache` | `supi-debug` |
 | `code-intelligence`, `lsp` | `supi-code-intelligence` |
-| `codemode-view` | `supi-extras` |
+| `codemode-view` | `supi-codemode` |
 | `consulting` | `supi-consulting` |
 | `context` | `supi-context` |
 | `debug` | `supi-debug` |

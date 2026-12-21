@@ -1,6 +1,6 @@
 # Changelog
 
-## [21.2.0]
+## [22.0.0]
 
 - Review reports and expanded details now distinguish full reassessment from eligible partial fix checks. The options apply only to the latest result on the current branch ([#905](https://github.com/mrclrchtr/supi/issues/905)).
 

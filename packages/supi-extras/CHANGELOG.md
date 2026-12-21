@@ -1,8 +1,8 @@
 # Changelog
 
-## [21.2.0]
+## [22.0.0]
 
-- Collapsed Codemode rows now list Bash batch commands or their labels when space permits. Line breaks in commands appear as `↵`. The status icon applies to the whole batch.
+- **Breaking:** Compact Codemode rows moved to `supi-codemode`. **Migration:** Run `pi install npm:@mrclrchtr/supi-codemode` and `/reload` to keep them. The `codemode-view.compact` setting is unchanged.
 - `devkit land --jsonl` shows live phases, lock waits, retries and failure reasons in Bash rows, including the last reported step on a Bash timeout. The compact view also supports `--each "pnpm typecheck:ai"`. Expand for the elapsed time, phases grouped by attempt, the landed commit, warnings, diagnostic paths and available check output. Raw JSONL appears only when the stream is incomplete or cannot be fully interpreted. Add `--compact` to omit check logs from both Pi and the model.
 
 ## [21.1.0]

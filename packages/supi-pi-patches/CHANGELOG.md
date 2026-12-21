@@ -1,6 +1,6 @@
 # Changelog
 
-## [21.2.0]
+## [22.0.0]
 
 - When a Codemode script fails, the recovery hint now distinguishes discarded `store()` changes from completed tool calls that still took effect.
 

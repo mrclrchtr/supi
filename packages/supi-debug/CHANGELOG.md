@@ -1,6 +1,6 @@
 # Changelog
 
-## [21.2.0]
+## [22.0.0]
 
 - Preview a running tool call with `tui_render` without executing it again. With SuPi Extras, check the compact Bash Land spinner at a chosen elapsed time ([#899](https://github.com/mrclrchtr/supi/issues/899)).
 

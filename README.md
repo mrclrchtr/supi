@@ -73,7 +73,7 @@ The main uses of the Recommended release stack. The [package catalog](#package-c
 ### For you
 
 - **Control over what the model sees and what it costs.** One screen, `/supi-settings`, changes the settings of all SuPi packages and decides for each skill whether Pi can select it; `/supi-context` shows what fills your context window. → [`supi-settings`](packages/supi-settings/README.md), [`supi-skills`](packages/supi-skills/README.md), [`supi-context`](packages/supi-context/README.md)
-- **Less friction in daily work.** Preview your next prompt as ghost text. With `/supi-capabilities`, hide tools and skills for one session or save a profile. You can also stash drafts, scan compact `codemode` rows, and track Codex usage in the footer. → [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md), [`supi-extras`](packages/supi-extras/README.md)
+- **Less friction in daily work.** Preview your next prompt as ghost text. With `/supi-capabilities`, hide tools and skills for one session or save a profile. You can also stash drafts, scan compact `codemode` rows, and track Codex usage in the footer. → [`supi-prompt-suggestions`](packages/supi-prompt-suggestions/README.md), [`supi-extras`](packages/supi-extras/README.md), [`supi-codemode`](packages/supi-codemode/README.md)
 
 ![Searching and switching scope in /supi-settings](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-settings.gif)
 
@@ -129,7 +129,7 @@ Select beta packages individually or use All in the installer. Consulting is opt
 |---|---|---|---|
 | [`supi-review`](packages/supi-review/README.md) | The agent starts independent, inspection-only code reviews of an exact Git target; an opt-in pilot measures reviewer models locally | You and the agent | ~1,700 tokens (~200 shared with `supi-agent`); opt-in ~450 for review feedback, ~350 for reviewer replay; Reviewer sessions use their own context |
 | [`supi-agent`](packages/supi-agent/README.md) | The agent delegates work to child agents with their own context, in the background or in parallel worktrees; `/supi-plan-critique` lets an independent agent check a plan | You and the agent | ~1,350 tokens (~200 shared with `supi-review`); Agent Runs use their own context |
-| [`supi-codemode`](packages/supi-codemode/README.md) | In Codemode, `tools.bash_batch` runs independent Bash commands in parallel and returns each status in input order, with short output and links to saved files when available | Agent | ~20 tokens while `codemode` is active |
+| [`supi-codemode`](packages/supi-codemode/README.md) | Compact Codemode rows show nested calls and failures. `tools.bash_batch` runs independent Bash commands in parallel and returns ordered statuses and previews | You and the agent | ~20 tokens while `codemode` is active |
 | [`supi-consulting`](packages/supi-consulting/README.md) | The agent asks Google Antigravity, an independent agent on another model, for a second opinion or web research, and sees which sources it really read | Agent | ~550 tokens, only while a signed-in Antigravity CLI is available; each Consultation is a separate Antigravity run |
 | [`supi-insights`](packages/supi-insights/README.md) | See how you work with Pi: `/supi-insights` analyzes your past sessions in all projects and writes an HTML report with what works, where you lose time, and what to try next | You | None; each run sends one model request for each new session (at most 50 by default) and 8 for the report |
 

@@ -105,20 +105,6 @@ For simple `devkit land` calls, the collapsed row shows the status and target di
 
 Use `pnpm exec devkit land --jsonl --compact --expect 1` for live phases, lock waits, retries and failure reasons. For multiple commits, `--each "pnpm typecheck:ai"` keeps the compact view and shows the check. Other `--each` commands keep the normal Bash view. On a Bash timeout, the row shows the last reported step when available. Expand for phases grouped by attempt, the landed commit, warnings and diagnostic paths. Unknown events, incomplete results and malformed or truncated output also show the raw stream. Omit `--compact` to include live check logs in both the display and the model result. SuPi never fetches logs automatically. Only a complete landing result and successful Bash completion confirm a landing; truncated output may leave it unconfirmed.
 
-### Compact codemode rows
-
-![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)
-
-One `codemode` script can chain many tool calls. While its row is collapsed, the package shows what the script did instead of its source. In the screenshot above, a 10-line health check ran 7 calls in less than two seconds.
-
-- The first line of the script is the headline. A leading `//` comment shows as plain text, so start scripts with a comment that states their purpose.
-- Each nested call has one line with its key argument (for example a path, command, or code-intelligence query), its status, and its duration from 100 ms. A failed call shows its error.
-- Consecutive identical calls merge into one line with a count (`×5`) and their total duration.
-- A status line shows the duration, the call count, failures, and the model cost. The first line of the output closes the row.
-- At most 8 call lines show. Running and failed calls take priority, then the latest other calls. When calls are hidden, one line summarizes them, for example `… 5 more calls: bash ×4, read ×1`.
-
-Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script and its output. This also works for tools that wrap `codemode` and keep its `code` input.
-
 ### Open images in macOS Preview
 
 In fullscreen mode on macOS, click any inline image in a tool result to open it in Preview. Your terminal must support the Kitty graphics protocol. Pi disables the iTerm2 image protocol in fullscreen mode. If a result contains several images, only the one you click opens.
@@ -236,7 +222,6 @@ Open `/supi-settings` with [`supi-settings`](../supi-settings/README.md) install
 | **Footer** → Git status | `footer.gitStatus` | `true` | Show ahead/behind, file counts, and branch stashes |
 | **Footer** → Landing status | `footer.landingStatus` | `false` | Show whether the branch is Landed on the local Default Branch |
 | **Footer** → Issue link | `footer.issueLink` | `true` | Show and link GitHub issues named in the first user message |
-| **Codemode View** → Compact rows | `codemode-view.compact` | `true` | Show collapsed `codemode` rows as a call summary |
 | **Block Menu** → Enabled | `block-menu.enabled` | `true` | Show the Block Menu on code blocks in fullscreen mode |
 | **Bash Timeout** → Default Timeout | `bash-timeout.defaultTimeout` | `600` | Seconds for `bash` calls without `timeout` |
 

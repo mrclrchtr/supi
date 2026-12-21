@@ -414,6 +414,9 @@ importers:
 
   packages/supi-codemode:
     dependencies:
+      '@earendil-works/pi-tui':
+        specifier: 1.9.0
+        version: 1.9.0
       '@mrclrchtr/supi-core':
         specifier: workspace:*
         version: link:../supi-core

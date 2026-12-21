@@ -2,15 +2,15 @@
   <img src="https://raw.githubusercontent.com/mrclrchtr/supi/main/packages/supi-codemode/assets/social-preview.png" alt="SuPi Codemode" width="100%">
 </div>
 
-# @mrclrchtr/supi-codemode — Parallel Bash for Pi
+# @mrclrchtr/supi-codemode — Compact rows and parallel Bash for Pi
 
-Your agent can run independent Bash commands together in Pi Codemode and check each exit code, even when a command prints nothing. Short previews link to the full output so the agent need not run a command again to read more.
+See nested calls, failures, and timings without expanding a Codemode script. Your agent can run independent Bash commands together in Pi Codemode and check each exit code, even when a command prints nothing. Short previews link to the full output so the agent need not run a command again to read more.
 
 | | |
 |---|---|
-| For | The agent: one Codemode tool, `bash_batch`. |
+| For | You and your agent: compact rows and the `bash_batch` tool. |
 | Context cost | ~20 tokens per request while Codemode is active ([details](#context-cost)) |
-| Needs | Pi's Codemode and an available Bash tool |
+| Needs | Pi's Codemode. Only `bash_batch` needs Bash. |
 | Status | Beta |
 
 ## Install
@@ -18,6 +18,22 @@ Your agent can run independent Bash commands together in Pi Codemode and check e
 Run `pi install npm:@mrclrchtr/supi-codemode` and then `/reload`. Add `-l` to the install command for a project-only install.
 
 ## Usage
+
+### Compact Codemode rows
+
+![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)
+
+One `codemode` script can chain many tool calls. While its row is collapsed, the package shows what the script did instead of its source. In the screenshot above, a 10-line health check ran 7 calls in less than two seconds.
+
+- The first line of the script is the headline. A leading `//` comment shows as plain text, so start scripts with a comment that states their purpose.
+- Each nested call has one line with its key argument (for example a path, command, or code-intelligence query), its status, and its duration from 100 ms. A failed call shows its error.
+- Consecutive identical calls merge into one line with a count (`×5`) and their total duration.
+- A status line shows the duration, the call count, failures, and the model cost. The first line of the output closes the row.
+- At most 8 call lines show. Running and failed calls take priority, then the latest other calls. When calls are hidden, one line summarizes them, for example `… 5 more calls: bash ×4, read ×1`.
+
+Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script and its output. This also works for tools that wrap `codemode` and keep its `code` input.
+
+### Parallel Bash
 
 Ask the agent to check the working tree and summarize the diff in parallel. In Codemode, `api("batch")` lists the helper and `api("bash_batch")` shows its signature.
 
@@ -42,6 +58,10 @@ return batch.results.filter(r => r.status !== "executed" || r.exit_code !== 0);
 Results follow input order and distinguish exit codes from refused calls and execution failures such as timeouts or interruptions. The caller decides which exits are expected.
 
 Pi validates the whole batch before running any commands. An empty list or a timeout of `"bad"` rejects the entire request, and the validation error can include the submitted commands. A numeric timeout of `0` passes that check but Bash rejects just that command; the others still run.
+
+## Settings
+
+Turn off **Codemode View → Compact rows** (`codemode-view.compact`, default `true`) to keep Pi's native view. Changes apply to new rows. Run `/reload` to rebuild existing rows.
 
 ## Context cost
 
