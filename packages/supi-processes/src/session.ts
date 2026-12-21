@@ -3,6 +3,7 @@ import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-
 import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi-core/bash-timeout";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { processLimit } from "./config.ts";
+import { CompletionNotices } from "./notices.ts";
 import { liveOutput, settledOutput } from "./snapshots.ts";
 
 /** Pi's local Bash backend uses a signed 32-bit millisecond timer. */
@@ -54,15 +55,20 @@ type Job = {
 export class Processes {
   private readonly jobs = new Map<string, Job>();
   private manager?: ExtensionContext["sessionManager"];
-  private readonly pending = new Map<string, string>();
+  private readonly pending = new Map<string, { launchId: string; outerId: string }>();
+  readonly notices: CompletionNotices;
   private completed = 0;
   private parent?: AbortSignal;
   private paused = false;
   private closed = false;
+  constructor(send: (view: View) => void) {
+    this.notices = new CompletionNotices(() => this.deliveryPaused, send);
+  }
 
   /** All Pi replacement paths shut down the old factory before activating the next. */
   async close() {
     this.closed = true;
+    this.notices.cancel();
     this.pending.clear();
     this.observeParent(undefined);
     for (const job of this.jobs.values()) {
@@ -77,6 +83,7 @@ export class Processes {
   /** Script signals end independently; only the containing agent can pause delivery. */
   readonly abortParent = () => {
     this.paused = true;
+    this.notices.cancel();
     for (const job of this.jobs.values()) this.requestStop(job);
   };
 
@@ -108,7 +115,7 @@ export class Processes {
           entry.message.role === "assistant" &&
           entry.message.content.some((part) => part.type === "toolCall" && part.id === outer),
       );
-    if (launch) this.pending.set(id, launch.id);
+    if (launch) this.pending.set(id, { launchId: launch.id, outerId: outer });
   }
 
   forget(id: string) {
@@ -123,6 +130,7 @@ export class Processes {
     const branch = this.branch();
     for (const job of this.jobs.values()) {
       if (!branch.has(job.launchId)) {
+        this.notices.abandon(job.current.processId);
         job.listeners.clear();
         this.requestStop(job);
       }
@@ -133,6 +141,14 @@ export class Processes {
     const job = this.jobs.get(processId);
     if (!job || !this.branch().has(job.launchId)) throw new Error("Unknown process");
     return job;
+  }
+
+  /** Replayed notices must not advertise expired or off-branch handles. */
+  visibleProcesses() {
+    const branch = this.branch();
+    const visible = new Set<string>();
+    for (const [id, job] of this.jobs) if (branch.has(job.launchId)) visible.add(id);
+    return visible;
   }
 
   assertAccess(processId: string) {
@@ -157,8 +173,8 @@ export class Processes {
     }
     if (this.closed) throw new Error("Process session closed");
     this.parent?.throwIfAborted();
-    const launchId = this.pending.get(parentId);
-    if (!launchId || !this.branch().has(launchId)) throw new Error("Missing process launch");
+    const owner = this.pending.get(parentId);
+    if (!owner || !this.branch().has(owner.launchId)) throw new Error("Missing process launch");
     const processId = randomUUID();
     const current: View = { processId, status: "starting", output: "" };
     const controller = new AbortController();
@@ -175,7 +191,7 @@ export class Processes {
     const launch = () => run(ctx, { command, timeout }, state);
     const job: Job = {
       ...state,
-      launchId,
+      launchId: owner.launchId,
       label: label?.trim() || command.trim().slice(0, 60),
       started: Date.now(),
       settled:
@@ -187,6 +203,8 @@ export class Processes {
       job.current = view;
       job.finished = Date.now();
       job.order = ++this.completed;
+      if (controller.signal.aborted || this.closed) return;
+      this.notices.ready({ ...owner, view }, ctx);
     });
     return {
       processId,
