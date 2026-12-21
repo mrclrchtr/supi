@@ -70,12 +70,52 @@ function indexHeadings(text: string) {
   return index;
 }
 
+const maxPaths = 10;
+const maxPathLength = 512;
+
+function formatPath(path: string[]): string | undefined {
+  if (path.some((name) => name.length > maxPathLength)) return undefined;
+  const selector = JSON.stringify(path);
+  return selector.length <= maxPathLength ? selector : undefined;
+}
+
+/** A full path can also match the suffix of a deeper heading. Count both before suggesting it. */
+function suggestedPaths(index: Heading[], section: string[]): string {
+  const wholeFile = "Omit section to select the whole file.";
+  if (!index.length) return `No Markdown headings found. ${wholeFile}`;
+  const counts = new Map<string, number>();
+  for (const { path } of index) {
+    for (let i = path.length - 1; i >= 0; i--) {
+      const suffix = formatPath(path.slice(i));
+      if (!suffix) break;
+      counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
+    }
+  }
+
+  const words = (title = "") => title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const requested = new Set(words(section.at(-1)));
+  const candidates = [];
+  for (const { path } of index) {
+    const selector = formatPath(path);
+    if (!selector || counts.get(selector) !== 1 || path.includes("")) continue;
+    const overlap = words(path.at(-1)).filter((word) => requested.has(word)).length;
+    const parent = section.length > 1 && path.at(-2) === section.at(-2);
+    candidates.push({ selector, overlap, parent });
+  }
+  candidates.sort((a, b) => Number(b.parent) - Number(a.parent) || b.overlap - a.overlap);
+  const paths = candidates.slice(0, maxPaths).map(({ selector }) => `- ${selector}`);
+  if (!paths.length) return `No unique heading paths fit the display limit. ${wholeFile}`;
+  const omitted = index.length - paths.length;
+  if (omitted) paths.push(`(${omitted} headings omitted)`);
+  return ["Available heading paths:", ...paths, wholeFile].join("\n");
+}
+
 /** Show copyable section selectors without flooding the caller with repository text. */
 function matchingPaths(hits: Heading[]): string {
   const paths: string[] = [];
-  for (const hit of hits.slice(0, 10)) {
-    const selector = JSON.stringify(hit.path);
-    if (selector.length <= 512) paths.push(selector);
+  for (const hit of hits.slice(0, maxPaths)) {
+    const selector = formatPath(hit.path);
+    if (selector) paths.push(selector);
   }
   const omitted = hits.length - paths.length;
   if (omitted) paths.push(`(${omitted} matches omitted)`);
@@ -92,10 +132,12 @@ function selectSectionExcerpts(path: string, text: string, selections: (string[]
           section.length <= h.path.length &&
           section.every((name, i) => name === h.path[h.path.length - section.length + i]),
       );
-      if (!hits.length)
-        throw new Error(
-          `${path}: missing section ${JSON.stringify(section)}. Specify a unique heading path.`,
-        );
+      if (!hits.length) {
+        const requested = JSON.stringify(section);
+        const label =
+          requested.length <= maxPathLength ? requested : `${requested.slice(0, maxPathLength)}…`;
+        throw new Error(`${path}: missing section ${label}.\n${suggestedPaths(index, section)}`);
+      }
       if (hits.length > 1)
         throw new Error(
           `${path}: ambiguous section ${JSON.stringify(section)}. ${matchingPaths(hits)}`,

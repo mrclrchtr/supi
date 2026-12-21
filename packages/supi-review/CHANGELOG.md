@@ -2,6 +2,8 @@
 
 ## [22.0.0]
 
+- When a review criteria section is missing, `review_run` suggests heading paths you can copy into a retry without selecting the whole file ([#902](https://github.com/mrclrchtr/supi/issues/902)).
+
 - Review reports and expanded details now distinguish full reassessment from eligible partial fix checks. The options apply only to the latest result on the current branch ([#905](https://github.com/mrclrchtr/supi/issues/905)).
 
 - Ask the same reviewer to check fixes and their effects with `review_run` → `verify`. The `code-review` skill can select this for eligible change tasks. Results are partial, never a full pass. Existing calls need no changes: `continue` still reassesses the full assignment ([#890](https://github.com/mrclrchtr/supi/issues/890)).

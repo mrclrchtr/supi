@@ -314,6 +314,48 @@ describe("runReview exact Review Target workflow", () => {
     expect(mocks.runReviewer).not.toHaveBeenCalled();
   });
 
+  it("accepts a suggested heading path on retry without disclosing body text", async () => {
+    const path = "tracked.txt";
+    writeFileSync(join(cwd, path), "# Other\nPrivate notes\n# UI\n## Result handling\nDetails\n");
+    const select = (section: string[]) =>
+      review(cwd, {}, [{ ...stateTask, sources: [{ path, section }] }]);
+    const result = await select(["Result rules"]);
+    if (result.kind !== "invalid") throw new Error("Expected missing section");
+    expect(result.reason).toContain(path);
+    expect(result.reason).not.toContain("Private notes");
+    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    const suggestion = result.reason.match(/^- (\[.*\])$/m)?.[1];
+    expect(suggestion).toBe('["UI","Result handling"]');
+    expect(await select(JSON.parse(suggestion ?? "null"))).toMatchObject({ kind: "completed" });
+  });
+
+  it("explains explicit whole-file selection when there are no headings", async () => {
+    const sources = [{ path: "tracked.txt", section: ["Missing"] }];
+    const result = await review(cwd, {}, [{ ...stateTask, sources }]);
+    expect(result).toMatchObject({
+      kind: "invalid",
+      reason: expect.stringMatching(/no .*headings.*omit section.*whole file/is),
+    });
+  });
+
+  it("bounds heading suggestions and skips paths ambiguous under suffix matching", async () => {
+    const path = "tracked.txt";
+    const long = "x".repeat(8000);
+    const headings = Array.from({ length: 30 }, (_, i) => `# Topic ${i}`);
+    writeFileSync(
+      join(cwd, path),
+      [`# ${long}`, "# Tests", "# UI", "## Tests", ...headings].join("\n"),
+    );
+    const sources = [{ path, section: [long, "Tests missing"] }];
+    const result = await review(cwd, {}, [{ ...stateTask, sources }]);
+    if (result.kind !== "invalid") throw new Error("Expected missing section");
+    expect(result.reason.length).toBeLessThan(6000);
+    expect(result.reason).toContain('["UI","Tests"]');
+    expect(result.reason).not.toContain('["Tests"]');
+    expect(result.reason).toMatch(/omitted/);
+    expect(result.reason.match(/^- \[/gm)).toHaveLength(10);
+  });
+
   it("keeps relative symlinks forbidden for profile manifests", async () => {
     const dir = profile("rules", { sources: [{ path: "tracked.txt" }] });
     const manifest = join(dir, "profile.json");
