@@ -139,23 +139,37 @@ export function reviewerInputs(sdk: ControlledSdk, current: BackgroundHarness, i
   return reviewerInputsForChild(sdk, current.child(id));
 }
 
+/** A read request can remain unanswered or share an assistant turn with submission. */
+export function reviewRead(id: string, path: string) {
+  return { type: "toolCall" as const, id, name: "read", arguments: { path } };
+}
+
 /** Submit a structured review through the child's real submit tool, then end its prompt. */
 export async function submitReview(
   sdk: ControlledSdk,
   current: BackgroundHarness,
   id: string,
-  findings: unknown[] = [],
+  submission: (typeof finding)[] | { sibling: ReturnType<typeof reviewRead>; text: string } = [],
 ) {
+  const findings = Array.isArray(submission) ? submission : [];
   const { child, inputs } = reviewerInputs(sdk, current, id);
   const submit = inputs.customTools.find((tool) => tool.name === "submit_review");
   if (!submit) throw new Error("Missing submit_review.");
-  await submit.execute(
-    "submit",
-    { summary: `Reviewed ${id}.`, findings, criteriaCoverage: { status: "complete" } } as never,
+  const args = { summary: `Reviewed ${id}.`, findings, criteriaCoverage: { status: "complete" } };
+  const call = { type: "toolCall" as const, id: "submit", name: submit.name, arguments: args };
+  if (!Array.isArray(submission)) {
+    // Even if the read finishes first, the model chose both calls before seeing its result.
+    child.toolCalls(submission.sibling, call);
+    child.toolResult(submission.sibling, [{ type: "text", text: submission.text }]);
+  } else child.toolCalls(call);
+  const result = await submit.execute(
+    call.id,
+    args as never,
     undefined,
     undefined,
     undefined as never,
   );
+  child.toolResult(call, result.content, result.isError);
   child.finish(`Submitted ${id}.`);
 }
 

@@ -1,10 +1,19 @@
-import type { Usage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ToolCall, ToolResultMessage, Usage } from "@earendil-works/pi-ai";
 import {
   type AgentSession,
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { vi } from "vitest";
+
+const noUsage: Usage = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
 
 /** A controlled Pi SDK session, without dependencies on private SuPi test helpers. */
 export function controlledSession(
@@ -91,25 +100,48 @@ export function controlledSession(
       session.dispose();
     }),
   };
-  const bill = (text = "", usage = defaultUsage) => {
-    const id = manager.appendMessage({
+  const record = (message: AssistantMessage | ToolResultMessage) => {
+    const id = manager.appendMessage(message);
+    session.messages = manager.buildSessionContext().messages;
+    return id;
+  };
+  const assistant = (
+    content: AssistantMessage["content"],
+    stopReason: AssistantMessage["stopReason"],
+    usage: Usage,
+  ) =>
+    record({
       role: "assistant",
-      content: [{ type: "text", text }],
+      content,
       api: "openai-completions",
       provider: "test",
       model: "model",
       usage,
-      stopReason: "stop",
+      stopReason,
       timestamp: Date.now(),
     });
-    session.messages = manager.buildSessionContext().messages;
-    return id;
-  };
+  const bill = (text = "", usage = defaultUsage) =>
+    assistant([{ type: "text", text }], "stop", usage);
   return {
     session,
     runtime,
     extensionRuntime,
     bill,
+    /** Record one assistant turn without charging extra usage for scripted tool calls. */
+    toolCalls(...calls: ToolCall[]) {
+      assistant(calls, "toolUse", noUsage);
+    },
+    /** Deliver only the visible result, separately from the assistant's request. */
+    toolResult(call: ToolCall, content: ToolResultMessage["content"], isError = false) {
+      record({
+        role: "toolResult",
+        toolCallId: call.id,
+        toolName: call.name,
+        content,
+        isError,
+        timestamp: Date.now(),
+      });
+    },
     finish(text = "Child result", usage = defaultUsage) {
       bill(text, usage);
       session.getLastAssistantText.mockReturnValue(text);

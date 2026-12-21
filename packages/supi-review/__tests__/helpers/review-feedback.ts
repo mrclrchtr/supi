@@ -33,7 +33,7 @@ export function feedbackSession(manager: SessionManager) {
 export async function foregroundResult(
   current: BackgroundHarness,
   sdk: ControlledSdk,
-  submissions: Record<string, unknown[]>,
+  submissions: Record<string, (typeof finding)[]>,
 ): Promise<AgentToolResult<Record<string, unknown>>> {
   const tasks = Object.keys(submissions).map((id) => task(id));
   const running = current.invoke("review_run", { mode: "foreground", tasks });
@@ -48,7 +48,7 @@ export async function foregroundResult(
 export async function foregroundReview(
   current: BackgroundHarness,
   sdk: ControlledSdk,
-  submissions: Record<string, unknown[]>,
+  submissions: Record<string, (typeof finding)[]>,
 ): Promise<ReviewBatchDetails> {
   const result = await foregroundResult(current, sdk, submissions);
   return result.details as unknown as ReviewBatchDetails;

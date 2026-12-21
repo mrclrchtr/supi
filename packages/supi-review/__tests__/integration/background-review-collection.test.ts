@@ -10,6 +10,7 @@ import {
   finding,
   reviewerInputs,
   reviewHarness,
+  reviewRead,
   submitReview,
   task,
   text,
@@ -35,6 +36,57 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
+
+function expectInspectionReplay(id: string, messages: unknown[]) {
+  if (id === "outside") {
+    expect(messages.slice(-4)).toMatchObject([
+      {
+        role: "assistant",
+        content: [
+          { id: "sibling", name: "read" },
+          { id: "submit", name: "submit_review" },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "sibling",
+        isError: false,
+        content: [{ text: "frozen" }],
+      },
+      { role: "toolResult", toolCallId: "submit", isError: true },
+      { role: "assistant" },
+    ]);
+  }
+  if (id === "failed") {
+    expect(messages.at(-4)).toMatchObject({
+      role: "toolResult",
+      toolCallId: "failed",
+      isError: true,
+      content: [{ text: "Permission denied" }],
+    });
+  }
+  if (id === "pending") {
+    expect(messages.slice(-4, -2)).toMatchObject([
+      { role: "assistant", content: [{ id: "pending", name: "read" }] },
+      { role: "assistant", content: [{ id: "submit", name: "submit_review" }] },
+    ]);
+  }
+  if (id === "tracked") {
+    expect(messages.slice(-6)).toMatchObject([
+      { role: "assistant", content: [{ name: "read", id: "read-1" }] },
+      {
+        role: "toolResult",
+        toolCallId: "read-1",
+        isError: false,
+        content: [{ text: "frozen" }],
+      },
+      { role: "assistant", content: [{ text: "Checked the tracked file." }] },
+      { role: "assistant", content: [{ name: "submit_review", id: "submit" }] },
+      { role: "toolResult", toolCallId: "submit", isError: false },
+      { role: "assistant" },
+    ]);
+  }
+}
 
 async function start(ids = ["alpha", "beta"], review: Record<string, unknown> = {}) {
   harness = await reviewHarness(sdk, review);
@@ -190,25 +242,28 @@ describe("collecting a Background Review", () => {
     expect(tokens[2]).toBe(0);
   });
 
-  it("accepts a fallback verdict only after fresh inspection of the frozen change", async () => {
-    harness = await reviewHarness(sdk, { recoveryModel: "test/fallback", auditEnabled: true });
-    const current = harness;
-    writeFileSync(
-      join(current.ctx.cwd, ".pi/settings.json"),
-      JSON.stringify({ enabledModels: ["test/fallback"] }),
-    );
-    if (!current.ctx.model) throw new Error("Missing test model");
-    const fallback = { ...current.ctx.model, id: "fallback" };
-    current.ctx.modelRegistry.getAvailable = () => [fallback];
-    const tasks = [
-      task("blind"),
-      task("inspected"),
-      task("outside", "state"),
-      task("tracked", "state"),
-    ];
-    const started = await current.invoke("review_run", { mode: "background", tasks });
-    await waitForReviewers(current, tasks.length);
-    for (const { id } of tasks) {
+  it.each([
+    { target: task("blind"), pass: false },
+    { target: task("inspected"), pass: true },
+    { target: task("outside", "state"), pass: false },
+    { target: task("tracked", "state"), pass: true },
+    { target: task("pending", "state"), pass: false },
+    { target: task("failed", "state"), pass: false },
+  ])(
+    "accepts a fallback verdict only after fresh inspection: $target.id",
+    async ({ target, pass }) => {
+      const { id } = target;
+      harness = await reviewHarness(sdk, { recoveryModel: "test/fallback", auditEnabled: true });
+      const current = harness;
+      writeFileSync(
+        join(current.ctx.cwd, ".pi/settings.json"),
+        JSON.stringify({ enabledModels: ["test/fallback"] }),
+      );
+      if (!current.ctx.model) throw new Error("Missing test model");
+      const fallback = { ...current.ctx.model, id: "fallback" };
+      current.ctx.modelRegistry.getAvailable = () => [fallback];
+      const started = await current.invoke("review_run", { mode: "background", tasks: [target] });
+      await waitForReviewers(current, 1);
       const child = current.child(id);
       if (id === "tracked") child.finish("No report");
       else child.failProvider("Unavailable");
@@ -217,55 +272,51 @@ describe("collecting a Background Review", () => {
       expect(child.session.setActiveToolsByName).toHaveBeenLastCalledWith(
         expect.arrayContaining(["read", "submit_review"]),
       );
-      function read(path: string, text: string, parallel = false) {
-        child.session.messages.push(
-          {
-            role: "assistant",
-            content: [
-              { type: "toolCall", id: path, name: "read", arguments: { path } },
-              ...(parallel ? [{ type: "toolCall", id: "submit", name: "submit_review" }] : []),
-            ],
-          },
-          {
-            role: "toolResult",
-            toolName: "read",
-            toolCallId: path,
-            isError: false,
-            content: [{ type: "text", text }],
-          },
-        );
+      let reads = 0;
+      function read(path: string, text: string) {
+        const call = reviewRead(`read-${++reads}`, path);
+        child.toolCalls(call);
+        child.toolResult(call, [{ type: "text", text }]);
+      }
+      if (id === "pending") child.toolCalls(reviewRead("pending", "@tracked.txt"));
+      if (id === "failed") {
+        const call = reviewRead("failed", "@tracked.txt");
+        child.toolCalls(call);
+        child.toolResult(call, [{ type: "text", text: "Permission denied" }], true);
       }
       if (id === "inspected") read("../target.diff", "@@ -1 +1 @@\n-base\n+frozen");
       if (id === "outside") {
         read("~/other.txt", "Not the workspace");
         read("node_modules/generated.txt", "Not in the index");
         read("tracked.txt", "[Line 1 is 200KB, exceeds 50KB limit. Use bash: ...]");
-        read("@tracked.txt", "frozen", true);
       }
-      if (id === "tracked") read("@tracked.txt", "frozen");
-      await submitReview(sdk, current, id);
-    }
-    const collected = await current.invoke("agent_result", {
-      batchId: (started.details as { batchId: string }).batchId,
-      wait: true,
-    });
-    expect(text(collected)).toMatch(/## blind\n[^#]*Status: failed/);
-    expect(text(collected)).toMatch(/inspected.*Verdict: PASS/);
-    expect(text(collected)).toMatch(/## outside\n[^#]*Status: failed/);
-    expect(text(collected)).toMatch(/tracked.*Verdict: PASS/);
-    const directory = join(current.agentDir, "supi-review", "audits");
-    const audits = readdirSync(directory).filter((name) => name.endsWith(".json"));
-    expect(audits).toHaveLength(tasks.length);
-    for (const name of audits) {
-      const { trace } = JSON.parse(readFileSync(join(directory, name), "utf8"));
+      if (id === "tracked") {
+        read("@tracked.txt", "frozen");
+        child.bill("Checked the tracked file.");
+      }
+      const sibling =
+        id === "outside"
+          ? { sibling: reviewRead("sibling", "@tracked.txt"), text: "frozen" }
+          : undefined;
+      await submitReview(sdk, current, id, sibling);
+      const collected = await current.invoke("agent_result", {
+        batchId: (started.details as { batchId: string }).batchId,
+        wait: true,
+      });
+      expect(text(collected)).toContain(pass ? "Verdict: PASS" : "Status: failed");
+      const directory = join(current.agentDir, "supi-review", "audits");
+      const audits = readdirSync(directory).filter((name) => name.endsWith(".json"));
+      expect(audits).toHaveLength(1);
+      const { trace, messages } = JSON.parse(readFileSync(join(directory, audits[0]!), "utf8"));
+      expectInspectionReplay(id, messages);
       expect(trace.timeline).toContainEqual(
         expect.objectContaining({ type: "inspection_retry_start", modelId: "test/fallback" }),
       );
       expect(trace.timeline).not.toContainEqual(
         expect.objectContaining({ type: "recovery_turn_start" }),
       );
-    }
-  });
+    },
+  );
 
   it("reports failed and stopped tasks beside completed ones with Usage counted once", async () => {
     const { current, batchId } = await start(["alpha", "beta", "gamma"]);
