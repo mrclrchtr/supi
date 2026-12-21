@@ -53,6 +53,14 @@ function compactLine(
   return `${prefix}${target.slice(0, available - tail - 1)}…${target.slice(-tail)}`;
 }
 
+/** Keep the per-commit command visible without crowding out the target or status. */
+function withCheck(line: string, each: string | undefined, width: number) {
+  if (!each) return [line];
+  const combined = `${line} · ${each}`;
+  if (visibleWidth(combined) <= width) return [combined];
+  return [line, ...new Text(each, 0, 0).render(width)];
+}
+
 /** Pi's Bash timer already invalidates the row every second, even without output. */
 function runningSeconds(context: RenderContext, state: BashState, compact: boolean) {
   if (!context.executionStarted || !context.isPartial) return;
@@ -110,7 +118,8 @@ export default function bashCompact(pi: ExtensionAPI): void {
             const elapsed = seconds === undefined ? "" : theme.fg("muted", ` · ${seconds}s`);
             const prefix = `${status} ${theme.fg("toolTitle", summary.operation)} · `;
             const detail = progress?.label ? ` · ${progress.label}` : "";
-            return [compactLine(prefix, summary.target, { detail, elapsed }, width)];
+            const line = compactLine(prefix, summary.target, { detail, elapsed }, width);
+            return withCheck(line, summary.each, width);
           },
           invalidate() {},
         };

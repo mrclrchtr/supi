@@ -133,6 +133,17 @@ function parseSnapshot(state: Snapshot, output: string) {
   return valid;
 }
 
+// Pi throws on timeout, so there is no structured Bash result. Match only
+// its final, separated status line, never text from a decoded log record.
+const bashTimeout =
+  /(?:^|\n\n)Command timed out after \d+(?:\.\d+)? seconds(?:\. The shell exited[^\n]* until the timeout\.)?$/;
+
+function failureLabel(state: Snapshot, output: string) {
+  if (state.reason) return state.reason;
+  if (!bashTimeout.test(output)) return "failed";
+  return state.current ? `timeout · ${state.current}` : "timeout";
+}
+
 /** Pi sends bounded snapshots, not deltas. Only LF commits a Devkit record.
  * Keep useful diagnostics from incomplete snapshots but never certify a landing from one. */
 export function landProgress(
@@ -148,7 +159,7 @@ export function landProgress(
   let label = state.current;
   if (!context.isPartial) {
     label = valid && outcome ? outcome : "unconfirmed";
-    if (failed) label = reason ?? "failed";
+    if (failed) label = failureLabel(state, output);
     history.push(`Result: ${label}`);
   }
   if (truncated) history.push("Output truncated; earlier events may be missing.");

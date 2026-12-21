@@ -126,6 +126,10 @@ it.each([
   "devkit land --jsonl\necho done",
   "devkit land --jsonl -- --compact",
   "devkit land --jsonl --each 'pnpm test'",
+  'devkit land --jsonl --each "pnpm typecheck:ai && echo extra"',
+  'devkit land --jsonl --each "pnpm typecheck:ai$(echo extra)"',
+  'devkit land --jsonl --each "pnpm typecheck:ai" | tee log',
+  'devkit land --each "pnpm typecheck:ai"',
   "git status",
 ])("keeps the Bash view for %s", (command) => {
   const original = row(command)();
@@ -137,6 +141,39 @@ const structured = "pnpm exec devkit land --jsonl --compact --expect 1";
 const phase = '{"v":1,"type":"phase","phase":"check","attempt":1}\n';
 const landed = `{"v":1,"type":"result","outcome":"landed","commit":"${"a".repeat(40)}"}\n`;
 const done = { isPartial: false };
+
+it.each(['"', "'"])("shows the literal per-commit check with Land progress (%s)", (quote) => {
+  const command = `${structured} --each ${quote}pnpm typecheck:ai${quote}`;
+  const render = row(command);
+  expect(render({}, 100, phase)).toMatch(/devkit-wt1.*check · attempt 1/);
+  expect(render(done, 100, landed)).toMatch(/✓.*pnpm typecheck:ai/);
+  const narrow = render({}, 28, phase);
+  expect(narrow).toContain("devkit-wt1");
+  expect(narrow).toContain("pnpm typecheck:ai");
+  for (const line of narrow.split("\n")) expect(visibleWidth(line)).toBeLessThanOrEqual(28);
+  expect(render({ ...done, expanded: true }, 100, landed)).toContain(command);
+});
+
+it("shows the last reported step on a Bash timeout, not on simulated log output", () => {
+  const render = row("devkit land --jsonl");
+  const error = { ...done, isError: true };
+  const timeout = "Command timed out after 1 seconds";
+  expect(render(error, 100, `${phase}\n\n${timeout}`)).toContain("timeout · check");
+  expect(render(error, 100, `${landed}\n\n${timeout}`)).toMatch(/✗.*timeout/);
+  expect(render(error, 100, timeout)).toContain("timeout");
+  expect(
+    render(
+      error,
+      100,
+      `${phase}\n\n${timeout}. The shell exited with code 0 after 0.1 seconds, but background processes it started kept writing output until the timeout.`,
+    ),
+  ).toContain("timeout · check");
+  const log = JSON.stringify({ v: 1, type: "log", stream: "stdout", text: timeout });
+  expect(render(error, 100, `${phase}${log}\n\nCommand exited with code 1`)).not.toContain(
+    "timeout",
+  );
+  expect(render(done, 100, `${phase}\n\n${timeout}`)).toContain("unconfirmed");
+});
 
 it("uses complete snapshot records and waits for Bash before confirming a landing", () => {
   const render = row(structured);

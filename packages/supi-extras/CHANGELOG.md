@@ -2,7 +2,7 @@
 
 ## [21.2.0]
 
-- `devkit land --jsonl` shows live phases, lock waits, retries and failure reasons in Bash rows. Expand for warnings, diagnostic paths and available check output. Add `--compact` to omit check logs from both Pi and the model.
+- `devkit land --jsonl` shows live phases, lock waits, retries and failure reasons in Bash rows, including the last reported step on a Bash timeout. The compact view also supports `--each "pnpm typecheck:ai"`. Expand for warnings, diagnostic paths and available check output. Add `--compact` to omit check logs from both Pi and the model.
 
 ## [21.1.0]
 
