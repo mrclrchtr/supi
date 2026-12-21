@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import { loadBashTimeoutConfig, withInheritedBashTimeout } from "@mrclrchtr/supi-core/bash-timeout";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { liveOutput, settledOutput } from "./snapshots.ts";
@@ -38,6 +38,11 @@ export function isLive(view: View) {
 
 type Progress = (view: View) => void;
 type Job = {
+  launchId: string;
+  label: string;
+  started: number;
+  finished?: number;
+  order?: number;
   controller: AbortController;
   current: View;
   settled: Promise<View>;
@@ -47,6 +52,91 @@ type Job = {
 /** The nested call outlives the launcher. Its promise, not Pi's transcript snapshot, owns settlement. */
 export class Processes {
   private readonly jobs = new Map<string, Job>();
+  private manager?: ExtensionContext["sessionManager"];
+  private readonly pending = new Map<string, string>();
+  private completed = 0;
+  private parent?: AbortSignal;
+  private paused = false;
+  private closed = false;
+
+  /** All Pi replacement paths shut down the old factory before activating the next. */
+  async close() {
+    this.closed = true;
+    this.pending.clear();
+    this.observeParent(undefined);
+    for (const job of this.jobs.values()) {
+      job.listeners.clear();
+      this.requestStop(job);
+    }
+    await Promise.all(Array.from(this.jobs.values(), (job) => job.settled));
+    this.jobs.clear();
+    this.manager = undefined;
+  }
+
+  /** Script signals end independently; only the containing agent can pause delivery. */
+  readonly abortParent = () => {
+    this.paused = true;
+    for (const job of this.jobs.values()) this.requestStop(job);
+  };
+
+  observeParent(signal: AbortSignal | undefined) {
+    this.parent?.removeEventListener("abort", this.abortParent);
+    this.parent = signal;
+    if (signal?.aborted) this.abortParent();
+    else signal?.addEventListener("abort", this.abortParent, { once: true });
+  }
+
+  resumeDelivery() {
+    this.paused = false;
+  }
+
+  get deliveryPaused() {
+    return this.closed || this.paused;
+  }
+
+  /** Pi persists only the outer assistant call, even when Codemode later fails. */
+  prepare(id: string, outer: string, ctx: ExtensionContext) {
+    if (this.closed) return;
+    this.manager = ctx.sessionManager;
+    const launch = this.manager
+      .getBranch()
+      .reverse()
+      .find(
+        (entry) =>
+          entry.type === "message" &&
+          entry.message.role === "assistant" &&
+          entry.message.content.some((part) => part.type === "toolCall" && part.id === outer),
+      );
+    if (launch) this.pending.set(id, launch.id);
+  }
+
+  forget(id: string) {
+    this.pending.delete(id);
+  }
+
+  private branch() {
+    return new Set(this.closed ? [] : this.manager?.getBranch().map((entry) => entry.id));
+  }
+
+  refresh() {
+    const branch = this.branch();
+    for (const job of this.jobs.values()) {
+      if (!branch.has(job.launchId)) {
+        job.listeners.clear();
+        this.requestStop(job);
+      }
+    }
+  }
+
+  private owned(processId: string) {
+    const job = this.jobs.get(processId);
+    if (!job || !this.branch().has(job.launchId)) throw new Error("Unknown process");
+    return job;
+  }
+
+  assertAccess(processId: string) {
+    this.owned(processId);
+  }
 
   start(
     parentId: string,
@@ -62,6 +152,10 @@ export class Processes {
       const field = request.timeout === undefined ? "bash-timeout.defaultTimeout" : "timeout";
       throw new Error(`${field} must be positive and at most ${maxTimeoutSeconds} seconds`);
     }
+    if (this.closed) throw new Error("Process session closed");
+    this.parent?.throwIfAborted();
+    const launchId = this.pending.get(parentId);
+    if (!launchId || !this.branch().has(launchId)) throw new Error("Missing process launch");
     const processId = randomUUID();
     const current: View = { processId, status: "starting", output: "" };
     const controller = new AbortController();
@@ -69,43 +163,82 @@ export class Processes {
     const launch = () => run(ctx, { command, timeout }, state);
     const job: Job = {
       ...state,
+      launchId,
+      label: label?.trim() || command.trim().slice(0, 60),
+      started: Date.now(),
       settled:
         request.timeout === undefined ? withInheritedBashTimeout(parentId, launch) : launch(),
     };
     this.jobs.set(processId, job);
     void job.settled.then((view) => {
       job.current = view;
+      job.finished = Date.now();
+      job.order = ++this.completed;
     });
     return {
       processId,
       status: "starting" as const,
       timeout,
-      label: label?.trim() || command.trim().slice(0, 60),
+      label: job.label,
     };
   }
 
+  list() {
+    const now = Date.now();
+    const running: Job[] = [];
+    const recent: Job[] = [];
+    const branch = this.branch();
+    for (const job of this.jobs.values()) {
+      if (!branch.has(job.launchId)) continue;
+      if (job.finished === undefined) running.push(job);
+      else recent.push(job);
+    }
+    recent.sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
+    return running.concat(recent.slice(0, 10)).map(({ current, label, started, finished }) => ({
+      processId: current.processId,
+      status: current.status,
+      label,
+      elapsedMs: Math.max(0, (finished ?? now) - started),
+      ...("exit_code" in current && { exit_code: current.exit_code }),
+    }));
+  }
+
   stop(processId: string) {
-    const job = this.jobs.get(processId);
-    if (!job) throw new Error("Unknown process");
+    return this.requestStop(this.owned(processId));
+  }
+
+  private requestStop(job: Job) {
     const { current } = job;
     if (current.status === "starting" || current.status === "running") {
       current.status = "stopping";
       job.controller.abort();
     }
-    return { processId, status: current.status };
+    return { processId: current.processId, status: current.status };
   }
 
-  async result(processId: string, wait = false, progress?: Progress) {
-    const job = this.jobs.get(processId);
-    if (!job) throw new Error("Unknown process");
-    if (!wait) return { ...job.current };
-    if (!progress || !isLive(job.current)) return job.settled;
-    progress(job.current);
-    job.listeners.add(progress);
+  async result(
+    processId: string,
+    wait = false,
+    options: { signal?: AbortSignal; progress?: Progress } = {},
+  ) {
+    const job = this.owned(processId);
+    if (!wait || job.finished !== undefined) return { ...job.current };
+    const { signal, progress } = options;
+    signal?.throwIfAborted();
+    let abort!: () => void;
+    const interrupted = new Promise<never>((_, reject) => {
+      abort = () => reject(new Error("Process wait aborted"));
+    });
+    signal?.addEventListener("abort", abort, { once: true });
     try {
-      return await job.settled;
+      if (progress) {
+        job.listeners.add(progress);
+        progress(job.current);
+      }
+      return await Promise.race([job.settled, interrupted]);
     } finally {
-      job.listeners.delete(progress);
+      signal?.removeEventListener("abort", abort);
+      if (progress) job.listeners.delete(progress);
     }
   }
 }
@@ -202,7 +335,7 @@ function bashFailure(processId: string, text: string, timeout: number, stopped: 
 async function run(
   ctx: ExtensionToolContext,
   input: { command: string; timeout: number },
-  { current: live, controller, listeners }: Omit<Job, "settled">,
+  { current: live, controller, listeners }: Pick<Job, "current" | "controller" | "listeners">,
 ): Promise<View> {
   const { processId } = live;
   try {

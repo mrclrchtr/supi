@@ -1,0 +1,14 @@
+import type { Processes } from "../../session.ts";
+
+/** Project the same bounded summaries to the model and Codemode. */
+export function listResult(processes: ReturnType<Processes["list"]>) {
+  const lines = processes.map(({ processId, status, exit_code, elapsedMs, label }) => {
+    const code = exit_code === undefined ? "" : ` exit_code=${exit_code}`;
+    return `${processId} ${status}${code} ${elapsedMs}ms ${label}`;
+  });
+  return {
+    content: [{ type: "text" as const, text: lines.join("\n") || "No processes" }],
+    structuredContent: { processes },
+    details: undefined,
+  };
+}

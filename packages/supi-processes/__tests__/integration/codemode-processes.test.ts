@@ -776,3 +776,184 @@ it("rejects blank and malformed commands before Bash", async () => {
   expect((await callTool("process_start", { command: " \t\n " })).isError).toBe(true);
   expect((await callTool("process_start", { command: "true", typo: 42 })).isError).toBe(true);
 });
+
+it("recovers a failed script's launch after compaction without listing its log", async () => {
+  const { callTool, runScript, session, data } = await open();
+  const script = await runScript(`
+    await tools.process_start({ command: "printf secret; exit 4", label: "recover" });
+    throw new Error("lost ID");
+  `);
+  expect(script.isError).toBe(true);
+  session.sessionManager.appendCompaction("summary only", null, 100);
+  const list = await runScript("return JSON.stringify(await tools.process_list({}))");
+  const block = list.content.at(-1);
+  if (block?.type !== "text") throw new Error("Missing list");
+  expect(list.isError, block.text).toBe(false);
+  const schema = session.getToolDefinition("process_list")?.outputSchema;
+  if (!schema) throw new Error("Missing list schema");
+  const parsed = JSON.parse(block.text);
+  expect(Value.Check(schema, parsed)).toBe(true);
+  const { processes: entries } = parsed;
+  expect(entries).toMatchObject([{ label: "recover", elapsedMs: expect.any(Number) }]);
+  const processId = entries[0].processId;
+  expect(data(await callTool("process_result", { processId, wait: true }))).toMatchObject({
+    exit_code: 4,
+    output: "secret",
+  });
+  const result = await callTool("process_list", {});
+  expect(result.content).toMatchObject([{ text: expect.stringMatching(/failed.*exit_code=4/) }]);
+  expect(JSON.stringify(result.content)).not.toContain("secret");
+  expect((await callTool("process_list", { extra: true })).isError).toBe(true);
+});
+
+it("limits finished summaries by settlement order without expiring older IDs or hiding active work", async () => {
+  const { runScript, callTool, data } = await open();
+  const script = await runScript(`
+    const live = await tools.process_start({ command: "sleep 5" });
+    const ids = [];
+    for (let n = 0; n < 11; n++) {
+      const { processId } = await tools.process_start({ command: "printf hidden", label: String(n) });
+      ids.push(processId);
+      await tools.process_result({ processId, wait: true });
+    }
+    const list = await tools.process_list({});
+    await tools.process_stop({ processId: live.processId });
+    return JSON.stringify({ ids, live, list });
+  `);
+  const block = script.content.at(-1);
+  if (block?.type !== "text") throw new Error("Missing list");
+  expect(script.isError, block.text).toBe(false);
+  const { ids, live, list } = JSON.parse(block.text);
+  expect(list.processes.map((entry: { processId: string }) => entry.processId)).toEqual([
+    live.processId,
+    ...ids.slice(1).reverse(),
+  ]);
+  expect(JSON.stringify(list)).not.toContain("hidden");
+  expect(data(await callTool("process_result", { processId: ids[0] }))).toMatchObject({
+    output: "hidden",
+    exit_code: 0,
+  });
+});
+
+it("stops a failed script's command off branch and isolates handles even in the same directory", async () => {
+  const { callTool, session, cwd, runScript, data } = await open();
+  const before = session.sessionManager.appendCustomEntry("before", {});
+  const failed = await runScript(`
+    await tools.process_start({ command: "printf private; sleep 4", label: "exclusive" });
+    throw new Error("after acceptance");
+  `);
+  expect(failed.isError).toBe(true);
+  const original = session.sessionManager.getLeafId();
+  if (!original) throw new Error("Missing launch branch");
+  const block = (
+    await runScript("return (await tools.process_list({})).processes[0].processId")
+  ).content.at(-1);
+  if (block?.type !== "text") throw new Error("Missing handle");
+  const processId = block.text;
+  expect(data(await callTool("process_result", { processId }))).toMatchObject({ processId });
+  const other = await createOfflineSession({
+    cwd,
+    bindings: { mode: "rpc" },
+    extensionFactories: [processes],
+  });
+  onTestFinished(() => other.dispose());
+  await session.navigateTree(before);
+  for (const invoke of [callTool, other.callTool]) {
+    expect((await invoke("process_list", {})).content).toMatchObject([{ text: "No processes" }]);
+    for (const name of ["process_result", "process_stop"]) {
+      const denied = await invoke(name, { processId });
+      expect(denied.isError).toBe(true);
+      expect(denied.content).toMatchObject([{ text: "Unknown process" }]);
+    }
+  }
+  await session.navigateTree(original);
+  expect(data(await callTool("process_result", { processId, wait: true }))).toMatchObject({
+    processId,
+    status: "canceled",
+  });
+});
+
+it("releases a parent-aborted wait even while Bash startup is blocked", async () => {
+  const waiting = outputGate();
+  const gate = outputGate();
+  const { callTool, session, data, cwd } = await open((pi) => {
+    pi.on("tool_call", async (event) => {
+      if (event.toolName === "bash") await gate.promise;
+    });
+    pi.on("tool_execution_update", (event) => {
+      if (event.toolName === "process_result") waiting.resolve();
+    });
+  });
+  const { processId } = data(await callTool("process_start", { command: "touch unwanted" }));
+  const result = callTool("process_result", { processId, wait: true }).catch(() => undefined);
+  try {
+    await waiting.promise;
+    const timeout = setTimeout(gate.resolve, 1500);
+    try {
+      await session.abort();
+      await result;
+      expect(data(await callTool("process_result", { processId }))).toMatchObject({
+        status: "stopping",
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  } finally {
+    gate.resolve();
+  }
+  expect(data(await callTool("process_result", { processId, wait: true }))).toMatchObject({
+    status: "canceled",
+  });
+  expect(existsSync(join(cwd, "unwanted"))).toBe(false);
+});
+
+it("awaits blocked startup and terminates an ordinary Bash child on teardown", async () => {
+  const { cwd } = await open();
+  const gate = outputGate();
+  const blocked = outputGate();
+  const closing = outputGate();
+  const ready = outputGate();
+  const owner = await createOfflineSession({
+    cwd,
+    bindings: { mode: "rpc" },
+    extensionFactories: [
+      (pi) => {
+        pi.on("session_shutdown", () => closing.resolve());
+        pi.on("tool_execution_update", (event) => {
+          if (event.toolName === "bash" && event.partialResult.content[0]?.text === "ready")
+            ready.resolve();
+        });
+        pi.on("tool_call", async (event) => {
+          if (event.toolName === "bash" && event.input.command === "touch unwanted") {
+            blocked.resolve();
+            await gate.promise;
+          }
+        });
+      },
+      processes,
+    ],
+  });
+  onTestFinished(() => owner.dispose());
+  try {
+    await owner.callTool("process_start", {
+      command: "sh -c 'printf ready; sleep 0.6; touch survived' & wait",
+    });
+    await ready.promise;
+    await owner.callTool("process_start", { command: "touch unwanted" });
+    await blocked.promise;
+    let disposed = false;
+    const shutdown = owner.dispose().then(() => {
+      disposed = true;
+    });
+    await closing.promise;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(disposed).toBe(false);
+    gate.resolve();
+    await shutdown;
+    await new Promise<void>((resolve) => setTimeout(resolve, 700));
+    expect(existsSync(join(cwd, "unwanted"))).toBe(false);
+    expect(existsSync(join(cwd, "survived"))).toBe(false);
+  } finally {
+    gate.resolve();
+  }
+});

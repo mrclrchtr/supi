@@ -47,7 +47,8 @@ export const startSpec = {
   },
   createExecute(session: Processes): ToolDefinition<typeof parameters>["execute"] {
     // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
-    return async (id, request, _signal, _update, ctx) => {
+    return async (id, request, signal, _update, ctx) => {
+      signal?.throwIfAborted();
       return launchResult(session.start(id, ctx, request));
     };
   },
