@@ -162,6 +162,14 @@ describe("codemode compact renderer", () => {
     expect(lines.join("\n")).not.toContain("git status");
   });
 
+  it("shows line breaks consistently for string and object commands", () => {
+    const commands = ["echo first\necho second", { command: "echo first\r\necho second" }];
+    const lines = renderCalls([
+      { name: "bash_batch", status: "ok", args: JSON.stringify({ commands }) },
+    ]);
+    expect(lines.filter((line) => line.includes("echo first ↵ echo second"))).toHaveLength(2);
+  });
+
   it("reserves call rows for failures and falls back when batch arguments are clipped", () => {
     const commands = Array.from({ length: 10 }, (_, i) => `echo ${i}`);
     const lines = renderCalls([
