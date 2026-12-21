@@ -193,6 +193,8 @@ The default binding for `app.tools.expand` is `Ctrl+O`, but users can change or 
 
 ## Review checklist
 
+Inspect changed renderers with representative calls in both collapsed and expanded views. Check long inputs at narrow widths for wrapping and truncation. When a matching call is available, use `tui_render` with `format: "marked"` to verify theme colors.
+
 Before merging a tool, check that its renderer:
 
 - Shows a compact call header from safe, bounded arguments.

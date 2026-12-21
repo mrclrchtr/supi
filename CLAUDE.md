@@ -49,7 +49,7 @@ Prefer `pnpm exec devkit <command>` over ad-hoc scripts or `gh`. See `pnpm exec 
 - Validate config syntax migrations with the tool that reads the config. For pnpm, check that the lockfile diff contains only expected metadata changes and no dependency resolution changes, then run `pnpm install --frozen-lockfile`.
 - Never overlap Vitest in one checkout. Follow [capacity and cross-worktree limits](docs/conventions/testing.md#local-capacity-pilot).
 - Full verification is required for shared APIs, cross-package behavior, resolved dependencies, packaging, publishing, shared build/test behavior or unclear impact. Honor explicit verification requests.
-- **With Land:** Let Land run the fast checks once. For full verification, run **both** `pnpm test:servers:ai` and `pnpm pack:verify` before Land instead of running `pnpm verify:ai`.
+- **With Land:** Leave policy tests and the full fast check suite to Land. For full verification, run **both** `pnpm test:servers:ai` and `pnpm pack:verify` before Land instead of running `pnpm verify:ai`.
 - **Without Land:** Run `pnpm test:policy:ai` for localized code or test changes, `pnpm verify:ai` for full verification.
 - For `supi-lsp`, Code Intelligence LSP, `code_*` `structuredContent` or platform-dependent server changes, follow the [server checks](docs/conventions/testing.md#local-verification).
 - Report checks run, failures, and validation skipped.
