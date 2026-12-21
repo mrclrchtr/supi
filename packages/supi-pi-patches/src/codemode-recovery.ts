@@ -30,7 +30,7 @@ export function registerRecoveryHints(pi: ExtensionAPI) {
       const text = `\nFailed calls (script order): ${failed.slice(0, 10).join(", ")}. Pi hides nested Errors. For each rejection emit {name:reason.name,message:reason.message}. Do not replay writes.`;
       return { content: [...event.content, { type: "text" as const, text }] };
     }
-    const text = `\nInspect ${sourceHint(event.toolCallId)}; resume without repeating completed writes.`;
+    const text = `\nStore changes were discarded. Completed tool calls were not rolled back. Inspect ${sourceHint(event.toolCallId)}; resume without repeating completed writes.`;
     return { content: [...event.content, { type: "text" as const, text }] };
   });
 }

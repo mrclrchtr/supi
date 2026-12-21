@@ -2,6 +2,8 @@
 
 ## [21.2.0]
 
+- When a Codemode script fails, the recovery hint now distinguishes discarded `store()` changes from completed tool calls that still took effect.
+
 - Long Bash lines no longer show half an emoji when the preview ends inside a UTF-16 surrogate pair.
 
 ## [20.3.0]

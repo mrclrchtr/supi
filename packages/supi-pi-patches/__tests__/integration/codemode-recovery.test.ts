@@ -136,16 +136,20 @@ it("checks eager calls in Promise batches and text before execution, not guarded
 it("recovers the failed source from this branch without replaying the completed write", async () => {
   const offline = await createOfflineSession({ extensionFactories: [registerPiPatches] });
   try {
-    const code = 'await tools.write({path:"marker",content:"once"});\nthrow new Error("stop")';
+    const code =
+      'store("progress",1); await tools.write({path:"marker",content:"once"});\nthrow new Error("stop")';
     const failed = await offline.runScript(code);
     expect(failed.isError).toBe(true);
     const report = JSON.stringify(failed.content);
     expect(report).toContain("codemode.js:2");
     expect(report).toContain("write (ok)");
     expect(report).toContain("failed_script");
+    expect(report).toContain("Store changes were discarded");
+    expect(report).toContain("Completed tool calls were not rolled back");
+    expect(await readFile(join(offline.cwd, "marker"), "utf8")).toBe("once");
     await writeFile(join(offline.cwd, "marker"), "changed");
     const resumed = await offline.runScript(
-      `const failed=await tools.failed_script({toolCallId:${JSON.stringify(failed.toolCallId)}}); return failed.code===${JSON.stringify(code)} && await tools.read({path:"marker"})==="changed" ? "recovered" : "bad"`,
+      `const failed=await tools.failed_script({toolCallId:${JSON.stringify(failed.toolCallId)}}); return load("progress")===undefined && failed.code===${JSON.stringify(code)} && await tools.read({path:"marker"})==="changed" ? "recovered" : "bad"`,
     );
     expect(JSON.stringify(resumed.content)).toContain("recovered");
   } finally {
