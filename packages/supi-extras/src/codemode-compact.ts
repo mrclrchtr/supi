@@ -14,7 +14,7 @@ import type {
   ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
 import { type Component, truncateToWidth } from "@earendil-works/pi-tui";
-import { callDetail, text } from "./codemode-call-detail.ts";
+import { batchCommands, callDetail, text } from "./codemode-call-detail.ts";
 import {
   CODEMODE_VIEW_DEFAULTS,
   loadCodemodeViewConfig,
@@ -200,23 +200,35 @@ function relativeError(error: string | undefined, cwd: string): string | undefin
 export interface CallGroup {
   name: string;
   detail: string;
+  commands?: string[];
   status: NestedStatus;
   error?: string;
   count: number;
   durationMs?: number;
 }
 
+function groupDetail(call: NestedCall) {
+  if (call.name !== "bash_batch") return { detail: callDetail(call.args, call.name) };
+  const commands = batchCommands(call.args);
+  if (!commands) return { detail: "commands unavailable" };
+  return {
+    commands,
+    detail: `${commands.length} ${commands.length === 1 ? "command" : "commands"}`,
+  };
+}
+
 /** Merge consecutive identical calls; order is preserved and durations are summed. */
 export function groupCalls(calls: NestedCall[], cwd = ""): CallGroup[] {
   const groups: CallGroup[] = [];
-  for (const call of calls) {
-    const detail = callDetail(call.args, call.name);
+  for (const [index, call] of calls.entries()) {
+    const { detail, commands } = groupDetail(call);
     const error = call.status === "error" ? relativeError(text(call.error), cwd) : undefined;
     const last = groups.at(-1);
     if (
       last &&
       last.name === call.name &&
       last.detail === detail &&
+      (call.name !== "bash_batch" || calls[index - 1]?.args === call.args) &&
       last.status === call.status &&
       last.error === error
     ) {
@@ -227,6 +239,7 @@ export function groupCalls(calls: NestedCall[], cwd = ""): CallGroup[] {
     groups.push({
       name: call.name,
       detail,
+      commands,
       status: call.status,
       error,
       count: 1,
@@ -263,9 +276,26 @@ function callRows(calls: NestedCall[], theme: Theme, cwd: string, expandKey: str
   const marker = `  ${theme.fg("dim", `${hiddenSummary(hiddenGroups)} (${expandKey})`)}`;
   // One marker in place of the first hidden group keeps the shown calls in order.
   const firstHidden = groups.findIndex((_, index) => !kept.has(index));
+  // Reserve every visible call and the hidden-calls marker before adding batch children.
+  let spare = MAX_CALL_ROWS - kept.size - (hiddenGroups.length ? 1 : 0);
   return groups.flatMap((group, index) => {
-    if (kept.has(index)) return [groupRow(group, theme)];
+    if (kept.has(index)) {
+      const children = commandRows(group.commands, spare, theme);
+      spare -= children.length;
+      return [groupRow(group, theme), ...children];
+    }
     return index === firstHidden ? [marker] : [];
+  });
+}
+
+function commandRows(commands: string[] | undefined, budget: number, theme: Theme): string[] {
+  if (!commands || !budget) return [];
+  const visible = commands.length > budget ? budget - 1 : commands.length;
+  const rows = commands.slice(0, visible);
+  if (visible < commands.length) rows.push(`… ${commands.length - visible} more`);
+  return rows.map((command, index) => {
+    const branch = index === rows.length - 1 ? "└" : "├";
+    return `    ${theme.fg("dim", branch)} ${theme.fg("muted", command)}`;
   });
 }
 

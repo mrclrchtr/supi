@@ -46,6 +46,22 @@ const TOOL_DETAILS: Record<string, (args: Args) => string | undefined> = {
   },
 };
 
+/** Pi may truncate argument JSON. Only show a count when the whole batch is available. */
+export function batchCommands(args: string): string[] | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(args);
+  } catch {
+    return undefined;
+  }
+  const commands = (parsed as Args | null)?.commands;
+  if (!Array.isArray(commands) || !commands.length) return undefined;
+  return commands.map((entry) => {
+    const value = typeof entry === "string" ? entry : (text(entry?.label) ?? text(entry?.command));
+    return value?.replaceAll(/[\p{Cc}]+/gu, " ").trim() || "…";
+  });
+}
+
 /** The most telling argument: a path, command, or query; otherwise the raw JSON. */
 export function callDetail(args: string, toolName = ""): string {
   try {

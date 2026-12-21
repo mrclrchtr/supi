@@ -131,6 +131,53 @@ describe("codemode compact renderer", () => {
     ]);
   });
 
+  function renderCalls(nested: { name: string; args: string; status: string }[]) {
+    const { renderers } = setup();
+    return (
+      renderers
+        .renderResult?.(
+          { content: [], details: { calls: nested } } as never,
+          { expanded: false, isPartial: false },
+          theme,
+          context(),
+        )
+        .render(200) ?? []
+    );
+  }
+
+  it("lists labels and commands without merging different batches of equal size", () => {
+    const batches = [
+      ["pwd", { command: "git status", label: "Changes" }],
+      [{ command: "ls" }, "date"],
+    ];
+    const lines = renderCalls(
+      batches.map((commands) => ({
+        name: "bash_batch",
+        status: "ok",
+        args: JSON.stringify({ commands }),
+      })),
+    );
+    expect(lines.filter((line) => line.includes("2 commands"))).toHaveLength(2);
+    expect(lines.join("\n")).toMatch(/pwd.*Changes.*ls.*date/s);
+    expect(lines.join("\n")).not.toContain("git status");
+  });
+
+  it("reserves call rows for failures and falls back when batch arguments are clipped", () => {
+    const commands = Array.from({ length: 10 }, (_, i) => `echo ${i}`);
+    const lines = renderCalls([
+      { name: "bash_batch", status: "ok", args: JSON.stringify({ commands }) },
+      { name: "bash_batch", status: "ok", args: '{"commands":["incomplete' },
+      { name: "bash", status: "error", args: '{"command":"failed-check"}' },
+    ]);
+    expect(lines.slice(0, -1)).toHaveLength(8);
+    const output = lines.join("\n");
+    expect(output).toContain("echo 0");
+    expect(output).toContain("6 more");
+    expect(output).toContain("commands unavailable");
+    expect(output).not.toContain("incomplete");
+    expect(output).toContain("failed-check");
+  });
+
   it("shows the script error on failure", () => {
     const { renderers } = setup();
     const failed = {
