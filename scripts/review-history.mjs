@@ -15,7 +15,10 @@ function repository(root) {
   return key(resolve(root).replace(/-wt\d+$/, ""));
 }
 
-const profiles = ["standards", "spec", "states"];
+function profileKey(profile) {
+  if (typeof profile !== "string" || !profile) return null;
+  return ["standards", "spec", "states"].includes(profile) ? profile : key(profile);
+}
 
 function median(sorted) {
   const middle = Math.floor(sorted.length / 2);
@@ -41,7 +44,8 @@ function taskRow(result, tasks) {
   const profile = tasks.find((task) => task?.id === result.taskId)?.profile;
   const { cost, totalTokens } = result.usage ?? {};
   return {
-    profile: profiles.includes(profile) ? profile : null,
+    profile: profileKey(profile),
+    mode: ["change", "state"].includes(result.mode) ? result.mode : null,
     round:
       result.assessment === "verification"
         ? "verify"
@@ -66,11 +70,14 @@ function deliveryId(message) {
     return message.details.batchId;
 }
 
-function changeKey(snapshot, results) {
-  const diff = snapshot?.diffHash;
-  if (typeof diff !== "string" || !diff || results.some((task) => task.mode !== "change"))
-    return null;
-  return key(diff);
+function recordedRoot(results) {
+  return results
+    .map((result) => result.checkpoint?.assignment?.repositoryRoot)
+    .find((root) => typeof root === "string" && root);
+}
+
+function changeKey(diff) {
+  return typeof diff === "string" && diff ? key(diff) : null;
 }
 
 function* reports(file) {
@@ -86,13 +93,13 @@ function* reports(file) {
     const { results, review, snapshot } = message.details;
     if (!Array.isArray(results) || !Array.isArray(review?.tasks)) continue;
     const completed = results.filter((result) => result?.status === "completed");
-    const root = completed[0]?.checkpoint?.assignment?.repositoryRoot ?? cwd;
+    const root = recordedRoot(completed) ?? cwd;
     const time = Date.parse(entry.timestamp);
     if (!completed.length || typeof root !== "string" || !Number.isFinite(time)) continue;
     yield {
       id: key(id),
       repository: repository(root),
-      change: changeKey(snapshot, completed),
+      change: changeKey(snapshot?.diffHash),
       timestamp: new Date(time).toISOString(),
       delivery: message.toolName === "agent_result" ? "background" : "foreground",
       tasks: completed.map((result) => taskRow(result, review.tasks)),
@@ -117,7 +124,8 @@ function spread(rows, count) {
 function sampleChanges(rows, count) {
   const groups = new Map();
   for (const row of rows) {
-    if (!row.change || row.tasks.some((task) => task.round !== "initial")) continue;
+    if (!row.change || row.tasks.some((task) => task.mode !== "change" || task.round !== "initial"))
+      continue;
     if (!groups.has(row.repository)) groups.set(row.repository, new Map());
     const changes = groups.get(row.repository);
     if (!changes.has(row.change)) changes.set(row.change, row);
@@ -128,6 +136,7 @@ function sampleChanges(rows, count) {
 /** Count each delivered execution once across repeated collections and copied session branches. */
 export function reviewHistory(dir, { repo, since, until, profile, sample } = {}) {
   const project = repo && repository(repo);
+  const selectedProfile = profileKey(profile);
   const unique = new Map();
   for (const file of sessionFiles(dir)) {
     for (const row of reports(file)) {
@@ -139,7 +148,7 @@ export function reviewHistory(dir, { repo, since, until, profile, sample } = {})
     .filter((row) => {
       const time = Date.parse(row.timestamp);
       if (time < since || time >= until || (project && row.repository !== project)) return false;
-      if (profile) row.tasks = row.tasks.filter((task) => task.profile === profile);
+      if (selectedProfile) row.tasks = row.tasks.filter((task) => task.profile === selectedProfile);
       return row.tasks.length > 0;
     })
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id));
@@ -147,9 +156,10 @@ export function reviewHistory(dir, { repo, since, until, profile, sample } = {})
   const tasks = reviews.flatMap((row) => row.tasks);
   return {
     reviews,
-    findings: tasks.every((task) => task.findings !== null)
-      ? tasks.reduce((sum, task) => sum + task.findings, 0)
-      : null,
+    findings:
+      tasks.length && tasks.every((task) => task.findings !== null)
+        ? tasks.reduce((sum, task) => sum + task.findings, 0)
+        : null,
     tokens: metric(tasks.map((task) => task.tokens)),
     cost: metric(tasks.map((task) => task.cost)),
   };
@@ -170,7 +180,7 @@ function main() {
   });
   if (values.help) {
     process.stdout.write(
-      "node scripts/review-history.mjs [--sessions-dir PATH] [--repo PATH] [--since DATE|Nd] [--until DATE|Nd] [--profile standards|spec|states] [--sample N-per-repository]\n",
+      "node scripts/review-history.mjs [--sessions-dir PATH] [--repo PATH] [--since DATE|Nd] [--until DATE|Nd] [--profile ID] [--sample N-per-repository]\n",
     );
     return;
   }
@@ -180,8 +190,8 @@ function main() {
   const sample = values.sample === undefined ? undefined : Number(values.sample);
   if (sample !== undefined && (!Number.isSafeInteger(sample) || sample < 1))
     throw new Error("--sample must be a positive integer");
-  if (values.profile !== undefined && !profiles.includes(values.profile))
-    throw new Error("Unknown --profile");
+  if (values.profile !== undefined && !values.profile.trim())
+    throw new Error("--profile must not be empty");
   const dir =
     values["sessions-dir"] ??
     process.env.PI_CODING_AGENT_SESSION_DIR ??

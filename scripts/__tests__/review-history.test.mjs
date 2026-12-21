@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,6 +106,33 @@ it("filters by checkout family, delivery window and profile, separating continua
     "verify",
   ]);
   expect(result.cost).toMatchObject({ samples: 1, total: 0.25 });
+});
+
+it("samples a custom change profile using the available sibling checkpoint in a mixed review", () => {
+  const mixed = report(1);
+  const { review, results } = mixed.message.details;
+  review.tasks[0].profile = "private-profile";
+  review.tasks.unshift({ id: "audit", mode: "state" });
+  results.unshift({ taskId: "audit", status: "completed", mode: "state", findings: [] });
+  const entries = [{ type: "session", cwd: "/private/project/sub" }, mixed];
+  const options = { repo: "/private/project", sample: 1 };
+  const selected = history(entries, { ...options, profile: "private-profile" });
+  expect(selected.findings).toBe(1);
+  expect(JSON.stringify(selected)).not.toContain("private-profile");
+  expect(history(entries, { ...options, profile: "states" }).findings).toBeNull();
+});
+
+it.each([
+  [["--sample", "0"], "--sample must"],
+  [["--since", "2026-03-01", "--until", "2026-02-01"], "--since must"],
+  [["--profile", ""], "--profile must"],
+])("rejects invalid CLI options %j before scanning sessions", (args, reason) => {
+  const run = spawnSync(process.execPath, ["scripts/review-history.mjs", ...args], {
+    encoding: "utf8",
+    env: { ...process.env, PI_CODING_AGENT_SESSION_DIR: "missing-sessions" },
+  });
+  expect(run.status).toBe(1);
+  expect(run.stderr).toContain(reason);
 });
 
 it("samples distinct initial changes over elapsed time, not by finding count or session density", () => {
