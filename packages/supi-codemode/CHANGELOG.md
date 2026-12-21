@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.1.0]
+
+- Compact Codemode rows now show the script's opening comment and status instead of source code, shorten file paths, and highlight individual Bash command failures for recent batches.
+
 ## [22.0.0]
 
 - **Breaking:** Collapsed Codemode rows now show compact summaries by default, previously provided by `supi-extras`. **Migration:** Set `codemode-view.compact` to `false` to keep Pi's native view. Existing preferences still apply.

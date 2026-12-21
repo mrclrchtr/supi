@@ -2,12 +2,13 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Static } from "typebox";
 import type { parameters } from "./input.ts";
 import { batchToolResult, commandResult } from "./result.ts";
+import { rememberBatch } from "./status.ts";
 import type { Batch } from "./structured.ts";
 
 /** Pi omits durationMs for refused or invalid calls that never entered the tool. */
 // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
 export const executeBatch: ToolDefinition<typeof parameters>["execute"] = async (
-  _id,
+  id,
   { commands },
   signal,
   _update,
@@ -22,6 +23,7 @@ export const executeBatch: ToolDefinition<typeof parameters>["execute"] = async 
       refused: isError && durationMs === undefined && !signal?.aborted,
     };
   });
+  rememberBatch(id, batch);
   return batchToolResult(batch);
 };
 

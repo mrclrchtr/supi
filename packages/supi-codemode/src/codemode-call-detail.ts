@@ -3,6 +3,21 @@
  * query that best identifies a call in a compact row.
  */
 
+import { homedir } from "node:os";
+import { isAbsolute, relative, sep } from "node:path";
+
+function shortenPath(value: string, cwd: string): string {
+  if (!isAbsolute(value)) return value;
+  for (const root of [cwd, homedir()]) {
+    if (!root) continue;
+    const path = relative(root, value);
+    if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) continue;
+    if (root === cwd) return path || ".";
+    return path ? `~${sep}${path}` : "~";
+  }
+  return value;
+}
+
 const ARG_KEYS = ["path", "file", "command", "query", "pattern", "url"] as const;
 
 type Args = Record<string, unknown>;
@@ -69,9 +84,14 @@ export function batchCommands(args: string): string[] | undefined {
 }
 
 /** The most telling argument: a path, command, or query; otherwise the raw JSON. */
-export function callDetail(args: string, toolName = ""): string {
+export function callDetail(args: string, toolName = "", cwd = ""): string {
   try {
-    const parsed: unknown = JSON.parse(args);
+    const parsed: unknown = JSON.parse(args, (key, value) =>
+      typeof value === "string" &&
+      (key === "file" || key === "path" || (key === "scope" && toolName === "code_health"))
+        ? shortenPath(value, cwd)
+        : value,
+    );
     if (typeof parsed === "object" && parsed !== null) {
       const found = TOOL_DETAILS[toolName]?.(parsed as Args) ?? findDetail(parsed, 3);
       if (found) return found;

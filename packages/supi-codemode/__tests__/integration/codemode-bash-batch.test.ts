@@ -9,6 +9,7 @@ import {
   type OfflineSessionOptions,
 } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { groupCalls, nestedCalls } from "../../src/codemode-compact.ts";
 import extension from "../../src/extension.ts";
 
 async function open(options: Partial<OfflineSessionOptions> = {}) {
@@ -72,6 +73,9 @@ it("runs Bash calls in parallel under their batch parent and returns silent exit
     { index: 3, status: "executed", exit_code: 0, output: "sibling" },
   ]);
   const batch = calls.find((call) => call.name === "bash_batch");
+  expect(groupCalls(nestedCalls(result.details))).toMatchObject([
+    { name: "bash_batch", outcomes: [0, 7, "rejected", 0], detail: "4 commands · 2 failed" },
+  ]);
   expect(batch?.parent).toBe(result.toolCallId);
   expect(calls.filter((call) => call.name === "bash").map((call) => call.parent)).toEqual(
     Array(4).fill(batch?.id),

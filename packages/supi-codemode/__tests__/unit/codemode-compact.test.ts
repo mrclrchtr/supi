@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { callDetail } from "../../src/codemode-call-detail.ts";
 import { createCodemodeCompactRenderers, hiddenSummary } from "../../src/codemode-compact.ts";
 import extension from "../../src/extension.ts";
+import { rememberBatch } from "../../src/tool/bash_batch/status.ts";
 
 type RenderResult = NonNullable<ToolRenderers["renderResult"]>;
 type RenderContext = Parameters<RenderResult>[3];
@@ -63,23 +64,32 @@ const result = {
 };
 
 describe("codemode compact renderer", () => {
-  it("collapses the script to its first line and a line count", () => {
+  it("hides source and keeps the outcome ahead of the description at narrow widths", () => {
     const { renderers } = setup();
-    const code = "// @options: {}\nconst x = 1;\nreturn x;";
-    const line = renderers.renderCall?.({ code }, theme, context()).render(200);
-    expect(line).toEqual([
-      "[toolTitle][bold]codemode[/bold][/toolTitle][dim] · 3 lines[/dim]  [muted]const x = 1;[/muted]",
-    ]);
+    const ctx = context();
+    const plain = {
+      fg: (_: string, value: string) => value,
+      bold: (value: string) => value,
+    } as never;
+    const call = (code: string) => renderers.renderCall?.({ code }, plain, ctx);
+    expect(call("// @options: {}\nconst x = 1;")?.render(80)).toEqual(["codemode"]);
+    const header = call("// A long description that must yield to the status");
+    renderers.renderResult?.(result as never, { expanded: false, isPartial: false }, plain, ctx);
+    expect(header?.render(56)[0]?.replaceAll("\x1b[0m", "")).toMatch(
+      /^codemode .*… +⚠ 2.4s · 4 calls · 1 failed · \$0.0040$/,
+    );
+    expect(header?.render(16)[0]).toMatch(/^codemode +⚠ 2.4s$/);
+    expect(header?.render(10)).toEqual(["codemode ⚠"]);
   });
 
   it("shows a leading comment as the script's purpose without comment markers", () => {
     const { renderers } = setup();
     const render = (code: string) => renderers.renderCall?.({ code }, theme, context()).render(200);
     expect(render("// Check diagnostics\nreturn 1;")).toEqual([
-      "[toolTitle][bold]codemode[/bold][/toolTitle][dim] · 2 lines[/dim]  [text]Check diagnostics[/text]",
+      "[toolTitle][bold]codemode[/bold][/toolTitle]  [text]Check diagnostics[/text]",
     ]);
     expect(render("/** Outline files */\nreturn 1;")?.[0]).toContain("[text]Outline files[/text]");
-    expect(render("//\nreturn 1;")?.[0]).toContain("[muted]//[/muted]");
+    expect(render("//\nreturn 1;")?.[0]).not.toContain("//");
   });
 
   it("lists every call, the status, and the first output line", () => {
@@ -92,7 +102,6 @@ describe("codemode compact renderer", () => {
       "  [error]✗[/error] [toolTitle]bash[/toolTitle] [muted]ls[/muted][dim] 1.5s[/dim] [error]ENOENT: access 'x.ts'[/error]",
       "  [success]✓[/success] [toolTitle]grep[/toolTitle] [muted]x[/muted]",
       "  [success]✓[/success] [toolTitle]read[/toolTitle] [muted]b.ts[/muted]",
-      "[warning]Done[/warning][dim] · 2.4s · 4 calls · 1 failed · $0.0040[/dim]",
       "  [toolOutput]first line[/toolOutput][dim] (+1 line, ctrl+o)[/dim]",
     ]);
   });
@@ -125,7 +134,6 @@ describe("codemode compact renderer", () => {
       "  [success]✓[/success] [toolTitle]bash[/toolTitle] [muted]sleep 1[/muted][dim] ×2[/dim][dim] 2.0s[/dim]",
       "  [success]✓[/success] [toolTitle]read[/toolTitle] [muted]f11.ts[/muted]",
       "  [success]✓[/success] [toolTitle]bash[/toolTitle] [muted]sleep 1[/muted][dim] ×2[/dim][dim] 2.0s[/dim]",
-      "[warning]Done[/warning][dim] · 2.4s · 37 calls · 1 failed[/dim]",
     ]);
   });
 
@@ -142,6 +150,17 @@ describe("codemode compact renderer", () => {
         .render(200) ?? []
     );
   }
+
+  it("shortens only workspace paths and aligns visible tool names", () => {
+    const lines = renderCalls([
+      { name: "read", args: '{"path":"/repo/src/x.ts"}', status: "ok" },
+      { name: "bash", args: '{"command":"/repo/src/x.ts"}', status: "ok" },
+      { name: "code_health", args: '{"scope":"/repo-other"}', status: "ok" },
+    ]);
+    expect(lines[0]).toContain("read[/toolTitle]        [muted]src/x.ts");
+    expect(lines[1]).toContain("/repo/src/x.ts");
+    expect(lines[2]).toContain("/repo-other");
+  });
 
   it("lists labels and commands without merging different batches of equal size", () => {
     const batches = [
@@ -160,6 +179,26 @@ describe("codemode compact renderer", () => {
     expect(lines.join("\n")).not.toContain("git status");
   });
 
+  it("keeps late failures visible and separates identical batches with different outcomes", () => {
+    const commands = Array.from({ length: 10 }, (_, i) => `check ${i}`);
+    const args = JSON.stringify({ commands });
+    const nested = ["failed", "ok", "again"].map((id) => {
+      rememberBatch(id, {
+        results: commands.map((_, index) => ({
+          index,
+          status: "executed",
+          exit_code: id === "failed" && index === 9 ? 7 : 0,
+        })),
+      });
+      return { id, name: "bash_batch", status: "ok", args };
+    });
+    const lines = renderCalls(nested);
+    expect(lines).toHaveLength(8);
+    expect(lines[0]).toContain("[warning]⚠");
+    expect(lines.join("\n")).toMatch(/check 9.*exit 7/);
+    expect(lines.at(-1)).toContain("×2");
+  });
+
   it("shows line breaks consistently for string and object commands", () => {
     const commands = ["echo first\necho second", { command: "echo first\r\necho second" }];
     const lines = renderCalls([
@@ -175,7 +214,7 @@ describe("codemode compact renderer", () => {
       { name: "bash_batch", status: "ok", args: '{"commands":["incomplete' },
       { name: "bash", status: "error", args: '{"command":"failed-check"}' },
     ]);
-    expect(lines.slice(0, -1)).toHaveLength(8);
+    expect(lines).toHaveLength(8);
     const output = lines.join("\n");
     expect(output).toContain("echo 0");
     expect(output).toContain("6 more");
@@ -201,10 +240,7 @@ describe("codemode compact renderer", () => {
         context({ isError: true }),
       )
       .render(200);
-    expect(lines).toEqual([
-      "[error]Failed[/error][dim] · 2.4s[/dim]",
-      "  [error]ReferenceError: y is not defined[/error]",
-    ]);
+    expect(lines).toEqual(["  [error]ReferenceError: y is not defined[/error]"]);
   });
 
   it("delegates expanded rows to Pi's renderer with its own component slot", () => {

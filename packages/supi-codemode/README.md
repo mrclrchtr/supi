@@ -23,12 +23,12 @@ Run `pi install npm:@mrclrchtr/supi-codemode` and then `/reload`. Add `-l` to th
 
 ![Compact codemode row with nested calls](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-extras-codemode.png)
 
-One `codemode` script can chain many tool calls. While its row is collapsed, the package shows what the script did instead of its source. In the screenshot above, a 10-line health check ran 7 calls in less than two seconds.
+Collapsed Codemode rows show what a script did without displaying its source.
 
-- The first line of the script is the headline. A leading `//` comment shows as plain text, so start scripts with a comment that states their purpose.
+- Start the script with a comment to describe its purpose in the header. The status, duration, call count and model cost appear on the right as space permits.
 - Each nested call has one line with its key argument (for example a path, command, or code-intelligence query), its status, and its duration from 100 ms. A failed call shows its error.
 - Consecutive identical calls merge into one line with a count (`×5`) and their total duration.
-- A status line shows the duration, the call count, failures, and the model cost. The first line of the output closes the row.
+- A warning means the script completed but a nested call or Bash command failed or was cancelled. A red cross in the header means the script itself failed. The first output line or script error closes the row.
 - At most 8 call lines show. Running and failed calls take priority, then the latest other calls. When calls are hidden, one line summarizes them, for example `… 5 more calls: bash ×4, read ×1`.
 
 Expand tool output (`Ctrl+O` by default) to see Pi's full view with the script and its output. This also works for tools that wrap `codemode` and keep its `code` input.
@@ -42,6 +42,8 @@ return await tools.bash_batch({
   commands: ["git status --short", "git diff --stat"],
 });
 ```
+
+When a batch finishes, the compact view shows individual command outcomes, prioritizing failures when space is limited. Consecutive identical batches merge only when their outcomes match. SuPi keeps statuses for the last 256 batches in memory, without command text or output. After reload, session restore or eviction, only the batch tool's status is available. A successful batch call does not guarantee every command succeeded.
 
 Use labels and timeouts in seconds to distinguish longer checks. Commands run concurrently, so keep dependent operations and writes to the same files separate.
 

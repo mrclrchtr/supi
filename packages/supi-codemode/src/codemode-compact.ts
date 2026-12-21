@@ -2,7 +2,7 @@
  * Compact rows for Pi's `codemode` tool.
  *
  * Collapsed rows show one script summary line, up to `MAX_CALL_ROWS` nested
- * call rows (repeats merged, failures kept), one status line, and the first
+ * call rows (repeats merged, failures kept), and the first
  * output line. Expanded rows (app.tools.expand)
  * hand off to Pi's own renderer so nothing is hidden. Only a `codemode` tool
  * with Pi's `{ code: string }` input is affected; other tools keep their renderer.
@@ -13,13 +13,15 @@ import type {
   ThemeColor,
   ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
-import { type Component, truncateToWidth } from "@earendil-works/pi-tui";
+import { type Component, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { batchCommands, callDetail, text } from "./codemode-call-detail.ts";
 import {
   CODEMODE_VIEW_DEFAULTS,
   loadCodemodeViewConfig,
   registerCodemodeViewSettings,
 } from "./codemode-compact-config.ts";
+import { commandRows, rightAlign, statusLine } from "./codemode-layout.ts";
+import { batchStatuses, type CommandStatus } from "./tool/bash_batch/status.ts";
 
 /** Pi does not export `ToolRenderContext`; derive it from the renderer signature. */
 type ToolRenderContext = Parameters<NonNullable<ToolRenderers["renderResult"]>>[3];
@@ -28,6 +30,7 @@ type NestedStatus = "running" | "ok" | "error" | "cancelled";
 
 /** Nested call as stored in `CodemodeToolDetails.calls`. */
 export interface NestedCall {
+  id?: string;
   name: string;
   args: string;
   status: NestedStatus;
@@ -42,6 +45,7 @@ interface ToolResultLike {
 }
 
 interface CompactState {
+  header?: (width: number, label: string, title: string) => string;
   compactStartedAt?: number;
   compactTimer?: ReturnType<typeof setInterval>;
   nativeCall?: Component;
@@ -57,9 +61,9 @@ const OUTPUT_MARKER = /^(?:==> text \d+\/\d+ <==|<\/?console_output>)$/;
 
 /** Renders a fixed set of lines, truncated to the available width. */
 class Lines implements Component {
-  constructor(private readonly build: () => string[]) {}
+  constructor(private readonly build: (width: number) => string[]) {}
   render(width: number): string[] {
-    return this.build().map((line) => truncateToWidth(line, width, "…"));
+    return this.build(width).map((line) => truncateToWidth(line, width, "…"));
   }
   invalidate(): void {}
 }
@@ -123,7 +127,10 @@ export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRende
         return state.nativeCall;
       }
       const code = (args as { code?: unknown } | undefined)?.code;
-      return new Lines(() => [scriptLine(typeof code === "string" ? code : "", theme)]);
+      const title = theme.fg("toolTitle", theme.bold("codemode"));
+      const purpose = scriptPurpose(typeof code === "string" ? code : "");
+      const label = purpose ? `${title}  ${theme.fg("text", purpose)}` : title;
+      return new Lines((width) => [state.header ? state.header(width, label, title) : label]);
     },
     renderResult(result, options, theme, context) {
       const state = context.state as CompactState;
@@ -138,10 +145,21 @@ export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRende
         if (context.expanded) return state.nativeResult;
       }
       const calls = nestedCalls(result.details);
-      const elapsed = elapsedText(state, partial, context);
-      return new Lines(() => [
-        ...callRows(calls, theme, context.cwd, context.keyText("app.tools.expand")),
-        statusLine({ calls, partial, isError: context.isError, elapsed }, theme),
+      state.header = (width, label, title) => {
+        const elapsed = elapsedText(state, partial, context);
+        const status = statusLine(
+          { calls, partial, isError: context.isError, elapsed },
+          theme,
+          width - visibleWidth(title) - 1,
+        );
+        return rightAlign(
+          width - visibleWidth(status) < visibleWidth(title) + 5 ? title : label,
+          status,
+          width,
+        );
+      };
+      return new Lines((width) => [
+        ...callRows(calls, theme, context, width),
         ...(partial ? [] : outputLine(result, context, theme)),
       ]);
     },
@@ -150,16 +168,11 @@ export function createCodemodeCompactRenderers(native: ToolRenderers): ToolRende
 
 // ---- call line ----
 
-function scriptLine(code: string, theme: Theme): string {
-  const title = theme.fg("toolTitle", theme.bold("codemode"));
-  const lines = code.replace(/\r/g, "").trimEnd().split("\n");
-  const first = lines.find((line) => line.trim() && !line.trim().startsWith("// @options"));
-  const count = code.trim() ? theme.fg("dim", ` · ${lines.length} lines`) : "";
-  if (!first) return title + count;
-  const purpose = commentText(first);
-  // A leading comment states the script's purpose; show it as prose, not code.
-  const summary = purpose ? theme.fg("text", purpose) : theme.fg("muted", first.trim());
-  return `${title}${count}  ${summary}`;
+function scriptPurpose(code: string): string | undefined {
+  const first = code
+    .split(/\r?\n/)
+    .find((line) => line.trim() && !line.trim().startsWith("// @options"));
+  return first ? commentText(first) : undefined;
 }
 
 /** Text of a `//`, `/*`, or `/**` comment line without its markers; undefined for code. */
@@ -201,19 +214,31 @@ export interface CallGroup {
   name: string;
   detail: string;
   commands?: string[];
+  outcomes?: CommandStatus[];
+  failedCommands?: number;
   status: NestedStatus;
   error?: string;
   count: number;
   durationMs?: number;
 }
 
-function groupDetail(call: NestedCall) {
-  if (call.name !== "bash_batch") return { detail: callDetail(call.args, call.name) };
+function groupDetail(
+  call: NestedCall,
+  cwd: string,
+): Pick<CallGroup, "detail" | "commands" | "outcomes" | "failedCommands"> {
+  if (call.name !== "bash_batch") return { detail: callDetail(call.args, call.name, cwd) };
   const commands = batchCommands(call.args);
-  if (!commands) return { detail: "commands unavailable" };
+  const outcomes = call.id && call.status !== "running" ? batchStatuses(call.id) : undefined;
+  const failedCommands = outcomes?.filter((status) => status !== 0).length ?? 0;
+  const count = commands?.length ?? outcomes?.length;
+  const summary = count
+    ? `${count} ${count === 1 ? "command" : "commands"}`
+    : "commands unavailable";
   return {
     commands,
-    detail: `${commands.length} ${commands.length === 1 ? "command" : "commands"}`,
+    outcomes,
+    failedCommands,
+    detail: failedCommands ? `${summary} · ${failedCommands} failed` : summary,
   };
 }
 
@@ -221,13 +246,14 @@ function groupDetail(call: NestedCall) {
 export function groupCalls(calls: NestedCall[], cwd = ""): CallGroup[] {
   const groups: CallGroup[] = [];
   for (const [index, call] of calls.entries()) {
-    const { detail, commands } = groupDetail(call);
+    const info = groupDetail(call, cwd);
     const error = call.status === "error" ? relativeError(text(call.error), cwd) : undefined;
     const last = groups.at(-1);
     if (
       last &&
       last.name === call.name &&
-      last.detail === detail &&
+      last.detail === info.detail &&
+      last.outcomes?.join() === info.outcomes?.join() &&
       (call.name !== "bash_batch" || calls[index - 1]?.args === call.args) &&
       last.status === call.status &&
       last.error === error
@@ -238,8 +264,7 @@ export function groupCalls(calls: NestedCall[], cwd = ""): CallGroup[] {
     }
     groups.push({
       name: call.name,
-      detail,
-      commands,
+      ...info,
       status: call.status,
       error,
       count: 1,
@@ -258,20 +283,33 @@ export function visibleGroups(groups: CallGroup[]): Set<number> {
   const all = groups.map((_, index) => index);
   if (groups.length <= MAX_CALL_ROWS) return new Set(all);
   const budget = MAX_CALL_ROWS - 1;
-  const withStatus = (match: (status: NestedStatus) => boolean) =>
-    all.filter((index) => match((groups[index] as CallGroup).status));
+  const withStatus = (match: (group: CallGroup) => boolean) =>
+    all.filter((index) => match(groups[index] as CallGroup));
   const notable = [
-    ...withStatus((status) => status === "running"),
-    ...withStatus((status) => status === "error" || status === "cancelled"),
+    ...withStatus(({ status }) => status === "running"),
+    ...withStatus(
+      ({ status, failedCommands }) =>
+        status === "error" || status === "cancelled" || !!failedCommands,
+    ),
   ].slice(0, budget);
   const remaining = budget - notable.length;
-  const ok = withStatus((status) => status === "ok");
+  const ok = withStatus(({ status, failedCommands }) => status === "ok" && !failedCommands);
   return new Set([...notable, ...(remaining > 0 ? ok.slice(-remaining) : [])]);
 }
 
-function callRows(calls: NestedCall[], theme: Theme, cwd: string, expandKey: string): string[] {
-  const groups = groupCalls(calls, cwd);
+function callRows(
+  calls: NestedCall[],
+  theme: Theme,
+  context: ToolRenderContext,
+  width: number,
+): string[] {
+  const groups = groupCalls(calls, context.cwd);
+  const expandKey = context.keyText("app.tools.expand");
   const kept = visibleGroups(groups);
+  const column =
+    width < 48
+      ? 0
+      : Math.min(20, Math.max(0, ...Array.from(kept, (i) => visibleWidth(groups[i]?.name ?? ""))));
   const hiddenGroups = groups.filter((_, index) => !kept.has(index));
   const marker = `  ${theme.fg("dim", `${hiddenSummary(hiddenGroups)} (${expandKey})`)}`;
   // One marker in place of the first hidden group keeps the shown calls in order.
@@ -280,22 +318,11 @@ function callRows(calls: NestedCall[], theme: Theme, cwd: string, expandKey: str
   let spare = MAX_CALL_ROWS - kept.size - (hiddenGroups.length ? 1 : 0);
   return groups.flatMap((group, index) => {
     if (kept.has(index)) {
-      const children = commandRows(group.commands, spare, theme);
+      const children = commandRows(group, spare, theme, width);
       spare -= children.length;
-      return [groupRow(group, theme), ...children];
+      return [groupRow(group, theme, column), ...children];
     }
     return index === firstHidden ? [marker] : [];
-  });
-}
-
-function commandRows(commands: string[] | undefined, budget: number, theme: Theme): string[] {
-  if (!commands || !budget) return [];
-  const visible = commands.length > budget ? budget - 1 : commands.length;
-  const rows = commands.slice(0, visible);
-  if (visible < commands.length) rows.push(`… ${commands.length - visible} more`);
-  return rows.map((command, index) => {
-    const branch = index === rows.length - 1 ? "└" : "├";
-    return `    ${theme.fg("dim", branch)} ${theme.fg("muted", command)}`;
   });
 }
 
@@ -316,45 +343,18 @@ export function hiddenSummary(hidden: CallGroup[]): string {
   return `… ${total} more ${total === 1 ? "call" : "calls"}: ${names.join(", ")}`;
 }
 
-function groupRow(group: CallGroup, theme: Theme): string {
-  const [color, icon] = STATUS_ICON[group.status];
+function groupRow(group: CallGroup, theme: Theme, column: number): string {
+  const [color, icon] =
+    group.failedCommands && group.status === "ok"
+      ? ["warning" as const, "⚠"]
+      : STATUS_ICON[group.status];
   const count = group.count > 1 ? theme.fg("dim", ` ×${group.count}`) : "";
   const duration =
     group.durationMs === undefined || group.durationMs < MIN_SHOWN_CALL_MS
       ? ""
       : theme.fg("dim", ` ${formatDuration(group.durationMs)}`);
-  const row = `  ${theme.fg(color, icon)} ${theme.fg("toolTitle", group.name)} ${theme.fg("muted", group.detail)}${count}${duration}`;
+  const row = `  ${theme.fg(color, icon)} ${theme.fg("toolTitle", group.name)}${" ".repeat(Math.max(1, column - visibleWidth(group.name) + 1))}${theme.fg("muted", group.detail)}${count}${duration}`;
   return group.error ? `${row} ${theme.fg("error", group.error)}` : row;
-}
-
-// ---- status line ----
-
-/** `5 calls · 1 failed · $0.004`, without the elapsed time. */
-export function callSummary(calls: NestedCall[]): string {
-  if (calls.length === 0) return "";
-  const parts = [`${calls.length} ${calls.length === 1 ? "call" : "calls"}`];
-  const failed = calls.filter((call) => call.status === "error").length;
-  const cancelled = calls.filter((call) => call.status === "cancelled").length;
-  if (failed) parts.push(`${failed} failed`);
-  if (cancelled) parts.push(`${cancelled} cancelled`);
-  const cost = calls.reduce((sum, call) => sum + (call.cost ?? 0), 0);
-  if (cost > 0) parts.push(`$${cost >= 0.01 ? cost.toFixed(2) : cost.toPrecision(2)}`);
-  return parts.join(" · ");
-}
-
-function statusLine(
-  params: { calls: NestedCall[]; partial: boolean; isError: boolean; elapsed: string },
-  theme: Theme,
-): string {
-  const { calls, partial, isError, elapsed } = params;
-  const troubled = calls.some((call) => call.status === "error" || call.status === "cancelled");
-  const [color, label]: [ThemeColor, string] = partial
-    ? ["warning", "Running"]
-    : isError
-      ? ["error", "Failed"]
-      : [troubled ? "warning" : "success", "Done"];
-  const rest = [elapsed, callSummary(calls)].filter(Boolean).join(" · ");
-  return theme.fg(color, label) + (rest ? theme.fg("dim", ` · ${rest}`) : "");
 }
 
 // ---- output ----
