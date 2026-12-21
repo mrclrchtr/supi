@@ -169,12 +169,24 @@ describe("direct publication", () => {
       expect(fixture.events().map((event) => event.args[0])).toEqual(["pack"]);
       rmSync(fixture.env.TEST_NPM_LOG);
 
+      expectBlocked(run(["--bootstrap"]), ["CHANGELOG.md", "newer than package version 6.3.1"]);
       expectBlocked(run(["--publish"]), ["CHANGELOG.md", "newer than package version 6.3.1"]);
 
       writeFileSync(changelog, "## [6.3.0]\n\n- Last user-visible change.\n");
+      expect(run(["--publish", "--bootstrap"]).status).toBe(1);
+      const bootstrap = run(["--bootstrap"]);
+      expect(bootstrap.status, bootstrap.stderr).toBe(0);
+      expect(bootstrap.stdout).toMatch(/^npm publish '.+\.tgz' --access public$/m);
+      expect(fixture.events().map((event) => event.args[0])).toEqual(["pack"]);
+      rmSync(fixture.env.TEST_NPM_LOG);
       const publication = run(["--publish"]);
       expect(publication.status, publication.stderr).toBe(0);
       expect(fixture.events().map((event) => event.args[0])).toEqual(["pack", "publish"]);
+
+      fixture.updateJson("packages/a-app/package.json", { version: "6.3.2-rc.1" });
+      const preview = run(["--bootstrap"]);
+      expect(preview.status, preview.stderr).toBe(0);
+      expect(preview.stdout).toContain("--tag 'release-6.3.2-rc.1'");
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }

@@ -65,6 +65,11 @@ function validatePackageDir(packageDir) {
   }
 }
 
+/** Keep first publications and automatic releases on the same prerelease tag. */
+export function prereleaseTag(version) {
+  return version.split("+")[0].includes("-") ? `release-${version}` : undefined;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   validatePackageDir(args.packageDir);
@@ -92,9 +97,8 @@ async function main() {
     console.log("Published.");
   } else if (args.bootstrap) {
     const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
-    const tag = manifest.version.split("+")[0].includes("-")
-      ? ` --tag ${quote(`release-${manifest.version}`)}`
-      : "";
+    const prerelease = prereleaseTag(manifest.version);
+    const tag = prerelease ? ` --tag ${quote(prerelease)}` : "";
     console.log(`npm publish ${quote(tarballPath)} --access public${tag}`);
   } else {
     console.log(

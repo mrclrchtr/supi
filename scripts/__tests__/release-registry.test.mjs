@@ -70,6 +70,13 @@ describe("release registry state", { timeout: 15_000 }, () => {
     expect(result.stdout).not.toContain("test-app");
   });
 
+  it("does not request bootstrap for an existing package without a latest tag", async () => {
+    latest = { "@mrclrchtr/test-app": undefined, "@mrclrchtr/test-core": "6.3.0" };
+    const result = await run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("All 2 public packages are on npm");
+  });
+
   it("polls until every package reports the released latest version", async () => {
     latest = { "@mrclrchtr/test-app": "6.3.1", "@mrclrchtr/test-core": "6.3.0" };
     server.on("request", () => {
@@ -80,6 +87,7 @@ describe("release registry state", { timeout: 15_000 }, () => {
     });
     const result = await run("--wait", "6.3.1", "--interval", "0", "--timeout", "10");
     expect(result.status, result.stderr).toBe(0);
+    // Report unchanged progress once; check healthy packages only at start and final confirmation.
     expect(result.stdout.match(/1\/2/g)).toHaveLength(1);
     expect(requests.filter((name) => name === "@mrclrchtr/test-app")).toHaveLength(2);
     expect(result.stdout).toContain("All 2 public packages have dist-tags.latest 6.3.1.");

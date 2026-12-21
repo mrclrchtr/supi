@@ -36,7 +36,7 @@ function publicPackageNames() {
   return names.sort((left, right) => left.localeCompare(right));
 }
 
-/** The latest version of a package, or null when the registry does not know it. */
+/** Only a 404 means missing (null). An existing package may have no latest tag (undefined). */
 async function latestVersion(name) {
   const response = await fetch(`${registry}/${name.replace("/", "%2f")}`, {
     headers: { accept: "application/vnd.npm.install-v1+json" },
@@ -96,17 +96,18 @@ async function waitForLatest(version, timeoutSeconds, intervalSeconds) {
       checking.map(async (name) => [name, await pendingStatus(name, version)]),
     );
     const pending = statuses.filter(([, status]) => status !== null);
+    const timedOut = Date.now() + intervalSeconds * 1000 >= deadline;
+    // Confirm both success and timeout together: previously matching tags may have moved.
+    if (checking !== names && (pending.length === 0 || timedOut)) {
+      checking = names;
+      continue;
+    }
     if (pending.length === 0) {
-      // Recheck the whole release together: an earlier tag may have moved during polling.
-      if (checking !== names) {
-        checking = names;
-        continue;
-      }
       console.log(`All ${names.length} public packages have dist-tags.latest ${version}.`);
       return true;
     }
     const report = pending.map(([name, status]) => `- ${name}: ${status}`).join("\n");
-    if (Date.now() + intervalSeconds * 1000 >= deadline) {
+    if (timedOut) {
       console.error(`After ${timeoutSeconds}s, dist-tags.latest is not ${version} for:\n${report}`);
       return false;
     }

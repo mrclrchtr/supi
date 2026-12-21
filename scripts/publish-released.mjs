@@ -4,6 +4,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { packStaged } from "./pack-staged.mjs";
+import { prereleaseTag } from "./publish.mjs";
 import { validateReleaseCheckout } from "./release-validation.mjs";
 import { verifyTarball } from "./verify-tarball.mjs";
 
@@ -111,7 +112,8 @@ async function blockForBootstrap(missing) {
     `gh run download ${run} --repo mrclrchtr/supi --name ${artifact} --dir ${artifact}`,
   ];
   // Leave npm's implicit latest guard in place if a newer stable release beats the operator.
-  const tag = version.split("+")[0].includes("-") ? ` --tag release-${version}` : "";
+  const prerelease = prereleaseTag(version);
+  const tag = prerelease ? ` --tag ${prerelease}` : "";
   for (const path of missing) {
     const { name } = pkgMap.get(path);
     const file = basename(await packVerified(path));
@@ -124,7 +126,8 @@ async function blockForBootstrap(missing) {
   );
   const summary = [
     `## ${message}`,
-    "After artifact upload, sign in with npm 11.15+ and 2FA. Publish once, configure each trusted publisher, then resume CI:",
+    "Use a fresh directory and npm 11.15+ with 2FA. After interruption, resume at the first unfinished command.",
+    "Retry CI promptly: new packages may require unbundled dependencies that only the retry publishes.",
     "```sh",
     commands.join(" &&\n"),
     "```",
@@ -159,11 +162,9 @@ async function publishAll() {
   // in CI; older recovery and prereleases must not move latest backwards.
   const plan = pending.map((path) => {
     const { name, version } = pkgMap.get(path);
-    const prerelease = version.split("+")[0].includes("-");
     const tag =
-      prerelease || registryVersions(`${name}@>${version}`).length > 0
-        ? `release-${version}`
-        : "latest";
+      prereleaseTag(version) ??
+      (registryVersions(`${name}@>${version}`).length > 0 ? `release-${version}` : "latest");
     return { path, name, version, tag };
   });
   for (const { path, name, version, tag } of plan) {
