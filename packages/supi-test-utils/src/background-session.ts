@@ -49,7 +49,7 @@ export function controlledSession(
     },
     agent: { waitForIdle: vi.fn(async () => undefined), state: {} },
     extensionRunner: { invalidate: () => extensionRuntime.invalidate() },
-    messages: [] as unknown[],
+    messages: [] as readonly unknown[],
     sessionManager: manager,
     bindExtensions: vi.fn(async () => undefined),
     subscribe: (listener: (event: { type: string; [key: string]: unknown }) => void) => {
@@ -152,7 +152,10 @@ export function controlledSession(
       rejectPrompt?.(new Error("Controlled SDK failure"));
     },
     failProvider(errorMessage: string) {
-      session.messages.push({ role: "assistant", content: [], stopReason: "error", errorMessage });
+      session.messages = [
+        ...session.messages,
+        { role: "assistant", content: [], stopReason: "error", errorMessage },
+      ];
       releasePrompt?.();
     },
     holdDisposal() {

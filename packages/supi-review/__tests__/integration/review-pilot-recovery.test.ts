@@ -18,7 +18,7 @@ import {
   runReview,
 } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection } from "../../src/types.ts";
-import { task, waitForReviewerStartup } from "../helpers/background-review.ts";
+import { reviewRead, task, waitForReviewerStartup } from "../helpers/background-review.ts";
 import {
   fallbackReviewerModel,
   pilotRecords,
@@ -143,26 +143,9 @@ describe("Review pilot recovery provenance in the real workflow", () => {
   }
 
   function pushEvidence(child: ControlledChild): void {
-    child.session.messages.push(
-      {
-        role: "assistant",
-        content: [
-          {
-            type: "toolCall",
-            id: "evidence-read",
-            name: "read",
-            arguments: { path: "tracked.txt" },
-          },
-        ],
-      },
-      {
-        role: "toolResult",
-        toolCallId: "evidence-read",
-        toolName: "read",
-        isError: false,
-        content: [{ type: "text", text: "frozen" }],
-      },
-    );
+    const call = reviewRead("evidence-read", "tracked.txt");
+    child.toolCalls(call);
+    child.toolResult(call, [{ type: "text", text: "frozen" }]);
   }
 
   function childTool(child: ControlledChild, name: string): ToolDefinition {
@@ -404,7 +387,6 @@ describe("Review pilot recovery provenance in the real workflow", () => {
     child.failProvider("Provider unavailable");
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
     child.finish("No report");
-    pushEvidence(child);
     await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(3));
     expect(child.session.setModel).toHaveBeenCalledWith(fallbackReviewerModel.model);
     expect(child.session.setThinkingLevel).toHaveBeenCalledWith("low");
@@ -710,7 +692,6 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       controller.abort();
     });
     child.finish("No report");
-    pushEvidence(child);
     await vi.waitFor(() => expect(child.session.setModel).toHaveBeenCalledTimes(1));
 
     const outcome = await pending;
