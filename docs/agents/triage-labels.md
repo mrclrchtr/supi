@@ -12,6 +12,8 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+For [priority and effort](issue-tracker.md#priority-and-effort), use native issue fields.
+
 ## Repo-specific labels
 
 | Label | Meaning |

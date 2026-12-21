@@ -19,6 +19,48 @@ Both `gh api --method POST` calls take the issue's numeric **database id** (`gh 
 
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
 
+## Priority and effort
+
+Use the native GitHub issue fields `Priority` and `Effort`, not labels or GitHub Projects fields. Map P1 to High, P2 to Medium and P3 to Low. Reserve Urgent for explicit requests.
+
+1. Replace the example issue number. Read the available fields, options, permissions and current values.
+
+```bash
+gh api graphql -F owner='{owner}' -F name='{repo}' -F number=910 -f query='
+  query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      issueFields(first: 50) {
+        nodes { ... on IssueFieldSingleSelect { id name options { id name } } }
+      }
+      issue(number: $number) {
+        id viewerCanSetFields
+        issueFieldValues(first: 50) {
+          nodes {
+            ... on IssueFieldSingleSelectValue {
+              field { ... on IssueFieldSingleSelect { name } }
+              value optionId
+            }
+          }
+        }
+      }
+    }
+  }'
+```
+
+2. If `viewerCanSetFields` is true, use the returned issue, field and option node IDs. Change only the requested field. Skip matching values. If the field or option is unavailable, report it rather than creating a label.
+
+```bash
+gh api graphql -f issue="$issue_id" -f field="$field_id" -f option="$option_id" -f query='
+  mutation($issue: ID!, $field: ID!, $option: ID!) {
+    setIssueFieldValue(input: {
+      issueId: $issue
+      issueFields: [{ fieldId: $field, singleSelectOptionId: $option }]
+    }) { issue { number } }
+  }'
+```
+
+3. Repeat the read and verify the selected option on each target issue before reporting success.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
