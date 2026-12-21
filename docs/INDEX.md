@@ -71,6 +71,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [Bash batch report](ops/bash-batch-report.md) — local before/after session cohorts, wrapper and helper adoption, result sizes and follow-up reads.
 - [Agent Run routing report](ops/agent-run-routing.md) — session-log export and Jev classification of which profile the parent picks for which kind of Delegation Task, with the baseline before the `explore`/`general` roles.
 - [Agent Run usage report](ops/agent-run-usage.md) — session-log report of deduplicated Agent Run and Plan Critic checkpoints plus local reviewer replays: tool counts, heuristic test/typecheck/build calls per profile, repeated commands, and coverage limits.
+- [Review history](ops/review-pilot-report.md#review-history-without-pilot-data) — sample saved review results by repository, period and profile; inspect usage and finding counts without pilot data.
 - [Review pilot report](ops/review-pilot-report.md) — opt-in local comparison of reviewer models from saved pilot measurements and Finding Assessments: comparison groups, usefulness denominators, session-branch divergence, recovery, timing, and interpretation limits.
 - [Code Orientation directory navigation](ops/code-orientation-directory-navigation.md) — inline entry points and direct files: evidence, change, benchmark results, and expected session effects to re-evaluate.
 

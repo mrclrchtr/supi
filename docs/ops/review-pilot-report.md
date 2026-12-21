@@ -2,6 +2,22 @@
 
 `scripts/review-pilot-report.mjs` compares reviewer models from opt-in Review pilot measurements and Finding Assessments in saved local Pi session files. It is part of the SuPi repository, not the installed package. It is read-only and aggregate, and needs neither **Debug** nor **Local reviewer replay**. Enable the pilot with **Review pilot** as described in the [supi-review README](../../packages/supi-review/README.md#review-pilot).
 
+## Review history without pilot data
+
+Use [review-history.mjs](../../scripts/review-history.mjs) for a read-only JSON inventory of delivered reviews. Use the [pilot report](#usage) instead for assessments, model comparisons, runtime and recovery. No pilot records does not mean no reviews.
+
+```bash
+node scripts/review-history.mjs --repo . --since 30d
+node scripts/review-history.mjs --profile states --since 2026-12-01 --until 2027-01-01 --sample 5
+```
+
+- Session directory and date syntax match [Usage](#usage). Dates refer to the first recorded **delivery**, not review start. Use absolute dates and unchanged sessions to reproduce a sample.
+- `--repo PATH` matches the recorded repository root (session cwd if unavailable). Sibling paths ending in `-wt<number>` group with the unsuffixed path. Other clones stay separate. `--profile standards|spec|states` keeps only matching tasks; without it, unrecognized or missing profiles appear as null.
+- Each row contains completed tasks from a foreground result or complete background collection. Repeated call or batch IDs count once, including copied history. Missing, uncollected, failed and partial-only results do not establish coverage. Checkpoints distinguish initial reviews from continuations; verification is separate. Unknown rounds are not sampled.
+- `--sample N` keeps up to N initial change reviews **per repository** after filtering. Keep the earliest delivery per diff hash, then choose chronological matches nearest evenly spaced times from first to last eligible delivery (midpoint for one). Findings never affect selection. Different revisions of one feature can still appear; check related changes and synthetic reviews manually.
+- Totals cover selected tasks, not whole sessions. Token and cost summaries show sample count, sum, median, maximum and high outliers (above Q3 + 1.5 × IQR using medians of the two halves, at least four values). A zero cost without provider confirmation is missing, not free. Costs can be estimates. Findings are raw counts, not confirmed or unique fixes.
+- Output contains timestamps and opaque identifiers, never paths, prompts, finding text or tool output. Treat the metadata as local; identifiers are stable, not anonymous.
+
 ## Usage
 
 ```bash
