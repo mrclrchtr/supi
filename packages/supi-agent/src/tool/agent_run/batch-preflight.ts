@@ -173,6 +173,10 @@ function resolvePreflightTask(
     ...policy.effective.inputs,
     ...(target.context ? { context: target.context } : {}),
   };
+  // Pi's default backoff totals 302 seconds over nine retries. Keep explicit ambient limits.
+  if (inputs.settingsManager.getSettings().retry?.maxRetries === undefined) {
+    inputs.settingsManager.applyOverrides({ retry: { maxRetries: 9 } });
+  }
   return {
     taskId: task.id,
     profileId: target.profileId,

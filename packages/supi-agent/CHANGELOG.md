@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.0.0]
+
+- `agent_run` now retries transient provider failures up to nine times by default, allowing about five minutes of backoff during connectivity gaps. Pi still skips retries for recognized quota and billing errors ([#907](https://github.com/mrclrchtr/supi/issues/907)).
+
 ## [21.1.0]
 
 - Agents that fail or are canceled during extension setup now release language servers they already acquired. Other sessions using the same workspace keep their server ([#881](https://github.com/mrclrchtr/supi/issues/881)).
