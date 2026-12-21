@@ -8,11 +8,40 @@ import {
   getDebugEvents,
   resetDebugRegistry,
 } from "@mrclrchtr/supi-core/debug";
+import { answerAgentRunChildQueries } from "@mrclrchtr/supi-core/session";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { expect, it, onTestFinished } from "vitest";
-import { processes } from "../../src/processes.ts";
+import processes from "../../src/extension.ts";
+
+it("keeps background tools out of ambient Agent Run children", async () => {
+  const offline = await createOfflineSession({
+    bindings: { mode: "rpc" },
+    extensionFactories: [
+      (pi) => {
+        answerAgentRunChildQueries(pi.events);
+      },
+      processes,
+    ],
+  });
+  onTestFinished(() => offline.dispose());
+  for (const name of ["process_start", "process_result", "process_stop", "process_list"]) {
+    expect(offline.session.getToolDefinition(name)).toBeUndefined();
+  }
+});
+
+it.each(["print", "json"] as const)("rejects background launches in %s mode", async (mode) => {
+  const offline = await createOfflineSession({
+    bindings: { mode },
+    extensionFactories: [processes],
+  });
+  onTestFinished(() => offline.dispose());
+  const result = await offline.callTool("process_start", { command: "touch unexpected" });
+  expect(result.isError).toBe(true);
+  expect(result.content).toMatchObject([{ text: expect.stringMatching(/TUI.*RPC/) }]);
+  expect(existsSync(join(offline.cwd, "unexpected"))).toBe(false);
+});
 
 it("binds RPC and leaves foreground Bash waiting for its normal exit", async () => {
   let mode: string | undefined;

@@ -2,7 +2,7 @@ import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Type } from "typebox";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { processes } from "../../src/processes.ts";
+import processes from "../../src/extension.ts";
 
 async function open(factory: ExtensionFactory = processes) {
   const errors: unknown[] = [];

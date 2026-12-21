@@ -29,6 +29,7 @@ export const catalog = [
   item("extras", "Session controls, shortcuts, and bash timeouts", ["Human"], true),
   item("insights", "Historical session reports", ["Beta", "Human"]),
   item("pi-patches", "Prompt rules for Pi's built-in tools", ["Agent"], true),
+  item("processes", "Background Bash commands, live logs, and results", ["Beta", "Agent", "Human"]),
   item("prompt-improver", "User-approved prompt improvement", ["Human"]),
   item("prompt-suggestions", "Optional model-powered ghost text", ["Human"], true),
   item("review", "Inspection-only reviews of Git targets", ["Beta", "Agent", "Human"]),

@@ -42,6 +42,8 @@ export const startSpec = {
     // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
     return async (id, request, signal, _update, ctx) => {
       signal?.throwIfAborted();
+      if (ctx.mode !== "tui" && ctx.mode !== "rpc")
+        throw new Error("Background commands require a TUI or RPC session");
       return launchResult(session.start(id, ctx, request));
     };
   },

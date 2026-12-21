@@ -1,6 +1,7 @@
 import type { ExtensionFactory, MessageRenderer } from "@earendil-works/pi-coding-agent";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
+import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
 import { renderTuiHintLine } from "@mrclrchtr/supi-core/tui";
 import { registerProcessSettings } from "./config.ts";
 import { Processes } from "./session.ts";
@@ -13,8 +14,9 @@ import { registerViewer } from "./viewer.ts";
 const noticeType = "supi-process-complete";
 const matchType = "supi-process-match";
 
-/** Internal factory, loaded only by offline sessions until activation. */
-export const processes: ExtensionFactory = (pi) => {
+/** Register session-owned background Bash tools, notices, settings, and viewer. */
+const processes: ExtensionFactory = (pi) => {
+  if (isAgentRunChild(pi)) return;
   registerProcessSettings(pi);
   const renderNotice: MessageRenderer<{ processId: string; status: string; exit_code?: number }> = (
     { customType, details },
@@ -132,3 +134,5 @@ export const processes: ExtensionFactory = (pi) => {
   declareToolOwner(resultSpec.name, "supi-processes");
   pi.registerTool({ ...resultSpec, execute: resultSpec.createExecute(session) });
 };
+
+export default processes;

@@ -1,0 +1,5 @@
+# Changelog
+
+## [22.0.0]
+
+- Start background Bash commands in Pi, get completion or log match notices, and collect the output and exit status. Use `/supi-processes` to follow logs or stop one command ([#838](https://github.com/mrclrchtr/supi/issues/838)).

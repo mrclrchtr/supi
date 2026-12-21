@@ -6,7 +6,7 @@ import { makeCtx } from "@mrclrchtr/supi-test-utils";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { Type } from "typebox";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { processes } from "../../src/processes.ts";
+import processes from "../../src/extension.ts";
 
 async function open(...extensions: ExtensionFactory[]) {
   let component: Component | undefined;

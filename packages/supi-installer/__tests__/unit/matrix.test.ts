@@ -61,6 +61,12 @@ describe("Installation Matrix", () => {
     ]);
     applyPreset(matrix, "project", "all");
     expect(matrix.rows.filter((row) => row.selected.project)).toHaveLength(CURRENT_PACKAGE_COUNT);
+    expect(getPlan(matrix)).toContainEqual({
+      action: "install",
+      scope: "project",
+      name: "supi-processes",
+      source: "npm:@mrclrchtr/supi-processes",
+    });
   });
 
   it("allows removal-only undo but never an obsolete addition", () => {

@@ -7,7 +7,7 @@ import {
 import { markSupiProjectTrusted } from "@mrclrchtr/supi-test-utils";
 import { createOfflineSession } from "@mrclrchtr/supi-test-utils/session";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { processes } from "../../src/processes.ts";
+import processes from "../../src/extension.ts";
 
 async function open(cwd?: string) {
   let release!: () => void;
