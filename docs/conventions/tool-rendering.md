@@ -198,6 +198,7 @@ Before merging a tool, check that its renderer:
 - Shows a compact call header from safe, bounded arguments.
 - Handles collapsed, expanded, partial, and `context.isError` states.
 - Handles missing or incomplete `details`.
+- Shows equivalent summaries for equivalent input forms, including multiline and truncated values.
 - Builds result chrome from `details`, not by parsing Markdown.
 - Discloses truncation and continuation paths.
 - Keeps settled output compact and progress output bounded.
