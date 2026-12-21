@@ -47,6 +47,13 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 - Wait for a bounded, observable completion signal rather than spawning a process on each poll. Then verify the result through the real interface. For example, `worktree-delegation.test.ts` waits for lock files to disappear and checks Git's worktree inventory once.
 - Exercise equivalent inputs at the cheapest boundary that distinguishes them. Keep a representative end-to-end case for the wiring. For example, `review-workflow.test.ts` resolves Git revision spellings through the real resolver and checks out the resolved pair once, with HEAD elsewhere.
 
+## Local verification
+
+Land and `pnpm verify:ai` both run `hk check --all`, including typechecks and `pnpm test:ai` (policy tests included, `servers` excluded). See [Commands](../../CLAUDE.md#commands) for when to run the full suite and which checks precede Land.
+
+- **Server checks.** Run `pnpm test:servers:ai` for changes to `supi-lsp`, the Code Intelligence LSP substrate or a `code_*` `structuredContent` shape. Platform-dependent server behavior (file watching, paths) also requires the Linux check with Docker: `node scripts/linux-servers-test.mjs -- <vitest filters>`.
+- **Review or external checks tied to the exact base.** Run `pnpm exec devkit land --jsonl --compact --plan --expect <n>` first, adding `--each "<fast check>"` for multiple commits. This rebases but skips the final check and fast-forward. Run the applicable review and checks, then `pnpm exec devkit land --jsonl --compact --no-rebase --expect <n>` without `--each`. If `main` moves, repeat the plan and affected review or checks before the next attempt. See `node_modules/@mrclrchtr/devkit/docs/reference/land.md` for flag details.
+
 ## Local capacity pilot
 
 Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm exec devkit land --expect 1`. First put a Pitchfork build supporting `pitchfork exec` on PATH and check `pnpm exec devkit capacity status`. Use the same user supervisor and state directory across projects. The joint trial needs a live CPU budget of 14. Do not change personal settings or restart a busy supervisor to make a run fit.

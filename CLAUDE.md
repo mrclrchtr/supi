@@ -4,40 +4,24 @@ Pi loads SuPi TypeScript extensions from this session's working tree; no build s
 
 ## Development status
 
-SuPi is released on npm and follows semver with one shared version. Breaking changes to APIs, commands, config, and extension behavior are allowed when they improve design, but each needs a major release, a `BREAKING CHANGE` commit footer, and a migration step in the affected package changelog. Retired packages are removed from the workspace, marked removal-only in the installer catalog, and deprecated on npm (`npm deprecate`).
+The root and all public npm packages share one SemVer version. Breaking changes to APIs, commands, config, and extension behavior are allowed when they improve design, but each needs a major release, a `BREAKING CHANGE` commit footer, and a migration step in the affected package changelog. Retired packages are removed from the workspace, marked removal-only in the installer catalog, and deprecated on npm (`npm deprecate`).
 
 ## Development model
 
 Trunk-based: `main` is the only long-lived branch and every commit on it must be releasable.
 
-- Work in a numbered worktree on its own branch: `pnpm exec devkit worktree add` creates `supi-wtN` beside the main checkout with the dependencies installed; `pnpm exec devkit worktree remove <N>` from another checkout deletes it. In an existing worktree, first `git merge --ff-only main`. Use `pnpm exec devkit worktree list` to find checkouts and `pnpm exec devkit status` to inspect the current one.
-- If installation fails, fix the cause and run `pnpm exec devkit worktree setup` in the new worktree. If devkit was not linked yet, stay there and run the original checkout's `node_modules/.bin/devkit` by absolute path with `worktree setup`.
+Prefer `pnpm exec devkit <command>` over ad-hoc scripts or `gh`. See `pnpm exec devkit --help` for diagnostics, capacity, commit checks, docs links, CI and issue batches. Propose landing fixes in [devkit](https://github.com/mrclrchtr/devkit).
+
+- Read-only: `status` or `worktree list`. For changes, use a numbered worktree on its own branch (`worktree add`); in an existing one, first `git merge --ff-only main`. Run `worktree remove <N>` from another checkout.
+- Fix install failures and retry `worktree setup` in the new worktree. If unlinked, use the original checkout's absolute path to `node_modules/.bin/devkit`.
 - Seek independent design review before implementing architecture decisions that are expensive to reverse.
-- Land finished work yourself with `pnpm exec devkit land --jsonl --compact --expect <n>` from the branch worktree. Use the default automatic rebase. For multiple commits, add `--each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI checks only the tip. If landing fails, stop and report.
-- Before landing, assess the combined change from the edits and check results already in context. Fill gaps with a diff summary and selected hunks.
+- Before landing, assess the combined edits and check results in context. Fill gaps with a diff summary and selected hunks.
+- Run checks that a rebase can invalidate inside Land. Before a review or external check tied to the exact base, follow [Local verification](docs/conventions/testing.md#local-verification).
 - Choose review by risk, including for `implement` tasks. Run the `code-review` skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes (e.g. concurrent session writes, installer migrations, breaking tool APIs). Let the skill select the review axes even without an issue. Resolve findings before landing.
-- A clean rebase needs no second review. If the rebase conflicts, review the resolution before landing again.
-- Run checks that a rebase can invalidate inside Land. If review or external checks depend on the exact base, run `land --plan --expect <n>` first (with `--each` for multiple commits), then run the applicable review and checks. Land with `--no-rebase` instead of `--each`. If `main` moves, repeat the plan and any affected review or checks.
-- For a read-only preview use `--dry-run`, not `--plan`. See `pnpm exec devkit land --help` and `node_modules/@mrclrchtr/devkit/docs/reference/land.md` for details. Add fast checks to the `check` hook in `hk.pkl` so CI runs them too.
-- Prefer [devkit](https://github.com/mrclrchtr/devkit) commands over ad-hoc scripts or `gh`. Propose fixes for landing friction in devkit, which we maintain across repositories.
+- Land finished work yourself with `pnpm exec devkit land --jsonl --compact --expect <n>` (automatic rebase). For multiple commits add `--each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI tests only the tip. For a read-only preview use `--dry-run`; `--plan` can rebase.
+- If landing fails, stop and report. Review any conflict resolution before landing again. A clean rebase needs no second review.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.
-
-## Devkit
-
-Run `pnpm exec devkit <command>`. See `pnpm exec devkit --help` for all commands and `pnpm exec devkit <command> --help` for options.
-
-| Command | Use it to |
-| --- | --- |
-| `doctor` | Diagnose tools, hooks and GitHub access. Add `--standard` to compare repository settings and versions. |
-| `status`, `worktree list` | Check overlapping changes, the Land lock and sibling worktrees. |
-| `worktree add`, `worktree setup`, `worktree remove` | Create a checkout, retry setup or remove a landed checkout. |
-| `land`, `land stats` | Land on local `main` or investigate slow landings. |
-| `capacity status`, `capacity stats` | Inspect the local queue or compare past CPU reservations and usage. |
-| `commit-msg`, `commits check` | Validate one message file or check messages and secrets across a commit range. |
-| `docs links` | Check Markdown links and repository paths. |
-| `github run watch`, `github run failures`, `ci stats` | Follow CI, inspect failures or compare job and step timings. |
-| `github issues publish` | Publish approved sub-issues in dependency order (see [issue tracker](docs/agents/issue-tracker.md)). |
 
 ## Pi docs-first rule
 
@@ -62,11 +46,11 @@ Run `pnpm exec devkit <command>`. See `pnpm exec devkit --help` for all commands
 - Choose the smallest check that catches the likely failure. During development, run focused tests and affected package typechecks. For docs, specs, skills or automation policy, validate the affected content or syntax.
 - After changing shared types or interfaces, run `pnpm typecheck:ai` as soon as the change is coherent. When integrating parallel agent work, check the combined changes with Biome, typecheck and focused tests before review.
 - Validate config syntax migrations with the tool that reads the config. For pnpm, check that the lockfile diff contains only expected metadata changes and no dependency resolution changes, then run `pnpm install --frozen-lockfile`.
-- Never overlap Vitest runs in one checkout. For capacity reservations and cross-worktree concurrency, follow the [local capacity pilot](docs/conventions/testing.md#local-capacity-pilot). `pnpm test:ai` includes the policy tests but excludes `servers`. Both `devkit land` and `pnpm verify:ai` run `hk check --all`, including typechecks and `pnpm test:ai`.
-- Run full verification for changes to shared APIs, cross-package behavior, resolved dependencies, packaging, publishing or shared build/test behavior, or when focused checks leave the scope of impact unclear. Always honor explicit verification requests.
-- When landing, let `land` run the fast checks once. For full verification, also run `pnpm test:servers:ai` and `pnpm pack:verify` before landing.
-- Without landing, use `pnpm test:policy:ai` for localized code or test changes and `pnpm verify:ai` for full verification.
-- Include `pnpm test:servers:ai` for changes to `supi-lsp`, the Code Intelligence LSP substrate or a `code_*` `structuredContent` shape. For platform-dependent server behavior (file watching, paths), also run `node scripts/linux-servers-test.mjs -- <vitest filters>` (Docker).
+- Never overlap Vitest in one checkout. Follow [capacity and cross-worktree limits](docs/conventions/testing.md#local-capacity-pilot).
+- Full verification is required for shared APIs, cross-package behavior, resolved dependencies, packaging, publishing, shared build/test behavior or unclear impact. Honor explicit verification requests.
+- **With Land:** Let Land run the fast checks once. For full verification, run **both** `pnpm test:servers:ai` and `pnpm pack:verify` before Land instead of running `pnpm verify:ai`.
+- **Without Land:** Run `pnpm test:policy:ai` for localized code or test changes, `pnpm verify:ai` for full verification.
+- For `supi-lsp`, Code Intelligence LSP, `code_*` `structuredContent` or platform-dependent server changes, follow the [server checks](docs/conventions/testing.md#local-verification).
 - Report checks run, failures, and validation skipped.
 
 ## Packaging conventions
@@ -91,7 +75,7 @@ Run `pnpm exec devkit <command>`. See `pnpm exec devkit --help` for all commands
 
 ## Local development
 
-- `hk.pkl` builds on the devkit Hook Baseline. The pre-commit hook is read-only: on a Biome or whitespace failure, run `mise exec -- hk fix`, review, and stage. The pre-push hook only scans the pushed commits with gitleaks; CI on `main` is the first full verification. Branch checkouts, merges (including `git pull`), and rebases run `pnpm install --frozen-lockfile`.
+- Add fast checks to the `check` hook in `hk.pkl` for Land and CI. Pre-commit is read-only: on Biome or whitespace failure, run `mise exec -- hk fix`, review and stage.
 - `.pi/supi/config.json` is tracked. For live settings probes, merge one key into it and restore it with `git checkout -- .pi/supi/config.json`; never overwrite the whole file.
 - Use `pnpm exec jiti .scratch/<name>.mjs` for TS runtime probes. `.scratch/` is gitignored, and scripts outside the worktree resolve Pi packages from a global install instead of the workspace. Node `--experimental-strip-types` breaks on TS parameter properties here.
 - Use `pnpm typecheck:ai` for project-reference builds, not ad-hoc `tsc --noEmit`.
@@ -100,10 +84,8 @@ Run `pnpm exec devkit <command>`. See `pnpm exec devkit --help` for all commands
 
 ## Release & tagging convention
 
-- To release, follow `.pi/skills/release/SKILL.md` ([release preparation](docs/conventions/release-preparation.md)). Versions change only through `pnpm release:prepare`.
-- CI creates one `vX.Y.Z` tag and GitHub release per Release Commit (`chore: release X.Y.Z` on main), not per-package tags. Never move or delete tags.
-- Root and every non-private package share the version. Private `supi-test-utils` and `supi-skill-patches` are outside lockstep.
-- Commit type decides root changelog inclusion: commit user-visible changes, including shipped skills and docs, as `feat`/`fix`/`perf` ([release preparation](docs/conventions/release-preparation.md) § Decisions, "Draft source").
+- To release, follow the [release skill](.pi/skills/release/SKILL.md). Change versions only via `pnpm release:prepare`. Never move or delete tags.
+- For the root changelog, commit user-visible changes (including shipped skills and docs) as `feat`/`fix`/`perf`.
 
 ## Agent skills
 
