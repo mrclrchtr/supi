@@ -158,6 +158,23 @@ it("uses complete snapshot records and waits for Bash before confirming a landin
   expect(render(done, 100, landed, { truncation: { truncated: true } })).not.toContain("✓");
 });
 
+it("ignores unfamiliar v1 progress values but not malformed attempts", () => {
+  const render = row(structured);
+  const future = `{"v":1,"type":"wait","resource":"other-lock"}\n${phase.replace("check", "future-phase")}`;
+  expect(render(done, 100, future + landed)).toContain("✓");
+  expect(render(done, 100, future.replace('"attempt":1', '"attempt":0') + landed)).toContain(
+    "unconfirmed",
+  );
+});
+
+it("distinguishes finalization failure after updating main from a confirmed landing", () => {
+  const failure =
+    '{"v":1,"type":"result","phase":"fast-forward","outcome":"failed","code":"landed","message":"Inspect both worktrees."}\n';
+  expect(row(structured)({ ...done, isError: true }, 100, failure)).toMatch(
+    /✗.*finalization failed/,
+  );
+});
+
 it("tracks lock position and retries and distinguishes previews from landings", () => {
   const render = row("devkit land --jsonl");
   const wait = '{"v":1,"type":"wait","resource":"land-lock"}\n';

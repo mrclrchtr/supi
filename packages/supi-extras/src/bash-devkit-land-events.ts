@@ -21,7 +21,7 @@ function plain(text: string) {
   return stripVTControlCharacters(text).replace(/(?!\n)\p{Cc}/gu, " ");
 }
 
-function record(line: string): Event | undefined {
+function parseRecord(line: string): Event | undefined {
   try {
     const event = JSON.parse(line);
     if (event?.v === 1 && typeof event.type === "string" && event.type) return event;
@@ -43,16 +43,20 @@ const phases = new Set([
   "fast-forward",
 ]);
 
-function step({ type, phase, attempt, resource, position, total }: Event) {
+function phaseLabel(phase: unknown, attempt: unknown) {
+  if (!identifier(phase) || (attempt !== undefined && !positive(attempt))) return;
+  if (!phases.has(phase)) return "";
+  return attempt === undefined ? phase : `${phase} · attempt ${attempt}`;
+}
+
+/** Ignore unfamiliar v1 progress (empty label); reject malformed records (undefined). */
+function progressLabel({ type, phase, attempt, resource, position, total }: Event) {
   switch (type) {
     case "phase":
-      if (typeof phase !== "string" || !phases.has(phase)) return;
-      if (attempt === undefined) return phase;
-      if (positive(attempt)) return `${phase} · attempt ${attempt}`;
-      return;
+      return phaseLabel(phase, attempt);
     case "wait":
-      if (resource === "land-lock") return "waiting for lock";
-      return;
+      if (!identifier(resource)) return;
+      return resource === "land-lock" ? "waiting for lock" : "";
     case "queue":
       if (positive(position) && positive(total) && position <= total)
         return `waiting for lock (${position}/${total})`;
@@ -74,11 +78,11 @@ function diagnostics(history: string[], event: Event) {
   }
 }
 
-function terminal(state: Snapshot, event: Event) {
+function applyResult(state: Snapshot, event: Event) {
   const { outcome, commit, code, message, phase } = event;
   if (outcome === "failed") {
     if (!identifier(code) || !identifier(phase) || typeof message !== "string") return false;
-    state.reason = code;
+    state.reason = code === "landed" ? "main updated · finalization failed" : code;
     state.history.push(`Failed during ${phase}: ${code} · ${plain(message)}`);
     diagnostics(state.history, event);
   } else if (outcome === "landed") {
@@ -92,7 +96,7 @@ function consume(state: Snapshot, event: Event) {
   const { code, message, stream, text } = event;
   switch (event.type) {
     case "result":
-      return terminal(state, event);
+      return applyResult(state, event);
     case "warning":
       if (!identifier(code) || typeof message !== "string") return false;
       state.history.push(`Warning: ${code} · ${plain(message)}`);
@@ -102,7 +106,7 @@ function consume(state: Snapshot, event: Event) {
       if (state.logs) state.logs[stream] += text;
       return true;
     default: {
-      const label = step(event);
+      const label = progressLabel(event);
       if (label) {
         state.current = label;
         state.history.push(label);
@@ -123,7 +127,7 @@ function parseSnapshot(state: Snapshot, output: string) {
   const lines = output.split("\n");
   let valid = !lines.pop();
   for (const line of lines) {
-    const event = record(line);
+    const event = parseRecord(line);
     if (!event || state.outcome || !consume(state, event)) valid = false;
   }
   return valid;
