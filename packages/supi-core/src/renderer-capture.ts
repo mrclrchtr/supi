@@ -4,17 +4,50 @@ import {
   type ToolRenderers,
 } from "@earendil-works/pi-coding-agent";
 import { type Component, stripTerminalSequences, type TUI } from "@earendil-works/pi-tui";
-import { RUNNING_PREVIEW, type RunningPreviewState } from "@mrclrchtr/supi-core/running-preview";
-import type {
-  RendererSlot,
-  RendererSource,
-  ShellBackground,
-  ShellKind,
-  TuiRenderFormat,
-  TuiRenderParams,
-} from "./input.ts";
 import { createMarkingTheme, decodeMarkers } from "./marked-theme.ts";
-import type { SelectedToolResult } from "./select.ts";
+import { RUNNING_PREVIEW, type RunningPreviewState } from "./running-preview.ts";
+
+/** Render width bounds; the default is the terminal width clamped to them, or 100 without one. */
+export const TUI_RENDER_MIN_WIDTH = 20;
+export const TUI_RENDER_MAX_WIDTH = 400;
+export const TUI_RENDER_DEFAULT_WIDTH = 100;
+
+/** Output formats: visible text, raw terminal colors, or theme-token markers. */
+export const TUI_RENDER_FORMATS = ["plain", "ansi", "marked"] as const;
+export type TuiRenderFormat = (typeof TUI_RENDER_FORMATS)[number];
+
+/** Whether a renderer slot used the tool's own renderer or Pi's generic fallback. */
+export const RENDERER_SOURCES = ["custom", "fallback"] as const;
+export type RendererSource = (typeof RENDERER_SOURCES)[number];
+
+/** Renderer slots of one transcript row. */
+export const RENDERER_SLOTS = ["call", "result"] as const;
+export type RendererSlot = (typeof RENDERER_SLOTS)[number];
+
+/** How Pi frames the row: its own box, the tool's own framing, or the generic fallback text. */
+export const SHELL_KINDS = ["default", "self", "fallback"] as const;
+export type ShellKind = (typeof SHELL_KINDS)[number];
+
+/** Theme background tokens of a row's frame. */
+export const SHELL_BACKGROUNDS = ["toolSuccessBg", "toolErrorBg", "toolPendingBg"] as const;
+export type ShellBackground = (typeof SHELL_BACKGROUNDS)[number];
+
+/** Stored result fields the TUI passes to a result renderer. */
+export interface StoredToolResult {
+  content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+  details?: unknown;
+}
+
+/** Data needed to draw a row, independent of how the caller selected it. */
+export interface CaptureSelection {
+  toolName: string;
+  toolCallId: string;
+  /** Call arguments, or `{}` when the call is not on the branch. */
+  args: Record<string, unknown>;
+  result: StoredToolResult;
+  isError: boolean;
+  durationMs?: number;
+}
 
 /** Frame facts of a captured row. */
 export interface ShellFacts {
@@ -25,8 +58,8 @@ export interface ShellFacts {
 
 /** One stored call and result plus the view to render it in. */
 export interface CaptureInput {
-  selection: SelectedToolResult;
-  running?: TuiRenderParams["running"];
+  selection: CaptureSelection;
+  running?: { elapsedMs: number };
   /** Resolved renderers; `undefined` when Pi draws the tool with its generic fallback. */
   renderers: ToolRenderers | undefined;
   /** Live theme, wrapped for `marked` output. */

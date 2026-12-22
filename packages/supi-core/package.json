@@ -69,6 +69,7 @@
     "./path": "./src/path.ts",
     "./project": "./src/project.ts",
     "./prompt-surface": "./src/prompt-surface.ts",
+    "./renderer-capture": "./src/renderer-capture.ts",
     "./report": "./src/report.ts",
     "./retired-packages": "./src/retired-packages.ts",
     "./session": "./src/session.ts",

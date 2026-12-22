@@ -5,8 +5,7 @@ import {
   formatSize,
   truncateHead,
 } from "@earendil-works/pi-coding-agent";
-import type { CaptureResult } from "./capture.ts";
-import type { TuiRenderFormat } from "./input.ts";
+import type { CaptureResult, TuiRenderFormat } from "@mrclrchtr/supi-core/renderer-capture";
 import type { TuiRenderOutput } from "./result-schema.ts";
 import type { SelectedToolResult } from "./select.ts";
 

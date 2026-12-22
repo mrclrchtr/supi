@@ -23,13 +23,13 @@ if $live; then
   agent=$(cd "$SCREENSHOT_AGENT_DIR" && pwd -P)
   [[ -f $agent/auth.json ]] || { echo "Missing demo auth.json" >&2; exit 2; }
 elif [[ $# -eq 0 ]]; then
-  set -- supi-extras-stash supi-extras-capabilities supi-extras-input-footer
+  set -- supi-extras-codemode supi-extras-stash supi-extras-capabilities supi-extras-input-footer
   if command -v herdr >/dev/null; then set -- "$@" supi-extras-herdr; fi
 fi
 for name in "$@"; do
   [[ $name =~ ^supi-[a-z-]+$ && -f $TAPES/$name.tape ]] || { echo "Unknown tape: $name" >&2; exit 2; }
   case $name in
-    supi-extras-stash|supi-extras-capabilities|supi-extras-input-footer|supi-extras-herdr)
+    supi-extras-codemode|supi-extras-stash|supi-extras-capabilities|supi-extras-input-footer|supi-extras-herdr)
       if $live; then echo "Omit --live for $name" >&2; exit 2; fi ;;
     *) if ! $live; then echo "$name needs --live" >&2; exit 2; fi ;;
   esac
@@ -165,6 +165,10 @@ record() {
     sed "s|/tmp/supi-screenshots/|$RENDER/|g" "$TAPES/$name.tape" > "$OUT/tapes/$name.tape"
   else
     jq -c --arg cwd "$work" 'if .type == "session" then .cwd = $cwd else . end' "$FIX/demo.jsonl" > "$TMP/demo.jsonl"
+    if [[ $name == supi-extras-codemode ]]; then
+      clean COLORTERM=truecolor "$ROOT/node_modules/.bin/jiti" "$ROOT/scripts/renderer-preview.mjs" codemode success \
+        --format ansi --width 88 > "$RENDER/codemode.ansi"
+    fi
     if [[ $name == supi-extras-herdr ]]; then
       clean herdr integration install pi >/dev/null
       herdr_started=true
@@ -181,7 +185,7 @@ record() {
     supi-extras-herdr) magick "$RENDER/$name-full.png" -crop 424x136+24+266 +repage "$OUT/$name.png" ;;
     supi-extras-capabilities) cp "$RENDER/$name.gif" "$OUT/$name.gif" ;;
     supi-insights) render_insights ;;
-    supi-extras-codemode) magick "$RENDER/$name-full.png" -crop 1400x310+0+100 +repage -bordercolor '#24273a' -border 0x10 "$OUT/$name.png" ;;
+    supi-extras-codemode) cp "$RENDER/$name-full.png" "$OUT/$name.png" ;;
     supi-context)
       local y
       for ((y = 20; y < 1200; y += 2)); do

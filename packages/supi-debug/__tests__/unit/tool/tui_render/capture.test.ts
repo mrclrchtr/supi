@@ -1,7 +1,7 @@
 import { initTheme, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { type CaptureInput, captureToolRow } from "@mrclrchtr/supi-core/renderer-capture";
 import { beforeAll, describe, expect, it } from "vitest";
-import { type CaptureInput, captureToolRow } from "../../../../src/tool/tui_render/capture.ts";
 
 let theme: Theme;
 
@@ -38,11 +38,8 @@ function input(
 ): CaptureInput {
   return {
     selection: {
-      kind: "selected",
       toolName: "probe",
       toolCallId: "c1",
-      index: 0,
-      matchCount: 1,
       args: { scope: "src" },
       result: { content: [{ type: "text", text: "model text" }], details: { count: 0 } },
       isError: false,

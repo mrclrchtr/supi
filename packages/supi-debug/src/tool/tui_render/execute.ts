@@ -3,13 +3,13 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { captureToolRow } from "./capture.ts";
 import {
+  captureToolRow,
   TUI_RENDER_DEFAULT_WIDTH,
   TUI_RENDER_MAX_WIDTH,
   TUI_RENDER_MIN_WIDTH,
-  type TuiRenderParams,
-} from "./input.ts";
+} from "@mrclrchtr/supi-core/renderer-capture";
+import type { TuiRenderParams } from "./input.ts";
 import type { ToolRendererObserver } from "./observer.ts";
 import { buildTuiRenderResult, type TuiRenderToolResult, type TuiRenderView } from "./result.ts";
 import { selectToolResult, type ToolResultSelector } from "./select.ts";

@@ -50,6 +50,7 @@
     "test:all:ai": "node scripts/local-check.mjs test:all:ai",
     "test:policy:ai": "vitest run scripts/__tests__ --reporter=agent",
     "test:profile": "node scripts/test-profile.mjs",
+    "renderer:preview": "jiti scripts/renderer-preview.mjs",
     "bench:code-intelligence": "jiti packages/supi-code-intelligence/__tests__/bench/run.ts",
     "test:language-baseline:acceptance": "node scripts/language-baseline/verify-prerequisites.mjs && vitest run --config packages/supi-code-intelligence/vitest.acceptance.config.ts --reporter=agent",
     "declarations:check": "node scripts/prompt-cost.mjs --max-declaration-chars 20000 --max-codemode-chars 700",

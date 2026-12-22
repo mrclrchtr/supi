@@ -4,31 +4,18 @@
  * Works on the generic entry shape so it stays independent of Pi's session types.
  */
 
+import type { CaptureSelection, StoredToolResult } from "@mrclrchtr/supi-core/renderer-capture";
+
 /** Which stored result to render: by tool name and recency, or by exact tool call id. */
 export type ToolResultSelector =
   | { tool: { name: string; index?: number }; toolCallId?: undefined }
   | { toolCallId: string; tool?: undefined };
 
-/** Stored result fields the TUI passes to a result renderer. */
-export interface StoredToolResult {
-  content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-  details?: unknown;
-}
-
-/** A stored tool result, its call arguments, and where it sits among results of its tool. */
-export interface SelectedToolResult {
+/** A stored row with its position among matching results on the branch. */
+export interface SelectedToolResult extends CaptureSelection {
   kind: "selected";
-  toolName: string;
-  toolCallId: string;
-  /** Position counted back from the latest matching result; 0 for `toolCallId` selection. */
   index: number;
-  /** Matching results on the branch; 1 for `toolCallId` selection. */
   matchCount: number;
-  /** Call arguments, or `{}` when the call is not on the branch. */
-  args: Record<string, unknown>;
-  result: StoredToolResult;
-  isError: boolean;
-  durationMs?: number;
 }
 
 /** Selection outcome; `not-found` carries a message for the model. */

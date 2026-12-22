@@ -1,12 +1,12 @@
-# Compact codemode row: one script with nested code_health, code_resolve, and bash calls.
-# The script lives in fixtures/codemode-health-check.txt.
-Output "/tmp/supi-screenshots/supi-extras-codemode.gif"
-Set Width 1400
-Set Height 560
-Source "screenshots/tapes/_setup.tape"
-Type@20ms "Run the file screenshots/tapes/fixtures/codemode-health-check.txt verbatim with the codemode tool. Read it first, then pass its content unchanged as the code. Then reply with one short sentence."
+# record.sh draws the same offline fixture as the Codemode renderer test.
+Output "screenshots/tapes/.render/supi-extras-codemode.gif"
+Set Width 1060
+Set Height 258
+Source "screenshots/tapes/_demo_setup.tape"
+Type 'clear; printf "\033[?25l%s" "$(<screenshots/tapes/.render/codemode.ansi)"; sleep 3'
 Enter
-Wait+Screen@120s /✓ .* · 7 calls/
-Sleep 8s
-Screenshot "/tmp/supi-screenshots/supi-extras-codemode-full.png"
-Source "screenshots/tapes/_teardown.tape"
+Wait+Screen /Checks passed/
+Show
+Sleep 200ms
+Screenshot "screenshots/tapes/.render/supi-extras-codemode-full.png"
+Hide

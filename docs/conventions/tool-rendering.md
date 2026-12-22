@@ -56,7 +56,7 @@ Check the paths the renderer supports. Calling a slot returns a component; drawi
 | Session restore | Rebuild from stored arguments and final result. Test with empty in-memory caches and no earlier partial updates. Distinguish unknown outcomes from successes. |
 | Expand and collapse | Switch views while running and after completion. Reuse `lastComponent` only with a compatible renderer. Stop timers on completion even if the user switched views. |
 
-For elapsed-time simulation, read `context.state[RUNNING_PREVIEW]` in `renderCall` during execution. Set `applied` only when the view uses `elapsedMs`. Use the supplied time instead of starting a timer. See the [row-local contract](../../packages/supi-core/src/running-preview.ts), [capture implementation](../../packages/supi-debug/src/tool/tui_render/capture.ts) and [Bash example](../../packages/supi-extras/src/bash-compact.ts).
+For elapsed-time simulation, read `context.state[RUNNING_PREVIEW]` in `renderCall` during execution. Set `applied` only when the view uses `elapsedMs`. Use the supplied time instead of starting a timer. See the [row-local contract](../../packages/supi-core/src/running-preview.ts), [capture implementation](../../packages/supi-core/src/renderer-capture.ts) and [Bash example](../../packages/supi-extras/src/bash-compact.ts).
 
 Pi call order: `node_modules/@earendil-works/pi-coding-agent/dist/` → `modes/interactive/components/tool-execution.js`, `core/export-html/index.js` and `core/export-html/tool-renderer.js`.
 
@@ -207,6 +207,22 @@ For aligned report tables, use `formatColumns()` from `@mrclrchtr/supi-core/repo
 ## Keybinding hints
 
 The default binding for `app.tools.expand` is `Ctrl+O`, but users can change or disable it. Use the injected render-context `keyText()` and `keyHint()` functions, not static imports: an extension's own Pi copy may not know the host's bindings. Show `context.keyHint("app.tools.expand", "to expand")` only when `context.keyText("app.tools.expand")` is non-empty. Do not hardcode `Ctrl+O` in rendered UI text.
+
+## Offline previews
+
+Use `pnpm renderer:preview` to draw a fixed example with the current worktree before reloading Pi. Use `tui_render` after reload for actual session calls. Both use the same [capture module](../../packages/supi-core/src/renderer-capture.ts). Neither runs the displayed command.
+
+```bash
+pnpm renderer:preview --help
+pnpm renderer:preview codemode batch-failure --width 20,40,80
+pnpm renderer:preview codemode success --expanded
+pnpm renderer:preview bash running --format marked
+screenshots/tapes/record.sh supi-extras-codemode
+```
+
+- Define static examples in the owning package's `__tests__/helpers/renderer-fixtures.ts` and register them in the [CLI](../../scripts/renderer-preview.mjs). Pass the renderer chain from [withOfflineRenderer](../../packages/supi-test-utils/src/renderer.ts) to `captureToolRow`. Supply transient state explicitly when a fixture needs it.
+- Reuse the fixture in integration tests. Assert visible facts and check `rendererErrors` so a generic fallback cannot hide a broken renderer. Use `plain` for text, `marked` for theme tokens and `ansi` for terminal recordings.
+- The [Codemode tape](../../screenshots/tapes/supi-extras-codemode.tape) records the success fixture without credentials or a model. Review the PNG before committing it.
 
 ## Review checklist
 

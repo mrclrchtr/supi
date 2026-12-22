@@ -1,12 +1,12 @@
-import { type Static, Type } from "typebox";
 import {
-  elapsedMsSchema,
   RENDERER_SLOTS,
   RENDERER_SOURCES,
   SHELL_BACKGROUNDS,
   SHELL_KINDS,
   TUI_RENDER_FORMATS,
-} from "./input.ts";
+} from "@mrclrchtr/supi-core/renderer-capture";
+import { type Static, Type } from "typebox";
+import { elapsedMsSchema } from "./input.ts";
 
 const rendererSourceSchema = Type.Enum(RENDERER_SOURCES, { type: "string" });
 

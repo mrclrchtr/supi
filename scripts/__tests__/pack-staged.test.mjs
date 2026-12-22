@@ -108,6 +108,7 @@ const CORE_EXPORTS = {
   "./model-selection": "./src/model-selection.ts",
   "./package.json": "./package.json",
   "./path": "./src/path.ts",
+  "./renderer-capture": "./src/renderer-capture.ts",
   "./report": "./src/report.ts",
   "./retired-packages": "./src/retired-packages.ts",
   "./project": "./src/project.ts",
