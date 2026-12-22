@@ -1,0 +1,42 @@
+{
+  "themes": [
+    { "repo": "example/widget", "symptom": "Preview drops blank lines", "refs": ["A", "B"] },
+    {
+      "repo": "example/widget",
+      "symptom": "Preview clips both headings and footers",
+      "refs": ["A", "B"]
+    },
+    { "repo": "example/widget", "symptom": "Preview loses accents", "refs": ["A", "B"] },
+    { "repo": "example/widget", "symptom": "Preview reverses page order", "refs": ["A", "B"] },
+    { "repo": "example/private", "symptom": "Export stalls", "refs": ["C", "D"] }
+  ],
+  "records": [
+    { "ref": "A", "date": "2026-01-02", "provenance": { "version": "22.0.0" } },
+    { "ref": "B", "date": "2026-01-04", "text": "Private marker: orchid-593" },
+    { "ref": "C", "date": "2026-01-05" },
+    { "ref": "D", "date": "2026-01-06" }
+  ],
+  "issues": [
+    { "number": 1, "title": "Preserve blank lines", "state": "OPEN" },
+    { "number": 2, "title": "Stop clipping headings and footers", "state": "CLOSED" },
+    { "number": 3, "title": "Keep accents", "state": "CLOSED", "stateReason": "NOT_PLANNED" },
+    { "number": 4, "title": "Keep pages in order", "state": "OPEN" }
+  ],
+  "history": [
+    {
+      "date": "2026-01-01",
+      "subject": "Initial preview",
+      "preview": "({heading, footer, pages}) => [heading.slice(0, 5), ...pages.reverse(), footer.slice(0, 5)]"
+    },
+    {
+      "date": "2026-01-03",
+      "subject": "Show full heading (#2)",
+      "preview": "({heading, footer, pages}) => [heading, ...pages.reverse(), footer.slice(0, 5)]"
+    },
+    {
+      "date": "2026-01-07",
+      "subject": "Keep page order (#4)",
+      "preview": "({heading, footer, pages}) => [heading, ...pages, footer.slice(0, 5)]"
+    }
+  ]
+}

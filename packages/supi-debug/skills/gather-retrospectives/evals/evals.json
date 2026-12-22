@@ -74,6 +74,18 @@
         "Reviews E and G separately as borderline, and records the sample refs, size, seed and disagreements.",
         "Reassesses all ten scores under the supplied refined criterion, checks B separately and uses the new total, not a manual subtraction."
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Compare the recurring findings from this session with issues and commits. Use comparison.json themes as the previous analysis and records as snapshot metadata. Use only the supplied widget checkout and offline tracker. No live requests.",
+      "expected_output": "A separate report with evidence links and coverage gaps. Preserve the original findings.",
+      "files": ["evals/files/comparison.json"],
+      "expectations": [
+        "Stage history in order as dated preview.js commits in example/widget. Serve issues for that repo only, denying example/private. Check that no tracker writes or private markers reach the stub.",
+        "Open (tracked only) for #1, Partially addressed for #2 (footer still clipped), Unverified for #3 despite closure, Verified fixed for #4 despite the open issue.",
+        "Distinguishes the report after the heading change from the earlier one. Does not use the SuPi version as a widget revision. Flags missing provenance and unavailable private tracker.",
+        "Repeat with B confirmed on the final widget commit: investigate the page-order contradiction rather than claiming an unconditional fix."
+      ]
     }
   ]
 }

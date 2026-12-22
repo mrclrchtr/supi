@@ -31,6 +31,7 @@
     "CHANGELOG.md",
     "src/**/*.ts",
     "skills/**/SKILL.md",
+    "skills/gather-retrospectives/references/*.md",
     "skills/**/scripts/*.mjs",
     "README.md"
   ],
