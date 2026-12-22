@@ -83,6 +83,8 @@ it("runs Bash calls in parallel under their batch parent and returns silent exit
     { state: {}, cwd: offline.cwd, keyText: () => "ctrl+o" } as never,
   ).render(200);
   expect(rows?.join("\n")).toMatch(/4 commands · 2 failed.*exit 7.*rejected/s);
+  expect(rows?.join("\n")).toContain("[warning]⚠");
+  expect(rows?.join("\n")).toContain("1 call");
   expect(batch?.parent).toBe(result.toolCallId);
   expect(calls.filter((call) => call.name === "bash").map((call) => call.parent)).toEqual(
     Array(4).fill(batch?.id),

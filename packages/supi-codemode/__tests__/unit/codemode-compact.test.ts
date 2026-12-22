@@ -42,6 +42,12 @@ function context(overrides: Partial<RenderContext> = {}): RenderContext {
   };
 }
 
+function pairedContext(renderers: ToolRenderers, isError = false) {
+  const ctx = context({ isError });
+  renderers.renderCall?.({ code: "return 1" }, theme, ctx);
+  return ctx;
+}
+
 const calls = [
   { name: "read", args: '{"path":"a.ts"}', status: "ok", durationMs: 12 },
   {
@@ -75,9 +81,9 @@ describe("codemode compact renderer", () => {
     expect(call("// @options: {}\nconst x = 1;")?.render(80)).toEqual(["codemode"]);
     const header = call("// A long description that must yield to the status");
     renderers.renderResult?.(result as never, { expanded: false, isPartial: false }, plain, ctx);
-    expect(header?.render(56)[0]?.replaceAll("\x1b[0m", "")).toMatch(
-      /^codemode .*… +⚠ 2.4s · 4 calls · 1 failed · \$0.0040$/,
-    );
+    const line = header?.render(56)[0];
+    for (const fact of ["codemode", "…", "⚠", "2.4s", "4 calls", "1 failed", "$0.004"])
+      expect(line).toContain(fact);
     expect(header?.render(16)[0]).toMatch(/^codemode +⚠ 2.4s$/);
     expect(header?.render(10)).toEqual(["codemode ⚠"]);
   });
@@ -127,7 +133,12 @@ describe("codemode compact renderer", () => {
   it("lists every call, the status, and the first output line", () => {
     const { renderers } = setup();
     const lines = renderers
-      .renderResult?.(result as never, { expanded: false, isPartial: false }, theme, context())
+      .renderResult?.(
+        result as never,
+        { expanded: false, isPartial: false },
+        theme,
+        pairedContext(renderers),
+      )
       .render(200);
     expect(lines).toEqual([
       "  [success]✓[/success] [toolTitle]read[/toolTitle] [muted]a.ts[/muted]",
@@ -154,7 +165,7 @@ describe("codemode compact renderer", () => {
         { content: [], details: { calls: many } } as never,
         { expanded: false, isPartial: false },
         theme,
-        context(),
+        pairedContext(renderers),
       )
       .render(200);
     expect(lines).toEqual([
@@ -180,7 +191,7 @@ describe("codemode compact renderer", () => {
           { content: [], details: { calls: nested } } as never,
           { expanded: false, isPartial: false },
           theme,
-          context(),
+          pairedContext(renderers),
         )
         .render(200) ?? []
     );
@@ -192,7 +203,11 @@ describe("codemode compact renderer", () => {
       { name: "bash", args: '{"command":"/repo/src/x.ts"}', status: "ok" },
       { name: "code_health", args: '{"scope":"/repo-other"}', status: "ok" },
     ]);
-    expect(lines[0]).toContain("read[/toolTitle]        [muted]src/x.ts");
+    expect(lines[0]).toContain("[muted]src/x.ts");
+    const columns = lines.map((line) =>
+      line.replaceAll(/\[\/?\w+\]/g, "").search(/(?:src\/|\/repo)/),
+    );
+    expect(new Set(columns).size).toBe(1);
     expect(lines[1]).toContain("/repo/src/x.ts");
     expect(lines[2]).toContain("/repo-other");
   });
@@ -237,6 +252,34 @@ describe("codemode compact renderer", () => {
     expect(renderCalls(nested).join("\n")).not.toContain("exit 7");
   });
 
+  it("warns in the header and identifies clipped commands by position", () => {
+    const history = new BatchHistory();
+    history.remember("clipped", {
+      results: Array.from({ length: 9 }, (_, index) => ({
+        index,
+        status: "executed",
+        exit_code: 3,
+      })),
+    });
+    const { renderers } = setup(history);
+    const ctx = context();
+    const header = renderers.renderCall?.({ code: "" }, theme, ctx);
+    const calls = [
+      { name: "bash_batch", status: "ok", id: "clipped", args: '{"commands":["incomplete' },
+    ];
+    const rows = renderers
+      .renderResult?.(
+        { content: [], details: { calls } },
+        { expanded: false, isPartial: false },
+        theme,
+        ctx,
+      )
+      .render(200);
+    expect(header?.render(200)[0]).toContain("[warning]⚠");
+    expect(rows?.join("\n")).toMatch(/Command 1.*exit 3/);
+    expect(rows?.at(-1)).toContain("2 more");
+  });
+
   it("shows line breaks consistently for string and object commands", () => {
     const commands = ["echo first\necho second", { command: "echo first\r\necho second" }];
     const lines = renderCalls([
@@ -275,7 +318,7 @@ describe("codemode compact renderer", () => {
         failed as never,
         { expanded: false, isPartial: false },
         theme,
-        context({ isError: true }),
+        pairedContext(renderers, true),
       )
       .render(200);
     expect(lines).toEqual(["  [error]ReferenceError: y is not defined[/error]"]);

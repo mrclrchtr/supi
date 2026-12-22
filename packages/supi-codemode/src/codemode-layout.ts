@@ -109,7 +109,7 @@ export function commandRows(
   const more = clipped && limit < budget;
   const rows = selected.map(({ command, status, failed }, index) => {
     const branch = !more && index === selected.length - 1 ? "└" : "├";
-    const prefix = `    ${theme.fg("dim", clipped && !more && index === selected.length - 1 ? "├ …" : branch)} `;
+    const prefix = `    ${theme.fg("dim", clipped && !more && index === selected.length - 1 ? `├ … ${items.length - limit} more ·` : branch)} `;
     const label = theme.fg("muted", command);
     if (status === undefined) return prefix + label;
     if (!failed) return `${prefix + theme.fg("success", "✓")} ${label}`;

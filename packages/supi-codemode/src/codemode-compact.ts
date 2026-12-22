@@ -156,7 +156,7 @@ export function createCodemodeCompactRenderers(
       }
       const calls = nestedCalls(result.details);
       // HTML export draws the call immediately, before the result is available.
-      const separateStatus = state.callDrawn;
+      const separateStatus = state.callDrawn !== false;
       const statusAt = (width: number) =>
         statusLine(
           {
@@ -236,10 +236,10 @@ function groupDetail(
   history?: BatchHistory,
 ): Pick<CallGroup, "detail" | "commands" | "outcomes" | "failedCommands"> {
   if (call.name !== "bash_batch") return { detail: callDetail(call.args, call.name, cwd) };
-  const commands = batchCommands(call.args);
   const outcomes = call.id && call.status !== "running" ? history?.get(call.id) : undefined;
+  const commands = batchCommands(call.args) ?? outcomes?.map((_, index) => `Command ${index + 1}`);
   const failedCommands = outcomes?.filter((status) => status !== 0).length ?? 0;
-  const count = commands?.length ?? outcomes?.length;
+  const count = commands?.length;
   const summary = count
     ? `${count} ${count === 1 ? "command" : "commands"}`
     : "commands unavailable";
