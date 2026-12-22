@@ -7,6 +7,8 @@ disable-model-invocation: true
 
 # Gather retrospectives
 
+For replay, skip collection and classification. Run `node "<absolute-skill-directory>/scripts/analysis.mjs" --replay "/absolute/evidence.json"` with its sibling `analysis.json`. Report the recomputed counts and cited refs, not a reconstruction of the original prose. Never rescan or call a model to fill gaps. A missing analysis means no completed replay is available.
+
 ## Ask for scope first
 
 When the request leaves the scope open, ask the user in one question round before collecting (use `ask_user` when available). If the request already sets a scope, apply it and use the recommended defaults for unstated dimensions without asking. Never ask in non-interactive runs; use the defaults instead.
@@ -23,7 +25,7 @@ Each successful collection records its start time for its scope, so the next `--
 
 ## Collect once
 
-Resolve the script relative to this skill directory and run directly:
+Use the user's output directory if specified (replace the first line below); otherwise use a temporary directory. To keep results, users must specify a directory. Never commit or upload outputs. Use new paths throughout, including for drafts and intermediate files. If a target exists, stop rather than replace it.
 
 ```bash
 output_dir=$(mktemp -d)
@@ -61,23 +63,23 @@ This selection has its own display completion; `summary` still describes the who
 
 ## Find themes
 
-With 10 or more reports, build themes in this order:
+With 10 or more reports, analyze themes. For smaller gathers, summarize individual reports directly unless analyzing themes. For any theme analysis, regardless of size, follow all steps below, including classification and validation. First run `node "<absolute-skill-directory>/scripts/analysis.mjs" --start "$output_dir/evidence.json"` and keep its JSON as `selection`. For an explicit subset, append comma-separated refs in snapshot order and pass the same `--refs` to export and metrics. If `analysis.json` exists, replay it or copy the unchanged evidence into a fresh user-approved directory for a new analysis. Finish before summarizing.
 
 1. Before reading prose, run `node "<absolute-skill-directory>/scripts/collect.mjs" --read "$output_dir/evidence.json" --metrics "$output_dir/metrics.json"`. Query `total`, `bySource` and `byRevision[source][revision]` in that file. Report Tool Selection by revision: separate moments, reports and runs; distinguish missing answers, absent text and unknown parse results. Check each busiest session share. Count delegated and Reviewer Runs even if assessment failed. Use each sum's measured count; null means unmeasured. For direct use, compare `usedWhenAvailable` with `availableWithUsageData` in `tools` or `toolFamilies` (one run may call several `code_*` tools). Report unknown availability separately from `usedWhenUnlisted` and `callsWhenUnlisted` (outside the starting set). Prose cannot establish nested calls.
 2. Extract each report's bold headings in a script and read the list in full. A heading that most reports share comes from the retrospective prompt (for example its Code Intelligence section) and is a question, not a theme: extract the text under it as well and read those answers.
-3. Group the headings and those answers into candidate themes yourself. Give each theme concrete inclusion and exclusion criteria with sanitized examples: for noisy text search, include “hundreds of irrelevant matches buried the definition”; exclude “reading the whole document and printing the Git diff clipped both outputs” (truncation alone says nothing about search precision). Give each theme a stable ID, and name the producer it applies to when only one produces it (for example, reviewer submissions concern `supi-review` only).
+3. Group the headings and those answers into candidate themes yourself. Give each theme concrete inclusion and exclusion criteria with invented examples, never verbatim report excerpts: for noisy text search, include “hundreds of irrelevant matches buried the definition”; exclude “reading the whole document and printing the Git diff clipped both outputs” (truncation alone says nothing about search precision). Give each theme a stable ID, and name the producer it applies to when only one produces it (for example, reviewer submissions concern `supi-review` only).
 4. Count with the Jev classifier: one call per report, one bool question per theme, the report text as state. For a question the prompt asked, how many reports answered it says little; add a choice question over the reasons the answers give, and report the reason split. Count that split only over reports from the producers whose prompt asks the question; the shared heading shows which those are.
 5. [Validate each theme](#validate-each-theme) before reporting counts. Never adjust totals by hand.
-6. For each released count, use the same run's hits to compute distinct sessions and hits per project. Cite the highest-scoring reviewed true hit. Three reports from one session are one observation seen three times, and a theme found in one project may be that project's problem.
+6. [Finish the analysis](#finish-the-analysis). Use its counts, distinct sessions, hits per project and citation (highest-scoring reviewed true hit). Three reports from one session are one observation seen three times, and a theme found in one project may be that project's problem.
 7. Read the passage of each theme's cited report. The symptom and any proposal you report must be stated there; a proposal the passage lacks is your own idea and stays out.
 8. Report every released theme with at least two hits using its exact classifier count. Name withheld themes separately with a reason, never a count. Agent self-misuse themes may share one bullet, ranked by its largest count and citing the report for that count. Dropping a theme silently hides friction the user asked about, so keep every remaining released theme with at least two hits on the further-themes line.
 
 ### Validate each theme
 
-In Codemode, use `tools.write` to save a new temporary JSON input per theme and step in the output directory. Use a fixed seed, the exact criterion, and one score per eligible report ref (retry failed refs once with the same criterion before validation, then use null for remaining failures; retries are not refinements). Omit report text. Example:
+In Codemode, use `tools.write` to save a new temporary JSON input per theme and step in the output directory. Use a fixed seed, the exact Jev question object as `criterion`, and one score per eligible report ref (retry failed refs once with the same criterion before validation, then use null for remaining failures; retries are not refinements). Omit report text. Example:
 
 ```json
-{"theme":"search","seed":"audit-1","rounds":[{"criterion":"Irrelevant text search matches, not clipped reads or diffs","scores":{"A":0.99,"B":0.94,"C":0.8}}]}
+{"theme":"search","seed":"audit-1","rounds":[{"criterion":{"type":"bool","instructions":"Noisy search?","criteria":{"true":"Irrelevant matches","false":"Clipping alone"}},"model":{"provider":"openrouter","model":"~typesafe/jev-latest"},"scores":{"A":0.99,"B":0.94,"C":0.8}}]}
 ```
 
 Run via `tools.bash`, using fresh paths. Keep the inputs and returned audit records locally beside the evidence.
@@ -92,9 +94,24 @@ Read the last array entry. For `review`, reread **every** pending ref against th
 - `report`: use `count`. For `qualify`, use the unchanged count **with** “9/10 checked hits correct” wherever shown. Only a second sample of ten may tolerate one new error.
 - `withhold`: give the reason only. This includes a known false hit still counted, a failed classification, or a failed second review. Also withhold if review or refinement cannot be completed; record why alongside the audit.
 
+### Finish the analysis
+
+In Codemode, assemble only this run's latest inputs (both rounds when refined) into a fresh JSON file in the output directory. Use `{selection, requested, themes, choices}`:
+
+- `requested`: requested `{provider, model}` (model ID). On each round and choice question record `model: {provider, model}` from the classifier result, not a guessed alias resolution.
+- `themes`: array of validation inputs above, including `judgments` by ref on each round. Add `sources` (array of producer names) to the theme for producer-specific questions. Otherwise all selected reports with text are eligible.
+- `choices`: array of `{id, sources, model, criterion, answers}` for reason splits. Supply the exact choice question as `criterion`, and only `{choice, probabilities, confidence}` per eligible ref in `answers`. Use unique question IDs. Use an empty array for an absent question kind. If there are no questions at all, report that no theme analysis was performed; do not invent model data.
+- After one retry record failures as `null`, never error messages. Exclude report text, raw responses and credentials. If ending early, add `stopped: true`, retaining pending rounds. An unexpected interruption leaves only intermediate files.
+
+```bash
+node "<absolute-skill-directory>/scripts/analysis.mjs" --finish "$output_dir/evidence.json" < "$input"
+```
+
+This creates `analysis.json` once. Flag `incomplete` separately from incomplete scan coverage. Do not publish unfinished themes or incomplete reason splits. A completed review can legitimately withhold a theme.
+
 ## Summarize
 
-The summary's length comes from its structure: a fixed set of single lines plus at most seven detailed findings. The reader wants themes they can act on; the evidence file already holds every count and record, so do not repeat it. Long summaries are the most common failure here, so write to these budgets rather than trimming afterwards:
+The summary's length comes from its structure: a fixed set of single lines plus at most seven detailed findings. The reader wants themes they can act on; the local files hold the counts and records, so do not repeat it. Long summaries are the most common failure here, so write to these budgets rather than trimming afterwards:
 
 1. **Scope and coverage, one sentence of at most 45 words:** workspace, dates, sources, unique reports (by producer) and the sessions they come from, duplicates excluded, and whether coverage is complete. With more than one project in `summary.byProject`, name each with its report count. Name a limit only when coverage is incomplete.
 2. **Findings, one bullet of at most 30 words for each of the seven released themes with the most reports, largest first:** the theme, its owner (package, shared tool, handoff quality, project, or agent misuse), the count as a share (`5 of 14 supi-review` for a single-producer theme, otherwise of all reports), its session count, the project when all hits come from one of several, the concrete symptom, and a footnote number. Add a proposal only when the cited report states one. Merge themes from the same report into one bullet.
@@ -103,7 +120,7 @@ The summary's length comes from its structure: a fixed set of single lines plus 
 5. **Positives:** one line, only if any.
 6. **Effort, one line, only when reports carry `metrics`:** per producer, the runs measured, total minutes, cost, and tool errors.
 7. **Sources, one line:** each footnote as `ref` plus the session file's timestamp to the second and the line, such as `[1] R-c109265eb43f1ce6 (2026-11-21T20-38-11:238)`; never abbreviate file names with ellipses.
-8. **Caveat and evidence, one line:** self-reports are unverified, sample-checked classifier counts are not prevalence estimates, proposals are untested, plus the absolute `evidenceFile` path (temporary).
+8. **Caveat and evidence, one line:** self-reports are unverified, sample-checked classifier counts are not prevalence estimates, proposals are untested, plus absolute paths to evidence and, when created, analysis. Mark temporary paths.
 
 Example finding: `- **Diff paging costly** (supi-review; 5 of 14, 3 sessions): a 4,264-line diff took four full reads [3].`
 

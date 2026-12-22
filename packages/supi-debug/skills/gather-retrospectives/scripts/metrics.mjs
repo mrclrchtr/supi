@@ -3,11 +3,14 @@ import { countSelection, emptySelection, TOOL_SELECTION_FAMILIES } from "./tool-
 
 const isRun = (record) => PRODUCERS[record.source] === "agent-run-retrospective";
 
+/** Group reports from copied sessions together, falling back to the file for older snapshots. */
+export const sessionOf = (record) => record.sessionId || record.sessionFile;
+
 function concentration(records) {
   const counts = new Map();
   let busiest = 0;
   for (const record of records) {
-    const session = record.sessionId || record.sessionFile;
+    const session = sessionOf(record);
     const count = (counts.get(session) ?? 0) + 1;
     counts.set(session, count);
     busiest = Math.max(busiest, count);

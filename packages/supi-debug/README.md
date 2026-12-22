@@ -112,6 +112,8 @@ Start the `gather-retrospectives` skill with a question:
 
 It collects stored Agent Run retrospectives and `/supi-tooling-retro` reports from your session files and writes a summary of at most 250 words: the main themes with their counts and sources, positives, and measured effort. By default it reads sessions of the current directory tree from all dates; other projects need an explicit scope, and it asks when the scope is open. Sibling worktrees of one repository count as one project. Theme counts come from a classifier and can vary between runs. The skill checks a sample of matches and flags or withholds unreliable counts.
 
+When analyzing themes, the skill saves the original decisions in `analysis.json` beside `evidence.json`. Ask the skill to replay those two files to recover counts and citations without another model call or session scan. Output is temporary by default. Specify a local output directory to keep the files, and keep them private.
+
 The skill records when it last gathered for a scope, so you can ask later for only newer reports. Reports from `/supi-tooling-retro` runs before the command stored them are not found.
 
 ### Measure past tool usage and conversations
@@ -159,7 +161,7 @@ The `debug` tool is in every request, also while capture is off. The other two t
 |---|---|
 | Every request | ~300 tokens for `debug` |
 | Opt-in | ~450 tokens for `tui_render` after you turn on **TUI Render Tool**; ~350 tokens for `cache_forensics` after you turn on **Cache Forensics Tool** |
-| When used | A `debug` call or a `/supi-debug` report adds the selected events as text; use filters and `limit` to keep it small. `cache_forensics` returns at most 50 findings by default and writes larger results to a temporary file. On the main path, `/supi-tooling-retro` adds a prompt of ~2,250 tokens (~2,950 with `code_*` or `codemode` tools) and the report. `gather-retrospectives` adds ~5,000 tokens of instructions and at most 16 KB of reports per collector page; `session-analytics` adds ~2,050 tokens of instructions. |
+| When used | A `debug` call or a `/supi-debug` report adds the selected events as text; use filters and `limit` to keep it small. `cache_forensics` returns at most 50 findings by default and writes larger results to a temporary file. On the main path, `/supi-tooling-retro` adds a prompt of ~2,250 tokens (~2,950 with `code_*` or `codemode` tools) and the report. `gather-retrospectives` adds ~5,750 tokens of instructions and at most 16 KB of reports per collector page; `session-analytics` adds ~2,050 tokens of instructions. |
 | Outside your conversation | On the side branch, `/supi-tooling-retro` sends one or more model requests with your conversation and the prompt. **Agent Run Retrospectives** adds one model request at the end of each completed Delegation or Reviewer Run, with that run's context. |
 
 To reduce the cost, hide `debug` for one session with `/supi-capabilities` from `supi-extras`, or uninstall the package when you do not debug SuPi.

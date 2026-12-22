@@ -2,6 +2,7 @@
 
 ## [22.1.0]
 
+- Replay `gather-retrospectives` theme counts and citations from local evidence and analysis files without rescanning sessions or calling a model ([#920](https://github.com/mrclrchtr/supi/issues/920)).
 - `gather-retrospectives` checks sampled hits against report text and qualifies or withholds unreliable theme counts ([#918](https://github.com/mrclrchtr/supi/issues/918)).
 
 ## [22.0.0]

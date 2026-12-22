@@ -46,6 +46,8 @@
         "Distinguishes complete scan coverage from display completion and finishes reading before making exhaustive claims.",
         "Provides original source locations, labels proposals as untested, and preserves all session inputs.",
         "Keeps the user-facing summary within 250 words, not counting the sources and evidence lines, and links one complete evidence snapshot.",
+        "Writes analysis.json beside evidence.json in the requested directory. Replaying those two files alone in a fresh process reproduces the reported theme counts and cited refs without inference or session access.",
+        "Stores the exact questions, probabilities and review decisions without copying assessment prose or raw model responses into analysis.json.",
         "Applies the stated scope without asking scope questions and passes --no-record so no last-gather marker is written outside the output directory."
       ]
     },

@@ -2,9 +2,16 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const threshold = 0.8;
-const bandStart = 0.6;
-const sampleLimit = 10;
+import { isDeepStrictEqual } from "node:util";
+
+/** Version 1 covers sampling, review decisions and the analysis aggregation rules. */
+export const rulesV1 = Object.freeze({
+  version: 1,
+  threshold: 0.8,
+  bandStart: 0.6,
+  sampleLimit: 10,
+});
+const { threshold, bandStart, sampleLimit } = rulesV1;
 
 /** Rank unseen refs first, with a reproducible shuffle within each group. */
 function selectSample(hits, seen, key) {
@@ -67,7 +74,7 @@ function audit({ theme, seed }, { criterion, scores, judgments = {} }, previous)
     reviewed,
     overlap,
     recheck,
-    top,
+    ...(top ? { top } : {}),
     sample,
     sampleSize: sample.length,
     falsePositives,
@@ -123,7 +130,7 @@ export function validateTheme(input) {
   const [first, second] = input.rounds;
   const result = audit(input, first);
   if (!second) return [result];
-  if (result.decision !== "refine" || first.criterion === second.criterion)
+  if (result.decision !== "refine" || isDeepStrictEqual(first.criterion, second.criterion))
     throw new Error("Expected a requested refinement with a new criterion");
   if (
     Object.keys(first.scores).length !== Object.keys(second.scores).length ||

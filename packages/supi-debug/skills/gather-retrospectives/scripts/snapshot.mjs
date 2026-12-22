@@ -4,8 +4,8 @@ import { retrospectiveMetrics } from "./metrics.mjs";
 import { FAILURE_REASONS, isProducer, PRODUCER_NAMES } from "./producers.mjs";
 import { countSelection, emptySelection } from "./tool-selection.mjs";
 
-// Snapshots written before projects were resolved carry only the session working directory.
-const projectOf = (record) => record.project ?? record.cwd ?? "unknown";
+/** Snapshots written before projects were resolved carry only the session working directory. */
+export const projectOf = (record) => record.project ?? record.cwd ?? "unknown";
 
 /**
  * Count deduplicated reports, not independent experiments or all sessions scanned. `byProject`
@@ -100,7 +100,12 @@ function countToolSelection(summary, record) {
 
 /** Snapshot reads never discover storage or open original session files. */
 export async function readEvidence(path) {
-  const evidence = JSON.parse(await readFile(path, "utf8"));
+  return parseEvidence(await readFile(path, "utf8"));
+}
+
+/** Parse snapshot JSON and reject invalid evidence before using its records. */
+export function parseEvidence(json) {
+  const evidence = JSON.parse(json);
   if (
     evidence.version !== 1 ||
     !evidence.filters ||
