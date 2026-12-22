@@ -6,11 +6,13 @@ This document defines the preferred internal architecture for SuPi packages that
 
 Every registered tool keeps its public surface in one place: its per-tool directory under `src/tool/` (§ Per-tool directory layout). Do not hand-maintain the same names or enum values in schemas, routers, status views, and tests.
 
+Each `src/tool/<name>/spec.ts` must export exactly one static spec object whose `name` matches the directory. The schema audit imports this object without creating a session. A factory alone is not discoverable.
+
 A tool's `spec.ts` owns:
 
 - canonical name and label
 - parameter schemas and native result `outputSchema` (declared locally or in a paired `structured.ts` / `structured-schema.ts`)
-- execution bindings — `execute` lives on the spec object when it needs no runtime dependencies; when a tool's schema or execute is dynamic (depends on catalog or session state), `spec.ts` exports the factory (e.g. a parameter builder or execute factory) and `register.ts` evaluates it at registration time
+- execution bindings — put `execute` on the spec when it needs no runtime dependencies. For dynamic parameters or execution, export the factory alongside the static spec and bind its result at registration time.
 - concise purpose and substrate metadata
 - `annotations` — audited behavior hints (§ Namespaces and annotations)
 
