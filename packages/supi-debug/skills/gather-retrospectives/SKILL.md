@@ -65,25 +65,45 @@ With 10 or more reports, build themes in this order:
 
 1. Count what the fields already record, in a script, before reading prose: per producer, the reports carrying `metrics` and their summed `durationMs`, `cost`, and `toolErrors`. Whether a run called a tool is a fact in `metrics.tools`, and whether it had the tool is a fact in `metrics.availableTools`; count both there, because a classifier reading the prose only estimates them. Without `availableTools`, say that availability is unknown instead of treating non-use as a choice; for `supi-debug` reports, the `session-analytics` skill's `tool-availability` export can supply it. Take the Tool Selection reason codes from `summary.toolSelection` and `toolSelection`, not from a classifier, and state how many reports were `parsed`, `invalid`, and `missing`.
 2. Extract each report's bold headings in a script and read the list in full. A heading that most reports share comes from the retrospective prompt (for example its Code Intelligence section) and is a question, not a theme: extract the text under it as well and read those answers.
-3. Group the headings and those answers into candidate themes yourself. Write each theme as a concrete criterion, and name the producer it applies to when only one produces it (for example, reviewer submissions concern `supi-review` only).
+3. Group the headings and those answers into candidate themes yourself. Give each theme concrete inclusion and exclusion criteria with sanitized examples: for noisy text search, include “hundreds of irrelevant matches buried the definition”; exclude “reading the whole document and printing the Git diff clipped both outputs” (truncation alone says nothing about search precision). Give each theme a stable ID, and name the producer it applies to when only one produces it (for example, reviewer submissions concern `supi-review` only).
 4. Count with the Jev classifier: one call per report, one bool question per theme, the report text as state. For a question the prompt asked, how many reports answered it says little; add a choice question over the reasons the answers give, and report the reason split. Count that split only over reports from the producers whose prompt asks the question; the shared heading shows which those are.
-5. Count hits above 0.8 probability. Reread the 0.6–0.8 band yourself; a theme whose hits sit mostly there is cut badly, so rewrite or drop it. Every reported count comes from a classifier run: after rewriting a criterion, rerun it and use that result instead of adjusting a number by hand.
-6. For each theme, have the script also return the distinct `session` count, the hits per `project`, and the highest-probability `ref`. Three reports from one session are one observation seen three times, and a theme found in one project may be that project's problem.
+5. [Validate each theme](#validate-each-theme) before reporting counts. Never adjust totals by hand.
+6. For each released count, use the same run's hits to compute distinct sessions and hits per project. Cite the highest-scoring reviewed true hit. Three reports from one session are one observation seen three times, and a theme found in one project may be that project's problem.
 7. Read the passage of each theme's cited report. The symptom and any proposal you report must be stated there; a proposal the passage lacks is your own idea and stays out.
-8. Report every counted theme with at least two hits, using its exact count, not a range. Agent self-misuse themes may share one bullet, ranked by its largest count and citing the report for that count. Dropping a theme silently hides friction the user asked about, so every theme beyond the detailed bullets is still named with its count, and a theme you counted and then dropped is named with its count and the reason.
+8. Report every released theme with at least two hits using its exact classifier count. Name withheld themes separately with a reason, never a count. Agent self-misuse themes may share one bullet, ranked by its largest count and citing the report for that count. Dropping a theme silently hides friction the user asked about, so keep every remaining released theme with at least two hits on the further-themes line.
+
+### Validate each theme
+
+In Codemode, use `tools.write` to save a new temporary JSON input per theme and step in the output directory. Use a fixed seed, the exact criterion, and one score per eligible report ref (null on failure). Omit report text. Example:
+
+```json
+{"theme":"search","seed":"audit-1","rounds":[{"criterion":"Irrelevant text search matches, not clipped reads or diffs","scores":{"A":0.99,"B":0.94,"C":0.8}}]}
+```
+
+Run via `tools.bash`, using fresh paths. Keep the inputs and returned audit records locally beside the evidence.
+
+```bash
+node "<absolute-skill-directory>/scripts/validate-themes.mjs" < "$input" > "$audit"
+```
+
+Read the last array entry. For `review`, reread **every** pending ref against the criterion (use the frozen reports or `--refs`). Add `"judgments":{"A":true,"B":false,"C":false}` to that round, true only for an actual match, then run the helper again. It samples up to ten unique hits (>0.8), checks the top hit and tracks the 0.6–0.8 band separately. Borderline misses never count as false positives.
+
+- `refine`: a false hit or more borderline reports than hits. Sharpen the criterion and rerun Jev over **all** originally eligible reports for this theme once. Append the new criterion and scores as round two, retaining the first round and seed. Judge pending refs afresh: the new sample prefers unseen hits, records overlap and checks previous false positives separately.
+- `report`: use `count`. For `qualify`, use the unchanged count **with** “9/10 checked hits correct” wherever shown. Only a second sample of ten may tolerate one new error.
+- `withhold`: give the reason only. This includes a known false hit still counted, a failed classification, or a failed second review. Also withhold if review or refinement cannot be completed; record why alongside the audit.
 
 ## Summarize
 
 The summary's length comes from its structure: a fixed set of single lines plus at most seven detailed findings. The reader wants themes they can act on; the evidence file already holds every count and record, so do not repeat it. Long summaries are the most common failure here, so write to these budgets rather than trimming afterwards:
 
 1. **Scope and coverage, one sentence of at most 45 words:** workspace, dates, sources, unique reports (by producer) and the sessions they come from, duplicates excluded, and whether coverage is complete. With more than one project in `summary.byProject`, name each with its report count. Name a limit only when coverage is incomplete.
-2. **Findings, one bullet of at most 30 words for each of the seven themes with the most reports, largest first:** the theme, its owner (package, shared tool, handoff quality, project, or agent misuse), the count as a share (`5 of 14 supi-review` for a single-producer theme, otherwise of all reports), its session count, the project when all hits come from one of several, the concrete symptom, and a footnote number. Add a proposal only when the cited report states one. Merge themes from the same report into one bullet.
-3. **Further themes, one line, only if any:** every remaining counted theme as name and count, and every dropped theme with its reason, such as `Further: hook noise 3, late lint rules 2; dropped: unverified findings 24 (criterion too broad)`.
+2. **Findings, one bullet of at most 30 words for each of the seven released themes with the most reports, largest first:** the theme, its owner (package, shared tool, handoff quality, project, or agent misuse), the count as a share (`5 of 14 supi-review` for a single-producer theme, otherwise of all reports), its session count, the project when all hits come from one of several, the concrete symptom, and a footnote number. Add a proposal only when the cited report states one. Merge themes from the same report into one bullet.
+3. **Further themes, one line, only if any:** remaining released themes with counts, then withheld themes with reasons only, e.g. `Further: hook noise 3; withheld: noisy search (repeated false hits)`.
 4. **Prompt-asked questions, one line each:** the field count from step 1 first (such as `0 of 24 measured runs called a code_* tool`), then the reason split (Tool Selection codes from step 1, other reasons from step 4) with the number of reports it covers, kept apart from the findings because the prompt, not friction, produced the answers.
 5. **Positives:** one line, only if any.
 6. **Effort, one line, only when reports carry `metrics`:** per producer, the runs measured, total minutes, cost, and tool errors.
 7. **Sources, one line:** each footnote as `ref` plus the session file's timestamp to the second and the line, such as `[1] R-c109265eb43f1ce6 (2026-11-21T20-38-11:238)`; never abbreviate file names with ellipses.
-8. **Caveat and evidence, one line:** self-reports are unverified, counts come from a classifier, proposals are untested, plus the absolute `evidenceFile` path (temporary).
+8. **Caveat and evidence, one line:** self-reports are unverified, sample-checked classifier counts are not prevalence estimates, proposals are untested, plus the absolute `evidenceFile` path (temporary).
 
 Example finding: `- **Diff paging costly** (supi-review; 5 of 14, 3 sessions): a 4,264-line diff took four full reads [3].`
 

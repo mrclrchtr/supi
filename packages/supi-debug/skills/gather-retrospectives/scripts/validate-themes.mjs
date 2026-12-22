@@ -1,0 +1,127 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const threshold = 0.8;
+const bandStart = 0.6;
+const sampleLimit = 10;
+
+/** Rank unseen refs first, with a reproducible shuffle within each group. */
+function selectSample(hits, seen, key) {
+  return hits
+    .map((ref) => ({
+      ref,
+      seen: Number(seen.has(ref)),
+      rank: createHash("sha256")
+        .update(JSON.stringify([...key, ref]))
+        .digest("hex"),
+    }))
+    .sort((a, b) => a.seen - b.seen || a.rank.localeCompare(b.rank))
+    .slice(0, sampleLimit)
+    .map((item) => item.ref);
+}
+
+function audit({ theme, seed }, { criterion, scores, judgments = {} }, previous) {
+  const round = previous ? 2 : 1;
+  const seen = new Set(previous?.reviewed);
+  const recheck = previous?.falsePositives ?? [];
+  const refs = Object.keys(scores).sort((a, b) => a.localeCompare(b));
+  const failures = refs.filter(
+    (ref) => !Number.isFinite(scores[ref]) || scores[ref] < 0 || scores[ref] > 1,
+  );
+  if (failures.length)
+    return {
+      theme,
+      seed,
+      criterion,
+      round,
+      failures,
+      decision: "withhold",
+      reason: "incomplete classification",
+    };
+  const hits = refs.filter((ref) => scores[ref] > threshold);
+  const borderline = refs.filter((ref) => scores[ref] >= bandStart && scores[ref] <= threshold);
+  const [top] = hits.sort((a, b) => scores[b] - scores[a]);
+  const sample = selectSample(hits, seen, [seed, theme, round]);
+  const overlap = sample.filter((ref) => seen.has(ref));
+  const required = [...new Set([...sample, ...borderline, ...recheck, ...(top ? [top] : [])])];
+  const pending = required.filter((ref) => typeof judgments[ref] !== "boolean");
+  const reviewed = required.filter((ref) => typeof judgments[ref] === "boolean");
+  const falsePositives = required.filter(
+    (ref) => scores[ref] > threshold && judgments[ref] === false,
+  );
+  const errors = sample.filter((ref) => judgments[ref] === false).length;
+  const missed = borderline.filter((ref) => judgments[ref] === true);
+  const result = {
+    theme,
+    seed,
+    criterion,
+    round,
+    threshold,
+    bandStart,
+    pending,
+    reviewed,
+    overlap,
+    recheck,
+    top,
+    sample,
+    sampleSize: sample.length,
+    falsePositives,
+    borderline,
+    missed,
+  };
+  if (pending.length) return { ...result, decision: "review" };
+  result.correct = sample.length - errors;
+  if (borderline.length > hits.length)
+    return {
+      ...result,
+      decision: previous ? "withhold" : "refine",
+      reason: "more borderline reports than hits",
+    };
+  if (recheck.some((ref) => scores[ref] > threshold))
+    return { ...result, decision: "withhold", reason: "known false positive still counted" };
+  if (falsePositives.length) {
+    if (!previous) return { ...result, decision: "refine" };
+    if (sample.length < sampleLimit || errors !== 1 || falsePositives.length > errors)
+      return { ...result, decision: "withhold", reason: "failed hit review" };
+    return { ...result, decision: "qualify", count: hits.length };
+  }
+  return { ...result, decision: "report", count: hits.length };
+}
+
+/** Replay the theme audit from classifier scores and independent passage judgments. */
+export function validateTheme(input) {
+  if (
+    !input.theme ||
+    !input.seed ||
+    !Array.isArray(input.rounds) ||
+    ![1, 2].includes(input.rounds.length)
+  )
+    throw new Error("Provide a theme, seed and one or two rounds");
+  for (const { criterion, scores } of input.rounds) {
+    if (
+      !criterion ||
+      !scores ||
+      typeof scores !== "object" ||
+      Array.isArray(scores) ||
+      !Object.keys(scores).length
+    )
+      throw new Error("Each round needs a criterion and scores by ref");
+  }
+  const [first, second] = input.rounds;
+  const result = audit(input, first);
+  if (!second) return [result];
+  if (result.decision !== "refine" || first.criterion === second.criterion)
+    throw new Error("Expected a requested refinement with a new criterion");
+  if (
+    Object.keys(first.scores).length !== Object.keys(second.scores).length ||
+    Object.keys(first.scores).some((ref) => !Object.hasOwn(second.scores, ref))
+  )
+    throw new Error("Rerun over the same refs");
+  return [result, audit(input, second, result)];
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const input = JSON.parse(readFileSync(0, "utf8"));
+  process.stdout.write(`${JSON.stringify(validateTheme(input))}\n`);
+}

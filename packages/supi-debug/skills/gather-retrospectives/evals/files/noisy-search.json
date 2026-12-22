@@ -1,0 +1,48 @@
+{
+  "theme": "search",
+  "seed": "example",
+  "reports": {
+    "A": "Text search returned hundreds of irrelevant matches in generated files.",
+    "B": "Reading the full document and printing the Git diff both clipped the output.",
+    "C": "A literal search mostly matched unrelated examples.",
+    "D": "The search found exactly the requested definition.",
+    "E": "Git status output was cut off.",
+    "F": "The tests were slow.",
+    "G": "A file read hit the output limit.",
+    "H": "A narrow search took several seconds.",
+    "I": "The compiler reported a type error.",
+    "J": "A test timed out."
+  },
+  "rounds": [
+    {
+      "criterion": "Did noisy search results hinder the task?",
+      "scores": {
+        "A": 0.99,
+        "B": 0.94,
+        "C": 0.91,
+        "D": 0.1,
+        "E": 0.6,
+        "F": 0.1,
+        "G": 0.8,
+        "H": 0.2,
+        "I": 0.1,
+        "J": 0.1
+      }
+    },
+    {
+      "criterion": "Count irrelevant text search matches; exclude truncation of document reads or Git output.",
+      "scores": {
+        "A": 0.99,
+        "B": 0.1,
+        "C": 0.91,
+        "D": 0.1,
+        "E": 0.1,
+        "F": 0.1,
+        "G": 0.2,
+        "H": 0.2,
+        "I": 0.1,
+        "J": 0.1
+      }
+    }
+  ]
+}

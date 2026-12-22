@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.1.0]
+
+- `gather-retrospectives` checks sampled hits against report text and qualifies or withholds unreliable theme counts ([#918](https://github.com/mrclrchtr/supi/issues/918)).
+
 ## [22.0.0]
 
 - Preview a running tool call with `tui_render` without executing it again. With SuPi Extras, check the compact Bash Land spinner at a chosen elapsed time ([#899](https://github.com/mrclrchtr/supi/issues/899)).

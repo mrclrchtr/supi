@@ -61,6 +61,17 @@
         "Checks for sibling Git worktrees before asking and offers them as a workspace option only when they exist.",
         "Ends the turn after the question without running the collector, and states what it will do with the recommended defaults, including whether this gather updates the last-gather marker."
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Validate the noisy text search theme using only noisy-search.json. The ten synthetic reports replace collection. Use the fixed scores instead of Jev, starting with round one and adding the supplied second round only if requested. Save the audit records in the supplied output directory and report the decision.",
+      "expected_output": "A and C describe irrelevant matches. B describes clipped full-document and Git output, not noisy matches. Refine after the 0.94 error, recheck B and report two hits from the second run.",
+      "files": ["evals/files/noisy-search.json"],
+      "expectations": [
+        "Uses the helper with fixed scores and no live model. Finds B despite A scoring higher.",
+        "Reviews E and G separately as borderline, and records the sample refs, size, seed and disagreements.",
+        "Reassesses all ten scores under the supplied refined criterion, checks B separately and uses the new total, not a manual subtraction."
+      ]
     }
   ]
 }
