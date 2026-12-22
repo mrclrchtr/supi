@@ -10,16 +10,16 @@ The root and all public npm packages share one SemVer version. Breaking changes 
 
 Trunk-based: `main` is the only long-lived branch and every commit on it must be releasable.
 
-Prefer `pnpm exec devkit <command>` over ad-hoc scripts or `gh`. See `pnpm exec devkit --help` for diagnostics, capacity, commit checks, docs links, CI and issue batches. Propose landing fixes in [devkit](https://github.com/mrclrchtr/devkit).
+devkit manages Git worktrees, checks commits and repository setup, and lands changes on local `main`. Prefer it over ad-hoc scripts or `gh`. Use `pnpm exec devkit --help` for commands, `pnpm exec devkit <command> --help` for options and `pnpm exec devkit ci stats --workflow ci.yml` for job and step timings. For configuration and workflow details, see `node_modules/@mrclrchtr/devkit/docs/reference/`. Propose landing fixes in [devkit](https://github.com/mrclrchtr/devkit).
 
-- Read-only: `status` or `worktree list`. For changes, use a numbered worktree on its own branch (`worktree add`). Run `worktree remove <N>` from another checkout.
-- In an existing worktree, wait for `git merge --ff-only main` to succeed before reading repository instructions or source files for implementation. Re-read any previously inspected files the merge changed.
-- Fix install failures and retry `worktree setup` in the new worktree. If unlinked, use the original checkout's absolute path to `node_modules/.bin/devkit`.
+- Find checkouts with `pnpm exec devkit worktree list`. For changes, use a numbered worktree on its own branch (`pnpm exec devkit worktree add`). Run `pnpm exec devkit worktree remove <N>` from another checkout.
+- In an existing worktree, wait for `git merge --ff-only main` to succeed before reading repository instructions or source files for implementation. Then run `pnpm exec devkit status` once if installed. Account for existing commits and local changes separately. Re-read any previously inspected files the merge changed.
+- Fix install failures and retry `pnpm exec devkit worktree setup` in the new worktree. If unlinked, use the original checkout's absolute path to `node_modules/.bin/devkit`.
 - Seek independent design review before implementing architecture decisions that are expensive to reverse.
 - Before landing, assess the combined edits and check results in context. Fill gaps with a diff summary and selected hunks.
-- Run checks that a rebase can invalidate inside Land. Before a review or external check tied to the exact base, follow [Local verification](docs/conventions/testing.md#local-verification).
+- Run checks that a rebase can invalidate inside Land. Use `--no-rebase` only for a review or external check tied to the exact base. Follow [Local verification](docs/conventions/testing.md#local-verification).
 - Choose review by risk, including for `implement` tasks. Run the `code-review` skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes (e.g. concurrent session writes, installer migrations, breaking tool APIs). Let the skill select the review axes even without an issue. Resolve findings before landing.
-- Land finished work yourself with `pnpm exec devkit land --jsonl --compact --expect <n>` (automatic rebase). For multiple commits add `--each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI tests only the tip. For a read-only preview use `--dry-run`; `--plan` can rebase.
+- Land finished work yourself with `pnpm exec devkit land --jsonl --compact` (automatic rebase). For multiple commits add `--expect <n> --each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI tests only the tip. For a read-only preview use `--dry-run`; `--plan` can rebase.
 - If landing fails, inspect the reported log if available, then stop and report the cause without retrying. Resolve relative log paths against `git rev-parse --path-format=absolute --git-common-dir`. Review any conflict resolution before landing again. A clean rebase needs no second review.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.
