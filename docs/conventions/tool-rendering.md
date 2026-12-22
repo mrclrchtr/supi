@@ -41,7 +41,24 @@ Resolvers run in extension load order. `next()` returns the selection from the r
 
 The extension that registers the resolver must still load. This API does not make renderers from an absent extension available. Handle missing or old `details`, and test resumed calls, resolver order, error results, and current-session HTML export when adding a resolver.
 
-API reference: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Tool rendering and `ToolRendererResolver` in `dist/core/extensions/types.d.ts`.
+API reference: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Rendering and `ToolRendererResolver` in `dist/core/extensions/types.d.ts`.
+
+## Renderer lifecycle
+
+Check the paths the renderer supports. Calling a slot returns a component; drawing it with `render(width)` can happen later.
+
+| Path | What to verify |
+| --- | --- |
+| Live TUI | The call can appear before any result. On a result update Pi invokes `renderCall`, then `renderResult`, before drawing the row. A header that needs result data must read shared state at draw time. |
+| Running preview | `tui_render` with `running` draws only the started call, before any `onUpdate()`. It cannot verify timer ticks or nested progress. Test those with real partial updates. |
+| Current-session HTML export | Pi draws the call immediately, then renders the result collapsed and expanded. A later update to `context.state` cannot change the exported header. Keep the outcome visible in the result if the header was already drawn. |
+| Result without a call | Export can render a result without a matching call component. Test `renderResult` with fresh state; it must not depend on `renderCall` initializing the row. |
+| Session restore | Rebuild from stored arguments and final result. Test with empty in-memory caches and no earlier partial updates. Distinguish unknown outcomes from successes. |
+| Expand and collapse | Switch views while running and after completion. Reuse `lastComponent` only with a compatible renderer. Stop timers on completion even if the user switched views. |
+
+For elapsed-time simulation, read `context.state[RUNNING_PREVIEW]` in `renderCall` during execution. Set `applied` only when the view uses `elapsedMs`. Use the supplied time instead of starting a timer. See the [row-local contract](../../packages/supi-core/src/running-preview.ts), [capture implementation](../../packages/supi-debug/src/tool/tui_render/capture.ts) and [Bash example](../../packages/supi-extras/src/bash-compact.ts).
+
+Pi call order: `node_modules/@earendil-works/pi-coding-agent/dist/` → `modes/interactive/components/tool-execution.js`, `core/export-html/index.js` and `core/export-html/tool-renderer.js`.
 
 ## Slots
 
@@ -193,7 +210,7 @@ The default binding for `app.tools.expand` is `Ctrl+O`, but users can change or 
 
 ## Review checklist
 
-Inspect changed renderers with representative calls in both collapsed and expanded views. Check long inputs at narrow widths for wrapping and truncation. When a matching call is available, use `tui_render` with `format: "marked"` to verify theme colors.
+Inspect changed renderers with representative calls in both collapsed and expanded views. Check long inputs at narrow widths for wrapping and truncation. After `/reload`, use `tui_render` with `format: "marked"` on a matching call to verify theme colors. It uses the loaded renderers, not source edits made since the last load. Check the applicable [lifecycle paths](#renderer-lifecycle) separately.
 
 Before merging a tool, check that its renderer:
 
