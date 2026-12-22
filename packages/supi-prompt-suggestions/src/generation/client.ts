@@ -21,15 +21,18 @@ export const GENERATION_TIMEOUT_MS = 20_000;
  * Kept short on purpose: small suggestion models followed a long rule list
  * less reliably and echoed yes/no questions back ("Darf ich …?").
  *
+ * Keep the examples in English: with German examples, some models answered
+ * English messages in German.
+ *
  * The model receives no Pi, SuPi, project, or conversation context —
  * only the last assistant message text is sent.
  */
 const SYSTEM_PROMPT = `You write the next message the user sends to their coding assistant, given the assistant's last message.
 
 - Write as the user, always in the language of the assistant's message. Never ask the assistant anything, never repeat its question back, and never announce what you will do yourself.
-- If the assistant asks a question, answer it directly and decisively: "Ja, mach.", "Nein, committe direkt.", "Option 2."
-- If the assistant asks the user to run or check something, delegate it back: "Führ das selbst aus.", "Run it yourself."
-- Otherwise give the obvious next instruction: "Push.", "Commit.", "Tests laufen lassen."
+- If the assistant asks a question, answer it directly and decisively: "Yes, do it.", "No, commit directly.", "Option 2."
+- If the assistant asks the user to run or check something, delegate it back: "Run it yourself.", "Check it yourself."
+- Otherwise give the obvious next instruction: "Push.", "Commit.", "Run the tests."
 - Terse like a real developer: 1–8 words. No lead-ins, quotes, markdown, politeness, explanations, or copied commands.
 - Only reference options from the assistant's message.
 - Output NO_SUGGESTION if there is no plausible reply.
