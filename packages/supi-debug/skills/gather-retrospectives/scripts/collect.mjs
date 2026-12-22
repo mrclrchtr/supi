@@ -25,13 +25,14 @@ import {
   SINCE_COMMIT_LIMITATION,
 } from "./provenance.mjs";
 import { integer, scanComplete, scanCoverage, scanSessions, sinceTimestamp } from "./sessions.mjs";
-import { displayPage, exportReports, readEvidence, summarize } from "./snapshot.mjs";
+import { displayPage, exportMetrics, exportReports, readEvidence, summarize } from "./snapshot.mjs";
 import { parseToolSelection } from "./tool-selection.mjs";
 
 const help = `Collect stored retrospectives without modifying sessions.
 Usage: node collect.mjs --output <new-file.json> [collection options]
        node collect.mjs --read <evidence.json> [display options]
        node collect.mjs --read <evidence.json> --export <new-file.jsonl> [--refs]
+       node collect.mjs --read <evidence.json> --metrics <new-file.json> [--refs]
   --workspace <path>     Include sessions in this directory tree (default: cwd);
                          repeat to combine trees, such as sibling Git worktrees
   --all-workspaces       Explicitly include other projects; replaces --workspace
@@ -53,6 +54,8 @@ Usage: node collect.mjs --output <new-file.json> [collection options]
   --limit <1..100>       Maximum reports displayed per response (default: 20)
   --offset <number>      Report offset within the selection (default: 0)
   --text-offset <number> UTF-16 offset within an oversized report (--read only)
+  --metrics <path>       With --read: write metrics for the whole selection to new JSON;
+                         ignores --limit, excludes --export and page offsets
   --export <path>        With --read: write selected reports as complete JSONL
                          (one report per line) instead of paginated display
   --help                Show this help
@@ -83,7 +86,19 @@ function readOptions(values, display) {
     throw new Error("--read cannot be combined with collection options.");
   if (display.refs?.some((ref) => !/^R-[a-f0-9]{16}$/.test(ref)))
     throw new Error("--refs must contain comma-separated report references.");
-  if (values.export !== undefined && (values["text-offset"] || values.offset !== "0"))
+  if (values.metrics !== undefined) {
+    if (
+      !values.metrics ||
+      values.export !== undefined ||
+      values.offset !== undefined ||
+      values["text-offset"] !== undefined
+    )
+      throw new Error(
+        "--metrics requires a new path and excludes --export, --offset and --text-offset.",
+      );
+    return { read: localPath(values.read), display, metricsFile: localPath(values.metrics) };
+  }
+  if (values.export !== undefined && (values["text-offset"] || (values.offset ?? "0") !== "0"))
     throw new Error("--export writes the whole selection; omit --offset and --text-offset.");
   return {
     read: localPath(values.read),
@@ -93,6 +108,7 @@ function readOptions(values, display) {
 }
 
 function validateCollection(values) {
+  if (values.metrics !== undefined) throw new Error("--metrics requires --read.");
   if (
     values.refs !== undefined ||
     values["text-offset"] !== undefined ||
@@ -134,20 +150,21 @@ async function options() {
       "no-record": { type: "boolean" },
       "since-commit": { type: "string" },
       limit: { type: "string", default: "20" },
-      offset: { type: "string", default: "0" },
+      offset: { type: "string" },
       "max-sessions": { type: "string" },
       output: { type: "string" },
       read: { type: "string" },
       refs: { type: "string" },
       "text-offset": { type: "string" },
       export: { type: "string" },
+      metrics: { type: "string" },
       help: { type: "boolean" },
     },
   });
   if (values.help) return null;
   const display = {
     limit: integer(values.limit, "--limit", 1, 100),
-    offset: integer(values.offset, "--offset", 0, Number.MAX_SAFE_INTEGER),
+    offset: integer(values.offset ?? "0", "--offset", 0, Number.MAX_SAFE_INTEGER),
     textOffset: integer(values["text-offset"] ?? "0", "--text-offset", 0, Number.MAX_SAFE_INTEGER),
     refs: values.refs?.split(",") ?? null,
   };
@@ -333,9 +350,11 @@ try {
       });
       if (evidence.filters.recordedGather) await recordGather(config.stateFile, config, startedAt);
     }
-    const result = config.exportFile
-      ? await exportReports(evidence, evidenceFile, config.exportFile, config.display.refs)
-      : displayPage(evidence, evidenceFile, config.display, fileURLToPath(import.meta.url));
+    const result = config.metricsFile
+      ? await exportMetrics(evidence, config.metricsFile, config.display.refs)
+      : config.exportFile
+        ? await exportReports(evidence, evidenceFile, config.exportFile, config.display.refs)
+        : displayPage(evidence, evidenceFile, config.display, fileURLToPath(import.meta.url));
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
 } catch (error) {

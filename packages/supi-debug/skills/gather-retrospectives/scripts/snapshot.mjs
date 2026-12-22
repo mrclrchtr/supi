@@ -1,7 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative } from "node:path";
+import { retrospectiveMetrics } from "./metrics.mjs";
 import { FAILURE_REASONS, isProducer, PRODUCER_NAMES } from "./producers.mjs";
-import { TOOL_SELECTION_FAMILIES } from "./tool-selection.mjs";
+import { countSelection, emptySelection } from "./tool-selection.mjs";
 
 // Snapshots written before projects were resolved carry only the session working directory.
 const projectOf = (record) => record.project ?? record.cwd ?? "unknown";
@@ -74,21 +75,8 @@ function countToolSelection(summary, record) {
   summary[record.source] ??= {};
   const revisions = summary[record.source];
   const revision = String(record.promptRevision ?? "unknown");
-  revisions[revision] ??= {
-    reports: { parsed: 0, invalid: 0, missing: 0 },
-    invalidLines: 0,
-    families: Object.fromEntries(
-      TOOL_SELECTION_FAMILIES.map((family) => [family, { codes: {}, noMoment: 0 }]),
-    ),
-  };
-  const entry = revisions[revision];
-  entry.reports[parsed.status]++;
-  entry.invalidLines += parsed.invalidLines;
-  for (const moment of parsed.moments) {
-    const codes = entry.families[moment.family].codes;
-    codes[moment.code] = (codes[moment.code] ?? 0) + 1;
-  }
-  for (const family of new Set(parsed.noMoment)) entry.families[family].noMoment++;
+  revisions[revision] ??= emptySelection(false);
+  countSelection(revisions[revision], record);
 }
 
 /** Snapshot reads never discover storage or open original session files. */
@@ -201,6 +189,21 @@ export async function exportReports(evidence, evidenceFile, exportFile, refs) {
     coverage,
     summary: summarize(evidence.records),
   };
+}
+
+/** Keep the complete breakdown off stdout, even for many tools and prompt revisions. */
+export async function exportMetrics(evidence, metricsFile, refs) {
+  const records = selectRecords(evidence.records, { refs, offset: 0, textOffset: 0 });
+  const { failures: _failures, ...coverage } = evidence.coverage;
+  const result = {
+    scope: displayScope(evidence.filters),
+    coverage,
+    ...retrospectiveMetrics(records),
+  };
+  const receipt = { metricsFile, selectedReports: records.length, complete: coverage.complete };
+  if (!fits(receipt)) throw new Error("Metrics path exceeds the stdout limit.");
+  await writeFile(metricsFile, `${JSON.stringify(result)}\n`, { flag: "wx", mode: 0o600 });
+  return receipt;
 }
 
 function createRenderer(evidence, records, { evidenceFile, options, scriptFile }) {

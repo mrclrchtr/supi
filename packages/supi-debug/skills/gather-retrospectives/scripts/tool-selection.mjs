@@ -16,6 +16,63 @@ export const TOOL_SELECTION_CODES = Object.freeze([
   "rechecked",
 ]);
 
+/** Initialize the existing display counters or the full snapshot breakdown. */
+export function emptySelection(detailed = true) {
+  return {
+    reports: { parsed: 0, invalid: 0, missing: 0, ...(detailed ? { noText: 0, unknown: 0 } : {}) },
+    invalidLines: 0,
+    ...(detailed ? { moments: 0, reportsWithMoments: 0, runsWithMoments: 0 } : {}),
+    families: Object.fromEntries(
+      TOOL_SELECTION_FAMILIES.map((family) => [
+        family,
+        { codes: Object.create(null), noMoment: 0, ...(detailed ? momentCounts() : {}) },
+      ]),
+    ),
+  };
+}
+
+function momentCounts() {
+  return { moments: 0, reports: 0, runs: 0 };
+}
+
+/** Count each moment, but credit a report only once per family and code. */
+export function countSelection(entry, record, isRun) {
+  const parsed = record.toolSelection;
+  if (!parsed) {
+    entry.reports[typeof record.text === "string" ? "unknown" : "noText"]++;
+    return;
+  }
+  entry.reports[parsed.status]++;
+  entry.invalidLines += parsed.invalidLines;
+  const detailed = "runsWithMoments" in entry;
+  if (detailed && parsed.moments.length) {
+    entry.moments += parsed.moments.length;
+    entry.reportsWithMoments++;
+    if (isRun) entry.runsWithMoments++;
+  }
+  for (const family of new Set(parsed.noMoment)) entry.families[family].noMoment++;
+  countMoments(entry, parsed, detailed, isRun);
+}
+
+function countMoments(entry, parsed, detailed, isRun) {
+  const seen = new Set();
+  for (const { family, code } of parsed.moments) {
+    const group = entry.families[family];
+    if (!detailed) {
+      group.codes[code] = (group.codes[code] ?? 0) + 1;
+      continue;
+    }
+    group.codes[code] ??= momentCounts();
+    for (const counts of [group, group.codes[code]]) {
+      counts.moments++;
+      if (seen.has(counts)) continue;
+      seen.add(counts);
+      counts.reports++;
+      if (isRun) counts.runs++;
+    }
+  }
+}
+
 const LINE = /^\s*[-*]\s*`?(code_\*|codemode)`?\s*\|(.*)$/;
 const NO_MOMENT = /^no such moment\.?$/i;
 const field = (value) => value.trim().replace(/^`(.*)`$/, "$1");

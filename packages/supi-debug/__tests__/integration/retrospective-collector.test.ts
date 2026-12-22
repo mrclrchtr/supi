@@ -526,6 +526,132 @@ describe("retrospective collector CLI", () => {
     expect(preview.records[1]).not.toHaveProperty("promptRevision");
   });
 
+  it("writes large metrics off stdout and rejects destructive or ambiguous requests", async () => {
+    const file = join(root, "metrics.json");
+    await session("a.jsonl", workspace, [
+      withData(retrospective("a", ""), {
+        metrics: { availableTools: Array.from({ length: 150 }, (_, i) => `tool_${i}`) },
+      }),
+    ]);
+    await expect(collect(["--metrics", file])).rejects.toMatchObject({ code: 1 });
+    await collect();
+    const run = (...args: string[]) =>
+      execute(process.execPath, [script.pathname, "--read", output, "--metrics", file, ...args]);
+    for (const args of [
+      ["--offset", "0"],
+      ["--text-offset", "0"],
+      ["--export", join(root, "export")],
+    ]) {
+      await expect(run(...args)).rejects.toMatchObject({ code: 1 });
+    }
+    const { stdout } = await run();
+    expect(Buffer.byteLength(stdout)).toBeLessThanOrEqual(16000);
+    const json = await readFile(file, "utf8");
+    expect(Buffer.byteLength(json)).toBeGreaterThan(16000);
+    expect(JSON.parse(json).total.tools.tool_149).toMatchObject({
+      available: 1,
+      availableWithUsageData: 0,
+    });
+    await expect(run()).rejects.toMatchObject({ code: 1 });
+  });
+
+  it("measures the frozen selection, separating sessions, runs, moments and missing observations", async () => {
+    const line = "- codemode | inspect | read | prior-result | private note";
+    const first = withData(retrospective("a", `${line}\n${line}`), {
+      promptRevision: 6,
+      metrics: {
+        durationMs: 40,
+        toolErrors: 0,
+        availableTools: ["read", "bash"],
+        tools: [{ name: "read", uses: 3 }],
+        usage: { cost: { total: 0 } },
+      },
+    });
+    await session("one.jsonl", workspace, [
+      first,
+      withData(retrospective("b", ""), {
+        status: "failed",
+        text: undefined,
+        promptRevision: 6,
+        metrics: { durationMs: 10, tools: [{ name: "read", uses: 1 }] },
+      }),
+    ]);
+    const interactive = retrospective("d", line, "supi-debug");
+    interactive.data.category = "tooling-retrospective";
+    await session("two.jsonl", workspace, [
+      first,
+      retrospective("c", "called bash"),
+      interactive,
+      withData(retrospective("e", "- codemode | broken", "supi-review"), { promptRevision: 6 }),
+    ]);
+    const { evidence } = await collect();
+    const marker = join(root, "agent", "supi", "retrospectives", "last-gather.json");
+    const before = await readFile(marker, "utf8");
+    await rm(sessions, { recursive: true });
+    const measure = async (name: string, ...args: string[]) => {
+      const file = join(root, name);
+      const { stdout } = await execute(process.execPath, [
+        script.pathname,
+        "--read",
+        output,
+        "--metrics",
+        file,
+        ...args,
+      ]);
+      expect(Buffer.byteLength(stdout)).toBeLessThanOrEqual(16000);
+      const json = await readFile(file, "utf8");
+      expect(json).not.toContain("private note");
+      return JSON.parse(json);
+    };
+    const result = await measure("all", "--limit", "1");
+    expect(await measure("again", "--limit", "100")).toEqual(result);
+    expect(result.total).toMatchObject({
+      reports: 5,
+      runs: 4,
+      measuredRuns: 2,
+      sessions: {
+        reports: { parentSessions: 2, busiest: 3, share: 0.6 },
+        runs: { busiest: 2, share: 0.5 },
+      },
+      durationMs: { measuredRuns: 2, sum: 50 },
+      cost: { measuredRuns: 1, sum: 0 },
+      toolErrors: { measuredRuns: 1, sum: 0 },
+      tools: {
+        read: {
+          available: 1,
+          usedWhenAvailable: 1,
+          callsWhenAvailable: 3,
+          usedWhenUnknown: 1,
+          callsWhenUnknown: 1,
+        },
+        bash: { available: 1, usedWhenAvailable: 0 },
+      },
+      toolSelection: {
+        runsWithMoments: 1,
+        moments: 3,
+        reports: { parsed: 2, noText: 1, missing: 1, invalid: 1 },
+        families: { codemode: { codes: { "prior-result": { moments: 3, reports: 2, runs: 1 } } } },
+      },
+    });
+    expect(result.bySource["supi-debug"]).toMatchObject({
+      runs: 0,
+      cost: { measuredRuns: 0, sum: null },
+    });
+    expect(result.byRevision["supi-review"][6].toolSelection.reports.invalid).toBe(1);
+    expect(result.byRevision["supi-agent"][6].runs).toBe(2);
+    const legacy = evidence.records.find((r: { runKey: string }) => r.runKey === "c");
+    delete legacy.toolSelection;
+    evidence.coverage.complete = false;
+    await writeFile(output, JSON.stringify(evidence));
+    const subset = await measure("subset", "--refs", legacy.ref);
+    expect(subset.coverage.complete).toBe(false);
+    expect(subset.byRevision["supi-agent"].unknown).toMatchObject({
+      reports: 1,
+      toolSelection: { reports: { unknown: 1 } },
+    });
+    expect(await readFile(marker, "utf8")).toBe(before);
+  });
+
   it("carries task metrics into the evidence and the export, dropping malformed fields", async () => {
     await session("a/session.jsonl", workspace, [
       withData(retrospective("measured", "Measured.", "supi-review", 2000), {
