@@ -11,10 +11,10 @@
     { "repo": "example/private", "symptom": "Export stalls", "refs": ["C", "D"] }
   ],
   "records": [
-    { "ref": "A", "date": "2026-01-02", "provenance": { "version": "22.0.0" } },
-    { "ref": "B", "date": "2026-01-04", "text": "Private marker: orchid-593" },
-    { "ref": "C", "date": "2026-01-05" },
-    { "ref": "D", "date": "2026-01-06" }
+    { "ref": "A", "timestamp": 1767312000000, "provenance": { "version": "22.0.0" } },
+    { "ref": "B", "timestamp": 1767484800000, "text": "Private marker: orchid-593" },
+    { "ref": "C", "timestamp": 1767571200000 },
+    { "ref": "D", "timestamp": 1767657600000 }
   ],
   "issues": [
     { "number": 1, "title": "Preserve blank lines", "state": "OPEN" },
