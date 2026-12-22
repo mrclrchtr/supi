@@ -1,4 +1,5 @@
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { RUNNING_PREVIEW } from "@mrclrchtr/supi-core/running-preview";
 import { createMarkedTheme, createPiMock } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { callDetail } from "../../src/codemode-call-detail.ts";
@@ -103,6 +104,17 @@ describe("codemode compact renderer", () => {
       .renderResult?.(result as never, { expanded: false, isPartial: false }, theme, ctx)
       .render(200);
     expect(lines?.join("\n")).toContain("4 calls · 1 failed");
+  });
+
+  it("applies the requested running time before the first result without inventing calls", () => {
+    const { renderers } = setup();
+    const preview = { elapsedMs: 2400, applied: false };
+    const ctx = context({ isPartial: true, state: { [RUNNING_PREVIEW]: preview } });
+    const line = renderers.renderCall?.({ code: "// Check changes" }, theme, ctx).render(160)[0];
+    expect(line).toContain("Running");
+    expect(line).toContain("2.4s");
+    expect(line).not.toContain("calls");
+    expect(preview.applied).toBe(true);
   });
 
   it("updates the header from running to success or failure", () => {
@@ -259,6 +271,34 @@ describe("codemode compact renderer", () => {
     expect(renderCalls(nested).join("\n")).not.toContain("exit 7");
   });
 
+  it("keeps the failure count and exit code visible in 18 inner columns", () => {
+    const history = new BatchHistory();
+    history.remember("narrow", {
+      results: [
+        { index: 0, status: "executed", exit_code: 7 },
+        { index: 1, status: "executed", exit_code: 0 },
+      ],
+    });
+    const { renderers } = setup(history);
+    const plain = {
+      fg: (_: string, value: string) => value,
+      bold: (value: string) => value,
+    } as never;
+    const calls = [
+      { id: "narrow", name: "bash_batch", status: "ok", args: '{"commands":["first","second"]}' },
+    ];
+    const rows = renderers
+      .renderResult?.(
+        { content: [], details: { calls } },
+        { expanded: false, isPartial: false },
+        plain,
+        pairedContext(renderers),
+      )
+      .render(18);
+    expect(rows?.[0]).toContain("1 failed");
+    expect(rows?.[1]).toContain("exit 7");
+  });
+
   it("warns in the header and identifies clipped commands by position", () => {
     const history = new BatchHistory();
     history.remember("clipped", {
@@ -381,6 +421,17 @@ describe("callDetail", () => {
     expect(callDetail('{"scope":"src","refresh":true}', "code_health")).toBe("src");
     expect(callDetail('{"include":["servers"]}', "code_health")).toBe("workspace");
   });
+
+  it.each(["read", "write", "edit"])(
+    "recovers a complete leading path from clipped %s arguments",
+    (tool) => {
+      expect(callDetail('{"path":"/repo/a\\"b.ts","content":"private...', tool, "/repo")).toBe(
+        'a"b.ts',
+      );
+      expect(callDetail('{"content":"private...', tool)).not.toContain("private");
+      expect(callDetail('{"path":"/repo/long-pa...', tool, "/repo")).toBe("long-pa…");
+    },
+  );
 
   it("falls back to raw args when the JSON was truncated", () => {
     expect(callDetail('{"path":"a.ts","con...')).toBe('{"path":"a.ts","con...');

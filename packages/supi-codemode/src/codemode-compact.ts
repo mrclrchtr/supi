@@ -7,20 +7,23 @@
  * hand off to Pi's own renderer so nothing is hidden. Only a `codemode` tool
  * with Pi's `{ code: string }` input is affected; other tools keep their renderer.
  */
-import type {
-  ExtensionAPI,
-  Theme,
-  ThemeColor,
-  ToolRenderers,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { RUNNING_PREVIEW, type RunningPreviewState } from "@mrclrchtr/supi-core/running-preview";
 import { batchCommands, callDetail, text } from "./codemode-call-detail.ts";
 import {
   CODEMODE_VIEW_DEFAULTS,
   loadCodemodeViewConfig,
   registerCodemodeViewSettings,
 } from "./codemode-compact-config.ts";
-import { commandRows, rightAlign, scriptPurpose, statusLine } from "./codemode-layout.ts";
+import {
+  commandRows,
+  formatDuration,
+  groupRow,
+  rightAlign,
+  scriptPurpose,
+  statusLine,
+} from "./codemode-layout.ts";
 import { BatchHistory, type CommandStatus } from "./tool/bash_batch/status.ts";
 
 /** Pi does not export `ToolRenderContext`; derive it from the renderer signature. */
@@ -44,17 +47,15 @@ interface ToolResultLike {
   details?: unknown;
 }
 
-interface CompactState {
+interface CompactState extends RunningPreviewState {
   callDrawn?: boolean;
-  header?: (width: number, label: string, title: string) => string;
+  statusAt?: (width: number) => string;
   compactStartedAt?: number;
   compactTimer?: ReturnType<typeof setInterval>;
   nativeCall?: Component;
   nativeResult?: Component;
 }
 
-/** Shorter nested calls omit their duration to keep rows calm. */
-const MIN_SHOWN_CALL_MS = 100;
 /** Collapsed rows show at most this many call lines, including the hidden-calls line. */
 const MAX_CALL_ROWS = 8;
 const SCRIPT_HEADER = /^Script (?:completed|failed)\r?\nWall time [\d.]+ seconds\r?\nOutput:\r?\n$/;
@@ -136,10 +137,29 @@ export function createCodemodeCompactRenderers(
       const title = theme.fg("toolTitle", theme.bold("codemode"));
       const purpose = scriptPurpose(typeof code === "string" ? code : "");
       const label = purpose ? `${title}  ${theme.fg("text", purpose)}` : title;
+      const preview = state[RUNNING_PREVIEW];
+      if (preview && context.executionStarted && context.isPartial) {
+        preview.applied = true;
+        state.statusAt = (width) =>
+          statusLine(
+            {
+              calls: [],
+              history,
+              partial: true,
+              isError: false,
+              elapsed: formatDuration(preview.elapsedMs),
+            },
+            theme,
+            width,
+          );
+      }
       state.callDrawn = false;
       return new Lines((width) => {
         state.callDrawn = true;
-        return [state.header ? state.header(width, label, title) : label];
+        if (!state.statusAt) return [label];
+        const status = state.statusAt(width - visibleWidth(title) - 1);
+        const left = width - visibleWidth(status) < visibleWidth(title) + 5 ? title : label;
+        return [rightAlign(left, status, width)];
       });
     },
     renderResult(result, options, theme, context) {
@@ -172,14 +192,7 @@ export function createCodemodeCompactRenderers(
           theme,
           width,
         );
-      state.header = (width, label, title) => {
-        const status = statusAt(width - visibleWidth(title) - 1);
-        return rightAlign(
-          width - visibleWidth(status) < visibleWidth(title) + 5 ? title : label,
-          status,
-          width,
-        );
-      };
+      state.statusAt = statusAt;
       return new Lines((width) => [
         ...callRows(groupCalls(calls, context.cwd, history), theme, context, width),
         ...(separateStatus ? [statusAt(width)] : []),
@@ -204,13 +217,6 @@ export function nestedCalls(details: unknown): NestedCall[] {
       ["running", "ok", "error", "cancelled"].includes(call.status),
   );
 }
-
-const STATUS_ICON: Record<NestedStatus, [ThemeColor, string]> = {
-  running: ["warning", "…"],
-  ok: ["success", "✓"],
-  error: ["error", "✗"],
-  cancelled: ["muted", "⊘"],
-};
 
 /** Drop the working directory from error text; paths stay readable relative to it. */
 function relativeError(error: string | undefined, cwd: string): string | undefined {
@@ -332,7 +338,7 @@ function callRows(
       if (group.commands) reserved -= group.failedCommands ?? 0;
       const children = commandRows(group, Math.max(0, spare - reserved), theme, width);
       spare -= children.length;
-      return [groupRow(group, theme, column), ...children];
+      return [groupRow(group, theme, column, width), ...children];
     }
     return index === firstHidden ? [marker] : [];
   });
@@ -353,20 +359,6 @@ export function hiddenSummary(hidden: CallGroup[]): string {
     .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
   if (tools.length > MAX_HIDDEN_TOOLS) names.push("…");
   return `… ${total} more ${total === 1 ? "call" : "calls"}: ${names.join(", ")}`;
-}
-
-function groupRow(group: CallGroup, theme: Theme, column: number): string {
-  const [color, icon] =
-    group.failedCommands && group.status === "ok"
-      ? ["warning" as const, "⚠"]
-      : STATUS_ICON[group.status];
-  const count = group.count > 1 ? theme.fg("dim", ` ×${group.count}`) : "";
-  const duration =
-    group.durationMs === undefined || group.durationMs < MIN_SHOWN_CALL_MS
-      ? ""
-      : theme.fg("dim", ` ${formatDuration(group.durationMs)}`);
-  const row = `  ${theme.fg(color, icon)} ${theme.fg("toolTitle", group.name)}${" ".repeat(Math.max(1, column - visibleWidth(group.name) + 1))}${theme.fg("muted", group.detail)}${count}${duration}`;
-  return group.error ? `${row} ${theme.fg("error", group.error)}` : row;
 }
 
 // ---- output ----
@@ -417,8 +409,4 @@ function elapsedText(state: CompactState, partial: boolean, context: ToolRenderC
   if (!partial && context.durationMs !== undefined) return formatDuration(context.durationMs);
   if (state.compactStartedAt === undefined) return "";
   return formatDuration(Date.now() - state.compactStartedAt);
-}
-
-function formatDuration(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
 }

@@ -83,6 +83,19 @@ export function batchCommands(args: string): string[] | undefined {
   });
 }
 
+/** Pi clips the serialized arguments with "...". Decode only a leading path, never edit or file content. */
+function clippedPath(args: string, cwd: string): string {
+  const match = /^\{\s*"path"\s*:\s*"((?:[^"\\]|\\.)*)("|$)/.exec(args.slice(0, -3));
+  if (!match) return "path unavailable";
+  try {
+    const path = text(JSON.parse(`"${match[1]}"`));
+    if (path) return shortenPath(path, cwd) + (match[2] ? "" : "…");
+  } catch {
+    // The preview may end inside an escape sequence.
+  }
+  return "path unavailable";
+}
+
 /** The most telling argument: a path, command, or query; otherwise the raw JSON. */
 export function callDetail(args: string, toolName = "", cwd = ""): string {
   try {
@@ -97,7 +110,8 @@ export function callDetail(args: string, toolName = "", cwd = ""): string {
       if (found) return found;
     }
   } catch {
-    // Pi truncates long argument JSON for display.
+    if (args.endsWith("...") && ["read", "write", "edit"].includes(toolName))
+      return clippedPath(args, cwd);
   }
   return args;
 }

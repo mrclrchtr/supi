@@ -86,6 +86,46 @@ function failureLabel(status: CommandStatus): string {
   return status === "other" || status === "no_exit_code" ? "failed" : status;
 }
 
+/** Shorter nested calls omit their duration to keep rows calm. */
+const MIN_SHOWN_CALL_MS = 100;
+const STATUS_ICON: Record<CallGroup["status"], [ThemeColor, string]> = {
+  running: ["warning", "…"],
+  ok: ["success", "✓"],
+  error: ["error", "✗"],
+  cancelled: ["muted", "⊘"],
+};
+
+/** Use milliseconds for brief calls and tenths of a second otherwise. */
+export function formatDuration(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
+/** Align nested tools and adapt batch labels to the available space. */
+export function groupRow(group: CallGroup, theme: Theme, column: number, width: number): string {
+  const [color, icon] =
+    group.failedCommands && group.status === "ok"
+      ? ["warning" as const, "⚠"]
+      : STATUS_ICON[group.status];
+  const count = group.count > 1 ? theme.fg("dim", ` ×${group.count}`) : "";
+  const duration =
+    group.durationMs === undefined || group.durationMs < MIN_SHOWN_CALL_MS
+      ? ""
+      : theme.fg("dim", ` ${formatDuration(group.durationMs)}`);
+  const { name, detail } = batchSummary(group, width);
+  const row = `  ${theme.fg(color, icon)} ${theme.fg("toolTitle", name)}${" ".repeat(Math.max(1, column - visibleWidth(name) + 1))}${theme.fg("muted", detail)}${count}${duration}`;
+  return group.error ? `${row} ${theme.fg("error", group.error)}` : row;
+}
+
+/** Preserve the failure count before the full batch name or command count. */
+function batchSummary(group: CallGroup, width: number) {
+  const { name, detail, commands, failedCommands } = group;
+  if (name !== "bash_batch" || !commands || 5 + name.length + detail.length <= width) return group;
+  const short = failedCommands
+    ? `${failedCommands} failed`
+    : `${commands.length} cmd${commands.length === 1 ? "" : "s"}`;
+  return { name: 5 + name.length + short.length <= width ? name : "batch", detail: short };
+}
+
 /** Fit batch children into the remaining call rows without hiding late failures. */
 export function commandRows(
   { commands, outcomes }: CallGroup,
