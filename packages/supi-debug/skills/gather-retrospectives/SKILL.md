@@ -74,7 +74,7 @@ With 10 or more reports, build themes in this order:
 
 ### Validate each theme
 
-In Codemode, use `tools.write` to save a new temporary JSON input per theme and step in the output directory. Use a fixed seed, the exact criterion, and one score per eligible report ref (null on failure). Omit report text. Example:
+In Codemode, use `tools.write` to save a new temporary JSON input per theme and step in the output directory. Use a fixed seed, the exact criterion, and one score per eligible report ref (retry failed refs once with the same criterion before validation, then use null for remaining failures; retries are not refinements). Omit report text. Example:
 
 ```json
 {"theme":"search","seed":"audit-1","rounds":[{"criterion":"Irrelevant text search matches, not clipped reads or diffs","scores":{"A":0.99,"B":0.94,"C":0.8}}]}
@@ -88,7 +88,7 @@ node "<absolute-skill-directory>/scripts/validate-themes.mjs" < "$input" > "$aud
 
 Read the last array entry. For `review`, reread **every** pending ref against the criterion (use the frozen reports or `--refs`). Add `"judgments":{"A":true,"B":false,"C":false}` to that round, true only for an actual match, then run the helper again. It samples up to ten unique hits (>0.8), checks the top hit and tracks the 0.6–0.8 band separately. Borderline misses never count as false positives.
 
-- `refine`: a false hit or more borderline reports than hits. Sharpen the criterion and rerun Jev over **all** originally eligible reports for this theme once. Append the new criterion and scores as round two, retaining the first round and seed. Judge pending refs afresh: the new sample prefers unseen hits, records overlap and checks previous false positives separately.
+- `refine`: a false hit or more borderline reports than hits. Sharpen the criterion and rerun Jev over **all** originally eligible reports for this theme once. Append the new criterion and scores as round two, retaining the first round and seed. Judge pending refs afresh: the new sample prefers unseen hits, records overlap and rechecks previous false positives and rejected borderline refs that became hits.
 - `report`: use `count`. For `qualify`, use the unchanged count **with** “9/10 checked hits correct” wherever shown. Only a second sample of ten may tolerate one new error.
 - `withhold`: give the reason only. This includes a known false hit still counted, a failed classification, or a failed second review. Also withhold if review or refinement cannot be completed; record why alongside the audit.
 

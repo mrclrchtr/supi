@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const threshold = 0.8;
@@ -24,7 +24,11 @@ function selectSample(hits, seen, key) {
 function audit({ theme, seed }, { criterion, scores, judgments = {} }, previous) {
   const round = previous ? 2 : 1;
   const seen = new Set(previous?.reviewed);
-  const recheck = previous?.falsePositives ?? [];
+  const promoted =
+    previous?.borderline.filter(
+      (ref) => scores[ref] > threshold && !previous.missed.includes(ref),
+    ) ?? [];
+  const recheck = [...(previous?.falsePositives ?? []), ...promoted];
   const refs = Object.keys(scores).sort((a, b) => a.localeCompare(b));
   const failures = refs.filter(
     (ref) => !Number.isFinite(scores[ref]) || scores[ref] < 0 || scores[ref] > 1,
@@ -78,15 +82,23 @@ function audit({ theme, seed }, { criterion, scores, judgments = {} }, previous)
       decision: previous ? "withhold" : "refine",
       reason: "more borderline reports than hits",
     };
-  if (recheck.some((ref) => scores[ref] > threshold))
+  if (
+    previous?.falsePositives.some((ref) => scores[ref] > threshold) ||
+    promoted.some((ref) => !judgments[ref])
+  )
     return { ...result, decision: "withhold", reason: "known false positive still counted" };
+  return decideHits(result, hits.length, errors);
+}
+
+function decideHits(result, count, errors) {
+  const { falsePositives, sample } = result;
   if (falsePositives.length) {
-    if (!previous) return { ...result, decision: "refine" };
+    if (result.round === 1) return { ...result, decision: "refine" };
     if (sample.length < sampleLimit || errors !== 1 || falsePositives.length > errors)
       return { ...result, decision: "withhold", reason: "failed hit review" };
-    return { ...result, decision: "qualify", count: hits.length };
+    return { ...result, decision: "qualify", count };
   }
-  return { ...result, decision: "report", count: hits.length };
+  return { ...result, decision: "report", count };
 }
 
 /** Replay the theme audit from classifier scores and independent passage judgments. */
@@ -121,7 +133,10 @@ export function validateTheme(input) {
   return [result, audit(input, second, result)];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  import.meta.main ??
+  (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+) {
   const input = JSON.parse(readFileSync(0, "utf8"));
   process.stdout.write(`${JSON.stringify(validateTheme(input))}\n`);
 }

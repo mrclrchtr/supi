@@ -133,3 +133,23 @@ it("keeps missed borderline reports separate but refines when the band dominates
     falsePositives: [],
   });
 });
+
+it("rechecks a rejected borderline ref promoted above threshold outside the fresh sample", () => {
+  const unseen = Array.from({ length: 12 }, (_, i) => `new${i}`);
+  const scores = Object.fromEntries(unseen.map((ref) => [ref, 0.1]));
+  const hits = Object.fromEntries(unseen.map((ref) => [ref, 0.99]));
+  const initial = {
+    criterion: "search",
+    scores: { ...scores, git: 0.7 },
+    judgments: { git: false },
+  };
+  const next = {
+    criterion: "irrelevant matches",
+    scores: { ...hits, git: 0.91 },
+    judgments: Object.fromEntries(unseen.map((ref) => [ref, true])),
+  };
+  const run = () => validateTheme({ ...base, rounds: [initial, next] })[1];
+  expect(run()).toMatchObject({ decision: "review", pending: ["git"] });
+  next.judgments.git = false;
+  expect(run().decision).toBe("withhold");
+});
