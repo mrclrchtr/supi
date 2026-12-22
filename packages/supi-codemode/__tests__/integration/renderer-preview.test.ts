@@ -9,6 +9,7 @@ it("draws the same failed batch in the compact frame and expanded native view", 
   const expanded = await fixture({ width: 100, format: "plain", expanded: true });
   expect(expanded.rendererErrors).toEqual([]);
   expect(expanded.lines.join("\n")).toContain("tools.bash_batch");
+  expect(expanded.resultLines.join("\n")).toContain("Check failed");
 });
 
 it("renders the screenshot fixture from the current compact renderer", async () => {

@@ -52,7 +52,7 @@ async function main() {
     const row = await fixtures[name]({ width, format: values.format, expanded: values.expanded });
     if (row.rendererErrors.length) throw new Error(JSON.stringify(row.rendererErrors));
     if (row.running && !row.running.applied)
-      throw new Error("This view does not support simulated elapsed time");
+      console.error("This view cannot simulate elapsed time. Only the started call is shown.");
     if (widths.length > 1) console.log(`--- ${width} columns ---`);
     process.stdout.write(`${row.lines.join("\n")}\n`);
   }

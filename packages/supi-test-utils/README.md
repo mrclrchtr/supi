@@ -13,7 +13,7 @@ Lets SuPi tests load an extension against a mock Pi API, call its handlers and t
 | | |
 |---|---|
 | For | SuPi maintainers who write tests in this repository, through TypeScript entry points. |
-| Context cost | None. Only tests load it. |
+| Context cost | None. Only tests and development tools load it. |
 | Needs | Vitest. Pi (`@earendil-works/pi-coding-agent`, `pi-ai`) as optional peer dependencies for the session helpers; Git for `./git` |
 | Status | Private workspace package (`"private": true`). Not published to npm and not installed by Pi users. |
 
@@ -35,10 +35,11 @@ Use it with the [testing convention](../../docs/conventions/testing.md).
 |---|---|---|
 | `.` and `./api` | Test extension wiring, handlers, tools, and render tone | `createPiMock()`, `makeCtx()`, `getHandler()`, `getHandlerOrThrow()`, `getTools()`, `getTool()`, `createMarkedTheme()`, `ToolDef`, `MakeCtxOptions`, `MarkedTheme` |
 | `./background` | Test an extension that starts Agent Runs in child SDK sessions | `backgroundHarness()`, `controlledSession()`, `controlledUsage`, `testModelContext()` |
+| `./renderer` | Resolve Pi renderers and a dark theme in a disposable offline session without executing a tool | `withOfflineRenderer()` |
 | `./session` | Run tools through Pi's full prompt path with a scripted provider | `createOfflineSession()` |
 | `./git` | Create Git repositories for tests that start Git processes | `git()`, `useRepositoryTemplate()`, `repositoryTemplate()`, `lockReasons()`, `deadPid()` |
 
-`./background`, `./session`, and `./git` are separate subpaths, so tests that do not need the Pi SDK or Git do not load them. They depend on no other SuPi package.
+`./background`, `./renderer`, `./session`, and `./git` are separate subpaths, so tests that do not need the Pi SDK or Git do not load them. They depend on no other SuPi package.
 
 ## `createPiMock()`
 

@@ -1,7 +1,7 @@
 import { initTheme, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { type CaptureInput, captureToolRow } from "@mrclrchtr/supi-core/renderer-capture";
 import { beforeAll, describe, expect, it } from "vitest";
+import { type CaptureInput, captureToolRow } from "../../src/renderer-capture.ts";
 
 let theme: Theme;
 

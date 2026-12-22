@@ -29,7 +29,7 @@ The Pi packages and `typebox` are optional peer dependencies. A Pi extension alr
 
 ## Entry points
 
-Import from a domain subpath, so your extension loads only what it uses. `@mrclrchtr/supi-core/api` re-exports all domains except `git` and `input` (import the Pi editor explicitly); use it when you need symbols from three or more domains. The package root (`@mrclrchtr/supi-core`) is not exported.
+Import from a domain subpath, so your extension loads only what it uses. `@mrclrchtr/supi-core/api` re-exports all domains except `git`, `input`, and `renderer-capture`; use it when you need symbols from three or more domains. The package root (`@mrclrchtr/supi-core`) is not exported.
 
 | Subpath | Use it to | Main exports |
 |---|---|---|
@@ -51,6 +51,7 @@ Import from a domain subpath, so your extension loads only what it uses. `@mrclr
 | `./footer-registry` | Show text in the SuPi footer, with a status-line fallback | `footerContributions`, `createFooterStatus()`, `FOOTER_INVALIDATE_EVENT` |
 | `./terminal` | Set terminal titles and signal waiting or done | `formatTitle()`, `signalWaiting()`, `signalDone()`, `signalBell()`, `detectTerminalHost()` |
 | `./status-spinner` | Show an animated status while work runs | `StatusSpinner` |
+| `./renderer-capture` | Draw a Pi tool row from supplied arguments, results and renderers without executing the tool | `captureToolRow()`, `CaptureInput`, `CaptureResult` |
 | `./running-preview` | Read the simulated elapsed time from Pi row state and report whether the renderer used it | `RUNNING_PREVIEW`, `RunningPreviewState` |
 | `./spinner-frames` | Use the shared spinner frames | `BRAILLE_SPINNER_FRAMES`, `SPINNER_INTERVAL_MS` |
 | `./tui` | Render terminal lists and action menus in the SuPi style | `formatTuiTitleLine()`, `renderSelectableRow()`, `renderDescriptionViewport()`, `renderTuiHintLine()`, `createSelectListMenu()` |

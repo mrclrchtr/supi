@@ -14,7 +14,9 @@ export type ToolResultSelector =
 /** A stored row with its position among matching results on the branch. */
 export interface SelectedToolResult extends CaptureSelection {
   kind: "selected";
+  /** Position counted back from the latest matching result; 0 for `toolCallId` selection. */
   index: number;
+  /** Matching results on the branch; 1 for `toolCallId` selection. */
   matchCount: number;
 }
 
