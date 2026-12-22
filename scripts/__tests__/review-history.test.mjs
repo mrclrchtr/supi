@@ -83,9 +83,7 @@ it("benchmarks mixed axes once per collection and distinguishes missing replays 
       }),
     );
     const cohort = join(dir, "cohort.txt");
-    const id = reviewHistory(dir).reviews.at(-1).id;
-    writeFileSync(cohort, `${id}\n${id}\n0000000000000000\n`);
-    const run = () =>
+    const run = (selection = cohort) =>
       spawnSync(
         process.execPath,
         [
@@ -95,7 +93,7 @@ it("benchmarks mixed axes once per collection and distinguishes missing replays 
           "--audits-dir",
           dir,
           "--benchmark",
-          cohort,
+          selection,
           "--since",
           "2026-01-01",
           "--until",
@@ -103,6 +101,11 @@ it("benchmarks mixed axes once per collection and distinguishes missing replays 
         ],
         { encoding: "utf8" },
       );
+    const id = reviewHistory(dir).reviews.at(-1).id;
+    expect(JSON.parse(run("all").stdout).ids).toContain(id);
+    writeFileSync(cohort, "invalid");
+    expect(run().stderr).toContain("Expected delivery IDs");
+    writeFileSync(cohort, `${id}\n${id}\n0000000000000000\n`);
     const result = run();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toEqual(run().stdout);
@@ -129,6 +132,24 @@ it("benchmarks mixed axes once per collection and distinguishes missing replays 
         }),
       ]),
     });
+    for (const [taskId, packetHash] of [
+      ["different", "hash"],
+      ["private-id", "different"],
+    ]) {
+      writeFileSync(
+        join(dir, "audit.json"),
+        JSON.stringify({
+          format: "supi-review-audit/v1",
+          artifactId: "private-a",
+          createdAt: delivery.timestamp,
+          task: { id: taskId },
+          packetHash,
+          messages: [{ role: "assistant", content: [] }],
+        }),
+      );
+      const states = JSON.parse(run().stdout).groups.find((group) => group.profile === "states");
+      expect(states).toMatchObject({ missingReplays: 1, toolCalls: { samples: 0 } });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -223,6 +244,11 @@ it("samples a custom change profile using the available sibling checkpoint in a 
 });
 
 it.each([
+  [["--benchmark", "all"], "--benchmark requires"],
+  [
+    ["--benchmark", "all", "--since", "2026-01-01", "--until", "2026-02-01", "--sample", "1"],
+    "--benchmark requires",
+  ],
   [["--sample", "0"], "--sample must"],
   [["--since", "2026-03-01", "--until", "2026-02-01"], "--since must"],
   [["--profile", ""], "--profile must"],

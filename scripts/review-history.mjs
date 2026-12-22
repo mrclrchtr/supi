@@ -7,8 +7,6 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { parseTime, readEntries, sessionFiles } from "./agent-run-routing.mjs";
-import { reviewerReplayLookup, toolCallsOf } from "./agent-run-usage/analysis.mjs";
-import { defaultAuditsDir, readReviewerRecords } from "./agent-run-usage.mjs";
 
 function key(value) {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
@@ -276,14 +274,20 @@ function summarize(tasks) {
   return summary;
 }
 
-function benchmarkRows(dir, ids, audits, pilots) {
-  const replay = reviewerReplayLookup(readReviewerRecords(audits), (record) => ({
-    toolCalls:
-      Array.isArray(record.messages) && record.messages.length
-        ? toolCallsOf(record.messages.map((message) => ({ message }))).length
-        : null,
-    traceMs: record.trace?.durationMs,
-  }));
+async function benchmarkRows(dir, ids, audits, pilots) {
+  // Keep the usage report's command classifiers off the inventory path.
+  const { defaultAuditsDir, readReviewerRecords } = await import("./agent-run-usage.mjs");
+  const { reviewerReplayLookup, toolCallsOf } = await import("./agent-run-usage/analysis.mjs");
+  const replay = reviewerReplayLookup(
+    readReviewerRecords(audits ?? defaultAuditsDir()),
+    (record) => ({
+      toolCalls:
+        Array.isArray(record.messages) && record.messages.length
+          ? toolCallsOf(record.messages.map((message) => ({ message }))).length
+          : null,
+      traceMs: record.trace?.durationMs,
+    }),
+  );
   const unique = new Map();
   for (const file of sessionFiles(dir)) {
     for (const row of reports(file, { pilots, replay })) {
@@ -315,12 +319,12 @@ function groupTasks(rows, pilots) {
 }
 
 /** Select by first complete delivery, not replay creation or pilot settlement. */
-function benchmarkReport(dir, cohort, audits, { since, until }) {
+async function benchmarkReport(dir, cohort, audits, { since, until }) {
   const ids = cohort === "all" ? null : new Set(readFileSync(cohort, "utf8").trim().split(/\s+/));
   if (ids && [...ids].some((id) => !/^[a-f0-9]{16}$/.test(id)))
     throw new Error("Expected delivery IDs in cohort file");
   const pilots = new Map();
-  const rows = benchmarkRows(dir, ids, audits, pilots)
+  const rows = (await benchmarkRows(dir, ids, audits, pilots))
     .filter((row) => row.time >= since && row.time < until)
     .sort((a, b) => a.id.localeCompare(b.id));
   const groups = groupTasks(rows, pilots);
@@ -336,7 +340,7 @@ function benchmarkReport(dir, cohort, audits, { since, until }) {
   };
 }
 
-function main() {
+async function main() {
   const string = { type: "string" };
   const { values } = parseArgs({
     options: {
@@ -379,12 +383,10 @@ function main() {
       sample
     )
       throw new Error("--benchmark requires --since and --until instead of inventory filters");
-    const report = benchmarkReport(
-      dir,
-      values.benchmark,
-      values["audits-dir"] ?? defaultAuditsDir(),
-      { since, until },
-    );
+    const report = await benchmarkReport(dir, values.benchmark, values["audits-dir"], {
+      since,
+      until,
+    });
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     return;
   }
@@ -393,4 +395,4 @@ function main() {
   );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();
