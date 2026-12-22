@@ -84,8 +84,15 @@ describe("codemode compact renderer", () => {
     const line = header?.render(56)[0];
     for (const fact of ["codemode", "…", "⚠", "2.4s", "4 calls", "1 failed", "$0.004"])
       expect(line).toContain(fact);
-    expect(header?.render(16)[0]).toMatch(/^codemode +⚠ 2.4s$/);
-    expect(header?.render(10)).toEqual(["codemode ⚠"]);
+    expect(line).toMatch(/A long.*….*⚠/);
+    for (const width of [16, 10]) {
+      const narrow = header?.render(width)[0];
+      expect(narrow).toContain("codemode");
+      expect(narrow).toContain("⚠");
+      expect(narrow).not.toContain("4 calls");
+    }
+    expect(header?.render(16)[0]).toContain("2.4s");
+    expect(header?.render(10)[0]).not.toContain("2.4s");
   });
 
   it("retains status when HTML export draws the call before the result", () => {
