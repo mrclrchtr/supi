@@ -14,7 +14,7 @@ Find out why SuPi or a [Pi coding agent](https://github.com/earendil-works/pi) s
 |---|---|
 | For | The agent: the `debug` tool, and the opt-in `tui_render` and `cache_forensics` tools. You: `/supi-debug`, `/supi-cache-history`, `/supi-cache-forensics`, `/supi-tooling-retro`, two skills, and the **Debug** and **Cache Forensics** pages in `/supi-settings`. |
 | Context cost | ~300 tokens in every request; the opt-in tools add ~450 and ~350 ([details](#context-cost)) |
-| Needs | Nothing. Event capture is off until you turn on **Debug → Enabled**. `tui_render` needs the interactive terminal UI. |
+| Needs | Optional: Git and an authenticated GitHub CLI (`gh`) for retrospective comparisons. Event capture is off until you turn on **Debug → Enabled**. `tui_render` needs the interactive terminal UI. |
 | Status | DevTool, not part of the Recommended release stack |
 
 ![Debug event report](https://raw.githubusercontent.com/mrclrchtr/supi/main/screenshots/supi-debug.png)
@@ -170,12 +170,12 @@ To reduce the cost, hide `debug` for one session with `/supi-capabilities` from 
 
 ## Requirements, limits, and privacy
 
-- The package keeps its data in memory, in your session files, and in temporary files. It sends no network requests of its own; retrospectives use model requests through Pi.
+- The package keeps its data in memory, in your session files, and in temporary files. Retrospectives use model requests through Pi. Only when you request a comparison, the skill instructs the agent to query GitHub with public component names and generic symptom terms, never report text or private paths.
 - **Sanitized data:** the package removes secret keys and secret-looking values, such as tokens, passwords, API keys, authorization headers, and URL credentials, on a best-effort basis. Events written to the session file and events read from a session file are always sanitized. With **Agent Access** set to `raw`, the agent can read unsanitized data of the current session.
 - **Identifying data:** events are not anonymized. LSP events, for example, contain the workspace path, server names, workspace-relative file paths, and LSP method names. Retrospectives and stored reports can contain task details. Keep session files and reports private.
 - `/supi-cache-forensics`, `cache_forensics`, and the skills read the session files of your Pi installation; forensics reads all projects. They never change session files.
 - `tui_render` works only in the interactive terminal UI; it fails in print, JSON, and RPC mode. It sees only tools that the terminal drew after SuPi Debug loaded.
-- The skills need Node.js and shell access for the agent.
+- The skills need Node.js and shell access for the agent. The optional comparison uses Git for local history and an authenticated `gh` for GitHub access.
 
 ## Troubleshooting
 
