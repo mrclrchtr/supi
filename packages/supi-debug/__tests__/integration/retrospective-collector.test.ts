@@ -562,8 +562,13 @@ describe("retrospective collector CLI", () => {
       metrics: {
         durationMs: 40,
         toolErrors: 0,
-        availableTools: ["read", "bash"],
-        tools: [{ name: "read", uses: 3 }],
+        availableTools: ["read", "bash", "code_find", "code_graph"],
+        tools: [
+          { name: "read", uses: 3 },
+          { name: "code_find", uses: 1 },
+          { name: "code_graph", uses: 2 },
+          { name: "extra", uses: 1 },
+        ],
         usage: { cost: { total: 0 } },
       },
     });
@@ -580,7 +585,7 @@ describe("retrospective collector CLI", () => {
     interactive.data.category = "tooling-retrospective";
     await session("two.jsonl", workspace, [
       first,
-      retrospective("c", "called bash"),
+      withData(retrospective("c", "called bash"), { promptRevision: 5 }),
       interactive,
       withData(retrospective("e", "- codemode | broken", "supi-review"), { promptRevision: 6 }),
     ]);
@@ -625,6 +630,15 @@ describe("retrospective collector CLI", () => {
           callsWhenUnknown: 1,
         },
         bash: { available: 1, usedWhenAvailable: 0 },
+        extra: { usedWhenUnlisted: 1, callsWhenUnlisted: 1, usedWhenUnknown: 0 },
+      },
+      toolFamilies: {
+        "code_*": {
+          available: 1,
+          availableWithUsageData: 1,
+          usedWhenAvailable: 1,
+          callsWhenAvailable: 3,
+        },
       },
       toolSelection: {
         runsWithMoments: 1,
@@ -638,9 +652,17 @@ describe("retrospective collector CLI", () => {
       cost: { measuredRuns: 0, sum: null },
     });
     expect(result.byRevision["supi-review"][6].toolSelection.reports.invalid).toBe(1);
-    expect(result.byRevision["supi-agent"][6].runs).toBe(2);
+    expect(result.byRevision["supi-agent"][6]).toMatchObject({
+      runs: 2,
+      toolSelection: { moments: 2 },
+    });
+    expect(result.byRevision["supi-agent"][5]).toMatchObject({
+      runs: 1,
+      toolSelection: { moments: 0 },
+    });
     const legacy = evidence.records.find((r: { runKey: string }) => r.runKey === "c");
     delete legacy.toolSelection;
+    delete legacy.promptRevision;
     evidence.coverage.complete = false;
     await writeFile(output, JSON.stringify(evidence));
     const subset = await measure("subset", "--refs", legacy.ref);

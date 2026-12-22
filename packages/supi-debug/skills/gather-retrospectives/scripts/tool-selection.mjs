@@ -16,16 +16,18 @@ export const TOOL_SELECTION_CODES = Object.freeze([
   "rechecked",
 ]);
 
-/** Initialize the existing display counters or the full snapshot breakdown. */
-export function emptySelection(detailed = true) {
+/** Initialize Tool Selection counts for a group of reports. */
+export function emptySelection() {
   return {
-    reports: { parsed: 0, invalid: 0, missing: 0, ...(detailed ? { noText: 0, unknown: 0 } : {}) },
+    reports: { parsed: 0, invalid: 0, missing: 0, noText: 0, unknown: 0 },
     invalidLines: 0,
-    ...(detailed ? { moments: 0, reportsWithMoments: 0, runsWithMoments: 0 } : {}),
+    moments: 0,
+    reportsWithMoments: 0,
+    runsWithMoments: 0,
     families: Object.fromEntries(
       TOOL_SELECTION_FAMILIES.map((family) => [
         family,
-        { codes: Object.create(null), noMoment: 0, ...(detailed ? momentCounts() : {}) },
+        { codes: Object.create(null), noMoment: 0, ...momentCounts() },
       ]),
     ),
   };
@@ -44,24 +46,19 @@ export function countSelection(entry, record, isRun) {
   }
   entry.reports[parsed.status]++;
   entry.invalidLines += parsed.invalidLines;
-  const detailed = "runsWithMoments" in entry;
-  if (detailed && parsed.moments.length) {
+  if (parsed.moments.length) {
     entry.moments += parsed.moments.length;
     entry.reportsWithMoments++;
     if (isRun) entry.runsWithMoments++;
   }
   for (const family of new Set(parsed.noMoment)) entry.families[family].noMoment++;
-  countMoments(entry, parsed, detailed, isRun);
+  countMoments(entry, parsed, isRun);
 }
 
-function countMoments(entry, parsed, detailed, isRun) {
+function countMoments(entry, parsed, isRun) {
   const seen = new Set();
   for (const { family, code } of parsed.moments) {
     const group = entry.families[family];
-    if (!detailed) {
-      group.codes[code] = (group.codes[code] ?? 0) + 1;
-      continue;
-    }
     group.codes[code] ??= momentCounts();
     for (const counts of [group, group.codes[code]]) {
       counts.moments++;

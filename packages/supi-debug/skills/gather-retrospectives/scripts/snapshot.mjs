@@ -48,15 +48,34 @@ export function summarize(records) {
   };
 }
 
+// Preserve the compact page format: codes count moments, not distinct reports.
+function compactSelection({ reports: { parsed, invalid, missing }, invalidLines, families }) {
+  return {
+    reports: { parsed, invalid, missing },
+    invalidLines,
+    families: Object.fromEntries(
+      Object.entries(families).map(([family, { codes, noMoment }]) => [
+        family,
+        {
+          noMoment,
+          codes: Object.fromEntries(
+            Object.entries(codes).map(([code, counts]) => [code, counts.moments]),
+          ),
+        },
+      ]),
+    ),
+  };
+}
+
 // Omit revisions, and then producers, whose reports never answered with Tool Selection lines.
 function answeredToolSelection(summary) {
   const answered = Object.entries(summary)
     .map(([source, revisions]) => [
       source,
       Object.fromEntries(
-        Object.entries(revisions).filter(
-          ([, entry]) => entry.reports.parsed + entry.reports.invalid > 0,
-        ),
+        Object.entries(revisions)
+          .filter(([, entry]) => entry.reports.parsed + entry.reports.invalid > 0)
+          .map(([revision, entry]) => [revision, compactSelection(entry)]),
       ),
     ])
     .filter(([, revisions]) => Object.keys(revisions).length > 0);
@@ -75,7 +94,7 @@ function countToolSelection(summary, record) {
   summary[record.source] ??= {};
   const revisions = summary[record.source];
   const revision = String(record.promptRevision ?? "unknown");
-  revisions[revision] ??= emptySelection(false);
+  revisions[revision] ??= emptySelection();
   countSelection(revisions[revision], record);
 }
 

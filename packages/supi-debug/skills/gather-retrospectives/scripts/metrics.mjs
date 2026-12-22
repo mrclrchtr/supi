@@ -1,5 +1,5 @@
 import { PRODUCERS } from "./producers.mjs";
-import { countSelection, emptySelection } from "./tool-selection.mjs";
+import { countSelection, emptySelection, TOOL_SELECTION_FAMILIES } from "./tool-selection.mjs";
 
 const isRun = (record) => PRODUCERS[record.source] === "agent-run-retrospective";
 
@@ -33,7 +33,7 @@ function measurement(runs, key) {
 
 /** Availability and direct calls are independent observations. Only their intersection
  * gives a denominator for non-use. Never infer a call from assessment text. */
-function directTools(runs) {
+function directTools(runs, key = (name) => name) {
   const tools = new Map();
   function tool(name) {
     if (!tools.has(name))
@@ -51,7 +51,7 @@ function directTools(runs) {
   let runsWithUsageData = 0;
   for (const { metrics } of runs) {
     const available = Array.isArray(metrics?.availableTools)
-      ? new Set(metrics.availableTools)
+      ? new Set(metrics.availableTools.map(key).filter(Boolean))
       : null;
     const measured = Array.isArray(metrics?.tools);
     if (available) {
@@ -64,13 +64,14 @@ function directTools(runs) {
     }
     if (!measured) continue;
     runsWithUsageData++;
-    countCalls(metrics.tools, available, tool);
+    countCalls(metrics.tools, available, tool, key);
   }
   return { runsWithAvailability, runsWithUsageData, tools: Object.fromEntries(tools) };
 }
 
-function countCalls(calls, available, tool) {
-  for (const [name, entries] of Map.groupBy(calls, (call) => call.name)) {
+function countCalls(calls, available, tool, key) {
+  for (const [name, entries] of Map.groupBy(calls, (call) => key(call.name))) {
+    if (!name) continue;
     const uses = entries.reduce((sum, call) => sum + call.uses, 0);
     if (!uses) continue;
     const entry = tool(name);
@@ -81,11 +82,17 @@ function countCalls(calls, available, tool) {
       entry.callsWhenAvailable += uses;
       entry.usedWhenAvailable++;
     } else {
-      // Preserve contradictions without inflating either availability cohort.
+      // A call can name a tool outside the starting set.
       entry.callsWhenUnlisted = (entry.callsWhenUnlisted ?? 0) + uses;
       entry.usedWhenUnlisted = (entry.usedWhenUnlisted ?? 0) + 1;
     }
   }
+}
+
+function toolFamily(name) {
+  return TOOL_SELECTION_FAMILIES.find((family) =>
+    family.endsWith("*") ? name.startsWith(family.slice(0, -1)) : name === family,
+  );
 }
 
 function groupMetrics(records) {
@@ -101,6 +108,7 @@ function groupMetrics(records) {
     cost: measurement(runs, "cost"),
     toolErrors: measurement(runs, "toolErrors"),
     ...directTools(runs),
+    toolFamilies: directTools(runs, toolFamily).tools,
     toolSelection,
   };
 }
