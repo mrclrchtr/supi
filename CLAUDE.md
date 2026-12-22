@@ -81,7 +81,7 @@ Prefer `pnpm exec devkit <command>` over ad-hoc scripts or `gh`. See `pnpm exec 
 - `.pi/supi/config.json` is tracked. For live settings probes, merge one key into it and restore it with `git checkout -- .pi/supi/config.json`; never overwrite the whole file.
 - Use `pnpm exec jiti .scratch/<name>.mjs` for TS runtime probes. `.scratch/` is gitignored, and scripts outside the worktree resolve Pi packages from a global install instead of the workspace. Node `--experimental-strip-types` breaks on TS parameter properties here.
 - Use `pnpm typecheck:ai` for project-reference builds, not ad-hoc `tsc --noEmit`.
-- Auto-fix unused imports with `pnpm exec biome check --write --unsafe <files>`; cap output with `--max-diagnostics=20` if the full check OOMs.
+- Use `pnpm exec biome check --write <files>` for safe fixes. For unused imports only, add `--unsafe --only=correctness/noUnusedImports`. Cap output with `--max-diagnostics=20` if the full check OOMs.
 - Reproduce provider errors with `pi -p "Say ok" --model openai-codex/<model> --no-session`. Codex uses WebSockets under `transport: auto`; set `"transport": "sse"` in `~/.pi/agent/settings.json` to instrument HTTP.
 
 ## Release & tagging convention
