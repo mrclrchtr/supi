@@ -34,6 +34,10 @@ export interface ReviewConfig extends Record<string, unknown> {
   reviewerWebEnabled: boolean;
   /** Canonical reviewer model id, or `current` for the active session model. */
   agentModel: string;
+  /** Per-profile overrides, validated on selection. Inline tasks use agentModel. */
+  profileModels?: Readonly<Record<string, string>>;
+  /** Background second opinions. Validate the selected JSON slot only when requested. */
+  additionalReviewers?: readonly { model: string; timeoutSeconds?: number }[];
   /** Configured Reviewer thinking level; validated when Reviewer Sessions start. */
   reviewerThinkingLevel: string;
   /** Explicit canonical fallback inspection and submission model id, or `disabled`. */
@@ -58,6 +62,8 @@ export const REVIEW_DEFAULTS: ReviewConfig = {
   reviewerCodemodeEnabled: false,
   reviewerWebEnabled: false,
   agentModel: CURRENT_SESSION_REVIEW_MODEL,
+  profileModels: {},
+  additionalReviewers: [],
   reviewerThinkingLevel: REVIEWER_DEFAULT_THINKING_LEVEL,
   recoveryModel: "disabled",
   auditEnabled: false,
@@ -117,6 +123,8 @@ export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions):
     ),
     reviewerWebEnabled: readBoolean(raw.reviewerWebEnabled, REVIEW_DEFAULTS.reviewerWebEnabled),
     agentModel: readModel(raw.agentModel, REVIEW_DEFAULTS.agentModel),
+    profileModels: raw.profileModels,
+    additionalReviewers: raw.additionalReviewers,
     reviewerThinkingLevel: readThinkingLevel(
       raw.reviewerThinkingLevel,
       REVIEW_DEFAULTS.reviewerThinkingLevel as ReviewThinkingLevel,
@@ -247,7 +255,7 @@ export function registerReviewSettings(
           kind: "modelPicker",
           key: "agentModel",
           label: "Reviewer model",
-          description: "Model shared by all tasks in an agent-triggered review run.",
+          description: "Default reviewer for tasks without a profile model override.",
           includeDisabled: false,
           staticOptions: [currentOption],
         },

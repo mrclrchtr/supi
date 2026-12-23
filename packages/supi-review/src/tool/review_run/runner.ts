@@ -180,7 +180,7 @@ function reviewerRetrospective(
   invocation: ReviewerInvocation,
   display: ReturnType<typeof reviewerRunDisplay>,
 ) {
-  return invocation.registry
+  return invocation.registry && !invocation.secondOpinion
     ? createDebugAgentRunRetrospective({
         source: "supi-review",
         runKey: display.runKey,
@@ -335,7 +335,7 @@ export async function runReviewer(
     protocolPrompt,
     model: invocation.model.model,
     thinkingLevel: effectiveThinkingLevel,
-    timeoutMs: undefined,
+    timeoutMs: invocation.secondOpinion?.timeoutMs,
     prompt: invocation.prompt,
     signal: invocation.signal,
     tools: [...originalTools, decline.name],

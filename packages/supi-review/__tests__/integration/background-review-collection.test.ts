@@ -5,6 +5,7 @@ import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { summarizeReviewBranch } from "../../src/indicator/state.ts";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
   finding,
@@ -16,7 +17,7 @@ import {
   text,
   waitForReviewers,
 } from "../helpers/background-review.ts";
-import { reviewWorktrees } from "../helpers/git.ts";
+import { git, reviewWorktrees } from "../helpers/git.ts";
 import { flushTasks, pilotRecords } from "../helpers/review-pilot.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
 
@@ -369,6 +370,97 @@ describe("collecting a Background Review", () => {
     expect(failureReason).toMatch(/Target Evidence/i);
     expect(failureReason).toMatch(/indexed regular file/i);
     expect(failureReason).not.toMatch(/follow-up/i);
+  });
+
+  it("collects the main review independently and never falls back from an additional reviewer", async () => {
+    harness = await reviewHarness(sdk, {
+      additionalReviewers: [{ model: "test/free" }],
+      recoveryModel: "test/paid",
+    });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    writeFileSync(
+      join(cwd, ".pi/settings.json"),
+      JSON.stringify({ enabledModels: ["test/free", "test/paid"] }),
+    );
+    const model = current.ctx.model;
+    if (!model) throw new Error("Missing test model");
+    current.ctx.modelRegistry.getAvailable = () => ["free", "paid"].map((id) => ({ ...model, id }));
+    const from = git(cwd, "rev-parse", "HEAD").trim();
+    git(cwd, "commit", "-am", "change");
+    const target = { committed: { from, to: git(cwd, "rev-parse", "HEAD").trim() } };
+    const main = await current.invoke("review_run", { target, tasks: [task("primary")] });
+    const extra = await current.invoke("review_run", {
+      target,
+      additionalReviewer: 1,
+      tasks: [task("extra")],
+    });
+    await waitForReviewers(current, 2);
+    await submitReview(sdk, current, "primary");
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    expect(current.pi.messages[0]).toMatchObject({
+      details: { batchId: (main.details as { batchId: string }).batchId },
+    });
+    const primaryId = (main.details as { batchId: string }).batchId;
+    await current.invoke("agent_result", { batchId: primaryId });
+    const primary = summarizeReviewBranch(current.manager.getBranch()).latest;
+    expect(primary).toBeDefined();
+    const child = current.child("extra");
+    child.failProvider("Unavailable");
+    const result = await current.invoke("agent_result", {
+      batchId: (extra.details as { batchId: string }).batchId,
+      wait: true,
+    });
+    expect(result.details).toMatchObject({ results: [{ modelId: "test/free", status: "failed" }] });
+    expect(child.session.setModel).not.toHaveBeenCalled();
+    expect(child.session.prompt).toHaveBeenCalledTimes(1);
+    const next = await current.invoke("review_run", {
+      target,
+      additionalReviewer: 1,
+      tasks: [task("second")],
+    });
+    const batchId = (next.details as { batchId: string }).batchId;
+    await waitForReviewers(current, 1);
+    await submitReview(sdk, current, "second", [finding]);
+    const opinion = await current.invoke("agent_result", { batchId, wait: true });
+    expect(opinion.details).toMatchObject({
+      secondOpinion: true,
+      results: [{ status: "completed" }],
+    });
+    expect(opinion.details).not.toHaveProperty("results.0.checkpoint");
+    expect(text(opinion)).toContain('kind="second-opinion"');
+    const summary = summarizeReviewBranch(current.manager.getBranch());
+    expect(summary.collected.has(batchId)).toBe(true);
+    expect(summary.latest).toEqual(primary);
+  });
+
+  it("requires a pinned target and bounds an extra reviewer session", async () => {
+    harness = await reviewHarness(sdk, {
+      additionalReviewers: [{ model: "test/free", timeoutSeconds: 1 }],
+    });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    const model = current.ctx.model;
+    if (!model) throw new Error("Missing test model");
+    current.ctx.modelRegistry.getAvailable = () => [{ ...model, id: "free" }];
+    writeFileSync(join(cwd, ".pi/settings.json"), JSON.stringify({ enabledModels: ["test/free"] }));
+    const request = { additionalReviewer: 1, tasks: [task("extra")] };
+    await expect(current.invoke("review_run", request)).rejects.toThrow(/full committed/);
+    const from = git(cwd, "rev-parse", "HEAD");
+    git(cwd, "commit", "-am", "change");
+    const target = { committed: { from, to: git(cwd, "rev-parse", "HEAD") } };
+    await expect(
+      current.invoke("review_run", { ...request, target, additionalReviewer: 2 }),
+    ).rejects.toThrow(/slot 2/);
+    expect(current.children).toHaveLength(0);
+    const extra = await current.invoke("review_run", { ...request, target });
+    const result = await current.invoke("agent_result", {
+      batchId: (extra.details as { batchId: string }).batchId,
+      wait: true,
+    });
+    expect(result.details).toMatchObject({
+      results: [{ modelId: "test/free", status: "timeout", timeoutMs: 1000 }],
+    });
   });
 
   it("runs two Reviews in separate workspaces with separate notices and collections", async () => {

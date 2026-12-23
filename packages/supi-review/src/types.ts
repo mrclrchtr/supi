@@ -266,6 +266,8 @@ export interface ReviewerAuditRequest {
 }
 
 export interface ReviewerInvocation {
+  /** A separate second opinion has a bounded session and no recovery continuation. */
+  secondOpinion?: { readonly timeoutMs: number };
   prompt: string;
   /** Optional restored reviewer context for a follow-up; omitted for a fresh Reviewer Session. */
   context?: AgentRunContext;
@@ -403,6 +405,8 @@ export interface TextPageReference {
 }
 
 export interface ReviewBatchDetails {
+  /** Optional reports never replace the primary verdict or prescribe primary actions. */
+  secondOpinion?: true;
   kind: "review-batch";
   /** Per-collection visibility on the active branch, independent of Usage and checkpoints. */
   delivery?: { taskId: string; status: "new" | "repeat" }[];

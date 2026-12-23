@@ -57,6 +57,8 @@ describe("review config", () => {
       reviewerCodemodeEnabled: false,
       reviewerWebEnabled: false,
       agentModel: CURRENT_SESSION_REVIEW_MODEL,
+      profileModels: {},
+      additionalReviewers: [],
       reviewerThinkingLevel: "max",
       recoveryModel: "disabled",
       auditEnabled: false,
@@ -90,6 +92,8 @@ describe("review config", () => {
       reviewerCodemodeEnabled: true,
       reviewerWebEnabled: true,
       agentModel: "openai/reviewer",
+      profileModels: {},
+      additionalReviewers: [],
       recoveryModel: "openai/recovery",
       reviewerThinkingLevel: "high",
       auditEnabled: false,
@@ -97,6 +101,19 @@ describe("review config", () => {
       postReviewPolicy: "verify-and-fix",
       pilotEnabled: true,
       footerIndicator: true,
+    });
+  });
+
+  it("never routes repository evidence via untrusted project model settings", () => {
+    const overrides = {
+      profileModels: { states: "test/other" },
+      additionalReviewers: [{ model: "test/free" }],
+    };
+    writeSupiConfig({ section: REVIEW_CONFIG_SECTION, scope: "project", cwd }, overrides);
+    expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true) })).toMatchObject(overrides);
+    expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(false) })).toMatchObject({
+      profileModels: {},
+      additionalReviewers: [],
     });
   });
 

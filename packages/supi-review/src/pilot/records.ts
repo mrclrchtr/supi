@@ -29,6 +29,8 @@ export type ReviewPilotRecord = ReviewPilotStartRecord | ReviewPilotCompletionRe
 /** Stable identity of one original Review Task; instructions are never copied. */
 export interface ReviewPilotTaskIdentity {
   taskId: string;
+  /** Primary model for this task in a mixed-model batch. */
+  startingModelId?: string;
   mode: ReviewMode;
   /** Named Review Profile, or null for a custom inline task. */
   profile: string | null;
@@ -93,10 +95,7 @@ export function recoveryObservationStatus(
 }
 
 /** Terminal observation of one Review Task that actually executed. */
-export interface ReviewPilotTaskObservation {
-  taskId: string;
-  mode: ReviewMode;
-  profile: string | null;
+export interface ReviewPilotTaskObservation extends ReviewPilotTaskIdentity {
   status: "completed" | "failed" | "canceled" | "timeout";
   /** Elapsed time from task execution start to settlement, including recovery, when both were observed. */
   durationMs?: number;
@@ -145,7 +144,7 @@ export interface ReviewPilotCompletionRecord {
   /** Canonical change size when a change task applies; omitted for state-only Reviews. */
   changeSize?: DiffStats;
   reviewer: {
-    /** Original Review reviewer model and the starting model of every task. */
+    /** First selected model; mixed batches also record each task’s starting model. */
     modelId: string;
     requestedThinkingLevel: ReviewThinkingLevel;
     /** Effective level of the original Review reviewer model; omitted for pre-execution endings. */

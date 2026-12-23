@@ -5,6 +5,7 @@ import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from ".
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
+import { additionalReview } from "./additional.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
 import {
   buildReviewRequest,
@@ -87,12 +88,14 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
       launchId,
       data: {
         postReviewPolicy: start.postReviewPolicy,
-        prepareCollection: prepareBackgroundCollection({
-          assembly,
-          followUpClaims: start.followUpClaims,
-          claimsByTask,
-          launchCallId: callId,
-        }),
+        prepareCollection: start.request.secondOpinion
+          ? undefined
+          : prepareBackgroundCollection({
+              assembly,
+              followUpClaims: start.followUpClaims,
+              claimsByTask,
+              launchCallId: callId,
+            }),
       },
       begin: (control) => {
         handle = startReviewBatch(prepared.review, {
@@ -276,6 +279,7 @@ async function runBackgroundReviewCall(input: {
   readonly followUpClaims: ReviewFollowUpClaims;
   readonly callId: string;
   readonly options: RunReviewExecuteOptions;
+  readonly secondOpinion?: RunReviewInput["secondOpinion"];
   readonly config: ReviewConfig;
   readonly ignoredProjectKeys: readonly string[];
   readonly signal?: AbortSignal;
@@ -302,7 +306,7 @@ async function runBackgroundReviewCall(input: {
     const started = await startBackgroundReview({
       callId,
       owner: options.batchOwner?.(),
-      request,
+      request: { ...request, secondOpinion: input.secondOpinion },
       claims,
       followUpClaims,
       postReviewPolicy: config.postReviewPolicy,
@@ -323,14 +327,16 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
   return async (callId, params, signal, onUpdate, ctx) => {
     const parsed = parseRunReviewToolInput(params, options.parameters);
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
-    const requestedMode = parsed.mode ?? defaultReviewRunMode(ctx);
+    const additional = additionalReview(parsed, config);
+    const requestedMode = additional ? "background" : (parsed.mode ?? defaultReviewRunMode(ctx));
     if (requestedMode === "background") {
       return runBackgroundReviewCall({
         parsed,
         followUpClaims,
         callId,
         options,
-        config,
+        config: additional?.config ?? config,
+        secondOpinion: additional?.policy,
         ignoredProjectKeys,
         ...(signal ? { signal } : {}),
         ctx,

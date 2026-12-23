@@ -49,7 +49,7 @@ export function addRecoveryTask(
   completion: ReviewPilotCompletionRecord,
   task: ReviewPilotTaskObservation,
 ): void {
-  const startingModelId = completion.reviewer.modelId;
+  const startingModelId = task.startingModelId ?? completion.reviewer.modelId;
   let model = recovery.byStartingModel.get(startingModelId);
   if (!model) {
     model = {

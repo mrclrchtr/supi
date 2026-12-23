@@ -80,6 +80,7 @@ export function readReviewToolResult(
   if (typeof batchId !== "string") return undefined;
   const delivery = "delivery" in details ? details.delivery : undefined;
   const collectedBatchId = complete === true ? batchId : undefined;
+  if ("secondOpinion" in details && details.secondOpinion === true) return { collectedBatchId };
   if (!Array.isArray(delivery)) {
     // Historical collections only reported assessments at completion.
     if (!collectedBatchId) return undefined;

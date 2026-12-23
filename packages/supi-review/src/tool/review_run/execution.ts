@@ -79,12 +79,6 @@ export type ReviewExecutionUpdate = (result: {
   details: ReviewExecutionProgressDetails;
 }) => void;
 
-/** The caller-owned registry run key of one task, when the caller supplied one. */
-function runKeyFor(batch: ReviewExecutionBatch | undefined, taskId: string): { runKey?: string } {
-  const runKey = batch?.runKeys.get(taskId);
-  return runKey ? { runKey } : {};
-}
-
 function emitUpdate(
   onUpdate: ReviewExecutionUpdate | undefined,
   result: Parameters<ReviewExecutionUpdate>[0],
@@ -103,6 +97,10 @@ export interface ReviewTaskExecution {
   readonly review: ReviewInput;
   readonly scope: ReviewScope;
   readonly model: ReviewModelSelection;
+  /** Bounded session for a second opinion; never used for primary tasks. */
+  readonly secondOpinion?: ReviewerInvocation["secondOpinion"];
+  /** Resolved primary models by task ID when a Review uses multiple selections. */
+  readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
   /** Defaults to the Reviewer default thinking level. */
   readonly reviewerThinkingLevel?: ReviewThinkingLevel;
   readonly projectTrusted?: boolean;
@@ -155,8 +153,8 @@ function sharedReviewerOptions(
   } = execution;
   return {
     cwd: execution.workspaceCwd,
+    secondOpinion: execution.secondOpinion,
     snapshot: execution.snapshot,
-    model: execution.model,
     requestedThinkingLevel,
     reviewerCodemodeEnabled: execution.reviewerCodemodeEnabled ?? false,
     ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
@@ -200,7 +198,9 @@ function taskPacketWorkspace(
 
 function taskInvocation(input: {
   readonly execution: ReviewTaskExecution;
-  readonly reviewerOptions: ReturnType<typeof sharedReviewerOptions>;
+  readonly reviewerOptions: ReturnType<typeof sharedReviewerOptions> & {
+    model: ReviewModelSelection;
+  };
   readonly task: ReviewTask;
   readonly packet: ReturnType<typeof buildReviewPacket>;
   readonly packetWorkspace: ReviewPacketWorkspace;
@@ -235,7 +235,7 @@ function taskInvocation(input: {
     packetHash: packet.packetHash,
     ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
     ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
-    ...runKeyFor(execution.batch, task.id),
+    runKey: execution.batch?.runKeys.get(task.id),
     onProgress,
   };
 }
@@ -264,7 +264,6 @@ export async function executeReviewTasks(
     snapshot,
     review: reviewInput,
     scope,
-    model,
     reviewerThinkingLevel = REVIEWER_DEFAULT_THINKING_LEVEL,
     onUpdate,
     instructionFiles,
@@ -273,13 +272,12 @@ export async function executeReviewTasks(
   const review = normalizeReviewInput(reviewInput);
   let completedCount = 0;
   const totalCount = review.tasks.length;
-  const effectiveThinkingLevel = clampReviewThinkingLevel(model.model, reviewerThinkingLevel);
   const runGroupId = batch?.batchId ?? randomUUID();
   // Partial tool output is replaced repeatedly; retain the review context and task state for expanded views.
   const presentation = {
     targetTitle: snapshot.title,
     workspacePath: workspaceCwd,
-    reviewerModelId: model.canonicalId,
+    ...(!execution.taskModels ? { reviewerModelId: execution.model.canonicalId } : {}),
     ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
     ...(scope.paths?.length ? { scope } : {}),
     tasks: review.tasks,
@@ -303,6 +301,7 @@ export async function executeReviewTasks(
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
   return Promise.all(
     review.tasks.map(async (task) => {
+      const model = execution.taskModels?.get(task.id) ?? execution.model;
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
       const packet =
         execution.verifications?.get(task.id)?.packet ??
@@ -350,7 +349,7 @@ export async function executeReviewTasks(
       };
       const invocation = taskInvocation({
         execution,
-        reviewerOptions,
+        reviewerOptions: { ...reviewerOptions, model },
         task,
         packet,
         packetWorkspace,
@@ -383,7 +382,7 @@ export async function executeReviewTasks(
           packetHash: packet.packetHash,
           modelId: model.canonicalId,
           requestedThinkingLevel: reviewerThinkingLevel,
-          effectiveThinkingLevel,
+          effectiveThinkingLevel: clampReviewThinkingLevel(model.model, reviewerThinkingLevel),
         });
         debugSummary(taskResult, "unobserved");
         taskStates[task.id] = { status: "failed" };

@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 | | |
 |---|---|
 | For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,700 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the session model ([details](#context-cost)) |
+| Context cost | ~1,700 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -180,7 +180,9 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 | Label | Key | Default | Effect |
 |---|---|---|---|
 | Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `/agents` and `/supi-agent-cleanup` stay. |
-| Reviewer model | `agentModel` | current session model | Model for all reviewers of a review |
+| Reviewer model | `agentModel` | current session model | Default model for tasks without a profile override |
+| JSON only | `profileModels` | `{}` | Map profile IDs to scoped model IDs or `current` |
+| JSON only | `additionalReviewers` | `[]` | Up to two optional background second opinions, selected by slot |
 | Reviewer thinking level | `reviewerThinkingLevel` | `max` | Reasoning level of reviewers, limited to what the model supports |
 | Recovery model | `recoveryModel` | disabled | If the reviewer fails before inspection, a different model can inspect the same frozen files once with the reviewer’s tools. Without evidence, the task fails. After inspection, the reviewer retries submission first, then this model can submit from the same history. |
 | Reviewer codemode | `reviewerCodemodeEnabled` | off | Lets reviewers use Pi codemode scripts and the classifier and image models of the session |
@@ -193,6 +195,28 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 
 Changes apply at once. **Reviewer thinking level** accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; an invalid value stops the review with an error.
 
+### Route reviews by profile
+
+For example, use the session model except for `states`, and make one extra reviewer available:
+
+```json
+{
+  "review": {
+    "agentModel": "current",
+    "profileModels": { "states": "openai-codex/gpt-6.3-astra" },
+    "additionalReviewers": [
+      { "model": "opencode-go/subq-savant-1.4-free", "timeoutSeconds": 600 }
+    ]
+  }
+}
+```
+
+Set these keys in JSON. A trusted project's map or list replaces the global value. Use explicit `provider/model` IDs from Pi's enabled models. An unavailable selected model stops the call before any reviewer starts. A follow-up uses the current mapping for its saved profile, so a new provider can receive the previous conversation. Inline tasks use the default model.
+
+To request a second opinion, ask the agent to start a **separate** `review_run` with `additionalReviewer: 1` (or `2`), the same full committed `from` and `to` hashes and one fresh change task with inline instructions, e.g. “Check the whole change for correctness and regressions.” Do not specify a task profile. No extra reviewer runs automatically. Uncommitted changes cannot be replayed this way.
+
+Each extra call has its own TUI or RPC background handle. Collect it independently with `agent_result`; do not delay the main report. Verify and deduplicate any findings before acting. The extra call uses report-only policy, no follow-up checkpoint, no recovery, no codemode and no web tools. Its session timeout is 1–3600 seconds (default 600), excluding workspace preparation. Normal Bash and bootstrap permissions still apply. The model receives repository evidence; check provider terms and pricing yourself. A model name is not a spending limit.
+
 ## Context cost
 
 The tool declarations are in every request. Project profiles add only their IDs and descriptions, not their rules. Each review also runs reviewer sessions with their own context. The [root README](../../README.md#context-cost) explains how the estimates are made.
@@ -202,9 +226,9 @@ The tool declarations are in every request. Project profiles add only their IDs 
 | Every request | ~1,700 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,450 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback`, after you turn on **Review pilot**; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
-| Outside your conversation | Each task runs one reviewer session with the **Reviewer model** at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
+| Outside your conversation | Each task runs one session with its selected model (profile override or **Reviewer model**). Each requested second opinion adds a session with its own model. Sessions start at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed primary reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
 
-To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer thinking level**, or use fewer tasks per review.
+To reduce the cost, select smaller models for the default and profile overrides, skip second opinions or a lower **Reviewer thinking level**, or use fewer tasks per review.
 
 ## Requirements and limits
 
@@ -219,9 +243,9 @@ To reduce the cost, select a smaller **Reviewer model** or a lower **Reviewer th
 
 - Reviewers send repository content to the reviewer model's provider and, on retry, to the configured recovery model's provider. The recovery model can use the same inspection tools, including `bash`.
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.
-- In a project that you have not trusted, its `.pi/supi/config.json` cannot set the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, **After review**, or **Review pilot**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
+- In a project that you have not trusted, its `.pi/supi/config.json` cannot set profile models, additional reviewers, the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, **After review**, or **Review pilot**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.
 - With **Reviewer codemode**, auxiliary model calls can send repository content to other providers and cost money. With **Reviewer web access**, search queries and URLs go to external services.
-- **Saved reviewer conversations.** Each successfully completed task stores its reviewer conversation in private tool-result details in your Pi session file for Review follow-ups. The details are not part of the model-facing result, but the session file, copies and exports include them, follow your session's retention, and can contain repository source text, tool output and thinking content when the provider returns it. SuPi does not expire them separately. Continuing a reviewer sends that saved history to the reviewer model's provider again, under the current reviewer settings and project trust; an untrusted project or a missing or no longer admitted required profile fails instead of falling back. A saved conversation does not restore old tool access.
+- **Saved reviewer conversations.** Each successfully completed primary task stores its reviewer conversation in private tool-result details in your Pi session file for Review follow-ups. The details are not part of the model-facing result, but the session file, copies and exports include them, follow your session's retention, and can contain repository source text, tool output and thinking content when the provider returns it. SuPi does not expire them separately. Continuing a reviewer sends that saved history to the reviewer model's provider again, under the current reviewer settings and project trust; an untrusted project or a missing or no longer admitted required profile fails instead of falling back. A saved conversation does not restore old tool access.
 - **Local reviewer replay** saves reviewer messages, tool calls, and tool output under `~/.pi/agent/supi-review/audits/`, readable only by your user. Each replay is deleted after seven days. It is separate from saved reviewer conversations and omits thinking blocks and thought signatures.
 - **Review pilot** appends compact entries to your local Pi session files: Review and task IDs, delivery, reviewer and assessing model IDs, thinking levels, status, verdict and Criteria Coverage values, timings, change size, finding counts and metadata, recovery attempts, and the enumerated Finding Assessments. Project grouping uses an opaque key, not a path. It stores no finding text, source code, prompts, tool arguments or transcripts, and the report prints aggregates only. It needs no **Local reviewer replay** or **Debug** setting and sends nothing to any service.
 

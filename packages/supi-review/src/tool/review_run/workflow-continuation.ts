@@ -48,7 +48,7 @@ export async function prepareVerifications(
       prepareVerification({
         evidence,
         assignment,
-        model: input.reviewerModel,
+        model: input.taskModels?.get(id) ?? input.reviewerModel,
         context: task.baseContext,
         cwd: workspace.cwd,
         reviewerCodemodeEnabled: input.reviewerCodemodeEnabled,

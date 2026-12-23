@@ -73,6 +73,14 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
     {
       target: Type.Optional(targetSchema),
       paths: Type.Optional(scopePathsSchema),
+      additionalReviewer: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: 2,
+          description:
+            "Optional configured second opinion (1 or 2). Separate background call with exact committed from/to SHAs and one fresh inline change task. Never required for the main verdict.",
+        }),
+      ),
       mode: Type.Optional(
         Type.Enum(["background", "foreground"], {
           type: "string",
@@ -91,6 +99,7 @@ export const runReviewSchema = runReviewSchemaFor([]);
 export type ReviewRunMode = "background" | "foreground";
 
 interface RawRunReviewInput extends ReviewInput {
+  additionalReviewer?: number;
   target?: ReviewTargetSpec;
   paths?: string[];
   mode?: ReviewRunMode;
@@ -123,6 +132,7 @@ export interface ParsedRunReviewInput {
   readonly scope: ReviewScope;
   readonly scopeProvided: boolean;
   readonly mode?: ReviewRunMode;
+  readonly additionalReviewer?: number;
   readonly sharedContext?: string;
   readonly sharedContextProvided: boolean;
   readonly tasks: readonly RunReviewTaskSelection[];
@@ -328,6 +338,7 @@ export function parseRunReviewToolInput(
     scope,
     scopeProvided,
     ...(parsed.mode ? { mode: parsed.mode } : {}),
+    additionalReviewer: parsed.additionalReviewer,
     ...(parsed.sharedContext !== undefined ? { sharedContext: parsed.sharedContext } : {}),
     sharedContextProvided: parsed.sharedContext !== undefined,
     tasks,

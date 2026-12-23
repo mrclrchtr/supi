@@ -72,7 +72,7 @@ export function buildPostReviewInstruction(
   options: ReviewInstructionOptions = {},
 ): string | undefined {
   const findings = findingCount(details);
-  if (findings === 0) return undefined;
+  if (findings === 0 && !details.secondOpinion) return undefined;
 
   const lines = [
     `The completed review reported ${findings} finding${findings === 1 ? "" : "s"}. The configured Post-Review Policy is \`${policy}\`.`,
@@ -89,6 +89,14 @@ export function buildPostReviewInstruction(
     lines.push(
       "Some Review Tasks did not complete. Act on available findings from completed tasks and report the incomplete tasks.",
     );
+  }
+  if (details.secondOpinion) {
+    lines[0] =
+      "Optional second opinion only. This does not change the primary review policy or interrupt ongoing work.";
+    lines.push(
+      "Report separately. Verify and deduplicate any findings before acting; this report alone does not authorize edits.",
+    );
+    return wrapExtensionContext("supi-review", lines.join("\n"), { kind: "second-opinion" });
   }
   const executionId = details.executionId;
   lines.push(

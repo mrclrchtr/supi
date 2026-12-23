@@ -58,7 +58,12 @@ export interface RunReviewInput {
   review: ReviewInput;
   /** Optional batch-level path focus, validated in the frozen after state. */
   scope?: ReviewScope;
+  /** Common reviewer, or the first selected reviewer in a mixed Review. */
   reviewerModel: ReviewModelSelection;
+  /** Session limit for an independent additional reviewer. */
+  secondOpinion?: { readonly timeoutMs: number };
+  /** Resolved primary models by task ID when a Review uses multiple selections. */
+  readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
   /** Requested thinking level for Reviewer Sessions in this workflow. */
   reviewerThinkingLevel?: ReviewThinkingLevel;
   /** Opt Reviewer investigation into Pi codemode and scoped auxiliary models. */
@@ -165,7 +170,7 @@ async function prepareReviewCore(
       completedCount: 0,
       totalCount: review.tasks.length,
       targetTitle: snapshot.title,
-      reviewerModelId: input.reviewerModel.canonicalId,
+      ...(!input.taskModels ? { reviewerModelId: input.reviewerModel.canonicalId } : {}),
       ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
       ...(scope.paths?.length ? { scope } : {}),
       tasks: review.tasks,
@@ -273,6 +278,8 @@ export async function executePreparedReview(
         review,
         scope,
         model: request.reviewerModel,
+        taskModels: request.taskModels,
+        secondOpinion: request.secondOpinion,
         reviewerThinkingLevel: request.reviewerThinkingLevel,
         projectTrusted: request.projectTrusted,
         signal: control.signal,
@@ -297,7 +304,7 @@ export async function executePreparedReview(
         pilot,
         continuation: request.continuation,
         verifications: prepared.verifications,
-        ...(request.capture
+        ...(request.capture && !request.secondOpinion
           ? {
               onTaskContext: (taskId: string, context: AgentRunContext | undefined) => {
                 if (!request.capture) return;
@@ -329,6 +336,7 @@ export function reviewBatchDetails(
   const { snapshot, review, scope, workspace, pilot } = prepared;
   return {
     kind: "review-batch",
+    ...(prepared.request.secondOpinion ? { secondOpinion: true as const } : {}),
     ...(pilot ? { executionId: pilot.executionId } : {}),
     snapshot: summarizeReviewSnapshot(snapshot),
     review,

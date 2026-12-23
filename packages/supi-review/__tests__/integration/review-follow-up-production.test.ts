@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { finding, reviewHarness, text, waitForReviewers } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
+import { pilotRecords } from "../helpers/review-pilot.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -25,6 +26,69 @@ afterEach(async () => {
 const { inspectTarget, resultsOf, startReview, submitSuccess } = createReviewFollowUpHelpers(sdk);
 
 describe("Review Follow-ups through default production tooling", () => {
+  it("rejects an unavailable profile model before starting any sibling", async () => {
+    harness = await reviewHarness(sdk, { profileModels: { states: "test/missing" } });
+    harness.ctx.modelRegistry.getAvailable = () => [];
+    await expect(
+      harness.invoke("review_run", {
+        mode: "background",
+        target: {},
+        tasks: [stateTask("fresh"), { id: "profiled", mode: "change", profile: "states" }],
+      }),
+    ).rejects.toThrow(/test\/missing.*unavailable/);
+    expect(harness.children).toHaveLength(0);
+  });
+
+  it("routes a restored profile independently of a fresh sibling and records both models", async () => {
+    harness = await reviewHarness(sdk, {
+      agentModel: "test/other",
+      profileModels: { states: "current", standards: "test/missing" },
+      reviewerThinkingLevel: "high",
+      pilotEnabled: true,
+    });
+    const current = harness;
+    if (!current.ctx.model) throw new Error("Missing test model");
+    const other = { ...current.ctx.model, id: "other", reasoning: true };
+    current.ctx.modelRegistry.getAvailable = () => [other];
+    const first = await startReview(
+      current,
+      { target: {}, tasks: [{ id: "profiled", mode: "change", profile: "states" }] },
+      0,
+    );
+    inspectTarget(first.child);
+    await submitSuccess(first.child);
+    const original = resultsOf(await first.pending)[0];
+    expect(original).toMatchObject({ status: "completed", modelId: "test/model" });
+
+    writeFileSync(
+      join(current.ctx.cwd, ".pi/settings.json"),
+      JSON.stringify({ enabledModels: ["test/other"] }),
+    );
+    const pending = current.invoke("review_run", {
+      mode: "foreground",
+      target: {},
+      tasks: [stateTask("fresh"), { continue: { conversationId: original?.conversationId } }],
+    });
+    await waitForReviewers(current, 2, pending);
+    for (const child of current.children.slice(1)) {
+      inspectTarget(child);
+      await submitSuccess(child);
+    }
+    const expected = [
+      { taskId: "fresh", modelId: "test/other", effectiveThinkingLevel: "high" },
+      { taskId: "profiled", modelId: "test/model", effectiveThinkingLevel: "off" },
+    ];
+    expect(resultsOf(await pending)).toMatchObject(expected);
+    const records = pilotRecords(current.manager.getBranch());
+    const startingModels = [
+      { taskId: "fresh", startingModelId: "test/other" },
+      { taskId: "profiled", startingModelId: "test/model" },
+    ];
+    expect(records.at(-2)).toMatchObject({ kind: "review-start", tasks: startingModels });
+    expect(records.at(-1)).toMatchObject({ kind: "review-completion", tasks: startingModels });
+    expect(records.at(-1)).toMatchObject({ tasks: expected });
+  });
+
   it("runs a mixed follow-up through the default review_run tool and exposes task references", async () => {
     harness = await reviewHarness(sdk, {});
     const current = harness;

@@ -97,6 +97,7 @@ describe("agent review schemas", () => {
     expect(Object.keys(schema.properties)).toEqual([
       "target",
       "paths",
+      "additionalReviewer",
       "mode",
       "sharedContext",
       "tasks",

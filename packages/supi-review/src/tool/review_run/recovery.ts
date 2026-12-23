@@ -146,7 +146,17 @@ export class ReviewRecoveryPolicy {
     const { invocation, terminal } = this.options;
     if (terminal.choice !== undefined) return undefined;
     terminal.evidencePhase = "continuation";
-    if (!(await hasTargetEvidence(invocation, context.session.messages))) {
+    const inspected = await hasTargetEvidence(invocation, context.session.messages);
+    if (invocation.secondOpinion) {
+      if (!inspected) terminal.evidencePhase = "rejected";
+      return undefined;
+    }
+    return this.#nextAttempt(context, inspected);
+  }
+
+  #nextAttempt(context: AgentRunContinuationContext, inspected: boolean) {
+    const { invocation, terminal } = this.options;
+    if (!inspected) {
       const fallback = invocation.recoveryModel;
       if (
         context.nextTurn !== 1 ||

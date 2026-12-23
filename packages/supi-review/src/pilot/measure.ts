@@ -44,6 +44,8 @@ export interface ReviewPilotInput {
   readonly cwd: string;
   readonly review: ReviewInput;
   readonly reviewerModel: ReviewModelSelection;
+  /** Resolved primary models by task ID when a Review uses multiple selections. */
+  readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
   readonly reviewerThinkingLevel?: ReviewThinkingLevel;
 }
 
@@ -221,6 +223,12 @@ function createPilotRun(
   const executionId = randomUUID();
   const projectKey = localProjectKey(input.cwd);
   const startedAt = new Date(startedAtMs).toISOString();
+  // In mixed Reviews the batch identity describes only the first reviewer. Retain each
+  // task's original selection even if a fresh inspection later changes its resulting model.
+  const startingModel = (taskId: string) => {
+    const model = input.taskModels?.get(taskId);
+    return model ? { startingModelId: model.canonicalId } : {};
+  };
   const startRecord: ReviewPilotStartRecord = {
     version: REVIEW_PILOT_RECORD_VERSION,
     kind: "review-start",
@@ -234,6 +242,7 @@ function createPilotRun(
     },
     tasks: review.tasks.map((task) => ({
       taskId: task.id,
+      ...startingModel(task.id),
       mode: task.mode,
       profile: task.profile ?? null,
     })),
@@ -260,7 +269,12 @@ function createPilotRun(
         started === undefined || ended === undefined
           ? undefined
           : completedDuration(started, ended);
-      return [taskObservation(task, result, elapsed, observedRecoveries.get(task.id))];
+      return [
+        {
+          ...taskObservation(task, result, elapsed, observedRecoveries.get(task.id)),
+          ...startingModel(task.id),
+        },
+      ];
     });
   };
 

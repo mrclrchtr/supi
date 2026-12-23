@@ -116,6 +116,7 @@ function isTaskIdentity(value: unknown): value is ReviewPilotTaskIdentity {
   return (
     isObject(value) &&
     isNonEmptyString(value.taskId) &&
+    (value.startingModelId === undefined || isNonEmptyString(value.startingModelId)) &&
     isReviewMode(value.mode) &&
     isProfile(value.profile)
   );
@@ -272,9 +273,7 @@ function isIncompleteTaskObservation(value: Record<string, unknown>): boolean {
 function isTaskObservation(value: unknown): value is ReviewPilotTaskObservation {
   if (!isObject(value)) return false;
   if (
-    !isNonEmptyString(value.taskId) ||
-    !isReviewMode(value.mode) ||
-    !isProfile(value.profile) ||
+    !isTaskIdentity(value) ||
     !isTaskStatus(value.status) ||
     !isNonEmptyString(value.modelId) ||
     !isThinkingLevel(value.requestedThinkingLevel) ||
