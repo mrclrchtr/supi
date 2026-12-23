@@ -327,7 +327,7 @@ describe("supi-consulting extension", () => {
         undefined,
         context,
       ),
-    ).rejects.toThrow();
+    ).resolves.toMatchObject({ isError: true, details: { model: "gemini-4-hydrogen-low" } });
     expect(pi.entries).toContainEqual({
       type: CONSULTING_HANDLE_ENTRY_TYPE,
       data: expect.objectContaining({ action: "retired", handle: details.handle }),

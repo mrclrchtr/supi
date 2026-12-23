@@ -100,10 +100,15 @@ describe("Consultation transcript rendering", () => {
 
   it("renders bounded error content", () => {
     const component = renderConsultingResult(
-      { isError: true, content: [{ type: "text", text: "The process failed." }] },
+      {
+        isError: true,
+        details: { model: details.model },
+        content: [{ type: "text", text: "The process failed." }],
+      },
       { expanded: false, isPartial: false },
       theme,
     );
+    expect(component.render(120).join("\n")).toContain(details.model);
     expect(component.render(120).join("\n")).toContain("Consultation failed");
     expect(component.render(120).join("\n")).toContain("The process failed.");
   });

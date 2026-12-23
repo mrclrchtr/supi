@@ -110,7 +110,10 @@ describe("consulting_run continuation identity", () => {
         undefined,
         context,
       ),
-    ).rejects.toMatchObject({ name: "ConsultingAgentError", ...failure });
+    ).resolves.toMatchObject({
+      isError: true,
+      details: { model: "gemini-4-hydrogen-low", ...failure },
+    });
     expect(pi.entries).toContainEqual({
       type: CONSULTING_HANDLE_ENTRY_TYPE,
       data: expect.objectContaining({ action: "retired", handle }),

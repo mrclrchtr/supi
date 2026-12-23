@@ -23,7 +23,7 @@ import {
   type ReviewWorkspaceCleanupWarning,
 } from "../../workspace/review-workspace.ts";
 import type { ReviewRunContinuation } from "./checkpoint-types.ts";
-import type { ReviewExecutionUpdate } from "./execution.ts";
+import type { ReviewExecutionProgressDetails, ReviewExecutionUpdate } from "./execution.ts";
 
 function snapshotErrorReason(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -81,12 +81,13 @@ export async function bootstrapReviewWorkspace(input: {
   command?: string;
   signal?: AbortSignal;
   onUpdate?: ReviewExecutionUpdate;
+  presentation: ReviewExecutionProgressDetails;
 }): Promise<boolean> {
   const command = input.command?.trim();
   if (!command) return false;
   input.onUpdate?.({
     content: [{ type: "text", text: "Bootstrapping dependencies…" }],
-    details: {},
+    details: input.presentation,
   });
   await runDependencyBootstrap(input.cwd, command, input.signal);
   return true;

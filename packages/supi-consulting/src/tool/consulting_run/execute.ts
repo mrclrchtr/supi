@@ -14,7 +14,7 @@ import {
   type ConversationHandleStore,
 } from "../../conversation/handles.ts";
 import { type ConsultingRunInput, parseConsultingRunInput } from "./input.ts";
-import { buildConsultationResult } from "./result.ts";
+import { buildConsultationResult, buildFollowUpFailure } from "./result.ts";
 
 /** Dependencies captured by one dynamically registered consulting_run tool. */
 export interface ConsultingRunDependencies {
@@ -119,9 +119,7 @@ interface ContinueRunOptions extends CommonRunOptions {
   prompt: string;
 }
 
-async function runContinue(
-  options: ContinueRunOptions,
-): Promise<ReturnType<typeof buildConsultationResult>> {
+async function runContinue(options: ContinueRunOptions) {
   const { continuation, prompt, dependencies, signal, onUpdate, ctx, startedAt } = options;
   const record = dependencies.handles.acquire(continuation.handle, dependencies.adapter.identity);
   let processStarted = false;
@@ -170,16 +168,16 @@ async function runContinue(
     // the adapter rejected it before any process work.
     const incompatible =
       error instanceof ConsultingAgentError && error.kind === "invalid-continuation";
-    if (processStarted || incompatible) {
-      const retired = dependencies.handles.retire(record.handle);
-      if (retired) {
-        appendHandleRetired(
-          dependencies.pi,
-          retired,
-          incompatible ? "Incompatible continuation state" : "Consultation follow-up failed",
-        );
-      }
+    if (!processStarted && !incompatible) throw error;
+    const retired = dependencies.handles.retire(record.handle);
+    if (retired) {
+      appendHandleRetired(
+        dependencies.pi,
+        retired,
+        incompatible ? "Incompatible continuation state" : "Consultation follow-up failed",
+      );
     }
+    if (processStarted) return buildFollowUpFailure(record, error);
     throw error;
   } finally {
     dependencies.handles.release(record.handle);

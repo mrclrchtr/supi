@@ -165,18 +165,19 @@ async function prepareReviewCore(
   if (ruleError) return { kind: "invalid" as const, reason: ruleError };
   const snapshot = reviewModeSnapshot(resolvedSnapshot, review);
 
+  const presentation = {
+    completedCount: 0,
+    totalCount: review.tasks.length,
+    targetTitle: snapshot.title,
+    ...reviewerModels(input.reviewerModel, input.taskModels),
+    ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
+    ...(scope.paths?.length ? { scope } : {}),
+    tasks: review.tasks,
+    taskIds: review.tasks.map((task) => task.id),
+  };
   input.onUpdate?.({
     content: [{ type: "text", text: "Freezing Review Workspace…" }],
-    details: {
-      completedCount: 0,
-      totalCount: review.tasks.length,
-      targetTitle: snapshot.title,
-      ...reviewerModels(input.reviewerModel, input.taskModels),
-      ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
-      ...(scope.paths?.length ? { scope } : {}),
-      tasks: review.tasks,
-      taskIds: review.tasks.map((task) => task.id),
-    },
+    details: presentation,
   });
   const materializedWorkspace = await materializeReviewWorkspaceWithScope(
     snapshot,
@@ -218,6 +219,7 @@ async function prepareReviewCore(
     dependencyBootstrapConfigured = await bootstrapReviewWorkspace({
       cwd: workspace.cwd,
       command: input.bootstrapCommand,
+      presentation,
       signal: input.signal,
       onUpdate: input.onUpdate,
     });

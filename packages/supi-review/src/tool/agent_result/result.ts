@@ -3,6 +3,7 @@ import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
+import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { formatReviewBatch } from "../review_run/format.ts";
@@ -42,7 +43,7 @@ function deliveryFor(
   return results.map(({ taskId }) => ({ taskId, status: seen.has(taskId) ? "repeat" : "new" }));
 }
 
-/** Keep models in the UI details of the single Review Completion Notice. */
+/** Only IDs and terminal status go into the notice text. UI details also identify the models. */
 export function buildReviewCompletionNotice(
   batchId: string,
   tasks: readonly ReviewTaskResult[],
@@ -53,7 +54,11 @@ export function buildReviewCompletionNotice(
     details: {
       batchId,
       taskIds: tasks.map((task) => task.taskId),
-      tasks: tasks.map(({ taskId, mode, status, modelId }) => ({ taskId, mode, status, modelId })),
+      tasks: tasks.map((task) => {
+        const { taskId, mode, status, modelId } = task;
+        const recovery = recoveryModels(task);
+        return { taskId, mode, status, modelId, ...(recovery.length ? { recovery } : {}) };
+      }),
     } as CompletionNotice["details"],
   };
 }

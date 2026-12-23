@@ -46,7 +46,7 @@ export function renderConsultingResult(
 ): Container | Text {
   if (options.isPartial) return renderPartial(result.details, options.expanded, theme);
   if (result.isError || context.isError)
-    return renderError(result.content, options.expanded, theme);
+    return renderError(result.content, options.expanded, theme, result.details);
   const details = asDetails(result.details);
   if (!details) return new Text(theme.fg("dim", "Consultation finished."), 0, 0);
   return options.expanded
@@ -178,10 +178,12 @@ function renderError(
   content: Array<{ type: string; text?: string }> | undefined,
   expanded: boolean,
   theme: Theme,
+  details: unknown,
 ): Text {
+  const model = isRecord(details) && typeof details.model === "string" ? ` (${details.model})` : "";
   const text = content?.find((item) => item.type === "text")?.text;
   const message = text ? safePreview(text, expanded ? MAX_ERROR_PREVIEW : 160) : "operation failed";
-  return new Text(theme.fg("error", `Consultation failed: ${message}`), 0, 0);
+  return new Text(theme.fg("error", `Consultation failed${model}: ${message}`), 0, 0);
 }
 
 function asDetails(value: unknown): ConsultationResultDetails | undefined {

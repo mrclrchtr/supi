@@ -2,7 +2,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
-import { reviewerLabel } from "../../reviewer-models.ts";
+import { recoveryModels, resultModelLabel, reviewerLabel } from "../../reviewer-models.ts";
 import {
   buildTaskSection,
   formatAssessmentBadge,
@@ -38,7 +38,8 @@ function formatTaskCollapsed(
   details: ReviewBatchDetails,
   theme: Theme,
 ): string {
-  const model = result.modelId ? ` · ${result.modelId}` : "";
+  const labelModel = resultModelLabel(result.modelId, recoveryModels(result));
+  const model = labelModel ? ` · ${labelModel}` : "";
   const delivery = deliveryLabel(details, result.taskId);
   const warningLabel = countLabel(result.capabilityWarnings?.length ?? 0, "capability warning");
   const criteriaLabel = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
@@ -182,7 +183,7 @@ function addPartialPreamble(
   );
   const reviewer = reviewerLabel(details);
   if (reviewer) {
-    container.addChild(new Text(theme.fg("dim", `reviewer: ${reviewer}`), 1, 0));
+    container.addChild(new Text(theme.fg("dim", `assigned: ${reviewer}`), 1, 0));
   }
   if (details.sharedContext) {
     container.addChild(new Text(theme.fg("dim", `context: ${details.sharedContext}`), 1, 0));
@@ -267,7 +268,7 @@ export function renderRunResult(
     const reviewer = reviewerLabel(details);
     return renderPartial(
       partialLabel(details?.completedCount ?? 0, details?.totalCount ?? 0) +
-        (reviewer ? ` · ${reviewer}` : ""),
+        (reviewer ? ` · assigned: ${reviewer}` : ""),
       theme,
     );
   }
@@ -291,7 +292,7 @@ function renderBackgroundStart(
     .join(` ${theme.fg("dim", "·")} `);
   const lines = [`${theme.fg("warning", "● Background Review started")} ${tasks}`];
   const reviewer = reviewerLabel(details);
-  if (reviewer) lines.push(theme.fg("dim", `reviewer: ${reviewer}`));
+  if (reviewer) lines.push(theme.fg("dim", `assigned: ${reviewer}`));
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
   if (details.workspaceReceipt)
     lines.push(theme.fg("dim", workspaceEndpoints(details.workspaceReceipt)));
@@ -311,8 +312,8 @@ function runningLabel(details: ReviewBatchDetails): string | undefined {
   if (!pending.length) return "Finalizing Review";
   const ids = pending.map((task) => task.taskId);
   const reviewer = reviewerLabel(details, ids);
-  if (details.reviewerModels && reviewer) return `Review still running: ${reviewer}`;
-  return `Review still running: ${ids.join(", ")}${reviewer ? ` · ${reviewer}` : ""}`;
+  if (details.reviewerModels && reviewer) return `Review still running · assigned: ${reviewer}`;
+  return `Review still running: ${ids.join(", ")}${reviewer ? ` · assigned: ${reviewer}` : ""}`;
 }
 
 function frozenWorkspace(details: ReviewBatchDetails): string {

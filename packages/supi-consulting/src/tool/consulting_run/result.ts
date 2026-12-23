@@ -1,5 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+import { ConsultingAgentError } from "../../agents/errors.ts";
 import type {
   ClassifiedSource,
   ClassifiedWorkspaceEvidence,
@@ -8,6 +9,24 @@ import type {
   ConversationHandleRecord,
 } from "../../types.ts";
 import { classifyAnswerEvidence } from "./evidence.ts";
+
+/** Preserve the inherited model without copying private continuation data into errors. */
+export function buildFollowUpFailure(record: ConversationHandleRecord, error: unknown) {
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text: error instanceof Error ? error.message : "Consultation follow-up failed.",
+      },
+    ],
+    details: {
+      agent: record.agent,
+      model: record.model,
+      ...(error instanceof ConsultingAgentError ? { kind: error.kind, reason: error.reason } : {}),
+    },
+  };
+}
 
 /** Pi's hard result bounds for model-visible Consultation output. */
 export const MAX_RESULT_BYTES = 50 * 1024;

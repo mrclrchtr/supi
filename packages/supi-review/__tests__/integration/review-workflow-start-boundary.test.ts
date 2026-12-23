@@ -80,14 +80,25 @@ describe("Review start boundary", () => {
 
   it("fails preparation and removes the workspace when the Dependency Bootstrap fails", async () => {
     writeFileSync(join(cwd, "tracked.txt"), "changed\n");
+    const onUpdate = vi.fn();
     const prepared = await prepareReview({
       cwd,
       target: {},
       review: { tasks: [changeTask] },
       reviewerModel: model,
+      onUpdate,
       bootstrapCommand: `${process.execPath} -e "process.exit(1)"`,
     });
 
+    expect(onUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: [expect.objectContaining({ text: expect.stringMatching(/bootstrap/i) })],
+        details: expect.objectContaining({
+          reviewerModelId: "provider/reviewer",
+          taskIds: ["change"],
+        }),
+      }),
+    );
     expect(prepared).toEqual({
       kind: "invalid",
       reason: "Configured Dependency Bootstrap failed.",

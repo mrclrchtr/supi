@@ -411,7 +411,11 @@ describe("consulting_run with a private test adapter", () => {
         undefined,
         context,
       ),
-    ).rejects.toThrow("canceled after start");
+    ).resolves.toMatchObject({
+      isError: true,
+      content: [{ type: "text", text: "canceled after start" }],
+      details: { model: "local-model-v2" },
+    });
     const callsAfterRetirement = execute.mock.calls.length;
     await expect(
       tool.execute(

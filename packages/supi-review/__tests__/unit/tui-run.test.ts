@@ -2,7 +2,8 @@ import { validateToolArguments } from "@earendil-works/pi-ai";
 import { type Theme, truncateHead } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
-import { renderReviewCollection } from "../../src/background/render.ts";
+import { renderReviewCollection, renderReviewText } from "../../src/background/render.ts";
+import { buildReviewCompletionNotice } from "../../src/tool/agent_result/result.ts";
 import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
 import { renderRunCall, renderRunResult } from "../../src/tool/review_run/render.ts";
 import { reviewRunSpec } from "../../src/tool/review_run/spec.ts";
@@ -126,6 +127,7 @@ describe("review_run TUI", () => {
     const collection = {
       ...batch,
       complete: false,
+      reviewerModels: { state: "provider/pending", fixes: "provider/done" },
       delivery: [{ taskId: "fixes", status: "repeat" as const }],
     };
     const mixed = {
@@ -152,7 +154,10 @@ describe("review_run TUI", () => {
       )
         .render(240)
         .join("\n");
-      expect(background).toMatch(/still running/i);
+      const heading = containingLine(background, "still running");
+      expect(heading).toContain("provider/pending");
+      expect(heading).not.toContain("provider/done");
+      expect(heading).toMatch(/assigned/i);
       expect(background).toContain("repeat");
       expect(background).toContain("state");
       expect(background).not.toContain("Review Finished");
@@ -303,6 +308,47 @@ describe("review_run TUI", () => {
       expect(output).toContain("audit: provider/a");
       expect(output).toContain("states: provider/b");
     }
+  });
+
+  it("shows the submitting recovery model in compact results and notices, not rejected switches", () => {
+    const task: ReviewTaskResult = {
+      ...completedResult(details.results[0]),
+      submissionRecovery: {
+        status: "succeeded",
+        attempts: [
+          { modelId: "provider/unavailable", outcome: "model-switch-failed" },
+          { modelId: "provider/recovery", outcome: "submitted" },
+        ],
+      },
+    };
+    const options = { expanded: false, isPartial: false };
+    const report = renderRunResult({ details: { ...details, results: [task] } }, options, theme);
+    const notice = renderReviewText(buildReviewCompletionNotice("batch", [task]), options, theme);
+    for (const component of [report, notice]) {
+      const output = component.render(160).join("\n");
+      expect(output).toContain("provider/reviewer");
+      expect(output).toContain("provider/recovery");
+      expect(output).not.toContain("provider/unavailable");
+      expect(output).not.toContain("Collect the report");
+    }
+  });
+
+  it("shows assigned models with task status rather than collection instructions while waiting", () => {
+    const wait = renderReviewCollection(
+      {
+        content: [{ type: "text", text: "do not poll" }],
+        details: {
+          taskStates: [{ taskId: "audit", status: "running" }],
+          reviewerModelId: "provider/a",
+        },
+      },
+      { expanded: false, isPartial: true },
+      theme,
+    )
+      .render(100)
+      .join("\n");
+    expect(wait).toMatch(/audit.*running.*assigned.*provider\/a/i);
+    expect(wait).not.toContain("do not poll");
   });
 
   it("shows task Review Mode, scope focus, and resolved workspace facts", () => {
