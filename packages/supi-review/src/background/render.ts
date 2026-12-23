@@ -1,5 +1,6 @@
 import type { AgentToolResult, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { type ReviewerModels, reviewerLabel } from "../reviewer-models.ts";
 import { renderRunResult } from "../tool/review_run/render.ts";
 
 const firstText = (content: unknown): string => {
@@ -17,12 +18,13 @@ export function renderReviewCollection(
   options: { expanded: boolean; isPartial: boolean },
   theme: Theme,
 ) {
-  const details = result.details as { kind?: unknown; reviewerModelId?: string } | undefined;
+  const details = result.details as (ReviewerModels & { kind?: unknown }) | undefined;
   if (details?.kind === "review-batch" && !options.isPartial) {
     return renderRunResult(result, options, theme);
   }
   const status = firstText(result.content).split("\n", 1)[0] ?? "";
-  const model = details?.reviewerModelId ? ` · ${details.reviewerModelId}` : "";
+  const reviewer = reviewerLabel(details);
+  const model = reviewer ? ` · ${reviewer}` : "";
   return new Text(theme.fg("dim", status + model), 0, 0);
 }
 

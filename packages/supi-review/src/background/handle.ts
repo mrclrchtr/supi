@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { RunBatchHandle } from "@mrclrchtr/supi-agent-runtime/api";
+import { reviewerModels } from "../reviewer-models.ts";
 import type { CompletedReviewOutcome } from "../tool/review_run/result.ts";
 import {
   executePreparedReview,
@@ -68,7 +69,7 @@ export function startReviewBatch(
   const results = () => tasks.flatMap((task) => finished.get(task.taskId) ?? []);
   const partialBase = {
     ...reviewBatchDetails(prepared, []),
-    reviewerModelId: prepared.request.reviewerModel.canonicalId,
+    ...reviewerModels(prepared.request.reviewerModel, prepared.request.taskModels),
   };
   return {
     batchId,

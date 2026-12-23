@@ -3,6 +3,7 @@ import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { PostReviewPolicy } from "../../config.ts";
 import { formatFindingReference } from "../../reconciliation-types.ts";
+import { type ReviewerModels, reviewerModels } from "../../reviewer-models.ts";
 import type {
   ReviewBatchDetails,
   ReviewMode,
@@ -244,13 +245,12 @@ export function buildRunResult(
 }
 
 /** Details of a Background Review start result; the renderer reads them back. */
-export interface BackgroundStartDetails {
+export interface BackgroundStartDetails extends ReviewerModels {
   mode: "background";
   batchId: string;
   /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */
   executionId?: string;
   targetTitle?: string;
-  reviewerModelId?: string;
   tasks?: Array<{ taskId: string; mode: ReviewMode; status: "running" }>;
   workspaceReceipt?: ReviewWorkspaceReceipt;
 }
@@ -286,7 +286,7 @@ export function buildBackgroundStartResult(
       batchId: handle.batchId,
       ...(prepared.pilot ? { executionId: prepared.pilot.executionId } : {}),
       targetTitle: prepared.snapshot.title,
-      reviewerModelId: prepared.request.reviewerModel.canonicalId,
+      ...reviewerModels(prepared.request.reviewerModel, prepared.request.taskModels),
       tasks,
       workspaceReceipt: prepared.workspace.receipt,
     },

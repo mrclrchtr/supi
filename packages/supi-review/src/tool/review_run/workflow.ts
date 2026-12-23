@@ -17,6 +17,7 @@ import {
   type ReviewPilotOptions,
   type ReviewPilotRun,
 } from "../../pilot/measure.ts";
+import { reviewerModels } from "../../reviewer-models.ts";
 import type { resolveReviewCriteria } from "../../target/criteria.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
 import type { ReviewThinkingLevel } from "../../thinking.ts";
@@ -170,7 +171,7 @@ async function prepareReviewCore(
       completedCount: 0,
       totalCount: review.tasks.length,
       targetTitle: snapshot.title,
-      ...(!input.taskModels ? { reviewerModelId: input.reviewerModel.canonicalId } : {}),
+      ...reviewerModels(input.reviewerModel, input.taskModels),
       ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
       ...(scope.paths?.length ? { scope } : {}),
       tasks: review.tasks,

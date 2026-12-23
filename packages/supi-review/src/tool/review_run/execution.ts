@@ -11,6 +11,7 @@ import { measurePilotTask, type ReviewPilotRun } from "../../pilot/measure.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
+import { type ReviewerModels, reviewerModels } from "../../reviewer-models.ts";
 import type { ReviewTargetDiffFile } from "../../target/diff.ts";
 import {
   instructionFilesForMode,
@@ -49,12 +50,11 @@ export interface ReviewExecutionPartialTaskState {
 }
 
 /** Compact progress details shared by review execution and its TUI renderer. */
-export interface ReviewExecutionProgressDetails extends Record<string, unknown> {
+export interface ReviewExecutionProgressDetails extends Record<string, unknown>, ReviewerModels {
   completedCount?: number;
   totalCount?: number;
   targetTitle?: string;
   workspacePath?: string;
-  reviewerModelId?: string;
   sharedContext?: string;
   scope?: ReviewScope;
   tasks?: ReviewTask[];
@@ -277,7 +277,7 @@ export async function executeReviewTasks(
   const presentation = {
     targetTitle: snapshot.title,
     workspacePath: workspaceCwd,
-    ...(!execution.taskModels ? { reviewerModelId: execution.model.canonicalId } : {}),
+    ...reviewerModels(execution.model, execution.taskModels),
     ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
     ...(scope.paths?.length ? { scope } : {}),
     tasks: review.tasks,

@@ -2,6 +2,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
+import { reviewerLabel } from "../../reviewer-models.ts";
 import {
   buildTaskSection,
   formatAssessmentBadge,
@@ -179,8 +180,9 @@ function addPartialPreamble(
       0,
     ),
   );
-  if (details.reviewerModelId) {
-    container.addChild(new Text(theme.fg("dim", `reviewer: ${details.reviewerModelId}`), 1, 0));
+  const reviewer = reviewerLabel(details);
+  if (reviewer) {
+    container.addChild(new Text(theme.fg("dim", `reviewer: ${reviewer}`), 1, 0));
   }
   if (details.sharedContext) {
     container.addChild(new Text(theme.fg("dim", `context: ${details.sharedContext}`), 1, 0));
@@ -238,7 +240,7 @@ function buildExpandedPartial(details: PartialReviewDetails, theme: Theme): Cont
   if (
     !details.targetTitle &&
     !details.workspacePath &&
-    !details.reviewerModelId &&
+    !reviewerLabel(details) &&
     !(details.taskIds?.length ?? 0)
   ) {
     return container;
@@ -262,9 +264,10 @@ export function renderRunResult(
   if (options.isPartial) {
     const details = result.details as PartialReviewDetails | undefined;
     if (options.expanded) return buildExpandedPartial(details ?? {}, theme);
+    const reviewer = reviewerLabel(details);
     return renderPartial(
       partialLabel(details?.completedCount ?? 0, details?.totalCount ?? 0) +
-        (details?.reviewerModelId ? ` · ${details.reviewerModelId}` : ""),
+        (reviewer ? ` · ${reviewer}` : ""),
       theme,
     );
   }
@@ -287,7 +290,8 @@ function renderBackgroundStart(
     .map((task) => `${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.mode})`)}`)
     .join(` ${theme.fg("dim", "·")} `);
   const lines = [`${theme.fg("warning", "● Background Review started")} ${tasks}`];
-  if (details.reviewerModelId) lines.push(theme.fg("dim", `reviewer: ${details.reviewerModelId}`));
+  const reviewer = reviewerLabel(details);
+  if (reviewer) lines.push(theme.fg("dim", `reviewer: ${reviewer}`));
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
   if (details.workspaceReceipt)
     lines.push(theme.fg("dim", workspaceEndpoints(details.workspaceReceipt)));
@@ -305,8 +309,10 @@ function runningLabel(details: ReviewBatchDetails): string | undefined {
   if (!("complete" in details) || details.complete !== false) return undefined;
   const pending = pendingReviewTasks(details);
   if (!pending.length) return "Finalizing Review";
-  const model = details.reviewerModelId ? ` · ${details.reviewerModelId}` : "";
-  return `Review still running: ${pending.map((task) => task.taskId).join(", ")}${model}`;
+  const ids = pending.map((task) => task.taskId);
+  const reviewer = reviewerLabel(details, ids);
+  if (details.reviewerModels && reviewer) return `Review still running: ${reviewer}`;
+  return `Review still running: ${ids.join(", ")}${reviewer ? ` · ${reviewer}` : ""}`;
 }
 
 function frozenWorkspace(details: ReviewBatchDetails): string {

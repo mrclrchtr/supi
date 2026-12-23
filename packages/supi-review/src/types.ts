@@ -16,6 +16,7 @@ import type {
   ReviewObligation,
   ReviewReconciliationContext,
 } from "./reconciliation-types.ts";
+import type { ReviewerModels } from "./reviewer-models.ts";
 import type { ReviewThinkingLevel } from "./thinking.ts";
 import type { InstructionFileUsage } from "./tool/review_run/instruction-usage.ts";
 import type { prepareVerification } from "./tool/review_run/verification-protocol.ts";
@@ -404,12 +405,10 @@ export interface TextPageReference {
   totalCharacters: number;
 }
 
-export interface ReviewBatchDetails {
+export interface ReviewBatchDetails extends ReviewerModels {
   /** Optional reports never replace the primary verdict or prescribe primary actions. */
   secondOpinion?: true;
   kind: "review-batch";
-  /** Starting model for tasks that have not returned a result yet. */
-  reviewerModelId?: string;
   /** Per-collection visibility on the active branch, independent of Usage and checkpoints. */
   delivery?: { taskId: string; status: "new" | "repeat" }[];
   /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */

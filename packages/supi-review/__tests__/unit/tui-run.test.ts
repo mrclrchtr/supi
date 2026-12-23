@@ -290,6 +290,21 @@ describe("review_run TUI", () => {
     expect(collected.render(80).join("\n")).toContain("provider/reviewer");
   });
 
+  it("pairs each task with its routed reviewer during progress", () => {
+    const reviewerModels = { audit: "provider/a", states: "provider/b" };
+    for (const expanded of [false, true]) {
+      const output = renderRunResult(
+        { details: { reviewerModels } },
+        { expanded, isPartial: true },
+        theme,
+      )
+        .render(100)
+        .join("\n");
+      expect(output).toContain("audit: provider/a");
+      expect(output).toContain("states: provider/b");
+    }
+  });
+
   it("shows task Review Mode, scope focus, and resolved workspace facts", () => {
     const scopedDetails: ReviewBatchDetails = { ...details, scope: { paths: ["src/a.ts"] } };
     const output = renderRunResult(

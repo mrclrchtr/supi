@@ -81,6 +81,7 @@ export function reviewBatchProgress(
 ): AgentToolResult<Record<string, unknown>> {
   const { handle } = batch;
   const taskStates = reviewTaskStates(handle);
+  const { reviewerModelId, reviewerModels } = handle.partialDetails();
   return {
     content: [{ type: "text", text: stillRunningLine(handle, taskStates) }],
     structuredContent: {
@@ -92,7 +93,8 @@ export function reviewBatchProgress(
       batchId: handle.batchId,
       complete: false,
       taskStates,
-      reviewerModelId: handle.partialDetails().reviewerModelId,
+      reviewerModelId,
+      reviewerModels,
     },
   };
 }
