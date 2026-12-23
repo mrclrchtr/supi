@@ -5,12 +5,22 @@ import {
   TUI_RENDER_MAX_WIDTH,
   TUI_RENDER_MIN_WIDTH,
 } from "@mrclrchtr/supi-core/renderer-capture";
+import {
+  agentResultFixtures,
+  agentRunFixtures,
+} from "../packages/supi-agent/__tests__/helpers/renderer-fixtures.ts";
 import { codemodeFixtures } from "../packages/supi-codemode/__tests__/helpers/renderer-fixtures.ts";
+import { consultingRunFixtures } from "../packages/supi-consulting/__tests__/helpers/renderer-fixtures.ts";
 import { bashFixtures } from "../packages/supi-extras/__tests__/helpers/renderer-fixtures.ts";
+import { reviewRunFixtures } from "../packages/supi-review/__tests__/helpers/renderer-fixtures.ts";
 
 const registry = new Map([
   ["codemode", codemodeFixtures],
   ["bash", bashFixtures],
+  ["agent_run", agentRunFixtures],
+  ["agent_result", agentResultFixtures],
+  ["review_run", reviewRunFixtures],
+  ["consulting_run", consultingRunFixtures],
 ]);
 
 function parseWidths(value) {

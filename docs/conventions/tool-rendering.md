@@ -50,6 +50,7 @@ Check the paths the renderer supports. Calling a slot returns a component; drawi
 | Path | What to verify |
 | --- | --- |
 | Live TUI | The call can appear before any result. On a result update Pi invokes `renderCall`, then `renderResult`, before drawing the row. A header that needs result data must read shared state at draw time. |
+| Update transitions | For facts that must stay visible, render consecutive updates from the real producer, including the final result or error. Assert the fact after each replacement, not just in isolated fixtures. For example, follow the assigned model from freeze through bootstrap, then check the actual model after recovery or a failed follow-up. |
 | Running preview | `tui_render` with `running` draws only the started call, before any `onUpdate()`. It cannot verify timer ticks or nested progress. Test those with real partial updates. |
 | Current-session HTML export | Pi draws the call immediately, then renders the result collapsed and expanded. A later update to `context.state` cannot change the exported header. Keep the outcome visible in the result if the header was already drawn. |
 | Result without a call | Export can render a result without a matching call component. Test `renderResult` with fresh state; it must not depend on `renderCall` initializing the row. |
@@ -217,6 +218,10 @@ pnpm renderer:preview --help
 pnpm renderer:preview codemode batch-failure --width 20,40,80
 pnpm renderer:preview codemode success --expanded
 pnpm renderer:preview bash running --format marked
+pnpm renderer:preview agent_run success --expanded
+pnpm renderer:preview agent_result pending --width 32,80
+pnpm renderer:preview review_run mixed --format marked
+pnpm renderer:preview consulting_run failure
 screenshots/tapes/record.sh supi-extras-codemode
 ```
 
