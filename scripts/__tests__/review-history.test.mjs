@@ -34,6 +34,127 @@ function report(day, changes = {}) {
   };
 }
 
+it("separates repeated reads within and across axes without joining unrelated reviews", () => {
+  const dir = mkdtempSync(join(tmpdir(), "overlap-"));
+  try {
+    const entries = [];
+    for (const day of [1, 2]) {
+      const delivery = report(day);
+      const { details } = delivery.message;
+      const original = details.results[0];
+      details.results = [];
+      details.review.tasks = [];
+      for (const profile of ["standards", "spec", "states"]) {
+        const artifactId = `private-${day}-${profile}`;
+        details.review.tasks.push({ id: profile, profile });
+        details.results.push({
+          ...original,
+          taskId: profile,
+          packetHash: "hash",
+          audit: { artifactId },
+        });
+        if (profile === "states") continue;
+        const offsets = profile === "standards" ? [1, 1] : [1, 2];
+        const messages = offsets.flatMap((offset, i) => [
+          {
+            role: "assistant",
+            content: [
+              {
+                type: "toolCall",
+                id: `${i}`,
+                name: "read",
+                arguments: { path: "private.ts", offset },
+              },
+            ],
+          },
+          {
+            role: "toolResult",
+            toolName: "read",
+            toolCallId: `${i}`,
+            isError: false,
+            content: [
+              { type: "text", text: `${"a".repeat(50)}\n${(offset === 1 ? "a" : "b").repeat(50)}` },
+            ],
+          },
+        ]);
+        writeFileSync(
+          join(dir, `${artifactId}.json`),
+          JSON.stringify({
+            format: "supi-review-audit/v1",
+            artifactId,
+            createdAt: delivery.timestamp,
+            task: { id: profile },
+            packetHash: "hash",
+            messages,
+          }),
+        );
+      }
+      const debug = {
+        type: "custom",
+        customType: "supi-debug-event",
+        data: {
+          source: "supi-review",
+          category: "review-task",
+          data: {
+            taskId: "spec",
+            mode: "change",
+            status: "completed",
+            usage: { total: day },
+            instructionFileUsage: { indexed: 2, reached: 1 },
+          },
+        },
+      };
+      entries.push(debug, delivery, delivery);
+      if (day === 2) entries.push(debug);
+    }
+    writeFileSync(
+      join(dir, "session.jsonl"),
+      entries.map((entry) => JSON.stringify(entry)).join("\n"),
+    );
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [
+          "scripts/review-history.mjs",
+          "--sessions-dir",
+          dir,
+          "--audits-dir",
+          dir,
+          "--benchmark",
+          "all",
+          "--overlap",
+          "--since",
+          "2026-01-01",
+          "--until",
+          "2026-02-01",
+        ],
+        { encoding: "utf8" },
+      );
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toEqual(run().stdout);
+    expect(result.stdout).not.toContain("private");
+    const { groups, overlap } = JSON.parse(result.stdout);
+    expect(groups.find((group) => group.profile === "spec").instructions).toMatchObject({
+      observed: 1,
+      missing: 1,
+      indexed: 2,
+      reached: 1,
+    });
+    expect(overlap).toMatchObject({
+      reviews: 2,
+      tasks: 6,
+      missingReplays: 2,
+      source: {
+        characters: { total: 808, sameAxis: 202, acrossAxes: 202 },
+        lines: { total: 16, sameAxis: 6, acrossAxes: 4 },
+      },
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("benchmarks mixed axes once per collection and distinguishes missing replays from zero calls", () => {
   const dir = mkdtempSync(join(tmpdir(), "benchmark-"));
   try {

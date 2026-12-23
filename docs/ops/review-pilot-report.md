@@ -33,6 +33,24 @@ node scripts/review-history.mjs --sessions-dir .scratch/sessions --audits-dir .s
 - Task groups use resulting model, effective thinking and profile. Usage includes recovery; costs follow the inventory rules. `input` excludes cache reads and writes. `durationMs` uses pilot task observations, not the narrower replay `traceMs`. Recovery attempts come from the pilot or recorded submission recovery; absent evidence stays missing. Tool counts require replay messages matched by artifact ID, task ID and packet hash. Inspect long tails locally with the replay timeline; never discard slow or failed attempts.
 - Each distribution reports observed and missing counts, median, nearest-rank P90, maximum, sum and high outliers. Compare paired changes, not raw finding counts. Blind model identities, verify findings against the frozen code, merge duplicate causes and check independently established blockers. Separate rejected from unassessed findings. Publish aggregates and limitations only, never IDs or replay contents.
 
+### Reviewer packet overlap
+
+Freeze initial change deliveries as in #909. Use the same session and audit directories for both steps. This reproduces the original window (UTC, exclusive end) on the original inputs:
+
+```bash
+window=(--since 2026-12-20 --until 2026-12-21T17:44:23Z)
+node scripts/review-history.mjs "${window[@]}" > .scratch/history.json
+jq -r '.reviews[] | select(.tasks | all(.mode=="change" and .round=="initial")) | .id' .scratch/history.json > .scratch/initial.txt
+node scripts/review-history.mjs "${window[@]}" --benchmark .scratch/initial.txt --overlap
+```
+
+- The inventory selects deliveries by completed tasks. Benchmark groups include all tasks in selected deliveries. Only initial change tasks with known round enter `overlap`. Count missing or empty replays in `missingReplays / tasks`; missing outputs contribute no observations. `withCrossAxisMatches / reviews` includes single-axis and uncovered reviews in the denominator.
+- Within each delivery (sorted by ID), compare successful top-level tool results with at least 100 UTF-16 code units after joining text blocks with a newline. Count characters once per occurrence. For N identical results on K distinct profiles (task ID if absent), `acrossAxes` counts K−1 copies and `sameAxis` N−K. Divide each by `characters.total` in the same category. Hash text independently of paths and tools. The global comparison also matches across categories.
+- Matched `read` calls on CLAUDE.md or AGENTS.md count as `instructions`; other file reads as `source` (including docs). Everything else, including Bash and Orientation, counts as `other`. Nested calls are not visible separately. Custom instruction names, path aliases and absolute versus relative paths can skew attribution.
+- For matched reads use the same formula per normalized path and line number, divided by `lines.total` (delivered line occurrences). Estimate from offset and returned text without Pi continuation notices, not requested limit. This includes exact matches; do not add the two measures. Path equality assumes stable workspace contents.
+- Group reach is summed `instructions.reached / instructions.indexed`, undefined for zero indexed files. Debug events lack a delivery ID: require one event and one distinct delivery per session matching task ID, mode, model, status and total tokens. Missing or ambiguous observations stay separate. Bash mentions are heuristic and routes overlap. Reach measures neither comprehension nor embedded delivery.
+- Compare packet bytes **per task** alongside tool characters, cache reads/writes, elapsed time and independently verified missed rules on matched targets. Do not equate repeated text with avoidable cost. Publish aggregates only.
+
 ## Usage
 
 ```bash
