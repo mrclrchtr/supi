@@ -37,13 +37,14 @@ function formatTaskCollapsed(
   details: ReviewBatchDetails,
   theme: Theme,
 ): string {
+  const model = result.modelId ? ` · ${result.modelId}` : "";
   const delivery = deliveryLabel(details, result.taskId);
   const warningLabel = countLabel(result.capabilityWarnings?.length ?? 0, "capability warning");
   const criteriaLabel = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
   if (result.status === "completed") {
     const findingLabel = countLabel(result.findings.length, "finding");
     return [
-      `${result.taskId}: ${formatAssessmentBadge(result, theme)}${delivery}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${findingLabel}${warningLabel}`)}`,
+      `${result.taskId}: ${formatAssessmentBadge(result, theme)}${delivery}${theme.fg("dim", ` · ${result.mode}${model}${criteriaLabel}${findingLabel}${warningLabel}`)}`,
       ...assessmentHighlights(result).map((line) => theme.fg("warning", `  ${line}`)),
     ].join("\n");
   }
@@ -52,7 +53,7 @@ function formatTaskCollapsed(
     result.status === "failed" ? result.failureCode : undefined,
     result.status === "timeout" ? result.timeoutMs : undefined,
   );
-  return `${result.taskId}: ${theme.fg("warning", label)}${delivery}${theme.fg("dim", ` · ${result.mode}${criteriaLabel}${warningLabel}`)}`;
+  return `${result.taskId}: ${theme.fg("warning", label)}${delivery}${theme.fg("dim", ` · ${result.mode}${model}${criteriaLabel}${warningLabel}`)}`;
 }
 
 function formatScopeCount(scope: ReviewScope | undefined): string {
@@ -262,7 +263,8 @@ export function renderRunResult(
     const details = result.details as PartialReviewDetails | undefined;
     if (options.expanded) return buildExpandedPartial(details ?? {}, theme);
     return renderPartial(
-      partialLabel(details?.completedCount ?? 0, details?.totalCount ?? 0),
+      partialLabel(details?.completedCount ?? 0, details?.totalCount ?? 0) +
+        (details?.reviewerModelId ? ` · ${details.reviewerModelId}` : ""),
       theme,
     );
   }
@@ -285,6 +287,7 @@ function renderBackgroundStart(
     .map((task) => `${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.mode})`)}`)
     .join(` ${theme.fg("dim", "·")} `);
   const lines = [`${theme.fg("warning", "● Background Review started")} ${tasks}`];
+  if (details.reviewerModelId) lines.push(theme.fg("dim", `reviewer: ${details.reviewerModelId}`));
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
   if (details.workspaceReceipt)
     lines.push(theme.fg("dim", workspaceEndpoints(details.workspaceReceipt)));
@@ -302,7 +305,8 @@ function runningLabel(details: ReviewBatchDetails): string | undefined {
   if (!("complete" in details) || details.complete !== false) return undefined;
   const pending = pendingReviewTasks(details);
   if (!pending.length) return "Finalizing Review";
-  return `Review still running: ${pending.map((task) => task.taskId).join(", ")}`;
+  const model = details.reviewerModelId ? ` · ${details.reviewerModelId}` : "";
+  return `Review still running: ${pending.map((task) => task.taskId).join(", ")}${model}`;
 }
 
 function frozenWorkspace(details: ReviewBatchDetails): string {

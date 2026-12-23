@@ -274,6 +274,22 @@ describe("review_run TUI", () => {
     if (!("paths" in args)) expect(output).not.toContain("repository-wide");
   });
 
+  it("keeps the reviewer visible from progress and background start through collection", () => {
+    const reviewerModelId = "provider/primary";
+    const options = { expanded: false, isPartial: false };
+    const start = { mode: "background", batchId: "batch", reviewerModelId };
+    expect(renderRunResult({ details: start }, options, theme).render(80).join("\n")).toContain(
+      reviewerModelId,
+    );
+    expect(
+      renderRunResult({ details: { reviewerModelId } }, { ...options, isPartial: true }, theme)
+        .render(80)
+        .join("\n"),
+    ).toContain(reviewerModelId);
+    const collected = renderReviewCollection({ content: [], details }, options, theme);
+    expect(collected.render(80).join("\n")).toContain("provider/reviewer");
+  });
+
   it("shows task Review Mode, scope focus, and resolved workspace facts", () => {
     const scopedDetails: ReviewBatchDetails = { ...details, scope: { paths: ["src/a.ts"] } };
     const output = renderRunResult(

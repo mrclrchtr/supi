@@ -250,6 +250,7 @@ export interface BackgroundStartDetails {
   /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */
   executionId?: string;
   targetTitle?: string;
+  reviewerModelId?: string;
   tasks?: Array<{ taskId: string; mode: ReviewMode; status: "running" }>;
   workspaceReceipt?: ReviewWorkspaceReceipt;
 }
@@ -285,6 +286,7 @@ export function buildBackgroundStartResult(
       batchId: handle.batchId,
       ...(prepared.pilot ? { executionId: prepared.pilot.executionId } : {}),
       targetTitle: prepared.snapshot.title,
+      reviewerModelId: prepared.request.reviewerModel.canonicalId,
       tasks,
       workspaceReceipt: prepared.workspace.receipt,
     },

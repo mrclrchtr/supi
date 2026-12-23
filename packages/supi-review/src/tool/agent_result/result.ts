@@ -42,7 +42,7 @@ function deliveryFor(
   return results.map(({ taskId }) => ({ taskId, status: seen.has(taskId) ? "repeat" : "new" }));
 }
 
-/** Build the single Completion Notice of a Review: identifiers and terminal status only. */
+/** Keep models in the UI details of the single Review Completion Notice. */
 export function buildReviewCompletionNotice(
   batchId: string,
   tasks: readonly ReviewTaskResult[],
@@ -53,7 +53,7 @@ export function buildReviewCompletionNotice(
     details: {
       batchId,
       taskIds: tasks.map((task) => task.taskId),
-      tasks: tasks.map(({ taskId, mode, status }) => ({ taskId, mode, status })),
+      tasks: tasks.map(({ taskId, mode, status, modelId }) => ({ taskId, mode, status, modelId })),
     } as CompletionNotice["details"],
   };
 }
@@ -88,7 +88,12 @@ export function reviewBatchProgress(
       batchId: handle.batchId,
       tasks: taskStates,
     },
-    details: { batchId: handle.batchId, complete: false, taskStates },
+    details: {
+      batchId: handle.batchId,
+      complete: false,
+      taskStates,
+      reviewerModelId: handle.partialDetails().reviewerModelId,
+    },
   };
 }
 

@@ -296,6 +296,7 @@ describe("renderCompletionNotice", () => {
           taskId: "edge-mail",
           profileId: "explore",
           status: "completed",
+          modelId: "provider/explorer",
           finalText: "Final report from edge-mail",
         },
         { taskId: "research", profileId: "general", status: "failed", failureCode: "timeout" },
@@ -312,6 +313,7 @@ describe("renderCompletionNotice", () => {
     expect(text).toContain("failed (timeout)");
     expect(text).not.toContain("batch-uuid");
     expect(text).not.toContain("Collect available results");
+    expect(text).toContain("provider/explorer");
     expect(text).not.toContain("Final report");
   });
 
@@ -353,7 +355,9 @@ describe("agent_result collected rendering", () => {
       {
         details: {
           tasks: [finished],
-          pending: [{ taskId: "slow", profileId: "general", status: "running" }],
+          pending: [
+            { taskId: "slow", profileId: "general", status: "running", modelId: "provider/worker" },
+          ],
         },
       },
       { expanded: false, isPartial: false },
@@ -365,6 +369,7 @@ describe("agent_result collected rendering", () => {
     expect(text).toContain("Agent results · 1 task · 1 completed");
     expect(text).toContain("↳ Found two callers.");
     expect(text).not.toContain("Details follow.");
+    expect(text).toContain("provider/worker");
     expect(text).toContain("[accent]slow[/accent] [dim](general) · running");
   });
 

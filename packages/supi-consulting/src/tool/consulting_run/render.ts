@@ -81,7 +81,7 @@ function renderCollapsed(details: ConsultationResultDetails, theme: Theme): Text
   if (usage) evidence.push(usage);
   const warning = details.warnings.length > 0 ? ` · ${details.warnings.length} warning(s)` : "";
   return new Text(
-    `${theme.fg("success", "✓ Consultation complete")} · ${details.agent} · ${details.handle} · ${evidence.join(" · ")}${warning}`,
+    `${theme.fg("success", "✓ Consultation complete")} · ${details.agent} · ${details.model} · ${details.handle} · ${evidence.join(" · ")}${warning}`,
     0,
     0,
   );

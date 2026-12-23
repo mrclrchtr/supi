@@ -17,18 +17,27 @@ export function renderReviewCollection(
   options: { expanded: boolean; isPartial: boolean },
   theme: Theme,
 ) {
-  const details = result.details as { kind?: unknown } | undefined;
+  const details = result.details as { kind?: unknown; reviewerModelId?: string } | undefined;
   if (details?.kind === "review-batch" && !options.isPartial) {
     return renderRunResult(result, options, theme);
   }
-  return new Text(theme.fg("dim", firstText(result.content).split("\n", 1)[0] ?? ""), 0, 0);
+  const status = firstText(result.content).split("\n", 1)[0] ?? "";
+  const model = details?.reviewerModelId ? ` · ${details.reviewerModelId}` : "";
+  return new Text(theme.fg("dim", status + model), 0, 0);
 }
 
 /** Render a Background Review `agent_cancel` result or Completion Notice as its plain text. */
 export function renderReviewText(
-  message: { content?: unknown },
+  message: { content?: unknown; details?: unknown },
   _options: { expanded: boolean },
   theme: Theme,
 ): Text {
-  return new Text(theme.fg("dim", firstText(message.content)), 0, 0);
+  const details = message.details as { tasks?: { taskId: string; modelId?: string }[] } | undefined;
+  const lines = [firstText(message.content)];
+  if (Array.isArray(details?.tasks)) {
+    for (const task of details.tasks) {
+      if (task?.modelId) lines.push(`${task.taskId} · ${task.modelId}`);
+    }
+  }
+  return new Text(theme.fg("dim", lines.join("\n")), 0, 0);
 }

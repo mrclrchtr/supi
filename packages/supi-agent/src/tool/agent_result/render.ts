@@ -7,6 +7,10 @@ import { renderPartial } from "../agent_run/render-live.ts";
 import type { AgentRunResultDetails } from "../agent_run/result.ts";
 import type { CompletionNoticeDetails } from "./result.ts";
 
+function modelSuffix(modelId: string | undefined, theme: Theme): string {
+  return modelId ? theme.fg("dim", ` · ${modelId}`) : "";
+}
+
 /**
  * Render a background completion notice for humans: one status line per task.
  * Expanded, it adds each task's final assistant text and the batch ID.
@@ -26,7 +30,7 @@ export function renderCompletionNotice(
   const lines = [theme.fg("toolTitle", "Agent finished")];
   for (const task of tasks) {
     lines.push(
-      `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.profileId})`)} · ${statusLabel(task.status, task.failureCode)}`,
+      `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.profileId})`)} · ${statusLabel(task.status, task.failureCode)}${modelSuffix(task.modelId, theme)}`,
     );
     if (!options.expanded) continue;
     if (task.failureSummary) lines.push(theme.fg("warning", task.failureSummary));
@@ -60,13 +64,13 @@ export function renderResult(
   const details = result.details as
     | (AgentRunResultDetails & {
         alreadyCollected?: boolean;
-        pending?: Pick<BatchTaskProgress, "taskId" | "profileId" | "status">[];
+        pending?: Pick<BatchTaskProgress, "taskId" | "profileId" | "status" | "modelId">[];
       })
     | undefined;
   const pending = details?.pending ?? [];
   const footer: string[] = pending.map(
     (task) =>
-      `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.profileId}) · ${statusLabel(task.status)}`)}`,
+      `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.profileId}) · ${statusLabel(task.status)}`)}${modelSuffix(task.modelId, theme)}`,
   );
   if (details?.alreadyCollected) footer.push(theme.fg("dim", "Already collected; no new Usage."));
   if (!details?.tasks?.length) {

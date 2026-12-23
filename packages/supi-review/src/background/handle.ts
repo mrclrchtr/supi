@@ -66,7 +66,10 @@ export function startReviewBatch(
   });
   let stopping: Promise<void> | undefined;
   const results = () => tasks.flatMap((task) => finished.get(task.taskId) ?? []);
-  const partialBase = reviewBatchDetails(prepared, []);
+  const partialBase = {
+    ...reviewBatchDetails(prepared, []),
+    reviewerModelId: prepared.request.reviewerModel.canonicalId,
+  };
   return {
     batchId,
     runKeys,

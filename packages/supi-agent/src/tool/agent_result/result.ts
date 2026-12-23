@@ -75,6 +75,7 @@ export interface CompletionNoticeTask {
   taskId: string;
   profileId: string;
   status: BatchTaskStatus;
+  modelId?: string;
   failureCode?: string;
   failureSummary?: string;
   /** Human-capped final assistant text of the child, shown when the notice is expanded. */
@@ -95,10 +96,11 @@ export function buildCompletionNotice(
     batchId,
     taskIds: tasks.map((task) => task.taskId),
     tasks: tasks.map(
-      ({ taskId, profileId, status, failureCode, failureSummary, finalTextFull }) => ({
+      ({ taskId, profileId, status, modelId, failureCode, failureSummary, finalTextFull }) => ({
         taskId,
         profileId,
         status,
+        modelId,
         ...(failureCode ? { failureCode } : {}),
         ...(failureSummary ? { failureSummary } : {}),
         ...(finalTextFull?.trim() ? { finalText: finalTextFull } : {}),

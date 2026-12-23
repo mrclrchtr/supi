@@ -74,10 +74,11 @@ describe("Consultation transcript rendering", () => {
       { expanded: false, isPartial: false },
       theme,
     );
-    const output = component.render(120).join("\n");
+    const output = component.render(120).join(" ").replace(/\s+/g, " ");
     expect(output).toContain("Consultation complete");
     expect(output).toContain("antigravity");
     expect(output).toContain("consult_test");
+    expect(output).toContain(details.model);
     expect(output).toContain("1 observed source");
     expect(output).toContain("1 observed path");
     expect(output).toContain("10 tokens");

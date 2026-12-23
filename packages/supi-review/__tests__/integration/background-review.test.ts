@@ -63,6 +63,7 @@ describe("Background Review through registered tools", () => {
     expect(started.details).toMatchObject({
       mode: "background",
       batchId: expect.any(String),
+      reviewerModelId: "test/model",
       tasks: [
         { taskId: "alpha", mode: "change", status: "running" },
         { taskId: "beta", mode: "change", status: "running" },
@@ -94,7 +95,12 @@ describe("Background Review through registered tools", () => {
     expect(notice.content).toContain(batchId);
     expect(notice.content).not.toContain("Frozen value is wrong");
     expect(notice.content).not.toMatch(/token|usage|cost/i);
-    expect(notice.details).toMatchObject({ batchId, taskIds: ["alpha", "beta"] });
+    expect(notice.content).not.toContain("test/model");
+    expect(notice.details).toMatchObject({
+      batchId,
+      taskIds: ["alpha", "beta"],
+      tasks: [{ modelId: "test/model" }, { modelId: "test/model" }],
+    });
     // The Review Workspace is gone before collection.
     expect(reviewWorktrees(cwd)).toHaveLength(0);
 
