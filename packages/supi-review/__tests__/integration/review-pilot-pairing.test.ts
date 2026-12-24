@@ -134,6 +134,7 @@ it("exposes the measured execution before collection, even for repeated identica
         role: "additional",
         slot: 1,
         primaryExecutionId: executionId,
+        linkStatus: "ok",
         evidence,
       }),
     ]),
@@ -169,9 +170,19 @@ it("rejects a matching patch on different commits and an anchor outside the acti
     {
       kind: "review-completion",
       status: "failed",
+      linkStatus: "mismatch",
       requestedPrimaryExecutionId: primaryExecutionId,
     },
   ]);
+  await expect(
+    current.invoke("review_run", {
+      ...extra,
+      tasks: [{ ...task("extra"), sources: [{ path: "missing-criteria.md" }] }],
+    }),
+  ).rejects.toThrow(/missing-criteria.md/);
+  const failed = pilotRecords(current.manager.getBranch()).at(-1);
+  expect(failed).toMatchObject({ kind: "review-completion", status: "failed", linkStatus: "ok" });
+  expect(failed).not.toHaveProperty("primaryExecutionId");
   const [start] = records;
   const entry = current.manager
     .getBranch()
@@ -201,6 +212,10 @@ it("rejects a matching patch on different commits and an anchor outside the acti
     await expect(current.invoke("review_run", extra)).rejects.toThrow(
       changedPatch ? /different committed change/i : /unknown or ineligible primary/i,
     );
+    expect(pilotRecords(current.manager.getBranch()).at(-1)).toMatchObject({
+      kind: "review-completion",
+      linkStatus: changedPatch ? "mismatch" : "ineligible",
+    });
   }
   expect(current.children).toHaveLength(1);
 });
@@ -219,7 +234,12 @@ it("rejects unknown links before resolving the target without copying private te
   const records = pilotRecords(current.manager.getBranch());
   expect(records).toMatchObject([
     { kind: "review-start", requestedPrimaryExecutionId: null },
-    { kind: "review-completion", status: "failed", requestedPrimaryExecutionId: null },
+    {
+      kind: "review-completion",
+      status: "failed",
+      requestedPrimaryExecutionId: null,
+      linkStatus: "ineligible",
+    },
   ]);
   expect(JSON.stringify(records)).not.toContain(primaryExecutionId);
 });

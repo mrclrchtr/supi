@@ -16,6 +16,7 @@ import type {
   ReviewTaskResult,
 } from "../types.ts";
 import {
+  type PilotLinkStatus,
   REVIEW_PILOT_RECORD_VERSION,
   type ReviewPilotCompletionRecord,
   type ReviewPilotDelivery,
@@ -23,7 +24,7 @@ import {
   type ReviewPilotStartRecord,
   type ReviewPilotTaskObservation,
 } from "./records.ts";
-import { type PilotLinkStatus, pilotParticipant, startReviewPilotRecord } from "./session.ts";
+import { pilotParticipant, startReviewPilotRecord } from "./session.ts";
 
 /** Internal opt-in measurement collaborators for one Review. */
 export interface ReviewPilotOptions {
@@ -223,11 +224,16 @@ function pilotStart(
 ) {
   const start = startReviewPilotRecord(options.session, startRecord);
   if (!start) return undefined;
+  const link: Pick<ReviewPilotCompletionRecord, "linkStatus"> = {};
+  function checked(status: PilotLinkStatus) {
+    if (startRecord.requestedPrimaryExecutionId !== undefined) link.linkStatus = status;
+    return status;
+  }
   let frozen: Pick<ReviewPilotCompletionRecord, "evidence" | "primaryExecutionId"> | undefined;
   return {
     checkPrimary() {
       const target = input.target?.committed;
-      return start.checkPrimary(target?.from, target?.to);
+      return checked(start.checkPrimary(target?.from, target?.to));
     },
     freeze(snapshot: ReviewSnapshot): PilotLinkStatus {
       if (
@@ -239,15 +245,15 @@ function pilotStart(
         return "ok";
       const { fromCommit, toCommit, includeUncommittedChanges } = snapshot.target;
       if (!fromCommit || includeUncommittedChanges || !pilotAvailable(options))
-        return "unavailable";
+        return checked("unavailable");
       const evidence = { fromCommit, toCommit, diffHash: snapshot.diffHash };
-      const status = start.freeze(evidence);
-      if (status === "ok")
+      const linkStatus = start.freeze(evidence);
+      if (linkStatus === "ok")
         frozen = { evidence, primaryExecutionId: input.secondOpinion?.primaryExecutionId };
-      return status;
+      return checked(linkStatus);
     },
     complete(completion: ReviewPilotCompletionRecord) {
-      start.complete({ ...completion, ...frozen });
+      start.complete({ ...completion, ...link, ...frozen });
     },
   };
 }

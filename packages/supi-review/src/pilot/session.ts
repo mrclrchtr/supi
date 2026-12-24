@@ -2,9 +2,12 @@ import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import type { ReviewPilotInput, ReviewPilotOptions } from "./measure.ts";
 import {
+  type PilotLinkStatus,
   REVIEW_PILOT_ENTRY_TYPE,
+  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
   REVIEW_PILOT_RECORD_VERSION,
   type ReviewPilotCompletionRecord,
+  type ReviewPilotFrozenRecord,
   type ReviewPilotStartRecord,
 } from "./records.ts";
 import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
@@ -24,8 +27,7 @@ export function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilot
   return { sessionId, role: "additional" as const, slot, requestedPrimaryExecutionId };
 }
 
-const FROZEN_ENTRY = "supi-review-pilot-frozen";
-type Evidence = NonNullable<ReviewPilotStartRecord["evidence"]>;
+type Evidence = ReviewPilotFrozenRecord["evidence"];
 
 /** Frozen observations are not additional starts and must not enter the report denominator. */
 function frozenEvidence(branch: readonly unknown[], executionId: string): Evidence | undefined {
@@ -33,14 +35,10 @@ function frozenEvidence(branch: readonly unknown[], executionId: string): Eviden
     const candidate = entry as {
       type?: unknown;
       customType?: unknown;
-      data?: {
-        version?: unknown;
-        executionId?: unknown;
-        evidence?: Evidence;
-      };
+      data?: Partial<ReviewPilotFrozenRecord>;
     };
     return candidate?.type === "custom" &&
-      candidate.customType === FROZEN_ENTRY &&
+      candidate.customType === REVIEW_PILOT_FROZEN_ENTRY_TYPE &&
       candidate.data?.version === REVIEW_PILOT_RECORD_VERSION &&
       candidate.data.executionId === executionId
       ? [candidate.data.evidence]
@@ -48,9 +46,6 @@ function frozenEvidence(branch: readonly unknown[], executionId: string): Eviden
   });
   return matches.length === 1 ? matches[0] : undefined;
 }
-
-/** Result of checking a requested comparison or persisting its frozen evidence. */
-export type PilotLinkStatus = "ok" | "unavailable" | "ineligible" | "mismatch";
 
 /** Owns the frozen evidence and completion belonging to a written start. */
 export interface ReviewPilotCommit {
@@ -153,16 +148,17 @@ export function startReviewPilotRecord(
           )
             return "unavailable";
           const primaryExecutionId = record.requestedPrimaryExecutionId;
+          if (primaryExecutionId === null) return "ineligible";
           if (primaryExecutionId !== undefined) {
             const status = checkPrimary(branch, record, evidence);
             if (status !== "ok") return status;
           }
-          session.appendEntry(FROZEN_ENTRY, {
+          session.appendEntry(REVIEW_PILOT_FROZEN_ENTRY_TYPE, {
             version: record.version,
             executionId: record.executionId,
             evidence,
             primaryExecutionId,
-          });
+          } satisfies ReviewPilotFrozenRecord);
           return frozenEvidence(session.branch(), record.executionId) ? "ok" : "unavailable";
         } catch {
           return "unavailable";

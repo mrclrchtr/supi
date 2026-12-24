@@ -17,6 +17,9 @@ import type {
 /** Custom session entry type for compact Review pilot observations. */
 export const REVIEW_PILOT_ENTRY_TYPE = "supi-review-pilot";
 
+/** Frozen evidence is stored separately so it never counts as a start or completion. */
+export const REVIEW_PILOT_FROZEN_ENTRY_TYPE = "supi-review-pilot-frozen";
+
 /** Version of the pilot record schema persisted in custom session entries. */
 export const REVIEW_PILOT_RECORD_VERSION = 1;
 
@@ -36,22 +39,33 @@ export interface ReviewPilotTaskIdentity {
   profile: string | null;
 }
 
-/** Comparison identity, absent on legacy observations. Evidence is retained only for fresh committed changes. */
+/** Comparison identity, absent on legacy observations. */
 interface ReviewPilotParticipant {
   role?: "primary" | "additional";
   slot?: number;
   /** Requested link, not proof of a match. Null redacts malformed IDs; absent for standalone runs. */
   requestedPrimaryExecutionId?: string | null;
+  sessionId?: string;
+}
+
+/** Result of checking a requested comparison or persisting its frozen evidence. */
+export type PilotLinkStatus = "ok" | "unavailable" | "ineligible" | "mismatch";
+
+/** Committed evidence persisted before reviewer fan-out, separately from the start. */
+export interface ReviewPilotFrozenRecord {
+  version: typeof REVIEW_PILOT_RECORD_VERSION;
+  executionId: string;
   /** Validated link, written only after the committed evidence matches on the owning branch. */
   primaryExecutionId?: string;
-  sessionId?: string;
-  evidence?: { fromCommit: string; toCommit: string; diffHash: string };
+  evidence: { fromCommit: string; toCommit: string; diffHash: string };
 }
 
 /** Compact observation written when an opted-in Review starts. */
 export interface ReviewPilotStartRecord extends ReviewPilotParticipant {
   version: 1;
   kind: "review-start";
+  /** A start can request a link but cannot attest to a frozen match. */
+  primaryExecutionId?: never;
   /** Stable identity shared by the start, completion and later feedback of this Review. */
   executionId: string;
   /** ISO timestamp of the observed start, before preparation. */
@@ -137,6 +151,10 @@ export interface ReviewPilotTaskObservation extends ReviewPilotTaskIdentity {
 export interface ReviewPilotCompletionRecord extends ReviewPilotParticipant {
   version: 1;
   kind: "review-completion";
+  /** Last check for a requested link. An early "ok" alone does not establish a match. */
+  linkStatus?: PilotLinkStatus;
+  primaryExecutionId?: ReviewPilotFrozenRecord["primaryExecutionId"];
+  evidence?: ReviewPilotFrozenRecord["evidence"];
   executionId: string;
   startedAt: string;
   /** ISO timestamp when the terminal observation was written. */
