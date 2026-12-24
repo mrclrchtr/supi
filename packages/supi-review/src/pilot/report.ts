@@ -154,6 +154,8 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
       ...REVIEW_PILOT_REPORT_LIMITS,
       ...(usage
         ? [
+            "Additional causes compare each decisive extra with its primary team. Exclusive and group totals require all selected and attempted participants on one branch. Blockers describe reports, not prevented incidents.",
+            "Cost per additional cause includes clean extra runs in the same cohort, excludes primary costs and excluded pairs, and is unavailable for incomplete pricing or zero additional causes.",
             "Usage covers only Reviews with a completion record. See reviews.excludedUsageTasksWithoutCompletion for excluded tasks with delivered usage.",
             "Older aggregates and auxiliary calls that Pi combines in one codemode result may hide unpriced calls behind a positive total.",
             "Reviewer usage excludes the containing Agent's verification costs. Prices may be estimates; totals include only observed prices.",

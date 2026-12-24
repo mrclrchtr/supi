@@ -53,7 +53,12 @@ import type {
   ReviewPilotReviewSummary,
   ReviewPilotTasksSection,
 } from "./report-types.ts";
-import { type ReviewUsageIndex, summarizeUsage, type TaskUsage } from "./report-usage.ts";
+import {
+  observedTaskUsage,
+  type ReviewUsageIndex,
+  summarizeUsage,
+  type TaskUsage,
+} from "./report-usage.ts";
 import {
   emptyUsefulnessMetrics,
   type ReviewPilotUsefulnessResult,
@@ -132,14 +137,7 @@ function addTaskToComparison(
   addTaskMetrics(group, task);
   addTaskContext(group, completion, task);
   if (usage) {
-    const sample = usage.get(completion.executionId)?.get(task.taskId);
-    // Only a provider-confirmed aggregate can cover turns without itemized prices.
-    const attempts = task.recovery?.attempts.filter(
-      (attempt) => attempt.kind !== "fresh-inspection" || attempt.outcome !== "model-switch-failed",
-    );
-    const incomplete =
-      attempts && !sample?.providerConfirmed && attempts.length !== sample?.pricedAttempts;
-    group.usage.push(sample && incomplete ? { ...sample, cost: null } : sample);
+    group.usage.push(observedTaskUsage(usage, completion, task));
   }
 }
 
@@ -369,7 +367,12 @@ export function analyzeReviewPilotSessions(
     state.starts,
     state.completions,
   );
-  const { reviews: joinedReviews, divergentFeedbackHistories } = joinReviewPilotAssessments({
+  const {
+    reviews: joinedReviews,
+    divergentFeedbackHistories,
+    branches,
+  } = joinReviewPilotAssessments({
+    starts: state.starts,
     completions: state.completions,
     outsideCompletions: state.outsideCompletions,
     feedback: state.feedback,
@@ -387,7 +390,7 @@ export function analyzeReviewPilotSessions(
   return {
     sessionsWithRecords: sourcesWithRecords.size,
     ...(secondOpinionPilotActive && {
-      selection: summarizeSelection({ ...state, joinedReviews, sessions }),
+      selection: summarizeSelection({ ...state, joinedReviews, sessions, branches }),
     }),
     coverage: state.coverage,
     reviews: summarizeReviews(state.starts, state.completions, usage),

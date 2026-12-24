@@ -9,12 +9,15 @@ import type {
   ReviewPilotFrozenRecord,
   ReviewPilotStartRecord,
 } from "./records.ts";
-
 import type { ReviewPilotJoinedReview } from "./report-assessments.ts";
+import { summarizeCauses } from "./report-causes.ts";
 import { type EntryTopology, entryTopology } from "./report-feedback-chains.ts";
 import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "./report-records.ts";
+import type { ReviewUsageIndex } from "./report-usage.ts";
 
 interface SelectionInput {
+  usage?: ReviewUsageIndex;
+  branches: ReadonlyMap<string, ReadonlySet<number>>;
   sessions: readonly (readonly unknown[])[];
   joinedReviews: readonly ReviewPilotJoinedReview[];
   starts: ReadonlyMap<string, ReviewPilotStartRecord>;
@@ -33,26 +36,40 @@ function follows(tree: EntryTopology, index: number, anchor?: number) {
   return cursor === anchor;
 }
 
+function outsideAttempt(input: SelectionInput, record: ReviewPilotStartRecord, primary: string) {
+  const anchor = input.starts.get(primary);
+  return (
+    anchor &&
+    !input.starts.has(record.executionId) &&
+    eligibleAdditional(record) &&
+    sameOwner(anchor, record)
+  );
+}
+
 /** Never combine a launch with a primary on a sibling branch. Frozen entries also cover pending Reviews. */
 function selectionHistory(input: SelectionInput) {
   const frozen = new Map<string, ReviewPilotFrozenRecord>();
   const linked = new Set<string>();
+  const outside = new Set<string>();
   for (const entries of input.sessions) {
     const tree = entryTopology(entries);
     const starts = new Map<string, number>();
     entries.forEach((entry, index) => {
       const record = parsePilotRecord(pilotEntryData(entry)?.data);
-      if (record?.kind === "review-start") {
-        starts.set(record.executionId, index);
-        const primary = record.requestedPrimaryExecutionId;
-        if (primary && follows(tree, index, starts.get(primary))) linked.add(record.executionId);
+      if (record?.kind !== "review-start") {
+        const proof = parseFrozenEntry(entry);
+        if (proof && follows(tree, index, starts.get(proof.executionId)))
+          frozen.set(proof.executionId, proof);
+        return;
       }
-      const proof = parseFrozenEntry(entry);
-      if (proof && follows(tree, index, starts.get(proof.executionId)))
-        frozen.set(proof.executionId, proof);
+      starts.set(record.executionId, index);
+      const primary = record.requestedPrimaryExecutionId;
+      if (!primary || !follows(tree, index, starts.get(primary))) return;
+      linked.add(record.executionId);
+      if (outsideAttempt(input, record, primary)) outside.add(primary);
     });
   }
-  return { frozen, linked };
+  return { frozen, linked, outside };
 }
 
 function changeKey(start: ReviewPilotStartRecord, evidence?: ReviewPilotFrozenRecord["evidence"]) {
@@ -162,7 +179,7 @@ function countAttempts(
   }
   const completedChanges = new Set<string>();
   const assessedChanges = new Set<string>();
-  const attempted = new Set<string>();
+  const attempted = new Map<string, ReviewPilotStartRecord[]>();
   const reviews = new Map(input.joinedReviews.map((review) => [review.executionId, review]));
   let unpaired = 0;
   for (const [id, start] of input.starts) {
@@ -173,7 +190,9 @@ function countAttempts(
       unpaired++;
       continue;
     }
-    attempted.add(primary);
+    const attempts = attempted.get(primary) ?? [];
+    attempts.push(start);
+    attempted.set(primary, attempts);
     additional.attempts++;
     const assessment = observeAttempt(review, history.frozen.has(id));
     if (!assessment) continue;
@@ -195,7 +214,7 @@ function countAttempts(
 function decisions(
   starts: SelectionInput["starts"],
   eligible: ReadonlyMap<string, string>,
-  attempted: ReadonlySet<string>,
+  attempted: ReadonlyMap<string, ReviewPilotStartRecord[]>,
 ) {
   const primaries = { eligible: eligible.size, selected: 0, skipped: 0, unknownSelection: 0 };
   const selected = new Set<string>();
@@ -261,6 +280,7 @@ export function summarizeSelection(input: SelectionInput) {
   excluded.unpaired = unpaired;
   const { primaries, selected } = decisions(starts, eligible, attempted);
   return {
+    comparisons: summarizeCauses(input, attempted, eligible, history.outside),
     changes: {
       eligible: new Set(eligible.values()).size,
       selected: selected.size,

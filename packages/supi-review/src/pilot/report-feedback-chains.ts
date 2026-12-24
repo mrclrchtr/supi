@@ -64,7 +64,8 @@ function recordIdentity(record: ReviewFeedbackRecord): string {
   ]);
 }
 
-function buildChain(
+/** Canonical history on one ancestry, collapsing identical copies. */
+export function buildChain(
   observations: readonly ReviewPilotFeedbackObservation[],
 ): FeedbackChain | undefined {
   const seen = new Set<string>();

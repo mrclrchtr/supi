@@ -1,3 +1,5 @@
+import type { ReviewPilotCompletionRecord, ReviewPilotTaskObservation } from "./records.ts";
+
 const fields = [
   "input",
   "output",
@@ -122,6 +124,22 @@ export function collectReviewUsage(index: ReviewUsageIndex, entry: unknown): voi
   const tasks = index.get(executionId) ?? new Map<string, TaskUsage>();
   for (const result of results) addResult(tasks, result);
   index.set(executionId, tasks);
+}
+
+/** Use identical recovery and missing-price rules in task and marginal cost cohorts. */
+export function observedTaskUsage(
+  usage: ReviewUsageIndex,
+  completion: ReviewPilotCompletionRecord,
+  task: ReviewPilotTaskObservation,
+) {
+  const sample = usage.get(completion.executionId)?.get(task.taskId);
+  // Only a provider-confirmed aggregate can cover turns without itemized prices.
+  const attempts = task.recovery?.attempts.filter(
+    (attempt) => attempt.kind !== "fresh-inspection" || attempt.outcome !== "model-switch-failed",
+  );
+  const incomplete =
+    attempts && !sample?.providerConfirmed && attempts.length !== sample?.pricedAttempts;
+  return sample && incomplete ? { ...sample, cost: null } : sample;
 }
 
 /** Pass one sample per measured task in the cohort, including undefined for absent deliveries. */

@@ -1,9 +1,9 @@
-import { submittedAssessments } from "../feedback/comparison.ts";
+import { comparisonMembers, submittedAssessments } from "../feedback/comparison.ts";
 import { duplicateLinkRejection } from "../feedback/duplicate-links.ts";
 import type { ReviewFeedbackRecord, ReviewFindingAssessment } from "../feedback/records.ts";
 import { findingReferenceKey } from "../feedback/records.ts";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
-import type { ReviewPilotCompletionRecord } from "./records.ts";
+import type { ReviewPilotCompletionRecord, ReviewPilotStartRecord } from "./records.ts";
 import { taskComparisonKey } from "./report-aggregate.ts";
 import type {
   ReviewPilotJoinedAssessment,
@@ -11,6 +11,7 @@ import type {
   ReviewPilotJoinedReview,
 } from "./report-assessments.ts";
 import {
+  buildChain,
   compareFeedbackChains,
   type EntryTopology,
   entryTopology,
@@ -22,10 +23,12 @@ import type {
   ReviewPilotAnchorObservation,
   ReviewPilotFeedbackObservation,
 } from "./report-records.ts";
+import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
 import type { ReviewPilotComparisonKey } from "./report-types.ts";
 
 /** Inputs collected from saved session histories for joining Finding Assessments. */
 export interface JoinReviewPilotAssessmentsInput {
+  readonly starts: ReadonlyMap<string, ReviewPilotStartRecord>;
   readonly completions: ReadonlyMap<string, ReviewPilotCompletionRecord>;
   /** Validation only. Never count these reports or their independent histories. */
   readonly outsideCompletions?: ReadonlyMap<string, ReviewPilotCompletionRecord>;
@@ -36,6 +39,8 @@ export interface JoinReviewPilotAssessmentsInput {
 
 /** Joined Reviews and the count of connected report groups whose feedback histories diverged. */
 export interface ReviewPilotAssessmentJoin {
+  /** Branches witnessing both the selected feedback history and collected membership. */
+  readonly branches: ReadonlyMap<string, ReadonlySet<number>>;
   readonly reviews: readonly ReviewPilotJoinedReview[];
   /** Cross-linked components (including isolated Reviews) with more than one maximal, non-prefix feedback history after collapsing copies. */
   readonly divergentFeedbackHistories: number;
@@ -109,12 +114,12 @@ function applyAssessment(
 function selectEffectiveAssessments(
   reports: ReadonlyMap<string, JoinedReport>,
   chains: readonly FeedbackChain[],
-): void {
+) {
   for (const chain of [...chains].sort(compareFeedbackChains).reverse()) {
     for (const record of chain.records) {
       for (const assessment of record.assessments) applyAssessment(reports, record, assessment);
     }
-    if ([...reports.values()].some((report) => report.effective.size)) return;
+    if ([...reports.values()].some((report) => report.effective.size)) return chain.key;
   }
 }
 
@@ -242,6 +247,79 @@ function histories(
   return maximalFeedbackChains(chains);
 }
 
+/** Enumerate distinct saved ancestries, not a union of sibling completions. */
+function* branchHistories(
+  input: JoinReviewPilotAssessmentsInput,
+  topologies: readonly EntryTopology[],
+  owned: readonly ReviewPilotFeedbackObservation[],
+) {
+  for (const [source, entries] of input.sessions.entries()) {
+    if (!entries.length) continue;
+    const tree = topologies[source];
+    if (!tree) continue;
+    const feedback = owned.filter((item) => item.sourceIndex === source);
+    if (!tree.hasTreeLinks) {
+      yield { entries, feedback };
+      continue;
+    }
+    const parents = new Set(tree.parentIndex.values());
+    for (const tip of entries.keys()) {
+      if (parents.has(tip)) continue;
+      const path = ancestors(tree, tip).add(tip);
+      yield {
+        entries: entries.filter((_, index) => path.has(index)),
+        feedback: feedback.filter((item) => path.has(item.entryIndex)),
+      };
+    }
+  }
+}
+
+/** A copied execution ID alone cannot attest a different start or completion. */
+function branchMembers(input: JoinReviewPilotAssessmentsInput, entries: readonly unknown[]) {
+  const { members } = comparisonMembers(entries);
+  for (const entry of entries) {
+    const record = parsePilotRecord(pilotEntryData(entry)?.data);
+    if (!record || !members.has(record.executionId)) continue;
+    const expected = record.kind === "review-start" ? input.starts : input.completions;
+    const selected = expected.get(record.executionId);
+    if (selected !== record && JSON.stringify(record) !== JSON.stringify(selected))
+      members.delete(record.executionId);
+  }
+  return members;
+}
+
+/** A global join can select unrelated histories independently. Only compare results when
+ * one saved ancestry contains the selected records and judgments for every participant. */
+function comparisonBranches(
+  input: JoinReviewPilotAssessmentsInput,
+  topologies: readonly EntryTopology[],
+  { owned, groupFor }: ReturnType<typeof ownedFeedback>,
+  selected: ReadonlyMap<string, string>,
+) {
+  const branches = new Map<string, Set<number>>();
+  if (!secondOpinionPilotActive) return branches;
+  let branch = 0;
+  for (const { entries, feedback } of branchHistories(input, topologies, owned)) {
+    branch++;
+    const members = branchMembers(input, entries);
+    const histories = new Map<string, ReviewPilotFeedbackObservation[]>();
+    for (const item of feedback) {
+      const group = groupFor(item.record.executionId);
+      const observations = histories.get(group) ?? [];
+      observations.push(item);
+      histories.set(group, observations);
+    }
+    for (const id of members.keys()) {
+      const group = groupFor(id);
+      if (buildChain(histories.get(group) ?? [])?.key !== selected.get(group)) continue;
+      const witnesses = branches.get(id) ?? new Set<number>();
+      witnesses.add(branch);
+      branches.set(id, witnesses);
+    }
+  }
+  return branches;
+}
+
 /** Select one maximal history for a validated comparison, so corrections and cycles are
  * resolved in branch order, never by combining independently selected sibling histories. */
 export function joinReviewPilotAssessments(
@@ -267,13 +345,15 @@ export function joinReviewPilotAssessments(
     reports.set(executionId, report);
     comparisons.set(id, reports);
   }
+  const selected = new Map<string, string>();
   let divergentFeedbackHistories = 0;
   for (const [id, reports] of comparisons) {
     if (![...reports.keys()].some((key) => input.completions.has(key))) continue;
     const feedback = owned.filter((item) => groupFor(item.record.executionId) === id);
     const { maximal, divergent } = histories(input, feedback, topologies);
     if (divergent) divergentFeedbackHistories++;
-    selectEffectiveAssessments(reports, maximal);
+    const key = selectEffectiveAssessments(reports, maximal);
+    if (key) selected.set(id, key);
   }
   const reviews: ReviewPilotJoinedReview[] = [];
   for (const completion of input.completions.values()) {
@@ -282,5 +362,9 @@ export function joinReviewPilotAssessments(
     if (reports)
       reviews.push({ executionId, completion, findings: joinedFindings(reports, executionId) });
   }
-  return { reviews, divergentFeedbackHistories };
+  return {
+    reviews,
+    divergentFeedbackHistories,
+    branches: comparisonBranches(input, topologies, { owned, groupFor }, selected),
+  };
 }
