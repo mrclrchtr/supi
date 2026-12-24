@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../feedback/records.ts";
+import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { REVIEW_PILOT_ENTRY_TYPE } from "./records.ts";
 import { analyzeReviewPilotSessions } from "./report-metrics.ts";
 import type { ReviewPilotReport, ReviewPilotReportOptions } from "./report-types.ts";
+import { collectReviewUsage, type ReviewUsageIndex } from "./report-usage.ts";
 
 /** Fixed observational limits reported beside every local Review pilot report. */
 export const REVIEW_PILOT_REPORT_LIMITS = [
@@ -95,11 +97,17 @@ function retainRelevantTopology(entries: readonly RetainedSessionEntry[]): Retai
  * transcripts are never retained across files.
  */
 export function readReviewPilotEntries(file: string): unknown[] {
+  return scanSession(file);
+}
+
+function scanSession(file: string, usage?: ReviewUsageIndex): unknown[] {
   const entries: RetainedSessionEntry[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     try {
-      const retained = retainSessionEntry(JSON.parse(line));
+      const entry: unknown = JSON.parse(line);
+      if (usage) collectReviewUsage(usage, entry);
+      const retained = retainSessionEntry(entry);
       if (retained) entries.push(retained);
     } catch {
       // Partially written trailing lines are skipped.
@@ -117,8 +125,9 @@ export function readReviewPilotEntries(file: string): unknown[] {
  */
 export function readReviewPilotReport(options: ReviewPilotReportOptions): ReviewPilotReport {
   const files = sessionFiles(options.sessionsDir);
-  const sessions = files.map(readReviewPilotEntries);
-  const analyzed = analyzeReviewPilotSessions(sessions, options);
+  const usage: ReviewUsageIndex | undefined = secondOpinionPilotActive ? new Map() : undefined;
+  const sessions = files.map((file) => scanSession(file, usage));
+  const analyzed = analyzeReviewPilotSessions(sessions, options, usage);
   return {
     scope: {
       since: options.since === undefined ? null : new Date(options.since).toISOString(),
@@ -129,6 +138,13 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
     reviews: analyzed.reviews,
     recovery: analyzed.recovery,
     tasks: analyzed.tasks,
-    limits: [...REVIEW_PILOT_REPORT_LIMITS],
+    limits: [
+      ...REVIEW_PILOT_REPORT_LIMITS,
+      ...(usage
+        ? [
+            "Reviewer usage excludes the containing Agent's verification costs. Prices may be estimates; totals include only observed prices.",
+          ]
+        : []),
+    ],
   };
 }

@@ -52,6 +52,15 @@ function formatTiming(timing) {
   return `median ${formatMs(timing.medianMs)}, p90 ${formatMs(timing.p90Ms)} (n=${timing.samples})`;
 }
 
+function formatUsage(usage) {
+  return Object.entries(usage)
+    .map(
+      ([field, { total, observed, missing }]) =>
+        `${field} ${total ?? "unavailable"} (${observed} observed, ${missing} missing)`,
+    )
+    .join("; ");
+}
+
 function formatCounts(counts) {
   const entries = Object.entries(counts).sort(([left], [right]) => left.localeCompare(right));
   return entries.length === 0
@@ -168,6 +177,7 @@ function printReport(report) {
       `outcomes ${formatOutcomes(tasks.outcomes)}; failure rate ${formatRate(tasks.failureRate)}; ` +
       `runtime ${formatTiming(tasks.runtimeMs)}`,
   );
+  if (tasks.usage) console.log(`Reviewer usage: ${formatUsage(tasks.usage)}`);
   const assessments = tasks.assessments;
   console.log(
     `Assessments: ${assessments.reported} reported; confirmed ${assessments.confirmed}, ` +
@@ -229,6 +239,7 @@ function printReport(report) {
     );
     for (const group of tasks.comparisons) {
       console.log(`Context [${groupKey(group.comparison)}]: ${formatContext(group.context)}`);
+      if (group.usage) console.log(`  Reviewer usage: ${formatUsage(group.usage)}`);
     }
     console.log();
   }

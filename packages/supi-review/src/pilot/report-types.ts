@@ -1,6 +1,7 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ReviewMode, SubmissionRecoveryAttempt } from "../types.ts";
 import type { ReviewPilotRecoveryAttemptKind, ReviewPilotTaskObservation } from "./records.ts";
+import type { ReviewUsageSummary } from "./report-usage.ts";
 
 /** Time window of a local Review pilot report; epoch milliseconds, `since` inclusive, `until` exclusive. */
 export interface ReviewPilotReportWindow {
@@ -174,6 +175,8 @@ export interface ReviewPilotUsefulnessSummary extends ReviewPilotUsefulnessMetri
 
 /** Task metrics across groups and within one comparison group. */
 export interface ReviewPilotTaskMetrics {
+  /** Delivered reviewer usage per observed task, including failures and timeouts. */
+  readonly usage?: ReviewUsageSummary;
   readonly total: number;
   readonly status: ReviewPilotTaskStatusCounts;
   readonly outcomes: ReviewPilotTaskOutcomes;
