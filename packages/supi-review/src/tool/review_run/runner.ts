@@ -37,15 +37,6 @@ import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 import { buildReviewerSystemPrompt } from "./system-prompt.ts";
 
-const REVIEWER_INSPECTION_TOOLS = [
-  "read",
-  "bash",
-  "grep",
-  "find",
-  "ls",
-  ...HEADLESS_INSPECTION_TOOL_NAMES,
-];
-
 /** Investigation tools; Submission Recovery replaces these with its terminal tools only. */
 function investigationTools(
   invocation: ReviewerInvocation,
@@ -53,7 +44,12 @@ function investigationTools(
   submitName: string,
 ): string[] {
   return [
-    ...REVIEWER_INSPECTION_TOOLS,
+    "read",
+    "bash",
+    "grep",
+    "find",
+    "ls",
+    ...HEADLESS_INSPECTION_TOOL_NAMES,
     ...webTools,
     submitName,
     ...(invocation.reviewerCodemodeEnabled ? ["codemode"] : []),
@@ -194,6 +190,8 @@ function reviewerRetrospective(
 
 /** Internal pilot observation sink for recovery provenance that the caller contract omits. */
 export interface ReviewerRecoveryObservation {
+  /** Distinguish actual session creation from preparation and task dispatch. */
+  onSessionCreated?: () => void;
   recovery?: ReviewPilotRecoveryObservation;
 }
 
@@ -380,6 +378,7 @@ export async function runReviewer(
     },
     onSessionCreated: (created) => {
       session = created;
+      recoveryObservation?.onSessionCreated?.();
       return observeReviewerSession(created, invocation, observation);
     },
     onProgress: invocation.onProgress,

@@ -1,8 +1,9 @@
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { getTool } from "@mrclrchtr/supi-test-utils";
+import { dirname, join } from "node:path";
+import { getTool, getTools } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
+import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
   reviewHarness,
   submitReview,
@@ -36,7 +37,7 @@ async function setup(pilotEnabled = true) {
     sdk,
     {
       pilotEnabled,
-      additionalReviewers: [{ model: "test/free" }],
+      additionalReviewers: [{ model: "test/free" }, { model: "test/disabled" }],
     },
     { persistentParent: true },
   );
@@ -50,6 +51,35 @@ async function setup(pilotEnabled = true) {
   const target = { committed: { from, to: git(cwd, "rev-parse", "HEAD").trim() } };
   return { current, target };
 }
+
+it("offers only enabled configured slots for discretionary selection", async () => {
+  const { current } = await setup();
+  await current.pi.emit("session_start", { type: "session_start", reason: "resume" }, current.ctx);
+  const description = getTools(current.pi)
+    .filter((tool) => tool.name === "review_run")
+    .at(-1)?.description;
+  expect(description).toMatch(/1\D+test\/free\W+available\b/);
+  expect(description).toMatch(/2\D+test\/disabled\W+unavailable\b/);
+});
+
+it("records explicit skips only for eligible primaries and separates excluded workloads", async () => {
+  const { current, target } = await setup();
+  const primary = { target, tasks: [task("primary")], selectedSlots: [] };
+  await current.invoke("review_run", primary);
+  await current.invoke("review_run", { tasks: [task("state", "state")] });
+  writeFileSync(join(current.ctx.cwd, "tracked.txt"), "working tree");
+  await current.invoke("review_run", { tasks: [task("working")] });
+  const starts = pilotRecords(current.manager.getBranch()).filter((r) => r.kind === "review-start");
+  expect(starts).toMatchObject([
+    { workload: "committed-change", selectedSlots: [] },
+    { workload: "state-only" },
+    { workload: "working-tree" },
+  ]);
+  await expect(current.invoke("review_run", { ...primary, additionalReviewer: 1 })).rejects.toThrow(
+    /selectedSlots/,
+  );
+  await waitForReviewers(current, 3);
+});
 
 it("keeps the measured start when disabled during committed preparation", async () => {
   const { current, target } = await setup();
@@ -85,6 +115,8 @@ it("exposes the measured execution before collection, even for repeated identica
   const second = await current.invoke("review_run", { target, tasks: [task("second")] });
   const { executionId } = first.details as { executionId: string };
   expect(text(first)).toContain(executionId);
+  expect(text(first)).toContain(target.committed.from);
+  expect(text(first)).toContain(target.committed.to);
   expect(second.details).not.toMatchObject({ executionId });
   const extra = await current.invoke("review_run", {
     target,
@@ -95,6 +127,14 @@ it("exposes the measured execution before collection, even for repeated identica
   const extraId = (extra.details as { executionId: string }).executionId;
   expect(extraId).not.toBe(executionId);
   await waitForReviewers(current, 3);
+  const sessionFile = current.manager.getSessionFile();
+  if (!sessionFile) throw new Error("Missing session file");
+  const sessionsDir = dirname(sessionFile);
+  expect(readReviewPilotReport({ sessionsDir }).selection).toMatchObject({
+    changes: { eligible: 1, selected: 1 },
+    primaries: { eligible: 2, unknownSelection: 1 },
+    additional: { attempts: 1, missingCompletion: 1, completed: 0 },
+  });
   for (const [id, started] of [
     ["first", first],
     ["second", second],
@@ -107,6 +147,13 @@ it("exposes the measured execution before collection, even for repeated identica
     });
   }
   await current.reopenParent();
+  expect(readReviewPilotReport({ sessionsDir }).selection?.additional).toMatchObject({
+    attempts: 1,
+    started: 1,
+    completed: 1,
+    assessed: 1,
+    missingCompletion: 0,
+  });
   const records = pilotRecords(current.manager.getBranch());
   const evidence = {
     fromCommit: target.committed.from,
@@ -134,6 +181,7 @@ it("exposes the measured execution before collection, even for repeated identica
         role: "additional",
         slot: 1,
         primaryExecutionId: executionId,
+        reviewerSessionStarted: true,
         linkStatus: "ok",
         evidence,
       }),
@@ -218,6 +266,40 @@ it("rejects a matching patch on different commits and an anchor outside the acti
     });
   }
   expect(current.children).toHaveLength(1);
+});
+
+it("retains a selected slot's failed model resolution before session creation", async () => {
+  const { current, target } = await setup();
+  const started = await current.invoke("review_run", {
+    target,
+    selectedSlots: [2],
+    tasks: [task("primary")],
+  });
+  const primaryExecutionId = (started.details as { executionId: string }).executionId;
+  await expect(
+    current.invoke("review_run", {
+      target,
+      additionalReviewer: 2,
+      primaryExecutionId,
+      tasks: [task("extra")],
+    }),
+  ).rejects.toThrow(/unavailable/);
+  expect(pilotRecords(current.manager.getBranch()).slice(-2)).toMatchObject([
+    {
+      kind: "review-start",
+      role: "additional",
+      slot: 2,
+      requestedPrimaryExecutionId: primaryExecutionId,
+    },
+    {
+      kind: "review-completion",
+      status: "failed",
+      tasks: [],
+      linkStatus: "ok",
+      reviewer: { modelId: "test/disabled" },
+    },
+  ]);
+  await waitForReviewers(current, 1);
 });
 
 it("rejects unknown links before resolving the target without copying private text", async () => {

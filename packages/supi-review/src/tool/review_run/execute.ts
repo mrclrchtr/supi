@@ -4,6 +4,9 @@ import type { ReviewBatchOwner } from "../../background/owner.ts";
 import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
+import { beginReviewPilot } from "../../pilot/measure.ts";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
+import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
 import { additionalReview } from "./additional.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
@@ -111,7 +114,10 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
     });
   } catch (error) {
     if (handle) await handle.stop();
-    else await prepared.review.workspace.cleanup();
+    else {
+      if (secondOpinionPilotActive) prepared.review.pilot?.settleBeforeTaskExecution("failed");
+      await prepared.review.workspace.cleanup();
+    }
     throw error;
   }
   if (!handle) throw new Error("The Background Review did not start.");
@@ -297,12 +303,14 @@ async function runBackgroundReviewCall(input: {
     mode: "background",
   });
   const capture: ReviewRunCapture = {};
+  let requestBuilt = false;
   try {
     const request = buildReviewRequest(ctx, requestInput(selection, capture), config, {
       ...options,
       mode: "background",
       ...(signal ? { signal } : {}),
     });
+    requestBuilt = true;
     const started = await startBackgroundReview({
       callId,
       owner: options.batchOwner?.(),
@@ -316,8 +324,36 @@ async function runBackgroundReviewCall(input: {
     return withIgnoredSettingsNote(started, ignoredProjectKeys);
   } catch (error) {
     for (const { claim } of claims) claim.release();
+    // Model resolution can reject an otherwise valid attempt before prepareReview owns it.
+    if (
+      !requestBuilt &&
+      secondOpinionPilotActive &&
+      input.secondOpinion &&
+      config.pilotEnabled &&
+      options.pilot
+    ) {
+      const pilot = beginReviewPilot(
+        { ...options.pilot, delivery: "background" },
+        {
+          cwd: ctx.cwd,
+          review: selection.review,
+          target: selection.target,
+          secondOpinion: input.secondOpinion,
+          reviewerModel: { canonicalId: config.agentModel },
+          reviewerThinkingLevel: resolveReviewThinkingLevel(config.reviewerThinkingLevel),
+        },
+      );
+      if (input.secondOpinion.primaryExecutionId) pilot?.checkPrimary();
+      pilot?.settleBeforeTaskExecution("failed");
+    }
     throw error;
   }
+}
+
+function withSelection(options: RunReviewExecuteOptions, selectedSlots?: readonly number[]) {
+  return selectedSlots && options.pilot
+    ? { ...options, pilot: { ...options.pilot, selectedSlots } }
+    : options;
 }
 
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
@@ -328,13 +364,14 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
     const parsed = parseRunReviewToolInput(params, options.parameters);
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
     const additional = additionalReview(parsed, config);
+    const executeOptions = withSelection(options, parsed.selectedSlots);
     const requestedMode = additional ? "background" : (parsed.mode ?? defaultReviewRunMode(ctx));
     if (requestedMode === "background") {
       return runBackgroundReviewCall({
         parsed,
         followUpClaims,
         callId,
-        options,
+        options: executeOptions,
         config: additional?.config ?? config,
         secondOpinion: additional?.policy,
         ignoredProjectKeys,
@@ -346,7 +383,7 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
       parsed,
       callId,
       followUpClaims,
-      executeOptions: options,
+      executeOptions,
       config,
       ignoredProjectKeys,
       ...(signal ? { signal } : {}),

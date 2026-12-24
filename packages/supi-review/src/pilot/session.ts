@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import type { ReviewPilotInput, ReviewPilotOptions } from "./measure.ts";
@@ -12,11 +14,40 @@ import {
 } from "./records.ts";
 import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
 
+/** Opaque local project grouping key derived from the checkout working directory. */
+export function localProjectKey(cwd: string): string {
+  return createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 16);
+}
+
+/** Whether the live setting permits measurement writes now; a failing check fails closed. */
+export function pilotAvailable(options: ReviewPilotOptions): boolean {
+  try {
+    return options.available?.() ?? true;
+  } catch {
+    return false;
+  }
+}
+
+function primaryWorkload(input: ReviewPilotInput): ReviewPilotStartRecord["workload"] {
+  if (input.continuation)
+    return [...input.continuation.tasks.values()].some((task) => task.verification)
+      ? "verification"
+      : "follow-up";
+  if (!input.review.tasks.some((task) => task.mode === "change")) return "state-only";
+  return input.target?.committed ? "committed-change" : "working-tree";
+}
+
 /** Bind a comparison participant to the owning session without copying arbitrary link text. */
 export function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilotInput) {
   if (!secondOpinionPilotActive) return undefined;
   const sessionId = options.session.sessionId();
-  if (!input.secondOpinion) return { sessionId, role: "primary" as const };
+  if (!input.secondOpinion)
+    return {
+      sessionId,
+      role: "primary" as const,
+      workload: primaryWorkload(input),
+      selectedSlots: options.selectedSlots,
+    };
   const { slot, primaryExecutionId } = input.secondOpinion;
   // Only persist the UUID format issued by the pilot, never arbitrary caller text.
   const requestedPrimaryExecutionId =

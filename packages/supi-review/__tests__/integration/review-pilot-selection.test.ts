@@ -1,0 +1,144 @@
+import { expect, it, vi } from "vitest";
+import type { ReviewPilotStartRecord } from "../../src/pilot/records.ts";
+import { readReviewPilotReport } from "../../src/pilot/report.ts";
+import {
+  pilotEntry,
+  pilotReviewRecords,
+  pilotTaskObservation,
+  temporaryDirectories,
+  writeSessionEntries,
+} from "../helpers/review-pilot.ts";
+
+vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
+const tempDir = temporaryDirectories();
+const evidence = { fromCommit: "a".repeat(40), toCommit: "b".repeat(40), diffHash: "c".repeat(64) };
+const clean = pilotTaskObservation({ taskId: "same", profile: null });
+
+function records(executionId: string, task = clean) {
+  return pilotReviewRecords({
+    executionId,
+    startedAt: "2026-12-01T00:00:00Z",
+    delivery: "background",
+    tasks: [task],
+  });
+}
+
+function primary(
+  executionId: string,
+  workload: ReviewPilotStartRecord["workload"],
+  selectedSlots?: number[],
+) {
+  const [start, completion] = records(executionId);
+  const identity = { role: "primary" as const, sessionId: "owner", workload, selectedSlots };
+  return [
+    pilotEntry({ ...start, ...identity }),
+    pilotEntry({
+      ...completion,
+      ...identity,
+      evidence: workload === "committed-change" ? evidence : undefined,
+    }),
+  ];
+}
+
+it("distinguishes declared selection, deliberate skips and missing decisions on repeated changes", () => {
+  const sessionsDir = tempDir("supi-selection-");
+  const entries = [
+    ...primary("one", "committed-change", [1, 2]),
+    ...primary("repeat", "committed-change", []),
+    ...primary("unknown", "committed-change"),
+    ...primary("tree", "working-tree"),
+    ...primary("state", "state-only"),
+    ...primary("continue", "follow-up"),
+    ...primary("fix", "verification"),
+    ...records("legacy").map(pilotEntry),
+  ];
+  writeSessionEntries(sessionsDir, "one.jsonl", entries);
+  writeSessionEntries(sessionsDir, "copy.jsonl", entries);
+  const report = readReviewPilotReport({ sessionsDir });
+  expect(report.selection).toMatchObject({
+    changes: { eligible: 1, selected: 1 },
+    primaries: { eligible: 3, selected: 1, skipped: 1, unknownSelection: 1 },
+    excluded: { workingTree: 1, stateOnly: 1, followUp: 1, verification: 1, unknown: 1 },
+    additional: { attempts: 0 },
+  });
+});
+
+it("counts failed launches, retries and assessed clean results without crediting unrelated attempts", () => {
+  const sessionsDir = tempDir("supi-attempts-");
+  function extra(id: string, task = clean) {
+    const [start, completion] = records(id, task);
+    const identity = {
+      role: "additional" as const,
+      sessionId: "owner",
+      slot: 1,
+      requestedPrimaryExecutionId: "primary",
+    };
+    const done = {
+      ...completion,
+      ...identity,
+      primaryExecutionId: "primary",
+      evidence,
+      linkStatus: "ok" as const,
+      reviewerSessionStarted: true,
+    };
+    return [pilotEntry({ ...start, ...identity }), pilotEntry(done)];
+  }
+  const [failedStart, failed] = records("launch");
+  const identity = {
+    role: "additional" as const,
+    sessionId: "owner",
+    slot: 2,
+    requestedPrimaryExecutionId: "primary",
+  };
+  const entries = [
+    ...primary("primary", "committed-change"),
+    pilotEntry({ ...failedStart, ...identity }),
+    pilotEntry({
+      ...failed,
+      ...identity,
+      status: "failed",
+      tasks: [],
+      linkStatus: "ok",
+      reviewerSessionStarted: false,
+    }),
+    ...extra("retry"),
+    ...extra("unassessed", pilotTaskObservation({ taskId: "same", profile: null, findings: [{}] })),
+    ...extra("late", {
+      taskId: "same",
+      profile: null,
+      mode: "change",
+      status: "timeout",
+      modelId: "test/model",
+      requestedThinkingLevel: "max",
+      effectiveThinkingLevel: "high",
+    }),
+    ...records("standalone").map((r) => pilotEntry({ ...r, role: "additional", slot: 2 })),
+    ...records("mismatch").map((r) =>
+      pilotEntry({
+        ...r,
+        ...identity,
+        ...(r.kind === "review-completion" && { linkStatus: "mismatch" as const }),
+      }),
+    ),
+  ];
+  const sibling = extra("foreign").map((entry, index) => ({
+    ...(entry as object),
+    parentId: index === 0 ? "root" : "review-start-foreign",
+  }));
+  writeSessionEntries(sessionsDir, "sibling.jsonl", [
+    { id: "root", parentId: null },
+    ...primary("primary", "committed-change").map((entry, index) => ({
+      ...(entry as object),
+      parentId: index === 0 ? "root" : "review-start-primary",
+    })),
+    ...sibling,
+  ]);
+  writeSessionEntries(sessionsDir, "history.jsonl", entries);
+  writeSessionEntries(sessionsDir, "copy.jsonl", entries);
+  expect(readReviewPilotReport({ sessionsDir }).selection).toMatchObject({
+    changes: { eligible: 1, selected: 1 },
+    primaries: { selected: 1, unknownSelection: 0 },
+    excluded: { unpaired: 3 },
+    additional: { attempts: 4, started: 3, completed: 2, assessed: 1, failed: 1, timeout: 1 },
+  });
+});

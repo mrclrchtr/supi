@@ -1,8 +1,8 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { makeRunReviewExecute, type RunReviewExecuteOptions } from "./execute.ts";
-import { promptGuidelines, promptSnippet, toolDescription } from "./guidance.ts";
+import { promptGuidelines, promptSnippet, reviewDescription } from "./guidance.ts";
 import { renderRunCall, renderRunResult } from "./render.ts";
 import { reviewRunSpecFor } from "./spec.ts";
 
@@ -11,12 +11,13 @@ export function registerReviewRunTool(
   pi: ExtensionAPI,
   options: Omit<RunReviewExecuteOptions, "events" | "parameters"> = {},
   profiles: readonly ReviewProfileSummary[] = [],
+  ctx?: ExtensionContext,
 ): void {
   const spec = reviewRunSpecFor(profiles);
   declareToolOwner(spec.name, "supi-review");
   pi.registerTool({
     ...spec,
-    description: toolDescription,
+    description: reviewDescription(ctx),
     promptSnippet,
     promptGuidelines: [...promptGuidelines],
     renderCall: renderRunCall,

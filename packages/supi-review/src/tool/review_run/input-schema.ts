@@ -76,6 +76,14 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
       paths: Type.Optional(scopePathsSchema),
       ...(secondOpinionPilotActive
         ? {
+            selectedSlots: Type.Optional(
+              Type.Array(Type.Integer({ minimum: 1, maximum: 2 }), {
+                maxItems: 2,
+                uniqueItems: true,
+                description:
+                  "Pilot: record intended slots on a fresh committed primary change ([] deliberately skips, omitted unknown). Does not launch them.",
+              }),
+            ),
             primaryExecutionId: Type.Optional(
               Type.String({
                 minLength: 1,
@@ -112,6 +120,7 @@ export const runReviewSchema = runReviewSchemaFor([]);
 export type ReviewRunMode = "background" | "foreground";
 
 interface RawRunReviewInput extends ReviewInput {
+  selectedSlots?: number[];
   additionalReviewer?: number;
   primaryExecutionId?: string;
   target?: ReviewTargetSpec;
@@ -146,6 +155,7 @@ export interface ParsedRunReviewInput {
   readonly scope: ReviewScope;
   readonly scopeProvided: boolean;
   readonly mode?: ReviewRunMode;
+  readonly selectedSlots?: readonly number[];
   readonly additionalReviewer?: number;
   readonly primaryExecutionId?: string;
   readonly sharedContext?: string;
@@ -325,6 +335,30 @@ function parseTaskSelection(task: Record<string, unknown>): RunReviewTaskSelecti
   return { kind: "follow-up", conversationId: visibleConversationId(continueInput.conversationId) };
 }
 
+function validateWorkload(
+  parsed: RawRunReviewInput,
+  normalizedTarget: ReviewTargetSpec,
+  tasks: RunReviewTaskSelection[],
+) {
+  const fresh = tasks.every((task) => task.kind === "fresh");
+  const change = tasks.some((task) => task.kind === "fresh" && task.task.mode === "change");
+  if (
+    parsed.selectedSlots &&
+    (parsed.additionalReviewer !== undefined || !normalizedTarget.committed || !fresh || !change)
+  ) {
+    throw new Error("selectedSlots requires a fresh committed primary change.");
+  }
+  if (fresh) {
+    const endpoints = reviewTargetEndpoints(normalizedTarget);
+    if (!change && endpoints.from !== undefined) {
+      throw new Error("Review Targets for all-state tasks must not set from.");
+    }
+    if (endpoints.kind === "committed" && change && endpoints.from === undefined) {
+      throw new Error("A committed change Review Target requires an explicit from endpoint.");
+    }
+  }
+}
+
 /** Validate and narrow one caller-defined Review request after provider-level JSON parsing. */
 export function parseRunReviewToolInput(
   input: unknown,
@@ -336,23 +370,15 @@ export function parseRunReviewToolInput(
   const rawTasks = Array.isArray(parsed.tasks) ? (parsed.tasks as unknown[]) : [];
   const tasks = rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
   const normalizedTarget = normalizeTarget(parsed.target);
+  validateWorkload(parsed, normalizedTarget, tasks);
   const scopeProvided = parsed.paths !== undefined;
   const scope = normalizeReviewScope(parsed.paths ? { paths: parsed.paths } : undefined);
-  if (tasks.every((task) => task.kind === "fresh")) {
-    const endpoints = reviewTargetEndpoints(normalizedTarget);
-    const change = tasks.some((task) => task.kind === "fresh" && task.task.mode === "change");
-    if (!change && endpoints.from !== undefined) {
-      throw new Error("Review Targets for all-state tasks must not set from.");
-    }
-    if (endpoints.kind === "committed" && change && endpoints.from === undefined) {
-      throw new Error("A committed change Review Target requires an explicit from endpoint.");
-    }
-  }
   return {
     target: normalizedTarget,
     scope,
     scopeProvided,
     ...(parsed.mode ? { mode: parsed.mode } : {}),
+    selectedSlots: parsed.selectedSlots,
     additionalReviewer: parsed.additionalReviewer,
     primaryExecutionId: parsed.primaryExecutionId,
     ...(parsed.sharedContext !== undefined ? { sharedContext: parsed.sharedContext } : {}),

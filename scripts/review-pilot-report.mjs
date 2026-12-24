@@ -151,6 +151,16 @@ function printReport(report) {
       `${report.coverage.divergentFeedbackHistories} divergent feedback histories)\n`,
   );
 
+  if (report.selection) {
+    const { changes, primaries, additional, excluded } = report.selection;
+    console.log(
+      `Distinct changes: ${formatCounts(changes)}; primary decisions: ${formatCounts(primaries)}`,
+    );
+    console.log(
+      `Second opinions: ${formatCounts(additional)}; excluded: ${formatCounts(excluded)}`,
+    );
+  }
+
   const reviews = report.reviews;
   console.log(
     `Reviews: ${reviews.starts} starts, ${reviews.completions} completions, ` +

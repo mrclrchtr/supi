@@ -1,4 +1,5 @@
 import { feedbackEntryData, parseReviewFeedbackRecord } from "../feedback/record-validation.ts";
+import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type {
   ReviewPilotCompletionRecord,
   ReviewPilotStartRecord,
@@ -42,6 +43,7 @@ import {
   finalizeRecovery,
   type RecoveryAccumulator,
 } from "./report-recovery.ts";
+import { summarizeSelection } from "./report-selection.ts";
 import type {
   ReviewPilotComparisonGroup,
   ReviewPilotComparisonKey,
@@ -67,6 +69,7 @@ interface ComparisonAccumulator extends TaskMetricsAccumulator, ContextAccumulat
 /** Aggregate result of analyzing saved pilot sessions. */
 export interface ReviewPilotSessionAnalysis {
   readonly sessionsWithRecords: number;
+  readonly selection?: ReturnType<typeof summarizeSelection>;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
   readonly recovery: ReviewPilotRecoverySummary;
@@ -376,14 +379,13 @@ export function analyzeReviewPilotSessions(
     state.starts,
     state.completions,
   );
-  const joined = joinReviewPilotAssessments({
+  const { reviews: joinedReviews, divergentFeedbackHistories } = joinReviewPilotAssessments({
     completions: state.completions,
     feedback: state.feedback,
     anchors: state.anchors,
     sessions,
   });
-  const joinedReviews = joined.reviews;
-  state.coverage.divergentFeedbackHistories = joined.divergentFeedbackHistories;
+  state.coverage.divergentFeedbackHistories = divergentFeedbackHistories;
   const usefulness = summarizeReviewPilotUsefulness({
     starts: state.starts,
     completions: state.completions,
@@ -393,6 +395,9 @@ export function analyzeReviewPilotSessions(
   const tasks = summarizeTasks(state, recovery, joinedReviews, usefulness);
   return {
     sessionsWithRecords: sourcesWithRecords.size,
+    ...(secondOpinionPilotActive && {
+      selection: summarizeSelection({ ...state, joinedReviews, sessions }),
+    }),
     coverage: state.coverage,
     reviews: summarizeReviews(state.starts, state.completions, usage),
     recovery: finalizeRecovery(recovery),

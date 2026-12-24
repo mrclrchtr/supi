@@ -1,0 +1,235 @@
+import {
+  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
+  type ReviewPilotCompletionRecord,
+  type ReviewPilotFrozenRecord,
+  type ReviewPilotStartRecord,
+} from "./records.ts";
+
+import type { ReviewPilotJoinedReview } from "./report-assessments.ts";
+import { type EntryTopology, entryTopology } from "./report-feedback-chains.ts";
+import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
+
+interface SelectionInput {
+  sessions: readonly (readonly unknown[])[];
+  joinedReviews: readonly ReviewPilotJoinedReview[];
+  starts: ReadonlyMap<string, ReviewPilotStartRecord>;
+  completions: ReadonlyMap<string, ReviewPilotCompletionRecord>;
+}
+
+function follows(tree: EntryTopology, index: number, anchor?: number) {
+  if (anchor === undefined || index <= anchor) return false;
+  if (!tree.hasTreeLinks) return true;
+  let cursor = index;
+  while (cursor > anchor) {
+    const parent = tree.parentIndex.get(cursor);
+    if (parent === undefined || parent >= cursor) return false;
+    cursor = parent;
+  }
+  return cursor === anchor;
+}
+
+/** Never combine a launch with a primary on a sibling branch. Frozen entries also cover pending Reviews. */
+function selectionHistory(input: SelectionInput) {
+  const frozen = new Map<string, ReviewPilotFrozenRecord>();
+  const linked = new Set<string>();
+  for (const entries of input.sessions) {
+    const tree = entryTopology(entries);
+    const starts = new Map<string, number>();
+    entries.forEach((entry, index) => {
+      const record = parsePilotRecord(pilotEntryData(entry)?.data);
+      if (record?.kind === "review-start") {
+        starts.set(record.executionId, index);
+        const primary = record.requestedPrimaryExecutionId;
+        if (primary && follows(tree, index, starts.get(primary))) linked.add(record.executionId);
+      }
+      const item = entry as { type?: string; customType?: string; data?: ReviewPilotFrozenRecord };
+      if (
+        item?.type !== "custom" ||
+        item.customType !== REVIEW_PILOT_FROZEN_ENTRY_TYPE ||
+        item.data?.version !== 1
+      )
+        return;
+      const id = item.data.executionId;
+      if (follows(tree, index, starts.get(id))) frozen.set(id, item.data);
+    });
+  }
+  return { frozen, linked };
+}
+
+function changeKey(start: ReviewPilotStartRecord, evidence?: ReviewPilotFrozenRecord["evidence"]) {
+  if (!evidence || !start.tasks.some((task) => task.mode === "change")) return;
+  const { fromCommit, toCommit, diffHash } = evidence;
+  const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+  if (!commit.test(fromCommit) || !commit.test(toCommit) || !/^[0-9a-f]{64}$/.test(diffHash))
+    return;
+  return JSON.stringify([start.projectKey, fromCommit, toCommit, diffHash]);
+}
+
+/** A positive early check admits a failed preparation, never a successful comparison. */
+function attemptedPrimary(
+  start: ReviewPilotStartRecord,
+  input: SelectionInput,
+  eligible: ReadonlyMap<string, string>,
+  frozen: ReviewPilotFrozenRecord | undefined,
+) {
+  const id = start.requestedPrimaryExecutionId;
+  const primary = id && input.starts.get(id);
+  const end = input.completions.get(start.executionId);
+  if (
+    !id ||
+    !primary ||
+    !eligible.has(id) ||
+    !start.sessionId ||
+    start.sessionId !== primary.sessionId ||
+    start.projectKey !== primary.projectKey ||
+    (start.slot !== 1 && start.slot !== 2) ||
+    start.tasks.length !== 1
+  )
+    return;
+  if (!end)
+    return frozen?.primaryExecutionId === id &&
+      changeKey(start, frozen.evidence) === eligible.get(id)
+      ? id
+      : undefined;
+  if (
+    end.linkStatus !== "ok" ||
+    end.role !== "additional" ||
+    end.sessionId !== start.sessionId ||
+    end.projectKey !== start.projectKey ||
+    end.slot !== start.slot ||
+    end.requestedPrimaryExecutionId !== id
+  )
+    return;
+  if (end.primaryExecutionId === undefined && end.status !== "completed" && !end.tasks.length)
+    return id;
+  if (end.primaryExecutionId === id && changeKey(start, end.evidence) === eligible.get(id))
+    return id;
+}
+
+function fullyAssessed(review: ReviewPilotJoinedReview) {
+  const task = review.completion.tasks[0];
+  return (
+    task?.criteriaCoverage === "complete" &&
+    task.findings &&
+    task.findings.length === review.findings.length &&
+    review.findings.every((finding) => finding.assessment)
+  );
+}
+
+function attemptStatus(end: ReviewPilotCompletionRecord) {
+  return end.status === "completed" ? end.tasks[0]?.status : end.status;
+}
+
+function countAttempts(
+  input: SelectionInput,
+  eligible: ReadonlyMap<string, string>,
+  history: ReturnType<typeof selectionHistory>,
+) {
+  const additional = {
+    attempts: 0,
+    missingCompletion: 0,
+    started: 0,
+    completed: 0,
+    assessed: 0,
+    failed: 0,
+    timeout: 0,
+    canceled: 0,
+  };
+  const attempted = new Set<string>();
+  const reviews = new Map(input.joinedReviews.map((review) => [review.executionId, review]));
+  let unpaired = 0;
+  for (const [id, start] of input.starts) {
+    if (start.role !== "additional") continue;
+    const primary = attemptedPrimary(start, input, eligible, history.frozen.get(id));
+    const review = reviews.get(id);
+    if (!primary || !history.linked.has(id)) {
+      unpaired++;
+      continue;
+    }
+    attempted.add(primary);
+    additional.attempts++;
+    if (!review) {
+      additional.missingCompletion++;
+      continue;
+    }
+    const end = review.completion;
+    if (end.reviewerSessionStarted === true) additional.started++;
+    const status = attemptStatus(end);
+    if (!status) continue;
+    additional[status]++;
+    if (status === "completed" && fullyAssessed(review)) additional.assessed++;
+  }
+  return { additional, attempted, unpaired };
+}
+
+function decisions(
+  starts: SelectionInput["starts"],
+  eligible: ReadonlyMap<string, string>,
+  attempted: ReadonlySet<string>,
+) {
+  const primaries = { eligible: eligible.size, selected: 0, skipped: 0, unknownSelection: 0 };
+  const selected = new Set<string>();
+  for (const [id, key] of eligible) {
+    const slots = starts.get(id)?.selectedSlots;
+    const valid = Array.isArray(slots) && slots.every((slot) => slot === 1 || slot === 2);
+    if (attempted.has(id) || (valid && slots.length > 0)) {
+      primaries.selected++;
+      selected.add(key);
+    } else if (valid) primaries.skipped++;
+    else primaries.unknownSelection++;
+  }
+  return { primaries, selected };
+}
+
+/** Group changes only for the denominator. Decisions and launches belong to individual executions. */
+export function summarizeSelection(input: SelectionInput) {
+  const { starts, completions } = input;
+  const excluded = {
+    workingTree: 0,
+    stateOnly: 0,
+    followUp: 0,
+    verification: 0,
+    unknown: 0,
+    unpaired: 0,
+  };
+  const eligible = new Map<string, string>();
+  const history = selectionHistory(input);
+  for (const [id, start] of starts) {
+    if (start.role === "additional") continue;
+    switch (start.role === "primary" && start.workload) {
+      case "working-tree":
+        excluded.workingTree++;
+        break;
+      case "state-only":
+        excluded.stateOnly++;
+        break;
+      case "follow-up":
+        excluded.followUp++;
+        break;
+      case "verification":
+        excluded.verification++;
+        break;
+      case "committed-change": {
+        const key = changeKey(
+          start,
+          completions.get(id)?.evidence ?? history.frozen.get(id)?.evidence,
+        );
+        if (key) eligible.set(id, key);
+        else excluded.unknown++;
+        break;
+      }
+      default:
+        excluded.unknown++;
+    }
+  }
+  for (const id of completions.keys()) if (!starts.has(id)) excluded.unknown++;
+  const { additional, attempted, unpaired } = countAttempts(input, eligible, history);
+  excluded.unpaired = unpaired;
+  const { primaries, selected } = decisions(starts, eligible, attempted);
+  return {
+    changes: { eligible: new Set(eligible.values()).size, selected: selected.size },
+    primaries,
+    excluded,
+    additional,
+  };
+}

@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { normalizeReviewInput } from "../review-input.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import {
@@ -24,20 +23,19 @@ import {
   type ReviewPilotStartRecord,
   type ReviewPilotTaskObservation,
 } from "./records.ts";
-import { pilotParticipant, startReviewPilotRecord } from "./session.ts";
+import * as session from "./session.ts";
 
 /** Internal opt-in measurement collaborators for one Review. */
 export interface ReviewPilotOptions {
   /** Session-bound durable sink; ownership and persistence failures are isolated. */
   readonly session: PiSessionBoundary;
+  /** Declared intent, independent of subsequent launches. */
+  readonly selectedSlots?: readonly number[];
   /** Clock for persisted timestamps and elapsed durations; defaults to Date.now. */
   readonly now?: () => number;
   /** Delivery mode; defaults to foreground until background measurement opts in. */
   readonly delivery?: ReviewPilotDelivery;
-  /**
-   * Live availability of the opt-in setting, resolved at each write; false or a throwing check
-   * writes nothing. Defaults to available.
-   */
+  /** Recheck at every write; missing means available, throws fail closed. */
   readonly available?: () => boolean;
 }
 
@@ -45,10 +43,14 @@ export interface ReviewPilotOptions {
 export interface ReviewPilotInput {
   readonly cwd: string;
   readonly target?: ReviewTargetSpec;
-  readonly continuation?: unknown;
+  readonly continuation?: {
+    readonly tasks: ReadonlyMap<string, { readonly verification?: unknown }>;
+  };
   readonly secondOpinion?: { readonly slot: number; readonly primaryExecutionId?: string };
   readonly review: ReviewInput;
-  readonly reviewerModel: ReviewModelSelection;
+  /** A rejected launch can identify the configured model without a resolved provider. */
+  readonly reviewerModel: Pick<ReviewModelSelection, "canonicalId"> &
+    Partial<Pick<ReviewModelSelection, "model">>;
   /** Resolved primary models by task ID when a Review uses multiple selections. */
   readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
   readonly reviewerThinkingLevel?: ReviewThinkingLevel;
@@ -68,6 +70,8 @@ export interface ReviewPilotRun {
   checkPrimary(): PilotLinkStatus;
   /** Attach verified frozen evidence to an eligible start before reviewer fan-out. */
   freeze(snapshot: ReviewSnapshot): PilotLinkStatus;
+  /** Record successful creation of an additional Reviewer Session. */
+  reviewerSessionStarted(): void;
   /** Record one Review Task's execution start. */
   taskStarted(taskId: string): void;
   /** Record one Review Task's execution end. */
@@ -80,11 +84,6 @@ export interface ReviewPilotRun {
   settleBeforeTaskExecution(status: "failed" | "canceled"): void;
   /** Persist an interrupted completion with observed terminal tasks and execution metadata. */
   settleInterrupted(status: "failed" | "canceled"): void;
-}
-
-/** Opaque local project grouping key derived from the checkout working directory. */
-function localProjectKey(cwd: string): string {
-  return createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 16);
 }
 
 function taskObservation(
@@ -128,15 +127,6 @@ function taskObservation(
 
 function completedDuration(startedAt: number, settledAt: number): number {
   return Math.max(0, settledAt - startedAt);
-}
-
-/** Whether the live setting permits measurement writes now; a failing check fails closed. */
-function pilotAvailable(options: ReviewPilotOptions): boolean {
-  try {
-    return options.available?.() ?? true;
-  } catch {
-    return false;
-  }
 }
 
 function isCancellationError(error: unknown): boolean {
@@ -202,7 +192,7 @@ export function beginReviewPilot(
   options: ReviewPilotOptions,
   input: ReviewPilotInput,
 ): ReviewPilotRun | undefined {
-  if (!pilotAvailable(options)) return undefined;
+  if (!session.pilotAvailable(options)) return undefined;
   let review: ReviewInput;
   try {
     review = normalizeReviewInput(input.review);
@@ -222,7 +212,7 @@ function pilotStart(
   input: ReviewPilotInput,
   startRecord: ReviewPilotStartRecord,
 ) {
-  const start = startReviewPilotRecord(options.session, startRecord);
+  const start = session.startReviewPilotRecord(options.session, startRecord);
   if (!start) return undefined;
   const link: Pick<ReviewPilotCompletionRecord, "linkStatus"> = {};
   function checked(status: PilotLinkStatus) {
@@ -244,7 +234,7 @@ function pilotStart(
       )
         return "ok";
       const { fromCommit, toCommit, includeUncommittedChanges } = snapshot.target;
-      if (!fromCommit || includeUncommittedChanges || !pilotAvailable(options))
+      if (!fromCommit || includeUncommittedChanges || !session.pilotAvailable(options))
         return checked("unavailable");
       const evidence = { fromCommit, toCommit, diffHash: snapshot.diffHash };
       const linkStatus = start.freeze(evidence);
@@ -267,12 +257,11 @@ function createPilotRun(
   const startedAtMs = now();
   const delivery = options.delivery ?? "foreground";
   const requestedThinkingLevel = input.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
-  const effectiveThinkingLevel = clampReviewThinkingLevel(
-    input.reviewerModel.model,
-    requestedThinkingLevel,
-  );
+  const effectiveThinkingLevel =
+    input.reviewerModel.model &&
+    clampReviewThinkingLevel(input.reviewerModel.model, requestedThinkingLevel);
   const executionId = randomUUID();
-  const projectKey = localProjectKey(input.cwd);
+  const projectKey = session.localProjectKey(input.cwd);
   const startedAt = new Date(startedAtMs).toISOString();
   // In mixed Reviews the batch identity describes only the first reviewer. Retain each
   // task's original selection even if a fresh inspection later changes its resulting model.
@@ -281,7 +270,7 @@ function createPilotRun(
     return model ? { startingModelId: model.canonicalId } : {};
   };
   const startRecord: ReviewPilotStartRecord = {
-    ...pilotParticipant(options, input),
+    ...session.pilotParticipant(options, input),
     version: REVIEW_PILOT_RECORD_VERSION,
     kind: "review-start",
     executionId,
@@ -307,6 +296,7 @@ function createPilotRun(
   const observedResults = new Map<string, ReviewTaskResult>();
   const observedRecoveries = new Map<string, ReviewPilotRecoveryObservation>();
   let settled = false;
+  let reviewerSessionStarted = false;
 
   const buildTaskObservations = (
     results: readonly ReviewTaskResult[],
@@ -338,10 +328,11 @@ function createPilotRun(
     if (settled) return;
     settled = true;
     try {
-      if (!pilotAvailable(options)) return;
+      if (!session.pilotAvailable(options)) return;
       const settledAtMs = now();
       const completion: ReviewPilotCompletionRecord = {
         ...startRecord,
+        ...(startRecord.role === "additional" && { reviewerSessionStarted }),
         kind: "review-completion",
         settledAt: new Date(settledAtMs).toISOString(),
         durationMs: completedDuration(startedAtMs, settledAtMs),
@@ -362,6 +353,9 @@ function createPilotRun(
   return {
     executionId,
     checkPrimary: start.checkPrimary,
+    reviewerSessionStarted: () => {
+      reviewerSessionStarted = true;
+    },
     freeze: start.freeze,
     taskStarted: (taskId) => {
       try {

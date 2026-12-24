@@ -103,6 +103,7 @@ export default function reviewExtension(
         followUpClaims,
       },
       profiles,
+      ctx,
     );
     syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd, trust), ctx.cwd, trust);
   });

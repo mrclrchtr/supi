@@ -42,6 +42,9 @@ export interface ReviewPilotTaskIdentity {
 /** Comparison identity, absent on legacy observations. */
 interface ReviewPilotParticipant {
   role?: "primary" | "additional";
+  workload?: "committed-change" | "working-tree" | "state-only" | "follow-up" | "verification";
+  /** Empty means deliberately skipped. Omission does not. */
+  selectedSlots?: readonly number[];
   slot?: number;
   /** Requested link, not proof of a match. Null redacts malformed IDs; absent for standalone runs. */
   requestedPrimaryExecutionId?: string | null;
@@ -153,6 +156,8 @@ export interface ReviewPilotCompletionRecord extends ReviewPilotParticipant {
   kind: "review-completion";
   /** Last check for a requested link. An early "ok" alone does not establish a match. */
   linkStatus?: PilotLinkStatus;
+  /** Session creation observed for a single-slot attempt, even if it later timed out. */
+  reviewerSessionStarted?: boolean;
   primaryExecutionId?: ReviewPilotFrozenRecord["primaryExecutionId"];
   evidence?: ReviewPilotFrozenRecord["evidence"];
   executionId: string;

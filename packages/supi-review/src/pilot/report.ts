@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../feedback/records.ts";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
-import { REVIEW_PILOT_ENTRY_TYPE } from "./records.ts";
+import { REVIEW_PILOT_ENTRY_TYPE, REVIEW_PILOT_FROZEN_ENTRY_TYPE } from "./records.ts";
 import { analyzeReviewPilotSessions } from "./report-metrics.ts";
 import type { ReviewPilotReport, ReviewPilotReportOptions } from "./report-types.ts";
 import { collectReviewUsage, type ReviewUsageIndex } from "./report-usage.ts";
@@ -22,7 +22,11 @@ function sessionFiles(sessionsDir: string): string[] {
     .sort();
 }
 
-const RETAINED_CUSTOM_TYPES = new Set([REVIEW_PILOT_ENTRY_TYPE, REVIEW_FEEDBACK_ENTRY_TYPE]);
+const RETAINED_CUSTOM_TYPES = new Set([
+  REVIEW_PILOT_ENTRY_TYPE,
+  REVIEW_FEEDBACK_ENTRY_TYPE,
+  ...(secondOpinionPilotActive ? [REVIEW_PILOT_FROZEN_ENTRY_TYPE] : []),
+]);
 
 interface RetainedSessionEntry {
   readonly id?: string;
@@ -135,6 +139,7 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
     },
     sessions: { scanned: files.length, withRecords: analyzed.sessionsWithRecords },
     coverage: analyzed.coverage,
+    ...(analyzed.selection && { selection: analyzed.selection }),
     reviews: analyzed.reviews,
     recovery: analyzed.recovery,
     tasks: analyzed.tasks,

@@ -1,6 +1,7 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ReviewMode, SubmissionRecoveryAttempt } from "../types.ts";
 import type { ReviewPilotRecoveryAttemptKind, ReviewPilotTaskObservation } from "./records.ts";
+import type { summarizeSelection } from "./report-selection.ts";
 import type { ReviewUsageSummary } from "./report-usage.ts";
 
 /** Time window of a local Review pilot report; epoch milliseconds, `since` inclusive, `until` exclusive. */
@@ -283,6 +284,8 @@ export interface ReviewPilotSessionCoverage {
 export interface ReviewPilotReport {
   readonly scope: { readonly since: string | null; readonly until: string | null };
   readonly sessions: ReviewPilotSessionCoverage;
+  /** Distinct opportunities, recorded decisions and observed second opinions. */
+  readonly selection?: ReturnType<typeof summarizeSelection>;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
   readonly recovery: ReviewPilotRecoverySummary;
