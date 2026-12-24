@@ -31,7 +31,20 @@ function delivery(executionId: string, results: unknown[], complete?: boolean) {
   };
 }
 
-it("keeps a reviewer price missing when only auxiliary calls have prices", () => {
+it.each([
+  {
+    scenario: "keeps a reviewer price missing when only auxiliary calls have prices",
+    tokens: 10,
+    cost: { observed: 0, missing: 1, total: null },
+    totalTokens: 30,
+  },
+  {
+    scenario: "counts priced retries after a failed request with no tokens",
+    tokens: 0,
+    cost: { observed: 1, missing: 0, total: 3 },
+    totalTokens: 20,
+  },
+])("$scenario", ({ tokens, cost, totalTokens }) => {
   const sessionsDir = tempDir("supi-review-usage-");
   const records = savedReviewRecords({
     ...review,
@@ -39,22 +52,22 @@ it("keeps a reviewer price missing when only auxiliary calls have prices", () =>
     delivery: "foreground",
     tasks: [{ ...task, status: "timeout" }],
   });
-  const call = (total: number) => ({
-    input: 8,
-    output: 2,
+  const call = (total: number, input = 10) => ({
+    input,
+    output: 0,
     cacheRead: 0,
     cacheWrite: 0,
-    totalTokens: 10,
+    totalTokens: input,
     cost: { input: total, output: 0, cacheRead: 0, cacheWrite: 0, total },
   });
-  const usage = combineAgentRunUsage([call(0), call(1), call(2)]);
+  const usage = combineAgentRunUsage([call(0, tokens), call(1), call(2)]);
   writeSessionEntries(sessionsDir, "session.jsonl", [
     ...records.map(pilotEntry),
     delivery("mixed", [{ taskId: "check", usage }]),
   ]);
   expect(readReviewPilotReport({ sessionsDir }).tasks.usage).toMatchObject({
-    cost: { observed: 0, missing: 1, total: null },
-    totalTokens: { observed: 1, total: 30 },
+    cost,
+    totalTokens: { observed: 1, total: totalTokens },
   });
 });
 
@@ -127,7 +140,7 @@ it("charges each measured task once across recovery, partial collections and cop
 it("requires itemized recovery evidence unless the provider confirms the aggregate", () => {
   const sessionsDir = tempDir("supi-review-usage-");
   const aggregate = { taskId: "check", usage: { totalTokens: 10, cost: { total: 1 } } };
-  const entries = ["unpriced-original", "unpriced-recovery", "missing", "fallback"].flatMap(
+  const entries = ["unpriced-first", "unpriced-retry", "missing", "fresh", "fresh-est"].flatMap(
     (executionId) => {
       const records = savedReviewRecords({
         ...review,
@@ -143,7 +156,9 @@ it("requires itemized recovery evidence unless the provider confirms the aggrega
               status: "succeeded",
               attempts: [
                 {
-                  kind: executionId === "fallback" ? "fresh-inspection" : "submission-recovery",
+                  kind: executionId.startsWith("fresh")
+                    ? "fresh-inspection"
+                    : "submission-recovery",
                   modelId: "test/b",
                   outcome: "submitted",
                 },
@@ -152,7 +167,7 @@ it("requires itemized recovery evidence unless the provider confirms the aggrega
           },
         ],
       });
-      const total = executionId === "unpriced-original" ? 1 : 0;
+      const total = executionId === "unpriced-first" ? 1 : 0;
       const result = {
         ...aggregate,
         submissionRecovery: { attempts: [{ usage: { cost: { total } } }] },
@@ -163,7 +178,7 @@ it("requires itemized recovery evidence unless the provider confirms the aggrega
         delivery(
           executionId,
           [
-            executionId === "fallback"
+            executionId === "fresh"
               ? {
                   ...aggregate,
                   usage: { totalTokens: 10, cost: { total: 0, totalFromProvider: true } },
@@ -177,8 +192,8 @@ it("requires itemized recovery evidence unless the provider confirms the aggrega
   );
   writeSessionEntries(sessionsDir, "session.jsonl", entries);
   expect(readReviewPilotReport({ sessionsDir }).tasks.usage).toMatchObject({
-    cost: { observed: 1, missing: 3, total: 0 },
-    totalTokens: { observed: 4, total: 40 },
+    cost: { observed: 1, missing: 4, total: 0 },
+    totalTokens: { observed: 5, total: 50 },
   });
 });
 

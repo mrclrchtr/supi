@@ -137,10 +137,7 @@ function addTaskToComparison(
       (attempt) => attempt.kind !== "fresh-inspection" || attempt.outcome !== "model-switch-failed",
     );
     const incomplete =
-      attempts &&
-      !sample?.providerConfirmed &&
-      (attempts.length !== sample?.pricedAttempts ||
-        attempts.some((attempt) => attempt.kind === "fresh-inspection"));
+      attempts && !sample?.providerConfirmed && attempts.length !== sample?.pricedAttempts;
     group.usage.push(sample && incomplete ? { ...sample, cost: null } : sample);
   }
 }

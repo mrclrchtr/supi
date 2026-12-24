@@ -14,12 +14,22 @@ export function isProviderReportedUsageDelta(after: Usage, before: Usage | undef
 }
 
 /** Preserve missing price evidence even when other calls make the aggregate positive. */
-function unpricedItems({ cost }: Usage): number {
+function unpricedItems(usage: Usage): number {
+  const { cost } = usage;
   if ("unpricedItems" in cost && typeof cost.unpricedItems === "number") return cost.unpricedItems;
+  // Failed requests can report empty usage before a priced retry.
+  const hasTokens =
+    usage.totalTokens ||
+    usage.input ||
+    usage.output ||
+    usage.cacheRead ||
+    usage.cacheWrite ||
+    usage.cacheWrite1h ||
+    usage.reasoning;
   return Number(
     !Number.isFinite(cost.total) ||
       cost.total < 0 ||
-      (cost.total === 0 && cost.totalFromProvider !== true),
+      (cost.total === 0 && cost.totalFromProvider !== true && Boolean(hasTokens)),
   );
 }
 
