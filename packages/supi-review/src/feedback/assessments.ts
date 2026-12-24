@@ -1,4 +1,5 @@
 import type { PiSessionBoundary } from "../session-boundary.ts";
+import { comparisonMembers } from "./comparison.ts";
 import { type CompleteReviewReport, resolveReviewReport } from "./complete-report.ts";
 import { DUPLICATE_LINK_REJECTION_REASONS, duplicateLinkRejection } from "./duplicate-links.ts";
 import { feedbackEntryData, parseReviewFeedbackRecord } from "./record-validation.ts";
@@ -80,23 +81,54 @@ function unavailable(
   };
 }
 
-function effectiveAssessments(
+interface FeedbackReport extends CompleteReviewReport {
+  effective: Map<string, ReviewFindingAssessment>;
+}
+
+function effectiveReports(
   branch: readonly unknown[],
   report: CompleteReviewReport,
-): Map<string, ReviewFindingAssessment> {
-  const effective = new Map<string, ReviewFindingAssessment>();
-  for (const entry of branch) {
-    const entryRecipient = feedbackEntryData(entry);
-    if (!entryRecipient) continue;
-    const record = parseReviewFeedbackRecord(entryRecipient.data);
-    if (!record || record.executionId !== report.executionId) continue;
-    for (const assessment of record.assessments) {
-      if (report.findingKeys.has(findingReferenceKey(assessment))) {
-        effective.set(findingReferenceKey(assessment), assessment);
-      }
-    }
+  ownerSessionId: string,
+): Map<string, FeedbackReport> {
+  const reports = new Map<string, FeedbackReport>();
+  reports.set(report.executionId, { ...report, effective: new Map() });
+  const members = comparisonMembers(branch, ownerSessionId);
+  const primary = members.get(report.executionId);
+  for (const [id, anchor] of members) {
+    if (anchor !== primary || id === report.executionId) continue;
+    const resolution = resolveReviewReport(branch, id);
+    if (resolution.kind === "complete")
+      reports.set(id, { ...resolution.report, effective: new Map() });
   }
-  return effective;
+  for (const [index, entry] of branch.entries()) {
+    const payload = feedbackEntryData(entry);
+    if (!payload) continue;
+    const record = parseReviewFeedbackRecord(payload.data);
+    if (!record) continue;
+    const source = reports.get(record.executionId);
+    if (!source) continue;
+    // A later collection cannot retroactively validate an earlier cross-Review reference.
+    const cross = record.assessments.some(
+      ({ duplicateOf }) =>
+        duplicateOf?.executionId && duplicateOf.executionId !== source.executionId,
+    );
+    if (!cross) {
+      applyAssessments(source, reports, record.assessments);
+      continue;
+    }
+    const atSubmission = comparisonMembers(branch.slice(0, index), ownerSessionId);
+    const valid = record.assessments.filter(({ duplicateOf }) => {
+      const id = duplicateOf?.executionId;
+      return (
+        !id ||
+        id === source.executionId ||
+        (atSubmission.has(source.executionId) &&
+          atSubmission.get(source.executionId) === atSubmission.get(id))
+      );
+    });
+    applyAssessments(source, reports, valid);
+  }
+  return reports;
 }
 
 function missingFindings(
@@ -109,6 +141,7 @@ function missingFindings(
 function sameAssessment(
   previous: ReviewFindingAssessment | undefined,
   next: ReviewFindingAssessment,
+  executionId: string,
 ): boolean {
   if (!previous) return false;
   if (previous.correctness !== next.correctness || previous.relevance !== next.relevance) {
@@ -117,12 +150,16 @@ function sameAssessment(
   if (previous.duplicateOf === undefined || next.duplicateOf === undefined) {
     return previous.duplicateOf === next.duplicateOf;
   }
-  return sameFindingReference(previous.duplicateOf, next.duplicateOf);
+  return (
+    (previous.duplicateOf.executionId ?? executionId) ===
+      (next.duplicateOf.executionId ?? executionId) &&
+    sameFindingReference(previous.duplicateOf, next.duplicateOf)
+  );
 }
 
 function invalidAssessment(
   report: CompleteReviewReport,
-  effective: ReadonlyMap<string, ReviewFindingAssessment>,
+  reports: ReadonlyMap<string, FeedbackReport>,
   assessment: ReviewFindingAssessment,
 ): ReviewFeedbackRejection | undefined {
   const reference: FindingReference = {
@@ -140,9 +177,9 @@ function invalidAssessment(
   const duplicateOf = assessment.duplicateOf;
   if (!duplicateOf) return undefined;
   const reason = duplicateLinkRejection({
-    findingKeys: report.findingKeys,
+    executionId: report.executionId,
     otherFindingKeys: report.otherFindingKeys,
-    effective,
+    reports,
     reference,
     duplicateOf,
   });
@@ -169,15 +206,16 @@ interface AssessmentBatch {
 }
 
 function applyAssessments(
-  report: CompleteReviewReport,
-  effective: Map<string, ReviewFindingAssessment>,
+  report: FeedbackReport,
+  reports: ReadonlyMap<string, FeedbackReport>,
   assessments: readonly ReviewFindingAssessment[],
 ): AssessmentBatch {
+  const { effective } = report;
   const recorded: ReviewFindingAssessment[] = [];
   const changed: ReviewFindingAssessment[] = [];
   const rejected: ReviewFeedbackRejection[] = [];
   for (const assessment of assessments) {
-    const rejection = invalidAssessment(report, effective, assessment);
+    const rejection = invalidAssessment(report, reports, assessment);
     if (rejection) {
       rejected.push(rejection);
       continue;
@@ -185,7 +223,7 @@ function applyAssessments(
     const key = findingReferenceKey(assessment);
     const previous = effective.get(key);
     recorded.push(assessment);
-    if (!sameAssessment(previous, assessment)) changed.push(assessment);
+    if (!sameAssessment(previous, assessment, report.executionId)) changed.push(assessment);
     effective.set(key, assessment);
   }
   return { recorded, changed, rejected };
@@ -238,13 +276,10 @@ export function recordReviewFeedback(submission: ReviewFeedbackSubmission): Revi
           : "report-not-found",
     );
   }
-  const { report } = resolution;
-  const effective = effectiveAssessments(branch, report);
-  const { recorded, changed, rejected } = applyAssessments(
-    report,
-    effective,
-    submission.assessments,
-  );
+  const reports = effectiveReports(branch, resolution.report, ownerSessionId);
+  const report = reports.get(submission.executionId);
+  if (!report) return unavailable(submission, "ownership-changed");
+  const { recorded, changed, rejected } = applyAssessments(report, reports, submission.assessments);
   const failure = persistAssessments(submission, ownerSessionId, report, changed);
   if (failure) return unavailable(submission, failure);
   return {
@@ -252,6 +287,6 @@ export function recordReviewFeedback(submission: ReviewFeedbackSubmission): Revi
     outcome: rejected.length > 0 ? "invalid" : "recorded",
     recorded,
     rejected,
-    missing: missingFindings(report, effective),
+    missing: missingFindings(report, report.effective),
   };
 }

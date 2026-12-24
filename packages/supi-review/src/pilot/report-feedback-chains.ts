@@ -44,7 +44,14 @@ function recordIdentity(record: ReviewFeedbackRecord): string {
         assessment.correctness,
         assessment.relevance,
         assessment.duplicateOf
-          ? [assessment.duplicateOf.taskId, assessment.duplicateOf.findingPosition]
+          ? [
+              assessment.duplicateOf.taskId,
+              assessment.duplicateOf.findingPosition,
+              ...(assessment.duplicateOf.executionId &&
+              assessment.duplicateOf.executionId !== record.executionId
+                ? [assessment.duplicateOf.executionId]
+                : []),
+            ]
           : null,
       ]),
     )

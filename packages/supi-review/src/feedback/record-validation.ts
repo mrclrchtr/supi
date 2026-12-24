@@ -35,7 +35,10 @@ function isFindingPosition(value: unknown): value is number {
 
 function isFindingReference(value: unknown): boolean {
   return (
-    isObject(value) && isNonEmptyString(value.taskId) && isFindingPosition(value.findingPosition)
+    isObject(value) &&
+    isNonEmptyString(value.taskId) &&
+    isFindingPosition(value.findingPosition) &&
+    (value.executionId === undefined || isNonEmptyString(value.executionId))
   );
 }
 

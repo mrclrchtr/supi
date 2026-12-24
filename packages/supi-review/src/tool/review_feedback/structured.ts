@@ -6,6 +6,7 @@ import {
   REVIEW_FEEDBACK_UNAVAILABLE_REASONS,
 } from "../../feedback/assessments.ts";
 import { FINDING_CORRECTNESS, FINDING_RELEVANCE } from "../../feedback/records.ts";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 
 const findingReferenceSchema = Type.Object(
   {
@@ -21,7 +22,17 @@ const assessmentSchema = Type.Object(
     findingPosition: Type.Integer({ minimum: 0 }),
     correctness: Type.Enum(FINDING_CORRECTNESS, { type: "string" }),
     relevance: Type.Enum(FINDING_RELEVANCE, { type: "string" }),
-    duplicateOf: Type.Optional(findingReferenceSchema),
+    duplicateOf: Type.Optional(
+      secondOpinionPilotActive
+        ? Type.Object(
+            {
+              ...findingReferenceSchema.properties,
+              executionId: Type.Optional(Type.String()),
+            },
+            { additionalProperties: false },
+          )
+        : findingReferenceSchema,
+    ),
   },
   { additionalProperties: false },
 );

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { collectedExecutionId } from "../feedback/comparison.ts";
 import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../feedback/records.ts";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { REVIEW_PILOT_ENTRY_TYPE, REVIEW_PILOT_FROZEN_ENTRY_TYPE } from "./records.ts";
@@ -34,6 +35,7 @@ interface RetainedSessionEntry {
   readonly type?: "custom";
   readonly customType?: string;
   readonly data?: unknown;
+  readonly collectedExecutionId?: string;
 }
 
 function retainSessionEntry(entry: unknown): RetainedSessionEntry | undefined {
@@ -45,6 +47,7 @@ function retainSessionEntry(entry: unknown): RetainedSessionEntry | undefined {
     type?: "custom";
     customType?: string;
     data?: unknown;
+    collectedExecutionId?: string;
   } = {};
   if (typeof candidate.id === "string") retained.id = candidate.id;
   if (typeof candidate.parentId === "string" || candidate.parentId === null) {
@@ -59,11 +62,13 @@ function retainSessionEntry(entry: unknown): RetainedSessionEntry | undefined {
     retained.customType = candidate.customType;
     if ("data" in candidate) retained.data = candidate.data;
   }
+  const collected = secondOpinionPilotActive && collectedExecutionId(entry);
+  if (collected) retained.collectedExecutionId = collected;
   return retained;
 }
 
 function isRelevantRetainedEntry(entry: RetainedSessionEntry): boolean {
-  return entry.type === "custom";
+  return entry.type === "custom" || entry.collectedExecutionId !== undefined;
 }
 
 /**

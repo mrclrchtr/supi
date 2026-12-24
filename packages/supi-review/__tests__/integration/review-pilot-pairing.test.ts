@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { getTool, getTools } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
-import { readReviewPilotReport } from "../../src/pilot/report.ts";
+import { readReviewPilotEntries, readReviewPilotReport } from "../../src/pilot/report.ts";
+import { analyzeReviewPilotSessions } from "../../src/pilot/report-metrics.ts";
 import {
   reviewHarness,
   submitReview,
@@ -12,6 +13,7 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
+import { expectStructuredOutput, numberedFinding } from "../helpers/review-feedback.ts";
 import { pilotRecords } from "../helpers/review-pilot.ts";
 
 vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
@@ -80,6 +82,83 @@ it("records explicit skips only for eligible primaries and separates excluded wo
   );
   await waitForReviewers(current, 3);
 });
+
+it.each([true, false])(
+  "links complete reports after late collection (primary first: %s)",
+  async (primaryFirst) => {
+    const { current, target } = await setup();
+    const primary = await current.invoke("review_run", { target, tasks: [task("primary")] });
+    const extra = await current.invoke("review_run", {
+      target,
+      tasks: [task("extra")],
+      additionalReviewer: 1,
+      primaryExecutionId: primary.details.executionId,
+    });
+    await waitForReviewers(current, 2);
+    const first = primaryFirst ? primary : extra;
+    const late = primaryFirst ? extra : primary;
+    const firstId = primaryFirst ? "primary" : "extra";
+    const lateId = primaryFirst ? "extra" : "primary";
+    const collect = async (taskId: string, batchId: unknown) => {
+      await submitReview(sdk, current, taskId, [numberedFinding(0), numberedFinding(1)]);
+      await current.invoke("agent_result", { batchId, wait: true });
+    };
+    const assess = async (executionId: unknown, assessments: unknown[]) =>
+      expectStructuredOutput(await current.invoke("review_feedback", { executionId, assessments }));
+    const assessment = {
+      taskId: firstId,
+      findingPosition: 0,
+      correctness: "confirmed",
+      relevance: "relevant",
+    };
+    const duplicateOf = {
+      executionId: late.details.executionId,
+      taskId: lateId,
+      findingPosition: 0,
+    };
+    await collect(firstId, first.details.batchId);
+    expect(
+      await assess(first.details.executionId, [
+        assessment,
+        { ...assessment, findingPosition: 1, duplicateOf },
+      ]),
+    ).toMatchObject({
+      recorded: [assessment],
+      rejected: [{ field: "duplicateOf" }],
+      missing: [{ taskId: firstId, findingPosition: 1 }],
+    });
+    await collect(lateId, late.details.batchId);
+    expect(await assess(first.details.executionId, [{ ...assessment, duplicateOf }])).toMatchObject(
+      {
+        recorded: [{ ...assessment, duplicateOf }],
+        rejected: [],
+      },
+    );
+    expect(
+      await assess(late.details.executionId, [
+        {
+          ...assessment,
+          taskId: lateId,
+          duplicateOf: {
+            executionId: first.details.executionId,
+            taskId: firstId,
+            findingPosition: 0,
+          },
+        },
+      ]),
+    ).toMatchObject({
+      rejected: [{ field: "duplicateOf", reason: "cycle" }],
+    });
+    await current.reopenParent();
+    const file = current.manager.getSessionFile();
+    if (!file) throw new Error("Missing persistent parent");
+    const { joinedReviews } = analyzeReviewPilotSessions([readReviewPilotEntries(file)], {});
+    const causes = joinedReviews.map((review) => review.findings[0]?.causeKey);
+    expect(causes).toHaveLength(2);
+    expect(causes[0]).toBeDefined();
+    expect(causes[1]).toBe(causes[0]);
+  },
+);
 
 it("keeps the measured start when disabled during committed preparation", async () => {
   const { current, target } = await setup();

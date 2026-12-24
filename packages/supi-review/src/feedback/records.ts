@@ -19,12 +19,17 @@ export interface FindingReference {
   findingPosition: number;
 }
 
+/** Omit executionId to reference another finding of the assessed Review. */
+export interface DuplicateTarget extends FindingReference {
+  executionId?: string;
+}
+
 /** One compact Finding Assessment with stable references and no finding text. */
 export interface ReviewFindingAssessment extends FindingReference {
   correctness: FindingCorrectness;
   relevance: FindingRelevance;
-  /** Obvious duplicate of another finding in the same Review, including across tasks. */
-  duplicateOf?: FindingReference;
+  /** Obvious duplicate of another finding in the same Review or validated comparison. */
+  duplicateOf?: DuplicateTarget;
 }
 
 /** One persisted feedback submission for a Review on the owning session branch. */

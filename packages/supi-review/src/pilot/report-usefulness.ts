@@ -85,7 +85,7 @@ function duplicateGroupRoots(findings: readonly ReviewPilotJoinedFinding[]): Map
   };
   for (const finding of findings) {
     const duplicateOf = finding.assessment?.duplicateOf;
-    if (!duplicateOf) continue;
+    if (!duplicateOf || duplicateOf.executionId !== undefined) continue;
     const target = findingReferenceKey(duplicateOf);
     if (parent.has(target)) union(findingReferenceKey(finding), target);
   }

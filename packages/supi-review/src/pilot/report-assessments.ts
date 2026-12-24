@@ -1,8 +1,4 @@
-import type {
-  FindingCorrectness,
-  FindingReference,
-  FindingRelevance,
-} from "../feedback/records.ts";
+import type { DuplicateTarget, FindingCorrectness, FindingRelevance } from "../feedback/records.ts";
 import type { ReviewPilotCompletionRecord } from "./records.ts";
 import { rate } from "./report-aggregate.ts";
 import type {
@@ -14,8 +10,8 @@ import type {
 export interface ReviewPilotJoinedAssessment {
   readonly correctness: FindingCorrectness;
   readonly relevance: FindingRelevance;
-  /** Obvious duplicate within the same Review, after validation against joined findings. */
-  readonly duplicateOf?: FindingReference;
+  /** Validated duplicate. Only cross-Review targets retain an execution ID. */
+  readonly duplicateOf?: DuplicateTarget;
   /** Canonical `provider/model-id` of the assessing Agent, when the record carried it. */
   readonly assessingModelId?: string;
 }
@@ -26,6 +22,8 @@ export interface ReviewPilotJoinedFinding {
   readonly findingPosition: number;
   /** Comparison key of the task that reported the finding. */
   readonly comparison: ReviewPilotComparisonKey;
+  /** Opaque cause identity across the selected comparison history, never serialized. */
+  readonly causeKey?: string;
   readonly assessment?: ReviewPilotJoinedAssessment;
 }
 

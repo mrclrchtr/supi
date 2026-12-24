@@ -1,10 +1,8 @@
+import { comparisonMembers } from "../feedback/comparison.ts";
 import { duplicateLinkRejection } from "../feedback/duplicate-links.ts";
-import type {
-  FindingReference,
-  ReviewFeedbackRecord,
-  ReviewFindingAssessment,
-} from "../feedback/records.ts";
+import type { ReviewFeedbackRecord, ReviewFindingAssessment } from "../feedback/records.ts";
 import { findingReferenceKey } from "../feedback/records.ts";
+import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { ReviewPilotCompletionRecord } from "./records.ts";
 import { taskComparisonKey } from "./report-aggregate.ts";
 import type {
@@ -66,25 +64,29 @@ function completionFindings(completion: ReviewPilotCompletionRecord): FindingCon
   return contexts;
 }
 
+interface JoinedReport {
+  readonly measured: boolean;
+  readonly contexts: FindingContext[];
+  readonly findingKeys: Set<string>;
+  readonly effective: Map<string, ReviewPilotJoinedAssessment>;
+}
+
 function applyAssessment(
-  findingKeys: ReadonlySet<string>,
-  effective: Map<string, ReviewPilotJoinedAssessment>,
+  reports: ReadonlyMap<string, JoinedReport>,
   record: ReviewFeedbackRecord,
   assessment: ReviewFindingAssessment,
 ): void {
-  const reference: FindingReference = {
-    taskId: assessment.taskId,
-    findingPosition: assessment.findingPosition,
-  };
-  if (!findingKeys.has(findingReferenceKey(reference))) return;
-  const duplicateOf = assessment.duplicateOf;
+  const { executionId } = record;
+  const report = reports.get(executionId);
+  const key = findingReferenceKey(assessment);
+  if (!report?.findingKeys.has(key)) return;
+  const { duplicateOf } = assessment;
   if (
     duplicateOf &&
-    duplicateLinkRejection({ findingKeys, effective, reference, duplicateOf }) !== undefined
-  ) {
+    duplicateLinkRejection({ reports, executionId, reference: assessment, duplicateOf })
+  )
     return;
-  }
-  effective.set(findingReferenceKey(reference), {
+  report.effective.set(key, {
     correctness: assessment.correctness,
     relevance: assessment.relevance,
     ...(duplicateOf
@@ -92,6 +94,9 @@ function applyAssessment(
           duplicateOf: {
             taskId: duplicateOf.taskId,
             findingPosition: duplicateOf.findingPosition,
+            ...(duplicateOf.executionId && duplicateOf.executionId !== executionId
+              ? { executionId: duplicateOf.executionId }
+              : {}),
           },
         }
       : {}),
@@ -99,139 +104,163 @@ function applyAssessment(
   });
 }
 
-function applyAssessmentChain(
-  findingKeys: ReadonlySet<string>,
-  records: readonly ReviewFeedbackRecord[],
-): Map<string, ReviewPilotJoinedAssessment> {
-  const effective = new Map<string, ReviewPilotJoinedAssessment>();
-  for (const record of records) {
-    for (const assessment of record.assessments) {
-      applyAssessment(findingKeys, effective, record, assessment);
+function selectEffectiveAssessments(
+  reports: ReadonlyMap<string, JoinedReport>,
+  chains: readonly FeedbackChain[],
+): void {
+  for (const chain of [...chains].sort(compareFeedbackChains).reverse()) {
+    for (const record of chain.records) {
+      for (const assessment of record.assessments) applyAssessment(reports, record, assessment);
     }
+    if ([...reports.values()].some((report) => report.effective.size)) return;
   }
-  return effective;
 }
 
-function selectEffectiveAssessments(
-  findingKeys: ReadonlySet<string>,
-  chains: readonly FeedbackChain[],
-): Map<string, ReviewPilotJoinedAssessment> {
-  const assessed = chains
-    .map((chain) => ({ chain, effective: applyAssessmentChain(findingKeys, chain.records) }))
-    .filter((entry) => entry.effective.size > 0)
-    .sort((left, right) => compareFeedbackChains(left.chain, right.chain));
-  return assessed.at(-1)?.effective ?? new Map<string, ReviewPilotJoinedAssessment>();
+/** Every member of a validated duplicate chain reaches the same terminal finding. */
+function causeKey(
+  reports: ReadonlyMap<string, JoinedReport>,
+  executionId: string,
+  key: string,
+): string {
+  let id = executionId;
+  let current = key;
+  for (;;) {
+    const target = reports.get(id)?.effective.get(current)?.duplicateOf;
+    if (!target) return JSON.stringify([id, current]);
+    id = target.executionId ?? id;
+    current = findingReferenceKey(target);
+  }
 }
 
 function joinedFindings(
-  contexts: readonly FindingContext[],
-  effective: ReadonlyMap<string, ReviewPilotJoinedAssessment>,
+  reports: ReadonlyMap<string, JoinedReport>,
+  executionId: string,
 ): ReviewPilotJoinedFinding[] {
-  return contexts.map((context) => {
-    const assessment = effective.get(context.key);
+  const report = reports.get(executionId);
+  if (!report) return [];
+  return report.contexts.map((context) => {
+    const assessment = report.effective.get(context.key);
     return {
       taskId: context.taskId,
       findingPosition: context.findingPosition,
       comparison: context.comparison,
+      ...(report.measured ? { causeKey: causeKey(reports, executionId, context.key) } : {}),
       ...(assessment ? { assessment } : {}),
     };
   });
 }
 
-function anchorIndexesByExecution(
-  anchors: ReadonlyMap<string, readonly ReviewPilotAnchorObservation[]>,
-): Map<string, Map<number, Set<number>>> {
-  const result = new Map<string, Map<number, Set<number>>>();
-  for (const [executionId, observations] of anchors) {
-    const bySource = new Map<number, Set<number>>();
-    for (const observation of observations) {
-      let indexes = bySource.get(observation.sourceIndex);
-      if (!indexes) {
-        indexes = new Set();
-        bySource.set(observation.sourceIndex, indexes);
-      }
-      indexes.add(observation.entryIndex);
+function ancestors(topology: EntryTopology, index: number): Set<number> {
+  const indexes = new Set<number>();
+  let current = topology.parentIndex.get(index);
+  while (current !== undefined && !indexes.has(current)) {
+    indexes.add(current);
+    current = topology.parentIndex.get(current);
+  }
+  return indexes;
+}
+
+interface History {
+  readonly observations: ReviewPilotFeedbackObservation[];
+  readonly anchors: Set<number>;
+}
+
+/** Filter links at the observation, not at the branch tip: later deliveries never repair a
+ * premature reference. Keep local assessments even when a comparison cannot be proven. */
+function ownedFeedback(
+  input: JoinReviewPilotAssessmentsInput,
+  topologies: readonly EntryTopology[],
+) {
+  const groups = new Map<string, string>();
+  const owned: ReviewPilotFeedbackObservation[] = [];
+  for (const observation of input.feedback) {
+    const { sourceIndex, entryIndex, record } = observation;
+    const topology = topologies[sourceIndex];
+    const session = input.sessions[sourceIndex];
+    if (!session || !topology || !input.completions.has(record.executionId)) continue;
+    const path = topology.hasTreeLinks ? ancestors(topology, entryIndex) : undefined;
+    const above = (index: number) => (path ? path.has(index) : index < entryIndex);
+    if (
+      !input.anchors
+        .get(record.executionId)
+        ?.some((anchor) => anchor.sourceIndex === sourceIndex && above(anchor.entryIndex))
+    )
+      continue;
+    const members = secondOpinionPilotActive
+      ? comparisonMembers(session.filter((_, index) => above(index)))
+      : new Map<string, string>();
+    const primary = members.get(record.executionId);
+    if (primary) groups.set(record.executionId, primary);
+    const assessments = record.assessments.filter(({ duplicateOf }) => {
+      const id = duplicateOf?.executionId;
+      if (id === undefined || id === record.executionId) return true;
+      if (!primary || members.get(id) !== primary || !input.completions.has(id)) return false;
+      groups.set(id, primary);
+      return true;
+    });
+    if (assessments.length) owned.push({ ...observation, record: { ...record, assessments } });
+  }
+  return { groups, owned };
+}
+
+function histories(
+  input: JoinReviewPilotAssessmentsInput,
+  observations: readonly ReviewPilotFeedbackObservation[],
+  topologies: readonly EntryTopology[],
+) {
+  const sources = new Map<number, History>();
+  for (const observation of observations) {
+    const { sourceIndex, record } = observation;
+    const history = sources.get(sourceIndex) ?? { observations: [], anchors: new Set<number>() };
+    history.observations.push(observation);
+    for (const anchor of input.anchors.get(record.executionId) ?? []) {
+      if (anchor.sourceIndex === sourceIndex) history.anchors.add(anchor.entryIndex);
     }
-    result.set(executionId, bySource);
+    sources.set(sourceIndex, history);
   }
-  return result;
-}
-
-function feedbackBySource(
-  executionId: string,
-  feedback: readonly ReviewPilotFeedbackObservation[],
-): Map<number, ReviewPilotFeedbackObservation[]> {
-  const bySource = new Map<number, ReviewPilotFeedbackObservation[]>();
-  for (const observation of feedback) {
-    if (observation.record.executionId !== executionId) continue;
-    const list = bySource.get(observation.sourceIndex);
-    if (list) list.push(observation);
-    else bySource.set(observation.sourceIndex, [observation]);
-  }
-  return bySource;
-}
-
-function reviewFeedbackChains(
-  feedback: readonly ReviewPilotFeedbackObservation[],
-  executionId: string,
-  anchorIndexes: ReadonlyMap<string, ReadonlyMap<number, Set<number>>>,
-  topologyFor: (sourceIndex: number) => EntryTopology | undefined,
-): { maximal: readonly FeedbackChain[]; divergent: boolean } {
   const chains: FeedbackChain[] = [];
-  for (const [sourceIndex, observations] of feedbackBySource(executionId, feedback)) {
-    const anchors = anchorIndexes.get(executionId)?.get(sourceIndex);
-    if (!anchors || anchors.size === 0) continue;
-    const topology = topologyFor(sourceIndex);
-    if (!topology) continue;
-    observations.sort((left, right) => left.entryIndex - right.entryIndex);
-    chains.push(...sourceFeedbackChains(observations, anchors, topology));
+  for (const [index, history] of sources) {
+    const topology = topologies[index];
+    if (topology)
+      chains.push(...sourceFeedbackChains(history.observations, history.anchors, topology));
   }
   return maximalFeedbackChains(chains);
 }
 
-/**
- * Join saved feedback records to the original findings of selected Reviews on their owning
- * session history. Repeated copies collapse by record identity; unrelated branches stay isolated;
- * a prefix history never competes with the descendant that extends it; and each finding applies
- * the valid corrections of the selected history in branch order. When unrelated maximal histories
- * diverge, the longest history with at least one valid assessment wins (ties: latest tip
- * `recordedAt`, then canonical key), sibling judgments are never merged, and the Review is counted
- * as divergent.
- */
+/** Select one maximal history for a validated comparison, so corrections and cycles are
+ * resolved in branch order, never by combining independently selected sibling histories. */
 export function joinReviewPilotAssessments(
   input: JoinReviewPilotAssessmentsInput,
 ): ReviewPilotAssessmentJoin {
-  const anchorIndexes = anchorIndexesByExecution(input.anchors);
-  const topologies = new Map<number, EntryTopology>();
-  const topologyFor = (sourceIndex: number): EntryTopology | undefined => {
-    const entries = input.sessions[sourceIndex];
-    if (!entries) return undefined;
-    let topology = topologies.get(sourceIndex);
-    if (!topology) {
-      topology = entryTopology(entries);
-      topologies.set(sourceIndex, topology);
-    }
-    return topology;
-  };
-
-  const reviews: ReviewPilotJoinedReview[] = [];
-  let divergentFeedbackHistories = 0;
+  const topologies = input.sessions.map(entryTopology);
+  const { groups, owned } = ownedFeedback(input, topologies);
+  const comparisons = new Map<string, Map<string, JoinedReport>>();
+  const groupFor = (id: string) => groups.get(id) ?? id;
   for (const completion of input.completions.values()) {
+    const id = groupFor(completion.executionId);
+    const reports = comparisons.get(id) ?? new Map<string, JoinedReport>();
     const contexts = completionFindings(completion);
-    const findingKeys = new Set(contexts.map((context) => context.key));
-    const { maximal, divergent } = reviewFeedbackChains(
-      input.feedback,
-      completion.executionId,
-      anchorIndexes,
-      topologyFor,
-    );
-    const effective = selectEffectiveAssessments(findingKeys, maximal);
-    if (divergent) divergentFeedbackHistories++;
-    reviews.push({
-      executionId: completion.executionId,
-      completion,
-      findings: joinedFindings(contexts, effective),
+    reports.set(completion.executionId, {
+      measured: secondOpinionPilotActive && completion.role !== undefined,
+      contexts,
+      findingKeys: new Set(contexts.map((context) => context.key)),
+      effective: new Map(),
     });
+    comparisons.set(id, reports);
+  }
+  let divergentFeedbackHistories = 0;
+  for (const [id, reports] of comparisons) {
+    const feedback = owned.filter((item) => groupFor(item.record.executionId) === id);
+    const { maximal, divergent } = histories(input, feedback, topologies);
+    if (divergent) divergentFeedbackHistories++;
+    selectEffectiveAssessments(reports, maximal);
+  }
+  const reviews: ReviewPilotJoinedReview[] = [];
+  for (const completion of input.completions.values()) {
+    const { executionId } = completion;
+    const reports = comparisons.get(groupFor(executionId));
+    if (reports)
+      reviews.push({ executionId, completion, findings: joinedFindings(reports, executionId) });
   }
   return { reviews, divergentFeedbackHistories };
 }
