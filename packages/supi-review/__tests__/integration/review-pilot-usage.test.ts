@@ -58,7 +58,11 @@ it("charges each measured task once across recovery, partial collections and cop
     totalTokens: 67,
     cost: { total: 0.25 },
   };
-  const first = { taskId: "check", usage, submissionRecovery: { attempts: [{ usage }] } };
+  const first = {
+    taskId: "check",
+    usage,
+    submissionRecovery: { attempts: [{ usage: { cost: { total: 0.1 } } }] },
+  };
   const second = {
     taskId: "other",
     usage: { ...usage, cost: { total: 0, totalFromProvider: true } },
@@ -90,6 +94,74 @@ it("charges each measured task once across recovery, partial collections and cop
     },
   ]);
   expect(JSON.stringify(report)).not.toContain("PRIVATE REPORT");
+});
+
+it("withholds partial prices even when another delivery repeats only the positive aggregate", () => {
+  const sessionsDir = tempDir("supi-review-usage-");
+  const aggregate = { taskId: "check", usage: { totalTokens: 10, cost: { total: 1 } } };
+  const entries = ["unpriced-original", "unpriced-recovery", "missing", "fallback"].flatMap(
+    (executionId) => {
+      const records = savedReviewRecords({
+        ...review,
+        executionId,
+        delivery: "background",
+        tasks: [
+          {
+            ...task,
+            status: "completed",
+            criteriaCoverage: "complete",
+            verdict: "pass",
+            recovery: {
+              status: "succeeded",
+              attempts: [
+                {
+                  kind: executionId === "fallback" ? "fresh-inspection" : "submission-recovery",
+                  modelId: "test/b",
+                  outcome: "submitted",
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const total = executionId === "unpriced-original" ? 1 : 0;
+      const result = {
+        ...aggregate,
+        submissionRecovery: { attempts: [{ usage: { cost: { total } } }] },
+      };
+      return [
+        ...records.map(pilotEntry),
+        ...(executionId.startsWith("unpriced") ? [delivery(executionId, [result], false)] : []),
+        delivery(executionId, [aggregate], true),
+      ];
+    },
+  );
+  writeSessionEntries(sessionsDir, "session.jsonl", entries);
+  expect(readReviewPilotReport({ sessionsDir }).tasks.usage).toMatchObject({
+    cost: { observed: 0, missing: 4, total: null },
+    totalTokens: { observed: 4, total: 40 },
+  });
+});
+
+it("counts excluded task deliveries once when a measured Review never records completion", () => {
+  const sessionsDir = tempDir("supi-review-usage-");
+  const [start] = savedReviewRecords({
+    ...review,
+    executionId: "unfinished",
+    delivery: "background",
+    tasks: [
+      { ...task, status: "timeout" },
+      { ...task, taskId: "pending", status: "timeout" },
+    ],
+  });
+  const partial = delivery("unfinished", [{ taskId: "check", usage: { totalTokens: 10 } }], false);
+  writeSessionEntries(sessionsDir, "session.jsonl", [pilotEntry(start), partial, partial]);
+  const report = readReviewPilotReport({ sessionsDir });
+  expect(report.reviews).toMatchObject({
+    missingCompletions: 1,
+    excludedUsageTasksWithoutCompletion: 1,
+  });
+  expect(report.tasks.usage?.totalTokens.total).toBeNull();
 });
 
 it("distinguishes missing historical data from zero and fills gaps without borrowing another execution's price", () => {

@@ -70,6 +70,8 @@ export interface ReviewPilotReviewSummary {
   readonly completions: number;
   /** Recorded starts without a completion observation; visible gaps, never inferred failures. */
   readonly missingCompletions: number;
+  /** Distinct tasks with delivered usage excluded because their Review lacks a completion record. */
+  readonly excludedUsageTasksWithoutCompletion?: number;
   readonly status: ReviewPilotReviewStatusCounts;
   /** Failed completions divided by all observed completions, including canceled ones. */
   readonly failureRate: ReviewPilotRate;

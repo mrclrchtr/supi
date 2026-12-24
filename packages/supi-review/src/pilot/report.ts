@@ -142,6 +142,7 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
       ...REVIEW_PILOT_REPORT_LIMITS,
       ...(usage
         ? [
+            "Usage covers only Reviews with a completion record. See reviews.excludedUsageTasksWithoutCompletion for excluded tasks with delivered usage.",
             "Reviewer usage excludes the containing Agent's verification costs. Prices may be estimates; totals include only observed prices.",
           ]
         : []),

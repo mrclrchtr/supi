@@ -128,7 +128,14 @@ function addTaskToComparison(
   addTaskMetrics(group, task);
   addTaskContext(group, completion, task);
   if (usage) {
-    group.usage.push(usage.get(completion.executionId)?.get(task.taskId));
+    const sample = usage.get(completion.executionId)?.get(task.taskId);
+    // Fresh inspection and interrupted turns have no itemized price in the delivered result.
+    const attempts = task.recovery?.attempts;
+    const incomplete =
+      attempts &&
+      (attempts.length !== sample?.pricedAttempts ||
+        attempts.some((attempt) => attempt.kind === "fresh-inspection"));
+    group.usage.push(sample && incomplete ? { ...sample, cost: null } : sample);
   }
 }
 
@@ -207,6 +214,7 @@ function summarizeTasks(
 function summarizeReviews(
   starts: ReadonlyMap<string, ReviewPilotStartRecord>,
   completions: ReadonlyMap<string, ReviewPilotCompletionRecord>,
+  usage?: ReviewUsageIndex,
 ): ReviewPilotReviewSummary {
   const status = { completed: 0, failed: 0, canceled: 0 };
   const durations: number[] = [];
@@ -215,13 +223,22 @@ function summarizeReviews(
     status[completion.status]++;
     durations.push(completion.durationMs);
   }
-  for (const executionId of starts.keys()) {
-    if (!completions.has(executionId)) missingCompletions++;
+  let excludedUsageTasksWithoutCompletion = 0;
+  for (const [executionId, start] of starts) {
+    if (completions.has(executionId)) continue;
+    missingCompletions++;
+    const delivered = usage?.get(executionId);
+    if (delivered) {
+      excludedUsageTasksWithoutCompletion += start.tasks.filter((task) =>
+        delivered.has(task.taskId),
+      ).length;
+    }
   }
   return {
     starts: starts.size,
     completions: completions.size,
     missingCompletions,
+    ...(usage && { excludedUsageTasksWithoutCompletion }),
     status,
     failureRate: rate(status.failed, completions.size),
     runtimeMs: timingSummary(durations),
@@ -374,7 +391,7 @@ export function analyzeReviewPilotSessions(
   return {
     sessionsWithRecords: sourcesWithRecords.size,
     coverage: state.coverage,
-    reviews: summarizeReviews(state.starts, state.completions),
+    reviews: summarizeReviews(state.starts, state.completions, usage),
     recovery: finalizeRecovery(recovery),
     tasks,
     joinedReviews,
