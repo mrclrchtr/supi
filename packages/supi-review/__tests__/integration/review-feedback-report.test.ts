@@ -23,6 +23,8 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
   ...sdk,
 }));
 
+vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
+
 vi.setConfig({ testTimeout: 30_000 });
 
 let harness: BackgroundHarness | undefined;
@@ -171,11 +173,11 @@ describe("Review report finding references", () => {
     expect(containingLine(completeReport, "[beta#0]", "[F1]", "Finding 1")).toBeDefined();
     expect(completeReport).toContain("The configured Post-Review Policy is `verify`");
     expect(completeReport).toContain("review_feedback");
-    expect(completeReport).toContain(`Pass executionId ${JSON.stringify(executionId)}`);
+    expect(completeReport).toContain(JSON.stringify(executionId));
     expect(pilotRecords(current.manager.getBranch())[0]?.executionId).toBe(executionId);
 
     const repeated = await current.invoke("agent_result", { batchId });
-    expect(text(repeated)).toContain(`Pass executionId ${JSON.stringify(executionId)}`);
+    expect(text(repeated)).not.toContain("review_feedback");
     expect((repeated.details as { executionId?: string }).executionId).toBe(executionId);
   });
 
@@ -341,13 +343,13 @@ describe("post-review feedback behavior", () => {
     expect(text(result)).not.toContain("The configured Post-Review Policy is");
   });
 
-  it("keeps report-only terminal without requesting feedback", async () => {
+  it("requests assessments even when report-only precludes additional inspection", async () => {
     harness = await reviewHarness(sdk, { postReviewPolicy: "report" }, { pilot: {} });
     const result = await foregroundResult(harness, sdk, { alpha: [numberedFinding(0)] });
     const instruction = text(result);
     expect(instruction).toContain("The configured Post-Review Policy is `report`");
     expect(instruction).toContain("Report the review result and stop.");
-    expect(instruction).not.toContain("review_feedback");
+    expect(instruction).toContain("review_feedback");
     expect(instruction).toContain(
       `Review ID: ${(result.details as unknown as ReviewBatchDetails).executionId}`,
     );

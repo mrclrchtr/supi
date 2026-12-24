@@ -2,6 +2,7 @@ import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-ag
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
@@ -24,7 +25,8 @@ function deliveryFor(
   batchId: string,
   results: readonly ReviewTaskResult[],
   branch: readonly SessionEntry[] = [],
-): NonNullable<ReviewBatchDetails["delivery"]> {
+): { delivery: NonNullable<ReviewBatchDetails["delivery"]>; previouslyComplete: boolean } {
+  let previouslyComplete = false;
   const seen = new Set<string>();
   for (const entry of branch) {
     const saved = reviewBatchToolResult(entry);
@@ -35,12 +37,19 @@ function deliveryFor(
       saved.details.batchId !== batchId
     )
       continue;
+    if (saved.details.complete === true) previouslyComplete = true;
     for (const task of saved.details.results) {
       if (task && typeof task === "object" && "taskId" in task && typeof task.taskId === "string")
         seen.add(task.taskId);
     }
   }
-  return results.map(({ taskId }) => ({ taskId, status: seen.has(taskId) ? "repeat" : "new" }));
+  return {
+    previouslyComplete,
+    delivery: results.map(({ taskId }) => ({
+      taskId,
+      status: seen.has(taskId) ? "repeat" : "new",
+    })),
+  };
 }
 
 /** Only IDs and terminal status go into the notice text. UI details also identify the models. */
@@ -135,14 +144,18 @@ export function collectReviewBatch(
       options.callId !== undefined && options.branch !== undefined
         ? batch.data.prepareCollection?.(options.callId, outcome, options.branch)
         : undefined;
+    const { delivery, previouslyComplete } = deliveryFor(
+      handle.batchId,
+      outcome.details.results,
+      options.branch,
+    );
     const result = buildRunResult(outcome, batch.data.postReviewPolicy, cwd, {
       collection: {
         batchId: handle.batchId,
-        delivery: deliveryFor(handle.batchId, outcome.details.results, options.branch),
+        delivery,
       },
-      ...(options.feedbackAvailable === undefined
-        ? {}
-        : { feedbackAvailable: options.feedbackAvailable }),
+      feedbackAvailable:
+        options.feedbackAvailable !== false && !(secondOpinionPilotActive && previouslyComplete),
       ...(prepared ? { storedResults: prepared } : {}),
     });
     return {
@@ -160,7 +173,7 @@ export function collectReviewBatch(
   const taskStates = reviewTaskStates(handle);
   const details = {
     ...partial,
-    delivery: deliveryFor(handle.batchId, partial.results, options.branch),
+    delivery: deliveryFor(handle.batchId, partial.results, options.branch).delivery,
   };
   const output = createReviewReport(
     formatReviewBatch(details, { reviewedStateNote: REVIEWED_STATE_NOTE, running: true }),

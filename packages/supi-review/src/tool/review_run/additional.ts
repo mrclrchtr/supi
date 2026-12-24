@@ -1,4 +1,5 @@
 import type { ReviewConfig } from "../../config.ts";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 
 const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -54,7 +55,7 @@ export function additionalReview(parsed: ParsedRunReviewInput, config: ReviewCon
       recoveryModel: "disabled",
       reviewerCodemodeEnabled: false,
       reviewerWebEnabled: false,
-      postReviewPolicy: "report",
+      postReviewPolicy: secondOpinionPilotActive ? config.postReviewPolicy : "report",
     } satisfies ReviewConfig,
   };
 }

@@ -1,5 +1,6 @@
 import { wrapExtensionContext } from "@mrclrchtr/supi-core/context";
 import type { PostReviewPolicy } from "../../config.ts";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import type { ReviewBatchDetails, ReviewReportReference } from "../../types.ts";
 
 function findingCount(details: ReviewBatchDetails): number {
@@ -38,7 +39,31 @@ function policyInstructions(policy: PostReviewPolicy): string[] {
   }
 }
 
-function feedbackLines(policy: PostReviewPolicy, executionId: string): string[] {
+function secondOpinionAction(policy: PostReviewPolicy): string {
+  switch (policy) {
+    case "ask":
+      return "Ask the user what to do with the verified findings before editing.";
+    case "verify":
+      return "Present the verification and ask whether to fix confirmed findings. Do not edit yet.";
+    case "verify-and-fix":
+      return "Fix independently confirmed findings when sensible.";
+    case "fix":
+      return "Fix all independently confirmed findings, including non-blockers.";
+    case "report":
+      return "Report the verification without editing or asking a follow-up question.";
+  }
+}
+
+function feedbackLines(policy: PostReviewPolicy, executionId: string | undefined): string[] {
+  if (!executionId) return [];
+  if (secondOpinionPilotActive) {
+    return [
+      `Make one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering every current [taskId#position] finding across all completed tasks in this Review, never predecessor F# references. Do not wait for or combine other Reviews.`,
+      "Record normal decisions, preferably before fixes. Separate correctness against frozen Target Evidence from current relevance. Use uncertain if inconclusive, unverified if unchecked and unknown for unclear relevance. Later corrections are allowed.",
+      "Do not investigate solely for feedback. Missing or failed feedback never blocks edits or landing.",
+    ];
+  }
+  if (policy === "report") return [];
   const timing =
     policy === "ask"
       ? "After the user chooses a verify or fix action, record Finding Assessments with one combined review_feedback call, normally before fixes; report-only stays terminal."
@@ -62,8 +87,7 @@ export interface ReviewInstructionOptions {
 
 /**
  * Build the model-facing containing-Agent protocol for a review that returned findings. A measured,
- * complete Review additionally requests one combined Finding Assessment submission, except under
- * the report-only policy or when the owning branch cannot accept feedback.
+ * complete Review can request one combined Finding Assessment submission on its owning branch.
  */
 export function buildPostReviewInstruction(
   policy: PostReviewPolicy,
@@ -90,7 +114,7 @@ export function buildPostReviewInstruction(
       "Some Review Tasks did not complete. Act on available findings from completed tasks and report the incomplete tasks.",
     );
   }
-  if (details.secondOpinion) {
+  if (details.secondOpinion && (!secondOpinionPilotActive || findings === 0)) {
     lines[0] =
       "Optional second opinion only. This does not change the primary review policy or interrupt ongoing work.";
     lines.push(
@@ -98,12 +122,18 @@ export function buildPostReviewInstruction(
     );
     return wrapExtensionContext("supi-review", lines.join("\n"), { kind: "second-opinion" });
   }
-  const executionId = details.executionId;
+  if (details.secondOpinion) {
+    lines.push(
+      "Report this second opinion separately without changing the primary verdict. A verdict alone never authorizes edits.",
+      "Independently verify every finding against frozen Target Evidence, including duplicates and already-fixed issues. Use uncertain for inconclusive evidence and unverified if not checked.",
+      "Separately check current relevance in the live checkout. Never reapply a fix. Only fix independently confirmed issues.",
+      secondOpinionAction(policy),
+    );
+  } else {
+    lines.push(...policyInstructions(policy));
+  }
   lines.push(
-    ...policyInstructions(policy),
-    ...(executionId && policy !== "report" && options.feedbackAvailable !== false
-      ? feedbackLines(policy, executionId)
-      : []),
+    ...feedbackLines(policy, options.feedbackAvailable === false ? undefined : details.executionId),
     "Whenever this flow results in fixes, the applicability gate comes first: fix only findings that are current, non-duplicate, compatible with other findings, and actionable against the live checkout.",
     "After non-trivial edits, run an existing targeted check when available; report what ran or why it was skipped.",
   );
@@ -119,7 +149,7 @@ export function buildPostReviewInstruction(
     );
   }
   return wrapExtensionContext("supi-review", lines.join("\n"), {
-    kind: "post-review-policy",
+    kind: details.secondOpinion ? "second-opinion" : "post-review-policy",
     policy,
   });
 }

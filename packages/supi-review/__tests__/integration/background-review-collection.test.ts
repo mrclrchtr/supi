@@ -27,6 +27,8 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
   ...sdk,
 }));
 
+vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
+
 vi.setConfig({ testTimeout: 30_000 });
 
 let harness: BackgroundHarness | undefined;
@@ -429,9 +431,64 @@ describe("collecting a Background Review", () => {
     });
     expect(opinion.details).not.toHaveProperty("results.0.checkpoint");
     expect(text(opinion)).toContain('kind="second-opinion"');
+    expect(text(opinion)).toContain('policy="verify"');
+    expect(text(opinion)).not.toContain("review_feedback");
     const summary = summarizeReviewBranch(current.manager.getBranch());
     expect(summary.collected.has(batchId)).toBe(true);
     expect(summary.latest).toEqual(primary);
+  });
+
+  it("assesses a standalone second opinion after the primary finding was fixed", async () => {
+    harness = await reviewHarness(sdk, {
+      additionalReviewers: [{ model: "test/free" }],
+      pilotEnabled: true,
+      postReviewPolicy: "verify-and-fix",
+    });
+    const current = harness;
+    const cwd = current.ctx.cwd;
+    const model = current.ctx.model;
+    if (!model) throw new Error("Missing test model");
+    current.ctx.modelRegistry.getAvailable = () => [{ ...model, id: "free" }];
+    writeFileSync(join(cwd, ".pi/settings.json"), JSON.stringify({ enabledModels: ["test/free"] }));
+    const from = git(cwd, "rev-parse", "HEAD");
+    git(cwd, "commit", "-am", "change");
+    const target = { committed: { from, to: git(cwd, "rev-parse", "HEAD") } };
+    const main = await current.invoke("review_run", { target, tasks: [task("primary")] });
+    const extra = await current.invoke("review_run", {
+      target,
+      additionalReviewer: 1,
+      tasks: [task("extra")],
+    });
+    await waitForReviewers(current, 2);
+    const assess = async (batchId: string, taskId: string, relevance: string) => {
+      await submitReview(sdk, current, taskId, [finding]);
+      const report = await current.invoke("agent_result", { batchId, wait: true });
+      const { executionId } = report.details as { executionId: string };
+      expect(text(report)).toContain('policy="verify-and-fix"');
+      expect(text(report)).toContain("review_feedback");
+      expect(text(report)).toContain(JSON.stringify(executionId));
+      const assessments = [{ taskId, findingPosition: 0, correctness: "confirmed", relevance }];
+      const feedback = await current.invoke("review_feedback", { executionId, assessments });
+      expect(feedback.structuredContent).toMatchObject({ executionId, recorded: assessments });
+      return executionId;
+    };
+    const primaryId = await assess(
+      (main.details as { batchId: string }).batchId,
+      "primary",
+      "relevant",
+    );
+    const primary = summarizeReviewBranch(current.manager.getBranch()).latest;
+    expect(primary).toBeDefined();
+    writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
+    expect(
+      readFileSync(join(reviewerInputs(sdk, current, "extra").inputs.cwd, "tracked.txt"), "utf8"),
+    ).toBe("frozen\n");
+    const batchId = (extra.details as { batchId: string }).batchId;
+    expect(await assess(batchId, "extra", "no-longer-applicable")).not.toBe(primaryId);
+    const repeated = await current.invoke("agent_result", { batchId });
+    expect(repeated.details).toMatchObject({ complete: true, secondOpinion: true });
+    expect(text(repeated)).not.toContain("review_feedback");
+    expect(summarizeReviewBranch(current.manager.getBranch()).latest).toEqual(primary);
   });
 
   it("requires a pinned target and bounds an extra reviewer session", async () => {
