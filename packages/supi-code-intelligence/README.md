@@ -60,6 +60,14 @@ What results tell the agent:
 - Calls from `code_graph` and `code_find` are calls as written in the source, not a semantic call graph.
 - In `codemode` scripts, all eight tools return structured data instead of Markdown, so a script can count or filter results.
 
+### Check changed files
+
+Even repeated directory refreshes can miss files. For each changed file that still exists, use its current path, for example `await tools.code_health({ scope: "src/new.ts", include: ["diagnostics"], refresh: true, level: "detailed" })`. An exact path requests live diagnostics even without a refresh. A refresh also retries failed routes and checks for stale module diagnostics.
+
+In Codemode, check the file's status in `diagnostics.evidence.documents` before interpreting `diagnostics.entries`. Only `confirmed` establishes that the file was checked. An empty list of messages or a successful refresh is not enough. For TypeScript and JavaScript, the optional `diagnostics.scopeStatus` reflects config rules; an import can still bring an excluded file into the build.
+
+Run the project's typecheck or build to catch broken imports after deletions or renames and errors in unchanged callers.
+
 ### Workspace overview
 
 In the first turn of a session, the agent gets a short overview of the workspace: project names, paths, file and directory counts, and declared projects (for example `package.json` workspaces, Cargo, Go, Maven, Python, and CMake projects). It is a hidden message: you do not see it in the transcript, but the model does. It is not repeated when the session branch already contains it. Turn it off with **Overview Enabled** (see [Settings](#settings)).

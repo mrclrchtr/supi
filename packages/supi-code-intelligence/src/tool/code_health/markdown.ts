@@ -305,6 +305,7 @@ function renderDiagnosticObservation(lines: string[], data: HealthData, cwd: str
   if (observation.entries.length === 0) {
     lines.push(confirmedCleanText(observation.scope, observation.evidence.confirmed, cwd));
   } else {
+    if (observation.scope.kind === "tracked-files") lines.push(TRACKED_FILES_LIMIT, "");
     renderDiagnosticEntries(lines, data, cwd);
   }
   if (isPassiveTrackedSnapshot(observation.scope, data.refresh)) {
@@ -347,12 +348,15 @@ function renderIncompleteDiagnosticEvidence(
   renderDiagnosticEntries(lines, data, cwd);
 }
 
+const TRACKED_FILES_LIMIT =
+  "Untracked files were not checked; run the project's own typecheck or build for project-wide validation.";
+
 function confirmedCleanText(scope: HealthDiagnosticScope, confirmed: number, cwd: string): string {
   if (scope.kind === "file") {
     return `No errors or warnings in confirmed file \`${makeRelative(cwd, scope.path)}\`. This is a file-level LSP check, not project-wide validation.`;
   }
   const under = scope.filter ? ` under \`${makeRelative(cwd, scope.filter)}\`` : "";
-  return `No errors or warnings in ${confirmed} confirmed tracked file${plural(confirmed)}${under}. Untracked files were not checked; run the project's own typecheck or build for project-wide validation.`;
+  return `No errors or warnings in ${confirmed} confirmed tracked file${plural(confirmed)}${under}. ${TRACKED_FILES_LIMIT}`;
 }
 
 function currentRefreshAttempt(data: HealthData): HealthRefreshAttempt | null {

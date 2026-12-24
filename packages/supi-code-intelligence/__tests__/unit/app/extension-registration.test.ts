@@ -155,6 +155,7 @@ describe("focused code intelligence tool registration", () => {
         patterns: [
           /live diagnostics and language-server health/i,
           /refresh:true.*fresh diagnostic evidence/i,
+          /directory refreshes.*miss.*check each existing changed file individually/i,
           /diagnostic snapshots.*whole workspace/i,
           /server inventory and route-status counts.*workspace-wide/i,
         ],

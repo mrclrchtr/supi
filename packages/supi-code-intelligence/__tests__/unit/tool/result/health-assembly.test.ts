@@ -223,6 +223,7 @@ describe("code_health result assembly", () => {
       "/repo",
     );
 
+    expect(markdown).toContain("Untracked files were not checked");
     // Without a blank line, Markdown renders the note as a continuation of the list item.
     expect(markdown).toMatch(
       /\n\nThis tracked-file snapshot reflects the last LSP synchronization/,
