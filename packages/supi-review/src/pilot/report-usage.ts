@@ -11,6 +11,7 @@ type Field = (typeof fields)[number];
 
 /** One delivered task's accounting, already inclusive of recovery. */
 export type TaskUsage = Record<Field, number | null> & {
+  providerConfirmed: boolean;
   pricedAttempts: number;
   rejectedPrice: boolean;
 };
@@ -33,7 +34,8 @@ function tokens(value: unknown): number | null {
 }
 
 function observedPrice(cost: unknown): number | null {
-  if (!record(cost)) return null;
+  if (!record(cost) || (typeof cost.unpricedItems === "number" && cost.unpricedItems > 0))
+    return null;
   const price = cost.total;
   return typeof price === "number" &&
     Number.isFinite(price) &&
@@ -45,7 +47,9 @@ function observedPrice(cost: unknown): number | null {
 function recoveryPrice(attempts: readonly unknown[]): number | null {
   let subtotal = 0;
   for (const attempt of attempts) {
-    if (!record(attempt) || !record(attempt.usage)) return null;
+    if (!record(attempt)) return null;
+    if (attempt.outcome === "model-switch-failed" && attempt.usage === undefined) continue;
+    if (!record(attempt.usage)) return null;
     const price = observedPrice(attempt.usage.cost);
     if (price === null) return null;
     subtotal += price;
@@ -56,16 +60,18 @@ function recoveryPrice(attempts: readonly unknown[]): number | null {
 /** Recovery is included in the aggregate. Its residual must also price the original inspection. */
 function priceEvidence(usage: Record<string, unknown>, recovery: unknown) {
   const cost = observedPrice(usage.cost);
-  const rejected = { cost: null, pricedAttempts: 0, rejectedPrice: true };
+  const rejected = { cost: null, providerConfirmed: false, pricedAttempts: 0, rejectedPrice: true };
+  const providerConfirmed =
+    cost !== null && record(usage.cost) && usage.cost.totalFromProvider === true;
   if (cost === null && record(usage.cost) && usage.cost.total !== undefined) return rejected;
   const attempts = record(recovery) ? recovery.attempts : undefined;
-  if (recovery === undefined) return { cost, pricedAttempts: 0, rejectedPrice: false };
+  if (providerConfirmed || recovery === undefined)
+    return { cost, providerConfirmed, pricedAttempts: 0, rejectedPrice: false };
   if (!Array.isArray(attempts) || !attempts.length || cost === null) return rejected;
   const subtotal = recoveryPrice(attempts);
   if (subtotal === null) return rejected;
-  const confirmed = record(usage.cost) && usage.cost.totalFromProvider === true;
-  if (subtotal > cost || (!confirmed && cost - subtotal <= Number.EPSILON * cost)) return rejected;
-  return { cost, pricedAttempts: attempts.length, rejectedPrice: false };
+  if (cost - subtotal <= Number.EPSILON * cost) return rejected;
+  return { cost, providerConfirmed, pricedAttempts: attempts.length, rejectedPrice: false };
 }
 
 function taskUsage(usage: Record<string, unknown>, recovery: unknown): TaskUsage {
@@ -91,6 +97,7 @@ function addResult(tasks: Map<string, TaskUsage>, result: unknown): void {
   const previous = tasks.get(result.taskId);
   if (previous) {
     for (const field of fields) previous[field] ??= sample[field];
+    previous.providerConfirmed ||= sample.providerConfirmed;
     previous.pricedAttempts = Math.max(previous.pricedAttempts, sample.pricedAttempts);
     previous.rejectedPrice ||= sample.rejectedPrice;
     if (previous.rejectedPrice) previous.cost = null;

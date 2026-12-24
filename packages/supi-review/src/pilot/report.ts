@@ -143,6 +143,7 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
       ...(usage
         ? [
             "Usage covers only Reviews with a completion record. See reviews.excludedUsageTasksWithoutCompletion for excluded tasks with delivered usage.",
+            "Older aggregates may hide unpriced calls when other calls contributed a positive price.",
             "Reviewer usage excludes the containing Agent's verification costs. Prices may be estimates; totals include only observed prices.",
           ]
         : []),

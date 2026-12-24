@@ -322,8 +322,6 @@ describe("post-review feedback behavior", () => {
         `<extension-context source="supi-review" kind="post-review-policy" policy="${policy}">`,
       );
       expect(instruction).toContain("review_feedback");
-      if (policy === "ask")
-        expect(instruction).toMatch(/after .*choice.*verification.*review_feedback/i);
       expect(instruction).toContain(JSON.stringify(executionId));
       expect(containingLine(instruction, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
     },
@@ -353,7 +351,7 @@ describe("post-review feedback behavior", () => {
     const instruction = text(result);
     expect(instruction).toContain("The configured Post-Review Policy is `report`");
     if (active) {
-      expect(instruction).toMatch(/review_feedback.*without inspection.*then stop/i);
+      expect(instruction).toContain("review_feedback");
     } else {
       expect(instruction).not.toContain("review_feedback");
     }

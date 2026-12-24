@@ -129,10 +129,13 @@ function addTaskToComparison(
   addTaskContext(group, completion, task);
   if (usage) {
     const sample = usage.get(completion.executionId)?.get(task.taskId);
-    // Fresh inspection and interrupted turns have no itemized price in the delivered result.
-    const attempts = task.recovery?.attempts;
+    // Only a provider-confirmed aggregate can cover turns without itemized prices.
+    const attempts = task.recovery?.attempts.filter(
+      (attempt) => attempt.kind !== "fresh-inspection" || attempt.outcome !== "model-switch-failed",
+    );
     const incomplete =
       attempts &&
+      !sample?.providerConfirmed &&
       (attempts.length !== sample?.pricedAttempts ||
         attempts.some((attempt) => attempt.kind === "fresh-inspection"));
     group.usage.push(sample && incomplete ? { ...sample, cost: null } : sample);

@@ -1,3 +1,4 @@
+import { combineAgentRunUsage } from "@mrclrchtr/supi-agent-runtime/api";
 import { expect, it, vi } from "vitest";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
@@ -29,6 +30,33 @@ function delivery(executionId: string, results: unknown[], complete?: boolean) {
     },
   };
 }
+
+it("keeps a reviewer price missing when only auxiliary calls have prices", () => {
+  const sessionsDir = tempDir("supi-review-usage-");
+  const records = savedReviewRecords({
+    ...review,
+    executionId: "mixed",
+    delivery: "foreground",
+    tasks: [{ ...task, status: "timeout" }],
+  });
+  const call = (total: number) => ({
+    input: 8,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 10,
+    cost: { input: total, output: 0, cacheRead: 0, cacheWrite: 0, total },
+  });
+  const usage = combineAgentRunUsage([call(0), call(1), call(2)]);
+  writeSessionEntries(sessionsDir, "session.jsonl", [
+    ...records.map(pilotEntry),
+    delivery("mixed", [{ taskId: "check", usage }]),
+  ]);
+  expect(readReviewPilotReport({ sessionsDir }).tasks.usage).toMatchObject({
+    cost: { observed: 0, missing: 1, total: null },
+    totalTokens: { observed: 1, total: 30 },
+  });
+});
 
 it("charges each measured task once across recovery, partial collections and copied sessions", () => {
   const sessionsDir = tempDir("supi-review-usage-");
@@ -96,7 +124,7 @@ it("charges each measured task once across recovery, partial collections and cop
   expect(JSON.stringify(report)).not.toContain("PRIVATE REPORT");
 });
 
-it("withholds partial prices even when another delivery repeats only the positive aggregate", () => {
+it("requires itemized recovery evidence unless the provider confirms the aggregate", () => {
   const sessionsDir = tempDir("supi-review-usage-");
   const aggregate = { taskId: "check", usage: { totalTokens: 10, cost: { total: 1 } } };
   const entries = ["unpriced-original", "unpriced-recovery", "missing", "fallback"].flatMap(
@@ -132,14 +160,69 @@ it("withholds partial prices even when another delivery repeats only the positiv
       return [
         ...records.map(pilotEntry),
         ...(executionId.startsWith("unpriced") ? [delivery(executionId, [result], false)] : []),
-        delivery(executionId, [aggregate], true),
+        delivery(
+          executionId,
+          [
+            executionId === "fallback"
+              ? {
+                  ...aggregate,
+                  usage: { totalTokens: 10, cost: { total: 0, totalFromProvider: true } },
+                }
+              : aggregate,
+          ],
+          true,
+        ),
       ];
     },
   );
   writeSessionEntries(sessionsDir, "session.jsonl", entries);
   expect(readReviewPilotReport({ sessionsDir }).tasks.usage).toMatchObject({
-    cost: { observed: 0, missing: 4, total: null },
+    cost: { observed: 1, missing: 3, total: 0 },
     totalTokens: { observed: 4, total: 40 },
+  });
+});
+
+it("does not require a price for a model switch that failed before prompting", () => {
+  const sessionsDir = tempDir("supi-review-usage-");
+  const attempts = [
+    { kind: "submission-recovery", modelId: "test/a", outcome: "no-terminal-output" },
+    { kind: "submission-recovery", modelId: "test/b", outcome: "model-switch-failed" },
+  ] as const;
+  const records = savedReviewRecords({
+    ...review,
+    executionId: "switch",
+    delivery: "foreground",
+    tasks: [
+      {
+        ...task,
+        status: "failed",
+        failureCode: "missing-structured-output",
+        recovery: { status: "exhausted", attempts: [...attempts] },
+      },
+      {
+        ...task,
+        taskId: "fallback",
+        status: "failed",
+        failureCode: "missing-structured-output",
+        recovery: { status: "exhausted", attempts: [{ ...attempts[1], kind: "fresh-inspection" }] },
+      },
+    ],
+  });
+  const result = {
+    taskId: "check",
+    usage: { cost: { total: 1 } },
+    submissionRecovery: {
+      attempts: [{ ...attempts[0], usage: { cost: { total: 0.1 } } }, attempts[1]],
+    },
+  };
+  writeSessionEntries(sessionsDir, "session.jsonl", [
+    ...records.map(pilotEntry),
+    delivery("switch", [result, { taskId: "fallback", usage: { cost: { total: 2 } } }]),
+  ]);
+  expect(readReviewPilotReport({ sessionsDir }).tasks.usage?.cost).toEqual({
+    observed: 2,
+    missing: 0,
+    total: 3,
   });
 });
 

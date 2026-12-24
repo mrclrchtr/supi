@@ -49,6 +49,7 @@ import {
   collectAgentRunUsage,
   createAgentRunUsageBaseline,
   isProviderReportedUsageDelta,
+  unpricedDelta,
 } from "./usage.ts";
 
 /** Grace period for a provider abort before disposal continues. */
@@ -1409,6 +1410,7 @@ function subtractUsage(after: Usage | undefined, before: Usage | undefined): Usa
       cacheWrite: nonNegative(after.cost.cacheWrite - (before?.cost.cacheWrite ?? 0)),
       total: nonNegative(after.cost.total - (before?.cost.total ?? 0)),
       totalFromProvider: isProviderReportedUsageDelta(after, before),
+      ...unpricedDelta(after, before),
     },
     ...(cacheWrite1h === undefined ? {} : { cacheWrite1h }),
     ...(reasoning === undefined ? {} : { reasoning }),

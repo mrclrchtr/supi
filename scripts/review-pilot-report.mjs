@@ -158,6 +158,12 @@ function printReport(report) {
       `failure rate ${formatRate(reviews.failureRate)}; runtime ${formatTiming(reviews.runtimeMs)}`,
   );
 
+  if (reviews.excludedUsageTasksWithoutCompletion !== undefined) {
+    console.log(
+      `Tasks with usage excluded for missing completion: ${reviews.excludedUsageTasksWithoutCompletion}`,
+    );
+  }
+
   const recovery = report.recovery;
   console.log(
     `Recovery: ${formatRate(recovery.incidence)} tasks attempted; ` +

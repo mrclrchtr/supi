@@ -13,10 +13,27 @@ export function isProviderReportedUsageDelta(after: Usage, before: Usage | undef
   );
 }
 
+/** Preserve missing price evidence even when other calls make the aggregate positive. */
+function unpricedItems({ cost }: Usage): number {
+  if ("unpricedItems" in cost && typeof cost.unpricedItems === "number") return cost.unpricedItems;
+  return Number(
+    !Number.isFinite(cost.total) ||
+      cost.total < 0 ||
+      (cost.total === 0 && cost.totalFromProvider !== true),
+  );
+}
+
+/** Count only new unpriced calls in a continuation, not those from the preceding inspection. */
+export function unpricedDelta(after: Usage, before: Usage | undefined) {
+  const count = unpricedItems(after) - (before ? unpricedItems(before) : 0);
+  return count > 0 ? { unpricedItems: count } : {};
+}
+
 /** Add Pi Usage records; the total is provider-reported only when both parts are. */
 export function addAgentRunUsage(first: Usage, second: Usage): Usage {
   const cacheWrite1h = addOptional(first.cacheWrite1h, second.cacheWrite1h);
   const reasoning = addOptional(first.reasoning, second.reasoning);
+  const missing = unpricedItems(first) + unpricedItems(second);
   return {
     input: first.input + second.input,
     output: first.output + second.output,
@@ -31,6 +48,7 @@ export function addAgentRunUsage(first: Usage, second: Usage): Usage {
       cacheRead: first.cost.cacheRead + second.cost.cacheRead,
       cacheWrite: first.cost.cacheWrite + second.cost.cacheWrite,
       total: first.cost.total + second.cost.total,
+      ...(missing && { unpricedItems: missing }),
       totalFromProvider:
         first.cost.totalFromProvider === true && second.cost.totalFromProvider === true,
     },
@@ -330,6 +348,9 @@ function normalizeUsage(value: unknown): Usage | undefined {
       cacheRead: numberOrZero(costRecord.cacheRead),
       cacheWrite: numberOrZero(costRecord.cacheWrite),
       total: numberOrZero(costRecord.total),
+      ...(typeof costRecord.unpricedItems === "number" && costRecord.unpricedItems > 0
+        ? { unpricedItems: costRecord.unpricedItems }
+        : {}),
       ...(typeof costRecord.totalFromProvider === "boolean"
         ? { totalFromProvider: costRecord.totalFromProvider }
         : {}),
