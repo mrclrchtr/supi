@@ -62,9 +62,11 @@ What results tell the agent:
 
 ### Check changed files
 
-Even repeated directory refreshes can miss files. For each changed file that still exists, use its current path, for example `await tools.code_health({ scope: "src/new.ts", include: ["diagnostics"], refresh: true, level: "detailed" })`. An exact path requests live diagnostics even without a refresh. A refresh also retries failed routes and checks for stale module diagnostics.
+Even repeated directory refreshes can miss files. Try asking:
 
-In Codemode, check the file's status in `diagnostics.evidence.documents` before interpreting `diagnostics.entries`. Only `confirmed` establishes that the file was checked. An empty list of messages or a successful refresh is not enough. For TypeScript and JavaScript, the optional `diagnostics.scopeStatus` reflects config rules; an import can still bring an excluded file into the build.
+> Use `code_health` to check each changed file that still exists at its current path. Tell me which files have confirmed diagnostics, which have errors or warnings, and which you couldn't verify.
+
+Checking a file directly requests live diagnostics. A refresh also retries failed connections and checks for stale module diagnostics. Neither a successful refresh nor an empty list of errors proves that a file was checked. In TypeScript and JavaScript, an import can bring a file into the build even if the project configuration excludes it.
 
 Run the project's typecheck or build to catch broken imports after deletions or renames and errors in unchanged callers.
 
