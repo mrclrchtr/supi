@@ -20,11 +20,14 @@ function participant(
   executionId: string,
   slot?: number,
   sessionId = "owner",
-  delivery: "foreground" | "background" = "foreground",
+  {
+    delivery = "foreground",
+    startedAt = time,
+  }: { delivery?: "foreground" | "background"; startedAt?: string } = {},
 ) {
   const [start, completion] = pilotReviewRecords({
     executionId,
-    startedAt: time,
+    startedAt,
     delivery,
     tasks: [pilotTaskObservation({ taskId: "same", profile: null, findings: [{}, {}] })],
   });
@@ -73,7 +76,7 @@ it("does not treat a settled background execution as a collected duplicate targe
   const sessionsDir = temporary("review-pending-");
   writeSessionEntries(sessionsDir, "partial.jsonl", [
     ...participant("primary"),
-    ...participant("extra", 1, "owner", "background"),
+    ...participant("extra", 1, "owner", { delivery: "background" }),
     feedbackEntry(
       reviewFeedbackRecord("primary", time, [
         { ...first, duplicateOf: target("extra", 0) },
@@ -85,6 +88,58 @@ it("does not treat a settled background execution as a collected duplicate targe
     confirmed: 1,
     missing: 3,
   });
+});
+
+it("selects independent histories for reports not connected by a valid link", () => {
+  const shared = [
+    ...participant("primary"),
+    ...participant("extra", 1),
+    ...participant("other", 2),
+  ];
+  const result = analyzeReviewPilotSessions(
+    [
+      [
+        ...shared,
+        feedbackEntry(
+          reviewFeedbackRecord("primary", time, [{ ...first, duplicateOf: target("extra", 0) }]),
+        ),
+      ],
+      [
+        ...shared,
+        feedbackEntry(
+          reviewFeedbackRecord("other", time, [
+            second,
+            { ...first, duplicateOf: target("primary", 99) },
+          ]),
+        ),
+      ],
+    ],
+    {},
+  );
+  expect(result.tasks.assessments).toMatchObject({ confirmed: 2, missing: 4 });
+  expect(result.coverage.divergentFeedbackHistories).toBe(0);
+});
+
+it("retains a correction referencing a report outside the start window without counting that report", () => {
+  const later = "2026-01-02T10:00:00Z";
+  const result = analyzeReviewPilotSessions(
+    [
+      [
+        ...participant("primary"),
+        ...participant("extra", 1, "owner", { startedAt: later }),
+        feedbackEntry(reviewFeedbackRecord("primary", later, [first])),
+        feedbackEntry(
+          reviewFeedbackRecord("primary", later, [
+            { ...first, correctness: "refuted", duplicateOf: target("extra", 0) },
+          ]),
+        ),
+        feedbackEntry(reviewFeedbackRecord("extra", later, [second])),
+      ],
+    ],
+    { until: Date.parse(later) },
+  );
+  expect(result.tasks.assessments).toMatchObject({ confirmed: 0, refuted: 1, missing: 1 });
+  expect(result.joinedReviews).toHaveLength(1);
 });
 
 it("does not combine opposing corrections from divergent copies into one history", () => {

@@ -1,4 +1,10 @@
 import {
+  eligibleAdditional,
+  eligiblePrimary,
+  sameOwner,
+  validEvidence,
+} from "../feedback/comparison.ts";
+import {
   REVIEW_PILOT_FROZEN_ENTRY_TYPE,
   type ReviewPilotCompletionRecord,
   type ReviewPilotFrozenRecord,
@@ -57,11 +63,8 @@ function selectionHistory(input: SelectionInput) {
 }
 
 function changeKey(start: ReviewPilotStartRecord, evidence?: ReviewPilotFrozenRecord["evidence"]) {
-  if (!evidence || !start.tasks.some((task) => task.mode === "change")) return;
+  if (!validEvidence(evidence) || !start.tasks.some((task) => task.mode === "change")) return;
   const { fromCommit, toCommit, diffHash } = evidence;
-  const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-  if (!commit.test(fromCommit) || !commit.test(toCommit) || !/^[0-9a-f]{64}$/.test(diffHash))
-    return;
   return JSON.stringify([start.projectKey, fromCommit, toCommit, diffHash]);
 }
 
@@ -79,13 +82,11 @@ function attemptedPrimary(
     !id ||
     !primary ||
     !eligible.has(id) ||
-    !start.sessionId ||
-    start.sessionId !== primary.sessionId ||
-    start.projectKey !== primary.projectKey ||
-    (start.slot !== 1 && start.slot !== 2) ||
-    start.tasks.length !== 1
+    !sameOwner(primary, start) ||
+    !eligibleAdditional(start)
   )
     return;
+  if (!end && !frozen) return id;
   if (!end)
     return frozen?.primaryExecutionId === id &&
       changeKey(start, frozen.evidence) === eligible.get(id)
@@ -106,14 +107,22 @@ function attemptedPrimary(
     return id;
 }
 
-function fullyAssessed(review: ReviewPilotJoinedReview) {
-  const task = review.completion.tasks[0];
+function completed(review: ReviewPilotJoinedReview | undefined): review is ReviewPilotJoinedReview {
   return (
-    task?.criteriaCoverage === "complete" &&
-    task.findings &&
-    task.findings.length === review.findings.length &&
-    review.findings.every((finding) => finding.assessment)
+    !!review &&
+    review.completion.status === "completed" &&
+    review.completion.tasks.length > 0 &&
+    review.completion.tasks.every((task) => task.status === "completed")
   );
+}
+
+function assessmentGap(review: ReviewPilotJoinedReview) {
+  if (review.completion.tasks.some((task) => task.criteriaCoverage !== "complete"))
+    return "incompleteCoverage";
+  const assessed = review.findings.filter((f) => f.assessment).length;
+  if (review.completion.tasks.some((task) => !task.findings) || assessed !== review.findings.length)
+    return assessed ? "partialAssessments" : "missingAssessments";
+  return "assessed";
 }
 
 function attemptStatus(end: ReviewPilotCompletionRecord) {
@@ -127,7 +136,12 @@ function countAttempts(
 ) {
   const additional = {
     attempts: 0,
+    pendingLink: 0,
     missingCompletion: 0,
+    unknownSessionStart: 0,
+    incompleteCoverage: 0,
+    missingAssessments: 0,
+    partialAssessments: 0,
     started: 0,
     completed: 0,
     assessed: 0,
@@ -135,6 +149,26 @@ function countAttempts(
     timeout: 0,
     canceled: 0,
   };
+  function observeAttempt(review: ReviewPilotJoinedReview | undefined, frozen: boolean) {
+    if (!review) {
+      if (!frozen) additional.pendingLink++;
+      additional.unknownSessionStart++;
+      additional.missingCompletion++;
+      return;
+    }
+    const end = review.completion;
+    if (end.reviewerSessionStarted === true) additional.started++;
+    else if (end.reviewerSessionStarted === undefined) additional.unknownSessionStart++;
+    const status = attemptStatus(end);
+    if (!status) return;
+    additional[status]++;
+    if (!completed(review)) return;
+    const assessment = assessmentGap(review);
+    additional[assessment]++;
+    return assessment;
+  }
+  const completedChanges = new Set<string>();
+  const assessedChanges = new Set<string>();
   const attempted = new Set<string>();
   const reviews = new Map(input.joinedReviews.map((review) => [review.executionId, review]));
   let unpaired = 0;
@@ -148,18 +182,21 @@ function countAttempts(
     }
     attempted.add(primary);
     additional.attempts++;
-    if (!review) {
-      additional.missingCompletion++;
-      continue;
-    }
-    const end = review.completion;
-    if (end.reviewerSessionStarted === true) additional.started++;
-    const status = attemptStatus(end);
-    if (!status) continue;
-    additional[status]++;
-    if (status === "completed" && fullyAssessed(review)) additional.assessed++;
+    const assessment = observeAttempt(review, history.frozen.has(id));
+    if (!assessment) continue;
+    const anchor = reviews.get(primary);
+    const key = eligible.get(primary);
+    if (!key || !completed(anchor)) continue;
+    completedChanges.add(key);
+    if (assessment === "assessed" && assessmentGap(anchor) === "assessed") assessedChanges.add(key);
   }
-  return { additional, attempted, unpaired };
+  return {
+    additional,
+    attempted,
+    unpaired,
+    completed: completedChanges.size,
+    assessed: assessedChanges.size,
+  };
 }
 
 function decisions(
@@ -214,7 +251,7 @@ export function summarizeSelection(input: SelectionInput) {
           start,
           completions.get(id)?.evidence ?? history.frozen.get(id)?.evidence,
         );
-        if (key) eligible.set(id, key);
+        if (key && eligiblePrimary(start)) eligible.set(id, key);
         else excluded.unknown++;
         break;
       }
@@ -223,11 +260,20 @@ export function summarizeSelection(input: SelectionInput) {
     }
   }
   for (const id of completions.keys()) if (!starts.has(id)) excluded.unknown++;
-  const { additional, attempted, unpaired } = countAttempts(input, eligible, history);
+  const { additional, attempted, unpaired, completed, assessed } = countAttempts(
+    input,
+    eligible,
+    history,
+  );
   excluded.unpaired = unpaired;
   const { primaries, selected } = decisions(starts, eligible, attempted);
   return {
-    changes: { eligible: new Set(eligible.values()).size, selected: selected.size },
+    changes: {
+      eligible: new Set(eligible.values()).size,
+      selected: selected.size,
+      completed,
+      assessed,
+    },
     primaries,
     excluded,
     additional,

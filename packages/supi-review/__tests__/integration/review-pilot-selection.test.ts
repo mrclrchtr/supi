@@ -2,9 +2,12 @@ import { expect, it, vi } from "vitest";
 import type { ReviewPilotStartRecord } from "../../src/pilot/records.ts";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
+  feedbackEntry,
+  findingAssessment,
   pilotEntry,
   pilotReviewRecords,
   pilotTaskObservation,
+  reviewFeedbackRecord,
   temporaryDirectories,
   writeSessionEntries,
 } from "../helpers/review-pilot.ts";
@@ -102,6 +105,17 @@ it("counts failed launches, retries and assessed clean results without crediting
       reviewerSessionStarted: false,
     }),
     ...extra("retry"),
+    ...extra(
+      "partly-rated",
+      pilotTaskObservation({ taskId: "same", profile: null, findings: [{}, {}] }),
+    ),
+    feedbackEntry(
+      reviewFeedbackRecord("partly-rated", "2026-12-01T01:00:00Z", [
+        findingAssessment("same", 0, "confirmed", "relevant"),
+      ]),
+    ),
+    extra("interrupted")[0],
+    ...extra("partial", { ...clean, criteriaCoverage: "incomplete" }),
     ...extra("unassessed", pilotTaskObservation({ taskId: "same", profile: null, findings: [{}] })),
     ...extra("late", {
       taskId: "same",
@@ -136,9 +150,22 @@ it("counts failed launches, retries and assessed clean results without crediting
   writeSessionEntries(sessionsDir, "history.jsonl", entries);
   writeSessionEntries(sessionsDir, "copy.jsonl", entries);
   expect(readReviewPilotReport({ sessionsDir }).selection).toMatchObject({
-    changes: { eligible: 1, selected: 1 },
     primaries: { selected: 1, unknownSelection: 0 },
     excluded: { unpaired: 3 },
-    additional: { attempts: 4, started: 3, completed: 2, assessed: 1, failed: 1, timeout: 1 },
+    changes: { completed: 1, assessed: 1 },
+    additional: {
+      attempts: 7,
+      pendingLink: 1,
+      missingCompletion: 1,
+      unknownSessionStart: 1,
+      started: 5,
+      completed: 4,
+      partialAssessments: 1,
+      assessed: 1,
+      incompleteCoverage: 1,
+      missingAssessments: 1,
+      failed: 1,
+      timeout: 1,
+    },
   });
 });

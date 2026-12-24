@@ -256,7 +256,7 @@ export interface ReviewPilotReportCoverage {
   /** Completion observations without a recorded start observation. */
   readonly completionsWithoutStart: number;
   /**
-   * Selected Reviews whose saved feedback forms more than one maximal, non-prefix history after
+   * Connected groups of cross-linked Reviews (or single unlinked Reviews) with multiple histories after
    * copies collapse. One history is selected deterministically among those with a valid assessment
    * (longest, then latest tip `recordedAt`, then canonical key); sibling judgments are never merged.
    */

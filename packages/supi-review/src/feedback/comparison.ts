@@ -7,10 +7,12 @@ import {
 import { parsePilotRecord, pilotEntryData } from "../pilot/report-records.ts";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { reviewBatchToolResult } from "../review-session-entry.ts";
+import type { ReviewFeedbackRecord } from "./records.ts";
 
 type Evidence = ReviewPilotFrozenRecord["evidence"];
 
-function validEvidence(value: Evidence | undefined): value is Evidence {
+/** Validate canonical committed evidence before comparing or grouping observations. */
+export function validEvidence(value: Evidence | undefined): value is Evidence {
   const commit = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
   return (
     !!value &&
@@ -88,20 +90,24 @@ function sameParticipant(
   );
 }
 
+/** Only a fresh primary change can anchor a comparison. Older records lack workload. */
+export function eligiblePrimary(primary: ReviewPilotStartRecord) {
+  return (
+    primary.role === "primary" &&
+    primary.slot === undefined &&
+    primary.requestedPrimaryExecutionId === undefined &&
+    primary.primaryExecutionId === undefined &&
+    (primary.workload === undefined || primary.workload === "committed-change") &&
+    primary.tasks.some((task) => task.mode === "change")
+  );
+}
+
 function primaryEvidence(
   primary: ReviewPilotStartRecord,
   records: ReturnType<typeof observations>,
 ): Evidence | undefined {
   const id = primary.executionId;
-  if (
-    records.ambiguous.has(id) ||
-    primary.role !== "primary" ||
-    primary.slot !== undefined ||
-    primary.requestedPrimaryExecutionId !== undefined ||
-    primary.primaryExecutionId !== undefined ||
-    !primary.tasks.some((task) => task.mode === "change")
-  )
-    return undefined;
+  if (records.ambiguous.has(id) || !eligiblePrimary(primary)) return undefined;
   const completion = records.completions.get(id);
   const proof = records.frozen.get(id);
   const evidence = proof?.evidence ?? completion?.evidence;
@@ -116,68 +122,64 @@ function primaryEvidence(
   return evidence;
 }
 
-function additionalParticipant(
-  start: ReviewPilotStartRecord,
-  completion: ReviewPilotCompletionRecord,
-): boolean {
+/** Additional attempts have a single fresh change task and an explicit slot. */
+export function eligibleAdditional(start: ReviewPilotStartRecord) {
   return (
-    completion.role === "additional" &&
-    completion.linkStatus === "ok" &&
-    completion.requestedPrimaryExecutionId === completion.primaryExecutionId &&
-    (completion.slot === 1 || completion.slot === 2) &&
+    start.role === "additional" &&
+    (start.slot === 1 || start.slot === 2) &&
     start.tasks.length === 1 &&
     start.tasks[0]?.mode === "change"
   );
 }
 
-function memberPrimary(
-  records: ReturnType<typeof observations>,
-  completion: ReviewPilotCompletionRecord,
-  ownerSessionId?: string,
-): string | undefined {
-  const id = completion.executionId;
-  const start = records.starts.get(id);
-  if (
-    !start ||
-    records.ambiguous.has(id) ||
-    completion.status !== "completed" ||
-    !sameParticipant(start, completion)
-  )
-    return undefined;
-  const primaryId = completion.role === "primary" ? id : completion.primaryExecutionId;
-  if (!primaryId || (id !== primaryId && !additionalParticipant(start, completion)))
-    return undefined;
-  const primary = records.starts.get(primaryId);
-  if (
-    !primary ||
-    typeof primary.sessionId !== "string" ||
-    !primary.sessionId ||
-    primary.sessionId !== start.sessionId ||
-    primary.projectKey !== start.projectKey ||
-    (ownerSessionId !== undefined && primary.sessionId !== ownerSessionId)
-  )
-    return undefined;
-  const evidence = primaryEvidence(primary, records);
-  if (!evidence || !matches(evidence, completion.evidence)) return undefined;
-  const proof = records.frozen.get(id);
-  if (
-    proof &&
-    (!matches(evidence, proof.evidence) ||
-      proof.primaryExecutionId !== completion.primaryExecutionId)
-  )
-    return undefined;
+/** Comparison identity never crosses session or project boundaries. */
+export function sameOwner(primary: ReviewPilotStartRecord, start: ReviewPilotStartRecord) {
+  return (
+    typeof primary.sessionId === "string" &&
+    !!primary.sessionId &&
+    primary.sessionId === start.sessionId &&
+    primary.projectKey === start.projectKey
+  );
+}
 
+function validParticipant(start: ReviewPilotStartRecord, completion?: ReviewPilotCompletionRecord) {
+  return (
+    !completion ||
+    (completion.status === "completed" &&
+      sameParticipant(start, completion) &&
+      (start.role === "primary" || completion.linkStatus === "ok"))
+  );
+}
+
+function participantPrimary(start: ReviewPilotStartRecord, linked?: string) {
+  if (start.role === "primary") return start.executionId;
+  if (eligibleAdditional(start) && start.requestedPrimaryExecutionId === linked) return linked;
+}
+
+function memberPrimary(records: ReturnType<typeof observations>, start: ReviewPilotStartRecord) {
+  const id = start.executionId;
+  const completion = records.completions.get(id);
+  const proof = records.frozen.get(id);
+  if (records.ambiguous.has(id) || (!completion && !proof) || !validParticipant(start, completion))
+    return;
+  const linked = completion ? completion.primaryExecutionId : proof?.primaryExecutionId;
+  const primaryId = participantPrimary(start, linked);
+  if (!primaryId) return;
+  const primary = records.starts.get(primaryId);
+  if (!primary || !sameOwner(primary, start)) return;
+  const evidence = primaryEvidence(primary, records);
+  if (!evidence || (completion && !matches(evidence, completion.evidence))) return;
+  if (proof && (!matches(evidence, proof.evidence) || proof.primaryExecutionId !== linked)) return;
   return primaryId;
 }
 
 /** Resolve only proven comparison members on one ancestry, never by patch identity alone.
  * Siblings can be assessed while their primary is still running. */
-export function comparisonMembers(
-  branch: readonly unknown[],
-  ownerSessionId?: string,
-): Map<string, string> {
+export function comparisonMembers(branch: readonly unknown[]) {
   const members = new Map<string, string>();
-  if (!secondOpinionPilotActive) return members;
+  const pending = new Map<string, string>();
+  const owners = new Map<string, string>();
+  if (!secondOpinionPilotActive) return { members, pending, owners };
   const records = observations(branch);
   const collected = new Set(
     branch.map(
@@ -186,10 +188,26 @@ export function comparisonMembers(
         (entry as { collectedExecutionId?: string })?.collectedExecutionId,
     ),
   );
-  for (const [id, completion] of records.completions) {
-    if (completion.delivery === "background" && !collected.has(id)) continue;
-    const primaryId = memberPrimary(records, completion, ownerSessionId);
-    if (primaryId) members.set(id, primaryId);
+  for (const [id, start] of records.starts) {
+    const primaryId = memberPrimary(records, start);
+    if (!primaryId || !start.sessionId) continue;
+    owners.set(id, start.sessionId);
+    if (start.delivery === "background" && !collected.has(id)) pending.set(id, primaryId);
+    else if (records.completions.has(id)) members.set(id, primaryId);
   }
-  return members;
+  return { members, pending, owners };
+}
+
+/** Replay against recorded ownership at submission. Later collection cannot repair an early link. */
+export function submittedAssessments(
+  record: ReviewFeedbackRecord,
+  ancestry: () => readonly unknown[],
+) {
+  let members: Map<string, string> | undefined;
+  return record.assessments.filter(({ duplicateOf }) => {
+    const target = duplicateOf?.executionId;
+    if (target === undefined || target === record.executionId) return true;
+    members ??= comparisonMembers(ancestry()).members;
+    return members.has(target) && members.get(target) === members.get(record.executionId);
+  });
 }

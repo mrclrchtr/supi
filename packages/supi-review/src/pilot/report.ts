@@ -13,7 +13,9 @@ export const REVIEW_PILOT_REPORT_LIMITS = [
   "No recall: defects the Reviewers did not report are not observed.",
   "No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth.",
   "No controlled comparison: projects, profiles, modes, thinking levels, change sizes and verification policies differ between Reviews.",
-  "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and the Review counts in divergentFeedbackHistories.",
+  secondOpinionPilotActive
+    ? "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and divergentFeedbackHistories counts each affected group of cross-linked Reviews or isolated Review once."
+    : "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and the Review counts in divergentFeedbackHistories.",
 ] as const;
 
 function sessionFiles(sessionsDir: string): string[] {

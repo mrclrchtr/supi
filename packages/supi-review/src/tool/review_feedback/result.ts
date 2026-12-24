@@ -35,6 +35,10 @@ function recordedText(outcome: ReviewFeedbackOutcome): string {
   if (outcome.rejected.length > 0) {
     lines.push(`Rejected ${outcome.rejected.length}: ${rejectionList(outcome)}.`);
   }
+  if (outcome.rejected.some((item) => item.reason === "pending"))
+    lines.push(
+      "Assess now without duplicateOf. After the other report is collected with agent_result, resubmit the link if confirmed.",
+    );
   if (outcome.missing.length > 0) {
     lines.push(`Missing assessments: ${referenceList(outcome.missing)}.`);
   }

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { eligiblePrimary, sameOwner, validEvidence } from "../feedback/comparison.ts";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import type { ReviewPilotInput, ReviewPilotOptions } from "./measure.ts";
@@ -126,14 +127,10 @@ function checkPrimary(
   const evidence = primary && frozenEvidence(branch, primary.executionId);
   if (
     starts.length !== 1 ||
-    primary?.role !== "primary" ||
-    primary.slot !== undefined ||
-    primary.requestedPrimaryExecutionId !== undefined ||
-    primary.primaryExecutionId !== undefined ||
-    primary.sessionId !== extra.sessionId ||
-    primary.projectKey !== extra.projectKey ||
-    !primary.tasks.some((task) => task.mode === "change") ||
-    !evidence
+    !primary ||
+    !eligiblePrimary(primary) ||
+    !sameOwner(primary, extra) ||
+    !validEvidence(evidence)
   )
     return "ineligible";
   return evidence.fromCommit === target.fromCommit &&

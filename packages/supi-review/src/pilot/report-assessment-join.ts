@@ -1,4 +1,4 @@
-import { comparisonMembers } from "../feedback/comparison.ts";
+import { submittedAssessments } from "../feedback/comparison.ts";
 import { duplicateLinkRejection } from "../feedback/duplicate-links.ts";
 import type { ReviewFeedbackRecord, ReviewFindingAssessment } from "../feedback/records.ts";
 import { findingReferenceKey } from "../feedback/records.ts";
@@ -27,15 +27,17 @@ import type { ReviewPilotComparisonKey } from "./report-types.ts";
 /** Inputs collected from saved session histories for joining Finding Assessments. */
 export interface JoinReviewPilotAssessmentsInput {
   readonly completions: ReadonlyMap<string, ReviewPilotCompletionRecord>;
+  /** Validation only. Never count these reports or their independent histories. */
+  readonly outsideCompletions?: ReadonlyMap<string, ReviewPilotCompletionRecord>;
   readonly feedback: readonly ReviewPilotFeedbackObservation[];
   readonly anchors: ReadonlyMap<string, readonly ReviewPilotAnchorObservation[]>;
   readonly sessions: readonly (readonly unknown[])[];
 }
 
-/** Joined Reviews and the count of Reviews whose feedback histories diverged. */
+/** Joined Reviews and the count of connected report groups whose feedback histories diverged. */
 export interface ReviewPilotAssessmentJoin {
   readonly reviews: readonly ReviewPilotJoinedReview[];
-  /** Reviews with more than one maximal, non-prefix feedback history after collapsing copies. */
+  /** Cross-linked components (including isolated Reviews) with more than one maximal, non-prefix feedback history after collapsing copies. */
   readonly divergentFeedbackHistories: number;
 }
 
@@ -170,14 +172,35 @@ interface History {
 function ownedFeedback(
   input: JoinReviewPilotAssessmentsInput,
   topologies: readonly EntryTopology[],
+  reports: ReadonlyMap<string, JoinedReport>,
 ) {
-  const groups = new Map<string, string>();
+  const parents = new Map<string, string>();
+  function groupFor(id: string): string {
+    let root = id;
+    while (parents.has(root)) root = parents.get(root) ?? root;
+    return root;
+  }
+  function connect(record: ReviewFeedbackRecord) {
+    for (const assessment of record.assessments) {
+      const target = assessment.duplicateOf;
+      if (!target?.executionId || target.executionId === record.executionId) continue;
+      if (
+        !reports.get(record.executionId)?.findingKeys.has(findingReferenceKey(assessment)) ||
+        !reports.get(target.executionId)?.findingKeys.has(findingReferenceKey(target))
+      )
+        continue;
+      // A cycle can only be rejected within an already connected component.
+      const source = groupFor(record.executionId);
+      const destination = groupFor(target.executionId);
+      if (source !== destination) parents.set(source, destination);
+    }
+  }
   const owned: ReviewPilotFeedbackObservation[] = [];
   for (const observation of input.feedback) {
     const { sourceIndex, entryIndex, record } = observation;
     const topology = topologies[sourceIndex];
     const session = input.sessions[sourceIndex];
-    if (!session || !topology || !input.completions.has(record.executionId)) continue;
+    if (!session || !topology || !reports.has(record.executionId)) continue;
     const path = topology.hasTreeLinks ? ancestors(topology, entryIndex) : undefined;
     const above = (index: number) => (path ? path.has(index) : index < entryIndex);
     if (
@@ -186,21 +209,13 @@ function ownedFeedback(
         ?.some((anchor) => anchor.sourceIndex === sourceIndex && above(anchor.entryIndex))
     )
       continue;
-    const members = secondOpinionPilotActive
-      ? comparisonMembers(session.filter((_, index) => above(index)))
-      : new Map<string, string>();
-    const primary = members.get(record.executionId);
-    if (primary) groups.set(record.executionId, primary);
-    const assessments = record.assessments.filter(({ duplicateOf }) => {
-      const id = duplicateOf?.executionId;
-      if (id === undefined || id === record.executionId) return true;
-      if (!primary || members.get(id) !== primary || !input.completions.has(id)) return false;
-      groups.set(id, primary);
-      return true;
-    });
+    const assessments = submittedAssessments(record, () =>
+      session.filter((_, index) => above(index)),
+    );
+    connect({ ...record, assessments });
     if (assessments.length) owned.push({ ...observation, record: { ...record, assessments } });
   }
-  return { groups, owned };
+  return { groupFor, owned };
 }
 
 function histories(
@@ -233,23 +248,28 @@ export function joinReviewPilotAssessments(
   input: JoinReviewPilotAssessmentsInput,
 ): ReviewPilotAssessmentJoin {
   const topologies = input.sessions.map(entryTopology);
-  const { groups, owned } = ownedFeedback(input, topologies);
-  const comparisons = new Map<string, Map<string, JoinedReport>>();
-  const groupFor = (id: string) => groups.get(id) ?? id;
-  for (const completion of input.completions.values()) {
-    const id = groupFor(completion.executionId);
-    const reports = comparisons.get(id) ?? new Map<string, JoinedReport>();
+  const allReports = new Map<string, JoinedReport>();
+  const observations = new Map([...(input.outsideCompletions ?? []), ...input.completions]);
+  for (const completion of observations.values()) {
     const contexts = completionFindings(completion);
-    reports.set(completion.executionId, {
+    allReports.set(completion.executionId, {
       measured: secondOpinionPilotActive && completion.role !== undefined,
       contexts,
       findingKeys: new Set(contexts.map((context) => context.key)),
       effective: new Map(),
     });
+  }
+  const { groupFor, owned } = ownedFeedback(input, topologies, allReports);
+  const comparisons = new Map<string, Map<string, JoinedReport>>();
+  for (const [executionId, report] of allReports) {
+    const id = groupFor(executionId);
+    const reports = comparisons.get(id) ?? new Map<string, JoinedReport>();
+    reports.set(executionId, report);
     comparisons.set(id, reports);
   }
   let divergentFeedbackHistories = 0;
   for (const [id, reports] of comparisons) {
+    if (![...reports.keys()].some((key) => input.completions.has(key))) continue;
     const feedback = owned.filter((item) => groupFor(item.record.executionId) === id);
     const { maximal, divergent } = histories(input, feedback, topologies);
     if (divergent) divergentFeedbackHistories++;

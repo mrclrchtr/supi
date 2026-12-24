@@ -90,6 +90,7 @@ interface CollectionState {
   readonly usage?: ReviewUsageIndex;
   readonly starts: Map<string, ReviewPilotStartRecord>;
   readonly completions: Map<string, ReviewPilotCompletionRecord>;
+  readonly outsideCompletions: Map<string, ReviewPilotCompletionRecord>;
   readonly feedback: ReviewPilotFeedbackObservation[];
   readonly anchors: Map<string, ReviewPilotAnchorObservation[]>;
   readonly coverage: {
@@ -286,23 +287,6 @@ function storeRecord(
   return true;
 }
 
-function storeFeedbackEntry(
-  entry: unknown,
-  state: CollectionState,
-  location: EntryLocation,
-): boolean {
-  const payload = feedbackEntryData(entry);
-  if (!payload) return false;
-  const record = parseReviewFeedbackRecord(payload.data);
-  if (!record) return false;
-  state.feedback.push({
-    sourceIndex: location.sourceIndex,
-    entryIndex: location.entryIndex,
-    record,
-  });
-  return false;
-}
-
 function processPilotEntry(
   entry: unknown,
   window: ReviewPilotReportWindow,
@@ -310,16 +294,24 @@ function processPilotEntry(
   location: EntryLocation,
 ): boolean {
   const pilotEntry = pilotEntryData(entry);
-  if (!pilotEntry) return storeFeedbackEntry(entry, state, location);
+  if (!pilotEntry) {
+    const payload = feedbackEntryData(entry);
+    const record = payload && parseReviewFeedbackRecord(payload.data);
+    if (record) state.feedback.push({ ...location, record });
+    return false;
+  }
   state.coverage.records++;
   const record = parsePilotRecord(pilotEntry.data);
   if (!record) {
     state.coverage.invalidRecords++;
     return false;
   }
-  if (!inWindow(record.startedAt, window)) {
+  const selected = inWindow(record.startedAt, window);
+  if (!selected) {
     state.coverage.outsideWindow++;
-    return false;
+    if (!secondOpinionPilotActive) return false;
+    if (record.kind === "review-completion" && !state.outsideCompletions.has(record.executionId))
+      state.outsideCompletions.set(record.executionId, record);
   }
   let anchors = state.anchors.get(record.executionId);
   if (!anchors) {
@@ -327,7 +319,7 @@ function processPilotEntry(
     state.anchors.set(record.executionId, anchors);
   }
   anchors.push({ sourceIndex: location.sourceIndex, entryIndex: location.entryIndex });
-  return storeRecord(record, state);
+  return selected && storeRecord(record, state);
 }
 
 function collectRecords(
@@ -360,6 +352,7 @@ export function analyzeReviewPilotSessions(
     ...(usage && { usage }),
     starts: new Map(),
     completions: new Map(),
+    outsideCompletions: new Map(),
     feedback: [],
     anchors: new Map(),
     coverage: {
@@ -378,6 +371,7 @@ export function analyzeReviewPilotSessions(
   );
   const { reviews: joinedReviews, divergentFeedbackHistories } = joinReviewPilotAssessments({
     completions: state.completions,
+    outsideCompletions: state.outsideCompletions,
     feedback: state.feedback,
     anchors: state.anchors,
     sessions,

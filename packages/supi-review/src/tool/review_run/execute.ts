@@ -8,7 +8,7 @@ import { beginReviewPilot } from "../../pilot/measure.ts";
 import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
-import { additionalReview } from "./additional.ts";
+import { additionalReview, supportsBackgroundReview } from "./additional.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
 import {
   buildReviewRequest,
@@ -48,6 +48,7 @@ export type { RunReviewExecuteOptions } from "./execute-support.ts";
 /** Raw inputs of one Background Review start. */
 interface BackgroundReviewStart {
   readonly callId: string;
+  readonly preparing: () => void;
   readonly owner: ReviewBatchOwner | undefined;
   readonly request: RunReviewInput;
   readonly claims: readonly AcquiredFollowUpClaim[];
@@ -81,6 +82,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
     capture,
     ...(start.request.continuation ? { continuation: start.request.continuation } : {}),
   };
+  start.preparing();
   const prepared = await prepareReview(start.request);
   if (prepared.kind !== "prepared") throw reviewFailureError(prepared);
   let handle: ReviewBatchHandle | undefined;
@@ -123,11 +125,6 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
   if (!handle) throw new Error("The Background Review did not start.");
   start.indicator?.trackBackground(handle, ctx);
   return buildBackgroundStartResult(handle, prepared.review);
-}
-
-/** Whether the session can deliver a Completion Notice after the prompt (TUI, RPC). */
-function supportsBackgroundReview(ctx: ToolContext): boolean {
-  return ctx.mode === "tui" || ctx.mode === "rpc";
 }
 
 /**
@@ -303,15 +300,20 @@ async function runBackgroundReviewCall(input: {
     mode: "background",
   });
   const capture: ReviewRunCapture = {};
-  let requestBuilt = false;
+  let preparing = false;
   try {
+    if (input.secondOpinion?.timeoutMs === 0)
+      throw new Error("Additional reviewer timeoutSeconds must be an integer from 1 to 3600.");
     const request = buildReviewRequest(ctx, requestInput(selection, capture), config, {
       ...options,
       mode: "background",
       ...(signal ? { signal } : {}),
     });
-    requestBuilt = true;
     const started = await startBackgroundReview({
+      preparing: () => {
+        if (secondOpinionPilotActive && input.secondOpinion) signal?.throwIfAborted();
+        preparing = true;
+      },
       callId,
       owner: options.batchOwner?.(),
       request: { ...request, secondOpinion: input.secondOpinion },
@@ -324,9 +326,9 @@ async function runBackgroundReviewCall(input: {
     return withIgnoredSettingsNote(started, ignoredProjectKeys);
   } catch (error) {
     for (const { claim } of claims) claim.release();
-    // Model resolution can reject an otherwise valid attempt before prepareReview owns it.
+    // Only preflight failures need a record here. Preparation owns all later outcomes.
     if (
-      !requestBuilt &&
+      !preparing &&
       secondOpinionPilotActive &&
       input.secondOpinion &&
       config.pilotEnabled &&
@@ -344,7 +346,7 @@ async function runBackgroundReviewCall(input: {
         },
       );
       if (input.secondOpinion.primaryExecutionId) pilot?.checkPrimary();
-      pilot?.settleBeforeTaskExecution("failed");
+      pilot?.settleBeforeTaskExecution(signal?.aborted ? "canceled" : "failed");
     }
     throw error;
   }

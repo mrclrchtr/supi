@@ -64,6 +64,101 @@ it("offers only enabled configured slots for discretionary selection", async () 
   expect(description).toMatch(/2\D+test\/disabled\W+unavailable\b/);
 });
 
+it.each(["print", "json"] as const)(
+  "does not offer slots in %s and records rejected launches once",
+  async (mode) => {
+    const { current, target } = await setup();
+    const primary = await current.invoke("review_run", { target, tasks: [task("primary")] });
+    const ctx = { ...current.ctx, mode };
+    await current.pi.emit("session_start", { type: "session_start", reason: "resume" }, ctx);
+    const tool = getTools(current.pi)
+      .filter((t) => t.name === "review_run")
+      .at(-1);
+    expect(tool?.description).not.toContain("test/free");
+    await expect(
+      getTool(current.pi, "review_run").execute(
+        "invalid",
+        {
+          target,
+          tasks: [task("extra")],
+          additionalReviewer: 1,
+          primaryExecutionId: primary.details.executionId,
+        },
+        undefined,
+        undefined,
+        ctx,
+      ),
+    ).rejects.toThrow(/TUI or RPC/);
+    expect(
+      pilotRecords(current.manager.getBranch()).filter((r) => r.role === "additional"),
+    ).toMatchObject([
+      { kind: "review-start" },
+      { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
+    ]);
+  },
+);
+
+it("records launch lookup failure and invalid timeout without starting a reviewer", async () => {
+  const { current, target } = await setup();
+  const started = await current.invoke("review_run", { target, tasks: [task("primary")] });
+  const request = {
+    target,
+    tasks: [task("extra")],
+    additionalReviewer: 1,
+    primaryExecutionId: started.details.executionId,
+  };
+  await expect(
+    getTool(current.pi, "review_run").execute(
+      "no-launch",
+      request,
+      undefined,
+      undefined,
+      current.ctx,
+    ),
+  ).rejects.toThrow(/launch/);
+  writeFileSync(
+    join(current.ctx.cwd, ".pi/supi/config.json"),
+    JSON.stringify({
+      review: {
+        pilotEnabled: true,
+        additionalReviewers: [{ model: "test/free", timeoutSeconds: 0 }],
+      },
+    }),
+  );
+  await expect(current.invoke("review_run", request)).rejects.toThrow(/timeoutSeconds/);
+  expect(
+    pilotRecords(current.manager.getBranch()).filter((r) => r.role === "additional"),
+  ).toMatchObject([
+    { kind: "review-start" },
+    { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
+    { kind: "review-start" },
+    { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
+  ]);
+  await waitForReviewers(current, 1);
+});
+
+it.each([
+  ["continue", "follow-up"],
+  ["verify", "verification"],
+])("excludes registered %s from fresh committed selections", async (selector, workload) => {
+  const { current, target } = await setup();
+  const started = await current.invoke("review_run", { target, tasks: [task("primary")] });
+  await waitForReviewers(current, 1);
+  await submitReview(sdk, current, "primary", [numberedFinding(0)]);
+  const result = await current.invoke("agent_result", {
+    batchId: started.details.batchId,
+    wait: true,
+  });
+  const [{ conversationId }] = result.details.results as { conversationId: string }[];
+  writeFileSync(join(current.ctx.cwd, "tracked.txt"), "fixed\n");
+  await current.invoke("review_run", { tasks: [{ [selector]: { conversationId } }] });
+  expect(pilotRecords(current.manager.getBranch()).at(-1)).toMatchObject({
+    kind: "review-start",
+    workload,
+  });
+  await waitForReviewers(current, 1);
+});
+
 it("records explicit skips only for eligible primaries and separates excluded workloads", async () => {
   const { current, target } = await setup();
   const primary = { target, tasks: [task("primary")], selectedSlots: [] };
@@ -124,7 +219,7 @@ it.each([true, false])(
       ]),
     ).toMatchObject({
       recorded: [assessment],
-      rejected: [{ field: "duplicateOf" }],
+      rejected: [{ field: "duplicateOf", reason: "pending" }],
       missing: [{ taskId: firstId, findingPosition: 1 }],
     });
     await collect(lateId, late.details.batchId);
@@ -157,6 +252,27 @@ it.each([true, false])(
     expect(causes).toHaveLength(2);
     expect(causes[0]).toBeDefined();
     expect(causes[1]).toBe(causes[0]);
+
+    const leaf = current.manager.getLeafId();
+    if (!leaf) throw new Error("Missing session leaf");
+    current.manager.createBranchedSession(leaf);
+    expect(await assess(first.details.executionId, [])).toMatchObject({
+      missing: [{ taskId: firstId, findingPosition: 1 }],
+    });
+    expect(
+      await assess(first.details.executionId, [{ ...assessment, findingPosition: 1, duplicateOf }]),
+    ).toMatchObject({
+      rejected: [{ reason: "foreign" }],
+    });
+    expect(await assess(first.details.executionId, [assessment])).toMatchObject({
+      recorded: [assessment],
+    });
+    const fork = current.manager.getSessionFile();
+    if (!fork) throw new Error("Missing fork");
+    const replay = analyzeReviewPilotSessions([readReviewPilotEntries(fork)], {});
+    expect(replay.joinedReviews.map((review) => review.findings[0]?.causeKey)[0]).not.toBe(
+      replay.joinedReviews[1]?.findings[0]?.causeKey,
+    );
   },
 );
 
@@ -214,10 +330,15 @@ it("exposes the measured execution before collection, even for repeated identica
     primaries: { eligible: 2, unknownSelection: 1 },
     additional: { attempts: 1, missingCompletion: 1, completed: 0 },
   });
+  await submitReview(sdk, current, "extra");
+  await current.invoke("agent_result", { batchId: extra.details.batchId, wait: true });
+  expect(readReviewPilotReport({ sessionsDir }).selection).toMatchObject({
+    changes: { completed: 0, assessed: 0 },
+    additional: { completed: 1, assessed: 1 },
+  });
   for (const [id, started] of [
     ["first", first],
     ["second", second],
-    ["extra", extra],
   ] as const) {
     await submitReview(sdk, current, id);
     await current.invoke("agent_result", {

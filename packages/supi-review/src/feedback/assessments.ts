@@ -1,5 +1,5 @@
 import type { PiSessionBoundary } from "../session-boundary.ts";
-import { comparisonMembers } from "./comparison.ts";
+import { comparisonMembers, submittedAssessments } from "./comparison.ts";
 import { type CompleteReviewReport, resolveReviewReport } from "./complete-report.ts";
 import { DUPLICATE_LINK_REJECTION_REASONS, duplicateLinkRejection } from "./duplicate-links.ts";
 import { feedbackEntryData, parseReviewFeedbackRecord } from "./record-validation.ts";
@@ -19,7 +19,10 @@ export const REVIEW_FEEDBACK_REJECTION_FIELDS = ["finding", "duplicateOf"] as co
 export type ReviewFeedbackRejectionField = (typeof REVIEW_FEEDBACK_REJECTION_FIELDS)[number];
 
 /** Reasons a submitted assessment reference can be rejected. */
-export const REVIEW_FEEDBACK_REJECTION_REASONS = DUPLICATE_LINK_REJECTION_REASONS;
+export const REVIEW_FEEDBACK_REJECTION_REASONS = [
+  ...DUPLICATE_LINK_REJECTION_REASONS,
+  "pending",
+] as const;
 /** Why one submitted assessment reference was rejected. */
 export type ReviewFeedbackRejectionReason = (typeof REVIEW_FEEDBACK_REJECTION_REASONS)[number];
 
@@ -88,11 +91,10 @@ interface FeedbackReport extends CompleteReviewReport {
 function effectiveReports(
   branch: readonly unknown[],
   report: CompleteReviewReport,
-  ownerSessionId: string,
+  members: ReadonlyMap<string, string>,
 ): Map<string, FeedbackReport> {
   const reports = new Map<string, FeedbackReport>();
   reports.set(report.executionId, { ...report, effective: new Map() });
-  const members = comparisonMembers(branch, ownerSessionId);
   const primary = members.get(report.executionId);
   for (const [id, anchor] of members) {
     if (anchor !== primary || id === report.executionId) continue;
@@ -107,26 +109,11 @@ function effectiveReports(
     if (!record) continue;
     const source = reports.get(record.executionId);
     if (!source) continue;
-    // A later collection cannot retroactively validate an earlier cross-Review reference.
-    const cross = record.assessments.some(
-      ({ duplicateOf }) =>
-        duplicateOf?.executionId && duplicateOf.executionId !== source.executionId,
+    applyAssessments(
+      source,
+      reports,
+      submittedAssessments(record, () => branch.slice(0, index)),
     );
-    if (!cross) {
-      applyAssessments(source, reports, record.assessments);
-      continue;
-    }
-    const atSubmission = comparisonMembers(branch.slice(0, index), ownerSessionId);
-    const valid = record.assessments.filter(({ duplicateOf }) => {
-      const id = duplicateOf?.executionId;
-      return (
-        !id ||
-        id === source.executionId ||
-        (atSubmission.has(source.executionId) &&
-          atSubmission.get(source.executionId) === atSubmission.get(id))
-      );
-    });
-    applyAssessments(source, reports, valid);
   }
   return reports;
 }
@@ -209,6 +196,7 @@ function applyAssessments(
   report: FeedbackReport,
   reports: ReadonlyMap<string, FeedbackReport>,
   assessments: readonly ReviewFindingAssessment[],
+  pending?: ReadonlyMap<string, string>,
 ): AssessmentBatch {
   const { effective } = report;
   const recorded: ReviewFindingAssessment[] = [];
@@ -217,6 +205,14 @@ function applyAssessments(
   for (const assessment of assessments) {
     const rejection = invalidAssessment(report, reports, assessment);
     if (rejection) {
+      const target = assessment.duplicateOf?.executionId;
+      if (
+        rejection.field === "duplicateOf" &&
+        rejection.reason === "foreign" &&
+        target &&
+        pending?.has(target)
+      )
+        rejection.reason = "pending";
       rejected.push(rejection);
       continue;
     }
@@ -276,10 +272,22 @@ export function recordReviewFeedback(submission: ReviewFeedbackSubmission): Revi
           : "report-not-found",
     );
   }
-  const reports = effectiveReports(branch, resolution.report, ownerSessionId);
+  const { members, owners, pending } = comparisonMembers(branch);
+  const reports = effectiveReports(branch, resolution.report, members);
   const report = reports.get(submission.executionId);
   if (!report) return unavailable(submission, "ownership-changed");
-  const { recorded, changed, rejected } = applyAssessments(report, reports, submission.assessments);
+  // A fork inherits saved judgments, but cannot create links for its predecessor's comparison.
+  const owned = owners.get(report.executionId) === ownerSessionId;
+  const writable = owned ? reports : new Map([[report.executionId, report]]);
+  const waiting = owned
+    ? new Map([...pending].filter(([, primary]) => primary === members.get(report.executionId)))
+    : undefined;
+  const { recorded, changed, rejected } = applyAssessments(
+    report,
+    writable,
+    submission.assessments,
+    waiting,
+  );
   const failure = persistAssessments(submission, ownerSessionId, report, changed);
   if (failure) return unavailable(submission, failure);
   return {

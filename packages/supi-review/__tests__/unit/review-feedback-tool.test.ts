@@ -143,6 +143,23 @@ describe("review_feedback TUI", () => {
     missing: [{ taskId: "alpha", findingPosition: 1 }],
   };
 
+  it("identifies a cross-Review duplicate even when both local addresses match", () => {
+    const recorded = [
+      {
+        ...details.recorded[0],
+        duplicateOf: { executionId: "other", taskId: "alpha", findingPosition: 0 },
+      },
+    ];
+    const expanded = rendered(
+      renderFeedbackResult(
+        { details: { ...details, recorded } },
+        { expanded: true, isPartial: false },
+        theme,
+      ),
+    );
+    expect(expanded).toMatch(/duplicate of .*other.*alpha#0/);
+  });
+
   it("renders compact call and result summaries with expanded finding references", () => {
     expect(
       rendered(

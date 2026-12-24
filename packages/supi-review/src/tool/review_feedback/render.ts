@@ -2,7 +2,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, Text } from "@earendil-works/pi-tui";
-import { findingLabel, referenceList } from "../../feedback/records.ts";
+import { type DuplicateTarget, findingLabel, referenceList } from "../../feedback/records.ts";
 import { renderError, renderPartial, renderReviewToolCall } from "../../tui/common.ts";
 import type { ReviewFeedbackDetails } from "./result.ts";
 import { REVIEW_FEEDBACK_TOOL_NAME } from "./spec.ts";
@@ -43,6 +43,13 @@ function summaryLine(details: ReviewFeedbackDetails, theme: Theme): string {
   return theme.fg(details.outcome === "recorded" ? "success" : "warning", parts.join(" · "));
 }
 
+function duplicateLabel(target: DuplicateTarget | undefined, source: string) {
+  if (!target) return "";
+  const prefix =
+    target.executionId && target.executionId !== source ? `${target.executionId}:` : "";
+  return `, duplicate of ${prefix}${findingLabel(target)}`;
+}
+
 function buildExpanded(details: ReviewFeedbackDetails, theme: Theme): Container {
   const container = new Container();
   container.addChild(new Text(summaryLine(details, theme), 0, 0));
@@ -50,9 +57,7 @@ function buildExpanded(details: ReviewFeedbackDetails, theme: Theme): Container 
   if (recorded.length > 0) {
     container.addChild(new Spacer(1));
     for (const assessment of recorded) {
-      const duplicate = assessment.duplicateOf
-        ? `, duplicate of ${findingLabel(assessment.duplicateOf)}`
-        : "";
+      const duplicate = duplicateLabel(assessment.duplicateOf, details.executionId);
       container.addChild(
         new Text(
           theme.fg(
