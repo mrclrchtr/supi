@@ -148,13 +148,31 @@ export interface ExecutePreparedReviewControl {
  */
 export async function prepareReview(input: RunReviewInput): Promise<PrepareReviewOutcome> {
   input.signal?.throwIfAborted();
-  return prepareReviewWithPilot(input.pilot, input, (pilot) => prepareReviewCore(input, pilot));
+  return prepareReviewWithPilot(input.pilot, input, async (pilot) => {
+    if (input.secondOpinion?.primaryExecutionId !== undefined) {
+      const status = pilot?.checkPrimary() ?? "unavailable";
+      if (status !== "ok") return { kind: "invalid" as const, reason: linkErrors[status] };
+    }
+    return prepareReviewCore(input, pilot);
+  });
 }
+
+const linkErrors = {
+  unavailable:
+    "Review Pilot measurement is unavailable. Check the owning session and enable the Review Pilot.",
+  ineligible:
+    "Unknown or ineligible primary Review. Use a measured fresh committed change on this branch.",
+  mismatch:
+    "The primary Review covers a different committed change. Use its exact commits and patch.",
+};
 
 /** A missing measurement is harmless unless the caller explicitly requested a comparison. */
 function frozenPilot(input: RunReviewInput, snapshot: ReviewSnapshot, pilot?: ReviewPilotRun) {
-  if (pilot?.freeze(snapshot)) return { pilot };
-  return input.secondOpinion?.primaryExecutionId ? undefined : {};
+  const status = pilot?.freeze(snapshot) ?? "unavailable";
+  if (status === "ok") return { pilot };
+  return input.secondOpinion?.primaryExecutionId === undefined
+    ? {}
+    : { reason: linkErrors[status] };
 }
 
 async function prepareReviewCore(
@@ -240,15 +258,9 @@ async function prepareReviewCore(
   }
 
   const measured = frozenPilot(input, snapshot, pilot);
-  if (!measured) {
+  if (measured.reason) {
     const warning = await workspace.cleanup();
-    return {
-      kind: "invalid",
-      reason: reviewWorkspaceCleanupReason(
-        "Cannot link to a measured primary Review on this branch with the same committed change.",
-        warning,
-      ),
-    };
+    return { kind: "invalid", reason: reviewWorkspaceCleanupReason(measured.reason, warning) };
   }
   if (input.capture) {
     input.capture.prepared = {
@@ -278,7 +290,7 @@ async function prepareReviewCore(
       verifications,
       criteriaChanges,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
-      ...measured,
+      pilot: measured.pilot,
     },
   };
 }

@@ -40,6 +40,9 @@ export interface ReviewPilotTaskIdentity {
 interface ReviewPilotParticipant {
   role?: "primary" | "additional";
   slot?: number;
+  /** Requested link, not proof of a match. Null redacts malformed IDs; absent for standalone runs. */
+  requestedPrimaryExecutionId?: string | null;
+  /** Validated link, written only after the committed evidence matches on the owning branch. */
   primaryExecutionId?: string;
   sessionId?: string;
   evidence?: { fromCommit: string; toCommit: string; diffHash: string };

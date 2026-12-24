@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { normalizeReviewInput } from "../review-input.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import {
@@ -24,7 +23,7 @@ import {
   type ReviewPilotStartRecord,
   type ReviewPilotTaskObservation,
 } from "./records.ts";
-import { startReviewPilotRecord } from "./session.ts";
+import { type PilotLinkStatus, pilotParticipant, startReviewPilotRecord } from "./session.ts";
 
 /** Internal opt-in measurement collaborators for one Review. */
 export interface ReviewPilotOptions {
@@ -64,8 +63,10 @@ export interface ReviewPilotSettlement {
 export interface ReviewPilotRun {
   /** Stable identity shared by the persisted records and the Review result. */
   readonly executionId: string;
-  /** Persist an eligible start with its verified frozen change before reviewer fan-out. */
-  freeze(snapshot: ReviewSnapshot): boolean;
+  /** Check an explicit comparison before resolving the target or running bootstrap. */
+  checkPrimary(): PilotLinkStatus;
+  /** Attach verified frozen evidence to an eligible start before reviewer fan-out. */
+  freeze(snapshot: ReviewSnapshot): PilotLinkStatus;
   /** Record one Review Task's execution start. */
   taskStarted(taskId: string): void;
   /** Record one Review Task's execution end. */
@@ -194,7 +195,7 @@ export async function executeMeasuredReviewTasks<T>(
 
 /**
  * Begin opt-in measurement for one Review. Invalid Review input or an unavailable session returns
- * undefined so measurement cannot change Review outcomes or block work.
+ * undefined. Only explicit comparison requests require a measured run.
  */
 export function beginReviewPilot(
   options: ReviewPilotOptions,
@@ -214,42 +215,39 @@ export function beginReviewPilot(
   }
 }
 
-function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilotInput) {
-  if (!secondOpinionPilotActive) return undefined;
-  const sessionId = options.session.sessionId();
-  return input.secondOpinion
-    ? { sessionId, role: "additional" as const, slot: input.secondOpinion.slot }
-    : { sessionId, role: "primary" as const };
-}
-
-/** Delay the start write for eligible changes until the engine can attest to the frozen evidence.
- * Failed preparation still records the original start time, but never establishes a link. */
+/** Write the start immediately. Only a successful freeze can add evidence to the completion. */
 function pilotStart(
   options: ReviewPilotOptions,
   input: ReviewPilotInput,
-  record: ReviewPilotStartRecord,
+  startRecord: ReviewPilotStartRecord,
 ) {
-  const deferred =
-    record.role &&
-    input.target?.committed &&
-    !input.continuation &&
-    record.tasks.some((task) => task.mode === "change");
-  let commit = deferred ? undefined : startReviewPilotRecord(options.session, record);
-  if (!deferred && !commit) return undefined;
+  const start = startReviewPilotRecord(options.session, startRecord);
+  if (!start) return undefined;
+  let frozen: Pick<ReviewPilotCompletionRecord, "evidence" | "primaryExecutionId"> | undefined;
   return {
-    freeze(snapshot: ReviewSnapshot) {
-      if (commit) return true;
+    checkPrimary() {
+      const target = input.target?.committed;
+      return start.checkPrimary(target?.from, target?.to);
+    },
+    freeze(snapshot: ReviewSnapshot): PilotLinkStatus {
+      if (
+        !startRecord.role ||
+        !input.target?.committed ||
+        input.continuation ||
+        !startRecord.tasks.some((task) => task.mode === "change")
+      )
+        return "ok";
       const { fromCommit, toCommit, includeUncommittedChanges } = snapshot.target;
-      if (!fromCommit || includeUncommittedChanges || !pilotAvailable(options)) return false;
-      record.evidence = { fromCommit, toCommit, diffHash: snapshot.diffHash };
-      if (input.secondOpinion?.primaryExecutionId)
-        record.primaryExecutionId = input.secondOpinion.primaryExecutionId;
-      commit = startReviewPilotRecord(options.session, record);
-      return Boolean(commit);
+      if (!fromCommit || includeUncommittedChanges || !pilotAvailable(options))
+        return "unavailable";
+      const evidence = { fromCommit, toCommit, diffHash: snapshot.diffHash };
+      const status = start.freeze(evidence);
+      if (status === "ok")
+        frozen = { evidence, primaryExecutionId: input.secondOpinion?.primaryExecutionId };
+      return status;
     },
     complete(completion: ReviewPilotCompletionRecord) {
-      if (!commit && !record.evidence) commit = startReviewPilotRecord(options.session, record);
-      commit?.complete(completion);
+      start.complete({ ...completion, ...frozen });
     },
   };
 }
@@ -357,6 +355,7 @@ function createPilotRun(
 
   return {
     executionId,
+    checkPrimary: start.checkPrimary,
     freeze: start.freeze,
     taskStarted: (taskId) => {
       try {

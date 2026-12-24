@@ -1,4 +1,6 @@
+import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
+import type { ReviewPilotInput, ReviewPilotOptions } from "./measure.ts";
 import {
   REVIEW_PILOT_ENTRY_TYPE,
   REVIEW_PILOT_RECORD_VERSION,
@@ -7,8 +9,53 @@ import {
 } from "./records.ts";
 import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
 
-/** Persists the one completion observation belonging to a written start record. */
+/** Bind a comparison participant to the owning session without copying arbitrary link text. */
+export function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilotInput) {
+  if (!secondOpinionPilotActive) return undefined;
+  const sessionId = options.session.sessionId();
+  if (!input.secondOpinion) return { sessionId, role: "primary" as const };
+  const { slot, primaryExecutionId } = input.secondOpinion;
+  // Only persist the UUID format issued by the pilot, never arbitrary caller text.
+  const requestedPrimaryExecutionId =
+    primaryExecutionId === undefined ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(primaryExecutionId)
+      ? primaryExecutionId
+      : null;
+  return { sessionId, role: "additional" as const, slot, requestedPrimaryExecutionId };
+}
+
+const FROZEN_ENTRY = "supi-review-pilot-frozen";
+type Evidence = NonNullable<ReviewPilotStartRecord["evidence"]>;
+
+/** Frozen observations are not additional starts and must not enter the report denominator. */
+function frozenEvidence(branch: readonly unknown[], executionId: string): Evidence | undefined {
+  const matches = branch.flatMap((entry) => {
+    const candidate = entry as {
+      type?: unknown;
+      customType?: unknown;
+      data?: {
+        version?: unknown;
+        executionId?: unknown;
+        evidence?: Evidence;
+      };
+    };
+    return candidate?.type === "custom" &&
+      candidate.customType === FROZEN_ENTRY &&
+      candidate.data?.version === REVIEW_PILOT_RECORD_VERSION &&
+      candidate.data.executionId === executionId
+      ? [candidate.data.evidence]
+      : [];
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Result of checking a requested comparison or persisting its frozen evidence. */
+export type PilotLinkStatus = "ok" | "unavailable" | "ineligible" | "mismatch";
+
+/** Owns the frozen evidence and completion belonging to a written start. */
 export interface ReviewPilotCommit {
+  checkPrimary(from?: string, to?: string): PilotLinkStatus;
+  freeze(evidence: Evidence): PilotLinkStatus;
   complete(record: ReviewPilotCompletionRecord): void;
 }
 
@@ -36,28 +83,38 @@ function isCurrentBranchStartRecord(entry: unknown, executionId: string): boolea
 }
 
 /** A repeated diff is never an anchor. Require exactly one eligible start on this branch. */
-function ownsPrimary(branch: readonly unknown[], extra: ReviewPilotStartRecord): boolean {
+function checkPrimary(
+  branch: readonly unknown[],
+  extra: ReviewPilotStartRecord,
+  target: { fromCommit?: string; toCommit?: string; diffHash?: string },
+): PilotLinkStatus {
+  if (!extra.requestedPrimaryExecutionId) return "ineligible";
   const starts = branch.flatMap((entry) => {
     const record = parsePilotRecord(pilotEntryData(entry)?.data);
-    return record?.kind === "review-start" && record.executionId === extra.primaryExecutionId
+    return record?.kind === "review-start" &&
+      record.executionId === extra.requestedPrimaryExecutionId
       ? [record]
       : [];
   });
   const [primary] = starts;
-  return (
-    starts.length === 1 &&
-    primary?.role === "primary" &&
-    primary.slot === undefined &&
-    primary.primaryExecutionId === undefined &&
-    primary.sessionId === extra.sessionId &&
-    primary.projectKey === extra.projectKey &&
-    primary.tasks.some((task) => task.mode === "change") &&
-    !!primary.evidence &&
-    !!extra.evidence &&
-    primary.evidence.fromCommit === extra.evidence.fromCommit &&
-    primary.evidence.toCommit === extra.evidence.toCommit &&
-    primary.evidence.diffHash === extra.evidence.diffHash
-  );
+  const evidence = primary && frozenEvidence(branch, primary.executionId);
+  if (
+    starts.length !== 1 ||
+    primary?.role !== "primary" ||
+    primary.slot !== undefined ||
+    primary.requestedPrimaryExecutionId !== undefined ||
+    primary.primaryExecutionId !== undefined ||
+    primary.sessionId !== extra.sessionId ||
+    primary.projectKey !== extra.projectKey ||
+    !primary.tasks.some((task) => task.mode === "change") ||
+    !evidence
+  )
+    return "ineligible";
+  return evidence.fromCommit === target.fromCommit &&
+    evidence.toCommit === target.toCommit &&
+    (target.diffHash === undefined || evidence.diffHash === target.diffHash)
+    ? "ok"
+    : "mismatch";
 }
 
 /**
@@ -71,13 +128,46 @@ export function startReviewPilotRecord(
   try {
     const ownerSessionId = session.sessionId();
     if (!ownerSessionId || (record.role && record.sessionId !== ownerSessionId)) return undefined;
-    if (record.primaryExecutionId && !ownsPrimary(session.branch(), record)) return undefined;
     session.appendEntry(REVIEW_PILOT_ENTRY_TYPE, record);
     if (!session.branch().some((entry) => isCurrentBranchStartRecord(entry, record.executionId))) {
       return undefined;
     }
     let settled = false;
     return {
+      checkPrimary: (from, to) => {
+        try {
+          return checkPrimary(session.branch(), record, {
+            fromCommit: from?.toLowerCase(),
+            toCommit: to?.toLowerCase(),
+          });
+        } catch {
+          return "unavailable";
+        }
+      },
+      freeze: (evidence) => {
+        try {
+          const branch = session.branch();
+          if (
+            session.sessionId() !== ownerSessionId ||
+            !branch.some((entry) => isCurrentBranchStartRecord(entry, record.executionId))
+          )
+            return "unavailable";
+          const primaryExecutionId = record.requestedPrimaryExecutionId;
+          if (primaryExecutionId !== undefined) {
+            const status = checkPrimary(branch, record, evidence);
+            if (status !== "ok") return status;
+          }
+          session.appendEntry(FROZEN_ENTRY, {
+            version: record.version,
+            executionId: record.executionId,
+            evidence,
+            primaryExecutionId,
+          });
+          return frozenEvidence(session.branch(), record.executionId) ? "ok" : "unavailable";
+        } catch {
+          return "unavailable";
+        }
+      },
       complete: (completion) => {
         if (settled || completion.executionId !== record.executionId) return;
         settled = true;
