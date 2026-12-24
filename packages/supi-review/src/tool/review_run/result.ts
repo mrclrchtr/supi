@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { PostReviewPolicy } from "../../config.ts";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import { formatFindingReference } from "../../reconciliation-types.ts";
 import { type ReviewerModels, reviewerModels } from "../../reviewer-models.ts";
 import type {
@@ -273,6 +274,9 @@ export function buildBackgroundStartResult(
   const tasks = handle.tasks.map((task) => ({ ...task, status: "running" as const }));
   const text = [
     `Background Review started: batch ${handle.batchId}.`,
+    ...(secondOpinionPilotActive && prepared.pilot
+      ? [`Review ID: ${prepared.pilot.executionId}`]
+      : []),
     `Target: ${prepared.snapshot.title}`,
     formatWorkspaceReceipt(prepared.workspace.receipt),
     `Tasks: ${tasks.map((task) => `${task.taskId} (${task.mode}, running)`).join(", ")}`,

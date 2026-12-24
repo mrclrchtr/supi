@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { normalizeReviewInput } from "../review-input.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import {
@@ -12,6 +13,7 @@ import type {
   ReviewInput,
   ReviewModelSelection,
   ReviewSnapshot,
+  ReviewTargetSpec,
   ReviewTaskResult,
 } from "../types.ts";
 import {
@@ -42,6 +44,9 @@ export interface ReviewPilotOptions {
 /** Inputs needed to start measuring one Review. */
 export interface ReviewPilotInput {
   readonly cwd: string;
+  readonly target?: ReviewTargetSpec;
+  readonly continuation?: unknown;
+  readonly secondOpinion?: { readonly slot: number; readonly primaryExecutionId?: string };
   readonly review: ReviewInput;
   readonly reviewerModel: ReviewModelSelection;
   /** Resolved primary models by task ID when a Review uses multiple selections. */
@@ -59,6 +64,8 @@ export interface ReviewPilotSettlement {
 export interface ReviewPilotRun {
   /** Stable identity shared by the persisted records and the Review result. */
   readonly executionId: string;
+  /** Persist an eligible start with its verified frozen change before reviewer fan-out. */
+  freeze(snapshot: ReviewSnapshot): boolean;
   /** Record one Review Task's execution start. */
   taskStarted(taskId: string): void;
   /** Record one Review Task's execution end. */
@@ -207,6 +214,46 @@ export function beginReviewPilot(
   }
 }
 
+function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilotInput) {
+  if (!secondOpinionPilotActive) return undefined;
+  const sessionId = options.session.sessionId();
+  return input.secondOpinion
+    ? { sessionId, role: "additional" as const, slot: input.secondOpinion.slot }
+    : { sessionId, role: "primary" as const };
+}
+
+/** Delay the start write for eligible changes until the engine can attest to the frozen evidence.
+ * Failed preparation still records the original start time, but never establishes a link. */
+function pilotStart(
+  options: ReviewPilotOptions,
+  input: ReviewPilotInput,
+  record: ReviewPilotStartRecord,
+) {
+  const deferred =
+    record.role &&
+    input.target?.committed &&
+    !input.continuation &&
+    record.tasks.some((task) => task.mode === "change");
+  let commit = deferred ? undefined : startReviewPilotRecord(options.session, record);
+  if (!deferred && !commit) return undefined;
+  return {
+    freeze(snapshot: ReviewSnapshot) {
+      if (commit) return true;
+      const { fromCommit, toCommit, includeUncommittedChanges } = snapshot.target;
+      if (!fromCommit || includeUncommittedChanges || !pilotAvailable(options)) return false;
+      record.evidence = { fromCommit, toCommit, diffHash: snapshot.diffHash };
+      if (input.secondOpinion?.primaryExecutionId)
+        record.primaryExecutionId = input.secondOpinion.primaryExecutionId;
+      commit = startReviewPilotRecord(options.session, record);
+      return Boolean(commit);
+    },
+    complete(completion: ReviewPilotCompletionRecord) {
+      if (!commit && !record.evidence) commit = startReviewPilotRecord(options.session, record);
+      commit?.complete(completion);
+    },
+  };
+}
+
 function createPilotRun(
   options: ReviewPilotOptions,
   input: ReviewPilotInput,
@@ -230,6 +277,7 @@ function createPilotRun(
     return model ? { startingModelId: model.canonicalId } : {};
   };
   const startRecord: ReviewPilotStartRecord = {
+    ...pilotParticipant(options, input),
     version: REVIEW_PILOT_RECORD_VERSION,
     kind: "review-start",
     executionId,
@@ -247,8 +295,8 @@ function createPilotRun(
       profile: task.profile ?? null,
     })),
   };
-  const commit = startReviewPilotRecord(options.session, startRecord);
-  if (!commit) return undefined;
+  const start = pilotStart(options, input, startRecord);
+  if (!start) return undefined;
 
   const taskStarts = new Map<string, number>();
   const taskEnds = new Map<string, number>();
@@ -289,24 +337,19 @@ function createPilotRun(
       if (!pilotAvailable(options)) return;
       const settledAtMs = now();
       const completion: ReviewPilotCompletionRecord = {
-        version: REVIEW_PILOT_RECORD_VERSION,
+        ...startRecord,
         kind: "review-completion",
-        executionId,
-        startedAt,
         settledAt: new Date(settledAtMs).toISOString(),
         durationMs: completedDuration(startedAtMs, settledAtMs),
-        delivery,
-        projectKey,
         status,
         ...(settlement.changeSize ? { changeSize: settlement.changeSize } : {}),
         reviewer: {
-          modelId: input.reviewerModel.canonicalId,
-          requestedThinkingLevel,
+          ...startRecord.reviewer,
           ...(settlement.executed ? { effectiveThinkingLevel } : {}),
         },
         tasks,
       };
-      commit.complete(completion);
+      start.complete(completion);
     } catch {
       // Measurement failures leave the start as a visible gap and never affect the Review.
     }
@@ -314,6 +357,7 @@ function createPilotRun(
 
   return {
     executionId,
+    freeze: start.freeze,
     taskStarted: (taskId) => {
       try {
         if (!taskStarts.has(taskId)) taskStarts.set(taskId, now());

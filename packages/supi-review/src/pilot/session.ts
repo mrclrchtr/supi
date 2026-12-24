@@ -5,6 +5,7 @@ import {
   type ReviewPilotCompletionRecord,
   type ReviewPilotStartRecord,
 } from "./records.ts";
+import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
 
 /** Persists the one completion observation belonging to a written start record. */
 export interface ReviewPilotCommit {
@@ -34,6 +35,31 @@ function isCurrentBranchStartRecord(entry: unknown, executionId: string): boolea
   );
 }
 
+/** A repeated diff is never an anchor. Require exactly one eligible start on this branch. */
+function ownsPrimary(branch: readonly unknown[], extra: ReviewPilotStartRecord): boolean {
+  const starts = branch.flatMap((entry) => {
+    const record = parsePilotRecord(pilotEntryData(entry)?.data);
+    return record?.kind === "review-start" && record.executionId === extra.primaryExecutionId
+      ? [record]
+      : [];
+  });
+  const [primary] = starts;
+  return (
+    starts.length === 1 &&
+    primary?.role === "primary" &&
+    primary.slot === undefined &&
+    primary.primaryExecutionId === undefined &&
+    primary.sessionId === extra.sessionId &&
+    primary.projectKey === extra.projectKey &&
+    primary.tasks.some((task) => task.mode === "change") &&
+    !!primary.evidence &&
+    !!extra.evidence &&
+    primary.evidence.fromCommit === extra.evidence.fromCommit &&
+    primary.evidence.toCommit === extra.evidence.toCommit &&
+    primary.evidence.diffHash === extra.evidence.diffHash
+  );
+}
+
 /**
  * Write one start observation in the owning session and return its completion handle. Ownership
  * or persistence failures return undefined and never throw into the Review workflow.
@@ -44,7 +70,8 @@ export function startReviewPilotRecord(
 ): ReviewPilotCommit | undefined {
   try {
     const ownerSessionId = session.sessionId();
-    if (!ownerSessionId) return undefined;
+    if (!ownerSessionId || (record.role && record.sessionId !== ownerSessionId)) return undefined;
+    if (record.primaryExecutionId && !ownsPrimary(session.branch(), record)) return undefined;
     session.appendEntry(REVIEW_PILOT_ENTRY_TYPE, record);
     if (!session.branch().some((entry) => isCurrentBranchStartRecord(entry, record.executionId))) {
       return undefined;

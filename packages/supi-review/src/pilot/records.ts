@@ -36,8 +36,17 @@ export interface ReviewPilotTaskIdentity {
   profile: string | null;
 }
 
+/** Comparison identity, absent on legacy observations. Evidence is retained only for fresh committed changes. */
+interface ReviewPilotParticipant {
+  role?: "primary" | "additional";
+  slot?: number;
+  primaryExecutionId?: string;
+  sessionId?: string;
+  evidence?: { fromCommit: string; toCommit: string; diffHash: string };
+}
+
 /** Compact observation written when an opted-in Review starts. */
-export interface ReviewPilotStartRecord {
+export interface ReviewPilotStartRecord extends ReviewPilotParticipant {
   version: 1;
   kind: "review-start";
   /** Stable identity shared by the start, completion and later feedback of this Review. */
@@ -122,7 +131,7 @@ export interface ReviewPilotTaskObservation extends ReviewPilotTaskIdentity {
 }
 
 /** Compact observation written once when an opted-in Review settles. */
-export interface ReviewPilotCompletionRecord {
+export interface ReviewPilotCompletionRecord extends ReviewPilotParticipant {
   version: 1;
   kind: "review-completion";
   executionId: string;

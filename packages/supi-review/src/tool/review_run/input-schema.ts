@@ -1,5 +1,6 @@
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
+import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
@@ -73,6 +74,18 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
     {
       target: Type.Optional(targetSchema),
       paths: Type.Optional(scopePathsSchema),
+      ...(secondOpinionPilotActive
+        ? {
+            primaryExecutionId: Type.Optional(
+              Type.String({
+                minLength: 1,
+                maxLength: 128,
+                description:
+                  "With additionalReviewer only: link to the measured primary Review ID for the same committed change.",
+              }),
+            ),
+          }
+        : {}),
       additionalReviewer: Type.Optional(
         Type.Integer({
           minimum: 1,
@@ -100,6 +113,7 @@ export type ReviewRunMode = "background" | "foreground";
 
 interface RawRunReviewInput extends ReviewInput {
   additionalReviewer?: number;
+  primaryExecutionId?: string;
   target?: ReviewTargetSpec;
   paths?: string[];
   mode?: ReviewRunMode;
@@ -133,6 +147,7 @@ export interface ParsedRunReviewInput {
   readonly scopeProvided: boolean;
   readonly mode?: ReviewRunMode;
   readonly additionalReviewer?: number;
+  readonly primaryExecutionId?: string;
   readonly sharedContext?: string;
   readonly sharedContextProvided: boolean;
   readonly tasks: readonly RunReviewTaskSelection[];
@@ -339,6 +354,7 @@ export function parseRunReviewToolInput(
     scopeProvided,
     ...(parsed.mode ? { mode: parsed.mode } : {}),
     additionalReviewer: parsed.additionalReviewer,
+    primaryExecutionId: parsed.primaryExecutionId,
     ...(parsed.sharedContext !== undefined ? { sharedContext: parsed.sharedContext } : {}),
     sharedContextProvided: parsed.sharedContext !== undefined,
     tasks,

@@ -62,7 +62,11 @@ export interface RunReviewInput {
   /** Common reviewer, or the first selected reviewer in a mixed Review. */
   reviewerModel: ReviewModelSelection;
   /** Session limit for an independent additional reviewer. */
-  secondOpinion?: { readonly timeoutMs: number };
+  secondOpinion?: {
+    readonly timeoutMs: number;
+    readonly slot: number;
+    readonly primaryExecutionId?: string;
+  };
   /** Resolved primary models by task ID when a Review uses multiple selections. */
   readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
   /** Requested thinking level for Reviewer Sessions in this workflow. */
@@ -147,6 +151,12 @@ export async function prepareReview(input: RunReviewInput): Promise<PrepareRevie
   return prepareReviewWithPilot(input.pilot, input, (pilot) => prepareReviewCore(input, pilot));
 }
 
+/** A missing measurement is harmless unless the caller explicitly requested a comparison. */
+function frozenPilot(input: RunReviewInput, snapshot: ReviewSnapshot, pilot?: ReviewPilotRun) {
+  if (pilot?.freeze(snapshot)) return { pilot };
+  return input.secondOpinion?.primaryExecutionId ? undefined : {};
+}
+
 async function prepareReviewCore(
   input: RunReviewInput,
   pilot?: ReviewPilotRun,
@@ -229,6 +239,17 @@ async function prepareReviewCore(
     return { kind: "invalid" as const, reason: "Configured Dependency Bootstrap failed." };
   }
 
+  const measured = frozenPilot(input, snapshot, pilot);
+  if (!measured) {
+    const warning = await workspace.cleanup();
+    return {
+      kind: "invalid",
+      reason: reviewWorkspaceCleanupReason(
+        "Cannot link to a measured primary Review on this branch with the same committed change.",
+        warning,
+      ),
+    };
+  }
   if (input.capture) {
     input.capture.prepared = {
       repositoryRoot: snapshot.repositoryRoot,
@@ -257,7 +278,7 @@ async function prepareReviewCore(
       verifications,
       criteriaChanges,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
-      ...(pilot ? { pilot } : {}),
+      ...measured,
     },
   };
 }
