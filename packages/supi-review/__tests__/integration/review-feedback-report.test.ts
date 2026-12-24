@@ -3,6 +3,7 @@ import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReviewRunBatch } from "../../src/background/batch.ts";
 import type { ReviewBatchHandle } from "../../src/background/handle.ts";
+import * as rollout from "../../src/pilot-rollout.ts";
 import { collectReviewBatch } from "../../src/tool/agent_result/result.ts";
 import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
 import type { ReviewBatchDetails, ReviewReportReference } from "../../src/types.ts";
@@ -22,8 +23,6 @@ vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@earendil-works/pi-coding-agent")>()),
   ...sdk,
 }));
-
-vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -133,7 +132,8 @@ describe("Review report finding references", () => {
     expect(readFileSync(spillPath, "utf8")).toBe(spilled);
   });
 
-  it("links partial and repeated Background collections to one complete Review identity", async () => {
+  it.each([false, true])("links repeated collections with rollout=%s", async (active) => {
+    if (active) vi.spyOn(rollout, "secondOpinionPilotActive", "get").mockReturnValue(true);
     harness = await reviewHarness(sdk, {}, { pilot: {} });
     const current = harness;
     const started = await current.invoke("review_run", {
@@ -177,7 +177,7 @@ describe("Review report finding references", () => {
     expect(pilotRecords(current.manager.getBranch())[0]?.executionId).toBe(executionId);
 
     const repeated = await current.invoke("agent_result", { batchId });
-    expect(text(repeated)).not.toContain("review_feedback");
+    expect(text(repeated).includes("review_feedback")).toBe(!active);
     expect((repeated.details as { executionId?: string }).executionId).toBe(executionId);
   });
 
@@ -309,6 +309,7 @@ describe("post-review feedback behavior", () => {
   it.each(policies)(
     "delivers the post-review feedback prompt with its policy and Review data under %s",
     async (policy) => {
+      vi.spyOn(rollout, "secondOpinionPilotActive", "get").mockReturnValue(true);
       harness = await reviewHarness(sdk, { postReviewPolicy: policy }, { pilot: {} });
       const result = await foregroundResult(harness, sdk, { alpha: [numberedFinding(0)] });
       const details = result.details as unknown as ReviewBatchDetails;
@@ -321,6 +322,8 @@ describe("post-review feedback behavior", () => {
         `<extension-context source="supi-review" kind="post-review-policy" policy="${policy}">`,
       );
       expect(instruction).toContain("review_feedback");
+      if (policy === "ask")
+        expect(instruction).toMatch(/after .*choice.*verification.*review_feedback/i);
       expect(instruction).toContain(JSON.stringify(executionId));
       expect(containingLine(instruction, "[alpha#0]", "[F1]", "Finding 0")).toBeDefined();
     },
@@ -343,13 +346,17 @@ describe("post-review feedback behavior", () => {
     expect(text(result)).not.toContain("The configured Post-Review Policy is");
   });
 
-  it("requests assessments even when report-only precludes additional inspection", async () => {
+  it.each([false, true])("keeps report-only terminal with rollout=%s", async (active) => {
+    if (active) vi.spyOn(rollout, "secondOpinionPilotActive", "get").mockReturnValue(true);
     harness = await reviewHarness(sdk, { postReviewPolicy: "report" }, { pilot: {} });
     const result = await foregroundResult(harness, sdk, { alpha: [numberedFinding(0)] });
     const instruction = text(result);
     expect(instruction).toContain("The configured Post-Review Policy is `report`");
-    expect(instruction).toContain("Report the review result and stop.");
-    expect(instruction).toContain("review_feedback");
+    if (active) {
+      expect(instruction).toMatch(/review_feedback.*without inspection.*then stop/i);
+    } else {
+      expect(instruction).not.toContain("review_feedback");
+    }
     expect(instruction).toContain(
       `Review ID: ${(result.details as unknown as ReviewBatchDetails).executionId}`,
     );

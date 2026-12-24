@@ -10,55 +10,69 @@ function findingCount(details: ReviewBatchDetails): number {
   );
 }
 
-function policyInstructions(policy: PostReviewPolicy): string[] {
+function policyInstructions(
+  policy: PostReviewPolicy,
+  secondOpinion: boolean,
+  feedback: boolean,
+): string[] {
   switch (policy) {
     case "ask":
+      if (secondOpinion)
+        return ["Ask the user what to do with the verified findings before editing."];
       return [
         "Do not inspect or edit yet. Ask the user what to do, using ask_user when available and a plain question otherwise.",
         "Offer: Verify findings, Verify + fix confirmed findings, Fix all, Fix selected, Report only. If Fix selected is chosen, ask which findings in a follow-up selection.",
       ];
     case "verify":
+      if (secondOpinion)
+        return [
+          "Present the verification and ask whether to fix confirmed findings. Do not edit yet.",
+        ];
       return [
         "Independently confirm or refute every finding against the reviewed target. Do not edit yet.",
         "Present the verification, then ask whether to fix all confirmed findings, fix selected confirmed findings, or report only.",
       ];
     case "verify-and-fix":
+      if (secondOpinion) return ["Fix independently confirmed findings when sensible."];
       return [
         "Run the applicability gate first: reject findings that are refuted by evidence, stale, duplicated, incompatible with other findings, or no longer applicable to the live checkout.",
         "Then perform full Finding Verification: independently confirm or refute every remaining finding against the reviewed target and the live checkout, and fix only the findings that are confirmed and still apply.",
       ];
     case "fix":
+      if (secondOpinion)
+        return ["Fix all independently confirmed findings, including non-blockers."];
       return [
         "Run the light applicability gate first: reject findings that are refuted by evidence, stale, duplicated, incompatible with other findings, or no longer applicable to the live checkout.",
         "Then fix every remaining finding, including non-blocking and low-confidence findings. The light gate suffices; full independent verification is not required.",
       ];
     case "report":
+      if (secondOpinion)
+        return ["Report the verification without editing or asking a follow-up question."];
+      if (secondOpinionPilotActive && feedback)
+        return [
+          "Report the review result. Do not verify findings, edit code, or ask a post-review question.",
+        ];
       return [
         "Report the review result and stop. Do not verify findings, edit code, or ask a post-review question.",
       ];
   }
 }
 
-function secondOpinionAction(policy: PostReviewPolicy): string {
-  switch (policy) {
-    case "ask":
-      return "Ask the user what to do with the verified findings before editing.";
-    case "verify":
-      return "Present the verification and ask whether to fix confirmed findings. Do not edit yet.";
-    case "verify-and-fix":
-      return "Fix independently confirmed findings when sensible.";
-    case "fix":
-      return "Fix all independently confirmed findings, including non-blockers.";
-    case "report":
-      return "Report the verification without editing or asking a follow-up question.";
-  }
-}
-
-function feedbackLines(policy: PostReviewPolicy, executionId: string | undefined): string[] {
+function feedbackLines(
+  policy: PostReviewPolicy,
+  executionId: string | undefined,
+  secondOpinion: boolean,
+): string[] {
   if (!executionId) return [];
   if (secondOpinionPilotActive) {
+    const timing =
+      policy === "ask" ? "After the user's choice and any required verification, make" : "Make";
+    const terminal =
+      policy === "report" && !secondOpinion
+        ? " Record unverified correctness and unknown relevance without inspection, then stop."
+        : "";
     return [
-      `Make one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering every current [taskId#position] finding across all completed tasks in this Review, never predecessor F# references. Do not wait for or combine other Reviews.`,
+      `${timing} one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering every current [taskId#position] finding across all completed tasks in this Review, never predecessor F# references. Do not wait for or combine other Reviews.${terminal}`,
       "Record normal decisions, preferably before fixes. Separate correctness against frozen Target Evidence from current relevance. Use uncertain if inconclusive, unverified if unchecked and unknown for unclear relevance. Later corrections are allowed.",
       "Do not investigate solely for feedback. Missing or failed feedback never blocks edits or landing.",
     ];
@@ -122,18 +136,18 @@ export function buildPostReviewInstruction(
     );
     return wrapExtensionContext("supi-review", lines.join("\n"), { kind: "second-opinion" });
   }
-  if (details.secondOpinion) {
+  const executionId = options.feedbackAvailable === false ? undefined : details.executionId;
+  const secondOpinion = details.secondOpinion === true;
+  if (secondOpinion) {
     lines.push(
       "Report this second opinion separately without changing the primary verdict. A verdict alone never authorizes edits.",
       "Independently verify every finding against frozen Target Evidence, including duplicates and already-fixed issues. Use uncertain for inconclusive evidence and unverified if not checked.",
       "Separately check current relevance in the live checkout. Never reapply a fix. Only fix independently confirmed issues.",
-      secondOpinionAction(policy),
     );
-  } else {
-    lines.push(...policyInstructions(policy));
   }
   lines.push(
-    ...feedbackLines(policy, options.feedbackAvailable === false ? undefined : details.executionId),
+    ...policyInstructions(policy, secondOpinion, !!executionId),
+    ...feedbackLines(policy, executionId, secondOpinion),
     "Whenever this flow results in fixes, the applicability gate comes first: fix only findings that are current, non-duplicate, compatible with other findings, and actionable against the live checkout.",
     "After non-trivial edits, run an existing targeted check when available; report what ran or why it was skipped.",
   );
