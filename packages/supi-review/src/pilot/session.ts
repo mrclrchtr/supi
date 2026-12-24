@@ -13,7 +13,7 @@ import {
   type ReviewPilotFrozenRecord,
   type ReviewPilotStartRecord,
 } from "./records.ts";
-import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
+import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "./report-records.ts";
 
 /** Opaque local project grouping key derived from the checkout working directory. */
 export function localProjectKey(cwd: string): string {
@@ -64,17 +64,8 @@ type Evidence = ReviewPilotFrozenRecord["evidence"];
 /** Frozen observations are not additional starts and must not enter the report denominator. */
 function frozenEvidence(branch: readonly unknown[], executionId: string): Evidence | undefined {
   const matches = branch.flatMap((entry) => {
-    const candidate = entry as {
-      type?: unknown;
-      customType?: unknown;
-      data?: Partial<ReviewPilotFrozenRecord>;
-    };
-    return candidate?.type === "custom" &&
-      candidate.customType === REVIEW_PILOT_FROZEN_ENTRY_TYPE &&
-      candidate.data?.version === REVIEW_PILOT_RECORD_VERSION &&
-      candidate.data.executionId === executionId
-      ? [candidate.data.evidence]
-      : [];
+    const proof = parseFrozenEntry(entry);
+    return proof?.executionId === executionId ? [proof.evidence] : [];
   });
   return matches.length === 1 ? matches[0] : undefined;
 }

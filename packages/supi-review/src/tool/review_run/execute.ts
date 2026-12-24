@@ -282,7 +282,7 @@ async function runBackgroundReviewCall(input: {
   readonly followUpClaims: ReviewFollowUpClaims;
   readonly callId: string;
   readonly options: RunReviewExecuteOptions;
-  readonly secondOpinion?: RunReviewInput["secondOpinion"];
+  readonly secondOpinion?: NonNullable<ReturnType<typeof additionalReview>>["policy"];
   readonly config: ReviewConfig;
   readonly ignoredProjectKeys: readonly string[];
   readonly signal?: AbortSignal;
@@ -302,8 +302,7 @@ async function runBackgroundReviewCall(input: {
   const capture: ReviewRunCapture = {};
   let preparing = false;
   try {
-    if (input.secondOpinion?.timeoutMs === 0)
-      throw new Error("Additional reviewer timeoutSeconds must be an integer from 1 to 3600.");
+    if (input.secondOpinion?.error) throw input.secondOpinion.error;
     const request = buildReviewRequest(ctx, requestInput(selection, capture), config, {
       ...options,
       mode: "background",

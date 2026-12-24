@@ -237,11 +237,21 @@ it.each([true, false])(
           duplicateOf: {
             executionId: first.details.executionId,
             taskId: firstId,
+            findingPosition: 1,
+          },
+        },
+        {
+          ...assessment,
+          taskId: lateId,
+          duplicateOf: {
+            executionId: first.details.executionId,
+            taskId: firstId,
             findingPosition: 0,
           },
         },
       ]),
     ).toMatchObject({
+      recorded: [{ duplicateOf: { taskId: firstId, findingPosition: 1 } }],
       rejected: [{ field: "duplicateOf", reason: "cycle" }],
     });
     await current.reopenParent();
@@ -263,6 +273,14 @@ it.each([true, false])(
       await assess(first.details.executionId, [{ ...assessment, findingPosition: 1, duplicateOf }]),
     ).toMatchObject({
       rejected: [{ reason: "foreign" }],
+    });
+    expect(
+      await assess(first.details.executionId, [
+        { ...assessment, findingPosition: 1, duplicateOf: { taskId: firstId, findingPosition: 0 } },
+      ]),
+    ).toMatchObject({
+      rejected: [{ field: "duplicateOf", reason: "cycle" }],
+      missing: [{ taskId: firstId, findingPosition: 1 }],
     });
     expect(await assess(first.details.executionId, [assessment])).toMatchObject({
       recorded: [assessment],

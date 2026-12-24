@@ -4,16 +4,15 @@ import {
   sameOwner,
   validEvidence,
 } from "../feedback/comparison.ts";
-import {
-  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
-  type ReviewPilotCompletionRecord,
-  type ReviewPilotFrozenRecord,
-  type ReviewPilotStartRecord,
+import type {
+  ReviewPilotCompletionRecord,
+  ReviewPilotFrozenRecord,
+  ReviewPilotStartRecord,
 } from "./records.ts";
 
 import type { ReviewPilotJoinedReview } from "./report-assessments.ts";
 import { type EntryTopology, entryTopology } from "./report-feedback-chains.ts";
-import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
+import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "./report-records.ts";
 
 interface SelectionInput {
   sessions: readonly (readonly unknown[])[];
@@ -48,15 +47,9 @@ function selectionHistory(input: SelectionInput) {
         const primary = record.requestedPrimaryExecutionId;
         if (primary && follows(tree, index, starts.get(primary))) linked.add(record.executionId);
       }
-      const item = entry as { type?: string; customType?: string; data?: ReviewPilotFrozenRecord };
-      if (
-        item?.type !== "custom" ||
-        item.customType !== REVIEW_PILOT_FROZEN_ENTRY_TYPE ||
-        item.data?.version !== 1
-      )
-        return;
-      const id = item.data.executionId;
-      if (follows(tree, index, starts.get(id))) frozen.set(id, item.data);
+      const proof = parseFrozenEntry(entry);
+      if (proof && follows(tree, index, starts.get(proof.executionId)))
+        frozen.set(proof.executionId, proof);
     });
   }
   return { frozen, linked };

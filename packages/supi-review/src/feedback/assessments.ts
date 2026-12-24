@@ -148,6 +148,7 @@ function invalidAssessment(
   report: CompleteReviewReport,
   reports: ReadonlyMap<string, FeedbackReport>,
   assessment: ReviewFindingAssessment,
+  localOnly: boolean,
 ): ReviewFeedbackRejection | undefined {
   const reference: FindingReference = {
     taskId: assessment.taskId,
@@ -163,6 +164,12 @@ function invalidAssessment(
   }
   const duplicateOf = assessment.duplicateOf;
   if (!duplicateOf) return undefined;
+  if (
+    localOnly &&
+    duplicateOf.executionId !== undefined &&
+    duplicateOf.executionId !== report.executionId
+  )
+    return { ...reference, field: "duplicateOf", reason: "foreign" };
   const reason = duplicateLinkRejection({
     executionId: report.executionId,
     otherFindingKeys: report.otherFindingKeys,
@@ -196,14 +203,17 @@ function applyAssessments(
   report: FeedbackReport,
   reports: ReadonlyMap<string, FeedbackReport>,
   assessments: readonly ReviewFindingAssessment[],
-  pending?: ReadonlyMap<string, string>,
+  {
+    localOnly = false,
+    pending,
+  }: { localOnly?: boolean; pending?: ReadonlyMap<string, string> | undefined } = {},
 ): AssessmentBatch {
   const { effective } = report;
   const recorded: ReviewFindingAssessment[] = [];
   const changed: ReviewFindingAssessment[] = [];
   const rejected: ReviewFeedbackRejection[] = [];
   for (const assessment of assessments) {
-    const rejection = invalidAssessment(report, reports, assessment);
+    const rejection = invalidAssessment(report, reports, assessment, localOnly);
     if (rejection) {
       const target = assessment.duplicateOf?.executionId;
       if (
@@ -278,15 +288,14 @@ export function recordReviewFeedback(submission: ReviewFeedbackSubmission): Revi
   if (!report) return unavailable(submission, "ownership-changed");
   // A fork inherits saved judgments, but cannot create links for its predecessor's comparison.
   const owned = owners.get(report.executionId) === ownerSessionId;
-  const writable = owned ? reports : new Map([[report.executionId, report]]);
   const waiting = owned
     ? new Map([...pending].filter(([, primary]) => primary === members.get(report.executionId)))
     : undefined;
   const { recorded, changed, rejected } = applyAssessments(
     report,
-    writable,
+    reports,
     submission.assessments,
-    waiting,
+    { localOnly: !owned, pending: waiting },
   );
   const failure = persistAssessments(submission, ownerSessionId, report, changed);
   if (failure) return unavailable(submission, failure);

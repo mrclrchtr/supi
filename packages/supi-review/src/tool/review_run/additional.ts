@@ -17,8 +17,13 @@ function configuredSlot(config: ReviewConfig, slot: number) {
   const entry = Array.isArray(reviewers) ? reviewers[slot - 1] : undefined;
   if (typeof entry?.model !== "string" || !/^\S+\/\S+$/.test(entry.model.trim())) return;
   const seconds = entry.timeoutSeconds === undefined ? 600 : entry.timeoutSeconds;
-  const valid = Number.isInteger(seconds) && seconds >= 1 && seconds <= 3600;
-  return { model: entry.model.trim(), timeoutMs: valid ? seconds * 1000 : 0 };
+  const model = entry.model.trim();
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
+    return {
+      model,
+      error: new Error("Additional reviewer timeoutSeconds must be an integer from 1 to 3600."),
+    };
+  return { model, timeoutMs: seconds * 1000 };
 }
 
 /** Snapshot for registration only; launch rechecks trust, configuration and model access. */
@@ -29,9 +34,9 @@ export function additionalSlotSnapshot(ctx?: ExtensionContext) {
   return [1, 2].flatMap((slot) => {
     const entry = configuredSlot(config, slot);
     if (!entry) return [];
-    const { model, timeoutMs } = entry;
+    const { model, error } = entry;
     try {
-      return [{ slot, model, available: timeoutMs > 0 && !!resolveAgentReviewModel(ctx, model) }];
+      return [{ slot, model, available: !error && !!resolveAgentReviewModel(ctx, model) }];
     } catch {
       return [{ slot, model, available: false }];
     }
@@ -76,11 +81,12 @@ export function additionalReview(parsed: ParsedRunReviewInput, config: ReviewCon
     throw new Error(
       `Configure review.additionalReviewers slot ${slot} with an explicit provider/model.`,
     );
+  const { model, ...timeout } = entry;
   return {
-    policy: { timeoutMs: entry.timeoutMs, slot, primaryExecutionId: parsed.primaryExecutionId },
+    policy: { ...timeout, slot, primaryExecutionId: parsed.primaryExecutionId },
     config: {
       ...config,
-      agentModel: entry.model,
+      agentModel: model,
       profileModels: {},
       recoveryModel: "disabled",
       reviewerCodemodeEnabled: false,

@@ -1,10 +1,9 @@
-import {
-  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
-  type ReviewPilotCompletionRecord,
-  type ReviewPilotFrozenRecord,
-  type ReviewPilotStartRecord,
+import type {
+  ReviewPilotCompletionRecord,
+  ReviewPilotFrozenRecord,
+  ReviewPilotStartRecord,
 } from "../pilot/records.ts";
-import { parsePilotRecord, pilotEntryData } from "../pilot/report-records.ts";
+import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "../pilot/report-records.ts";
 import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { reviewBatchToolResult } from "../review-session-entry.ts";
 import type { ReviewFeedbackRecord } from "./records.ts";
@@ -54,17 +53,9 @@ function observations(branch: readonly unknown[]) {
     index.set(record.executionId, record);
   }
   for (const entry of branch) {
-    const candidate = entry as {
-      type?: string;
-      customType?: string;
-      data?: ReviewPilotFrozenRecord;
-    };
-    if (
-      candidate?.type === "custom" &&
-      candidate.customType === REVIEW_PILOT_FROZEN_ENTRY_TYPE &&
-      candidate.data?.version === 1
-    ) {
-      remember(frozen, candidate.data);
+    const proof = parseFrozenEntry(entry);
+    if (proof) {
+      remember(frozen, proof);
       continue;
     }
     const record = parsePilotRecord(pilotEntryData(entry)?.data);
