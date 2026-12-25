@@ -413,6 +413,7 @@ describe("registered health structured results", () => {
   it("reports unavailable diagnostics and unattempted refresh without inventing confirmation", async () => {
     setWorkspaceLspRuntimeState(cwd, { kind: "unavailable", reason: "offline" });
     const result = await call(tool(), { refresh: true });
+    expect(result.content[0].text).toContain("when diagnostics are available");
     expect(result.structuredContent).toMatchObject({
       semanticState: { kind: "unavailable", reason: "offline" },
       diagnostics: { kind: "unavailable", evidence: empty, coverage: "unavailable" },

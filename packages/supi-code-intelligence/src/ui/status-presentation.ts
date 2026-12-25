@@ -98,7 +98,7 @@ export function presentHealthRefresh(
           attempt.restartedClients
             ? `${attempt.restartedClients} diagnostic recovery client(s) restarted`
             : null,
-          formatSourceTracking(attempt.sourceTracking),
+          formatSourceTracking(attempt.sourceTracking, { includeInventoryWarning: true }),
         ].filter((line): line is string => line !== null)
       : []),
   ];

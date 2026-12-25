@@ -62,7 +62,7 @@ What results tell the agent:
 
 ### Check changed files
 
-At session startup, `code_health` records eligible source paths without opening the files. A directory refresh can then detect files added after that scan, even on the first refresh. Files created during startup may already be in the starting inventory. If that inventory was unavailable, directory checks warn for the rest of the session because later scans cannot identify all early additions.
+At session startup, `code_health` records eligible source paths without opening the files. A directory refresh can then detect files added after that scan, even on the first refresh. Files created during startup may already be in the starting inventory. If that inventory was unavailable, directory checks warn until the session ends because later scans cannot identify all early additions. Reloading Pi or resuming a session starts a new inventory and resets the warning. Check files created before that restart individually.
 
 Even repeated directory refreshes can miss files. Try asking:
 

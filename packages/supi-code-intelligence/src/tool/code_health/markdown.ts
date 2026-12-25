@@ -125,7 +125,9 @@ function completedRefreshText(
       ? "completed no-op — no active clients were targeted"
       : `completed — ${attempt.attemptedActiveClients} active client${plural(attempt.attemptedActiveClients)} targeted`;
   const staleRestart = noOp ? null : formatStaleDiagnosticRestarts(attempt);
-  const sourceTracking = formatSourceTracking(attempt.sourceTracking, "previous");
+  const sourceTracking = formatSourceTracking(attempt.sourceTracking, {
+    includeInventoryWarning: false,
+  });
   const outcome = [
     includeSourceTracking ? sourceTracking : null,
     staleRestart,
@@ -197,7 +199,7 @@ function failedRefreshText(
   const startupRetry = attempt.startupRetry ? formatStartupRetry(attempt.startupRetry) : null;
   const staleRestart = formatStaleDiagnosticRestarts(attempt);
   const sourceTracking = includeSourceTracking
-    ? formatSourceTracking(attempt.sourceTracking, "previous")
+    ? formatSourceTracking(attempt.sourceTracking, { includeInventoryWarning: false })
     : null;
   const evidence = attempt.diagnosticEvidence
     ? `; maintenance evidence: ${formatDiagnosticEvidence(attempt.diagnosticEvidence)}`

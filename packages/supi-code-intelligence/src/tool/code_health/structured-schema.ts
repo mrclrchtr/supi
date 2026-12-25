@@ -68,8 +68,8 @@ const coverage = Type.Enum(["unavailable", "none", "incomplete", "confirmed"], {
   description:
     "What the evidence establishes: none = zero files checked; incomplete = some requested files unconfirmed, failed, or removed; confirmed = every requested file confirmed (never project-wide validation).",
 });
-// Variants that share fields are merged: codemode renders every union branch in full.
 const initialInventoryUnavailable = Type.Optional(Type.Literal(true));
+// Variants that share fields are merged: codemode renders every union branch in full.
 const diagnostics = Type.Union([
   object({ kind: Type.Literal("not-requested"), entries: Type.Array(diagnosticEntry) }),
   object({

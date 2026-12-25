@@ -2,7 +2,7 @@
 
 ## [22.1.0]
 
-- `code_health` now detects eligible files added between session startup and the first directory refresh. If the starting inventory was unavailable, directory checks warn that early additions may be missing.
+- `code_health` now detects eligible files added after startup and before the first directory refresh in the same running session. If the starting inventory was unavailable, directory checks warn that early additions may be missing.
 
 ## [21.0.0]
 
