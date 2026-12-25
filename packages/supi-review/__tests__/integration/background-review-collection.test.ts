@@ -767,8 +767,9 @@ describe("measuring a Background Review", () => {
 
     clock = 30_000;
     await submitReview(sdk, current, "beta");
-    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+    // Confirm the partial collection before waiting for the remaining task's notice.
     await current.endTurn();
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
     // A delayed reader and repeated collections add no elapsed time or new observations.
     clock = 4_000_000;
     const concurrent = await Promise.all([
