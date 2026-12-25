@@ -2,6 +2,7 @@ import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
+import { parseSources } from "../../review-profile.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
@@ -321,7 +322,11 @@ function parseTaskSelection(task: Record<string, unknown>): RunReviewTaskSelecti
     if (!("mode" in task) || task.mode === undefined) {
       throw new Error("Review task mode is required: change or state.");
     }
-    return { kind: "fresh", task: task as unknown as ReviewTask };
+    const fresh = task as unknown as ReviewTask;
+    return {
+      kind: "fresh",
+      task: fresh.sources ? { ...fresh, sources: parseSources(fresh.sources, "task") } : fresh,
+    };
   }
   const continueInput = isRecord(task.continue) ? task.continue : undefined;
   if (typeof continueInput?.conversationId !== "string") {

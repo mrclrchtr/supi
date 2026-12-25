@@ -1,8 +1,10 @@
 import type {
   ReviewCriteriaIdentity,
+  ReviewIssueIdentity,
   ReviewProfileIdentity,
   ReviewProfileOrigin,
 } from "../../criteria-types.ts";
+import { parseGitHubIssue } from "../../review-profile.ts";
 import { isRecord } from "./submission-fields.ts";
 
 const INVALID = "Saved Review checkpoint criteria identity is invalid." as const;
@@ -99,6 +101,45 @@ function validFiles(
   return valid(files);
 }
 
+function validIssueSources(value: unknown): Validated<ReviewCriteriaIdentity["issueSources"]> {
+  if (value === undefined) return valid(undefined);
+  if (!Array.isArray(value)) return invalid;
+  const issues: ReviewIssueIdentity[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      !validString(item.githubIssue) ||
+      seen.has(item.githubIssue) ||
+      !validString(item.fetchedAt) ||
+      !Number.isFinite(Date.parse(item.fetchedAt)) ||
+      new Date(item.fetchedAt).toISOString() !== item.fetchedAt ||
+      !validSha256(item.sha256) ||
+      !validSha256(item.excerptSha256)
+    ) {
+      return invalid;
+    }
+    try {
+      if (parseGitHubIssue(item.githubIssue) !== item.githubIssue) return invalid;
+    } catch {
+      return invalid;
+    }
+    const url = `https://github.com/${item.githubIssue.replace("#", "/issues/")}`;
+    const selections = validSelections(item.selections);
+    if (item.url !== url || !selections) return invalid;
+    seen.add(item.githubIssue);
+    issues.push({
+      githubIssue: item.githubIssue,
+      url,
+      fetchedAt: item.fetchedAt,
+      sha256: item.sha256,
+      excerptSha256: item.excerptSha256,
+      selections,
+    });
+  }
+  return valid(issues);
+}
+
 function validInstructionFile(
   value: unknown,
 ): Validated<{ path: string; sha256: string; lines: number } | undefined> {
@@ -164,6 +205,8 @@ export function validateStoredCriteriaIdentity(
   if (!packaged.ok) return { error: INVALID };
   const files = validFiles(value.files);
   if (!files.ok) return { error: INVALID };
+  const issueSources = validIssueSources(value.issueSources);
+  if (!issueSources.ok) return { error: INVALID };
   const instructionFiles = validInstructions(value.instructionFiles);
   if (!instructionFiles.ok) return { error: INVALID };
   return {
@@ -171,6 +214,7 @@ export function validateStoredCriteriaIdentity(
       ...(profile.value ? { profile: profile.value } : {}),
       packaged: packaged.value ?? [],
       files: files.value ?? [],
+      ...(issueSources.value ? { issueSources: issueSources.value } : {}),
       instructionFiles: instructionFiles.value,
     },
   };

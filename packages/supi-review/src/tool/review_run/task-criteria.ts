@@ -6,7 +6,10 @@ export function applyTaskCriteriaChanges(
   execution: ReviewTaskExecution,
   taskResult: ReviewTaskResult,
 ): void {
-  const changed = execution.criteria?.get(taskResult.taskId)?.changed;
+  const criteria = execution.criteria?.get(taskResult.taskId);
+  if (criteria?.issues?.length)
+    taskResult.issueSources = criteria.issues.map(({ identity }) => identity);
+  const changed = criteria?.changed;
   if (changed?.length) taskResult.changedCriteriaFiles = changed;
   const criteriaChanges = execution.criteriaChanges?.get(taskResult.taskId);
   if (criteriaChanges?.length) {

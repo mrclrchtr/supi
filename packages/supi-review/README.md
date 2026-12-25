@@ -14,7 +14,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 |---|---|
 | For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
 | Context cost | ~1,850 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
-| Needs | Git and a repository with at least one commit |
+| Needs | Git and a repository with at least one commit. Optional: GitHub CLI (`gh`) for issue criteria. |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
 ## Install
@@ -96,9 +96,12 @@ Run `/reload`, then ask: “Review my changes against HEAD with standards and st
 ```
 
 - Use lowercase kebab-case IDs starting with a letter (up to 64 characters). The first 32 valid IDs alphabetically and their descriptions (1–200 characters) appear in the tool declaration. Run `/reload` after adding or removing a project profile, even when it overrides an existing built-in ID. Until then the previous selection remains in effect. Reload for new descriptions too. Only listed IDs can run, even against older commits.
-- Each review reads selected project profiles and sources from the frozen target, not the live checkout. Rule edits need no reload. Change reviews name modified profile and rule files, even for edits outside the selected section.
-- Tasks can add sources with or without a profile. Explicit instructions take precedence over profile guidance. Use repository-relative UTF-8 files (up to 4 MB each). Sources may follow up to 40 relative symlinks, provided every step stays inside the frozen snapshot and outside `.git`. Profile manifests cannot use symlinks. Omit `section` for the whole file, or give a unique suffix of the heading path. Match spelling, case and inline Markdown exactly, without heading markers. Subsections are included.
-- Missing files, missing or ambiguous headings, and more than 100,000 additional UTF-8 bytes per task stop the entire review before reviewers start. Overlapping selections count once. The private replay includes the selected criteria, with package files identified separately by profile, path and SHA-256. An invalid project override never falls back to the built-in method.
+- Each review reads selected project profiles and repository files from the frozen target, not the live checkout. Rule edits need no reload. Change reviews name modified profile and rule files, even for edits outside the selected section.
+- Tasks can add sources with or without a profile. Explicit instructions take precedence over profile guidance. For repository sources, use repository-relative UTF-8 files (up to 4 MB each). Sources may follow up to 40 relative symlinks, provided every step stays inside the frozen snapshot and outside `.git`. Profile manifests cannot use symlinks. Omit `section` for the whole file, or give a unique suffix of the heading path. Match spelling, case and inline Markdown exactly, without heading markers. Subsections are included.
+- **GitHub issues.** Ask “Check the Acceptance section of `owner/repo#123` and the test standards in our quality guide.” A task can mix files with whole issue bodies or sections selected by the same heading rules. Project profiles can only name repository files. Use `gh` with access to the issue on github.com. URLs, pull requests and comments are not issue sources.
+- Missing files, inaccessible or empty issues, missing or ambiguous headings, and more than 100,000 additional UTF-8 bytes per task stop the entire review before reviewers start. Overlapping selections count once. The private replay includes the selected criteria, with package files identified separately by profile, path and SHA-256. An invalid project override never falls back to the built-in method.
+
+SuPi fetches each issue once before reviewers start. Even for a historical commit, a new review, `continue` or `verify` uses the latest body. The task result and full report identify the issue, retrieval time, selections and SHA-256 checksums of the body and selected text, even without a saved conversation. Follow-ups report checksum changes, not text diffs or changes in retrieval time. If a refresh fails, fix the cause and retry with the previous conversation.
 
 ### Background reviews
 
@@ -139,7 +142,7 @@ Ask “Check the pagination fix and its effects with the same reviewer.” For a
 {"tasks":[{"verify":{"conversationId":"review-123","dispositions":[{"ref":"F1","status":"fixed","reason":"Validate before pagination."}]}}]}
 ```
 
-Use the latest conversation on this branch. Collect background results first with `agent_result`. Optional `dispositions` explain which findings you consider `fixed` or `accepted`. Give each reference once. These claims do not change the assignment or prove a fix. The reviewer needs evidence of authorization to accept a limitation and does not count it as fixed.
+Use the latest conversation on this branch. Collect background results first with `agent_result`. Optional `dispositions` explain which findings you consider `fixed` or `accepted`. Give each reference once. These claims do not change the assignment or prove a fix. The reviewer needs evidence of authorization to accept a limitation and does not count it as fixed. An explicit approval of that limitation in the selected issue text suffices if it names the decision maker. The reviewer does not verify their identity.
 
 The reviewer checks earlier findings, unresolved evidence gaps and all changes since the last reviewed snapshot, including effects on unchanged callers, dependencies and criteria. For example, after a full A→B review and a B→C verification, the next verification checks C→D in the context of A→D. A later `continue` at E reassesses A→E.
 
@@ -249,6 +252,7 @@ To reduce the cost, select smaller models for the default and profile overrides,
 
 - **Review reports.** SuPi writes each full report, even a short or partial one, to a temporary file readable only by your user. It can contain private code and paths. This happens even with **Local reviewer replay** off. SuPi leaves the file until your operating system clears it.
 
+- **Issue criteria.** SuPi uses `gh api` with the caller’s GitHub credentials, even with **Reviewer web access** off. Selected text, including private issue content, goes to each assigned reviewer’s provider and can reach recovery providers, saved conversations and local replays. A follow-up can send earlier text again along with the latest selection.
 - Reviewers send repository content to the reviewer model's provider and, on retry, to the configured recovery model's provider. The recovery model can use the same inspection tools, including `bash`.
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.
 - In a project that you have not trusted, its `.pi/supi/config.json` cannot set profile models, additional reviewers, the bootstrap command, reviewer codemode, reviewer web access, models, thinking levels, **After review**, or **Review pilot**; your global values apply instead, and Pi warns you once per session, together with ignored settings of other SuPi packages. Only **Local reviewer replay** and **Footer indicator** apply from any project; for **Agent tools**, an untrusted project can only turn it off. Pi asks about trust only when a project has resources such as `.pi/settings.json`; for a project without them, run `/trust` in interactive Pi to apply its review settings. A one-time `--approve` does not apply them.

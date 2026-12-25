@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { reviewRunOutputSchema } from "@mrclrchtr/supi-agent-runtime/api";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
+import { Value } from "typebox/value";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fullReport,
@@ -9,6 +12,7 @@ import {
   text,
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
+import { fakeIssue } from "../helpers/github-issue.ts";
 import { changeTask, createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -27,7 +31,14 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const { inspectTarget, resultsOf, startReview, submitSuccess } = createReviewFollowUpHelpers(sdk);
+const {
+  inspectTarget,
+  resultsOf,
+  startReview,
+  submitSuccess,
+  submitVerification,
+  verificationBaseline,
+} = createReviewFollowUpHelpers(sdk);
 
 async function startHarness(options: ReviewHarnessExtras = {}): Promise<BackgroundHarness> {
   harness = await reviewHarness(sdk, {}, options);
@@ -58,7 +69,123 @@ const projectProfile = JSON.stringify({
   sources: [{ path: "rules.md" }],
 });
 
+const issueSource = { githubIssue: "owner/repo#123", section: ["Acceptance"] };
+
+const sha256 = (body: string) => createHash("sha256").update(body).digest("hex");
+
 describe("Review Follow-up criteria refresh", () => {
+  it("retries a failed issue refresh from the previous conversation and compares successive bodies", async () => {
+    const current = await startHarness({ persistentParent: true });
+    const { update, fail } = fakeIssue();
+    const original = "# Acceptance\nRequire labeled output.\n";
+    const revised = "# Acceptance\nRequire raw output.\n";
+    update(original);
+    const task = { ...stateTask(), sources: [issueSource] };
+    const first = await startReview(current, { target: {}, tasks: [task] }, 0);
+    inspectTarget(first.child);
+    await submitSuccess(first.child);
+    const fresh = await first.pending;
+    const output = JSON.parse(JSON.stringify(fresh.structuredContent));
+    expect(Value.Check(reviewRunOutputSchema, output)).toBe(true);
+    expect(output).toMatchObject({
+      results: [
+        { issueSources: [{ githubIssue: issueSource.githubIssue, sha256: sha256(original) }] },
+      ],
+    });
+    expect(JSON.stringify(output)).not.toContain("Require labeled output.");
+    const initial = resultsOf(fresh)[0];
+    const conversationId = initial?.conversationId;
+    const checkpoint = initial?.checkpoint as { checkpointId: string };
+    const request = { mode: "foreground", target: {}, tasks: [{ continue: { conversationId } }] };
+
+    await current.reopenParent();
+    fail();
+    await expect(current.invoke("review_run", request)).rejects.toThrow(/issue|gh/i);
+    expect(current.children).toHaveLength(1);
+
+    update(revised);
+    const retry = await startReview(current, request, 1);
+    expect(latestUserPrompt(retry.child)).toContain("Require raw output.");
+    expect(latestUserPrompt(retry.child)).not.toContain("Require labeled output.");
+    inspectTarget(retry.child);
+    await submitSuccess(retry.child);
+    expect(resultsOf(await retry.pending)[0]).toMatchObject({
+      conversationId,
+      checkpoint: { parentCheckpointId: checkpoint.checkpointId },
+      issueSources: [{ sha256: sha256(revised), selections: [["Acceptance"]] }],
+      criteriaChanges: [
+        {
+          kind: "github-issue",
+          status: "changed",
+          previousSha256: sha256(original),
+          currentSha256: sha256(revised),
+        },
+      ],
+    });
+
+    const unchanged = await startReview(current, request, 2);
+    inspectTarget(unchanged.child);
+    await submitSuccess(unchanged.child);
+    const result = resultsOf(await unchanged.pending)[0];
+    expect(result?.issueSources).toMatchObject([{ sha256: sha256(revised) }]);
+    expect(result?.criteriaChanges ?? []).toEqual([]);
+  });
+
+  it("verifies only against approvals in the latest selected issue section", async () => {
+    const current = await startHarness();
+    const cwd = current.ctx.cwd;
+    const { update } = fakeIssue();
+    const stale = "Alice accepts the frozen value for the preview.";
+    const excluded = "Alice accepts the frozen value for the beta.";
+    const decision = "Alice accepts the frozen value for this release.";
+    const original = `# Acceptance\n${stale}\n`;
+    const revised = `# Acceptance\n${decision}\n# Notes\n${excluded}\n`;
+    update(original);
+    const task = { ...changeTask(), sources: [issueSource] };
+    const { report } = await verificationBaseline(current, task);
+    const conversationId = resultsOf(report)[0]?.conversationId;
+
+    update(revised);
+    writeFileSync(join(cwd, "tracked.txt"), "frozen for release\n");
+    git(cwd, "commit", "-am", "C");
+    const { child, pending } = await startReview(
+      current,
+      { tasks: [{ verify: { conversationId } }] },
+      1,
+    );
+    const prompt = latestUserPrompt(child);
+    expect(prompt).toContain(decision);
+    expect(prompt).not.toContain(stale);
+    expect(prompt).not.toContain(excluded);
+    inspectTarget(child, "tracked.txt", "frozen for release\n");
+    const accept = (quote: string) =>
+      submitVerification(child, {
+        reconciliation: [
+          {
+            reference: "F1",
+            disposition: "accepted",
+            explanation: "Authorized exception",
+            authorization: { by: "Alice", quote },
+          },
+        ],
+      });
+    await expect(accept(stale)).rejects.toThrow(/authorization/i);
+    await expect(accept(excluded)).rejects.toThrow(/authorization/i);
+    await accept(decision);
+    child.finish("Checked tracked.txt");
+    expect(resultsOf(await pending)[0]).toMatchObject({
+      outcome: "verified",
+      issueSources: [{ sha256: sha256(revised), selections: [["Acceptance"]] }],
+      criteriaChanges: [
+        {
+          kind: "github-issue",
+          previousSha256: sha256(original),
+          currentSha256: sha256(revised),
+        },
+      ],
+    });
+  });
+
   it("continues a state follow-up with selection headings beyond former checkpoint limits", async () => {
     const current = await startHarness();
     const heading = "R".repeat(600);

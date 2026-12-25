@@ -204,6 +204,7 @@ export async function resolvePreparedCriteria(options: {
       projectProfileIds: options.projectProfileIds,
       requiredProjectProfileIds: requiredProfiles,
       snapshot: options.snapshot,
+      signal: options.signal,
     });
   } catch (error) {
     const cleanupWarning = await options.workspace.cleanup();

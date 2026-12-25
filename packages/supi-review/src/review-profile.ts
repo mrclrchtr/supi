@@ -3,7 +3,7 @@ import { join, sep, win32 } from "node:path";
 import { REVIEW_LIMITS } from "./review-limits.ts";
 import { normalizeRepositoryRelativePath } from "./review-path.ts";
 import { sha256 } from "./target/hash.ts";
-import type { ReviewSource } from "./types.ts";
+import type { GitHubIssueSource, ReviewSource } from "./types.ts";
 
 /** Reject unknown fields rather than silently dropping constraints from a profile. */
 function strictObject(value: unknown, keys: string[], label: string): Record<string, unknown> {
@@ -14,28 +14,52 @@ function strictObject(value: unknown, keys: string[], label: string): Record<str
   return value as Record<string, unknown>;
 }
 
-/** Validate the same reference grammar for profiles and caller-supplied sources. */
-export function parseSources(value: unknown): ReviewSource[] {
+/** GitHub owner/repository and a positive decimal issue number, never a URL. */
+export const GITHUB_ISSUE_PATTERN = /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\/[a-zA-Z0-9._-]+#[1-9][0-9]*$/;
+
+/** Canonical identity for fetching and comparing a task's GitHub issue references. */
+export function parseGitHubIssue(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    !GITHUB_ISSUE_PATTERN.test(value) ||
+    !Number.isSafeInteger(Number(value.slice(value.indexOf("#") + 1))) ||
+    /\/\.{1,2}#/.test(value)
+  )
+    throw new Error("Invalid githubIssue: expected owner/repo#123.");
+  return value.toLowerCase();
+}
+
+/** Profiles admit only repository files; callers may also select current GitHub issues. */
+export function parseSources(value: unknown): ReviewSource[];
+export function parseSources(value: unknown, origin: "task"): (ReviewSource | GitHubIssueSource)[];
+export function parseSources(
+  value: unknown,
+  origin?: "task",
+): (ReviewSource | GitHubIssueSource)[] {
   if (!Array.isArray(value) || !value.length) throw new Error("sources must be a non-empty array.");
+  const keys = origin === "task" ? ["path", "githubIssue", "section"] : ["path", "section"];
   return value.map((item, index) => {
-    const { path, section } = strictObject(item, ["path", "section"], `sources[${index}]`);
-    if (
-      typeof path !== "string" ||
-      !path.trim() ||
-      path.length > REVIEW_LIMITS.criteriaPathCharacters
-    )
-      throw new Error(`Invalid sources[${index}].path.`);
+    const source = strictObject(item, keys, `sources[${index}]`);
+    const { path, section } = source;
     if (
       section !== undefined &&
       (!Array.isArray(section) ||
         !section.length ||
         section.some((h) => typeof h !== "string" || !h.trim()))
     )
-      throw new Error(`${path}: section must be a non-empty path of heading names.`);
-    return {
-      path: normalizeRepositoryRelativePath(path),
-      ...(section ? { section: [...section] } : {}),
-    };
+      throw new Error(`sources[${index}]: section must be a non-empty path of heading names.`);
+    const selection = section ? { section: [...section] } : {};
+    if (Object.hasOwn(source, "githubIssue")) {
+      if ("path" in source) throw new Error(`sources[${index}]: choose path or githubIssue.`);
+      return { githubIssue: parseGitHubIssue(source.githubIssue), ...selection };
+    }
+    if (
+      typeof path !== "string" ||
+      !path.trim() ||
+      path.length > REVIEW_LIMITS.criteriaPathCharacters
+    )
+      throw new Error(`Invalid sources[${index}].path.`);
+    return { path: normalizeRepositoryRelativePath(path), ...selection };
   });
 }
 

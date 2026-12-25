@@ -1,21 +1,16 @@
 import type {
   ReviewCriteriaChange,
   ReviewCriteriaIdentity,
+  ReviewIssueIdentity,
   ReviewProfileIdentity,
 } from "../criteria-types.ts";
 import type { ReviewTask } from "../types.ts";
 import type { TaskCriteria } from "./criteria.ts";
-import { sha256 } from "./hash.ts";
+import { excerptSha256, sha256 } from "./hash.ts";
 import { instructionFilesForMode, type ReviewInstructionFiles } from "./instruction-files.ts";
 
 function comparePath(left: { path: string }, right: { path: string }): number {
   return left.path.localeCompare(right.path, "en");
-}
-
-function excerptSha256(
-  excerpts: readonly { headingPath: readonly string[]; text: string }[],
-): string {
-  return sha256(JSON.stringify(excerpts.map(({ headingPath, text }) => [headingPath, text])));
 }
 
 function sameSelections(
@@ -64,6 +59,13 @@ export function buildReviewCriteriaIdentity(
         excerptSha256: excerptSha256(file.excerpts),
       }))
       .sort(comparePath),
+    ...(criteria?.issues?.length
+      ? {
+          issueSources: criteria.issues
+            .map(({ identity }) => structuredClone(identity))
+            .sort((a, b) => a.githubIssue.localeCompare(b.githubIssue, "en")),
+        }
+      : {}),
     instructionFiles: {
       ...(effectiveInstructions.root
         ? {
@@ -175,58 +177,59 @@ function pushPackagedChanges(
   }
 }
 
-function criteriaFileChanged(
-  previous: ReviewCriteriaIdentity["files"][number],
-  current: ReviewCriteriaIdentity["files"][number],
-): boolean {
-  return (
-    previous.sha256 !== current.sha256 ||
-    previous.excerptSha256 !== current.excerptSha256 ||
-    !sameSelections(previous.selections, current.selections)
-  );
+type CriteriaSource = ReviewCriteriaIdentity["files"][number] | ReviewIssueIdentity;
+
+function sourceKey(source: CriteriaSource): string {
+  return "githubIssue" in source ? source.githubIssue : source.path;
 }
 
-function pushCriteriaFileChanges(
+function sourceStatus(last?: CriteriaSource, next?: CriteriaSource) {
+  if (!last) return "added";
+  if (!next) return "removed";
+  return "changed";
+}
+
+function pushSourceChanges(
   changes: ReviewCriteriaChange[],
-  previous: ReviewCriteriaIdentity["files"],
-  current: ReviewCriteriaIdentity["files"],
+  previous: readonly CriteriaSource[],
+  current: readonly CriteriaSource[],
 ): void {
-  const before = new Map(previous.map((file) => [file.path, file]));
-  const after = new Map(current.map((file) => [file.path, file]));
-  for (const path of sortedUnion(before.keys(), after.keys())) {
-    const last = before.get(path);
-    const next = after.get(path);
-    if (!last && next) {
-      changes.push({
-        kind: "criteria-file",
-        path,
-        status: "added",
-        currentSha256: next.sha256,
-        currentExcerptSha256: next.excerptSha256,
-        currentSelections: next.selections,
-      });
-    } else if (last && !next) {
-      changes.push({
-        kind: "criteria-file",
-        path,
-        status: "removed",
-        previousSha256: last.sha256,
-        previousExcerptSha256: last.excerptSha256,
-        previousSelections: last.selections,
-      });
-    } else if (last && next && criteriaFileChanged(last, next)) {
-      changes.push({
-        kind: "criteria-file",
-        path,
-        status: "changed",
-        previousSha256: last.sha256,
-        currentSha256: next.sha256,
-        previousExcerptSha256: last.excerptSha256,
-        currentExcerptSha256: next.excerptSha256,
-        previousSelections: last.selections,
-        currentSelections: next.selections,
-      });
+  const before = new Map(previous.map((source) => [sourceKey(source), source]));
+  const after = new Map(current.map((source) => [sourceKey(source), source]));
+  for (const key of sortedUnion(before.keys(), after.keys())) {
+    const last = before.get(key);
+    const next = after.get(key);
+    const source = next ?? last;
+    if (!source) continue;
+    if (
+      last &&
+      next &&
+      last.sha256 === next.sha256 &&
+      last.excerptSha256 === next.excerptSha256 &&
+      sameSelections(last.selections, next.selections)
+    ) {
+      continue;
     }
+    changes.push({
+      ...("githubIssue" in source
+        ? { kind: "github-issue" as const, githubIssue: key }
+        : { kind: "criteria-file" as const, path: key }),
+      status: sourceStatus(last, next),
+      ...(last
+        ? {
+            previousSha256: last.sha256,
+            previousExcerptSha256: last.excerptSha256,
+            previousSelections: last.selections,
+          }
+        : {}),
+      ...(next
+        ? {
+            currentSha256: next.sha256,
+            currentExcerptSha256: next.excerptSha256,
+            currentSelections: next.selections,
+          }
+        : {}),
+    });
   }
 }
 
@@ -309,7 +312,8 @@ export function diffReviewCriteria(
   const changes: ReviewCriteriaChange[] = [];
   pushProfileChanges(changes, previous.profile, current.profile);
   pushPackagedChanges(changes, previous.packaged, current.packaged);
-  pushCriteriaFileChanges(changes, previous.files, current.files);
+  pushSourceChanges(changes, previous.files, current.files);
+  pushSourceChanges(changes, previous.issueSources ?? [], current.issueSources ?? []);
   pushInstructionFileChanges(changes, previous.instructionFiles, current.instructionFiles);
   return changes;
 }

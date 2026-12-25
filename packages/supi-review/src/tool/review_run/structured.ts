@@ -47,7 +47,16 @@ function publicFinding({
 
 /** Project both live and checkpoint-bearing results without spreading session or evidence data. */
 function publicTask(task: ReviewTaskResult) {
-  const identity = { taskId: task.taskId, mode: task.mode };
+  const identity = {
+    taskId: task.taskId,
+    mode: task.mode,
+    ...(task.issueSources && {
+      issueSources: task.issueSources.map((issue) => ({
+        ...issue,
+        selections: issue.selections.map((section) => section && [...section]),
+      })),
+    }),
+  };
   const { status } = task;
   if (status === "failed") return { ...identity, status, failureCode: task.failureCode };
   if (status === "timeout") return { ...identity, status, timeoutMs: task.timeoutMs };

@@ -9,6 +9,16 @@ export interface ReviewProfileIdentity {
   readonly manifest?: { readonly path: string; readonly sha256: string };
 }
 
+/** Checkpoint metadata for a resolved GitHub issue, without its body or excerpts. */
+export interface ReviewIssueIdentity {
+  readonly githubIssue: string;
+  readonly url: string;
+  readonly fetchedAt: string;
+  readonly sha256: string;
+  readonly excerptSha256: string;
+  readonly selections: readonly (readonly string[] | null)[];
+}
+
 /** Durable identity of one task's resolved Review Criteria at a checkpoint. */
 export interface ReviewCriteriaIdentity {
   readonly profile?: ReviewProfileIdentity;
@@ -22,6 +32,7 @@ export interface ReviewCriteriaIdentity {
     readonly sha256: string;
     readonly excerptSha256: string;
   }[];
+  readonly issueSources?: readonly ReviewIssueIdentity[];
   readonly instructionFiles: {
     readonly root?: {
       readonly path: string;
@@ -58,6 +69,17 @@ export type ReviewCriteriaChange =
   | {
       readonly kind: "criteria-file";
       readonly path: string;
+      readonly status: ReviewCriteriaFileStatus;
+      readonly previousSha256?: string;
+      readonly currentSha256?: string;
+      readonly previousExcerptSha256?: string;
+      readonly currentExcerptSha256?: string;
+      readonly previousSelections?: readonly (readonly string[] | null)[];
+      readonly currentSelections?: readonly (readonly string[] | null)[];
+    }
+  | {
+      readonly kind: "github-issue";
+      readonly githubIssue: string;
       readonly status: ReviewCriteriaFileStatus;
       readonly previousSha256?: string;
       readonly currentSha256?: string;

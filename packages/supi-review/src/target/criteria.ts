@@ -1,7 +1,7 @@
 import { resolveInstructionFileNames } from "@mrclrchtr/supi-code-intelligence/instruction-files";
 import { loadAutomaticExclusionPatterns, type SupiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { Lexer } from "marked";
-import type { ReviewProfileIdentity } from "../criteria-types.ts";
+import type { ReviewIssueIdentity, ReviewProfileIdentity } from "../criteria-types.ts";
 import { packageProfiles, readPackageInstructions } from "../package-profiles.ts";
 import { REVIEW_LIMITS } from "../review-limits.ts";
 import { readFrozenCriteriaFile, readProfile } from "../review-profile.ts";
@@ -12,7 +12,8 @@ import type {
   ReviewSource,
   ReviewTask,
 } from "../types.ts";
-import { sha256 } from "./hash.ts";
+import { type FrozenIssue, freezeIssues } from "./github-issue.ts";
+import { excerptSha256, sha256 } from "./hash.ts";
 import { type EmbeddedInstructionFile, selectReviewInstructionFiles } from "./instruction-files.ts";
 
 /** The resolved heading path can be longer than the caller's unique suffix. */
@@ -32,6 +33,8 @@ export interface TaskCriteria {
     hash: string;
     excerpts: CriteriaExcerpt[];
   }[];
+  /** External criteria are never repository paths or Target Evidence. */
+  issues?: { identity: ReviewIssueIdentity; excerpts: CriteriaExcerpt[] }[];
   changed: string[];
 }
 
@@ -165,6 +168,7 @@ interface CriteriaContext {
   trust: SupiProjectTrust;
   embedded?: EmbeddedInstructionFile;
   changes: Set<string>;
+  issues: ReadonlyMap<string, FrozenIssue>;
 }
 
 function addSource(paths: Map<string, (string[] | null)[]>, { path, section }: ReviewSource): void {
@@ -219,7 +223,12 @@ function selectionFor(task: ReviewTask, context: CriteriaContext) {
   if (builtin && task.mode === "state" && !project)
     throw new Error("Built-in Review Profiles require change mode.");
   const resolved = resolveSelectedProfile({ task, context, builtin, project, paths, selected });
-  for (const source of task.sources ?? []) addSource(paths, source);
+  const issues = new Map<string, (string[] | null)[]>();
+  for (const source of task.sources ?? []) {
+    if ("githubIssue" in source)
+      addSource(issues, { path: source.githubIssue, section: source.section });
+    else addSource(paths, source);
+  }
   const packaged = resolved.method ? readPackageInstructions(resolved.method) : [];
   const profile: ReviewProfileIdentity | undefined = task.profile
     ? {
@@ -228,22 +237,24 @@ function selectionFor(task: ReviewTask, context: CriteriaContext) {
         ...(resolved.manifest ? { manifest: resolved.manifest } : {}),
       }
     : undefined;
-  return { paths, selected, packaged, ...(profile ? { profile } : {}) };
+  return { paths, issues, selected, packaged, ...(profile ? { profile } : {}) };
 }
 
 function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
   const { root, embedded, changes } = context;
-  const { paths, selected, packaged, profile } = selectionFor(task, context);
+  const { paths, issues, selected, packaged, profile } = selectionFor(task, context);
   const files: TaskCriteria["files"] = [];
   let bytes = packaged.reduce((sum, file) => sum + Buffer.byteLength(file.text), 0);
   if (bytes > REVIEW_LIMITS.criteriaBytes)
     throw new Error("Packaged criteria exceed the size limit.");
-  for (const [path, selections] of paths) {
-    const { content, dependencies } = readFrozenCriteriaFile(root, path);
-    for (const dependency of dependencies) selected.add(dependency);
-    if (!content.trim()) throw new Error(`Empty review file: ${path}`);
+  function select(
+    path: string,
+    content: string,
+    selections: (string[] | null)[],
+    alreadyEmbedded = false,
+  ) {
     const excerpts = selectSectionExcerpts(path, content.replace(/\r\n?/g, "\n"), selections);
-    if (embedded?.path === path && embedded.content === content) excerpts.length = 0;
+    if (alreadyEmbedded) return [];
     for (const excerpt of excerpts)
       bytes +=
         Buffer.byteLength(excerpt.text) +
@@ -252,9 +263,32 @@ function resolveTask(task: ReviewTask, context: CriteriaContext): TaskCriteria {
       throw new Error(
         `Criteria through ${path} require ${bytes} bytes (limit ${REVIEW_LIMITS.criteriaBytes}). Select smaller sections.`,
       );
+    return excerpts;
+  }
+  for (const [path, selections] of paths) {
+    const { content, dependencies } = readFrozenCriteriaFile(root, path);
+    for (const dependency of dependencies) selected.add(dependency);
+    if (!content.trim()) throw new Error(`Empty review file: ${path}`);
+    const excerpts = select(
+      path,
+      content,
+      selections,
+      embedded?.path === path && embedded.content === content,
+    );
     files.push({ path, selections, hash: sha256(content), excerpts });
   }
+  const resolvedIssues = Array.from(issues, ([ref, selections]) => {
+    const issue = context.issues.get(ref);
+    if (!issue) throw new Error(`Missing GitHub issue: ${ref}`);
+    const { body, ...source } = issue;
+    const excerpts = select(ref, body, selections);
+    return {
+      identity: { ...source, selections, excerptSha256: excerptSha256(excerpts) },
+      excerpts,
+    };
+  });
   return {
+    ...(resolvedIssues.length ? { issues: resolvedIssues } : {}),
     ...(profile ? { profile } : {}),
     files,
     packaged,
@@ -270,6 +304,7 @@ export async function resolveReviewCriteria(input: {
   scope: ReviewScope;
   trust: SupiProjectTrust;
   snapshot: ReviewSnapshot;
+  signal?: AbortSignal;
   projectProfileIds?: readonly string[];
   /** Profiles originally resolved as project overrides that must not fall back to package defaults. */
   requiredProjectProfileIds?: readonly string[];
@@ -301,6 +336,7 @@ export async function resolveReviewCriteria(input: {
     projectProfileIds: input.projectProfileIds,
     requiredProjectProfileIds: input.requiredProjectProfileIds,
     embedded: instructionFiles.root,
+    issues: await freezeIssues(input.review, input.signal),
     changes: new Set(input.snapshot.changes.map((change) => change.path)),
   };
   for (const task of input.review.tasks) {

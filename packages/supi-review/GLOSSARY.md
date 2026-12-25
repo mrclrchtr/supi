@@ -105,7 +105,7 @@ Requirements used to evaluate Target Evidence. They come from the Review Task, f
 _Avoid_: ambient context, task summary
 
 **Review Criteria Source**:
-An authoritative issue, specification, repository document or document section from which **Review Criteria** derive. A **Review Task** can name it directly or through a **Review Profile**.
+An authoritative issue, specification, repository document or document section from which **Review Criteria** derive. A **Review Task** can select a GitHub issue body or section directly, and a repository file or section directly or through a **Review Profile**.
 _Avoid_: shared context, Reviewer Packet
 
 **Review Criteria Change**:

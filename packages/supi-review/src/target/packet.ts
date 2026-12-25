@@ -1,5 +1,5 @@
 import type { AcceptedLimitation } from "../assessment.ts";
-import { formatCriteriaChange } from "../criteria-change-format.ts";
+import { criteriaChangeSection, formatIssueSource } from "../criteria-change-format.ts";
 import type { ReviewCriteriaChange } from "../criteria-types.ts";
 import type { ReviewPredecessorFinding } from "../reconciliation-types.ts";
 import type {
@@ -247,22 +247,6 @@ function reconciliationSection(targets: readonly ReviewPredecessorFinding[]): st
   return parts;
 }
 
-function criteriaChangeSection(changes: readonly ReviewCriteriaChange[]): string[] {
-  if (changes.length === 0) {
-    return [
-      "",
-      "## Review Criteria changes",
-      "The Review Criteria and applicable Repository Instruction Files are unchanged from the previous Review Task. Current criteria in this packet govern the entire Review Follow-up.",
-    ];
-  }
-  return [
-    "",
-    "## Review Criteria changes",
-    "The Review Criteria changed since the previous Review Task. These differences are context only: the current criteria and Repository Instruction Files in this packet govern the entire Review Follow-up, not historical text.",
-    ...changes.map((change) => `- ${formatCriteriaChange(change, { detail: true })}.`),
-  ];
-}
-
 function criteriaSection(
   task: ReviewTask,
   criteria: ReviewPacketWorkspace["criteria"],
@@ -283,12 +267,19 @@ function criteriaSection(
     const fence = fenceFor(text);
     parts.push(`Package: supi-review/${path}; SHA-256: ${sha256(text)}`, fence, text, fence);
   }
+  for (const { identity, excerpts } of criteria.issues ?? []) {
+    parts.push(formatIssueSource(identity));
+    appendExcerpts(excerpts);
+  }
   for (const file of criteria.files) {
     parts.push(
       `Source: ${JSON.stringify(file.path)}; SHA-256: ${file.hash}; sections (null = entire file): ${JSON.stringify(file.selections)}`,
     );
     if (!file.excerpts.length) parts.push("See the embedded repository instructions above.");
-    for (const { headingPath, text } of file.excerpts) {
+    appendExcerpts(file.excerpts);
+  }
+  function appendExcerpts(excerpts: { headingPath: string[]; text: string }[]) {
+    for (const { headingPath, text } of excerpts) {
       if (headingPath.length) parts.push(`Section: ${JSON.stringify(headingPath.join(" › "))}`);
       const fence = fenceFor(text);
       parts.push(fence, text, fence);

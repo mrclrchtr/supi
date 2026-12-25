@@ -7,22 +7,37 @@ import {
 } from "../../reconciliation-types.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 
-const sourceSchema = Type.Object(
-  {
-    path: Type.String({
-      maxLength: REVIEW_LIMITS.criteriaPathCharacters,
-      pattern: "\\S",
-      description: "Repository-relative file in the frozen after state.",
-    }),
-    section: Type.Optional(
-      Type.Array(Type.String({ pattern: "\\S" }), {
-        minItems: 1,
-        description: "Markdown heading path, outermost first. Omit for the whole file.",
-      }),
-    ),
-  },
-  { additionalProperties: false },
+import { GITHUB_ISSUE_PATTERN } from "../../review-profile.ts";
+
+const section = Type.Optional(
+  Type.Array(Type.String({ pattern: "\\S" }), {
+    minItems: 1,
+    description: "Markdown heading path, outermost first. Omit for the whole file or body.",
+  }),
 );
+const sourceSchema = Type.Union([
+  Type.Object(
+    {
+      path: Type.String({
+        maxLength: REVIEW_LIMITS.criteriaPathCharacters,
+        pattern: "\\S",
+        description: "Repository-relative file in the frozen after state.",
+      }),
+      section,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      githubIssue: Type.String({
+        pattern: GITHUB_ISSUE_PATTERN.source,
+        description: "owner/repo#123. Current issue body, refreshed on continue and verify.",
+      }),
+      section,
+    },
+    { additionalProperties: false },
+  ),
+]);
 
 const conversationId = Type.String({
   minLength: 1,
@@ -89,7 +104,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
     maxLength: REVIEW_LIMITS.taskInstructionCharacters,
     pattern: "\\S",
     description:
-      "Review objective and criteria. Repository instruction files are supplied automatically. Use sources for repository rules; quote applicable requirements from external sources with section headings. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
+      "Review objective and criteria. Repository instruction files are supplied automatically. Use sources for repository rules and GitHub issues; quote applicable requirements from other external sources with section headings. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
   });
   const reviewTaskSchema = Type.Object(
     {

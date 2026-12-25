@@ -5,6 +5,7 @@
 - **Breaking:** `review_run` and `agent_result` now show a compact overview even for short or partial review reports. Update prompts and scripts that expect inline summaries or descriptions: read the full file for task summaries. For individual findings, use `read` with the private report path and each finding's 1-based `offset` and `limit` (line count), or read the whole file in pages. If the file cannot be written, check the inline report for a truncation warning. Consumers of `structuredContent` need no change.
 - **Breaking:** Review scope, finding locations and reviewer reads now treat a leading `@` as part of the path. Replace `@src/file.ts` with `src/file.ts` in saved requests and instructions unless the directory is named `@src`.
 
+- `review_run` can now use GitHub.com issue bodies or sections alongside repository files. It fetches each issue once per review with your `gh` credentials and refreshes it on follow-up. Selected text goes to reviewer providers and can be saved in your Pi session.
 - Reviewers with Codemode enabled now get a hint to locate relevant symbols or headings and return only the excerpts needed.
 
 - Review reports now explain recognized provider errors such as `ModelDeprecated` without quoting private error text. Second opinion slots show local availability, not provider health.

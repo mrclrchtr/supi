@@ -34,7 +34,7 @@ function normalizeTask(task: unknown): ReviewTask {
       : requiredString(task.instructions, "Review Task instructions");
   const profile =
     task.profile === undefined ? undefined : requiredString(task.profile, "Review Profile");
-  const sources = task.sources === undefined ? undefined : parseSources(task.sources);
+  const sources = task.sources === undefined ? undefined : parseSources(task.sources, "task");
   const mode = task.mode;
   if (mode !== "change" && mode !== "state") {
     throw new Error('Review task mode must be "change" or "state".');

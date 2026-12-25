@@ -4,6 +4,24 @@ const closed = { additionalProperties: false };
 const count = Type.Integer({ minimum: 0 });
 const mode = Type.Enum(["change", "state"]);
 const identity = { taskId: Type.String(), mode };
+const settled = {
+  ...identity,
+  issueSources: Type.Optional(
+    Type.Array(
+      Type.Object(
+        {
+          githubIssue: Type.String(),
+          url: Type.String(),
+          fetchedAt: Type.String(),
+          sha256: Type.String(),
+          excerptSha256: Type.String(),
+          selections: Type.Array(Type.Union([Type.Array(Type.String()), Type.Null()])),
+        },
+        closed,
+      ),
+    ),
+  ),
+};
 const workspaceReceipt = Type.Object(
   {
     fromCommit: Type.Optional(Type.String()),
@@ -37,7 +55,7 @@ const finding = Type.Object(
 );
 
 const completed = {
-  ...identity,
+  ...settled,
   status: Type.Literal("completed"),
   conversationId: Type.Optional(Type.String()),
   checkpointUnavailable: Type.Optional(Type.Enum(["missing-context", "empty-delta"])),
@@ -111,9 +129,9 @@ const result = Type.Union([
     },
     closed,
   ),
-  Type.Object({ ...identity, status: Type.Literal("failed"), failureCode: Type.String() }, closed),
-  Type.Object({ ...identity, status: Type.Literal("timeout"), timeoutMs: count }, closed),
-  Type.Object({ ...identity, status: Type.Literal("canceled") }, closed),
+  Type.Object({ ...settled, status: Type.Literal("failed"), failureCode: Type.String() }, closed),
+  Type.Object({ ...settled, status: Type.Literal("timeout"), timeoutMs: count }, closed),
+  Type.Object({ ...settled, status: Type.Literal("canceled") }, closed),
 ]);
 
 const report = {

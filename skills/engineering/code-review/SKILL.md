@@ -29,7 +29,7 @@ Then check for commits the fixed point already holds under other hashes: `git ch
 
 Look for the originating spec, in this order:
 
-1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
+1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.). Resolve the repository and number. Use the tracker workflow when you need more detail.
 2. A path the user passed as an argument.
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
 4. If nothing is found, ask the user where the spec is. If they say there isn't one, record "no spec available".
@@ -73,7 +73,8 @@ The reviewer reconciles each direct predecessor finding and carried unverified o
 The Review supplies repository instruction files for changed paths. For fresh tasks add the applicable standards from step 3 to Standards and the spec from step 2 to Spec:
 
 - For repository documents, use `sources` with paths relative to the frozen after state, e.g. `[{"path":"docs/standards.md","section":["Frontend","Tests"]}]`.
-- Quote external material (including fetched issue requirements) in the task's `instructions`. Add only change-specific guidance, not a checklist or axis brief.
+- For GitHub.com issue bodies, add `{"githubIssue":"owner/repo#123","section":["Acceptance"]}` to each relevant task's `sources` instead of quoting the text. Omit `section` for the whole body. Each Review, including integration, `continue` and `verify`, fetches the latest body once per issue. Check reported changes before relying on earlier decisions.
+- Quote other external criteria, including relevant issue comments, in the task's `instructions`. Add only change-specific guidance, not a checklist or axis brief.
 
 **Review Pilot:** For a fresh committed change when `review_run` lists pilot slots, choose zero, one or two available slots based on risk, uncertain coverage and the value of independent inspection. Respect user instructions, project trust and provider permissions. This includes private repositories: evidence can reach those providers without a per-run prompt. Record the choice in `selectedSlots` on the primary Review (`[]` for none).
 

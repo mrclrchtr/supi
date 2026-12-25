@@ -1,5 +1,5 @@
 import { type AcceptedLimitation, carriesOnEscalation } from "../../assessment.ts";
-import { formatCriteriaChange } from "../../criteria-change-format.ts";
+import { formatCriteriaChange, formatIssueSource } from "../../criteria-change-format.ts";
 import {
   type ReviewFindingDispositionKind,
   type ReviewFindingReconciliation,
@@ -77,7 +77,8 @@ export function formatTargetDivergence(
 
 /** Keep criteria changes ahead of findings so a long task report cannot bury another task's notice. */
 export function formatChangedCriteria(results: ReviewTaskResult[]): string[] {
-  return results.flatMap(({ taskId, changedCriteriaFiles, criteriaChanges }) => [
+  return results.flatMap(({ taskId, changedCriteriaFiles, criteriaChanges, issueSources }) => [
+    ...(issueSources ?? []).map((issue) => `Source (${taskId}): ${formatIssueSource(issue)}`),
     ...(changedCriteriaFiles?.length
       ? [
           `Changed criteria files (${taskId}): ${changedCriteriaFiles.map((path) => JSON.stringify(path)).join(", ")}`,

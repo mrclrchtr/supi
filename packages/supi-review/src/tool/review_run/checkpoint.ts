@@ -91,7 +91,14 @@ export function reviewCriteriaDigest(
         profile: task.profile ?? null,
         sources: task.sources ?? null,
       },
-      criteria: criteria ?? null,
+      criteria: criteria?.issues
+        ? {
+            ...criteria,
+            issues: criteria.issues.map(
+              ({ identity: { fetchedAt: _time, ...identity } }) => identity,
+            ),
+          }
+        : (criteria ?? null),
       instructionFiles: effectiveInstructionFiles(instructionFiles, task.mode),
     }),
   );

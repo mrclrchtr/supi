@@ -1,4 +1,26 @@
-import type { ReviewCriteriaChange } from "./criteria-types.ts";
+import type { ReviewCriteriaChange, ReviewIssueIdentity } from "./criteria-types.ts";
+
+/** Include the same provenance in reviewer packets and caller reports, never the body. */
+export function formatIssueSource(issue: ReviewIssueIdentity): string {
+  return `GitHub issue ${issue.githubIssue} (${issue.url}), fetched ${issue.fetchedAt}; SHA-256 ${issue.sha256}; sections (null = entire body): ${JSON.stringify(issue.selections)}; selected SHA-256 ${issue.excerptSha256}`;
+}
+
+/** Explain the precedence of the new criteria over checkpoint history in reviewer packets. */
+export function criteriaChangeSection(changes: readonly ReviewCriteriaChange[]): string[] {
+  if (changes.length === 0) {
+    return [
+      "",
+      "## Review Criteria changes",
+      "The Review Criteria and applicable Repository Instruction Files are unchanged from the previous Review Task. Current criteria in this packet govern the entire Review Follow-up.",
+    ];
+  }
+  return [
+    "",
+    "## Review Criteria changes",
+    "The Review Criteria changed since the previous Review Task. These differences are context only: the current criteria and Repository Instruction Files in this packet govern the entire Review Follow-up, not historical text.",
+    ...changes.map((change) => `- ${formatCriteriaChange(change, { detail: true })}.`),
+  ];
+}
 
 /** Presentation options for one structured Review Criteria change. */
 export interface CriteriaChangeFormatOptions {
@@ -8,8 +30,8 @@ export interface CriteriaChangeFormatOptions {
 
 function hashTransition(change: {
   readonly status: "added" | "removed" | "changed";
-  readonly previousSha256?: string;
-  readonly currentSha256?: string;
+  readonly previousSha256?: string | undefined;
+  readonly currentSha256?: string | undefined;
 }): string {
   if (change.status === "added") {
     return change.currentSha256 ? ` (SHA-256 ${change.currentSha256})` : "";
@@ -45,6 +67,14 @@ export function formatCriteriaChange(
       return `Packaged criteria ${JSON.stringify(change.path)} ${change.status}${detail ? hashTransition(change) : ""}`;
     case "criteria-file":
       return `Review Criteria source ${JSON.stringify(change.path)} ${change.status}${detail ? hashTransition(change) : ""}${selectionsNote(change)}`;
+    case "github-issue": {
+      const selected = hashTransition({
+        status: change.status,
+        previousSha256: change.previousExcerptSha256,
+        currentSha256: change.currentExcerptSha256,
+      });
+      return `GitHub issue ${change.githubIssue} ${change.status}; body${hashTransition(change)}; selected${selected}${selectionsNote(change)}`;
+    }
     case "instruction-file":
       return `Repository instruction file ${JSON.stringify(change.path)} ${change.status}${detail ? hashTransition(change) : ""}`;
   }

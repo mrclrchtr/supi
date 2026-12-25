@@ -1,5 +1,6 @@
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
+import { parseSources } from "../../src/review-profile.ts";
 import {
   parseRunReviewToolInput,
   runReviewSchema,
@@ -24,6 +25,48 @@ function freshTaskSchema(schema: unknown): TaskItemSchema {
 }
 
 describe("agent review schemas", () => {
+  it("accepts mixed task sources and canonicalizes issue references without changing headings", () => {
+    const file = { path: "rules.md" };
+    const issue = { githubIssue: "Example/My_Repo.js#123", section: ["Scope", "Tests"] };
+    const whole = { githubIssue: "example/other#7" };
+    const input = { tasks: [{ ...tasks[0], sources: [file, issue, whole] }] };
+    expect(Value.Check(runReviewSchema, input)).toBe(true);
+    expect(parseRunReviewToolInput(input).tasks).toMatchObject([
+      { task: { sources: [file, { ...issue, githubIssue: "example/my_repo.js#123" }, whole] } },
+    ]);
+    expect(() => parseSources([file, issue])).toThrow(/githubIssue/);
+  });
+
+  it("rejects ambiguous selectors and malformed issue sections in the published schema", () => {
+    const issue = { githubIssue: "owner/repo#1" };
+    for (const source of [
+      { ...issue, path: "rules.md" },
+      { ...issue, comment: 123 },
+      { section: ["Scope"] },
+      { ...issue, section: [] },
+      { ...issue, section: [" "] },
+    ]) {
+      expect(Value.Check(runReviewSchema, { tasks: [{ ...tasks[0], sources: [source] }] })).toBe(
+        false,
+      );
+    }
+  });
+
+  it("rejects invalid issue references before dispatch", () => {
+    for (const githubIssue of [
+      "https://github.com/owner/repo/issues/1",
+      "owner/../repo#1",
+      "owner/..#1",
+      "owner/repo#0",
+      "owner/repo#01",
+      "owner/repo#9007199254740992",
+      "owner/repo#1?comment=2",
+    ]) {
+      const input = { tasks: [{ ...tasks[0], sources: [{ githubIssue }] }] };
+      expect(() => parseRunReviewToolInput(input)).toThrow();
+    }
+  });
+
   it("publishes explicit working-tree and committed target sources", () => {
     const publishedSchema = JSON.stringify(runReviewSchema);
 

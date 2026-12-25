@@ -10,7 +10,7 @@ import type {
 import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
-import type { ReviewCriteriaChange } from "./criteria-types.ts";
+import type { ReviewCriteriaChange, ReviewIssueIdentity } from "./criteria-types.ts";
 import type {
   ReviewFindingReconciliation,
   ReviewObligation,
@@ -124,12 +124,18 @@ export interface ReviewSource {
   section?: string[];
 }
 
+/** A current GitHub issue body or exact Markdown heading path selected by the caller. */
+export interface GitHubIssueSource {
+  githubIssue: string;
+  section?: string[];
+}
+
 /** One independent caller-defined review objective. */
 export interface ReviewTask {
   id: string;
   instructions?: string;
   profile?: string;
-  sources?: ReviewSource[];
+  sources?: (ReviewSource | GitHubIssueSource)[];
   /** Required evidence view and finding policy. */
   mode: ReviewMode;
 }
@@ -345,6 +351,8 @@ export type ReviewerRunResult = ChildRunOutcome<ReviewerSubmission> & {
 export type ReviewCheckpointUnavailableReason = "missing-context" | "empty-delta";
 
 interface ReviewTaskResultIdentity {
+  /** External criteria provenance, even if the task has no checkpoint. */
+  issueSources?: ReviewIssueIdentity[];
   /** Changed inputs to this task's criteria, never included for state tasks. */
   changedCriteriaFiles?: string[];
   /** Current-review criteria differences from the previous follow-up checkpoint. */

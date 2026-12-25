@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { getAgentDir, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeIssue } from "../helpers/github-issue.ts";
 
 const mocks = vi.hoisted(() => ({
   runReviewer: vi.fn(),
@@ -104,6 +105,73 @@ describe("runReview exact Review Target workflow", () => {
     for (const release of releasePendingCatalogues) release();
     releasePendingCatalogues = [];
     rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["a PR", "body", { pull_request: {} }, /pull request/],
+    ["an empty body", null, {}, /empty/i],
+    [
+      "a transferred issue",
+      "# Rules",
+      { html_url: "https://github.com/other/repo/issues/1" },
+      /transfer/,
+    ],
+    ["missing headings", "# Other", {}, /missing section/],
+    ["ambiguous headings", "# Rules\na\n# Rules\nb", {}, /ambiguous section/],
+    ["the combined budget", `# Rules\n${"é".repeat(49995)}`, {}, /100000/],
+  ] as const)(
+    "rejects %s in issue criteria before dispatching siblings",
+    async (_, body, extra, reason) => {
+      fakeIssue().update(body, extra);
+      const result = await review(cwd, {}, [
+        stateTask,
+        {
+          ...stateTask,
+          id: "other",
+          sources: [{ path: "tracked.txt" }, { githubIssue: "owner/repo#123", section: ["Rules"] }],
+        },
+      ]);
+      expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
+      expect(mocks.runReviewer).not.toHaveBeenCalled();
+    },
+  );
+
+  it("freezes one issue per run, isolates sections and reports provenance without reviewer history", async () => {
+    const a = "## Mobile\nCheck touch targets.\n";
+    const b = "## Desktop\nCheck hover labels.\n";
+    const { calls, update, url } = fakeIssue();
+    update(a + b);
+    const githubIssue = "owner/repo#123";
+    const result = await review(
+      cwd,
+      {},
+      ["Mobile", "Desktop"].map((id) => ({
+        ...stateTask,
+        id,
+        sources: [{ githubIssue, section: [id] }],
+      })),
+    );
+    if (result.kind !== "completed") throw new Error(result.reason);
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0]).toContain("repos/owner/repo/issues/123");
+    const hash = createHash("sha256")
+      .update(a + b)
+      .digest("hex");
+    for (const [call] of mocks.runReviewer.mock.calls) {
+      const mobile = call.task.id === "Mobile";
+      expect(call.prompt).toContain(mobile ? a : b);
+      expect(call.prompt).not.toContain(mobile ? b : a);
+      expect(call.prompt).toContain(hash);
+    }
+    expect(result.details.results.map((r) => r.issueSources)).toEqual(
+      ["Mobile", "Desktop"].map((id) => [
+        expect.objectContaining({ githubIssue, url, sha256: hash, selections: [[id]] }),
+      ]),
+    );
+    expect(formatReviewBatch(result.details)).toContain(hash);
+    update("New requirements");
+    await review(cwd, {}, [{ ...stateTask, sources: [{ githubIssue }] }]);
+    expect(mocks.runReviewer.mock.calls.at(-1)?.[0].prompt).toContain("New requirements");
   });
 
   function profile(id: string, manifest: object) {
