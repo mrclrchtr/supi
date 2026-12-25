@@ -3,6 +3,12 @@
 import { MODEL_ONLY_RULE, MODEL_ONLY_TOOLS } from "./model-only-data.mjs";
 
 export const CODEMODE_VARIANTS = {
+  "codemode-locate-v1-snippet": {
+    toolSnippets: {
+      codemode:
+        "Run JavaScript that calls other tools. When looking for specific information, locate relevant symbols or headings first. Return only the excerpts needed to answer the question.",
+    },
+  },
   // Upper bound: the user tells the model to use scripts. Shows what a script saves on a task
   // before any rule has to make the model choose it.
   "codemode-forced-v1": {

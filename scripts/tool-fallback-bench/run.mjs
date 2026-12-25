@@ -82,12 +82,13 @@ const { values } = parseArgs({
 
 const VARIANT_EXTENSION = join(import.meta.dirname, "variant-extension.ts");
 const REPOSITORY = resolve(import.meta.dirname, "../..");
-const TEMPLATE = prepareTemplate(undefined, resolve(values["fixture-cache"]));
+const fixtureCache = resolve(values["fixture-cache"]);
 
 /** Changes of each task's reference solution; computing them proves that the solution applies. */
 const expectedByTask = new Map();
 function expectedOf(task) {
-  if (!expectedByTask.has(task.id)) expectedByTask.set(task.id, expectedChanges(task, TEMPLATE));
+  if (!expectedByTask.has(task.id))
+    expectedByTask.set(task.id, expectedChanges(task, prepareTemplate(task.fixture, fixtureCache)));
   return expectedByTask.get(task.id);
 }
 
@@ -162,7 +163,7 @@ async function runOne({ task, variantId, index, out, pi }) {
   const dir = join(root, "repo");
   const sessions = join(root, "sessions");
   mkdirSync(sessions, { recursive: true });
-  createFixture(dir, TEMPLATE, task.setup);
+  createFixture(dir, prepareTemplate(task.fixture, fixtureCache), task.setup);
 
   const variant = VARIANTS[variantId];
   const args = [

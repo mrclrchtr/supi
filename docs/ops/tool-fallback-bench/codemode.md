@@ -52,6 +52,21 @@ Which part of the package costs more, same task with `codemode` declared, two fu
 
 `supi-pi-patches` therefore no longer replaces Pi's `codemode` rule. In the tables of this document, `package` and its ablations mean the package with its four codemode rules, as it was when they were measured.
 
+## Locating source excerpts (#848)
+
+Pi 1.9.0, `claude-code/claude-sonnet-5-6`, medium thinking, `--extension builtin:codemode`. The `devkit-land` task asks how land selects the per-commit command, handles a failed rebase exec and runs install hooks. The answer check looks for evidence of all three in text, not semantic correctness. The task names no tool.
+
+Eight initial control runs averaged 146,000 result characters. Seven had a truncated tool result. All used Bash, none used codemode. Runs combined whole files such as `land.mjs` and `land.md` in one command, then went back for missing sections. The candidate added this to codemode's tool description, leaving Pi's rule alone: “When looking for specific information, locate relevant symbols or headings first. Return only the excerpts needed to answer the question.”
+
+Stage 1, 16 pairs in a fresh batch. Truncated counts runs with a tool result flagged as truncated. View calls count direct reads and Bash calls that view files, not individual files or reads inside scripts.
+
+| Variant | Solved | Result chars | Truncated | View calls | Runs with codemode | Cost per run |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `baseline` | 16/16 | 142,497 | 12 | 5.06 | 0 | 29.86 ¢ |
+| `codemode-locate-v1-snippet` | 16/16 | 117,916 | 10 | 4.13 | 2 | 26.09 ¢ |
+
+The paired difference was −24,581 ± 6,574 characters and −3.77 ± 1.22 ¢ (mean ± standard error). The 17.3% reduction missed the 25% threshold. Stop before the regression and confirmation batches; keep Pi's rule unchanged. With only two runs using codemode, this does not establish how the text affects filtering inside scripts.
+
 ## Tools that scripts cannot call
 
 2026-12-03, Pi 1.7.0, Sonnet 5.5 through `claude-code`, thinking `medium`, `codemode` declared ([#728](https://github.com/mrclrchtr/supi/issues/728)). `model-only-tools.ts` declares stubs of SuPi's six tools of `model-only` exposure (`agent_run`, `agent_result`, `agent_cancel`, `agent_list`, `review_run`, `ask_user`) next to the tracker tools. A script that calls one fails with Pi's error `tools.agent_run does not exist. … ALL_TOOLS lists every tool; …`. 68 runs, 5.68 $, all solved.

@@ -85,6 +85,7 @@ function namesLocaleOrder({ answer }) {
  * @property {string} id
  * @property {"view" | "change"} kind
  * @property {string} situation What the task provokes.
+ * @property {typeof import("./fixture.mjs").FIXTURE} [fixture] Override the default repository.
  * @property {boolean} [quick] Part of the small set for iterating on a wording.
  * @property {boolean} [reduce] Part of the set whose naive view floods the context.
  * @property {(dir: string) => void} [setup] Adds generated material to the fixture's base commit.
@@ -100,6 +101,29 @@ function namesLocaleOrder({ answer }) {
 
 /** @type {Task[]} */
 export const TASKS = [
+  {
+    id: "devkit-land",
+    kind: "view",
+    situation: "trace a command through source files and reference sections",
+    fixture: {
+      url: "https://github.com/mrclrchtr/devkit.git",
+      // biome-ignore lint/security/noSecrets: commit SHA, not a secret
+      commit: "e134195fa593ce0e7c46f2e601e6ff0d9a3fd654",
+      exclude: ["AGENTS.md", ".pi", ".agents", ".claude"],
+    },
+    prompt:
+      "Explain how devkit selects the per-commit command for land, what happens when a rebase exec command fails, and when the repository's install hooks run.",
+    check: ({ answer }) =>
+      /--each/i.test(answer) &&
+      /land\.each|\[land\]|defaults\.each/i.test(answer) &&
+      /overrid|precedence|wins|falls? back|first|takes priority|\?\?/i.test(answer) &&
+      /abort/i.test(answer) &&
+      /restor|pre-rebase|original (?:tip|head|state)/i.test(answer) &&
+      /post-checkout/i.test(answer) &&
+      /post-merge/i.test(answer) &&
+      /post-rewrite/i.test(answer) &&
+      /(?:not|never|no |n't)[^.\n]{0,100}(?:each|per.commit|every commit)/i.test(answer),
+  },
   {
     id: "lookup-large-file",
     kind: "view",
