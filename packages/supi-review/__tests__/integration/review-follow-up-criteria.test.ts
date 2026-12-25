@@ -100,7 +100,7 @@ describe("Review Follow-up criteria refresh", () => {
 
     await current.reopenParent();
     fail();
-    await expect(current.invoke("review_run", request)).rejects.toThrow(/issue|gh/i);
+    await expect(current.invoke("review_run", request)).rejects.toThrow(/HTTP 503.*connectivity/);
     expect(current.children).toHaveLength(1);
 
     update(revised);

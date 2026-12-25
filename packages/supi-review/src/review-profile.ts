@@ -15,17 +15,18 @@ function strictObject(value: unknown, keys: string[], label: string): Record<str
 }
 
 /** GitHub owner/repository and a positive decimal issue number, never a URL. */
-export const GITHUB_ISSUE_PATTERN = /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\/[a-zA-Z0-9._-]+#[1-9][0-9]*$/;
+export const GITHUB_ISSUE_PATTERN =
+  /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*(?:_[a-zA-Z0-9]{3,8})?\/[a-zA-Z0-9._-]+#[1-9][0-9]*$/;
 
 /** Canonical identity for fetching and comparing a task's GitHub issue references. */
-export function parseGitHubIssue(value: unknown): string {
+export function parseGitHubIssue(value: unknown, field = "githubIssue"): string {
   if (
     typeof value !== "string" ||
     !GITHUB_ISSUE_PATTERN.test(value) ||
     !Number.isSafeInteger(Number(value.slice(value.indexOf("#") + 1))) ||
     /\/\.{1,2}#/.test(value)
   )
-    throw new Error("Invalid githubIssue: expected owner/repo#123.");
+    throw new Error(`Invalid ${field}: expected owner/repo#123.`);
   return value.toLowerCase();
 }
 
@@ -51,7 +52,10 @@ export function parseSources(
     const selection = section ? { section: [...section] } : {};
     if (Object.hasOwn(source, "githubIssue")) {
       if ("path" in source) throw new Error(`sources[${index}]: choose path or githubIssue.`);
-      return { githubIssue: parseGitHubIssue(source.githubIssue), ...selection };
+      return {
+        githubIssue: parseGitHubIssue(source.githubIssue, `sources[${index}].githubIssue`),
+        ...selection,
+      };
     }
     if (
       typeof path !== "string" ||

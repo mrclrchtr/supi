@@ -16,7 +16,7 @@ export function fakeIssue() {
     cli,
     `#!/bin/sh
 printf '%s\\n' "$*" >> "$0.calls"
-cat "$0.response" 2>/dev/null
+cat "$0.response" 2>/dev/null || { echo "gh: private error (HTTP 503)" >&2; exit 1; }
 `,
     { mode: 0o755 },
   );

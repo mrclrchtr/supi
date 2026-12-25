@@ -18,6 +18,11 @@ export function criteriaChangeSection(changes: readonly ReviewCriteriaChange[]):
     "",
     "## Review Criteria changes",
     "The Review Criteria changed since the previous Review Task. These differences are context only: the current criteria and Repository Instruction Files in this packet govern the entire Review Follow-up, not historical text.",
+    ...(changes.some((change) => change.kind === "github-issue")
+      ? [
+          "Recheck previously accepted limitations against the current issue selection. A withdrawn or contradicted approval can be new evidence for reopening a finding.",
+        ]
+      : []),
     ...changes.map((change) => `- ${formatCriteriaChange(change, { detail: true })}.`),
   ];
 }

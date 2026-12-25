@@ -22,9 +22,18 @@ function requestFailure(githubIssue: string, signal: AbortSignal, error: unknown
   if (code === "ENOENT") return new Error("GitHub issue sources require gh on PATH.");
   if (code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
     return new Error(`${githubIssue}: GitHub response exceeds the size limit.`);
-  return new Error(
-    `Cannot read ${githubIssue}. Check gh authentication, issue access and API limits.`,
-  );
+  if (error instanceof SyntaxError) return new Error(`Invalid GitHub response for ${githubIssue}.`);
+  const status =
+    error instanceof Error && "stderr" in error && typeof error.stderr === "string"
+      ? /\(HTTP ([45]\d{2})\)/.exec(error.stderr)?.[1]
+      : undefined;
+  const label = `Cannot read ${githubIssue}${status ? ` (HTTP ${status})` : ""}.`;
+  if (status === "404" || status === "410")
+    return new Error(`${label} Check the reference and issue access.`);
+  if (code === 4 || status === "401") return new Error(`${label} Check gh authentication.`);
+  if (status === "403" || status === "429")
+    return new Error(`${label} Check issue access and API limits.`);
+  return new Error(`${label} Check connectivity, GitHub availability and gh authentication.`);
 }
 
 async function fetchIssue(githubIssue: string, signal: AbortSignal): Promise<FrozenIssue> {
@@ -64,7 +73,7 @@ async function fetchIssue(githubIssue: string, signal: AbortSignal): Promise<Fro
     response.html_url.toLowerCase() !== url
   )
     throw new Error(
-      `Unexpected issue returned for ${githubIssue}. Check for a transfer or rename.`,
+      `Unexpected issue returned for ${githubIssue}. After a transfer or rename, start a fresh review with the new reference.`,
     );
   if (!("body" in response) || typeof response.body !== "string" || !response.body.trim())
     throw new Error(`Empty GitHub issue: ${githubIssue}.`);

@@ -28,7 +28,7 @@ describe("agent review schemas", () => {
   it("accepts mixed task sources and canonicalizes issue references without changing headings", () => {
     const file = { path: "rules.md" };
     const issue = { githubIssue: "Example/My_Repo.js#123", section: ["Scope", "Tests"] };
-    const whole = { githubIssue: "example/other#7" };
+    const whole = { githubIssue: "mona-cat_octo/other#7" };
     const input = { tasks: [{ ...tasks[0], sources: [file, issue, whole] }] };
     expect(Value.Check(runReviewSchema, input)).toBe(true);
     expect(parseRunReviewToolInput(input).tasks).toMatchObject([
@@ -50,6 +50,13 @@ describe("agent review schemas", () => {
         false,
       );
     }
+  });
+
+  it("identifies the invalid issue after a valid source", () => {
+    const sources = [{ path: "rules.md" }, { githubIssue: "owner/..#1" }];
+    expect(() => parseRunReviewToolInput({ tasks: [{ ...tasks[0], sources }] })).toThrow(
+      /sources\[1\]\.githubIssue/,
+    );
   });
 
   it("rejects invalid issue references before dispatch", () => {
