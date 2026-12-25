@@ -91,6 +91,7 @@ devkit manages Git worktrees, checks commits and repository setup, and lands cha
 
 ## Agent skills
 
+- Before changing a mirrored skill under `skills/<group>/` or its `.pi/skills/` link, read `packages/supi-skill-patches/CLAUDE.md`. Edit the patch, not the generated copy.
 - GitHub Issues (`gh`) are the tracker; external PRs are not a triage surface. For issue operations and merging an external PR, see `docs/agents/issue-tracker.md`.
 - Use triage vocabulary from `docs/agents/triage-labels.md`.
 - For domain-model changes, follow `docs/agents/domain.md`; `GLOSSARY-MAP.md` links domain contexts and ADRs.
