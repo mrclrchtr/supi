@@ -116,8 +116,8 @@ describe("runReview exact Review Target workflow", () => {
       { html_url: "https://github.com/other/repo/issues/1" },
       /transfer/,
     ],
-    ["missing headings", "# Other", {}, /missing section/],
-    ["ambiguous headings", "# Rules\na\n# Rules\nb", {}, /ambiguous section/],
+    ["missing headings", "# Other", {}, /missing section.*entire source/s],
+    ["ambiguous headings", "# Rules\na\n# Rules\nb", {}, /ambiguous section.*entire source/s],
     ["the combined budget", `# Rules\n${"é".repeat(49995)}`, {}, /100000/],
   ] as const)(
     "rejects %s in issue criteria before dispatching siblings",
@@ -397,12 +397,12 @@ describe("runReview exact Review Target workflow", () => {
     expect(await select(JSON.parse(suggestion ?? "null"))).toMatchObject({ kind: "completed" });
   });
 
-  it("explains explicit whole-file selection when there are no headings", async () => {
+  it("explains explicit whole-source selection when there are no headings", async () => {
     const sources = [{ path: "tracked.txt", section: ["Missing"] }];
     const result = await review(cwd, {}, [{ ...stateTask, sources }]);
     expect(result).toMatchObject({
       kind: "invalid",
-      reason: expect.stringMatching(/no .*headings.*omit section.*whole file/is),
+      reason: expect.stringMatching(/no .*headings.*omit section.*entire source/is),
     });
   });
 

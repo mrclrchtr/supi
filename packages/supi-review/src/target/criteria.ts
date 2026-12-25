@@ -84,8 +84,8 @@ function formatPath(path: string[]): string | undefined {
 
 /** A full path can also match the suffix of a deeper heading. Count both before suggesting it. */
 function suggestedPaths(index: Heading[], section: string[]): string {
-  const wholeFile = "Omit section to select the whole file.";
-  if (!index.length) return `No Markdown headings found. ${wholeFile}`;
+  const hint = "Omit section to select the entire source.";
+  if (!index.length) return `No Markdown headings found. ${hint}`;
   const counts = new Map<string, number>();
   for (const { path } of index) {
     for (let i = path.length - 1; i >= 0; i--) {
@@ -107,10 +107,10 @@ function suggestedPaths(index: Heading[], section: string[]): string {
   }
   candidates.sort((a, b) => Number(b.parent) - Number(a.parent) || b.overlap - a.overlap);
   const paths = candidates.slice(0, maxPaths).map(({ selector }) => `- ${selector}`);
-  if (!paths.length) return `No unique heading paths fit the display limit. ${wholeFile}`;
+  if (!paths.length) return `No unique heading paths fit the display limit. ${hint}`;
   const omitted = index.length - paths.length;
   if (omitted) paths.push(`(${omitted} headings omitted)`);
-  return ["Available heading paths:", ...paths, wholeFile].join("\n");
+  return ["Available heading paths:", ...paths, hint].join("\n");
 }
 
 /** Show copyable section selectors without flooding the caller with repository text. */
@@ -122,7 +122,7 @@ function matchingPaths(hits: Heading[]): string {
   }
   const omitted = hits.length - paths.length;
   if (omitted) paths.push(`(${omitted} matches omitted)`);
-  return `Matching heading paths: ${paths.join("; ")}. Choose a unique path or select the whole file.`;
+  return `Matching heading paths: ${paths.join("; ")}. Choose a unique path or omit section to select the entire source.`;
 }
 
 function selectSectionExcerpts(path: string, text: string, selections: (string[] | null)[]) {
