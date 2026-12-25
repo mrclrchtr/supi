@@ -318,7 +318,13 @@ export const verificationSubmissionSchema = Type.Object(
     coverage: Type.Object(
       {
         status: Type.Enum(["complete", "incomplete", "unbounded"] as const, { type: "string" }),
-        reason: Type.Optional(Type.String({ ...verificationDetail })),
+        reason: Type.Optional(
+          Type.String({
+            ...verificationDetail,
+            description:
+              "Explain the inspection gap only when coverage is incomplete or unbounded.",
+          }),
+        ),
         checked: verificationDetail,
         excluded: verificationDetail,
       },

@@ -26,7 +26,10 @@ function focusedCoverage({ status, checked, excluded, reason }: Input["coverage"
     if (!reason?.trim()) throw new Error("Missing focused coverage reason.");
     return { ...scope, status, reason: reason.trim() };
   }
-  if (reason !== undefined) throw new Error("Omit the reason for complete focused coverage.");
+  if (reason !== undefined)
+    throw new Error(
+      "Complete focused coverage needs no reason. Omit coverage.reason or use null if the key is required.",
+    );
   return { ...scope, status: "complete" as const };
 }
 
