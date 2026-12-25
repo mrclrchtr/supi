@@ -279,25 +279,26 @@ describe("collecting a Background Review", () => {
         child.toolCalls(call);
         child.toolResult(call, [{ type: "text", text }]);
       }
-      if (id === "pending") child.toolCalls(reviewRead("pending", "@tracked.txt"));
+      if (id === "pending") child.toolCalls(reviewRead("pending", "tracked.txt"));
       if (id === "failed") {
-        const call = reviewRead("failed", "@tracked.txt");
+        const call = reviewRead("failed", "tracked.txt");
         child.toolCalls(call);
         child.toolResult(call, [{ type: "text", text: "Permission denied" }], true);
       }
       if (id === "inspected") read("../target.diff", "@@ -1 +1 @@\n-base\n+frozen");
       if (id === "outside") {
         read("~/other.txt", "Not the workspace");
+        read("@tracked.txt", "Not the indexed tracked.txt");
         read("node_modules/generated.txt", "Not in the index");
         read("tracked.txt", "[Line 1 is 200KB, exceeds 50KB limit. Use bash: ...]");
       }
       if (id === "tracked") {
-        read("@tracked.txt", "frozen");
+        read("tracked.txt", "frozen");
         child.bill("Checked the tracked file.");
       }
       const sibling =
         id === "outside"
-          ? { sibling: reviewRead("sibling", "@tracked.txt"), text: "frozen" }
+          ? { sibling: reviewRead("sibling", "tracked.txt"), text: "frozen" }
           : undefined;
       await submitReview(sdk, current, id, sibling);
       const collected = await current.invoke("agent_result", {

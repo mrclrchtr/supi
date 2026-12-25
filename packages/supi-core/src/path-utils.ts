@@ -1,20 +1,14 @@
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-/** Strip pi's optional leading `@` file-path prefix from a tool input. */
+/** @deprecated Only for legacy callers. Pass literal Pi paths directly to `resolveToolPath`. */
 export function stripToolPathPrefix(target: string): string {
   return target.startsWith("@") ? target.slice(1) : target;
 }
 
-/**
- * Resolve a tool-style file path from a session cwd.
- *
- * Built-in pi file tools accept a leading `@` prefix in path arguments, so
- * shared SuPi path helpers normalize that prefix before resolving relative
- * paths.
- */
+/** Resolve a literal tool path from the session cwd, preserving a leading `@` like Pi. */
 export function resolveToolPath(cwd: string, target: string): string {
-  return path.resolve(cwd, stripToolPathPrefix(target));
+  return path.resolve(cwd, target);
 }
 
 /**

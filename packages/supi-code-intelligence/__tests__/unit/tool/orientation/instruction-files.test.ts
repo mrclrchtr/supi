@@ -371,11 +371,12 @@ describe("code_orientation instruction-file limits and deduplication", () => {
     );
   });
 
-  it("matches full reads by the path forms Pi's read tool accepts", async () => {
+  it("distinguishes literal @ paths from plain paths when tracking full reads", async () => {
     writeJson("packages/foo/package.json", { name: "foo" });
     writeJson("packages/bar/package.json", { name: "bar" });
     writeFile("packages/foo/CLAUDE.md", "# Foo\n");
     writeFile("packages/bar/CLAUDE.md", "# Bar\n");
+    writeFile("@packages/foo/CLAUDE.md", "# Literal foo\n");
 
     const pi = createPiMock();
     extensionWithIsolatedHome(pi);
@@ -384,7 +385,12 @@ describe("code_orientation instruction-file limits and deduplication", () => {
     await pi.emit("tool_result", readResult("@packages/foo/CLAUDE.md"), ctx);
     await pi.emit("tool_result", readResult(path.join(tmpDir, "packages/bar/CLAUDE.md")), ctx);
 
-    expect((await orientDirectory(pi, "packages/foo")).text).not.toContain("## Instructions");
+    expect((await orientDirectory(pi, "@packages/foo")).text).toContain(
+      "not repeated: `@packages/foo/CLAUDE.md`",
+    );
+    expect((await orientDirectory(pi, "packages/foo")).text).toContain(
+      "### packages/foo/CLAUDE.md",
+    );
     expect((await orientDirectory(pi, "packages/bar")).text).not.toContain("## Instructions");
   });
 

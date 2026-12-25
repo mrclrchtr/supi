@@ -152,7 +152,7 @@ Runtime modules determine whether a capability exists; metadata defines its publ
 
 Normalize path and URI semantics consistently:
 
-- leading `@` on path inputs
+- preserve a leading `@` as part of the path
 - workspace-relative resolution
 - `file://` URI decoding
 - platform-specific drive handling

@@ -115,35 +115,40 @@ export async function createAgentRunModelRuntime(
     modelsPath: null,
     allowModelNetwork: false,
   });
-  const requestedProviderIds = new Set([
-    ...authorizedModels.map((model) => model.provider),
-    ...authorizedAuxiliaryModels.classifiers.map((model) => model.provider),
-    ...authorizedAuxiliaryModels.images.map((model) => model.provider),
-  ]);
-  const registeredProviderIds = new Set<string>();
-  for (const providerId of requestedProviderIds) {
-    const provider = authority.getProvider(providerId);
-    if (!provider) continue;
-    registeredProviderIds.add(providerId);
-    runtime.registerNativeProvider(
-      createBorrowedProvider({
-        authority,
-        providerId,
-        provider,
-        models: authorizedModels.filter((model) => model.provider === providerId),
-        classifiers: authorizedAuxiliaryModels.classifiers.filter(
-          (model) => model.provider === providerId,
-        ),
-        images: authorizedAuxiliaryModels.images.filter((model) => model.provider === providerId),
-      }),
-    );
-  }
-  for (const builtin of runtime.getProviders()) {
-    if (!registeredProviderIds.has(builtin.id)) {
-      runtime.registerNativeProvider(createUnavailableProvider(builtin));
+  try {
+    const requestedProviderIds = new Set([
+      ...authorizedModels.map((model) => model.provider),
+      ...authorizedAuxiliaryModels.classifiers.map((model) => model.provider),
+      ...authorizedAuxiliaryModels.images.map((model) => model.provider),
+    ]);
+    const registeredProviderIds = new Set<string>();
+    for (const providerId of requestedProviderIds) {
+      const provider = authority.getProvider(providerId);
+      if (!provider) continue;
+      registeredProviderIds.add(providerId);
+      runtime.registerNativeProvider(
+        createBorrowedProvider({
+          authority,
+          providerId,
+          provider,
+          models: authorizedModels.filter((model) => model.provider === providerId),
+          classifiers: authorizedAuxiliaryModels.classifiers.filter(
+            (model) => model.provider === providerId,
+          ),
+          images: authorizedAuxiliaryModels.images.filter((model) => model.provider === providerId),
+        }),
+      );
     }
+    for (const builtin of runtime.getProviders()) {
+      if (!registeredProviderIds.has(builtin.id)) {
+        runtime.registerNativeProvider(createUnavailableProvider(builtin));
+      }
+    }
+    await runtime.refresh({ allowNetwork: false });
+  } catch (error) {
+    await disposeAgentRunModelRuntime(runtime);
+    throw error;
   }
-  await runtime.refresh({ allowNetwork: false });
   return {
     runtime,
     selectModel(model) {
@@ -152,6 +157,15 @@ export async function createAgentRunModelRuntime(
       );
     },
   };
+}
+
+/** Retire only the private runtime, preserving the original setup error or run outcome. */
+export async function disposeAgentRunModelRuntime(runtime: ModelRuntime): Promise<void> {
+  try {
+    await runtime.dispose();
+  } catch {
+    // Cleanup is best effort; the parent owns the borrowed credentials.
+  }
 }
 
 interface BorrowedProviderOptions {

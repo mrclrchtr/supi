@@ -122,8 +122,8 @@ export interface BulkTrackFilesResult {
 /**
  * Workspace-scoped LSP interface that owns routing, readiness, semantic operations,
  * diagnostics, and recovery without exposing clients or the mutable manager.
- * File paths can be absolute or session-cwd-relative. A leading `@` is removed to
- * match Pi's built-in path-tool convention. Positions use raw 0-based LSP coordinates.
+ * File paths can be absolute or session-cwd-relative. A leading `@` is literal.
+ * Positions use raw 0-based LSP coordinates.
  * Request control is forwarded to the routed client and limits the caller's
  * wait without cancelling shared route recovery.
  */

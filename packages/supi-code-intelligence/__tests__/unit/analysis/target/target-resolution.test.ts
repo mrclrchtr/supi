@@ -40,9 +40,9 @@ describe("normalizePath", () => {
     expect(result).toBe(path.resolve("/project", "src/index.ts"));
   });
 
-  it("strips leading @ from path", () => {
+  it("preserves leading @ from path", () => {
     const result = normalizePath("@src/index.ts", "/project");
-    expect(result).toBe(path.resolve("/project", "src/index.ts"));
+    expect(result).toBe(path.resolve("/project", "@src/index.ts"));
   });
 
   it("resolves absolute path as-is", () => {

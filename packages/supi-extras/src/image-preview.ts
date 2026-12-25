@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { type Component, Image, type TuiMouseEvent } from "@earendil-works/pi-tui";
-import { stripToolPathPrefix, uriToFile } from "@mrclrchtr/supi-core/path";
+import { uriToFile } from "@mrclrchtr/supi-core/path";
 
 interface ImageSource {
   data: string;
@@ -50,6 +50,8 @@ function clickedImage(tool: Component, event: TuiMouseEvent): string | ImageSour
     toolName === "read" &&
     imageComponents.length === 1 &&
     typeof args?.path === "string" &&
+    // Older sessions used @ as a marker. Only the stored image is unambiguous.
+    !args.path.startsWith("@") &&
     typeof cwd === "string"
   ) {
     return resolveImagePath(cwd, args.path);
@@ -57,8 +59,7 @@ function clickedImage(tool: Component, event: TuiMouseEvent): string | ImageSour
   return imageSources?.length === imageComponents.length ? imageSources[index] : undefined;
 }
 
-function resolveImagePath(cwd: string, input: string): string | undefined {
-  const path = stripToolPathPrefix(input);
+function resolveImagePath(cwd: string, path: string): string | undefined {
   if (!path || path.includes("\0")) return;
   if (path.startsWith("~/")) return resolve(homedir(), path.slice(2));
   if (path.startsWith("file://")) {

@@ -6,11 +6,6 @@ export interface SafeReviewPath {
   path: string;
 }
 
-/** Strip Pi's model-facing path sigil before repository-relative validation. */
-export function normalizeReviewPathArgument(path: string): string {
-  return path.startsWith("@") ? path.slice(1) : path;
-}
-
 /** Normalize a portable repository-relative path without touching the filesystem. */
 export function normalizeRepositoryRelativePath(path: string): string {
   if (!path || path.includes("\0") || posix.isAbsolute(path) || win32.isAbsolute(path)) {
@@ -23,11 +18,7 @@ export function normalizeRepositoryRelativePath(path: string): string {
   return normalized;
 }
 
-/**
- * Resolve a normalized repository-relative path without lexical escape.
- *
- * Model-facing callers must remove Pi's `@` path sigil first.
- */
+/** Resolve a normalized repository-relative path without lexical escape. */
 export function resolveReviewPath(cwd: string, path: string): SafeReviewPath {
   const normalizedInput = normalizeRepositoryRelativePath(path);
   const absolute = resolve(cwd, normalizedInput);

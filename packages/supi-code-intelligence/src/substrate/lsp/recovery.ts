@@ -34,7 +34,6 @@ export function registerWorkspaceRecoveryHandler(pi: ExtensionAPI, state: LspAda
     void state.controller?.workspaceRuntime?.reconcileWorkspaceFiles().catch(() => {});
   });
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: handler branches per tool name; extracting helpers would add indirection
   pi.on("tool_result", async (event: ToolResultEvent, _ctx: ExtensionContext) => {
     const runtime = state.controller?.workspaceRuntime;
     if (!runtime || event.isError) return;
@@ -49,9 +48,7 @@ export function registerWorkspaceRecoveryHandler(pi: ExtensionAPI, state: LspAda
 
     const cwd = state.controller?.cwd ?? "";
     for (const filePath of filePaths) {
-      // Normalize @-prefixed paths (pi's built-in file tool convention)
-      const normalized = filePath.startsWith("@") ? filePath.slice(1) : filePath;
-      const resolved = nodePath.resolve(cwd, normalized);
+      const resolved = nodePath.resolve(cwd, filePath);
 
       // Invalidate the tsconfig scope cache only when a project config itself
       // changed; other .json/.jsonc writes (package.json and friends) do not

@@ -22,7 +22,7 @@ import {
 import { observeAgentRunCompaction } from "./debug-compaction.ts";
 import { buildAgentRunDiagnostics, tokensFromUsage } from "./diagnostics.ts";
 import { AgentRunLifecycleTraceCollector, getRegisteredToolNames } from "./lifecycle-trace.ts";
-import { createAgentRunModelRuntime } from "./provider-authority.ts";
+import { createAgentRunModelRuntime, disposeAgentRunModelRuntime } from "./provider-authority.ts";
 import { createAgentRunSessionView, deactivateAgentRunSessionView } from "./session-view.ts";
 import type {
   AgentRunContext,
@@ -106,6 +106,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
   let availableTools: readonly string[] = [];
   let lifecycle = new AgentRunLifecycleTraceCollector();
   let runtime: AgentSessionRuntime | undefined;
+  let disposeModelRuntime: (() => Promise<void>) | undefined;
   let session: AgentSession | undefined;
   let usageBaseline: AgentRunUsageBaseline | undefined;
   let view: AgentRunSessionView | undefined;
@@ -368,6 +369,9 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       observerCleanup = undefined;
       if (view) deactivateAgentRunSessionView(view);
       await disposeRuntime();
+      // Pi settles credential writes but does not retire the active model runtime.
+      await disposeModelRuntime?.();
+      disposeModelRuntime = undefined;
       const finalOutcome = withRestoredRunDiagnosticsUsage(
         outcomeWithUsage(withAgentRunContext(selectedOutcome, capturedContext)),
       );
@@ -1105,6 +1109,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
           );
           selectAuthorizedModel = createdModelRuntime.selectModel;
           const modelRuntime = createdModelRuntime.runtime;
+          disposeModelRuntime = () => disposeAgentRunModelRuntime(modelRuntime);
           const created = await createAgentSession({
             cwd,
             agentDir: runtimeAgentDir,

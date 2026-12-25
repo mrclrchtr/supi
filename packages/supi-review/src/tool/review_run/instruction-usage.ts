@@ -83,7 +83,7 @@ export class InstructionFileUsageObserver {
   }
 
   #workspacePath(path: string): string | undefined {
-    const absolute = resolve(this.#cwd, path.replace(/^@/, ""));
+    const absolute = resolve(this.#cwd, path);
     const relativePath = relative(this.#cwd, absolute);
     if (relativePath.startsWith("..") || isAbsolute(relativePath)) return undefined;
     return relativePath.split("\\").join("/");

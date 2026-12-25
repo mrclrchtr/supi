@@ -1,11 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { literalPathspec, runGit, runGitAllowExit } from "./git-command.ts";
 import { REVIEW_LIMITS } from "./review-limits.ts";
-import {
-  normalizeRepositoryRelativePath,
-  normalizeReviewPathArgument,
-  resolveReviewPath,
-} from "./review-path.ts";
+import { normalizeRepositoryRelativePath, resolveReviewPath } from "./review-path.ts";
 import type { ReviewScope, ReviewSnapshot } from "./types.ts";
 
 function quotedPath(path: string): string {
@@ -47,7 +43,7 @@ export function normalizeReviewScope(scope: ReviewScope | undefined): ReviewScop
         `Review Scope paths must not exceed ${REVIEW_LIMITS.reviewScopePathCharacters.toLocaleString("en-US")} characters.`,
       );
     }
-    const safePath = normalizeRepositoryRelativePath(normalizeReviewPathArgument(path));
+    const safePath = normalizeRepositoryRelativePath(path);
     // A trailing slash is equivalent for a Review Scope directory path.
     const canonicalPath = safePath.endsWith("/") ? safePath.slice(0, -1) : safePath;
     if (!seen.has(canonicalPath)) {

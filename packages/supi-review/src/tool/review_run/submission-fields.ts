@@ -1,5 +1,5 @@
 import { REVIEW_LIMITS } from "../../review-limits.ts";
-import { normalizeRepositoryRelativePath, normalizeReviewPathArgument } from "../../review-path.ts";
+import { normalizeRepositoryRelativePath } from "../../review-path.ts";
 import type {
   CriteriaCoverage,
   FindingCounts,
@@ -111,12 +111,10 @@ export function normalizeFinding(value: unknown, label: string): ReviewFinding {
           ...finding.location,
           endLine: finding.location.endLine ?? finding.location.startLine,
           path: normalizeRepositoryRelativePath(
-            normalizeReviewPathArgument(
-              requireText(
-                finding.location.path,
-                `${label} location path`,
-                REVIEW_LIMITS.locationPathCharacters,
-              ),
+            requireText(
+              finding.location.path,
+              `${label} location path`,
+              REVIEW_LIMITS.locationPathCharacters,
             ),
           ),
         }

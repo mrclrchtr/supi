@@ -244,6 +244,7 @@ Agent Runs ([`supi-agent`](../supi-agent/README.md)) and reviews ([`supi-review`
 
 ## Requirements and limits
 
+- **Paths** keep a leading `@`. For example, `@src` and `src` are different directories.
 - **Language servers** are local processes that you install. They start only in trusted projects; in an untrusted project, only the Tree-sitter features work.
 - **Under Bun**, for example in compiled applications such as Pi-Bolt, Tree-sitter analysis needs a Node.js executable named `node` on `PATH`. Without it, structural analysis reports an installation error; language servers still work.
 - **Automatic collection** stays inside the session working directory. Git repositories use tracked and non-ignored untracked files. Symbolic links are recorded, not followed. The inventory keeps at most 10,000 entries, and the first-turn overview stops after 10 seconds. Results say when collection was incomplete.

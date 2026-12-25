@@ -2,6 +2,7 @@
 
 ## [23.0.0]
 
+- **Breaking:** Code Intelligence and Tree-sitter treat a leading `@` in file and directory paths as part of the name. **Migration:** Pass `src/app.ts` instead of `@src/app.ts` unless the directory is named `@src`.
 - `code_health` now detects eligible files added after startup and before the first directory refresh in the same running session. If the starting inventory was unavailable, directory checks warn that early additions may be missing.
 
 ## [21.0.0]

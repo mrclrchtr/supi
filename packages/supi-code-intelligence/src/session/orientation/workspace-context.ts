@@ -147,7 +147,7 @@ function directoryFocus(
 ): { kind: "directory"; path: string | null } | null {
   if (!request.focus || "module" in request.focus) return { kind: "directory", path: null };
   if ("target" in request.focus) return null;
-  const focus = path.resolve(cwd, request.focus.path.replace(/^@/, ""));
+  const focus = path.resolve(cwd, request.focus.path);
   if (!existsSync(focus) || !statSync(focus).isDirectory()) return null;
   if (lstatSync(focus).isSymbolicLink()) throw new WorkspaceSymlinkError(focus, focus);
   return { kind: "directory", path: focus };

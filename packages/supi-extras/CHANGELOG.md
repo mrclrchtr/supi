@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- **Breaking:** For recorded paths starting with `@`, Preview opens the stored image instead of guessing which file was read. Use `pics/photo.png` for a file under `pics` or `./@pics/photo.png` to open the current file under `@pics`.
+
 - `devkit land --jsonl` keeps showing live progress when you specify numeric `--timeout` or `--retries` values.
 
 ## [22.0.0]

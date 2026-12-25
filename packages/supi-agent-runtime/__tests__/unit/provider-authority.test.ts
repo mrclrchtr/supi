@@ -295,23 +295,23 @@ describe("createAgentRunProviderAuthority", () => {
         providerAuthority: createAgentRunProviderAuthority(registry),
       }),
       prompt: "borrow authority",
-      completionResolver: () => "done",
+      completionResolver: async () => {
+        const { modelRuntime } = mocks.createAgentSession.mock.calls[0][0] as {
+          modelRuntime: Awaited<ReturnType<typeof createAgentRunModelRuntime>>["runtime"];
+        };
+        return {
+          provider: modelRuntime.getProvider(model.provider),
+          resolution: await modelRuntime.getAuth(model),
+        };
+      },
     });
 
-    await expect(run.result).resolves.toMatchObject({ kind: "success", value: "done" });
-    const createOptions = mocks.createAgentSession.mock.calls[0]?.[0] as {
-      modelRuntime?: {
-        getAuth: (selectedModel: typeof model) => Promise<unknown>;
-        getProvider: (provider: string) => unknown;
-      };
-    };
-    expect(createOptions.modelRuntime).toBeDefined();
-    expect(createOptions.modelRuntime?.getProvider(model.provider)).toMatchObject({
-      id: model.provider,
-      name: parentProvider.name,
-    });
-    await expect(createOptions.modelRuntime?.getAuth(model)).resolves.toMatchObject({
-      auth: { apiKey: "runtime-key" },
+    await expect(run.result).resolves.toMatchObject({
+      kind: "success",
+      value: {
+        provider: { id: model.provider, name: parentProvider.name },
+        resolution: { auth: { apiKey: "runtime-key" } },
+      },
     });
     expect(registry.getApiKeyAndHeaders).not.toHaveBeenCalled();
     expect(harness.runtime.dispose).toHaveBeenCalledTimes(1);

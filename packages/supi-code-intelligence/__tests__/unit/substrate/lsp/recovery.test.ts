@@ -4,6 +4,26 @@ import { registerWorkspaceRecoveryHandler } from "../../../../src/substrate/lsp/
 import { createLspAdapterState } from "../../../../src/substrate/lsp/state.ts";
 
 describe("workspace LSP recovery", () => {
+  it("notifies the runtime about the literal @ path written by Pi", async () => {
+    const pi = createPiMock();
+    const noteWorkspaceWrites = vi.fn();
+    const state = createLspAdapterState();
+    state.controller = {
+      cwd: "/workspace",
+      workspaceRuntime: { noteWorkspaceWrites },
+    } as never;
+    registerWorkspaceRecoveryHandler(pi, state);
+
+    await getHandlerOrThrow(pi, "tool_result")(
+      { toolName: "write", isError: false, input: { path: "@src/a.ts" } },
+      makeCtx({ cwd: "/workspace" }),
+    );
+
+    expect(noteWorkspaceWrites).toHaveBeenCalledWith([
+      { uri: "file:///workspace/@src/a.ts", type: 2 },
+    ]);
+  });
+
   it("notifies the runtime about every successfully applied refactor file", async () => {
     const pi = createPiMock();
     const noteWorkspaceWrites = vi.fn();

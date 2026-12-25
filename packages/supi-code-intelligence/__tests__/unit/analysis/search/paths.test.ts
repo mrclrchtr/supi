@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  normalizePath,
   resolveScope,
   resolveScopeSet,
   toDisplayPath,
@@ -72,10 +71,6 @@ describe("source path display", () => {
 });
 
 describe("search scope paths", () => {
-  it("normalizes Pi @ paths and file URIs", () => {
-    expect(normalizePath("@packages/core", "/project")).toBe("/project/packages/core");
-  });
-
   it("resolves omitted, directory, and file scopes", () => {
     mkdirSync(path.join(tmpDir, "src"));
     writeFileSync(path.join(tmpDir, "index.ts"), "export const x = 1;\n");
@@ -94,13 +89,14 @@ describe("search scope paths", () => {
     expect(resolveScope("src,README.md", tmpDir)).toMatchObject({ kind: "error" });
   });
 
-  it("resolves and deduplicates an explicit Scope set", () => {
+  it("deduplicates equivalent scopes but keeps @src distinct from src", () => {
     mkdirSync(path.join(tmpDir, "src"));
+    mkdirSync(path.join(tmpDir, "@src"));
 
-    expect(resolveScopeSet(["src", "@src"], tmpDir)).toEqual({
+    expect(resolveScopeSet(["src", "./src", "@src"], tmpDir)).toEqual({
       kind: "ok",
-      paths: [path.join(tmpDir, "src")],
-      display: "src",
+      paths: [path.join(tmpDir, "src"), path.join(tmpDir, "@src")],
+      display: "src, @src",
     });
   });
 });

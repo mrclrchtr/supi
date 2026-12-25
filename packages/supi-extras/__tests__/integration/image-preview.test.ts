@@ -60,7 +60,7 @@ it("opens only the clicked read image using its session path and respecting shut
     const tool = new ToolExecutionComponent(
       "read",
       "id",
-      { path: "@pics/my photo.png" },
+      { path: "./@pics/my photo.png" },
       { imageWidthCells: 20 },
       undefined,
       tui,
@@ -90,10 +90,38 @@ it("opens only the clicked read image using its session path and respecting shut
     tool.handleMouse({ ...event, y: 0 });
     expect(open).not.toHaveBeenCalled();
     expect(tool.handleMouse(event)?.handled).toBe(true);
-    expect(open).toHaveBeenCalledWith("/project/pics/my photo.png");
+    expect(open).toHaveBeenCalledWith("/project/@pics/my photo.png");
     await uninstall();
     tool.handleMouse(event);
     expect(open).toHaveBeenCalledTimes(1);
+  } finally {
+    await uninstall();
+  }
+});
+
+it("opens the stored image for ambiguous leading @ paths from older sessions", async () => {
+  const { tui, click } = startFullscreen();
+  const open = vi.fn();
+  const uninstall = installImagePreview(open);
+  try {
+    const tool = new ToolExecutionComponent(
+      "read",
+      "id",
+      { path: "@pics/photo.png" },
+      { imageWidthCells: 20 },
+      undefined,
+      tui,
+      "/project",
+    );
+    tool.updateResult({
+      content: [{ type: "image", data: "AQID", mimeType: "image/png" }],
+      isError: false,
+    });
+    tui.addChild(tool);
+    tui.renderNow();
+    click(tool.render(80).length - 1);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(readFileSync(open.mock.calls[0][0], "base64")).toBe("AQID");
   } finally {
     await uninstall();
   }

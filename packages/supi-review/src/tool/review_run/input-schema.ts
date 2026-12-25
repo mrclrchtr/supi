@@ -19,7 +19,7 @@ const scopePathsSchema = Type.Array(
   Type.String({
     maxLength: REVIEW_LIMITS.reviewScopePathCharacters,
     pattern: "\\S",
-    description: "Repository-relative path in the frozen after state; a leading @ is accepted.",
+    description: "Repository-relative path in the frozen after state; a leading @ is literal.",
   }),
   {
     minItems: 1,

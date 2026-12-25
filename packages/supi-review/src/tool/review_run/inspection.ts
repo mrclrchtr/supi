@@ -1,7 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { literalPathspec, runGit } from "../../git-command.ts";
-import { normalizeReviewPathArgument } from "../../review-path.ts";
 import type { ReviewerInvocation } from "../../types.ts";
 
 /** Shared concise guidance for current Target Evidence accepted during investigation. */
@@ -25,9 +24,8 @@ function targetRead(
   path: unknown,
 ): Inspection | undefined {
   if (typeof path !== "string") return undefined;
-  const argument = normalizeReviewPathArgument(path);
-  if (/^(?:~|file:)/.test(argument)) return undefined;
-  const file = relative(invocation.cwd, resolve(invocation.cwd, argument)).split(sep).join("/");
+  if (/^(?:~|file:)/.test(path)) return undefined;
+  const file = relative(invocation.cwd, resolve(invocation.cwd, path)).split(sep).join("/");
   if (invocation.task.mode === "change") {
     if (file === invocation.targetDiffPath) return { tool, patch: true };
     if (

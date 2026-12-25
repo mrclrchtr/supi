@@ -55,13 +55,10 @@ describe("TreeSitterRuntime", () => {
       runtime.dispose();
     });
 
-    it("strips a leading @ from file paths", async () => {
+    it("does not fall back to sample.ts when @sample.ts is missing", async () => {
       const runtime = new TreeSitterRuntime(FIXTURE_DIR);
       const result = await runtime.parseFile("@sample.ts");
-      expect(result.kind).toBe("success");
-      if (result.kind === "success") {
-        expect(result.data.resolvedPath).toContain("sample.ts");
-      }
+      expect(result).toMatchObject({ kind: "file-access-error", file: "@sample.ts" });
       runtime.dispose();
     });
 

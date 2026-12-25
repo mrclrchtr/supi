@@ -200,7 +200,7 @@ export const reviewFindingSchema = Type.Object(
             minLength: 1,
             maxLength: REVIEW_LIMITS.locationPathCharacters,
             description:
-              "Target-relative path only; a leading @ is accepted. Do not use absolute paths or .. segments.",
+              "Target-relative path only; a leading @ is literal. Do not use absolute paths or .. segments.",
           }),
           startLine: Type.Integer({ minimum: 1, description: "First 1-based inclusive line." }),
           endLine: Type.Optional(

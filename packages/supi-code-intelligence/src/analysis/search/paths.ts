@@ -68,7 +68,7 @@ function resolveSingleScope(scope: string, cwd: string): ScopeResolution {
   return { kind: "ok", path: resolved };
 }
 
-/** Normalize a Pi tool path by stripping a leading @ and resolving from cwd. */
+/** Resolve a Pi tool path from cwd, keeping a leading @ literal. */
 export function normalizePath(input: string, cwd: string): string {
   return resolveToolPath(cwd, input);
 }

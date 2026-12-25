@@ -210,7 +210,7 @@ describe("agent review schemas", () => {
         paths: [" ./src/a.ts ", "src/a.ts", "@docs", "docs/"],
         tasks,
       }),
-    ).toMatchObject({ scope: { paths: ["src/a.ts", "docs"] } });
+    ).toMatchObject({ scope: { paths: ["src/a.ts", "@docs", "docs"] } });
     expect(() =>
       parseRunReviewToolInput({
         paths: Array.from({ length: 17 }, (_, index) => `src/${index}`),

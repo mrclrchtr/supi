@@ -127,7 +127,7 @@ Prefer domain folders over `core/`, `shared/`, `misc/`, or other catch-all names
 ### Shared helpers belong in `supi-core`
 
 When multiple SuPi packages need the same path, URI, config, or session helper semantics, prefer a shared helper in `@mrclrchtr/supi-core/api` over package-local copies. This is especially important for:
-- leading `@` path normalization
+- literal leading `@` in file paths
 - relative-to-`cwd` resolution
 - `file://` URI conversion
 

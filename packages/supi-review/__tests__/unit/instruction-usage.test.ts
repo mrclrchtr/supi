@@ -19,6 +19,15 @@ function run(observer: InstructionFileUsageObserver, calls: Call[]): void {
 }
 
 describe("instruction file usage", () => {
+  it("counts indexed paths with and without a leading @ separately", () => {
+    const observer = new InstructionFileUsageObserver(["pkg/CLAUDE.md", "@pkg/CLAUDE.md"], cwd);
+    run(observer, [
+      { toolName: "read", args: { path: "pkg/CLAUDE.md" } },
+      { toolName: "read", args: { path: "@pkg/CLAUDE.md" } },
+    ]);
+    expect(observer.snapshot().readInFull).toBe(2);
+  });
+
   it("counts each indexed file once per route and only complete, successful reads", () => {
     const indexed = ["pkg/CLAUDE.md", "lib/AGENTS.md", "app/CLAUDE.md"];
     const observer = new InstructionFileUsageObserver(indexed, cwd);

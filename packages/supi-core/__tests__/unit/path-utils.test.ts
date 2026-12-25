@@ -22,8 +22,8 @@ describe("resolveToolPath", () => {
     expect(resolveToolPath("/project", "src/index.ts")).toBe("/project/src/index.ts");
   });
 
-  it.concurrent("strips a leading @ before resolving", () => {
-    expect(resolveToolPath("/project", "@src/index.ts")).toBe("/project/src/index.ts");
+  it.concurrent("preserves a leading @ when resolving", () => {
+    expect(resolveToolPath("/project", "@src/index.ts")).toBe("/project/@src/index.ts");
   });
 });
 

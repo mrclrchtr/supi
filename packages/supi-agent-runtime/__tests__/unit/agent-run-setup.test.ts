@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  refreshModelRuntime: vi.fn(async () => undefined),
+  disposeModelRuntime: vi.fn(async () => undefined),
   createAgentSession: vi.fn(),
   createAgentSessionRuntime: vi.fn(),
   createModelRuntime: vi.fn(async () => ({
+    dispose: mocks.disposeModelRuntime,
     getProviders: vi.fn(() => []),
     registerNativeProvider: vi.fn(),
-    refresh: vi.fn(async () => undefined),
+    refresh: mocks.refreshModelRuntime,
   })),
 }));
 
@@ -26,6 +29,23 @@ import { createHarness, inputs } from "../helpers/agent-run-harness.ts";
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
+
+it.each(["refresh", "session"])("retires the model runtime on %s failure", async (phase) => {
+  createHarness(mocks);
+  const error = new Error("setup failed");
+  if (phase === "refresh") {
+    mocks.refreshModelRuntime.mockRejectedValueOnce(error);
+  } else {
+    mocks.createAgentSession.mockRejectedValueOnce(error);
+  }
+  const run = startAgentRun({ inputs: inputs(), prompt: "work", completionResolver: () => "done" });
+
+  await expect(run.result).resolves.toMatchObject({
+    kind: "failed",
+    failureCode: "session-creation-failed",
+  });
+  expect(mocks.disposeModelRuntime).toHaveBeenCalledTimes(1);
+});
 
 it("rejects an unready session without prompting and tears down the observer", async () => {
   const { session, runtime } = createHarness(mocks);
@@ -81,6 +101,7 @@ it("exposes the effective prompt and render-only tool definitions to its observe
   });
 
   await expect(run.result).resolves.toMatchObject({ kind: "success", value: "done" });
+  expect(mocks.disposeModelRuntime).toHaveBeenCalledTimes(1);
   expect(systemPrompt).toBe("Child system prompt");
   expect(toolRenderers).toEqual([{ name: "read", renderCall }]);
   expect(toolRenderers[0]).not.toHaveProperty("execute");
@@ -344,6 +365,7 @@ it("waits through uncancelable setup, suppresses the prompt, and disposes late s
 
   await stopped;
   expect(physicalDispose).toHaveBeenCalledTimes(1);
+  expect(mocks.disposeModelRuntime).toHaveBeenCalledTimes(1);
   expect(harness.runtime.dispose).not.toHaveBeenCalled();
   await expect(run.result).resolves.toMatchObject({ kind: "canceled" });
   expect(harness.session.prompt).not.toHaveBeenCalled();

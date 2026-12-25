@@ -3,9 +3,9 @@ import { REVIEW_LIMITS } from "../../src/review-limits.ts";
 import { normalizeReviewScope } from "../../src/review-scope.ts";
 
 describe("normalizeReviewScope", () => {
-  it("normalizes aliases and removes duplicates", () => {
+  it("deduplicates equivalent paths but keeps a literal leading @", () => {
     expect(normalizeReviewScope({ paths: [" ./src/a.ts ", "src/a.ts", "@docs", "docs/"] })).toEqual(
-      { paths: ["src/a.ts", "docs"] },
+      { paths: ["src/a.ts", "@docs", "docs"] },
     );
   });
 

@@ -130,7 +130,7 @@ describe("workspace runtime behavior", () => {
     const result = await runtime.hover("@src/index.ts", { line: 4, character: 7 });
 
     expect(result).toEqual({ kind: "completed", data: hover });
-    expect(openedPaths).toEqual(["/project/src/index.ts"]);
+    expect(openedPaths).toEqual(["/project/@src/index.ts"]);
     expect(receivedPosition).toEqual({ line: 4, character: 7 });
   });
 
@@ -210,7 +210,7 @@ describe("workspace runtime behavior", () => {
     expect(workspaceSymbol).toHaveBeenCalledWith("greet", undefined, ["/project/src"]);
     expect(runtime.getProjectServers()).toEqual(projectServers);
     expect(runtime.isSupportedSourceFile("@src/index.ts")).toBe(true);
-    expect(supportedPaths).toEqual(["/project/src/index.ts"]);
+    expect(supportedPaths).toEqual(["/project/@src/index.ts"]);
   });
 
   it("keeps explicit semantic routing separate from automatic source support", async () => {
@@ -241,7 +241,7 @@ describe("workspace runtime behavior", () => {
     const client = {} as LspClient;
     const readyRuntime = createRuntime(
       makeManager({
-        canServeFile: (filePath: string) => filePath === "/project/src/index.ts",
+        canServeFile: (filePath: string) => filePath === "/project/@src/index.ts",
         waitUntilFileReady: async (filePath: string) => {
           readyPaths.push(filePath);
           return fileReadiness(client);
@@ -252,7 +252,7 @@ describe("workspace runtime behavior", () => {
     await expect(
       readyRuntime.waitUntilReadyForFile("@src/index.ts", { timeoutMs: 100 }),
     ).resolves.toEqual({ kind: "ready" });
-    expect(readyPaths).toEqual(["/project/src/index.ts"]);
+    expect(readyPaths).toEqual(["/project/@src/index.ts"]);
 
     const recoveredRuntime = createRuntime(
       makeManager({
@@ -493,7 +493,7 @@ describe("workspace runtime behavior", () => {
     await expect(runtime.fileDiagnostics("@src/index.ts", 2)).resolves.toEqual(
       completedCodeQuery([diagnostic]),
     );
-    expect(syncPaths).toEqual([{ filePath: "/project/src/index.ts", maxSeverity: 2 }]);
+    expect(syncPaths).toEqual([{ filePath: "/project/@src/index.ts", maxSeverity: 2 }]);
   });
 
   it("publishes diagnostic summaries and recovery facts", async () => {
@@ -802,8 +802,8 @@ describe("workspace runtime behavior", () => {
     await runtime.refreshOpenDiagnostics({ maxWaitMs: 10, quietMs: 2 }, control);
     runtime.noteWorkspaceChanges(changes);
 
-    expect(trackedPaths).toEqual(["/project/src/index.ts"]);
-    expect(closedPaths).toEqual(["/project/src/index.ts"]);
+    expect(trackedPaths).toEqual(["/project/@src/index.ts"]);
+    expect(closedPaths).toEqual(["/project/@src/index.ts"]);
     expect(refreshOptions).toEqual({
       maxWaitMs: 10,
       quietMs: 2,

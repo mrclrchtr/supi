@@ -69,7 +69,7 @@ The session methods are `canParse`, `outline`, `imports`, `exports`, `nodeAt`, `
 ### Contracts
 
 - **Results.** Every operation returns a `TreeSitterResult<T>` with one of these kinds: `success`, `partial`, `unsupported-language`, `file-access-error`, `validation-error`, or `runtime-error`. A `partial` result comes from a recovered parse: it contains usable `data`, a `reason`, and the available syntax-error ranges. Keep that state; do not treat it as complete data or as no data. `canParse()` tells only that a file can be read and parsed, not that its syntax or extraction is complete.
-- **Coordinates.** Lines and characters are 1-based. Characters count UTF-16 code units, the same as LSP positions. Relative paths resolve from the session `cwd`, and a leading `@` on a file path is removed.
+- **Coordinates.** Lines and characters are 1-based. Characters count UTF-16 code units, the same as LSP positions. Relative paths resolve from the session `cwd`, and a leading `@` is part of the file name.
 - **Cancellation and deadlines.** Each operation accepts an optional `CodeRequestControl` from `@mrclrchtr/supi-code-runtime/api` (for `calleesAt`, pass `{ depth, control }`). If the Worker does not stop within 250 ms after cancellation or the deadline, the library terminates the Worker process. Queued requests then run in order on a new Worker with empty caches.
 - **C-family file associations.** By default, `.h` files use the C grammar. A direct caller can pass ordered rules; the first match wins, and patterns are case-sensitive globs relative to the project:
 

@@ -55,7 +55,7 @@ The agent calls `review_run` with a Git target and one to four review tasks. Eac
 
 For branch work, the start point must be the merge base (`git merge-base main HEAD`), not the tip of the base branch. If the agent uses the tip, commits that landed on the base branch later show as reversed changes. The review then still runs and warns about the divergence.
 
-The agent can also give a list of paths to focus on. The paths focus every reviewer; they do not limit what a reviewer may inspect or report.
+The agent can also give a list of paths to focus on. Use repository-relative paths as written: `@docs` and `docs` name different directories. The paths focus every reviewer; they do not limit what a reviewer may inspect or report.
 
 ### Reuse review criteria
 

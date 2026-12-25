@@ -198,13 +198,12 @@ SuPi rules:
 
 ## Paths and File Mutation
 
-- For path params, strip a leading `@` and resolve relative paths from `ctx.cwd`:
+- For path params, preserve a literal leading `@` and resolve relative paths from `ctx.cwd`:
 
 ```typescript
 import { resolve } from "node:path";
 
-const normalizePathArg = (path: string) => (path.startsWith("@") ? path.slice(1) : path);
-const absolutePath = resolve(ctx.cwd, normalizePathArg(params.path));
+const absolutePath = resolve(ctx.cwd, params.path);
 ```
 
 - File-mutating tools participate in the shared per-file queue: `withFileMutationQueue()` semantics, `realpath()` canonicalization, and parallel-execution context: `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` § Custom Tools. Wrap the whole read-modify-write window with the resolved absolute path.
@@ -255,7 +254,7 @@ SuPi additions:
 - [ ] `prepareArguments()` is only a legacy compatibility shim or an encoding decoder; it never accepts a shape the schema rejects.
 - [ ] `execute()` honors `signal`, streams progress when useful, and throws for real failures.
 - [ ] Long output is truncated with a clear truncation notice, or spilled to a file with path + preview.
-- [ ] Path tools normalize leading `@` and resolve from `ctx.cwd`.
+- [ ] Path tools preserve leading `@` and resolve from `ctx.cwd`.
 - [ ] File-mutating tools queue the full mutation window with `withFileMutationQueue()`.
 - [ ] Stateful tools persist branch-aware state in `details` and reconstruct on session events.
 - [ ] UI-backed tools guard `ctx.hasUI` / `ctx.mode` correctly.

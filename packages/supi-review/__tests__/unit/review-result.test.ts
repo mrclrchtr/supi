@@ -141,7 +141,7 @@ describe("normalizeReviewSubmission unchanged grammar", () => {
     expect(result.findings.map((f) => f.title)).toEqual(["Advisory first", "Blocking second"]);
   });
 
-  it("defaults an omitted finding end line to its start line", () => {
+  it("preserves a leading @ and defaults an omitted finding end line to its start line", () => {
     const result = normalizeReviewSubmission({
       summary: "One finding.",
       criteriaCoverage: { status: "complete" },
@@ -159,7 +159,7 @@ describe("normalizeReviewSubmission unchanged grammar", () => {
     });
 
     expect(result.findings[0]?.location).toEqual({
-      path: "src/file.ts",
+      path: "@src/file.ts",
       startLine: 10,
       endLine: 10,
     });

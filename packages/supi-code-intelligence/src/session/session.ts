@@ -439,14 +439,13 @@ export class WorkspaceCodeIntelligenceSession {
     this.#fullyReadPaths.add(this.#realPath(filePath));
   }
 
-  // Resolve like Pi's read tool (`@` prefix, `~`), then to the real path so
+  // Resolve like Pi's read tool (expand `~`), then to the real path so
   // dedup aligns with the realpath-aware lookup in findInstructionFilesForDirectory.
   #realPath(filePath: string): string {
-    const unprefixed = filePath.replace(/^@/, "");
     const expanded =
-      unprefixed === "~" || unprefixed.startsWith("~/")
-        ? path.join(os.homedir(), unprefixed.slice(1))
-        : unprefixed;
+      filePath === "~" || filePath.startsWith("~/")
+        ? path.join(os.homedir(), filePath.slice(1))
+        : filePath;
     const resolved = path.resolve(this.cwd, expanded);
     try {
       return path.resolve(realpathSync(resolved));

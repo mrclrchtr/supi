@@ -139,7 +139,7 @@ describe("supi-debug tool output", () => {
       isProjectTrusted: () => true,
     });
 
-    expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/repo/logs/other.jsonl", {
+    expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/repo/@logs/other.jsonl", {
       operationId: undefined,
       source: undefined,
       level: undefined,
@@ -275,7 +275,7 @@ describe("supi-debug tool output", () => {
       isProjectTrusted: () => true,
     });
 
-    expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/repo/logs/old.jsonl", {
+    expect(mockFns.readSessionDebugEvents).toHaveBeenCalledWith("/repo/@logs/old.jsonl", {
       operationId: undefined,
       source: undefined,
       level: undefined,

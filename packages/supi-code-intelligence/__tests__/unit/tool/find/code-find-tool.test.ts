@@ -1258,17 +1258,17 @@ describe("code_find tool", () => {
       });
     });
 
-    it("respects scope in semantic mode and normalizes leading @", async () => {
-      mkdirSync(path.join(tmpDir, "src"), { recursive: true });
+    it("limits semantic results to the literal @ directory", async () => {
+      mkdirSync(path.join(tmpDir, "@src"), { recursive: true });
       mkdirSync(path.join(tmpDir, "other"), { recursive: true });
-      writeFileSync(path.join(tmpDir, "src/a.ts"), "export function scopedFunc() {}\n");
+      writeFileSync(path.join(tmpDir, "@src/a.ts"), "export function scopedFunc() {}\n");
       writeFileSync(path.join(tmpDir, "other/a.ts"), "export function scopedFunc() {}\n");
       registerMockProvider(tmpDir, {
         workspaceSymbols: completedQuery([
           {
             name: "scopedFunc",
             kind: "function",
-            file: path.join(tmpDir, "src/a.ts"),
+            file: path.join(tmpDir, "@src/a.ts"),
             declarationAnchor: { line: 1, character: 17 },
           },
           {
@@ -1290,7 +1290,7 @@ describe("code_find tool", () => {
       )) as TextToolResult;
 
       const text = result.content[0].text;
-      expect(text).toContain("src/a.ts");
+      expect(text).toContain("@src/a.ts");
       expect(text).not.toContain("other/a.ts");
     });
 
