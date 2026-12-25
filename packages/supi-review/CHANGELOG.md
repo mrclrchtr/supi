@@ -2,6 +2,8 @@
 
 ## [22.1.0]
 
+- Reviewers with Codemode enabled now get a hint to locate relevant symbols or headings and return only the excerpts needed.
+
 - Review reports now explain recognized provider errors such as `ModelDeprecated` without quoting private error text. Second opinion slots show local availability, not provider health.
 - Reviewers now request strict schema enforcement for `submit_review` when Pi supports it. Other models keep the existing submission format.
 - Configure up to two second opinion slots in `review.additionalReviewers`. You can request a standalone second opinion on a committed change even with **Review pilot** off (the default). With the pilot on, the agent can choose slots itself and send evidence from private repositories to those providers without a separate prompt.

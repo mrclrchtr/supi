@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.1.0]
+
+- Agent Runs with Codemode now get a hint to locate relevant symbols or headings and return only the excerpts needed.
+
 ## [22.0.0]
 
 - `agent_result` now returns structured progress for pending tasks and results for completed tasks, including whether results were already collected ([#889](https://github.com/mrclrchtr/supi/issues/889)).

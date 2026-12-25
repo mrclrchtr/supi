@@ -9,7 +9,7 @@ import {
   JEV_HINT,
   JEV_REFERENCE,
   JEV_SECTION,
-  registerJevGuidance,
+  registerCodemodeGuidance,
 } from "../../src/jev-guidance.ts";
 
 const PI_RULE = "Pi's own codemode rule.";
@@ -25,7 +25,7 @@ async function runTurn(options: {
 }) {
   const pi = createPiMock();
   for (let index = 0; index < (options.registrations ?? 1); index++) {
-    registerJevGuidance(pi);
+    registerCodemodeGuidance(pi);
   }
   const ctx = {
     cwd: "/repo",
@@ -47,10 +47,12 @@ async function runTurn(options: {
   return systemPromptOptions;
 }
 
-describe("registerJevGuidance", () => {
+const LOOKUP_SNIPPET = `${PI_SNIPPET}. When looking for specific information, locate relevant symbols or headings first. Return only the excerpts needed to answer the question.`;
+
+describe("registerCodemodeGuidance", () => {
   it("appends the Jev hint to codemode's tool line, once, with the reference section", async () => {
     const options = await runTurn({ selectedTools: ["codemode"], jev: true, registrations: 2 });
-    expect(options.toolSnippets.codemode).toBe(`${PI_SNIPPET}. ${JEV_HINT}`);
+    expect(options.toolSnippets.codemode).toBe(`${LOOKUP_SNIPPET} ${JEV_HINT}`);
     expect(options.toolGuidelines.codemode).toEqual([PI_RULE]);
     expect(options.sections).toEqual({
       codemode: "tools.read, tools.bash",
@@ -78,14 +80,16 @@ describe("registerJevGuidance", () => {
     }
   });
 
-  it("leaves the prompt alone without codemode or without Jev credentials", async () => {
-    for (const setup of [
-      { selectedTools: ["read"], jev: true },
-      { selectedTools: ["codemode"], jev: false },
-    ]) {
-      const options = await runTurn(setup);
-      expect(options.toolSnippets.codemode).toBe(PI_SNIPPET);
-      expect(options.sections).toEqual({ codemode: "tools.read, tools.bash" });
-    }
+  it("keeps the lookup hint without Jev and leaves Pi's rule alone", async () => {
+    const options = await runTurn({ selectedTools: ["codemode"], jev: false, registrations: 2 });
+    expect(options.toolSnippets.codemode).toBe(LOOKUP_SNIPPET);
+    expect(options.toolGuidelines.codemode).toEqual([PI_RULE]);
+    expect(options.sections).toEqual({ codemode: "tools.read, tools.bash" });
+  });
+
+  it("leaves the prompt alone without codemode", async () => {
+    const options = await runTurn({ selectedTools: ["read"], jev: true });
+    expect(options.toolSnippets.codemode).toBe(PI_SNIPPET);
+    expect(options.sections).toEqual({ codemode: "tools.read, tools.bash" });
   });
 });

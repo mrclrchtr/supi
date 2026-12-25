@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) wastes fewer calls a
 | | |
 |---|---|
 | For | The agent: short prompt rules, Bash diagnostics in `codemode`, line limits on `bash` and `codemode` results, a guard on `write`, and two Codemode recovery tools. You: nothing to operate. |
-| Context cost | ~80 tokens in every request while `bash` is active; ~30 more for recovery tools in Codemode; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
+| Context cost | ~80 tokens in every request while `bash` is active; ~30 more for the Codemode lookup hint and ~30 for its recovery tools; ~350 more when Jev is available to `codemode` ([details](#context-cost)) |
 | Needs | Nothing. The Jev guidance needs OpenRouter credentials and Pi's `codemode` tool. |
 | Status | Recommended release stack |
 
@@ -33,6 +33,7 @@ Pi's own rules stay in place:
 | --- | --- | --- |
 | `sed` flavor | `bash` is active and `sed --version` identifies GNU or BSD sed | A `<shell>` prompt section that names the `sed` flavor. For BSD sed (macOS) it also gives the `sed -i ''` form. The check runs once per Pi process with the shell path and command prefix of your `bash` settings. |
 | Bash habits | `bash` is active | Three `bash` rules: a call starts in the working directory, so no leading `cd`; pick fields of single-line JSON with `jq`, not `head` or `tail`; `rg` skips hidden files unless called with `--hidden`. |
+| Source lookup | `codemode` is active | Its tool description suggests locating relevant symbols or headings first and returning only the excerpts needed to answer the question. |
 | Jev guidance | `codemode` is active and `openrouter/~typesafe/jev-latest` has credentials at session start | Two sentences after the `codemode` description: a question about which of many texts are of a kind is a classification to run with Jev on each full text, and Jev is fast and costs almost nothing. A short `<jev_classification>` section shows the `models.classify` call. |
 | Bash diagnostics | A `codemode` script succeeds but a `bash` call exits with a nonzero code or is rejected | The call number across all tools in the script and the exit code or rejection status, without commands or output. Expected results such as `grep` finding no matches are reported without failing the script. |
 | Long line limit | The agent calls `bash` directly | Every result line longer than 2,000 characters is cut and marked with the number of characters left out, plus a note on how to print a part of the line. Pi limits the lines and bytes of an output, but not the length of one line. Calls from a `codemode` script keep their full lines. The transcript shows the cut result. |
@@ -58,6 +59,7 @@ The prompt text does not change during a session, so the prompt cache keeps work
 | No leading `cd` | A leading `cd` drops from 20 of 36 commands to none for Sonnet and from 34 of 38 to 8 of 44 for Haiku. |
 | `jq` for single-line JSON | Haiku reads the JSON with `jq` in every command instead of every second one; Sonnet does so without the rule. |
 | `rg --hidden` | Without the rule 3 of 96 runs missed the file in a hidden directory; with it none of 96 did. |
+| Source lookup | On a devkit source question, Sonnet 5.6 returned 22% fewer tool result characters at 17% lower cost across 32 pairs. Both variants passed every answer check. Most runs used Bash without calling Codemode. |
 | Jev guidance | On 150 real issues 31 of 32 runs classify the full texts with Jev and find more of the wanted issues (F1 0.80 against 0.68) for about 3 ¢ more per run. On 43 short texts no run calls Jev. On 300 review comments runs call Jev without a better answer, 13 to 17 seconds slower. |
 | Truncated write guard | Not measured: it blocks only content that holds Pi's own `read` note, which no complete file contains. A codemode rewrite of a 2,200-line changelog lost 1,788 lines this way. |
 | Long line limit | A search in bundled code filled the result with 44 kB lines in 40 of 40 runs; with the limit in none, at about a quarter of the cost and with every task solved. |
@@ -70,14 +72,14 @@ The package adds short prompt text and makes no model requests. The [root README
 
 | When | Cost |
 |---|---|
-| Every request | ~80 tokens for the `bash` rules and the `<shell>` section while `bash` is active (~100 with BSD sed). ~30 more for the recovery namespace in Codemode. ~350 more for the Jev guidance while `codemode` is active and Jev has OpenRouter credentials. |
+| Every request | ~80 tokens for the `bash` rules and the `<shell>` section while `bash` is active (~100 with BSD sed). ~30 more for the lookup hint while `codemode` is active. ~30 more for the recovery namespace in Codemode. ~350 more for the Jev guidance while `codemode` is active and Jev has OpenRouter credentials. |
 | When used | Recovery adds a short hint on failure. Scripts choose which source or page text to return. Bash diagnostics add a heading and up to 10 status lines to a `codemode` result, plus a count of any further entries. A `bash` result with cut lines gets a note of about 40 tokens; the limit removes far more than it adds. A blocked `write` returns a reason of about 50 tokens |
 
 The package has no settings. To drop the cost, uninstall it.
 
 ## Limits
 
-- Pi adds tool rules and the tools list only to its own system prompt. With a custom system prompt (`--system-prompt`, `SYSTEM.md`) the agent gets the `<shell>` and `<jev_classification>` sections but not the `bash` rules or the Jev sentence. The same applies to the Jev sentence while `codemode` is deferred.
+- Pi adds tool rules and the tools list only to its own system prompt. With a custom system prompt (`--system-prompt`, `SYSTEM.md`) the agent gets the `<shell>` and `<jev_classification>` sections but not the `bash` rules or the hints on the `codemode` tool line. These hints are also absent while `codemode` is deferred.
 - When another extension replaces the complete system prompt before this package runs, the rules can be missing from it. The package then records a warning debug event with source `supi-pi-patches`, which you can read with [`supi-debug`](../supi-debug/README.md).
 - The `sed` section is left out when `sed` is neither GNU nor BSD sed, for example BusyBox.
 

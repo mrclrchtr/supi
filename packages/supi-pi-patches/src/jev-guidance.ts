@@ -13,6 +13,10 @@ import { warnIfForcedPromptHides } from "./forced-prompt.ts";
 export const JEV_HINT =
   "Asking which of many texts are of a kind is a classification: run it with Jev (`models.classify`) on each full text in the codemode script that fetches them. It is fast and costs almost nothing.";
 
+// Measured as codemode-locate-v1-snippet in the tool fallback benchmark.
+const LOOKUP_HINT =
+  "When looking for specific information, locate relevant symbols or headings first. Return only the excerpts needed to answer the question.";
+
 /** The Jev model the reference names; the reference is added only while it has credentials. */
 const JEV_MODEL = { provider: "openrouter", id: "~typesafe/jev-latest" } as const;
 
@@ -48,9 +52,8 @@ function isJevAvailable(ctx: ExtensionContext): boolean {
 }
 
 /**
- * Register hooks that patch the prompt while `codemode` is selected and
- * `openrouter/~typesafe/jev-latest` has credentials, checked once per `session_start`:
- * {@link JEV_HINT} follows Pi's description of `codemode` in the tools section, and the
+ * Append the lookup hint while `codemode` is selected. If Jev has credentials at
+ * `session_start`, {@link JEV_HINT} follows the lookup hint and the
  * `<jev_classification>` section adds {@link JEV_REFERENCE}. Never registers or activates
  * `codemode`. Repeated registrations in one session are harmless.
  *
@@ -59,7 +62,7 @@ function isJevAvailable(ctx: ExtensionContext): boolean {
  *
  * Records a warning Debug event when a forced prompt hides the hint or the reference.
  */
-export function registerJevGuidance(pi: ExtensionAPI): void {
+export function registerCodemodeGuidance(pi: ExtensionAPI): void {
   declarePromptSection(JEV_SECTION, "supi-pi-patches");
   let jevAvailable = false;
 
@@ -69,14 +72,19 @@ export function registerJevGuidance(pi: ExtensionAPI): void {
 
   pi.on("before_agent_start", (event, ctx) => {
     const options = event.systemPromptOptions;
-    if (!jevAvailable || !options.selectedTools.includes("codemode")) {
+    const selected = options.selectedTools.includes("codemode");
+    const snippet = selected && options.toolSnippets.codemode;
+    if (snippet && !snippet.includes(LOOKUP_HINT)) {
+      options.toolSnippets.codemode = `${snippet}. ${LOOKUP_HINT}`;
+    }
+
+    if (!jevAvailable || !selected) {
       delete options.sections[JEV_SECTION];
       return;
     }
 
-    const snippet = options.toolSnippets.codemode;
     if (snippet && !snippet.includes(JEV_HINT)) {
-      options.toolSnippets.codemode = `${snippet}. ${JEV_HINT}`;
+      options.toolSnippets.codemode += ` ${JEV_HINT}`;
     }
     options.sections[JEV_SECTION] = JEV_REFERENCE;
 

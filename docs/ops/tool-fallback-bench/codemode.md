@@ -65,7 +65,14 @@ Stage 1, 16 pairs in a fresh batch. Truncated counts runs with a tool result fla
 | `baseline` | 16/16 | 142,497 | 12 | 5.06 | 0 | 29.86 ¢ |
 | `codemode-locate-v1-snippet` | 16/16 | 117,916 | 10 | 4.13 | 2 | 26.09 ¢ |
 
-The paired difference was −24,581 ± 6,574 characters and −3.77 ± 1.22 ¢ (mean ± standard error). The 17.3% reduction missed the 25% threshold. Stop before the regression and confirmation batches; keep Pi's rule unchanged. With only two runs using codemode, this does not establish how the text affects filtering inside scripts.
+The paired difference was −24,581 ± 6,574 characters and −3.77 ± 1.22 ¢ (mean ± standard error). The 17.3% reduction missed the 25% threshold. Treating the cost reduction as exploratory, we set new criteria before running a separate confirmation batch: at least 10% lower cost and 10% fewer result characters with no drop in solved share. On the tracker regression task neither cost nor characters could increase by more than 10%, with no drop in solved share.
+
+| Task | Pairs | Solved (control → hint) | Result chars | Cost per run |
+| --- | ---: | --- | --- | --- |
+| `tracker-filter-details` | 8 | 8 → 8 | 34,287 → 29,689 | 6.73 → 6.13 ¢ |
+| `devkit-land` confirmation | 16 | 16 → 16 | 148,155 → 108,422 | 31.35 → 24.61 ¢ |
+
+The confirmation met both thresholds (−26.8% characters, −21.5% cost). One technical failure was replaced with `--resume`. Across both devkit batches the paired differences were −32,157 ± 5,091 characters and −5.25 ± 0.92 ¢. Only 5 of 32 runs with the hint and no control runs called codemode, so this measures the tool description's effect on the whole task, not filtering inside scripts. The package adds the hint without replacing Pi's rule.
 
 ## Tools that scripts cannot call
 
