@@ -8,6 +8,7 @@ import { beginReviewPilot } from "../../pilot/measure.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
 import { additionalReview, supportsBackgroundReview } from "./additional.ts";
+import { readSavedReviewConversations } from "./checkpoint-record.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
 import {
   buildReviewRequest,
@@ -107,7 +108,9 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
           onTaskResult: (batchId, taskResult) => {
             control.taskSettled(batchId);
             start.indicator?.refresh();
-            claimsByTask.get(taskResult.taskId)?.taskSettled(taskResult.status);
+            const renewing =
+              assembly.continuation?.resume && capture.interruptions?.has(taskResult.taskId);
+            claimsByTask.get(taskResult.taskId)?.taskSettled(taskResult.status, Boolean(renewing));
           },
         });
         return { result: Promise.resolve(handle) };
@@ -188,7 +191,10 @@ function acquireFollowUpClaims(input: {
   readonly branch: readonly SessionEntry[];
   readonly mode?: "foreground" | "background";
 }): AcquiredFollowUpClaim[] {
-  const followUps = [...(input.selection.continuation?.tasks.entries() ?? [])];
+  const continuation = input.selection.continuation;
+  const followUps: [string, { conversationId: string }][] = continuation?.resume
+    ? [[continuation.resume.assignment.task.id, continuation.resume]]
+    : [...(continuation?.tasks.entries() ?? [])];
   if (followUps.length === 0) return [];
   const claimed = input.followUpClaims.beginMany({
     conversationIds: followUps.map(([, followUp]) => followUp.conversationId),
@@ -244,6 +250,7 @@ async function runForegroundReview(input: {
     const wrappedUpdate = makeForegroundUpdate(selection, run, onUpdate);
     const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
     if (outcome.kind !== "completed") throw reviewFailureError(outcome);
+    if (parsed.resumeId) assertResumeDelivery(parsed.resumeId, ctx.sessionManager.getBranch());
     if (selection.continuation && selection.continuation.tasks.size > 0) {
       assertFollowUpParentsOnBranch(
         ctx.sessionManager.getBranch(),
@@ -265,7 +272,7 @@ async function runForegroundReview(input: {
     const result = withIgnoredSettingsNote(built, ignoredProjectKeys);
     for (const { taskId, claim } of claims) {
       const taskResult = built.details.results.find((candidate) => candidate.taskId === taskId);
-      claim.delivered(Boolean(taskResult?.checkpoint));
+      claim.delivered(Boolean(taskResult?.checkpoint || taskResult?.resumedFrom));
     }
     return result;
   } catch (error) {
@@ -350,6 +357,20 @@ function withSelection(options: RunReviewExecuteOptions, selectedSlots?: readonl
     : options;
 }
 
+function assertResumeDelivery(id: string, branch: readonly SessionEntry[]) {
+  const saved = readSavedReviewConversations(branch);
+  if (!saved.interruptions.has(id) || saved.consumed.has(id))
+    throw new Error("Resume reference is stale or no longer on the active branch.");
+}
+
+function resumeError(parsed: ParsedRunReviewInput, error: unknown, signal?: AbortSignal) {
+  if (!parsed.resumeId || signal?.aborted) return error;
+  return new Error(
+    `Resume unavailable: ${error instanceof Error ? error.message : "Unknown failure."} Start a fresh review.`,
+    { cause: error },
+  );
+}
+
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
 export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): ToolExecute {
   const followUpClaims = options.followUpClaims ?? new ReviewFollowUpClaims();
@@ -357,34 +378,27 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
   return async (callId, params, signal, onUpdate, ctx) => {
     const parsed = parseRunReviewToolInput(params, options.parameters);
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
+    if (parsed.resumeId && !ctx.isProjectTrusted())
+      throw new Error("Resume requires a trusted project. Start a fresh review.");
     const additional = additionalReview(parsed, config);
     const executeOptions = withSelection(options, parsed.selectedSlots);
     const requestedMode = additional ? "background" : (parsed.mode ?? defaultReviewRunMode(ctx));
-    if (requestedMode === "background") {
-      return runBackgroundReviewCall({
-        parsed,
-        followUpClaims,
-        callId,
-        options: executeOptions,
-        config: additional?.config ?? config,
-        secondOpinion: additional?.policy,
-        ignoredProjectKeys,
-        ...(signal ? { signal } : {}),
-        ctx,
+    const common = { parsed, callId, followUpClaims, config, ignoredProjectKeys, signal, ctx };
+    try {
+      if (requestedMode === "background")
+        return await runBackgroundReviewCall({
+          ...common,
+          options: executeOptions,
+          config: additional?.config ?? config,
+          secondOpinion: additional?.policy,
+        });
+      return await runForegroundReview({
+        ...common,
+        executeOptions,
+        onUpdate: onUpdate as Parameters<typeof runForegroundReview>[0]["onUpdate"],
       });
+    } catch (error) {
+      throw resumeError(parsed, error, signal);
     }
-    return runForegroundReview({
-      parsed,
-      callId,
-      followUpClaims,
-      executeOptions,
-      config,
-      ignoredProjectKeys,
-      ...(signal ? { signal } : {}),
-      ...(onUpdate
-        ? { onUpdate: onUpdate as (result: Parameters<ReviewExecutionUpdate>[0]) => void }
-        : {}),
-      ctx,
-    });
   };
 }

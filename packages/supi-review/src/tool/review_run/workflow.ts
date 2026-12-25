@@ -24,6 +24,7 @@ import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
   ReviewInput,
+  ReviewInspectionResume,
   ReviewModelSelection,
   ReviewScope,
   ReviewSnapshot,
@@ -189,7 +190,12 @@ async function prepareReviewCore(
   const resolved = await resolveReviewInput(input);
   if (resolved.kind !== "ready") return resolved;
   const { snapshot: resolvedSnapshot, review, scope } = resolved;
-  const ruleError = await targetRuleError(resolvedSnapshot, review, input.signal);
+  const ruleError = await targetRuleError(
+    resolvedSnapshot,
+    review,
+    input.signal,
+    input.continuation?.resume?.snapshot,
+  );
   if (ruleError) return { kind: "invalid" as const, reason: ruleError };
   const snapshot = reviewModeSnapshot(resolvedSnapshot, review);
 
@@ -342,10 +348,18 @@ export async function executePreparedReview(
         verifications: prepared.verifications,
         ...(request.capture && !request.secondOpinion
           ? {
-              onTaskContext: (taskId: string, context: AgentRunContext | undefined) => {
+              onTaskContext: (
+                taskId: string,
+                context: AgentRunContext | undefined,
+                interruption?: ReviewInspectionResume,
+              ) => {
                 if (!request.capture) return;
                 request.capture.taskContexts ??= new Map();
                 request.capture.taskContexts.set(taskId, context);
+                if (interruption) {
+                  request.capture.interruptions ??= new Map();
+                  request.capture.interruptions.set(taskId, interruption);
+                }
               },
             }
           : {}),

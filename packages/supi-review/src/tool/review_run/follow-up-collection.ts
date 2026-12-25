@@ -28,6 +28,12 @@ function deliveryResult(
     }
     return result;
   }
+  if (result.interruption) {
+    const { resumeId } = result.interruption;
+    if (!target.included.has(resumeId)) return withoutReviewCheckpoint(result);
+    if (result.resumedFrom) input.claimsByTask.get(result.taskId)?.checkpointDelivered(resumeId);
+    return result;
+  }
   const checkpoint = result.checkpoint;
   if (!checkpoint) return result;
   if (!target.included.has(checkpoint.checkpointId)) return withoutReviewCheckpoint(result);
@@ -74,15 +80,23 @@ export function prepareBackgroundCollection(input: {
       callId: collectionCallId,
       launchCallId: input.launchCallId,
       checkpoints: results.flatMap((result) =>
-        result.checkpoint && result.conversationId
+        result.interruption
           ? [
               {
-                checkpointId: result.checkpoint.checkpointId,
-                conversationId: result.conversationId,
-                parentCheckpointId: result.checkpoint.parentCheckpointId,
+                checkpointId: result.interruption.resumeId,
+                conversationId: result.interruption.conversationId,
+                parentCheckpointId: result.interruption.parentCheckpointId,
               },
             ]
-          : [],
+          : result.checkpoint && result.conversationId
+            ? [
+                {
+                  checkpointId: result.checkpoint.checkpointId,
+                  conversationId: result.conversationId,
+                  parentCheckpointId: result.checkpoint.parentCheckpointId,
+                },
+              ]
+            : [],
       ),
       branch,
     });

@@ -1,7 +1,7 @@
 import type { additionalSlotSnapshot } from "./additional.ts";
 
 export const toolDescription =
-  "Run independent inspection-only code reviews or repository-state audits against defined criteria in one frozen snapshot. Return structured findings, criteria coverage, full verdicts or partial verification outcomes, and conversation references for completed tasks. In TUI and RPC it runs in the background by default; after the completion notice, collect the report with agent_result instead of polling. Use continue for full reassessment, verify for partial fix checks on the same change assignment, or a fresh review for independent judgment. Both saved selectors keep the original base. Not for general repository exploration or implementation.";
+  "Run independent inspection-only code reviews or repository-state audits against defined criteria in one frozen snapshot. Return structured findings, criteria coverage, full verdicts or partial verification outcomes, and conversation references for completed tasks. In TUI and RPC it runs in the background by default; after the completion notice, collect the report with agent_result instead of polling. Use continue for full reassessment, verify for partial fix checks on the same change assignment, or a fresh review for independent judgment. Both keep the original base. After a temporary outage use resume alone with the returned resumeId to finish that inspection on its original target. Not for general repository exploration or implementation.";
 
 /** Registration snapshot only. Each launch rechecks trust, configuration and model access. */
 export function reviewDescription(snapshot: ReturnType<typeof additionalSlotSnapshot>) {

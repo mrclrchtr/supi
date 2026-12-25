@@ -272,11 +272,21 @@ export interface ReviewerAuditRequest {
   workspaceReceipt: ReviewWorkspaceReceipt;
 }
 
+/** Private native history from an interrupted inspection, never a completed checkpoint. */
+export interface ReviewInspectionResume {
+  readonly context: AgentRunContext;
+  /** Identifies the current assignment even if compaction removed it from the projection. */
+  readonly packetEntryId: string;
+  readonly followUp: boolean;
+}
+
 export interface ReviewerInvocation {
+  /** Continue inspection of this same frozen assignment, not a new follow-up. */
+  resume?: ReviewInspectionResume;
   /** A separate second opinion has a bounded session and no recovery continuation. */
   secondOpinion?: { readonly timeoutMs: number };
   prompt: string;
-  /** Optional restored reviewer context for a follow-up; omitted for a fresh Reviewer Session. */
+  /** Optional restored reviewer context for a follow-up or interrupted inspection. */
   context?: AgentRunContext;
   /** Predecessor findings and carried obligations for a follow-up Reviewer Session. */
   reconciliation?: ReviewReconciliationContext;
@@ -336,6 +346,10 @@ export type ReviewerSubmission =
   | VerificationSubmission;
 
 export type ReviewerRunResult = ChildRunOutcome<ReviewerSubmission> & {
+  /** Private inspection state available only after a transient inspection failure. */
+  interruption?: ReviewInspectionResume;
+  /** Safe reason why an interrupted inspection could not be retained. */
+  resumeUnavailable?: string;
   modelId: string;
   requestedThinkingLevel: ReviewThinkingLevel;
   effectiveThinkingLevel: ModelThinkingLevel;
@@ -389,6 +403,10 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
       } & ((NormalizedReviewSubmission & { assessment?: "full" }) | VerificationSubmission))
     | {
         status: "failed";
+        /** Opaque handle for continuing this interrupted inspection. */
+        resumeId?: string;
+        /** Safe reason why inspection cannot continue. */
+        resumeUnavailable?: string;
         failureCode: ChildFailureCode;
         diagnostics?: ChildFailureDiagnostics;
         /** Safe, actionable reason for a terminal failure, such as missing Target Evidence. */

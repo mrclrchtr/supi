@@ -14,6 +14,7 @@ function failureDetails(
 ) {
   return {
     failureCode: result.failureCode,
+    ...(result.resumeUnavailable ? { resumeUnavailable: result.resumeUnavailable } : {}),
     ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
     ...(result.failureReason ? { failureReason: result.failureReason } : {}),
   };

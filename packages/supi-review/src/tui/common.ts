@@ -17,6 +17,7 @@ import {
   type ReconciliationEntryFacts,
   reconciliationFacts,
 } from "../tool/review_run/format.ts";
+import { resumeHint } from "../tool/review_run/resume-selector.ts";
 import { formatReviewUsage } from "../tool/usage-format.ts";
 import type {
   ChildFailureDiagnostics,
@@ -377,6 +378,8 @@ export function buildTaskSection(
   // Completed task — show summary and findings
   if (result.status !== "completed") {
     buildNonCompletedSection(container, result, theme);
+    const hint = resumeHint(result);
+    if (hint) container.addChild(new Text(theme.fg("dim", hint), 1, 0));
     return;
   }
 

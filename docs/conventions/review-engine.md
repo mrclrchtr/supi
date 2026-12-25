@@ -33,6 +33,14 @@ Use [Review follow-ups](../../packages/supi-review/README.md#review-follow-ups) 
 - Save only at foreground `review_run` delivery or stored background `agent_result` collection. Background Reviews use runtime Run Batches (`src/background/`). Attach each unclaimed payload once in `prepareCollection`. Concurrent or repeated collection must neither advance twice nor rewind newer checkpoints.
 - Keep `ReviewFollowUpClaims` per Pi. Reconcile on `turn_end`, `session_tree` and `session_shutdown`. A successful background successor holds its branch claim until collection. Release failed advances without replacing the prior checkpoint. Active work and uncollected results are process-local.
 
+## Interrupted inspections
+
+Follow [Review ADR 0029](../../packages/supi-review/docs/adr/0029-resume-interrupted-inspections.md). Keep automatic recovery limits unchanged.
+
+- After a transient provider outage, expose only an opaque `resumeId` or a safe `resumeUnavailable` reason on the failed task. Store private `interruption` data separately from a completed checkpoint in parent tool-result `details`. Apply checkpoint delivery, branch and retention rules, including collection with `agent_result`.
+- Accept `review_run` with `tasks: [{ resume: { resumeId } }]` alone, in foreground or background. Reject overrides, parallel claims and superseded handles. Restore the original assignment and obligations only after reconstructing the identical snapshot. Never persist a patch for reconstruction or silently start a fresh review.
+- Keep the evidence boundary at the interrupted attempt's packet. Earlier reads delivered during that inspection count; requests without results and predecessor history do not. Validate the original assessment type, including reconciliation and Fix Verification limits. Failure never advances the completed checkpoint.
+
 ## Private data boundaries
 
 - Retain bounded lifecycle metadata and redacted provider error summaries by default. Emit one `supi-review` / `review-task` Debug Summary per finished task: lifecycle, usage, outcome, explicit Reviewer Extension Set status and engine-observed `instructionFileUsage` counts. Exclude evidence, paths, arguments and claims about inspected resources.

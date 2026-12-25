@@ -21,8 +21,8 @@ interface PendingReviewAdvance {
 export interface ReviewAdvanceClaim {
   /** Mark the foreground tool result returned; a successor stays reserved until stored. */
   delivered(advanced: boolean): void;
-  /** Background task settlement: success waits for collection, other outcomes release. */
-  taskSettled(status: ReviewTaskResult["status"]): void;
+  /** Keep a renewed resume reference reserved until the replacement reaches the branch. */
+  taskSettled(status: ReviewTaskResult["status"], renewing?: boolean): void;
   /** Background collection prepared this conversation's checkpoint payload. */
   checkpointDelivered(checkpointId: string): void;
   /** Release a claim whose work ended without a stored checkpoint. */
@@ -86,9 +86,9 @@ export class ReviewFollowUpClaims {
         if (advanced) claim.status = "awaiting-delivery";
         else this.#claims.delete(claim);
       },
-      taskSettled: (status) => {
+      taskSettled: (status, renewing) => {
         if (!this.#claims.has(claim) || claim.mode !== "background") return;
-        if (status === "completed") {
+        if (status === "completed" || renewing) {
           if (claim.status === "running") claim.status = "awaiting-collection";
           return;
         }
@@ -153,6 +153,7 @@ export class ReviewFollowUpClaims {
     for (const checkpoint of input.checkpoints) {
       if (
         saved.checkpointIds.has(checkpoint.checkpointId) ||
+        saved.interruptions.has(checkpoint.checkpointId) ||
         this.#checkpointPayloadClaims.has(checkpoint.checkpointId)
       ) {
         continue;
@@ -178,8 +179,13 @@ export class ReviewFollowUpClaims {
   /** Release settled claims whose result was stored, or every settled claim after a turn. */
   reconcile(branch: readonly SessionEntry[], releaseUnstored = false): void {
     let stored: ReadonlySet<string> | undefined;
-    const storedCheckpointIds = () =>
-      (stored ??= readSavedReviewConversations(branch).checkpointIds);
+    const storedCheckpointIds = () => {
+      if (!stored) {
+        const saved = readSavedReviewConversations(branch);
+        stored = new Set([...saved.checkpointIds, ...saved.interruptions.keys()]);
+      }
+      return stored;
+    };
     this.#reconcileCheckpointPayloads(branch, releaseUnstored, storedCheckpointIds);
     this.#reconcileAdvanceClaims(branch, releaseUnstored, storedCheckpointIds);
   }

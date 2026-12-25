@@ -7,6 +7,7 @@ import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
 import type { ReviewTaskContinuation } from "./checkpoint-types.ts";
+import { selectedResume } from "./resume-selector.ts";
 import { reviewInputSchemaFor, verifyTaskSchema } from "./schemas.ts";
 
 function endpointSchema() {
@@ -147,6 +148,7 @@ export type RunReviewTaskSelection =
 
 /** Validated Review request before branch-dependent task selection resolution. */
 export interface ParsedRunReviewInput {
+  readonly resumeId?: string;
   readonly target: ReviewTargetSpec;
   readonly scope: ReviewScope;
   readonly scopeProvided: boolean;
@@ -368,12 +370,16 @@ export function parseRunReviewToolInput(
   if (!isRecord(input)) throw new Error("Invalid review execution input.");
   const parsed = input as RawRunReviewInput;
   const rawTasks = Array.isArray(parsed.tasks) ? (parsed.tasks as unknown[]) : [];
-  const tasks = rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
+  const resumeId = selectedResume(input, rawTasks);
+  const tasks = resumeId
+    ? []
+    : rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
   const normalizedTarget = normalizeTarget(parsed.target);
   validateWorkload(parsed, normalizedTarget, tasks);
   const scopeProvided = parsed.paths !== undefined;
   const scope = normalizeReviewScope(parsed.paths ? { paths: parsed.paths } : undefined);
   return {
+    ...(resumeId && { resumeId }),
     target: normalizedTarget,
     scope,
     scopeProvided,

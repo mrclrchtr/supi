@@ -24,7 +24,8 @@ export function normalizeResolvedTarget(value: unknown): ResolvedReviewTarget {
   };
 }
 
-function validEndpoints(target: ResolvedReviewTarget): boolean {
+/** Require full object IDs when restoring a saved target. */
+export function validEndpoints(target: ResolvedReviewTarget): boolean {
   const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
   if (!commit.test(target.toCommit)) return false;
   if (!target.fromCommit) return !target.includeUncommittedChanges;

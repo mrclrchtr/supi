@@ -47,17 +47,23 @@ interface ReviewCheckpointIndex {
   readonly conversations: Map<string, MutableReviewConversation>;
   readonly checkpoints: Map<string, StoredReviewCheckpoint>;
   readonly checkpointIds: Set<string>;
+  readonly interruptions: Map<string, Record<string, unknown>>;
+  readonly consumed: Set<string>;
 }
 
 /** Read and validate Review checkpoint ancestry from one raw active parent branch. */
 export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
   conversations: readonly SavedReviewConversation[];
   checkpointIds: ReadonlySet<string>;
+  interruptions: ReadonlyMap<string, Record<string, unknown>>;
+  consumed: ReadonlySet<string>;
 } {
   const index: ReviewCheckpointIndex = {
     conversations: new Map(),
     checkpoints: new Map(),
     checkpointIds: new Set(),
+    interruptions: new Map(),
+    consumed: new Set(),
   };
   for (const entry of branch) {
     processEntry(index, entry);
@@ -65,6 +71,8 @@ export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
   return {
     conversations: [...index.conversations.values()],
     checkpointIds: index.checkpointIds,
+    interruptions: index.interruptions,
+    consumed: index.consumed,
   };
 }
 
@@ -74,9 +82,22 @@ function processEntry(index: ReviewCheckpointIndex, entry: SessionEntry): void {
   const details = entry.message.details;
   if (!isRecord(details) || !Array.isArray(details.results)) return;
   for (const result of details.results) {
-    if (isRecord(result) && "checkpoint" in result) {
+    if (!isRecord(result)) continue;
+    indexInterruption(index, result);
+    if ("checkpoint" in result) {
       processStoredResult(index, result, details.snapshot);
     }
+  }
+}
+
+function indexInterruption(index: ReviewCheckpointIndex, result: Record<string, unknown>) {
+  if (typeof result.resumedFrom === "string") index.consumed.add(result.resumedFrom);
+  if (
+    result.status === "failed" &&
+    typeof result.resumeId === "string" &&
+    isRecord(result.interruption)
+  ) {
+    index.interruptions.set(result.resumeId, result);
   }
 }
 
@@ -285,7 +306,8 @@ function validParentCheckpointId(value: unknown): boolean {
   return value === null || (typeof value === "string" && value.length > 0 && value.length <= 128);
 }
 
-function validateAssignment(
+/** Validate the immutable assignment shared by checkpoints and interrupted reviews. */
+export function validateAssignment(
   value: unknown,
   expectedTaskId: string,
 ): { assignment: ReviewTaskAssignment } | { error: string } {

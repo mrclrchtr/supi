@@ -58,7 +58,14 @@ function publicTask(task: ReviewTaskResult) {
     }),
   };
   const { status } = task;
-  if (status === "failed") return { ...identity, status, failureCode: task.failureCode };
+  if (status === "failed")
+    return {
+      ...identity,
+      status,
+      failureCode: task.failureCode,
+      ...(task.resumeId && { resumeId: task.resumeId }),
+      ...(task.resumeUnavailable && { resumeUnavailable: task.resumeUnavailable }),
+    };
   if (status === "timeout") return { ...identity, status, timeoutMs: task.timeoutMs };
   if (status === "canceled") return { ...identity, status };
   const { criteriaCoverage, conversationId, checkpointUnavailable, findingReferences } = task;

@@ -1,4 +1,9 @@
 import {
+  type AssistantMessage,
+  isContextOverflow,
+  isRetryableAssistantError,
+} from "@earendil-works/pi-ai";
+import {
   type AgentRunDiagnosticErrorRow,
   type AgentRunSessionView,
   formatAgentRunDiagnostics,
@@ -7,6 +12,30 @@ import {
 import type { ChildFailureDiagnostics, ChildRunOutcome, ReviewerSubmission } from "../../types.ts";
 import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
 import { MISSING_TARGET_EVIDENCE_FAILURE_REASON } from "./inspection.ts";
+
+/** Inspect the settled provider response before submission-only turns can replace it. */
+export function transientInspectionFailure(session: AgentRunSessionView): boolean {
+  const last = session.messages.at(-1);
+  if (
+    last?.role !== "assistant" ||
+    last.stopReason !== "error" ||
+    typeof last.errorMessage !== "string"
+  )
+    return false;
+  // Gateways can wrap permanent failures in a retryable "provider returned error".
+  if (
+    /\b(?:401|402|403)\b|quota|billing|usage[ _-]limit|insufficient[ _-]credits|unauthori[sz]ed|forbidden|authentication|access[ _-]denied|invalid[ _-]api[ _-]key/i.test(
+      last.errorMessage,
+    )
+  )
+    return false;
+  const message = last as unknown as AssistantMessage;
+  return (
+    !providerFailureReason(session) &&
+    !isContextOverflow(message) &&
+    isRetryableAssistantError(message)
+  );
+}
 
 /** Map only terminal provider errors to fixed advice; never retain the provider's text. */
 export function providerFailureReason(session: AgentRunSessionView): string | undefined {

@@ -29,10 +29,11 @@ import {
   type ReviewRecoveryTerminalState,
 } from "./child-tools.ts";
 import { hasEvidenceBeforeSubmission } from "./inspection.ts";
+import { captureInspectionResume, inspectionResumePrompt } from "./inspection-resume.ts";
 import { InstructionFileUsageObserver } from "./instruction-usage.ts";
 import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
-import { buildReviewerSystemPrompt } from "./system-prompt.ts";
+import { reviewerProtocolPrompt } from "./system-prompt.ts";
 
 /** Investigation tools; Submission Recovery replaces these with its terminal tools only. */
 function investigationTools(
@@ -179,23 +180,6 @@ export interface ReviewerRecoveryObservation {
   recovery?: ReviewPilotRecoveryObservation;
 }
 
-function reviewerProtocolPrompt(
-  invocation: ReviewerInvocation,
-  retrospective: ReturnType<typeof reviewerRetrospective>,
-  webTools: readonly string[],
-): string {
-  if (invocation.verification) return invocation.verification.systemPrompt;
-  return buildReviewerSystemPrompt(
-    invocation.dependencyBootstrapConfigured,
-    invocation.reviewerCodemodeEnabled,
-    Boolean(retrospective),
-    webTools,
-    invocation.cwd,
-    Boolean(invocation.context),
-    Boolean(invocation.reconciliation?.targets.length),
-  );
-}
-
 function submissionNormalization(invocation: ReviewerInvocation) {
   return invocation.reconciliation ? { reconciliation: invocation.reconciliation } : {};
 }
@@ -298,7 +282,7 @@ export async function runReviewer(
   const originalTools = investigationTools(invocation, webTools, tool.name);
   const runDisplay = reviewerRunDisplay(invocation, effectiveThinkingLevel, originalTools);
   const retrospective = reviewerRetrospective(invocation, runDisplay);
-  const protocolPrompt = reviewerProtocolPrompt(invocation, retrospective, webTools);
+  const protocolPrompt = reviewerProtocolPrompt(invocation, Boolean(retrospective), webTools);
   const recovery = new ReviewRecoveryPolicy({
     invocation,
     requestedThinkingLevel,
@@ -319,7 +303,9 @@ export async function runReviewer(
     model: invocation.model.model,
     thinkingLevel: effectiveThinkingLevel,
     timeoutMs: invocation.secondOpinion?.timeoutMs,
-    prompt: invocation.prompt,
+    prompt: invocation.resume
+      ? inspectionResumePrompt(invocation.resume, invocation.prompt)
+      : invocation.prompt,
     signal: invocation.signal,
     tools: [...originalTools, decline.name],
     initialActiveTools: originalTools,
@@ -384,6 +370,11 @@ export async function runReviewer(
     ...observedResultFields(observation),
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };
+  if (outcome.kind === "failed" && recovery.interrupted && !invocation.secondOpinion) {
+    const interruption = captureInspectionResume(invocation, outcome.context);
+    if (interruption) result.interruption = interruption;
+    else result.resumeUnavailable = "No usable inspection context survived the interruption.";
+  }
   if (!invocation.audit || !session || !observation.trace) return result;
   return withReviewerAudit({ invocation, observation, session, protocolPrompt, result });
 }

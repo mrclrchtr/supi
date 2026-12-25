@@ -51,7 +51,8 @@ export async function prepareVerifications(
         evidence,
         assignment,
         model: input.taskModels?.get(id) ?? input.reviewerModel,
-        context: task.baseContext,
+        context: input.continuation?.resume?.inspection.context ?? task.baseContext,
+        resume: input.continuation?.resume?.inspection,
         cwd: workspace.cwd,
         reviewerCodemodeEnabled: input.reviewerCodemodeEnabled,
         retrospectiveEnabled: Boolean(input.registry),
@@ -136,25 +137,16 @@ export async function resolveContinuationCriteria(options: {
       ),
     ]),
   );
-  if (!options.continuation) {
+  const resume = options.continuation?.resume;
+
+  if (!options.continuation || (resume && !resume.parentCheckpointId)) {
     return { kind: "ready", criteriaDigests, criteriaIdentities };
   }
-  const reviewTaskIds = new Set(options.review.tasks.map((task) => task.id));
-  if (options.continuation.tasks.size === 0) {
-    return continuationCriteriaError(options, options.review.tasks[0]?.id ?? "unknown");
-  }
-  for (const taskId of options.continuation.tasks.keys()) {
-    if (!reviewTaskIds.has(taskId)) {
-      return continuationCriteriaError(options, taskId);
-    }
-  }
   const criteriaChanges = new Map<string, ReviewCriteriaChange[]>();
-  for (const task of options.review.tasks) {
-    const baseline = options.continuation.tasks.get(task.id)?.criteriaIdentity;
-    if (!baseline) continue;
-    const current = criteriaIdentities.get(task.id);
-    if (!current) return continuationCriteriaError(options, task.id);
-    criteriaChanges.set(task.id, diffReviewCriteria(baseline, current));
+  for (const [taskId, task] of options.continuation.tasks) {
+    const current = criteriaIdentities.get(taskId);
+    if (!current || !task.criteriaIdentity) return continuationCriteriaError(options, taskId);
+    criteriaChanges.set(taskId, diffReviewCriteria(task.criteriaIdentity, current));
   }
   if (criteriaChanges.size === 0) {
     return continuationCriteriaError(options, options.review.tasks[0]?.id ?? "unknown");
@@ -238,6 +230,20 @@ export async function resolvePreparedCriteria(options: {
     ...(options.signal ? { signal: options.signal } : {}),
   });
   if (continuation.kind === "invalid") return continuation;
+  const resume = options.continuation?.resume;
+  if (
+    resume &&
+    continuation.criteriaDigests.get(resume.assignment.task.id) !== resume.criteriaDigest
+  ) {
+    const warning = await options.workspace.cleanup();
+    return {
+      kind: "invalid",
+      reason: reviewWorkspaceCleanupReason(
+        "The original Review criteria or instruction files have changed.",
+        warning,
+      ),
+    };
+  }
   return {
     kind: "ready",
     selection,

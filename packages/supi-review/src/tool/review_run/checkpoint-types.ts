@@ -11,6 +11,7 @@ import type {
   CriteriaCoverage,
   ResolvedReviewTarget,
   ReviewFinding,
+  ReviewInspectionResume,
   ReviewScope,
   ReviewTargetSpec,
   ReviewTask,
@@ -108,8 +109,23 @@ export interface ReviewTaskContinuation {
   readonly nextFindingNumber: number;
 }
 
+/** Private inspection delta over the last completed round, never itself a checkpoint. */
+export interface ReviewInterruption {
+  readonly version: 1;
+  readonly resumeId: string;
+  readonly previous?: string;
+  readonly conversationId: string;
+  readonly parentCheckpointId: string | null;
+  readonly assignment: ReviewTaskAssignment;
+  readonly verification?: ReviewTaskContinuation["verification"];
+  readonly snapshot: ReviewedSnapshot;
+  readonly criteriaDigest: string;
+  readonly inspection: ReviewInspectionResume;
+}
+
 /** Workflow state of a Review Follow-up; never serialized in results. */
 export interface ReviewRunContinuation {
+  readonly resume?: ReviewInterruption;
   readonly tasks: ReadonlyMap<string, ReviewTaskContinuation>;
   readonly repositoryRoot: string;
 }
@@ -123,9 +139,17 @@ export interface ReviewPreparedCapture {
   readonly criteriaIdentities: ReadonlyMap<string, ReviewCriteriaIdentity>;
 }
 
+/** Private sink for the finalized context and any recoverable inspection. */
+export type ReviewContextCapture = (
+  taskId: string,
+  context: AgentRunContext | undefined,
+  interruption?: ReviewInspectionResume,
+) => void;
+
 /** Private capture sink; never part of model-facing data or stored result details. */
 export interface ReviewRunCapture {
   prepared?: ReviewPreparedCapture;
+  interruptions?: Map<string, ReviewInspectionResume>;
   taskContexts?: Map<string, AgentRunContext | undefined>;
 }
 
@@ -145,6 +169,8 @@ export interface ReviewCheckpointPlan {
 /** Stored Review task result with private checkpoint data outside model content. */
 export type ReviewStoredTaskResult = ReviewTaskResult & {
   checkpoint?: ReviewCheckpoint;
+  interruption?: ReviewInterruption;
+  resumedFrom?: string;
   /** Retain the frozen snapshot fact for hints when a repeat omits the private checkpoint. */
   readonly matchesCommit?: boolean;
 };

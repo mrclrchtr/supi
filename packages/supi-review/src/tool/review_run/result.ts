@@ -1,5 +1,5 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
-import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
+import { type AgentRunContext, contextDelta } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { PostReviewPolicy } from "../../config.ts";
 import { formatFindingReference } from "../../reconciliation-types.ts";
@@ -15,6 +15,7 @@ import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { createReviewReport } from "../review-report.ts";
 import {
   createReviewCheckpoint,
+  interruptionId,
   newReviewConversationId,
   reviewCheckpointResult,
 } from "./checkpoint.ts";
@@ -101,7 +102,7 @@ function checkpointPlans(
     };
     plans.set(task.id, {
       taskId: task.id,
-      conversationId: newReviewConversationId(),
+      conversationId: continuation?.resume?.conversationId ?? newReviewConversationId(),
       parentCheckpointId: null,
       assignment,
       nextFindingNumber: 1,
@@ -175,21 +176,55 @@ export function assembleReviewStoredResults(
 ): readonly ReviewStoredTaskResult[] {
   const plans = checkpointPlans(outcome, checkpoints.capture, checkpoints.continuation);
   return outcome.details.results.map((result) => {
-    if (result.status !== "completed") return result;
     const plan = plans.get(result.taskId);
     if (!plan) {
       throw new Error(
         `Missing Review checkpoint plan for completed Review Task "${result.taskId}".`,
       );
     }
-    return storedTaskResult(result, plan, checkpoints.capture);
+    const stored =
+      result.status === "failed"
+        ? interruptedResult(result, plan, checkpoints)
+        : storedTaskResult(result, plan, checkpoints.capture);
+    const resumedFrom = checkpoints.continuation?.resume?.resumeId;
+    return resumedFrom && (stored.status === "completed" || stored.interruption)
+      ? { ...stored, resumedFrom }
+      : stored;
   });
+}
+
+function interruptedResult(
+  result: Extract<ReviewTaskResult, { status: "failed" }>,
+  plan: ReviewCheckpointPlan,
+  assembly: ReviewCheckpointAssembly,
+): ReviewStoredTaskResult {
+  const { capture, continuation } = assembly;
+  const { taskId } = result;
+  const inspection = capture.interruptions?.get(taskId);
+  if (!inspection) return result;
+  const context = contextDelta(inspection.context, plan.baseContext);
+  const criteriaDigest = capture.prepared?.criteriaDigests.get(taskId);
+  if (!context || !capture.prepared || !criteriaDigest)
+    return { ...result, resumeUnavailable: "Incomplete inspection context." };
+  const data = {
+    version: 1 as const,
+    conversationId: plan.conversationId,
+    parentCheckpointId: plan.parentCheckpointId,
+    assignment: plan.assignment,
+    verification: continuation?.tasks.get(taskId)?.verification,
+    snapshot: capture.prepared.snapshot,
+    criteriaDigest,
+    inspection: { ...inspection, context },
+    previous: continuation?.resume?.resumeId,
+  };
+  const resumeId = interruptionId(data);
+  return { ...result, resumeId, interruption: { ...data, resumeId } };
 }
 
 /** Remove a stored checkpoint payload while keeping the task's conversation reference. */
 export function withoutReviewCheckpoint(result: ReviewStoredTaskResult): ReviewStoredTaskResult {
-  if (!result.checkpoint) return result;
-  const { checkpoint: _checkpoint, ...withoutCheckpoint } = result;
+  if (!result.checkpoint && !result.interruption) return result;
+  const { checkpoint: _checkpoint, interruption: _interruption, ...withoutCheckpoint } = result;
   return withoutCheckpoint;
 }
 

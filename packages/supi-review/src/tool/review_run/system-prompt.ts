@@ -1,5 +1,35 @@
+import type { ReviewerInvocation } from "../../types.ts";
 import { REVIEW_CHILD_TOOL_SPECS } from "./child-tools.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
+
+/** Select the protocol for verification, a full review, or continuing an interrupted inspection. */
+export function reviewerProtocolPrompt(
+  invocation: ReviewerInvocation,
+  retrospective: boolean,
+  webTools: readonly string[],
+): string {
+  const protocol =
+    invocation.verification?.systemPrompt ??
+    buildReviewerSystemPrompt(
+      invocation.dependencyBootstrapConfigured,
+      invocation.reviewerCodemodeEnabled,
+      retrospective,
+      webTools,
+      invocation.cwd,
+      Boolean(invocation.context && !invocation.resume),
+      Boolean(invocation.reconciliation?.targets.length),
+    );
+  if (!invocation.resume) return protocol;
+  return [
+    protocol,
+    "Resume inspection of the same frozen assignment. Evidence delivered since its Reviewer Packet remains current. Earlier observations, partial conclusions and test claims are not Target Evidence.",
+    ...(invocation.resume.followUp && !invocation.verification
+      ? [
+          "Continue the interrupted Review Follow-up. Preserve binding shared constraints and reassess the full original assignment; predecessor history is not current evidence.",
+        ]
+      : []),
+  ].join("\n");
+}
 
 /**
  * Minimal non-overridable protocol shared by every caller-defined review task. `workspaceCwd` names

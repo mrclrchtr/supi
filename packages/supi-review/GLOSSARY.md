@@ -66,6 +66,10 @@ _Avoid_: Reviewer Assignment, Review Track, instruction block
 The retained Reviewer Session context for one completed **Review Task**, addressed by a stable `review-` reference on the active parent session branch when its checkpoint captured usable context. It is specific to Review and distinct from a Delegation Conversation.
 _Avoid_: Delegation Conversation, reviewer fork, audit replay
 
+**Review Resume**:
+An explicit continuation of an interrupted **Review Task** on the identical frozen **Review Target** after a transient provider outage. It preserves the same inspection, **Target Evidence** already received and outstanding obligations without turning a failed attempt into a **Review Checkpoint**.
+_Avoid_: **Review Follow-up**, **Submission Recovery Turn**, fresh review
+
 **Review Follow-up**:
 An explicit continuation of one successfully completed **Review Task** that starts a new inspection-only **Reviewer Session** on a newly frozen **Review Target** from its saved **Review Conversation**, keeps the original assignment, and reports a new independent **Task Verdict**. Fresh Reviews stay the default, and a fresh sibling never inherits another reviewer's history; only successfully completed tasks qualify.
 _Avoid_: review retry, reviewer rerun, Review continuation, resume

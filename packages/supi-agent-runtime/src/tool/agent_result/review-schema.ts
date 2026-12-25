@@ -129,7 +129,16 @@ const result = Type.Union([
     },
     closed,
   ),
-  Type.Object({ ...settled, status: Type.Literal("failed"), failureCode: Type.String() }, closed),
+  Type.Object(
+    {
+      ...settled,
+      status: Type.Literal("failed"),
+      failureCode: Type.String(),
+      resumeId: Type.Optional(Type.String()),
+      resumeUnavailable: Type.Optional(Type.String()),
+    },
+    closed,
+  ),
   Type.Object({ ...settled, status: Type.Literal("timeout"), timeoutMs: count }, closed),
   Type.Object({ ...settled, status: Type.Literal("canceled") }, closed),
 ]);

@@ -138,24 +138,23 @@ function taskCallFacts(tasks: unknown): { modes: string; inherited: string } {
 }
 
 function formatCallScope(paths: unknown, inherited: string): string {
-  const scope =
-    Array.isArray(paths) && paths.every((path): path is string => typeof path === "string")
-      ? { paths }
-      : undefined;
-  if (scope) return formatScopeCount(scope);
-  if (inherited) return `scope: inherited from ${inherited}`;
-  return formatScopeCount(undefined);
+  if (Array.isArray(paths) && paths.every((path): path is string => typeof path === "string"))
+    return formatScopeCount({ paths });
+  return inherited ? `scope: inherited from ${inherited}` : formatScopeCount(undefined);
 }
 
 /** Render requested Review Target facts, task-owned Review Modes, and Review Scope. */
 export function renderRunCall(args: unknown, theme: Theme): Text {
   const params = isRecord(args) ? args : {};
   const { modes, inherited } = taskCallFacts(params.tasks);
-  const detail = [
-    formatRequestedTarget(params.target),
-    modes,
-    formatCallScope(params.paths, inherited),
-  ].join(" · ");
+  const detail =
+    Array.isArray(params.tasks) && isRecord(params.tasks[0]) && "resume" in params.tasks[0]
+      ? "resume · original target and assignment"
+      : [
+          formatRequestedTarget(params.target),
+          modes,
+          formatCallScope(params.paths, inherited),
+        ].join(" · ");
   return renderReviewToolCall(REVIEW_RUN_TOOL_NAME, "review", theme, detail);
 }
 

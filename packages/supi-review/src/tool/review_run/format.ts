@@ -20,6 +20,7 @@ import { assessmentDetails, assessmentOverview } from "./assessment-format.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
+import { resumeHint } from "./resume-selector.ts";
 import { pendingReviewTasks } from "./structured.ts";
 
 /** Repeated collections keep the conversation ID but may predate a newer checkpoint. */
@@ -249,6 +250,8 @@ function taskHeader(result: ReviewTaskResult): string[] {
   appendSubmissionRecovery(lines, result);
   if (result.status !== "completed") {
     appendTaskStatus(lines, result);
+    const hint = resumeHint(result);
+    if (hint) lines.push(hint);
     return lines;
   }
 

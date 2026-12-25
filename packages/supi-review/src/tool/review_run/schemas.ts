@@ -6,8 +6,8 @@ import {
   REVIEW_FINDING_REFERENCE_PATTERN,
 } from "../../reconciliation-types.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
-
 import { GITHUB_ISSUE_PATTERN } from "../../review-profile.ts";
+import { resumeTaskSchema } from "./resume-selector.ts";
 
 const section = Type.Optional(
   Type.Array(Type.String({ pattern: "\\S" }), {
@@ -150,12 +150,14 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
     },
   );
 
-  const tasks = Type.Array(Type.Union([reviewTaskSchema, continueTaskSchema, verifyTaskSchema]), {
-    minItems: 1,
-    maxItems: 4,
-    description:
-      "Fresh tasks, full follow-ups or partial verifications; results keep caller order.",
-  });
+  const tasks = Type.Array(
+    Type.Union([reviewTaskSchema, continueTaskSchema, verifyTaskSchema, resumeTaskSchema]),
+    {
+      minItems: 1,
+      maxItems: 4,
+      description: "Fresh tasks, follow-ups or verifications in order, or one resume.",
+    },
+  );
   return Type.Object(
     {
       sharedContext: Type.Optional(

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
   AgentRunAuxiliaryModelSnapshot,
-  AgentRunContext,
   AgentRunProviderAuthority,
   AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
@@ -35,7 +34,7 @@ import type {
   ReviewTask,
   ReviewTaskResult,
 } from "../../types.ts";
-import type { ReviewRunContinuation } from "./checkpoint-types.ts";
+import type { ReviewContextCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
@@ -133,7 +132,7 @@ export interface ReviewTaskExecution {
   /** Prevalidated packets and terminal tools for explicitly selected partial tasks. */
   readonly verifications?: ReadonlyMap<string, ReturnType<typeof prepareVerification>>;
   /** Private capture of each finalized Reviewer Session context; never serialized. */
-  readonly onTaskContext?: (taskId: string, context: AgentRunContext | undefined) => void;
+  readonly onTaskContext?: ReviewContextCapture;
 }
 
 /** Reviewer Session options shared by every task of one fan-out. */
@@ -221,13 +220,15 @@ function taskInvocation(input: {
     onProgress,
   } = input;
   const verification = execution.verifications?.get(task.id);
+  const resume = execution.continuation?.resume?.inspection;
   return {
     ...reviewerOptions,
     verification,
     verificationDelta: verification?.invocation.verificationDelta,
     task,
     prompt: packet.prompt,
-    context: execution.continuation?.tasks.get(task.id)?.baseContext,
+    resume,
+    context: resume?.context ?? execution.continuation?.tasks.get(task.id)?.baseContext,
     ...reconciliationInput(reconciliation),
     ...(execution.onTaskContext ? { captureContext: true } : {}),
     packetContainsTarget: packet.packetContainsTarget,
@@ -362,7 +363,7 @@ export async function executeReviewTasks(
         const result = await measurePilotTask(execution.pilot, task.id, () =>
           pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation),
         );
-        execution.onTaskContext?.(task.id, result.context);
+        execution.onTaskContext?.(task.id, result.context, result.interruption);
         const taskResult = toTaskResult(task, packet.packetHash, result, reconciliation);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };

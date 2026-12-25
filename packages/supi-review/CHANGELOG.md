@@ -8,6 +8,7 @@
 - **Breaking:** Review scope, finding locations and reviewer reads now treat a leading `@` as part of the path. Replace `@src/file.ts` with `src/file.ts` in saved requests and instructions unless the directory is named `@src`.
 
 - `review_run` can now use GitHub.com issue bodies or sections alongside repository files. It fetches each issue once per review with your `gh` credentials and refreshes it on follow-up. Selected text goes to reviewer providers and can be saved in your Pi session.
+- After a temporary provider outage, ask the agent to resume one interrupted reviewer on the same snapshot without repeating successful tasks. Collect background results first. Resuming sends saved inspection history to the currently configured reviewer provider, even if it changed ([#878](https://github.com/mrclrchtr/supi/issues/878)).
 - Reviewers with Codemode enabled now get a hint to locate relevant symbols or headings and return only the excerpts needed.
 
 - Review reports now explain recognized provider errors such as `ModelDeprecated` without quoting private error text. Second opinion slots show local availability, not provider health.

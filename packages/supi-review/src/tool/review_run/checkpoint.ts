@@ -32,6 +32,11 @@ export function newReviewConversationId(): string {
   return `${REVIEW_CONVERSATION_PREFIX}${randomUUID()}`;
 }
 
+/** Bind an opaque resume handle to one exact private record, including its context delta. */
+export function interruptionId(data: unknown): string {
+  return `resume-${sha256(stableJson(data))}`;
+}
+
 /** Deterministic JSON for hashing and comparing stored checkpoint data. */
 export function stableJson(value: unknown): string {
   return JSON.stringify(canonicalJson(value));

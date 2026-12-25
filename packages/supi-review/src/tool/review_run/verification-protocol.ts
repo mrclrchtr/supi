@@ -20,6 +20,7 @@ interface VerificationInput {
   readonly assignment: ReviewTaskAssignment;
   readonly model: ReviewModelSelection;
   readonly context: AgentRunContext;
+  readonly resume?: ReviewerInvocation["resume"];
   readonly reviewerCodemodeEnabled?: boolean;
   readonly retrospectiveEnabled?: boolean;
   readonly webToolNames?: readonly string[];
@@ -117,6 +118,7 @@ export function prepareVerification(input: VerificationInput) {
   const invocation: ReviewerInvocation = {
     ...packet,
     context: input.context,
+    resume: input.resume,
     task: input.assignment.task,
     model: input.model,
     cwd: input.cwd,
@@ -134,7 +136,7 @@ export function prepareVerification(input: VerificationInput) {
       false,
       input.targets.length > 0,
     ),
-    "This round is Fix Verification only, not a full reassessment. Keep the original assignment and constraints. Restored messages, earlier checks and caller dispositions are not current Target Evidence.",
+    "This round is Fix Verification only, not a full reassessment. Keep the original assignment and constraints. Checks before this verification and caller dispositions are not current Target Evidence.",
     "Inspect every delta change and verify each predecessor finding and carried obligation. Trace effects through callers, dependencies, unchanged code and changed criteria. Report new regressions and safety issues even outside edited lines. The delta never limits inspection or finding eligibility.",
     ...(input.evidence.sameParent
       ? [

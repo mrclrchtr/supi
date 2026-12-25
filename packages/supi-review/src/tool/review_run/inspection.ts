@@ -1,11 +1,12 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { literalPathspec, runGit } from "../../git-command.ts";
 import type { ReviewerInvocation } from "../../types.ts";
 
 /** Shared concise guidance for current Target Evidence accepted during investigation. */
 export const CURRENT_TARGET_EVIDENCE_GUIDANCE =
-  "Use native read on an indexed regular file in the frozen after state (a changed file in change mode), or native grep with that file as path and a matching line. In change mode you can also read +/- lines in the saved target diff, not just headers. Symlinks, bootstrap outputs, metadata, arbitrary shell output such as sed or git status, and restored history do not count.";
+  "Use native read on an indexed regular file in the frozen after state (a changed file in change mode), or native grep with that file as path and a matching line. In change mode you can also read +/- lines in the saved target diff, not just headers. Symlinks, bootstrap outputs, metadata, arbitrary shell output such as sed or git status, and history from earlier review rounds do not count.";
 
 /** Safe parent-facing reason when a Reviewer Session terminates for missing Target Evidence. */
 export const MISSING_TARGET_EVIDENCE_FAILURE_REASON = `Reviewer Session produced no current Target Evidence. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`;
@@ -136,6 +137,23 @@ function retainedPacket(content: unknown, prompt: string): boolean {
   );
 }
 
+/** Read a packet or continuation prompt from its native Pi entry. */
+export function userPrompt(entry: SessionEntry): string | undefined {
+  if (entry.type !== "message" || entry.message.role !== "user") return undefined;
+  const content = entry.message.content;
+  return typeof content === "string"
+    ? content
+    : content.find((block) => block.type === "text")?.text;
+}
+
+/** A model switch changes the rebuilt packet text, but not the original inspection boundary. */
+function evidencePacket(invocation: ReviewerInvocation): string {
+  const resume = invocation.resume;
+  if (!resume) return invocation.prompt;
+  const entry = resume.context.entries.find((candidate) => candidate.id === resume.packetEntryId);
+  return (entry && userPrompt(entry)) ?? invocation.prompt;
+}
+
 /** Locate the current Reviewer Packet even when compaction retained or summarized history. */
 function currentPacketIndex(prompt: string, messages: AgentRunSessionView["messages"]): number {
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -157,7 +175,7 @@ function currentRunMessages(
   messages: AgentRunSessionView["messages"],
 ): AgentRunSessionView["messages"] {
   if (!invocation.context) return messages;
-  const packet = currentPacketIndex(invocation.prompt, messages);
+  const packet = currentPacketIndex(evidencePacket(invocation), messages);
   if (packet >= 0) return messages.slice(packet);
   return messages.some((message) => message.role === "compactionSummary") ? messages : [];
 }
@@ -208,7 +226,7 @@ async function deliveredTargetEvidence(
     if (
       message.role === "user" &&
       invocation.packetContainsTarget &&
-      retainedPacket(message.content, invocation.prompt)
+      retainedPacket(message.content, evidencePacket(invocation))
     )
       return true;
     if (message.role === "assistant") recordCalls(invocation, message, calls);

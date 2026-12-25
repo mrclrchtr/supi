@@ -10,6 +10,7 @@ import {
   resolveReviewFollowUp,
 } from "./follow-up.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
+import { resolveResume } from "./resume.ts";
 
 /** Fresh and continued Review Tasks resolved together for one Review run. */
 export interface ResolvedReviewSelection {
@@ -152,6 +153,7 @@ export function resolveReviewSelection(
   parsed: ParsedRunReviewInput,
   branch: readonly SessionEntry[],
 ): ResolvedReviewSelection {
+  if (parsed.resumeId) return resolveResume(parsed.resumeId, branch);
   const entries = resolveTaskEntries(parsed, branch);
   const metadata = resolveBatchMetadata(entries);
   const { review, scope } = normalizeTaskSelection(parsed, entries, metadata);

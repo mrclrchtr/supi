@@ -19,6 +19,7 @@ import type {
   SubmissionRecovery,
   SubmissionRecoveryAttempt,
 } from "../../types.ts";
+import { transientInspectionFailure } from "./child-failures.ts";
 import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
 import {
   CURRENT_TARGET_EVIDENCE_GUIDANCE,
@@ -27,7 +28,8 @@ import {
 } from "./inspection.ts";
 
 const RECOVERY_TOOLS = ["submit_review", "decline_review_recovery"] as const;
-const RECOVERY_PROMPT = [
+/** Submission-only instructions must not enter resumed inspection history. */
+export const RECOVERY_PROMPT = [
   "Only submit if retained Target Evidence supports the review. Otherwise decline.",
   "Use only the retained Reviewer Session history. Do not inspect more Target Evidence.",
   "Call submit_review with the final structured review, or call decline_review_recovery with a reason.",
@@ -58,6 +60,9 @@ interface InspectionObservation {
 export class ReviewRecoveryPolicy {
   readonly continuation: AgentRunContinuation;
   readonly #attempts: SubmissionRecoveryAttempt[] = [];
+
+  /** Only accepted inspection prompts can establish an interruption. */
+  interrupted = false;
 
   #retry?: { modelId: string; thinkingLevel: ReviewThinkingLevel; accepted: boolean };
   #inspection?: InspectionObservation;
@@ -145,6 +150,9 @@ export class ReviewRecoveryPolicy {
   async #resolveNext(context: AgentRunContinuationContext) {
     const { invocation, terminal } = this.options;
     if (terminal.choice !== undefined) return undefined;
+    if (context.nextTurn === 1 || this.inspector) {
+      this.interrupted = transientInspectionFailure(context.session);
+    }
     terminal.evidencePhase = "continuation";
     const inspected = await hasTargetEvidence(invocation, context.session.messages);
     if (invocation.secondOpinion) {

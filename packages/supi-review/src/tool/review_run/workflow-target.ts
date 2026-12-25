@@ -22,7 +22,7 @@ import {
   type ReviewWorkspace,
   type ReviewWorkspaceCleanupWarning,
 } from "../../workspace/review-workspace.ts";
-import type { ReviewRunContinuation } from "./checkpoint-types.ts";
+import type { ReviewedSnapshot, ReviewRunContinuation } from "./checkpoint-types.ts";
 import type { ReviewExecutionProgressDetails, ReviewExecutionUpdate } from "./execution.ts";
 
 function snapshotErrorReason(error: unknown): string {
@@ -110,7 +110,10 @@ export async function targetRuleError(
   snapshot: ReviewSnapshot,
   review: ReviewInput,
   signal?: AbortSignal,
+  expected?: ReviewedSnapshot,
 ): Promise<string | undefined> {
+  // A state task may have shared a before endpoint with a change sibling.
+  if (expected) return resumeTargetError(snapshot, expected);
   const change = hasChangeTask(review.tasks);
   const requestedTarget = reviewTargetEndpoints(snapshot.requestedTarget);
   if (!change && requestedTarget.from !== undefined) {
@@ -124,6 +127,18 @@ export async function targetRuleError(
     if (root) return "A committed change Review Target cannot use a root commit as to.";
   }
   if (change && snapshot.changes.length === 0) return emptyChangeError(snapshot.target);
+  return undefined;
+}
+
+function resumeTargetError(snapshot: ReviewSnapshot, expected: ReviewedSnapshot) {
+  const { target } = snapshot;
+  if (
+    expected.diffHash !== snapshot.diffHash ||
+    expected.target.toCommit !== target.toCommit ||
+    expected.target.fromCommit !== target.fromCommit ||
+    expected.target.includeUncommittedChanges !== target.includeUncommittedChanges
+  )
+    return "The original frozen Review target has changed.";
   return undefined;
 }
 
