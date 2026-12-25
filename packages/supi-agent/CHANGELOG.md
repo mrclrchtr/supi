@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- `agent_result` no longer queues redundant completion notices while waiting for the whole batch or storing its results.
+
 - Agent Runs with Codemode now get a hint to locate relevant symbols or headings and return only the excerpts needed.
 
 ## [22.0.0]

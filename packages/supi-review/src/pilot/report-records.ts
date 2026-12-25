@@ -97,6 +97,7 @@ function isFailureCode(value: unknown): boolean {
     value === "session-creation-failed" ||
     value === "prompt-rejected" ||
     value === "missing-structured-output" ||
+    value === "provider-error" ||
     value === "unexpected-runner-failure"
   );
 }

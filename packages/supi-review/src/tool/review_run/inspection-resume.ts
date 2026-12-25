@@ -68,6 +68,37 @@ function portablePaths(entry: SessionEntry, invocation: ReviewerInvocation): voi
   }
 }
 
+/** Drop only the trailing failed turn and Pi's retry omissions, not edits to earlier evidence. */
+function trimRetryTail(entries: SessionEntry[], start: number) {
+  let i = entries.length - 1;
+  while (i >= start) {
+    const entry = entries[i];
+    if (
+      entry.type === "thinking_level_change" ||
+      entry.type === "model_change" ||
+      (entry.type === "message" && entry.message.role === "system")
+    ) {
+      i--;
+      continue;
+    }
+    if (
+      entry.type === "context_edit" &&
+      entry.replacement === null &&
+      entry.targetId === entries[i - 1]?.id
+    ) {
+      i--;
+      continue;
+    }
+    if (
+      entry.type !== "message" ||
+      entry.message.role !== "assistant" ||
+      entry.message.stopReason !== "error"
+    )
+      break;
+    entries.length = i--;
+  }
+}
+
 /** Cut the active native branch before submission-only instructions and the failed response. */
 export function captureInspectionResume(
   invocation: ReviewerInvocation,
@@ -85,16 +116,7 @@ export function captureInspectionResume(
   const packetEntryId =
     invocation.resume?.packetEntryId ??
     entries.find((entry, index) => index >= start && userPrompt(entry) === invocation.prompt)?.id;
-  let last = entries.length - 1;
-  while (last >= start && entries[last]?.type !== "message") last--;
-  const response = entries[last];
-  if (
-    last >= start &&
-    response?.type === "message" &&
-    response.message.role === "assistant" &&
-    response.message.stopReason === "error"
-  )
-    entries.length = last;
+  trimRetryTail(entries, start);
   const resume = parseInspectionResume({
     context: { entries, leafId: entries.at(-1)?.id },
     packetEntryId,

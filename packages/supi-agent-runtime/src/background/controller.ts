@@ -64,6 +64,7 @@ export class BackgroundRunBatches {
   #parentSignal?: AbortSignal;
   #removeParentAbort?: () => void;
   #noticeTimer?: ReturnType<typeof setTimeout>;
+  readonly #collecting = new Set<string>();
 
   constructor(private readonly registry: AgentRunRegistry) {}
 
@@ -124,6 +125,8 @@ export class BackgroundRunBatches {
     signal: AbortSignal | undefined,
     canceledMessage: string,
   ): Promise<void> {
+    // Per-task notices can become ready before the rest of the batch settles.
+    this.#collecting.add(batch.handle.batchId);
     await waitForRunBatch(
       batch.handle.result,
       signal ? AbortSignal.any([signal, this.#shutdown.signal]) : this.#shutdown.signal,
@@ -139,6 +142,9 @@ export class BackgroundRunBatches {
     callId: string,
     batch: RunBatch<RunBatchHandle, unknown>,
   ): { usage?: Usage; usageReceipt?: RunBatchUsageReceipt } {
+    // Pi can queue a steer before the tool result reaches the branch. Defer, never acknowledge,
+    // until refresh can distinguish stored results from failed or discarded collections.
+    this.#collecting.add(batch.handle.batchId);
     return this.#receipts.prepare(callId, batch.handle.batchId, batch.handle.snapshot().results);
   }
 
@@ -242,6 +248,7 @@ export class BackgroundRunBatches {
     this.#receipts.reconcile(ctx.sessionManager.getEntries(), true);
     for (const owner of this.#owners.values()) owner.options.reconcile?.(branch, true);
     this.#markCollected(branch);
+    this.#collecting.clear();
     for (const record of this.#batches.values()) {
       const { batch } = record;
       if (batch.mode === "background" && !this.#onBranch(batch)) {
@@ -388,6 +395,7 @@ export class BackgroundRunBatches {
       record.abandoned ||
       record.stopRequested ||
       !record.acknowledged ||
+      this.#collecting.has(batch.handle.batchId) ||
       (owner.options.noticeGranularity === "batch" && !record.complete) ||
       !this.#onBranch(batch)
     )

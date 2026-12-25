@@ -70,6 +70,9 @@ describe("Interrupted Review Tasks", () => {
     const result = resultsOf(failed)[0];
     const params = resume(result);
     expect(text(failed)).toContain(result?.resumeId as string);
+    expect(failed.structuredContent).toMatchObject({
+      results: [{ failureCode: "provider-error" }],
+    });
     expect(JSON.stringify([failed.content, failed.structuredContent])).not.toContain(
       "PRIVATE READ RESULT",
     );
@@ -87,6 +90,38 @@ describe("Interrupted Review Tasks", () => {
       verdict: "pass",
       modelId: "test/switched",
     });
+  });
+
+  it("drops failed retries before recovery changes the thinking level but preserves evidence edits", async () => {
+    harness = await reviewHarness(sdk);
+    const { child, pending } = await startReview(harness, { tasks: [stateTask()] }, 0);
+    inspectTarget(child, "tracked.txt", "PRIVATE READ RESULT");
+    const manager = child.session.sessionManager;
+    const assistant = manager
+      .buildSessionContext()
+      .messages.find((message) => message.role === "assistant");
+    if (!assistant) throw new Error("Missing read request");
+    const error = { ...assistant, content: [], stopReason: "error" as const, errorMessage: outage };
+    const hidden = manager.appendMessage({
+      ...assistant,
+      content: [{ type: "text", text: "OMITTED" }],
+      stopReason: "stop",
+    });
+    manager.appendContextEdit(hidden, null);
+    manager.appendContextEdit(manager.appendMessage(error), null);
+    manager.appendMessage(error);
+    manager.appendThinkingLevelChange("low");
+    child.failProvider(outage);
+    await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
+    child.failProvider(outage);
+    const next = await startReview(harness, resume(resultsOf(await pending)[0]), 1);
+    expect(restoreMessages(next.child)).toContain("PRIVATE READ RESULT");
+    expect(restoreMessages(next.child)).not.toContain("OMITTED");
+    expect(next.child.session.sessionManager.getEntries()).not.toContainEqual(
+      expect.objectContaining({ message: expect.objectContaining({ stopReason: "error" }) }),
+    );
+    await submitSuccess(next.child);
+    await next.pending;
   });
 
   it("does not turn a requested but undelivered read into evidence", async () => {

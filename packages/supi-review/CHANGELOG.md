@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- Reviewer provider failures now report `provider-error` rather than `unexpected-runner-failure`. Resuming skips trailing failed retries. Collecting a result no longer queues a redundant completion notice while Pi stores it.
+
 - The built-in `standards` reviewer now checks whether existing documentation, tool descriptions or skills contradict a new or changed workflow.
 
 - Fix Verification shows the full escalation reason in the overview and explains why a message-only amend cannot inherit a verdict.

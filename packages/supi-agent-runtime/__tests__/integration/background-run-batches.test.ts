@@ -107,6 +107,30 @@ describe("Completion Notice delivery", () => {
     expect(harness.queued).toHaveLength(0);
   });
 
+  it.each([false, true])(
+    "defers notices until Pi confirms collection (failed: %s)",
+    async (isError) => {
+      harness = await ownerHarness(sdk);
+      const batchId = await startOne(["one", "two"]);
+      fakeNoticeTimers();
+      const collecting = harness.invoke(
+        "agent_result",
+        { batchId, wait: true },
+        { endTurn: false, resultHook: () => ({ isError }) },
+      );
+      harness.child("one").finish();
+      await flushNotices();
+      expect(harness.pi.messages).toHaveLength(0);
+      harness.child("two").finish();
+      await collecting;
+      await flushNotices();
+      expect(harness.pi.messages).toHaveLength(0);
+      await harness.endTurn();
+      await flushNotices();
+      expect(harness.pi.messages).toHaveLength(isError ? 1 : 0);
+    },
+  );
+
   it("does not send a late notice for an already collected result", async () => {
     harness = await ownerHarness(sdk);
     const batchId = await startOne();

@@ -228,6 +228,7 @@ export type ChildFailureCode =
   | "session-creation-failed"
   | "prompt-rejected"
   | "missing-structured-output"
+  | "provider-error"
   | "unexpected-runner-failure";
 
 export type ChildFailedResult =

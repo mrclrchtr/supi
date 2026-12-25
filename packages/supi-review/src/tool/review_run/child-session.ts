@@ -126,29 +126,7 @@ function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
       ...outcomeContext(outcome),
     };
   }
-  if (
-    outcome.failureCode === "prompt-rejected" ||
-    outcome.failureCode === "unexpected-runner-failure" ||
-    outcome.failureCode === "provider-error"
-  ) {
-    return {
-      kind: "failed",
-      failureCode:
-        outcome.failureCode === "provider-error"
-          ? "unexpected-runner-failure"
-          : outcome.failureCode,
-      diagnostics: outcome.diagnostics,
-      ...(outcome.usage ? { usage: outcome.usage } : {}),
-      ...outcomeContext(outcome),
-    };
-  }
-  return {
-    kind: "failed",
-    failureCode: "missing-structured-output",
-    diagnostics: outcome.diagnostics,
-    ...(outcome.usage ? { usage: outcome.usage } : {}),
-    ...outcomeContext(outcome),
-  };
+  return { ...outcome, failureCode: outcome.failureCode };
 }
 
 /** Run one review child through the shared Agent Run lifecycle. */
