@@ -6,8 +6,12 @@ import { requiresFullReview } from "./checkpoint-carry.ts";
 type CompletedTask = Extract<ReviewTaskResult, { status: "completed" }>;
 
 /** Keep every task's decision above the spill boundary, even for multiline reviewer text. */
+function singleLine(value: string): string {
+  return value.replace(/\s+/gu, " ").trim();
+}
+
 function preview(value: string): string {
-  const line = value.replace(/\s+/gu, " ").trim();
+  const line = singleLine(value);
   return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 }
 
@@ -65,13 +69,15 @@ export function assessmentHighlights(result: CompletedTask, listPriority = true)
     result.reopened?.length && `${result.reopened.length} reopened`,
   ].filter(Boolean);
   if (counts.length) lines.push(counts.join(" · "));
-  if (partial) {
-    if (listPriority) lines.push(...priorityFindings(result));
-    lines.push(...escalationHighlights(result));
-    const scope = result.coverage;
-    if (scope.status !== "complete") lines.push(`${scope.status}: ${preview(scope.reason)}`);
-    lines.push(`Checked: ${preview(scope.checked)} · Excluded: ${preview(scope.excluded)}`);
+  if (!partial) return lines;
+  if (listPriority) lines.push(...priorityFindings(result));
+  lines.push(...escalationHighlights(result));
+  const scope = result.coverage;
+  if (scope.status !== "complete") {
+    const format = scope.status === "unbounded" ? singleLine : preview;
+    lines.push(`${scope.status}: ${format(scope.reason)}`);
   }
+  lines.push(`Checked: ${preview(scope.checked)} · Excluded: ${preview(scope.excluded)}`);
   return lines;
 }
 
@@ -81,7 +87,7 @@ function appendFullScope(
 ) {
   if (preview(scope.checked) !== scope.checked) lines.push(`Checked: ${scope.checked}`);
   if (preview(scope.excluded) !== scope.excluded) lines.push(`Excluded: ${scope.excluded}`);
-  if (scope.status !== "complete" && preview(scope.reason) !== scope.reason) {
+  if (scope.status === "incomplete" && preview(scope.reason) !== scope.reason) {
     lines.push(`${scope.status}: ${scope.reason}`);
   }
 }

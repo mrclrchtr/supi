@@ -202,7 +202,9 @@ it.each(["message only", "rebase", "merge"])("does not verify a %s rewrite", asy
     });
     expect(result.kind).toBe("full_review_required");
     if (kind === "message only")
-      expect(result).toMatchObject({ reason: expect.stringMatching(/no code changes/i) });
+      expect(result).toMatchObject({
+        reason: expect.stringMatching(/no code changes.*verdict.*not/i),
+      });
   } finally {
     await workspace.cleanup();
   }

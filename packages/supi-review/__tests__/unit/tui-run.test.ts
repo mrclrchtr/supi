@@ -80,7 +80,7 @@ describe("review_run TUI", () => {
       outcome: "full_review_required",
       coverage: {
         status: "unbounded",
-        reason: "Unknown callers",
+        reason: `Unknown callers: ${"dynamic lookup, ".repeat(14)}including plugin exports.`,
         checked: "Parser",
         excluded: "Consumers",
       },
@@ -168,6 +168,7 @@ describe("review_run TUI", () => {
         expect(output).not.toContain("PASS");
         expect(output).toContain("Parser regression");
         expect(output).toContain("Unknown callers");
+        expect(output.match(/including plugin exports\./g)).toHaveLength(1);
         expect(output).toContain("Consumers");
         expect(output).toContain("1 accepted");
         expect(output).toContain("b".repeat(40));
