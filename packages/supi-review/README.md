@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 | | |
 |---|---|
 | For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~1,850 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
+| Context cost | ~2,100 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit. Optional: GitHub CLI (`gh`) for issue criteria. |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -243,7 +243,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 | When | Cost |
 |---|---|
-| Every request | ~1,850 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,650 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~2,100 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,900 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback` with **Review pilot**, plus ~150 for slot guidance with configured reviewers; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | A review adds an overview plus the details the agent reads; a background review also adds a short handle and completion notice. |
 | Outside your conversation | Each task runs one session with its selected model (profile override or **Reviewer model**). Each second opinion adds a session with its own model; verifying the findings also takes requests in your conversation. Sessions start at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed primary reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
