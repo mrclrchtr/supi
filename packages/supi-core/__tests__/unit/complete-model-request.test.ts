@@ -277,7 +277,10 @@ describe("completeModelRequest", () => {
       createProvider({
         id: model.provider,
         models: [model],
-        auth: { apiKey: { name: "Unconfigured test provider", resolve } },
+        auth: {
+          // Keep catalog availability checks separate from request-time auth resolution.
+          apiKey: { name: "Unconfigured test provider", check: async () => undefined, resolve },
+        },
         api: { stream, streamSimple: stream },
       }),
     );

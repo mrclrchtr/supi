@@ -120,7 +120,7 @@ export default defineConfig({
           name: "unit",
           include: ["**/*.test.{ts,mjs}"],
           // Project-level excludes override Vitest's CLI --exclude.
-          exclude: [...serverTests, ...piRuntimeTests, ...landExclusions],
+          exclude: [".scratch/**", ...serverTests, ...piRuntimeTests, ...landExclusions],
           pool: unitPool,
           // Each test file re-imports its dependencies. Pi alone is about 1,700 modules, so
           // pre-bundle it and TypeBox into single files (cached in node_modules/.vite).
