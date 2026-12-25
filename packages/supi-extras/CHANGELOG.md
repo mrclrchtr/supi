@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.1.0]
+## [23.0.0]
 
 - `devkit land --jsonl` keeps showing live progress when you specify numeric `--timeout` or `--retries` values.
 
