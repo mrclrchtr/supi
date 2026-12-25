@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.1.0]
+
+- `devkit land --jsonl` keeps showing live progress when you specify numeric `--timeout` or `--retries` values.
+
 ## [22.0.0]
 
 - **Breaking:** Compact Codemode rows moved to `supi-codemode`. **Migration:** Run `pi install npm:@mrclrchtr/supi-codemode` and `/reload` to keep them. The `codemode-view.compact` setting is unchanged.

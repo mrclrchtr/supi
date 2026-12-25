@@ -123,6 +123,8 @@ it.each([
   "devkit land --expect $(echo 1)",
   "devkit land --jsonl --compact && git push",
   "devkit land --jsonl --expect $(echo 1)",
+  "devkit land --jsonl --timeout $(echo 45)",
+  "devkit land --jsonl --retries 2 --retries 3",
   "devkit land --jsonl\necho done",
   "devkit land --jsonl -- --compact",
   "devkit land --jsonl --each 'pnpm test'",
@@ -142,8 +144,11 @@ const phase = '{"v":1,"type":"phase","phase":"check","attempt":1}\n';
 const landed = `{"v":1,"type":"result","outcome":"landed","commit":"${"a".repeat(40)}"}\n`;
 const done = { isPartial: false };
 
-it.each(['"', "'"])("shows the literal per-commit check with Land progress (%s)", (quote) => {
-  const command = `${structured} --each ${quote}pnpm typecheck:ai${quote}`;
+it.each([
+  `${structured} --each "pnpm typecheck:ai"`,
+  "pnpm exec devkit land --jsonl --compact --expect 2 --each 'pnpm typecheck:ai' --timeout 45",
+  `${structured} --retries 2 --each 'pnpm typecheck:ai'`,
+])("shows the literal per-commit check with Land progress for %s", (command) => {
   const render = row(command);
   expect(render({}, 100, phase)).toMatch(/devkit-wt1.*check · attempt 1/);
   expect(render(done, 100, landed)).toMatch(/✓.*pnpm typecheck:ai/);
