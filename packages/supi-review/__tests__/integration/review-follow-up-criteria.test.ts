@@ -2,7 +2,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type ReviewHarnessExtras, reviewHarness, text } from "../helpers/background-review.ts";
+import {
+  fullReport,
+  type ReviewHarnessExtras,
+  reviewHarness,
+  text,
+} from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
 
@@ -208,7 +213,7 @@ describe("Review Follow-up criteria refresh", () => {
       parentCheckpointId: firstCheckpoint.checkpointId,
     });
     const report = text(followUp);
-    expect(report).toContain("SECOND REVIEW");
+    expect(fullReport(followUp)).toContain("SECOND REVIEW");
     expect(report).toContain("Findings: 0 total");
     expect(report).toMatch(/Review Criteria source "rules\.md" changed/);
     expect(report).not.toMatch(/Review Criteria source "rules\.md" changed \(SHA-256/);

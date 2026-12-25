@@ -25,11 +25,7 @@ import type {
   ReviewStoredTaskResult,
   ReviewTaskAssignment,
 } from "./checkpoint-types.ts";
-import {
-  formatReviewBatch,
-  formatWorkspaceReceipt,
-  type ReviewBatchFormatOptions,
-} from "./format.ts";
+import { formatWorkspaceReceipt, type ReviewBatchFormatOptions } from "./format.ts";
 import { withPostReviewInstruction } from "./post-policy.ts";
 import { reviewReportOutput, reviewStartOutput } from "./structured.ts";
 import type { PreparedReview, runReview } from "./workflow.ts";
@@ -204,7 +200,7 @@ export interface ReviewRunResultOptions extends ReviewBatchFormatOptions {
 }
 
 /**
- * Bound the full batch report, spilling a long one, and assemble the model-facing result.
+ * Deliver a compact finding index alongside the full structured result.
  * `cwd` is the session working directory, recorded with a failed spill write.
  */
 export function buildRunResult(
@@ -225,7 +221,8 @@ export function buildRunResult(
     ...(collection && { delivery: collection.delivery }),
   };
   const output = createReviewReport(
-    formatReviewBatch(baseDetails, { reviewedStateNote: REVIEWED_STATE_NOTE, ...format }),
+    baseDetails,
+    { reviewedStateNote: REVIEWED_STATE_NOTE, ...format },
     cwd,
   );
   const details: ReviewRunResultDetails = { ...baseDetails, output: output.reference };

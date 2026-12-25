@@ -9,6 +9,7 @@ import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fullReport,
   type ReviewHarnessExtras,
   reviewHarness,
   text,
@@ -428,7 +429,7 @@ describe("background Review Follow-up collection", () => {
       batchId: initial.batchId,
       wait: true,
     });
-    expect(text(collected)).toContain("RETRO INITIAL");
+    expect(fullReport(collected)).toContain("RETRO INITIAL");
     const conversationId = resultsOf(collected)[0]?.conversationId as string;
     const firstCheckpoint = resultsOf(collected)[0]?.checkpoint as { checkpointId: string };
 
@@ -773,7 +774,7 @@ describe("background Review Follow-up collection", () => {
       checkpoint: { parentCheckpointId: null },
     });
     expect(freshResult?.conversationId).not.toBe(saved.conversationId);
-    const report = text(collected);
+    const report = fullReport(collected);
     expect(report).toContain("ALPHA SECOND");
     expect(report).toContain("FRESH RESULT");
     expect(report).not.toContain(`Conversation: ${saved.conversationId}`);

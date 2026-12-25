@@ -6,7 +6,6 @@ import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
-import { formatReviewBatch } from "../review_run/format.ts";
 import { buildRunResult, REVIEWED_STATE_NOTE } from "../review_run/result.ts";
 import { reviewReportOutput } from "../review_run/structured.ts";
 import { createReviewReport } from "../review-report.ts";
@@ -118,19 +117,13 @@ export interface ReviewCollectionContext {
   readonly branch: readonly SessionEntry[];
 }
 
-/**
- * Assemble one Background Review collection. A complete Review returns the Foreground Review
- * report, with the reviewed-state note and the Post-Review Policy. Before completion, the result
- * reports the finished task results beside the running tasks and omits the policy. A long report
- * keeps its head and spills the complete text, as in a Foreground Review. `cwd` is the session
- * working directory, recorded with a failed spill write.
- */
 /** Collection options for prepared background checkpoints and branch-dependent feedback. */
 export interface CollectReviewBatchOptions extends Partial<ReviewCollectionContext> {
   /** Whether the active branch owns the measured Review for feedback; defaults to available. */
   readonly feedbackAvailable?: boolean;
 }
 
+/** Partial collections index finished tasks but leave checkpoints and policy to final delivery. */
 export function collectReviewBatch(
   batch: ReviewRunBatch,
   cwd: string,
@@ -174,7 +167,8 @@ export function collectReviewBatch(
     delivery: deliveryFor(handle.batchId, partial.results, options.branch).delivery,
   };
   const output = createReviewReport(
-    formatReviewBatch(details, { reviewedStateNote: REVIEWED_STATE_NOTE, running: true }),
+    details,
+    { reviewedStateNote: REVIEWED_STATE_NOTE, running: true },
     cwd,
   );
   return {

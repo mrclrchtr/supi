@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.1.0]
+## [23.0.0]
 
 - Running previews now show elapsed time. Compact rows keep file paths readable when arguments are clipped and prioritize Bash batch failure counts in narrow terminals.
 

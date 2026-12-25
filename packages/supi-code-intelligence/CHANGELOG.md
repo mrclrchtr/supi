@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.1.0]
+## [23.0.0]
 
 - `code_health` now detects eligible files added after startup and before the first directory refresh in the same running session. If the starting inventory was unavailable, directory checks warn that early additions may be missing.
 

@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_MAX_BYTES } from "@earendil-works/pi-coding-agent";
+import { describe, expect, it, vi } from "vitest";
 import type { ReviewCriteriaIdentity } from "../../src/criteria-types.ts";
 import type { ReviewRunCapture } from "../../src/tool/review_run/checkpoint-types.ts";
 import { buildRunResult, type CompletedReviewOutcome } from "../../src/tool/review_run/result.ts";
@@ -98,6 +102,119 @@ function build(capture: ReviewRunCapture, source = outcome) {
   return buildRunResult(source, "ask", "/repo", { checkpoints: { capture } });
 }
 
+it.each(["foreground", "background"])(
+  "indexes every original finding in compact %s delivery",
+  (mode) => {
+    function finding(title: string, line: number, blocksAcceptance = true) {
+      return {
+        title,
+        blocksAcceptance,
+        impact: "high" as const,
+        effort: "small" as const,
+        confidence: 1,
+        description: `Evidence for ${title}\n${"Überprüfung ".repeat(120)}\nEnd ${title}`,
+        ...(line ? { location: { path: "src/a.ts", startLine: line, endLine: line } } : {}),
+      };
+    }
+    const findings = [finding("Minor", 1, false), finding("Mismatch", 7), finding("Cleanup", 3)];
+    const sibling = finding("Wrong phase", 7);
+    const unlocated = finding("No source", 0);
+    const built = buildRunResult(
+      {
+        kind: "completed",
+        details: {
+          ...mixedOutcome.details,
+          results: [
+            {
+              ...result,
+              verdict: "issues",
+              findings,
+              findingCounts: {
+                total: 3,
+                blocking: 2,
+                nonBlocking: 1,
+                byImpact: { high: 3, medium: 0, low: 0 },
+              },
+            },
+            {
+              ...otherResult,
+              verdict: "issues",
+              findings: [unlocated, sibling],
+              criteriaCoverage: { status: "incomplete", reason: "Missing migration" },
+              findingCounts: {
+                total: 2,
+                blocking: 2,
+                nonBlocking: 0,
+                byImpact: { high: 2, medium: 0, low: 0 },
+              },
+            },
+          ],
+        },
+      },
+      "verify-and-fix",
+      "/repo",
+      mode === "foreground" ? {} : { collection: { batchId: "batch", delivery: [] } },
+    );
+    const report = built.content[0]?.type === "text" ? built.content[0].text : "";
+    expect(report).toContain("Missing migration");
+    expect(report).not.toContain("Evidence for");
+    expect(report).not.toContain("Other clean.");
+    const path = built.details.output.fullOutputPath ?? "";
+    const full = readFileSync(path, "utf8");
+    expect(report).toContain(path);
+    expect(Buffer.byteLength(report)).toBeLessThan(Buffer.byteLength(full));
+    const rows = [...report.matchAll(/\[([\w-]+#\d+)\].*offset=(\d+) limit=(\d+)/g)];
+    expect(rows.map((row) => row[1])).toEqual([
+      "state#2",
+      "state#1",
+      "other#1",
+      "other#0",
+      "state#0",
+    ]);
+    for (const [i, row] of rows.entries()) {
+      const item = [findings[2], findings[1], sibling, unlocated, findings[0]][i]!;
+      const start = Number(row[2]) - 1;
+      const excerpt = full
+        .split("\n")
+        .slice(start, start + Number(row[3]))
+        .join("\n");
+      expect(excerpt).toContain(item.description);
+      expect(excerpt.match(/Evidence for/g)).toHaveLength(1);
+    }
+    expect(built.structuredContent).toMatchObject({
+      results: [{ findings }, { findings: [unlocated, sibling] }],
+    });
+  },
+);
+
+it("keeps the file accessible and discloses an oversized index even without findings", () => {
+  const paths = Array.from({ length: 600 }, (_, i) => `src/${"長".repeat(40)}/${i}.ts`);
+  const built = buildRunResult(
+    { kind: "completed", details: { ...details, scope: { paths } } },
+    "ask",
+    "/repo",
+  );
+  const report = built.content[0]?.type === "text" ? built.content[0].text : "";
+  expect(Buffer.byteLength(report)).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
+  expect(report).toContain("Index truncated");
+  const path = built.details.output.fullOutputPath ?? "";
+  expect(report).toContain(path);
+  expect(readFileSync(path, "utf8")).toContain(paths.at(-1));
+});
+
+it("falls back to the full inline report if a short report cannot be saved", () => {
+  vi.stubEnv("TMPDIR", join(tmpdir(), `missing-${process.pid}`, "deeper"));
+  try {
+    const built = buildRunResult(outcome, "ask", "/repo");
+    const report = built.content[0]?.type === "text" ? built.content[0].text : "";
+    expect(report).toContain("Clean.");
+    expect(built.details.output.fullOutputPath).toBeUndefined();
+    expect(built.details.output.truncated).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 describe("buildRunResult checkpoint assembly", () => {
   it("rejects a missing preparation capture explicitly", () => {
     expect(() => build({})).toThrow(/Missing Review preparation capture/i);
@@ -114,7 +231,7 @@ describe("buildRunResult checkpoint assembly", () => {
     });
     expect(stored?.conversationId).toBeUndefined();
     expect(stored?.checkpoint).toBeUndefined();
-    expect(built.content[0]?.type === "text" ? built.content[0].text : "").toContain("Clean.");
+    expect(readFileSync(built.details.output.fullOutputPath ?? "", "utf8")).toContain("Clean.");
   });
 
   it("keeps sibling checkpoints when one completed task lacks captured context", () => {
@@ -134,7 +251,7 @@ describe("buildRunResult checkpoint assembly", () => {
       conversationId: expect.stringMatching(/^review-/),
       checkpoint: { parentCheckpointId: null },
     });
-    const report = built.content[0]?.type === "text" ? built.content[0].text : "";
+    const report = readFileSync(built.details.output.fullOutputPath ?? "", "utf8");
     expect(report).toContain("Clean.");
     expect(report).toContain("Other clean.");
   });

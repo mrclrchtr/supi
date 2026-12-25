@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
   ExtensionAPI,
@@ -14,6 +14,12 @@ import {
 import { expect, vi } from "vitest";
 import reviewExtension from "../../src/review.ts";
 import { git } from "./git.ts";
+
+/** Read the complete parent-facing report, never the private checkpoint. */
+export function fullReport(result: { details: unknown }): string {
+  const { output } = result.details as { output: { fullOutputPath: string } };
+  return readFileSync(output.fullOutputPath, "utf8");
+}
 
 /** Initialize the parent directory as a Git repository with an uncommitted change. */
 function prepareRepository(

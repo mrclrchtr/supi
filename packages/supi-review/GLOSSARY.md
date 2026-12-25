@@ -216,8 +216,11 @@ _Avoid_: Review Task, Review Mode, Agent plan
 The configured default for how the containing Agent responds to findings when no Post-Review Disposition exists. It defaults to asking the user. A fixing policy first rejects findings that are refuted, stale, duplicated, incompatible, or not applicable to the live checkout.
 _Avoid_: Reviewer Protocol, Review Task, Task Verdict, authority to apply every reported finding
 
+**Review Overview**:
+The compact model-facing result of a full or partial Review. It lists individual findings with blockers first, then by file and line. Each `[taskId#position]` keeps the original task position, distinct from a stable follow-up reference such as `F1`. Each entry points to its lines in the **Review Report Spill File**.
+
 **Review Report Spill File**:
-A private temporary file with the complete parent-facing review report, written when the report exceeds Pi's tool output limits. The tool result shows the report's head and names the file and the `read` offset where the rest starts. The OS temporary-file purge owns its lifetime.
+A private temporary file with the complete parent-facing report, regardless of report length. The containing Agent can read one finding at a time with a 1-based line offset and a line count. The OS temporary-file purge owns its lifetime.
 _Avoid_: Review Output Artifact, review_output, transcript, permanent report
 
 **Child Lifecycle Trace**:

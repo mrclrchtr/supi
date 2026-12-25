@@ -174,8 +174,8 @@ describe("multi-task Review Follow-up selection", () => {
       resolvedTarget: { fromCommit: originalBase },
     });
     const report = text(second as { content: { type: string; text?: string }[] });
-    expect(report).toContain("SECOND REVIEW");
-    expect(report).toContain("FRESH REVIEW");
+    expect(alphaResult).toMatchObject({ summary: "SECOND REVIEW" });
+    expect(freshResult).toMatchObject({ summary: "FRESH REVIEW" });
     expect(report).toContain(`Conversation: ${conversationId}`);
     expect(
       (second as { details?: { snapshot?: { target?: { fromCommit?: string } } } }).details

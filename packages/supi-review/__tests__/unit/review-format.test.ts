@@ -79,7 +79,7 @@ describe("formatReviewBatch", () => {
     expect(output).not.toContain("Model: provider/model");
     expect(output).not.toContain("Usage:");
     expect(output).not.toContain("Review ID:");
-    expect(output).toContain("- Bug [blocking;");
+    expect(output).toContain("- [task#0] Bug [blocking;");
 
     const scopedOutput = formatReviewBatch({
       ...details,
@@ -89,11 +89,11 @@ describe("formatReviewBatch", () => {
     expect(scopedOutput).not.toContain('"src/a.ts", "docs/review guide.md"');
   });
 
-  it("shows the Review ID and original finding references only for a measured Review", () => {
+  it("shows original finding references even without a measured Review ID", () => {
     const measured = formatReviewBatch({ ...details, executionId: "review-execution" });
     expect(measured).toContain("Review ID: review-execution");
     expect(measured).toContain("- [task#0] Bug [blocking;");
-    expect(formatReviewBatch(details)).not.toContain("[task#0]");
+    expect(formatReviewBatch(details)).not.toContain("Review ID:");
   });
 
   it("shows stable per-task F# references beside current findings on a fresh round", () => {
@@ -121,7 +121,7 @@ describe("formatReviewBatch", () => {
 
     const unmeasured = formatReviewBatch({ ...details, results: [result] });
     expect(containingLine(unmeasured, "[F1]", "First issue")).toBeDefined();
-    expect(unmeasured).not.toContain("[task#");
+    expect(unmeasured).toContain("[task#1] [F2]");
     expect(formatReviewBatch(details)).not.toContain("[F1]");
 
     const inconsistent: ReviewTaskResult = {

@@ -195,48 +195,66 @@ export function reconciliationFacts(
   });
 }
 
-function appendReconciliation(
-  lines: string[],
-  result: Extract<ReviewTaskResult, { status: "completed" }>,
-  stableReferences: readonly string[] | undefined,
-): void {
-  const facts = reconciliationFacts(result, stableReferences);
-  if (facts.length === 0) return;
-  lines.push("", "Predecessor reconciliation:");
-  for (const fact of facts) {
-    lines.push(
-      `- ${fact.referenceLabel} · ${fact.disposition}${fact.carriedLabel}: ${fact.title}`,
-      `  ${fact.explanation}`,
-    );
-  }
+interface IndexedFinding {
+  finding: ReviewFinding;
+  row: string;
+}
+
+/** Count physical lines, including embedded newlines in reviewer-supplied text. */
+function lineCount(lines: string[]): number {
+  return lines.reduce((count, line) => count + line.split("\n").length, 0);
+}
+
+function compareFindings(a: IndexedFinding, b: IndexedFinding): number {
+  const priority = Number(b.finding.blocksAcceptance) - Number(a.finding.blocksAcceptance);
+  if (priority) return priority;
+  const left = a.finding.location;
+  const right = b.finding.location;
+  if (!left || !right) return Number(!left) - Number(!right);
+  if (left.path !== right.path) return left.path < right.path ? -1 : 1;
+  return left.startLine - right.startLine || left.endLine - right.endLine;
 }
 
 function appendCurrentFindings(
   lines: string[],
   result: Extract<ReviewTaskResult, { status: "completed" }>,
-  references: boolean,
+  index: IndexedFinding[],
   stableReferences: readonly string[] | undefined,
 ): void {
   if (result.findings.length === 0) return;
   lines.push("", "Current findings:");
+  let offset = lineCount(lines) + 2;
   for (const [position, finding] of result.findings.entries()) {
-    const reference = references ? `[${result.taskId}#${position}] ` : "";
+    const reference = `[${result.taskId}#${position}] `;
     const stableReference = stableReferences?.[position] ? `[${stableReferences[position]}] ` : "";
-    lines.push(
-      "",
-      `- ${reference}${stableReference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`,
-      ...(finding.location
-        ? [
-            `  Location: ${finding.location.path}:${finding.location.startLine}-${finding.location.endLine}`,
-          ]
-        : []),
+    const heading = `- ${reference}${stableReference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`;
+    const location = finding.location;
+    const source = location
+      ? `${location.path}:${location.startLine}-${location.endLine}`
+      : "no location";
+    const block = [
+      heading,
+      ...(location ? [`  Location: ${source}`] : []),
       `  ${finding.description}`,
-    );
+    ];
+    lines.push("", ...block);
+    const limit = lineCount(block);
+    index.push({
+      finding,
+      row: `${heading} · ${source} · offset=${offset} limit=${limit}`.replace(/[\r\n]+/gu, " "),
+    });
+    offset += limit + 1;
   }
 }
 
-function formatTaskResult(result: ReviewTaskResult, references: boolean): string[] {
-  const lines = ["", `## ${result.taskId}`, `Review Mode: ${result.mode}`];
+function appendTaskResult(
+  lines: string[],
+  overview: string[],
+  index: IndexedFinding[],
+  result: ReviewTaskResult,
+): void {
+  const start = lines.length;
+  lines.push("", `## ${result.taskId}`, `Review Mode: ${result.mode}`);
   if (result.conversationId) {
     lines.push(
       `Conversation: ${result.conversationId} (Review Follow-up: ${continuationHint(result)})`,
@@ -254,7 +272,8 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
   appendSubmissionRecovery(lines, result);
   if (result.status !== "completed") {
     appendTaskStatus(lines, result);
-    return lines;
+    overview.push(...lines.slice(start));
+    return;
   }
 
   lines.push(formatFindingCounts(result.findingCounts));
@@ -266,11 +285,24 @@ function formatTaskResult(result: ReviewTaskResult, references: boolean): string
       `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
     );
   }
-  lines.push(...assessmentDetails(result), "", result.summary);
   const stableReferences = findingReferences(result);
-  appendCurrentFindings(lines, result, references, stableReferences);
-  appendReconciliation(lines, result, stableReferences);
-  return lines;
+  overview.push(...lines.slice(start));
+  const history = reconciliationFacts(result, stableReferences);
+  for (const entry of result.reopened ?? []) {
+    overview.push(`${entry.reference} reopened → current finding ${entry.currentFinding}`);
+  }
+  lines.push(...assessmentDetails(result), "", result.summary);
+  appendCurrentFindings(lines, result, index, stableReferences);
+  if (history.length) {
+    lines.push("", "Predecessor reconciliation:");
+    overview.push("Predecessor reconciliation:");
+    for (const fact of history) {
+      const row = `- ${fact.referenceLabel} · ${fact.disposition}${fact.carriedLabel}: ${fact.title}`;
+      lines.push(row, `  ${fact.explanation}`);
+      overview.push(row);
+      if (fact.disposition === "unverified") overview.push(fact.explanation);
+    }
+  }
 }
 
 /** Render the actual frozen endpoints, not requested revisions or the current checkout. */
@@ -303,27 +335,12 @@ export interface ReviewBatchFormatOptions {
   readonly running?: boolean;
 }
 
-function formatTaskSections(
+/** Assemble the full report and its location-sorted index from the same finding blocks. */
+export function formatReviewDelivery(
   details: ReviewBatchDetails,
-  running: boolean,
-  references: boolean,
-): string[] {
-  if (!running) return details.results.flatMap((result) => formatTaskResult(result, references));
-  return details.review.tasks.flatMap((task) => {
-    const result = details.results.find((candidate) => candidate.taskId === task.id);
-    return result
-      ? formatTaskResult(result, references)
-      : ["", `## ${task.id}`, `Review Mode: ${task.mode}`, "Status: running"];
-  });
-}
-
-/** Format complete Review Engine output for parent-facing Markdown and continuation storage. */
-export function formatReviewBatch(
-  details: ReviewBatchDetails,
-  options: ReviewBatchFormatOptions = {},
-): string {
+  options: ReviewBatchFormatOptions,
+) {
   const executionId = details.executionId;
-  const references = Boolean(executionId);
   const lines = [
     options.running
       ? pendingReviewTasks(details).length
@@ -331,11 +348,14 @@ export function formatReviewBatch(
         : "# Finalizing Review"
       : "# Review Finished",
     "",
-    ...(references ? [`Review ID: ${executionId}`] : []),
+    ...(executionId ? [`Review ID: ${executionId}`] : []),
     formatWorkspaceReceipt(details.workspaceReceipt),
   ];
   if (options.reviewedStateNote) lines.push(options.reviewedStateNote);
+  const overview = [...lines, ...assessmentOverview(details, "index")];
+  const indexStart = overview.length;
   lines.push(...assessmentOverview(details));
+  const metadataStart = lines.length;
   lines.push(`Target: ${details.snapshot.title}`, `Focus: ${formatScopeFocus(details.scope)}`);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) lines.push(`Target warning: ${divergence}`);
@@ -348,6 +368,32 @@ export function formatReviewBatch(
       `Recovery: ${details.cleanupWarning.recoveryCommand}`,
     );
   }
-  lines.push(...formatTaskSections(details, options.running ?? false, references));
-  return lines.join("\n");
+  overview.push(...lines.slice(metadataStart));
+  const index: IndexedFinding[] = [];
+  for (const task of details.review.tasks) {
+    const result = details.results.find((candidate) => candidate.taskId === task.id);
+    if (result) appendTaskResult(lines, overview, index, result);
+    else if (options.running) {
+      const pending = ["", `## ${task.id}`, `Review Mode: ${task.mode}`, "Status: running"];
+      lines.push(...pending);
+      overview.push(...pending);
+    }
+  }
+  if (index.length)
+    overview.splice(
+      indexStart,
+      0,
+      "",
+      "Current findings:",
+      ...index.sort(compareFindings).map((entry) => entry.row),
+    );
+  return { full: lines.join("\n"), overview: overview.join("\n") };
+}
+
+/** Format the complete report without writing a file. */
+export function formatReviewBatch(
+  details: ReviewBatchDetails,
+  options: ReviewBatchFormatOptions = {},
+): string {
+  return formatReviewDelivery(details, options).full;
 }

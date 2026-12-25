@@ -1,7 +1,12 @@
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-agent";
+import {
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_LINES,
+  truncateHead,
+} from "@earendil-works/pi-coding-agent";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
-import { truncateHeadToSpill } from "@mrclrchtr/supi-core/spill";
-import type { ReviewReportReference } from "../types.ts";
+import { truncateHeadToSpill, writeSpillFile } from "@mrclrchtr/supi-core/spill";
+import type { ReviewBatchDetails, ReviewReportReference } from "../types.ts";
+import { formatReviewDelivery, type ReviewBatchFormatOptions } from "./review_run/format.ts";
 
 /**
  * Room left in Pi's output limits for text appended after the report head: the Post-Review
@@ -16,14 +21,39 @@ export interface ReviewReport {
   reference: ReviewReportReference;
 }
 
-/**
- * Bound a formatted Review report to Pi's tool output limits, minus a reserve for appended text.
- * A longer report keeps its head at a line boundary and is spilled to a private temporary file;
- * the notice names the file and the `read` offset to continue at (Review ADR 0021). A failed
- * spill write keeps a notice without a file and records a warning debug event; the report
- * reference then has no `fullOutputPath`, and the Post-Review Policy says findings may be missing.
- */
-export function createReviewReport(text: string, cwd: string): ReviewReport {
+/** Persist only parent-visible Markdown. A failed write falls back to the legacy bounded report. */
+export function createReviewReport(
+  details: ReviewBatchDetails,
+  options: ReviewBatchFormatOptions,
+  cwd: string,
+): ReviewReport {
+  const { full, overview } = formatReviewDelivery(details, options);
+  let fullOutputPath: string;
+  try {
+    fullOutputPath = writeSpillFile({ owner: "review", name: "review-report.md", content: full });
+  } catch {
+    return inlineReport(full, cwd);
+  }
+  const link = `Full report: ${fullOutputPath} (read with each finding's offset and limit)`;
+  const warning = "Index truncated; read the full report for omitted entries.";
+  const page = truncateHead(overview, {
+    maxBytes:
+      DEFAULT_MAX_BYTES - APPENDED_TEXT_BYTE_RESERVE - Buffer.byteLength(link + warning) - 2,
+    maxLines: DEFAULT_MAX_LINES - APPENDED_TEXT_LINE_RESERVE - 2,
+  });
+  return {
+    text: [page.content, ...(page.truncated ? [warning] : []), link].join("\n"),
+    reference: {
+      compact: true,
+      truncated: false,
+      totalCharacters: full.length,
+      fullOutputPath,
+      ...(page.truncated && { overviewTruncated: true }),
+    },
+  };
+}
+
+function inlineReport(text: string, cwd: string): ReviewReport {
   const report = truncateHeadToSpill(text, {
     owner: "review",
     name: "review-report.md",

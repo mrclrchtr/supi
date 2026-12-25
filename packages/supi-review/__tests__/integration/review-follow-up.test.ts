@@ -11,6 +11,7 @@ import {
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  fullReport,
   type ReviewHarnessExtras,
   reviewerInputsForChild,
   reviewHarness,
@@ -70,7 +71,7 @@ describe("Review Follow-ups", () => {
     };
     expect(conversationId).toMatch(/^review-/);
     expect(firstCheckpoint).toMatchObject({ parentCheckpointId: null });
-    expect(text(fresh)).toContain("FIRST REVIEW");
+    expect(fullReport(fresh)).toContain("FIRST REVIEW");
     expect(text(fresh)).toContain(`Conversation: ${conversationId}`);
     expect(JSON.stringify([fresh.content, fresh.structuredContent])).not.toContain(
       "PRIVATE READ RESULT",
@@ -105,9 +106,9 @@ describe("Review Follow-ups", () => {
       conversationId,
       parentCheckpointId: firstCheckpoint.checkpointId,
     });
-    expect(text(followUp)).toContain("SECOND REVIEW");
+    expect(fullReport(followUp)).toContain("SECOND REVIEW");
     expect(text(followUp)).toContain(`Conversation: ${conversationId}`);
-    expect(text(followUp)).not.toContain("FIRST REVIEW");
+    expect(fullReport(followUp)).not.toContain("FIRST REVIEW");
     expect(JSON.stringify(followUp.content)).not.toContain("marker = 2");
     expect(reviewWorktrees(current.ctx.cwd)).toHaveLength(0);
     const originalAfter = reviewRunEntries(current).at(-2);

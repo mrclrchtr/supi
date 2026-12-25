@@ -329,9 +329,7 @@ describe("review_feedback ownership and delivery", () => {
       numberedFinding(index, "detail ".repeat(1_000)),
     );
     const details = await foregroundReview(current, sdk, { alpha: longFindings });
-    expect(
-      (details as ReviewBatchDetails & { output: { truncated: boolean } }).output.truncated,
-    ).toBe(true);
+    expect(details.output?.compact).toBe(true);
     const result = await submitFeedback(current, {
       executionId: details.executionId,
       assessments: [

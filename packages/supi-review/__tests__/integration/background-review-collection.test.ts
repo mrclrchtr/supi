@@ -189,7 +189,7 @@ describe("collecting a Background Review", () => {
     expect(complete.usage?.totalTokens).toBe(15);
   });
 
-  it("spills a long collected report and names where the model continues reading", async () => {
+  it("indexes the final finding of a long collected report", async () => {
     const { current, batchId } = await start(["alpha"]);
     const long = (index: number) => ({
       ...finding,
@@ -201,16 +201,16 @@ describe("collecting a Background Review", () => {
 
     const collected = await current.invoke("agent_result", { batchId });
     const { output } = collected.details as {
-      output: { truncated: boolean; fullOutputPath?: string; nextOffset?: number };
+      output: { compact: boolean; fullOutputPath: string };
     };
-    expect(output.truncated).toBe(true);
-    expect(output.fullOutputPath).toBeDefined();
+    expect(output.compact).toBe(true);
+    expect(text(collected)).toContain(output.fullOutputPath);
     expect(text(collected)).not.toContain("end 8.");
-    expect(text(collected)).toContain(
-      JSON.stringify({ path: output.fullOutputPath, offset: output.nextOffset }),
-    );
-    const lines = readFileSync(output.fullOutputPath ?? "", "utf8").split("\n");
-    expect(lines.slice((output.nextOffset ?? 1) - 1).join("\n")).toContain("end 8.");
+    const range = text(collected).match(/Long finding 8 .*offset=(\d+) limit=(\d+)/);
+    expect(range).not.toBeNull();
+    const first = Number(range?.[1]) - 1;
+    const lines = readFileSync(output.fullOutputPath, "utf8").split("\n");
+    expect(lines.slice(first, first + Number(range?.[2])).join("\n")).toContain("end 8.");
   });
 
   it("preserves assessment facts across repeated and concurrent collections and reports Usage once", async () => {

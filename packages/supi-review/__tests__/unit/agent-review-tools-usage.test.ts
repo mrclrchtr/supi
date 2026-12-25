@@ -330,15 +330,10 @@ describe("agent review tool usage", () => {
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(DEFAULT_MAX_BYTES);
     expect(text.split("\n").length).toBeLessThanOrEqual(DEFAULT_MAX_LINES);
     expect(text).toContain("post-review-policy");
-    expect(report).toMatchObject({ truncated: true, nextOffset: expect.any(Number) });
-    expect(text).toContain(
-      JSON.stringify({ path: report.fullOutputPath, offset: report.nextOffset }),
-    );
-    const rest = readFileSync(report.fullOutputPath ?? "", "utf8")
-      .split("\n")
-      .slice((report.nextOffset ?? 1) - 1)
-      .join("\n");
-    expect(text).not.toContain("Finding 19");
+    expect(report).toMatchObject({ compact: true, truncated: false });
+    expect(text).toContain(report.fullOutputPath);
+    const rest = readFileSync(report.fullOutputPath ?? "", "utf8");
+    expect(text).toContain("Finding 19");
     expect(rest).toContain("Finding 19");
   });
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.1.0]
+## [23.0.0]
 
 - Replay `gather-retrospectives` theme counts and citations from local evidence and analysis files without rescanning sessions or calling a model ([#920](https://github.com/mrclrchtr/supi/issues/920)).
 - Ask `gather-retrospectives` to check recurring findings against issues and commits in a separate read-only report ([#921](https://github.com/mrclrchtr/supi/issues/921)).

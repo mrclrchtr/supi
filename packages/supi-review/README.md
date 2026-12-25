@@ -115,7 +115,9 @@ Each full assessment gets its own verdict. [Fix Verification](#fix-verification)
 - **pass with findings**: only non-blocking findings
 - **pass**: no findings
 
-A report longer than Pi's tool output limit (50 KB or 2,000 lines) shows its beginning in the conversation. The full report goes to a private temporary file, and the agent reads the rest with `read`. The file stays until your operating system clears its temporary directory.
+For both short and long reports, `review_run` and `agent_result` show the agent a compact overview, including for partial results. It lists each finding separately, with blockers first, then by file and line. Each entry shows the title, location when available, blocking status, impact, effort and confidence. `[taskId#position]` identifies the finding in the task's original order, not its place in the overview. A reference such as `F2`, when present, is for follow-ups.
+
+The agent uses `read` with the report path and the finding's line range (`offset` starts at 1; `limit` counts lines) to get the full explanation. The overview says if it cannot list all findings. If the file cannot be written, the agent gets the report inline instead, with a warning if it was cut short. The same verification rules apply in all cases.
 
 When a review has findings, the agent asks you what to verify or fix. Change this with **After review** (see [Settings](#settings)). A direct instruction from you always has priority.
 
@@ -227,8 +229,10 @@ The tool declarations are in every request. Project profiles add only their IDs 
 |---|---|
 | Every request | ~1,850 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,650 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback` with **Review pilot**, plus ~150 for slot guidance with configured reviewers; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
-| When used | One review result adds at most 50 KB (~12,500 tokens); the agent reads the rest of a longer report from its temporary file with `read`. Starting a background review adds a short handle, and its completion notice adds a few lines. |
+| When used | A review adds an overview plus the details the agent reads; a background review also adds a short handle and completion notice. |
 | Outside your conversation | Each task runs one session with its selected model (profile override or **Reviewer model**). Each second opinion adds a session with its own model; verifying the findings also takes requests in your conversation. Sessions start at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed primary reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |
+
+Reading only selected findings can save context. Reading the whole report adds the overview and extra tool calls, so the total cost can exceed that of an inline report.
 
 To reduce the cost, select smaller models for the default and profile overrides, skip second opinions or a lower **Reviewer thinking level**, or use fewer tasks per review.
 
@@ -242,6 +246,8 @@ To reduce the cost, select smaller models for the default and profile overrides,
 - Saved reviewer conversations are stored in your session file, so the file becomes larger. A conversation off the active branch, or with missing or damaged saved data, cannot continue; SuPi does not start a fresh reviewer in its place.
 
 ## Privacy and security
+
+- **Review reports.** SuPi writes each full report, even a short or partial one, to a temporary file readable only by your user. It can contain private code and paths. This happens even with **Local reviewer replay** off. SuPi leaves the file until your operating system clears it.
 
 - Reviewers send repository content to the reviewer model's provider and, on retry, to the configured recovery model's provider. The recovery model can use the same inspection tools, including `bash`.
 - The review rules forbid changes, but the review copy is not a sandbox: reviewers have `bash` in it.

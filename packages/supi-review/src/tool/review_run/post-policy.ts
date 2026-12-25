@@ -99,7 +99,13 @@ export function buildPostReviewInstruction(
     `The completed review reported ${findings} finding${findings === 1 ? "" : "s"}. The configured Post-Review Policy is \`${policy}\`.`,
     "A direct user instruction specifically about what to do with this review's findings overrides the configured default. Generic authorization to edit code and your own prior plan do not.",
   ];
-  if (output.truncated) {
+  if (output.overviewTruncated) {
+    lines.push("The index is incomplete. Read the full report before acting on the review.");
+  } else if (output.compact) {
+    lines.push(
+      "Use the indexed read ranges for details before assessing findings. Nearby entries are not necessarily duplicates.",
+    );
+  } else if (output.truncated) {
     lines.push(
       output.fullOutputPath
         ? `Before responding, read the rest of the report with read ${JSON.stringify({ path: output.fullOutputPath, offset: output.nextOffset })} and continue until its end.`

@@ -344,6 +344,19 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
   );
 }
 
+function appendReportPath(
+  container: Container,
+  output: ReviewBatchDetails["output"],
+  theme: Theme,
+) {
+  if (!output?.compact && !output?.truncated) return;
+  const cut = output.truncated || output.overviewTruncated;
+  const subject = output.compact ? "Index" : "Report";
+  const label = cut ? `${subject} truncated · ` : "";
+  const note = `${label}Full report: ${output.fullOutputPath ?? "unavailable"}`;
+  container.addChild(new Text(theme.fg(cut ? "warning" : "dim", note), 1, 0));
+}
+
 function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   const container = new Container();
   const heading = runningLabel(details) ?? "Review Finished";
@@ -354,20 +367,7 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   );
   container.addChild(new Text(theme.fg("dim", `focus: ${formatScopeCount(details.scope)}`), 1, 0));
   container.addChild(new Text(theme.fg("dim", frozenWorkspace(details)), 1, 0));
-  if (details.output?.truncated) {
-    container.addChild(
-      new Text(
-        theme.fg(
-          "warning",
-          details.output.fullOutputPath
-            ? `Report truncated · full report: ${details.output.fullOutputPath}`
-            : "Report truncated · full report unavailable",
-        ),
-        1,
-        0,
-      ),
-    );
-  }
+  appendReportPath(container, details.output, theme);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) container.addChild(new Text(theme.fg("warning", `target: ${divergence}`), 1, 0));
   for (const notice of formatChangedCriteria(details.results)) {

@@ -6,10 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSavedReviewConversations } from "../../src/tool/review_run/checkpoint-record.ts";
 import {
   finding,
+  fullReport,
   type ReviewHarnessExtras,
   reviewerInputsForChild,
   reviewHarness,
-  text,
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
@@ -221,7 +221,7 @@ describe("Change Review Follow-ups", () => {
     expect(snapshot?.changes?.map((change) => change.path)).toEqual(
       expect.arrayContaining(["callee.ts", "caller.ts"]),
     );
-    expect(text(followUp)).toContain("SECOND REVIEW");
+    expect(fullReport(followUp)).toContain("SECOND REVIEW");
     expect(reviewWorktrees(cwd)).toHaveLength(0);
     const originalAfter = reviewRunEntries(current).at(-2);
     const originalAfterDetails =

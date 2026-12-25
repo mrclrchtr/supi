@@ -51,7 +51,7 @@ function escalationHighlights(result: CompletedTask): string[] {
 }
 
 /** Show blockers and new findings before reconciliation without renumbering the evidence. */
-export function assessmentHighlights(result: CompletedTask): string[] {
+export function assessmentHighlights(result: CompletedTask, listPriority = true): string[] {
   const lines: string[] = [];
   const partial = result.assessment === "verification";
   const open = result.reconciliation?.filter((entry) => entry.disposition === "open") ?? [];
@@ -66,7 +66,8 @@ export function assessmentHighlights(result: CompletedTask): string[] {
   ].filter(Boolean);
   if (counts.length) lines.push(counts.join(" · "));
   if (partial) {
-    lines.push(...priorityFindings(result), ...escalationHighlights(result));
+    if (listPriority) lines.push(...priorityFindings(result));
+    lines.push(...escalationHighlights(result));
     const scope = result.coverage;
     if (scope.status !== "complete") lines.push(`${scope.status}: ${preview(scope.reason)}`);
     lines.push(`Checked: ${preview(scope.checked)} · Excluded: ${preview(scope.excluded)}`);
@@ -100,8 +101,17 @@ export function assessmentDetails(result: CompletedTask): string[] {
   return lines;
 }
 
+function indexedCounts(result: CompletedTask): string {
+  const incomplete =
+    result.criteriaCoverage.status === "incomplete" ? " · incomplete coverage" : "";
+  return `${result.findings.length} findings${incomplete}`;
+}
+
 /** Keep the bounded decisions ahead of unbounded scope paths, criteria and task bodies. */
-export function assessmentOverview(details: ReviewBatchDetails): string[] {
+export function assessmentOverview(
+  details: ReviewBatchDetails,
+  view: "full" | "index" = "full",
+): string[] {
   const lines: string[] = [];
   for (const result of details.results) {
     const decision =
@@ -112,7 +122,8 @@ export function assessmentOverview(details: ReviewBatchDetails): string[] {
           : `Verdict: ${result.verdict.toUpperCase()}`;
     lines.push(`- ${result.taskId}${deliveryLabel(details, result.taskId)} · ${decision}`);
     if (result.status === "completed") {
-      for (const fact of assessmentHighlights(result)) lines.push(`  ${fact}`);
+      if (view === "index") lines.push(`  ${indexedCounts(result)}`);
+      for (const fact of assessmentHighlights(result, view === "full")) lines.push(`  ${fact}`);
     }
   }
   return lines;

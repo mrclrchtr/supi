@@ -424,16 +424,17 @@ export interface ReviewBatchDetails extends ReviewerModels {
   output?: ReviewReportReference;
 }
 
-/**
- * Where the complete parent-facing Review report is when the tool result shows only its head.
- * The model continues with Pi's `read` tool at `nextOffset` in `fullOutputPath`.
- */
+/** Where to read the full report; older session entries lack compact metadata. */
 export interface ReviewReportReference {
+  /** The result is a finding index, not a prefix of the file. */
+  compact?: true;
+  /** The index itself exceeded Pi's output limits. */
+  overviewTruncated?: true;
   /** Whether the tool result shows only the head of the report. */
   truncated: boolean;
   /** Length of the complete report in UTF-16 code units. */
   totalCharacters: number;
-  /** Spill file with the complete report; absent when not cut or when the write failed. */
+  /** Spill file with the complete report; absent for inline fallback or a failed write. */
   fullOutputPath?: string;
   /** 1-based line of the spill file where the omitted part starts; set when cut. */
   nextOffset?: number;

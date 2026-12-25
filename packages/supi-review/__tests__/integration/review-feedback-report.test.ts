@@ -65,7 +65,7 @@ describe("Review report finding references", () => {
     ).toBeDefined();
   });
 
-  it("keeps finding references in the spilled remainder of a long report", async () => {
+  it("keeps finding references in the full text of a long report", async () => {
     harness = await reviewHarness(sdk, {}, { pilot: {} });
     const current = harness;
     const running = current.invoke("review_run", {
@@ -82,7 +82,7 @@ describe("Review report finding references", () => {
       output: ReviewReportReference;
     };
 
-    expect(details.output.truncated).toBe(true);
+    expect(details.output.compact).toBe(true);
     expect(text(result)).toContain(`Review ID: ${details.executionId}`);
     const spillPath = details.output.fullOutputPath ?? "";
     const spilled = readFileSync(spillPath, "utf8");
@@ -116,7 +116,7 @@ describe("Review report finding references", () => {
     };
 
     expect(typeof details.executionId).toBe("string");
-    expect(details.output.truncated).toBe(true);
+    expect(details.output.compact).toBe(true);
     expect(text(collected)).toContain(`Review ID: ${details.executionId}`);
     expect(text(collected)).toContain("review_feedback");
     const spillPath = details.output.fullOutputPath ?? "";
@@ -179,7 +179,7 @@ describe("Review report finding references", () => {
     expect((repeated.details as { executionId?: string }).executionId).toBe(executionId);
   });
 
-  it("keeps an unmeasured foreground Review free of pilot IDs, references and feedback", async () => {
+  it("keeps an unmeasured foreground Review free of pilot IDs and feedback", async () => {
     harness = await reviewHarness(sdk);
     const current = harness;
     const running = current.invoke("review_run", {
@@ -193,13 +193,13 @@ describe("Review report finding references", () => {
 
     expect(details).not.toHaveProperty("executionId");
     expect(text(foreground)).not.toContain("Review ID:");
-    expect(text(foreground)).not.toContain("[alpha#");
+    expect(text(foreground)).toContain("[alpha#0]");
     expect(text(foreground)).not.toContain("review_feedback");
     expect(text(foreground)).toContain("The configured Post-Review Policy is `verify`");
     expect(containingLine(text(foreground), "[F1]", "Finding 0")).toBeDefined();
   });
 
-  it("keeps unmeasured Background collections free of pilot IDs, references and feedback", async () => {
+  it("keeps unmeasured Background collections free of pilot IDs and feedback", async () => {
     harness = await reviewHarness(sdk);
     const current = harness;
     const started = await current.invoke("review_run", {
@@ -213,7 +213,9 @@ describe("Review report finding references", () => {
     const partial = await current.invoke("agent_result", { batchId });
     expect(partial.details).not.toHaveProperty("executionId");
     expect(text(partial)).not.toContain("Review ID:");
-    expect(text(partial)).not.toContain("[alpha#");
+    expect(text(partial)).toContain("[alpha#0]");
+    expect(text(partial)).not.toContain("[F1]");
+    expect(text(partial)).toContain("offset=");
     expect(text(partial)).not.toContain("review_feedback");
 
     await submitReview(sdk, current, "beta", [numberedFinding(1)]);
@@ -221,8 +223,8 @@ describe("Review report finding references", () => {
     const complete = await current.invoke("agent_result", { batchId });
     expect(complete.details).not.toHaveProperty("executionId");
     expect(text(complete)).not.toContain("Review ID:");
-    expect(text(complete)).not.toContain("[alpha#");
-    expect(text(complete)).not.toContain("[beta#");
+    expect(text(complete)).toContain("[alpha#0]");
+    expect(text(complete)).toContain("[beta#0]");
     expect(text(complete)).not.toContain("review_feedback");
     expect(text(complete)).toContain("The configured Post-Review Policy is `verify`");
   });
