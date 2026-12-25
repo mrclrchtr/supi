@@ -373,6 +373,16 @@ describe("review_run TUI", () => {
       results: [
         {
           ...details.results[0],
+          issueSources: [
+            {
+              githubIssue: "owner/repo#7",
+              url: "https://github.com/owner/repo/issues/7",
+              fetchedAt: "2026-03-01T10:00:00.000Z",
+              sha256: "d".repeat(64),
+              selections: [["Acceptance"]],
+              excerptSha256: "e".repeat(64),
+            },
+          ],
           criteriaChanges: [
             {
               kind: "profile-origin",
@@ -395,13 +405,16 @@ describe("review_run TUI", () => {
     const expanded = renderRunResult(
       { content: [], details: changed },
       { expanded: true, isPartial: false },
-      theme,
+      { ...theme, fg: (color: string, text: string) => `[${color}]${text}` } as Theme,
     )
       .render(200)
       .join("\n");
 
     expect(containingLine(expanded, 'Review Profile "standards"')).toMatch(/package.*project/);
     const sourceLine = containingLine(expanded, 'Review Criteria source "rules.md"');
+    expect(containingLine(expanded, "owner/repo#7")).toContain("[dim]");
+    expect(containingLine(expanded, "Acceptance")).toContain("[dim]");
+    expect(sourceLine).toContain("[warning]");
     expect(sourceLine).toContain("changed");
     expect(sourceLine).toContain("Forms");
     expect(containingLine(expanded, 'Repository instruction file "CLAUDE.md"')).toContain(

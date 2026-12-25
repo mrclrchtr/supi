@@ -371,8 +371,8 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   appendReportPath(container, details.output, theme);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) container.addChild(new Text(theme.fg("warning", `target: ${divergence}`), 1, 0));
-  for (const notice of formatChangedCriteria(details.results, "overview")) {
-    container.addChild(new Text(theme.fg("warning", notice), 1, 0));
+  for (const { kind, text } of formatChangedCriteria(details.results, "overview")) {
+    container.addChild(new Text(theme.fg(kind === "source" ? "dim" : "warning", text), 1, 0));
   }
   if (details.cleanupWarning) {
     container.addChild(new Spacer(1));

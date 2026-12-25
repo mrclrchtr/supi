@@ -46,9 +46,9 @@ function issueLines(results: ReviewTaskResult[], view: ReportView) {
   return lines;
 }
 
-/** Keep source provenance and task-specific changes ahead of findings. */
-export function formatChangedCriteria(results: ReviewTaskResult[], view: ReportView): string[] {
-  const lines = issueLines(results, view);
+/** Keep routine provenance distinct from changes that warrant attention in the TUI. */
+export function formatChangedCriteria(results: ReviewTaskResult[], view: ReportView) {
+  const lines: string[] = [];
   for (const { taskId, changedCriteriaFiles, criteriaChanges } of results) {
     if (changedCriteriaFiles?.length)
       lines.push(
@@ -60,7 +60,10 @@ export function formatChangedCriteria(results: ReviewTaskResult[], view: ReportV
         ...criteriaChanges.map((change) => `- ${formatCriteriaChange(change, { view })}`),
       );
   }
-  return lines;
+  return [
+    ...issueLines(results, view).map((text) => ({ kind: "source" as const, text })),
+    ...lines.map((text) => ({ kind: "change" as const, text })),
+  ];
 }
 
 /** Include the same provenance in reviewer packets and caller reports, never the body. */

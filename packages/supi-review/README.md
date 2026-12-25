@@ -164,7 +164,7 @@ For an amend, the skill checks every change against prior findings and open obli
 
 Reviewers have `read`, `bash`, `grep`, `find`, `ls`, and the Code Intelligence inspection tools. They get your repository's root `CLAUDE.md` or `AGENTS.md` in full, and they read the instruction files of the directories that they review. They are told not to run tests, builds, or services, and not to change files or Git history.
 
-To give reviewers more facts, name the source in the task, for example an issue, spec, or ADR, and quote the rules that apply. When you already know test results, put them in the shared context with the commit that they apply to. Reviewers treat them as your claims, not as verified results.
+Add GitHub.com issue bodies and repository files as task sources. Select specific sections when only part of a source applies. Quote the relevant rules only for sources that reviewers cannot select directly, such as issue comments or external web pages. When you already know test results, put them in the shared context with the commit that they apply to. Reviewers treat them as your claims, not as verified results.
 
 ### Review pilot
 

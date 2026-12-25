@@ -357,7 +357,7 @@ export function formatReviewDelivery(
   lines.push(
     ...assessmentOverview(details),
     ...metadata,
-    ...formatChangedCriteria(details.results, "full"),
+    ...formatChangedCriteria(details.results, "full").map((notice) => notice.text),
     ...cleanup,
   );
   const sections: string[] = [];
@@ -379,7 +379,7 @@ export function formatReviewDelivery(
     );
   overview.push(
     ...metadata,
-    ...formatChangedCriteria(details.results, "overview"),
+    ...formatChangedCriteria(details.results, "overview").map((notice) => notice.text),
     ...cleanup,
     ...sections,
   );
