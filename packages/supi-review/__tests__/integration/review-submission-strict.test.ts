@@ -1,0 +1,69 @@
+import { validateToolArguments } from "@earendil-works/pi-ai";
+import { describe, expect, it } from "vitest";
+import { createReviewSubmissionTool } from "../../src/tool/review_run/child-tools.ts";
+import { finding } from "../helpers/review-fixtures.ts";
+import { submissionArguments } from "../helpers/submission-arguments.ts";
+
+const targets = [{ reference: "F1", finding: finding("Old bug"), carried: false }];
+const accepted = [
+  {
+    reference: "F2",
+    finding: finding("Known limitation"),
+    disposition: "accepted" as const,
+    explanation: "Outside the release scope.",
+    authorization: "Owner accepted the limitation.",
+  },
+];
+
+describe.each([true, false])("Responses strict support: %s", (strict) => {
+  it.each(["fresh", "follow-up", "reassessment"])(
+    "accepts clean and non-empty %s submissions",
+    async (mode) => {
+      const reconciliation =
+        mode === "fresh"
+          ? undefined
+          : { targets, accepted: mode === "reassessment" ? accepted : [] };
+      for (const findings of [[], [finding("New bug")]]) {
+        const tool = createReviewSubmissionTool({}, undefined, { reconciliation });
+        const args = submissionArguments(tool, strict, {
+          summary: "Checked the change.",
+          findings: findings.map((item) => (strict ? { ...item, location: null } : item)),
+          criteriaCoverage: { status: "complete", ...(strict && { reason: null }) },
+          ...(reconciliation && {
+            reconciliation: [
+              {
+                reference: "F1",
+                disposition: "resolved",
+                explanation: "Fix verified.",
+                ...(strict && { currentFinding: null }),
+              },
+            ],
+          }),
+          ...(strict && mode === "reassessment" && { reopened: null }),
+        });
+        const result = await tool.execute("submit", args, undefined, undefined, {} as never);
+        expect(result.details).toMatchObject({
+          findings,
+          criteriaCoverage: { status: "complete" },
+        });
+      }
+    },
+  );
+});
+
+it("rejects malformed findings and missing coverage before execution", () => {
+  const tool = createReviewSubmissionTool({});
+  const parse = (args: Record<string, unknown>) =>
+    validateToolArguments(tool, {
+      type: "toolCall",
+      id: "submit",
+      name: tool.name,
+      arguments: { summary: "Checked.", ...args },
+    });
+  for (const findings of ["text", JSON.stringify([finding("Bug")]), ["text"]]) {
+    expect(() => parse({ findings, criteriaCoverage: { status: "complete" } })).toThrow(
+      /^\s*- findings\b/m,
+    );
+  }
+  expect(() => parse({ findings: [] })).toThrow(/criteriaCoverage/);
+});

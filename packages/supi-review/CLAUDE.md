@@ -23,6 +23,8 @@ The Review Engine owns target resolution, canonical packets and hashes, frozen w
 
 ## Test seams
 
+For submission schema failures, provider payloads or constrained sampling, see [Tool call diagnostics](../../docs/pi/tool-call-diagnostics.md).
+
 - For live background reviews and checkpoint restoration across restarts, use the [RPC probe](../../scripts/pi-rpc-probe.mjs) with `--session`. See its header for provider extensions and model selection.
 - Exercise `runReview` with real temporary Git repositories and a fake Reviewer Session. For recovery, model switching or collection start with `__tests__/helpers/background-review.ts` and `__tests__/integration/background-review-collection.test.ts`.
 - Test follow-ups through the default registered extension harness (`review-follow-up*.test.ts`, including `integration/review-follow-up-production.test.ts`). Assert reports, reviewer-visible restored context, errors and workspace lifetime, not private helpers or exact prompt wording.

@@ -12,6 +12,7 @@ import { materializeReviewWorkspace } from "../../src/workspace/review-workspace
 import { git } from "../helpers/git.ts";
 import { finding } from "../helpers/review-fixtures.ts";
 import { reviewerModel } from "../helpers/review-pilot.ts";
+import { submissionArguments } from "../helpers/submission-arguments.ts";
 
 const decision = "Product owner permits manual paging for this release.";
 const targets = [
@@ -161,8 +162,39 @@ function reviewer(options: Partial<Parameters<typeof prepareVerification>[0]> = 
   const { tool } = prepared.submissionTools(() => messages as AgentRunSessionView["messages"]);
   const send = (args: unknown) =>
     tool.execute("submit", args as never, undefined, undefined, {} as never);
-  return { ...prepared, send };
+  return { ...prepared, send, tool };
 }
+
+it.each([true, false])(
+  "accepts corrected verification coverage with strict support: %s",
+  async (strict) => {
+    for (const findings of [[], [finding("New regression")]]) {
+      const { tool, send } = reviewer();
+      const submit = (coverage: Record<string, unknown>) =>
+        send(
+          submissionArguments(tool, strict, {
+            ...complete,
+            coverage,
+            findings: findings.map((item) => (strict ? { ...item, location: null } : item)),
+            ...(strict && {
+              criteriaCoverage: { status: "complete", reason: null },
+              reconciliation: complete.reconciliation.map((entry) => ({
+                ...entry,
+                currentFinding: null,
+                authorization: null,
+              })),
+              reopened: null,
+            }),
+          }),
+        );
+      await expect(submit({ ...complete.coverage, reason: "Not applicable" })).rejects.toThrow(
+        /reason/i,
+      );
+      const result = await submit({ ...complete.coverage, ...(strict && { reason: null }) });
+      expect(result.details).toMatchObject({ assessment: "verification", findings });
+    }
+  },
+);
 
 it("retains a regression at the unchanged validator when pagination hides invalid off-page quantities", async () => {
   const { packet, send } = reviewer();
