@@ -83,12 +83,12 @@ Collect each extra separately. Verify every finding against the frozen change, e
 
 `review_run` runs in one of two modes:
 
-- **Background (default in TUI and RPC):** the call returns a handle once the Review Target is frozen. Launch any selected extras before ending your turn; do not poll. When the Completion Notice arrives, collect the report with `agent_result` and its `batchId`, run Finding Verification as the report's Post-Review Policy directs, then continue with step 5.
-- **Foreground (print and JSON, or `mode: "foreground"`):** the call waits and returns the report directly. Run Finding Verification as its Post-Review Policy directs, then continue with step 5.
+- **Background (default in TUI and RPC):** the call returns a handle once the Review Target is frozen. Launch any selected extras before ending your turn; do not poll. When the Completion Notice arrives, collect the overview and full report path with `agent_result` and its `batchId`, run Finding Verification as the report's Post-Review Policy directs, then continue with step 5.
+- **Foreground (print and JSON, or `mode: "foreground"`):** the call waits and returns the overview and full report path directly. Run Finding Verification as its Post-Review Policy directs, then continue with step 5.
 
 ### 5. Aggregate
 
-Use `## Standards`, `## Spec` and `## States` headings. Present full reports verbatim or lightly cleaned. For a skipped axis, say why it was skipped. Keep skipped and failed reviews distinct from reviews with no findings. For a follow-up, keep Review Criteria changes, current findings and predecessor reconciliation or carried obligations separate; do not count historical entries as current findings, and report the Review Engine's verdict or partial outcome unchanged.
+Use `## Standards`, `## Spec` and `## States` headings. Use `read` with the listed ranges for individual findings. Before presenting a full report, read the file in pages or use the inline fallback. Present full reports verbatim or lightly cleaned. For a skipped axis, say why it was skipped. Keep skipped and failed reviews distinct from reviews with no findings. For a follow-up, keep Review Criteria changes, current findings and predecessor reconciliation or carried obligations separate; do not count historical entries as current findings, and report the Review Engine's verdict or partial outcome unchanged.
 
 Label each Fix Verification **partial**, never a verdict or a full pass, even across repeated rounds. Lead with unresolved findings and new regressions. State what was verified, remains unverified or was not reassessed, and retain accepted limitations with reasons. Keep detailed reconciliation available on request.
 
