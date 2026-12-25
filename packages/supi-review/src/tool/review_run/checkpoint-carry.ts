@@ -42,7 +42,7 @@ function escalationObligations(
         explanation:
           entry.disposition === "unverified"
             ? entry.explanation
-            : "Impact was unbounded. Reassess this finding in full.",
+            : "Verification required escalation. Reassess this finding in full.",
       },
     );
   }

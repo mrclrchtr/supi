@@ -29,6 +29,7 @@ const {
   startReview,
   submitSuccess,
   verificationBaseline,
+  waitForChild,
   submitVerification,
 } = createReviewFollowUpHelpers(sdk);
 
@@ -173,10 +174,51 @@ it("uses B→C and C→D for verification, carries F1 and returns to A→E for a
   expect(complete.result).toMatchObject({ verdict: "pass" });
 });
 
+it("uses a continued peer's issue title to attribute an amend without sharing its verdict", async () => {
+  const { current, original, base, params } = await initialReview();
+  const peer = await startReview(
+    current,
+    {
+      target: { committed: { from: base } },
+      tasks: [changeTask("peer")],
+    },
+    current.children.length,
+  );
+  inspectTarget(peer.child);
+  const title = "Do not round the corrected value";
+  await submitSuccess(peer.child, "Private peer assessment", [{ ...finding, title }]);
+  const [{ conversationId }] = resultsOf(await peer.pending);
+  writeFileSync(join(current.ctx.cwd, "tracked.txt"), "corrected\n");
+  git(current.ctx.cwd, "commit", "--amend", "-am", "C");
+  const count = current.children.length;
+  const pending = current.invoke("review_run", {
+    mode: "foreground",
+    tasks: [...params.tasks, { continue: { conversationId } }],
+  });
+  await waitForChild(current, count + 1, pending);
+  for (const child of current.children.slice(count)) {
+    inspectTarget(child, "tracked.txt", "corrected\n");
+    const prompt = child.session.prompt.mock.calls[0]?.[0];
+    if (prompt.includes(`git diff --cached ${original.round?.target.toCommit} --`)) {
+      expect(prompt).toContain(title);
+      expect(prompt).not.toContain("Private peer assessment");
+      await verify(child, {
+        findings: [{ ...finding, title: "Caller expects a number", blocksAcceptance: true }],
+      });
+    } else await submitSuccess(child, "Reassessed", [], [resolved]);
+  }
+  expect(resultsOf(await pending)[0]).toMatchObject({
+    outcome: "issues",
+    findings: [{ title: "Caller expects a number" }],
+    reconciliation: [{ reference: "F1", disposition: "resolved" }],
+  });
+});
+
 it("verifies each amend and a subsequent commit against its predecessor while keeping A and F1", async () => {
   const { current, original, base, latest, params } = await initialReview();
   const { cwd } = current.ctx;
-  for (const label of ["C", "D", "E"]) {
+  const unverified = { ...resolved, disposition: "unverified", explanation: "Missing evidence" };
+  for (const [label, reconciliation] of Object.entries({ C: [unverified], D: [resolved], E: [] })) {
     const predecessor = git(cwd, "rev-parse", "HEAD");
     writeFileSync(join(cwd, "tracked.txt"), `${label}\n`);
     const amend = label !== "E";
@@ -186,21 +228,16 @@ it("verifies each amend and a subsequent commit against its predecessor while ke
       `git diff --cached ${predecessor} --`,
     );
     inspectTarget(child, "tracked.txt", `${label}\n`);
-    await verify(child, {
-      reconciliation: [
-        amend
-          ? { ...resolved, disposition: "unverified", explanation: "Missing evidence" }
-          : resolved,
-      ],
-    });
+    await verify(child, { reconciliation });
     const delivered = await pending;
     expect(expectStructuredContent(getTool(current.pi, "review_run"), delivered)).toMatchObject({
       workspaceReceipt: { fromCommit: base, toCommit: git(cwd, "rev-parse", "HEAD") },
     });
     expect(resultsOf(delivered)[0]).toMatchObject({
       assessment: "verification",
-      outcome: amend ? "incomplete" : "verified",
-      obligations: amend ? [{ reference: "F1" }] : [],
+      outcome: label === "C" ? "incomplete" : "verified",
+      obligations: label === "C" ? [{ reference: "F1" }] : [],
+      coverage: { excluded: "Other files" },
     });
     expect(latest().round?.lastFullCheckpointId).toBe(original.checkpointId);
   }

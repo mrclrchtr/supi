@@ -66,8 +66,9 @@ export async function prepareVerifications(
         relatedFixes: evidence.sameParent
           ? [...tasks.values()].flatMap((peer) =>
               peer !== task &&
-              peer.verification &&
-              peer.predecessor.round?.target.toCommit === evidence.delta.fromCommit
+              peer.predecessor.round?.matchesCommit &&
+              peer.predecessor.round.target.toCommit === evidence.delta.fromCommit &&
+              peer.predecessor.round.diffHash === predecessor.round?.diffHash
                 ? peer.reconciliationTargets.map(({ finding }) => finding.title)
                 : [],
             )

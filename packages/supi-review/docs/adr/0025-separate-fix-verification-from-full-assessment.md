@@ -32,7 +32,7 @@ Record the actual snapshot each round separately from the immutable assignment a
 
 Apply these checks to each sibling step, even after partial results. For example, after full A→B, verify B→B′ (amend), B′→C (descendant), then C→C′ and C′→C″ (amends). Keep A and the last full assessment throughout. Neither `continue` nor the ancestor path changes.
 
-The shared parent proves neither intent nor scope. The skill checks every change against prior findings and open obligations across all applicable axes, allowing necessary follow-ons. Keep other reviewers' verdicts out of each Reviewer's context. Each Reviewer independently checks attribution and impact from current evidence, including callers and dependencies. For an unrelated change even with bounded effects, or uncertain attribution or impact, submit `unbounded` so `full_review_required` preserves prior obligations.
+The shared parent proves neither intent nor scope. The skill checks every change against prior findings and open obligations across all applicable axes, allowing necessary follow-ons. Share only prior finding and obligation titles as attribution hints from other follow-ups in this batch with the same exact predecessor commit and patch, including full follow-ups. Never share verdicts or retrieve other conversations outside the request. If a retry loses those hints and attribution becomes uncertain, require full review. Each Reviewer independently checks attribution and impact from current evidence, including callers and dependencies. For an unrelated change even with bounded effects, or uncertain attribution or impact, submit `unbounded` so `full_review_required` preserves prior obligations.
 
 ### All verification rounds
 

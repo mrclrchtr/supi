@@ -119,7 +119,7 @@ export async function buildVerificationDelta(input: VerificationInput) {
   const changes = await frozenChanges(cwd, fromCommit, signal);
   const criteriaChanges = diffReviewCriteria(predecessor.criteriaIdentity, input.criteriaIdentity);
   if (sameParent && criteriaChanges.length) return requireFull("Review criteria changed.");
-  if (sameParent && !changes.length) return requireFull("No code changes since the last review.");
+  if (sameParent && !changes.length) return requireFull("no code changes");
   return {
     kind: "ready",
     sameParent,
