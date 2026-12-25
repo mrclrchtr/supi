@@ -1,6 +1,7 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
+import { expandVerification, FIX_CHECK_PREFIX } from "./batch-verification.ts";
 import { stableJson } from "./checkpoint.ts";
 import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation, ReviewTaskContinuation } from "./checkpoint-types.ts";
@@ -47,6 +48,8 @@ function resolveTaskEntries(
       entries.push({ task: selection.task });
       continue;
     }
+    if (selection.conversationId.startsWith(FIX_CHECK_PREFIX))
+      throw new Error("Use verify with followUpId for batch Fix Verification, not conversationId.");
     const resolution = resolveReviewFollowUp({
       branch,
       conversationId: selection.conversationId,
@@ -54,6 +57,13 @@ function resolveTaskEntries(
       scope: { provided: parsed.scopeProvided, value: parsed.scope },
     });
     if (resolution.kind === "invalid") throw new Error(resolution.reason);
+    if (
+      selection.kind === "verification" &&
+      selection.expected &&
+      (selection.expected.checkpointId !== resolution.parentCheckpointId ||
+        selection.expected.taskId !== resolution.assignment.task.id)
+    )
+      throw new Error(`Stale Fix Verification checkpoint for ${selection.expected.taskId}.`);
     const verification = selection.kind === "verification" ? selection.verification : undefined;
     if (verification) assertVerificationAllowed(resolution.predecessor);
     entries.push({ task: resolution.assignment.task, resolution, verification });
@@ -149,7 +159,7 @@ function followUpConversationIds(parsed: ParsedRunReviewInput): string[] {
  * Follow-ups must agree on repository, Review Scope and shared context; fresh siblings inherit
  * the batch scope and shared context without receiving any saved history or checkpoint.
  */
-export function resolveReviewSelection(
+function resolveReviewSelection(
   parsed: ParsedRunReviewInput,
   branch: readonly SessionEntry[],
 ): ResolvedReviewSelection {
@@ -183,10 +193,11 @@ export function resolveSelectionWithPendingClaims(
   branch: readonly SessionEntry[],
   followUpClaims: ReviewFollowUpClaims,
 ): ResolvedReviewSelection {
+  const expanded = expandVerification(parsed, branch);
   try {
-    return resolveReviewSelection(parsed, branch);
+    return resolveReviewSelection(expanded, branch);
   } catch (error) {
-    for (const conversationId of followUpConversationIds(parsed)) {
+    for (const conversationId of followUpConversationIds(expanded)) {
       const reason = followUpClaims.pendingReason(conversationId, branch);
       if (reason) throw new Error(reason, { cause: error });
     }

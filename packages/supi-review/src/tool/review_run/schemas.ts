@@ -7,6 +7,11 @@ import {
 } from "../../reconciliation-types.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { GITHUB_ISSUE_PATTERN } from "../../review-profile.ts";
+import {
+  batchVerificationSchema,
+  continueTaskSchema,
+  verifyTaskSchema,
+} from "./follow-up-selector.ts";
 import { resumeTaskSchema } from "./resume-selector.ts";
 
 const section = Type.Optional(
@@ -38,59 +43,6 @@ const sourceSchema = Type.Union([
     { additionalProperties: false },
   ),
 ]);
-
-const conversationId = Type.String({
-  minLength: 1,
-  maxLength: 128,
-  pattern: "\\S",
-  description: "Conversation reference from a completed review_run task.",
-});
-
-const callerDisposition = Type.Object(
-  {
-    ref: Type.String({ maxLength: 32, pattern: REVIEW_FINDING_REFERENCE_PATTERN }),
-    status: Type.Enum(["fixed", "accepted"], { type: "string" }),
-    reason: Type.String({
-      maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
-      pattern: "\\S",
-    }),
-  },
-  { additionalProperties: false },
-);
-
-/** Partial assessment of one saved change assignment, never a full verdict. */
-export const verifyTaskSchema = Type.Object(
-  {
-    verify: Type.Object(
-      {
-        conversationId,
-        dispositions: Type.Optional(
-          Type.Array(callerDisposition, {
-            description:
-              "Claims only, not evidence. Use each predecessor reference (F1, …) at most once.",
-          }),
-        ),
-      },
-      { additionalProperties: false },
-    ),
-  },
-  {
-    additionalProperties: false,
-    description:
-      "Partially verify fixes and their effects for a completed change task. Never satisfies a full review.",
-  },
-);
-
-const continueTaskSchema = Type.Object(
-  {
-    continue: Type.Object({ conversationId }, { additionalProperties: false }),
-  },
-  {
-    additionalProperties: false,
-    description:
-      "Review Follow-up: fully reassess one saved task on the current target with its original assignment.",
-  },
-);
 
 /** Expose only the session's available profiles, never their instructions or sources. */
 export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) {
@@ -151,7 +103,13 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
   );
 
   const tasks = Type.Array(
-    Type.Union([reviewTaskSchema, continueTaskSchema, verifyTaskSchema, resumeTaskSchema]),
+    Type.Union([
+      reviewTaskSchema,
+      continueTaskSchema,
+      verifyTaskSchema,
+      batchVerificationSchema,
+      resumeTaskSchema,
+    ]),
     {
       minItems: 1,
       maxItems: 4,

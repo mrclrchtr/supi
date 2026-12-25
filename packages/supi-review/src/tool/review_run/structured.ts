@@ -138,6 +138,10 @@ export function reviewReportOutput(
     kind: "review" as const,
     workspaceReceipt: publicReceipt(details.workspaceReceipt),
     results: details.results.map(publicTask),
+    ...(details.followUpId && { followUpId: details.followUpId }),
+    ...(details.verificationUnavailable && {
+      verificationUnavailable: details.verificationUnavailable,
+    }),
   };
   if (!collection) return { ...report, complete: true };
   const pending = pendingReviewTasks(details);

@@ -1,4 +1,4 @@
-import { type TSchema, Type } from "typebox";
+import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
@@ -7,8 +7,15 @@ import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
 import type { ReviewTaskContinuation } from "./checkpoint-types.ts";
+import {
+  batchVerificationSchema,
+  isFollowUpTask,
+  isVerificationTask,
+  selectedBatchVerification,
+  verifyTaskSchema,
+} from "./follow-up-selector.ts";
 import { resumeTaskSchema, selectedResume } from "./resume-selector.ts";
-import { reviewInputSchemaFor, verifyTaskSchema } from "./schemas.ts";
+import { reviewInputSchemaFor } from "./schemas.ts";
 
 function endpointSchema() {
   return Type.String({
@@ -131,6 +138,7 @@ export interface FollowUpTaskSelection {
 }
 
 interface VerificationTaskSelection {
+  readonly expected?: { taskId: string; checkpointId: string };
   readonly kind: "verification";
   readonly verification: NonNullable<ReviewTaskContinuation["verification"]>;
   readonly conversationId: string;
@@ -149,6 +157,7 @@ export type RunReviewTaskSelection =
 /** Validated Review request before branch-dependent task selection resolution. */
 export interface ParsedRunReviewInput {
   readonly resumeId?: string;
+  readonly batchVerification?: Static<typeof batchVerificationSchema>["verify"];
   readonly target: ReviewTargetSpec;
   readonly scope: ReviewScope;
   readonly scopeProvided: boolean;
@@ -222,16 +231,6 @@ function unavailableProfileError(id: unknown, schema: typeof runReviewSchema) {
   );
 }
 
-/** Recognize a continuation selector even before task validation is complete. */
-export function isFollowUpTask(task: Record<string, unknown>): boolean {
-  return Object.hasOwn(task, "continue") && task.continue !== undefined && task.continue !== null;
-}
-
-/** Recognize a verification selector even while its arguments are streaming. */
-export function isVerificationTask(task: Record<string, unknown>): boolean {
-  return Object.hasOwn(task, "verify") && task.verify !== undefined && task.verify !== null;
-}
-
 function taskInputError(tasks: unknown, schema: typeof runReviewSchema): Error | undefined {
   if (!Array.isArray(tasks)) return undefined;
   for (const task of tasks) {
@@ -257,9 +256,11 @@ function singleTaskInputError(
     return new Error("Review task Finding Scope is removed; set mode to change or state.");
   }
   if (isVerificationTask(task)) {
-    return Value.Check(verifyTaskSchema, task)
+    return Value.Check(verifyTaskSchema, task) || Value.Check(batchVerificationSchema, task)
       ? undefined
-      : new Error("Use verify alone with a conversationId and optional dispositions.");
+      : new Error(
+          "Use verify alone with a conversationId or a followUpId and optional dispositions.",
+        );
   }
   const isFollowUp = isFollowUpTask(task);
   if (!("mode" in task) && !isFollowUp) {
@@ -302,10 +303,6 @@ function invalidInputError(input: unknown, schema: typeof runReviewSchema): Erro
     taskInputError(input.tasks, schema) ??
     new Error("Invalid review execution input.")
   );
-}
-
-function normalizeTarget(target: ReviewTargetSpec | undefined): ReviewTargetSpec {
-  return normalizeReviewTarget(target);
 }
 
 function visibleConversationId(value: unknown): string {
@@ -375,15 +372,18 @@ export function parseRunReviewToolInput(
   const parsed = input as RawRunReviewInput;
   const rawTasks = Array.isArray(parsed.tasks) ? (parsed.tasks as unknown[]) : [];
   const resumeId = selectedResume(input, rawTasks);
-  const tasks = resumeId
-    ? []
-    : rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
-  const normalizedTarget = normalizeTarget(parsed.target);
-  validateWorkload(parsed, normalizedTarget, tasks);
+  const batchVerification = selectedBatchVerification(input, rawTasks);
+  const tasks =
+    resumeId || batchVerification
+      ? []
+      : rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
+  const normalizedTarget = normalizeReviewTarget(parsed.target);
+  if (!batchVerification) validateWorkload(parsed, normalizedTarget, tasks);
   const scopeProvided = parsed.paths !== undefined;
   const scope = normalizeReviewScope(parsed.paths ? { paths: parsed.paths } : undefined);
   return {
     ...(resumeId && { resumeId }),
+    ...(batchVerification && { batchVerification }),
     target: normalizedTarget,
     scope,
     scopeProvided,

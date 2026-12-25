@@ -186,6 +186,8 @@ describe("background Review Follow-up collection", () => {
     expect(results[0]).toMatchObject({ findingReferences: ["F1"] });
     expect(results[1]).toMatchObject({ findingReferences: [] });
     const report = text(collected);
+    expect(collected.details.followUpId).toBeUndefined();
+    expect(report).toContain("alpha: state tasks require a full assessment");
     expect(containingLine(report, "[F1]", "Alpha issue")).toContain("blocking");
     expect(report).toContain(`Conversation: ${alphaConversation}`);
     expect(report).toContain(`Conversation: ${betaConversation}`);

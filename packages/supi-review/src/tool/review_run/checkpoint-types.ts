@@ -168,6 +168,8 @@ export interface ReviewCheckpointPlan {
 /** Stored Review task result with private checkpoint data outside model content. */
 export type ReviewStoredTaskResult = ReviewTaskResult & {
   checkpoint?: ReviewCheckpoint;
+  /** Exact pointer retained instead of redelivering a previously saved checkpoint. */
+  readonly repeatedCheckpointId?: string;
   interruption?: ReviewInterruption;
   resumedFrom?: string;
   /** Retain the frozen snapshot fact for hints when a repeat omits the private checkpoint. */

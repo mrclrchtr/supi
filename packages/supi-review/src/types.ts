@@ -436,6 +436,10 @@ export interface ReviewBatchDetails extends ReviewerModels {
   /** Optional reports never replace the primary verdict or prescribe primary actions. */
   secondOpinion?: true;
   kind: "review-batch";
+  /** Identifies this exact ordered set of delivered change checkpoints. */
+  followUpId?: string;
+  /** Why the completed report cannot be verified as one unit. */
+  verificationUnavailable?: string;
   /** Per-collection visibility on the active branch, independent of Usage and checkpoints. */
   delivery?: { taskId: string; status: "new" | "repeat" }[];
   /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */

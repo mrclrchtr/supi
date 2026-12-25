@@ -17,21 +17,28 @@ import type {
 import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
 import { assessmentDetails, assessmentOverview } from "./assessment-format.ts";
+import { verificationBarrier } from "./batch-verification.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
 import { resumeHint } from "./resume-selector.ts";
 import { pendingReviewTasks } from "./structured.ts";
 
+/** Shared wording for compact, full and interactive reports. */
+export function verificationLines(details: ReviewBatchDetails): string[] {
+  if (details.followUpId)
+    return [
+      `Fix Verification: ${REVIEW_RUN_TOOL_NAME} tasks: [{ verify: { followUpId: "${details.followUpId}" } }]`,
+    ];
+  return details.verificationUnavailable
+    ? [`Batch Fix Verification unavailable: ${details.verificationUnavailable}`]
+    : [];
+}
+
 /** Repeated collections keep the conversation ID but may predate a newer checkpoint. */
 export function continuationHint(result: ReviewStoredTaskResult): string {
   const full = `If latest on this branch: ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }] for full reassessment`;
-  if (
-    result.mode !== "change" ||
-    !result.matchesCommit ||
-    result.status !== "completed" ||
-    requiresFullReview(result)
-  ) {
+  if (verificationBarrier(result)) {
     return full;
   }
   return `${full} or [{ verify: { conversationId } }] for partial fix checks only`;
@@ -338,6 +345,7 @@ export function formatReviewDelivery(
       : "# Review Finished",
     "",
     ...(executionId ? [`Review ID: ${executionId}`] : []),
+    ...verificationLines(details),
     formatWorkspaceReceipt(details.workspaceReceipt),
   ];
   if (options.reviewedStateNote) lines.push(options.reviewedStateNote);

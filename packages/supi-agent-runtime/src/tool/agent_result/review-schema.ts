@@ -147,6 +147,8 @@ const report = {
   kind: Type.Literal("review"),
   workspaceReceipt,
   results: Type.Array(result),
+  followUpId: Type.Optional(Type.String()),
+  verificationUnavailable: Type.Optional(Type.String()),
 };
 const running = Type.Array(Type.Object({ ...identity, status: Type.Literal("running") }, closed));
 const collection = Type.Object(

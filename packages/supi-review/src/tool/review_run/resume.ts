@@ -6,8 +6,8 @@ import { readSavedReviewConversations, validateAssignment } from "./checkpoint-r
 import { normalizeResolvedTarget, validEndpoints } from "./checkpoint-round.ts";
 import type { ReviewInterruption, ReviewTaskContinuation } from "./checkpoint-types.ts";
 import { resolveReviewFollowUp } from "./follow-up.ts";
+import { verifyTaskSchema } from "./follow-up-selector.ts";
 import { parseInspectionResume } from "./inspection-resume.ts";
-import { verifyTaskSchema } from "./schemas.ts";
 import { isRecord } from "./submission-fields.ts";
 import type { ResolvedReviewSelection } from "./task-selection.ts";
 

@@ -152,6 +152,14 @@ export class ReviewFollowUpClaims {
     const included = new Set<string>();
     const reusable = new Set<string>();
     for (const checkpoint of input.checkpoints) {
+      const current = conversations.get(checkpoint.conversationId);
+      if (
+        !current?.unavailableReason &&
+        current?.latest?.checkpointId === checkpoint.checkpointId
+      ) {
+        reusable.add(checkpoint.checkpointId);
+        continue;
+      }
       if (
         saved.checkpointIds.has(checkpoint.checkpointId) ||
         saved.consumed.has(checkpoint.checkpointId) ||
@@ -159,11 +167,10 @@ export class ReviewFollowUpClaims {
       ) {
         continue;
       }
-      const conversation = conversations.get(checkpoint.conversationId);
       if (
         !canDeliverCheckpoint({
           checkpoint,
-          conversation,
+          conversation: current,
           claims: this.#claims,
           branch: input.branch,
           launchCallId: input.launchCallId,

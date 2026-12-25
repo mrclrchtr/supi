@@ -25,10 +25,11 @@ import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
-import { formatTargetDivergence, workspaceEndpoints } from "./format.ts";
-import { isFollowUpTask, isVerificationTask } from "./input-schema.ts";
+import { isBatchVerification, isFollowUpTask, isVerificationTask } from "./follow-up-selector.ts";
+import { formatTargetDivergence, verificationLines, workspaceEndpoints } from "./format.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
 import { pendingReviewTasks } from "./structured.ts";
+import { isRecord } from "./submission-fields.ts";
 
 function countLabel(count: number, singular: string): string {
   return count > 0 ? ` · ${count} ${singular}${count === 1 ? "" : "s"}` : "";
@@ -63,10 +64,6 @@ function formatScopeCount(scope: ReviewScope | undefined): string {
   const count = scope?.paths?.length ?? 0;
   if (count === 0) return "repository-wide";
   return `path focus: ${count} ${count === 1 ? "path" : "paths"}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // Display common revision syntax only. Never echo arbitrary input, even during streaming.
@@ -105,6 +102,8 @@ function savedTaskLabel(count: number, label: string): string {
 
 function taskCallFacts(tasks: unknown): { modes: string; inherited: string } {
   if (!Array.isArray(tasks)) return { modes: "task modes: unspecified", inherited: "" };
+  if (isBatchVerification(tasks[0]))
+    return { modes: "task modes: change", inherited: "batch Fix Verification" };
   const modes = new Set<string>();
   let followUps = 0;
   let verifications = 0;
@@ -333,6 +332,7 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
     [
       ...(running ? [theme.fg("warning", running)] : []),
       ...tasks,
+      ...verificationLines(details),
       theme.fg("dim", frozenWorkspace(details)),
       theme.fg(
         "dim",
@@ -367,6 +367,7 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   );
   container.addChild(new Text(theme.fg("dim", `focus: ${formatScopeCount(details.scope)}`), 1, 0));
   container.addChild(new Text(theme.fg("dim", frozenWorkspace(details)), 1, 0));
+  for (const line of verificationLines(details)) container.addChild(new Text(line, 1, 0));
   appendReportPath(container, details.output, theme);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) container.addChild(new Text(theme.fg("warning", `target: ${divergence}`), 1, 0));

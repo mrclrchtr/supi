@@ -5,6 +5,7 @@ export interface ReviewBatchResultDetails {
   readonly kind: "review-batch";
   readonly results: readonly unknown[];
   readonly executionId?: unknown;
+  readonly followUpId?: unknown;
   readonly complete?: unknown;
   readonly batchId?: unknown;
 }

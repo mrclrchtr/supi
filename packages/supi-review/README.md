@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 | | |
 |---|---|
 | For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~2,100 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
+| Context cost | ~2,300 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit. Optional: GitHub CLI (`gh`) for issue criteria. |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -152,6 +152,10 @@ Ask “Check the pagination fix and its effects with the same reviewer.” For a
 
 Use the latest conversation on this branch. Collect background results first with `agent_result`. Optional `dispositions` explain which findings you consider `fixed` or `accepted`. Give each reference once. These claims do not change the assignment or prove a fix. The reviewer needs evidence of authorization to accept a limitation and does not count it as fixed. An explicit approval of that limitation in the selected issue text suffices if it names the decision maker. The reviewer does not verify their identity.
 
+To check fixes with **all reviewers from one review**, ask “Have all three reviewers verify the fixes against the new tip.” The foreground report or collected background report gives the agent one `followUpId` when every task completed in `change` mode on an exact commit, each saved checkpoint is available and current, and no reviewer required full review. Otherwise, `verificationUnavailable` explains why.
+
+The agent uses that handle alone with the new target. The original base stays pinned. Each reviewer keeps a separate assignment and result, so identify findings by task and reference (for example, Standards F1 and Spec F1). If any checkpoint is stale, missing, off this branch or incompatible, no reviewer starts. Resuming a failed task does not regroup it with the others. You can still request an individual follow-up when eligible.
+
 The reviewer checks earlier findings, unresolved evidence gaps and all changes since the last reviewed snapshot, including effects on unchanged callers, dependencies and criteria. For example, after a full A→B review and a B→C verification, the next verification checks C→D in the context of A→D. A later `continue` at E reassesses A→E.
 
 **Partial results never count as a full pass.** The report distinguishes what was checked from what was not reassessed. A blocker gives `issues`; otherwise a coverage or evidence gap gives `incomplete`. With neither, the result is `verified`, even if advisory findings remain. If the reviewer cannot bound the impact, `full_review_required` takes priority. Another verification is blocked until a full reassessment, even after a reload. No review restarts automatically.
@@ -243,7 +247,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 | When | Cost |
 |---|---|
-| Every request | ~2,100 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~1,900 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~2,300 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~2,050 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback` with **Review pilot**, plus ~150 for slot guidance with configured reviewers; ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | A review adds an overview plus the details the agent reads; a background review also adds a short handle and completion notice. |
 | Outside your conversation | Each task runs one session with its selected model (profile override or **Reviewer model**). Each second opinion adds a session with its own model; verifying the findings also takes requests in your conversation. Sessions start at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed primary reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |

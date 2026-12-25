@@ -13,6 +13,7 @@ import type {
 } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { createReviewReport } from "../review-report.ts";
+import { verificationOffer } from "./batch-verification.ts";
 import {
   createReviewCheckpoint,
   interruptionId,
@@ -251,6 +252,7 @@ export function buildRunResult(
       : outcome.details.results;
   const baseDetails = {
     ...outcome.details,
+    ...verificationOffer(results),
     results,
     ...(collection && { delivery: collection.delivery }),
   };

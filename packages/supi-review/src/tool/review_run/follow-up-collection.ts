@@ -8,6 +8,15 @@ import {
   withoutReviewCheckpoint,
 } from "./result.ts";
 
+function repeatedResult(
+  result: ReviewStoredTaskResult,
+  checkpointId: string,
+  reusable: ReadonlySet<string>,
+) {
+  const repeat = withoutReviewCheckpoint(result);
+  return reusable.has(checkpointId) ? { ...repeat, repeatedCheckpointId: checkpointId } : repeat;
+}
+
 function deliveryResult(
   input: {
     readonly followUpClaims: ReviewFollowUpClaims;
@@ -46,7 +55,9 @@ function deliveryResult(
   }
   const checkpoint = result.checkpoint;
   if (!checkpoint) return result;
-  if (!target.included.has(checkpoint.checkpointId)) return withoutReviewCheckpoint(result);
+  if (!target.included.has(checkpoint.checkpointId)) {
+    return repeatedResult(result, checkpoint.checkpointId, target.reusable);
+  }
   deliverBackgroundCheckpoint(
     input,
     {

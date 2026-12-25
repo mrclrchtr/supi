@@ -22,6 +22,16 @@ A task selects exactly one form: fresh, `continue` or `verify`. Reject mixed for
 
 Optional caller dispositions name a unique predecessor reference, a claim (`fixed` or `accepted`) and a reason. Reject unknown or duplicate references. Claims are round context, not evidence or assignment edits. Never infer closure from omission.
 
+### Verify one complete Review
+
+[#922](https://github.com/mrclrchtr/supi/issues/922) adds a handle for the exact set of checkpoints delivered together. Return `followUpId` in the foreground or collected background report only when every task completed in `change` mode on an exact commit, all checkpoints are available and current on the active branch, and no outcome is `full_review_required`. Otherwise report the reason in `verificationUnavailable`. A resume covers only the interrupted task; it does not recreate the original group.
+
+```json
+{"tasks":[{"verify":{"followUpId":"fixcheck-…","dispositions":[{"taskId":"standards","ref":"F1","status":"fixed","reason":"Validate before pagination."}]}}]}
+```
+
+Require this as the sole task. Allow a new top-level `target` with the original pinned base. Resolve every original assignment and validate all checkpoints and claims before dispatch. Reject stale, missing, off-branch or incompatible checkpoints; never substitute newer ones, drop tasks or start a full review. A replay ID cannot select checkpoints. Scope each optional disposition to a unique (`taskId`, `ref`) pair: Standards F1 and Spec F1 are independent. Keep separate Reviewer Sessions and partial outcomes. Per-task verification by `conversationId` is unchanged.
+
 ## Evidence and reconciliation
 
 Record the actual snapshot each round separately from the immutable assignment and retain the last full assessment identity. After full B and partial C against A, inspect C→D in the context of A→D. For an ancestor commit, keep requiring an exact reconstructible predecessor and include current uncommitted changes. Do not retain extra snapshots. The Verification Delta guides investigation, never access or finding eligibility.

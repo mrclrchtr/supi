@@ -69,6 +69,52 @@ async function escalate(
   }
 }
 
+it("keeps the handle across collections but rejects it after only one reviewer advances", async () => {
+  const current = await reviewHarness(sdk, {}, { persistentParent: true });
+  harness = current;
+  const cwd = current.ctx.cwd;
+  const from = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "commit", "-am", "B");
+  const started = await current.invoke("review_run", {
+    mode: "background",
+    target: { committed: { from } },
+    tasks: [changeTask("one"), changeTask("two")],
+  });
+  await waitForReviewers(current, 2);
+  for (const child of current.children) {
+    inspectTarget(child);
+    await submitSuccess(child);
+  }
+  const collect = () =>
+    current.invoke("agent_result", { batchId: started.details.batchId, wait: true });
+  const first = await collect();
+  const { followUpId } = first.details;
+  expect(followUpId).toMatch(/^fixcheck-/);
+  const repeat = await collect();
+  expect(expectStructuredContent(getTool(current.pi, "agent_result"), repeat)).toMatchObject({
+    followUpId,
+  });
+  expect(resultsOf(repeat).every((task) => !task.checkpoint)).toBe(true);
+  await current.reopenParent();
+  writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
+  git(cwd, "commit", "-am", "C");
+  const run = () =>
+    current.invoke("review_run", { mode: "foreground", tasks: [{ verify: { followUpId } }] });
+  const pending = run();
+  await waitForReviewers(current, 2, pending);
+  const [failed, success] = current.children.slice(2);
+  if (!failed || !success) throw new Error("Missing reviewers");
+  failed.finish("No submission");
+  inspectTarget(success, "tracked.txt", "fixed\n");
+  await submitVerification(success, { reconciliation: [] });
+  success.finish("Verified");
+  const partial = await pending;
+  expect(partial.details.followUpId).toBeUndefined();
+  expect(partial.details.verificationUnavailable).toMatch(/failed/);
+  await expect(run()).rejects.toThrow(/stale/i);
+  expect(current.children).toHaveLength(4);
+});
+
 it.each(gaps)("keeps %s escalation full-only across collection and restart", async (gap) => {
   harness = await reviewHarness(sdk, {}, { persistentParent: true });
   const current = harness;

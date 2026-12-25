@@ -33,6 +33,67 @@ const {
   submitVerification,
 } = createReviewFollowUpHelpers(sdk);
 
+it("verifies three exact checkpoints after restart and scopes overlapping F1 claims by task", async () => {
+  const current = await reviewHarness(sdk, {}, { persistentParent: true });
+  harness = current;
+  const cwd = current.ctx.cwd;
+  const base = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "commit", "-am", "B");
+  const ids = ["standards", "spec", "states"];
+  const target = { committed: { from: base } };
+  const run = (tasks: unknown[]) =>
+    current.invoke("review_run", { mode: "foreground", target, tasks });
+  const first = run(ids.map((id) => changeTask(id)));
+  await waitForChild(current, 2, first);
+  for (const id of ids) {
+    const child = current.child(id);
+    inspectTarget(child);
+    await submitSuccess(child, id, [finding]);
+  }
+  const report = await first;
+  const { followUpId } = report.details;
+  expect(followUpId).toMatch(/^fixcheck-/);
+  expect(JSON.stringify(report.content)).toContain(followUpId);
+  expect(expectStructuredContent(getTool(current.pi, "review_run"), report)).toMatchObject({
+    followUpId,
+  });
+  await current.reopenParent();
+  writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
+  git(cwd, "commit", "-am", "C");
+  const dispositions = ids.map((taskId) => ({
+    taskId,
+    ref: "F1",
+    status: "fixed",
+    reason: `Fixed for ${taskId}`,
+  }));
+  const tasks = [{ verify: { followUpId, dispositions } }];
+  await expect(run([{ verify: { followUpId: "replay-123" } }])).rejects.toThrow(/followUpId/);
+  await expect(run([{ verify: { conversationId: followUpId } }])).rejects.toThrow(/followUpId/);
+  await expect(
+    run([{ verify: { followUpId: resultsOf(report)[0]?.conversationId } }]),
+  ).rejects.toThrow(/conversationId/);
+  await expect(run([...tasks, changeTask()])).rejects.toThrow(/alone/);
+  await expect(
+    run([{ verify: { followUpId, dispositions: [{ ...dispositions[0], taskId: "unknown" }] } }]),
+  ).rejects.toThrow(/unknown/i);
+  expect(current.children).toHaveLength(3);
+  const pending = run(tasks);
+  await waitForChild(current, 5, pending);
+  for (const child of current.children.slice(3)) {
+    const prompt = child.session.prompt.mock.calls[0]?.[0];
+    const claims = dispositions.filter((d) => prompt.includes(d.reason));
+    expect(claims).toHaveLength(1);
+    expect(JSON.stringify(child.session.sessionManager.getEntries())).toContain(claims[0]?.taskId);
+    inspectTarget(child, "tracked.txt", "fixed\n");
+    await verify(child, { reconciliation: [resolved] });
+  }
+  expect(resultsOf(await pending)).toMatchObject(
+    ids.map((taskId) => ({ taskId, assessment: "verification", outcome: "verified" })),
+  );
+  await expect(run(tasks)).rejects.toThrow(/stale/i);
+  expect(current.children).toHaveLength(6);
+});
+
 const decision = "Alice accepts the frozen value for this release.";
 
 async function initialReview(recovery = false) {
@@ -104,6 +165,7 @@ it("validates caller claims before dispatch and passes them to the reviewer with
     ],
   });
   const dirty = await pending;
+  expect(dirty.details.verificationUnavailable).toMatch(/commit/i);
   expect(JSON.stringify(dirty.content)).toContain("continue:");
   expect(JSON.stringify(dirty.content)).not.toContain("verify:");
   expect(resultsOf(dirty)[0]).toMatchObject({
