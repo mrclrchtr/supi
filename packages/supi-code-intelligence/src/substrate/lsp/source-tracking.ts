@@ -15,12 +15,16 @@ import { isMissingFileError, MAX_BULK_TRACK_FILES } from "@mrclrchtr/supi-lsp/ap
 /** Typed session state for sentinel maintenance and automatic source tracking. */
 export interface LspMaintenanceState {
   readonly sentinelSnapshot: Map<string, number>;
+  /** A later complete scan cannot recover additions missed before it. */
+  readonly initialInventoryUnavailable?: true;
   readonly sourceBaseline: ReadonlySet<string> | null;
   readonly createdSourceQueue: readonly string[];
 }
 
 /** Source discovery and tracking facts from one broad diagnostic refresh. */
 export interface SourceTrackingReport {
+  /** Independent of the current inventory's status. */
+  readonly initialInventoryUnavailable?: true;
   readonly status: WorkspaceSourceInventory["status"];
   readonly reason: WorkspaceSourceInventory["reason"];
   readonly observedFileCount: number;
@@ -36,13 +40,15 @@ export interface SourceTrackingReport {
   readonly deferred: number;
 }
 
-/** Create empty source state with an optional lifecycle-seeded sentinel snapshot. */
+/** Initialize maintenance from the session's own starting inventories. */
 export function createLspMaintenanceState(
   sentinelSnapshot: Map<string, number> = new Map(),
+  sourceBaseline: ReadonlySet<string> | null = null,
 ): LspMaintenanceState {
   return {
     sentinelSnapshot,
-    sourceBaseline: null,
+    sourceBaseline,
+    ...(sourceBaseline === null ? { initialInventoryUnavailable: true } : {}),
     createdSourceQueue: [],
   };
 }
@@ -69,6 +75,7 @@ export async function trackCreatedSources(options: {
     return {
       state: options.state,
       report: createReport({
+        state: options.state,
         cwd: options.cwd,
         inventory,
         discovered: [],
@@ -102,7 +109,7 @@ export async function trackCreatedSources(options: {
       : await options.runtime.bulkTrackFiles(selected, options.control);
   const nextQueue = retainQueuePaths(queue, selected, batch.outcomes, options.control);
   const nextState: LspMaintenanceState = {
-    sentinelSnapshot: options.state.sentinelSnapshot,
+    ...options.state,
     sourceBaseline: new Set(inventory.files),
     createdSourceQueue: nextQueue,
   };
@@ -113,6 +120,7 @@ export async function trackCreatedSources(options: {
   return {
     state: nextState,
     report: createReport({
+      state: nextState,
       cwd: options.cwd,
       inventory,
       discovered,
@@ -189,6 +197,7 @@ function pathsForOutcome(
 }
 
 function createReport(options: {
+  state: LspMaintenanceState;
   cwd: string;
   inventory: WorkspaceSourceInventory;
   discovered: readonly string[];
@@ -199,6 +208,7 @@ function createReport(options: {
   control?: CodeRequestControl;
 }): SourceTrackingReport {
   return {
+    ...(options.state.initialInventoryUnavailable ? { initialInventoryUnavailable: true } : {}),
     status: options.inventory.status,
     reason: options.inventory.reason,
     observedFileCount: options.inventory.observedFileCount,

@@ -112,6 +112,17 @@ describe("code_health TUI projection", () => {
     expect(render(details, true)).not.toContain("stale diagnostic restarts");
   });
 
+  it("shows the initial inventory warning even without a refresh attempt", () => {
+    const details = makeDetails();
+    const observation = details.diagnosticObservation as Record<string, unknown>;
+    observation.initialInventoryUnavailable = true;
+    for (const expanded of [false, true]) {
+      const rendered = render(details, expanded).replace(/\s+/g, " ");
+      expect(rendered).toContain("files added early in the session may be missed");
+      expect(rendered).toContain("Check changed files individually");
+    }
+  });
+
   it("renders source discovery status separately from diagnostic refresh status", () => {
     const details = makeDetails({
       refresh: {

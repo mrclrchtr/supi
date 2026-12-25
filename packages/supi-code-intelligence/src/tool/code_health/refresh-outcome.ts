@@ -100,10 +100,20 @@ function formatStartupRetryEntry(entry: StartupRetryEntry): string {
 /** Format source discovery and bounded tracking counts separately from diagnostics. */
 export function formatSourceTracking(
   report: SourceTrackingReport | null | undefined,
+  context: "current" | "previous" = "current",
 ): string | null {
   const details = formatSourceTrackingDetails(report);
-  return details ? `source discovery: ${details}` : null;
+  if (!details) return null;
+  const warning =
+    context === "current" && report?.initialInventoryUnavailable
+      ? `. ${INITIAL_INVENTORY_WARNING}`
+      : "";
+  return `source discovery: ${details}${warning}`;
 }
+
+/** Applies to the current broad check, never to a retained refresh on a file check. */
+export const INITIAL_INVENTORY_WARNING =
+  "Initial inventory unavailable: files added early in the session may be missed. Check changed files individually.";
 
 /** Format source tracking counts without a label for a standalone heading. */
 export function formatSourceTrackingDetails(

@@ -51,7 +51,10 @@ export function createHeadlessInspectionProfile(
       (ctx) => {
         const session = sessions.getOrCreate(ctx.cwd);
         session.attachLspController(lspState.controller);
-        session.seedSentinelSnapshot(lspState.sentinelSnapshot);
+        session.seedLspMaintenance(
+          lspState.sentinelSnapshot,
+          lspState.providerLease?.sourceBaseline ?? null,
+        );
         session.setProjectTrusted(ctx.isProjectTrusted());
         session.setGradleObserver(gradle.forContext(ctx));
         session.setAutomaticPathPolicy(lspState.providerLease?.automaticPathPolicy ?? null);

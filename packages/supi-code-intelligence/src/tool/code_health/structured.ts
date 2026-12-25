@@ -111,6 +111,9 @@ function copyAttempt(value: HealthRefreshAttempt) {
     ...(sourceTracking
       ? {
           sourceTracking: {
+            ...(sourceTracking.initialInventoryUnavailable
+              ? { initialInventoryUnavailable: true as const }
+              : {}),
             status: sourceTracking.status,
             reason: sourceTracking.reason,
             observedFileCount: sourceTracking.observedFileCount,
@@ -161,6 +164,9 @@ export function structuredHealthResult(data: HealthData): Output {
           scope: copyScope(observation.scope),
           evidence: copyEvidence(observation.evidence),
           coverage: classifyDiagnosticCoverage(observation),
+          ...(observation.initialInventoryUnavailable
+            ? { initialInventoryUnavailable: true as const }
+            : {}),
           ...(observation.kind === "completed" ? {} : { reason: observation.reason }),
           ...(observation.scopeStatus
             ? {

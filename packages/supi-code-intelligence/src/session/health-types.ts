@@ -202,7 +202,10 @@ export interface HealthData {
   /** True only when the structural capability is explicitly ready. */
   readonly structuralAvailable?: boolean;
   readonly structuralStatus?: string;
-  readonly diagnostics: HealthDiagnosticObservation;
+  readonly diagnostics: HealthDiagnosticObservation & {
+    /** Broad checks can miss early additions even after a later complete scan. */
+    readonly initialInventoryUnavailable?: true;
+  };
   /** Server inventory is always workspace-wide, independent of diagnostic scope. */
   readonly servers: readonly HealthServerInfo[];
   readonly refresh: HealthRefreshState;

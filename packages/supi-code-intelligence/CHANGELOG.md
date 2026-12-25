@@ -1,5 +1,9 @@
 # Changelog
 
+## [22.1.0]
+
+- `code_health` now detects eligible files added between session startup and the first directory refresh. If the starting inventory was unavailable, directory checks warn that early additions may be missing.
+
 ## [21.0.0]
 
 - **Breaking:** Global **Code Intelligence** and **LSP** settings now follow Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.

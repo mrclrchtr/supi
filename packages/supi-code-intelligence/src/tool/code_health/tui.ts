@@ -30,6 +30,7 @@ import {
   readRecord,
 } from "./diagnostic-tui.ts";
 import type { CodeHealthToolParams } from "./execute.ts";
+import { INITIAL_INVENTORY_WARNING } from "./refresh-outcome.ts";
 import {
   isPendingFileReadiness,
   readCompactRefreshStatus,
@@ -161,6 +162,9 @@ function buildCompactSummary(data: Record<string, unknown> | null, theme: Theme)
   }
   const refreshStatus = readCompactRefreshStatus(data) ?? readPreviousRefreshStatus(data);
   if (refreshStatus) segments.push(theme.fg("dim", refreshStatus));
+  if (readRecord(data?.diagnosticObservation)?.initialInventoryUnavailable === true) {
+    segments.push(theme.fg("warning", INITIAL_INVENTORY_WARNING));
+  }
   const capabilityWarningCount = readCapabilityWarnings(data).length;
   if (capabilityWarningCount > 0) {
     const label = capabilityWarningCount === 1 ? "capability warning" : "capability warnings";
@@ -237,6 +241,9 @@ function buildStatusBar(data: Record<string, unknown> | null, theme: Theme): Tex
   }
   if (refreshStatus) lines.push(`Diagnostics: ${theme.fg("dim", refreshStatus)}`);
   if (sourceTracking) lines.push(`Source discovery: ${theme.fg("dim", sourceTracking)}`);
+  if (readRecord(data.diagnosticObservation)?.initialInventoryUnavailable === true) {
+    lines.push(theme.fg("warning", INITIAL_INVENTORY_WARNING));
+  }
 
   return new Text(lines.join("  "), 0, 0);
 }

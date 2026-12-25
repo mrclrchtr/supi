@@ -69,6 +69,7 @@ const coverage = Type.Enum(["unavailable", "none", "incomplete", "confirmed"], {
     "What the evidence establishes: none = zero files checked; incomplete = some requested files unconfirmed, failed, or removed; confirmed = every requested file confirmed (never project-wide validation).",
 });
 // Variants that share fields are merged: codemode renders every union branch in full.
+const initialInventoryUnavailable = Type.Optional(Type.Literal(true));
 const diagnostics = Type.Union([
   object({ kind: Type.Literal("not-requested"), entries: Type.Array(diagnosticEntry) }),
   object({
@@ -80,6 +81,7 @@ const diagnostics = Type.Union([
     entries: Type.Array(diagnosticEntry),
     evidence,
     coverage,
+    initialInventoryUnavailable,
     scopeStatus: Type.Optional(scopeStatus),
   }),
 ]);
@@ -160,6 +162,7 @@ const startupRetry = object({
   omittedEntries: Type.Integer(),
 });
 const tracking = object({
+  initialInventoryUnavailable,
   status: Type.Enum(["complete", "limited"], { type: "string" }),
   reason: Type.Union([
     Type.Enum(["file-limit", "filesystem-error"], { type: "string" }),

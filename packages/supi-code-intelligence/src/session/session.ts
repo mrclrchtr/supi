@@ -211,12 +211,12 @@ export class WorkspaceCodeIntelligenceSession {
     this.#lspController = controller;
   }
 
-  /**
-   * Seed the sentinel snapshot from lifecycle-owned state after session start.
-   * Called by the extension entry point after LSP initialization.
-   */
-  seedSentinelSnapshot(snapshot: Map<string, number>): void {
-    this.#maintenanceState = createLspMaintenanceState(snapshot);
+  /** Initialize both session-local baselines together after provider acquisition. */
+  seedLspMaintenance(
+    snapshot: Map<string, number>,
+    sourceBaseline: ReadonlySet<string> | null,
+  ): void {
+    this.#maintenanceState = createLspMaintenanceState(snapshot, sourceBaseline);
   }
 
   /** Restore overview state from the active session branch. */

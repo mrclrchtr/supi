@@ -51,6 +51,22 @@ describe("created-source tracking state", () => {
     expect(bulkTrackFiles).not.toHaveBeenCalled();
   });
 
+  it("keeps the initial coverage gap visible after successive complete scans", async () => {
+    const runtime = createWorkspaceLspRuntimeFake({
+      scanWorkspaceSources: vi.fn().mockResolvedValue(inventory(["/project/early.ts"])),
+    });
+    let state = createLspMaintenanceState(new Map(), null);
+    for (let pass = 0; pass < 2; pass++) {
+      const result = await trackCreatedSources({ runtime, cwd: "/project", state });
+      expect(result.report).toMatchObject({
+        status: "complete",
+        initialInventoryUnavailable: true,
+        discovered: [],
+      });
+      state = result.state;
+    }
+  });
+
   it("diffs a complete baseline and retains only retryable or unstarted paths", async () => {
     tmpDir = mkdtempSync(path.join(os.tmpdir(), "source-tracking-"));
     const existing = path.join(tmpDir, "existing.ts");

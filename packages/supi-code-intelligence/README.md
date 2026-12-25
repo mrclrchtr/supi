@@ -62,6 +62,8 @@ What results tell the agent:
 
 ### Check changed files
 
+At session startup, `code_health` records eligible source paths without opening the files. A directory refresh can then detect files added after that scan, even on the first refresh. Files created during startup may already be in the starting inventory. If that inventory was unavailable, directory checks warn for the rest of the session because later scans cannot identify all early additions.
+
 Even repeated directory refreshes can miss files. Try asking:
 
 > Use `code_health` to check each changed file that still exists at its current path. Tell me which files have confirmed diagnostics, which have errors or warnings, and which you couldn't verify.

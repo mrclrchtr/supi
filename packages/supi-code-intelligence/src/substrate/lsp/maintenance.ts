@@ -152,9 +152,9 @@ export async function refreshFileLspMaintenance(options: {
 /**
  * Sync sentinel state and, only for broad refreshes, process source additions.
  *
- * Sentinel state and source state use separate baselines. A complete source
- * inventory establishes the first baseline without treating existing files as
- * created. Limited inventories leave the previous source state unchanged.
+ * Each lease seeds separate sentinel and source baselines. If the starting
+ * inventory was unavailable, the first complete refresh starts comparison
+ * without clearing the coverage warning. Limited scans preserve source state.
  */
 async function synchronizeSentinels(
   runtime: WorkspaceLspRuntime,

@@ -323,6 +323,7 @@ describe("/supi-ci-status command", () => {
           omittedEntries: 0,
         },
         sourceTracking: {
+          initialInventoryUnavailable: true,
           status: "limited",
           reason: "file-limit",
           observedFileCount: 50_001,
@@ -345,6 +346,8 @@ describe("/supi-ci-status command", () => {
     expect(status.render()).toContain("source discovery: limited (file-limit)");
     expect(status.render()).toContain("50001 source files observed");
     expect(status.render()).toContain("4 deferred");
+    expect(rendered).toContain("files added early in the session may be missed");
+    expect(rendered).toContain("Check changed files individually");
     expect(status.render()).toContain("1/1 confirmed tracked files");
   });
 

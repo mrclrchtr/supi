@@ -9,7 +9,11 @@ import {
   type SupiProjectTrust,
   supiProjectTrustFor,
 } from "@mrclrchtr/supi-core/config";
-import { type AutomaticLspPathPolicy, LspRuntimeController } from "@mrclrchtr/supi-lsp/api";
+import {
+  type AutomaticLspPathPolicy,
+  LspRuntimeController,
+  type WorkspaceLspRuntime,
+} from "@mrclrchtr/supi-lsp/api";
 import { TreeSitterRuntimeController } from "@mrclrchtr/supi-tree-sitter/api";
 import { loadProjectFileAssociations } from "../config.ts";
 import { inspectionPathPolicy } from "../inspection-config.ts";
@@ -30,7 +34,21 @@ export interface WorkspaceProviderHostLease {
   /** Shared immutable C-family language snapshot captured by the host. */
   fileAssociations: CFamilyFileAssociationResolver;
   sentinelSnapshot: Map<string, number>;
+  /** Complete eligible paths at acquisition, never shared across sessions. */
+  sourceBaseline: ReadonlySet<string> | null;
   release(): Promise<void>;
+}
+
+async function captureSourceBaseline(
+  runtime: WorkspaceLspRuntime,
+): Promise<ReadonlySet<string> | null> {
+  try {
+    const inventory = await runtime.scanWorkspaceSources();
+    return inventory.status === "complete" ? new Set(inventory.files) : null;
+  } catch {
+    // Keep the lease usable. Health reports the missing starting inventory.
+    return null;
+  }
 }
 
 function registry(): HostRegistry {
@@ -131,16 +149,16 @@ class WorkspaceProviderHost {
       )
       .catch(() => undefined);
     await this.#settledStart;
+    const runtime =
+      projectTrusted && this.#lsp?.kind === "ready" ? this.#lsp.workspaceRuntime : null;
     let released = false;
     return {
       cwd: this.cwd,
       lspController: projectTrusted ? this.#lsp : null,
       automaticPathPolicy,
       fileAssociations,
-      sentinelSnapshot:
-        projectTrusted && this.#lsp?.kind === "ready"
-          ? (this.#lsp.workspaceRuntime?.scanWorkspaceSentinels() ?? new Map())
-          : new Map(),
+      sentinelSnapshot: runtime?.scanWorkspaceSentinels() ?? new Map(),
+      sourceBaseline: runtime ? await captureSourceBaseline(runtime) : null,
       release: async () => {
         if (released) return;
         released = true;

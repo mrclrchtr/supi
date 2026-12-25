@@ -34,7 +34,10 @@ export default function codeIntelligenceExtension(
     const session = app.getSession(ctx.cwd);
     if (!session) return;
     session.attachLspController(lspState.controller);
-    session.seedSentinelSnapshot(lspState.sentinelSnapshot);
+    session.seedLspMaintenance(
+      lspState.sentinelSnapshot,
+      lspState.providerLease?.sourceBaseline ?? null,
+    );
     session.setProjectTrusted(ctx.isProjectTrusted());
     session.setGradleObserver(gradle.forContext(ctx));
     session.setAutomaticPathPolicy(lspState.providerLease?.automaticPathPolicy ?? null);

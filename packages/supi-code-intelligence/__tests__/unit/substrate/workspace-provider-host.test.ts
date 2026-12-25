@@ -5,6 +5,7 @@ import { createDefaultAutomaticLspPathPolicy } from "@mrclrchtr/supi-lsp/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  scanSources: vi.fn(async () => ({ status: "complete", files: [] as string[] })),
   lsp: [] as Array<{
     start: ReturnType<typeof vi.fn>;
     shutdown: ReturnType<typeof vi.fn>;
@@ -30,6 +31,11 @@ vi.mock("@mrclrchtr/supi-lsp/api", async (importOriginal) => ({
     isEligible: () => true,
   })),
   LspRuntimeController: class {
+    kind = "ready";
+    workspaceRuntime = {
+      scanWorkspaceSources: mocks.scanSources,
+      scanWorkspaceSentinels: () => new Map(),
+    };
     start = vi.fn(async () => ({ kind: "ready" as const }));
     shutdown = vi.fn(async () => {});
     constructor(
@@ -79,6 +85,31 @@ describe("Workspace provider host", () => {
     mocks.tree.length = 0;
     mocks.loadAssociations.mockClear();
     resetWorkspaceProviderHostsForTests();
+  });
+
+  it("keeps a releasable lease without inferring an empty baseline on scan failure", async () => {
+    mocks.scanSources.mockRejectedValueOnce(new Error("scan failed"));
+    const lease = await acquireWorkspaceProviderHost(createAgentDir(), { projectTrusted: true });
+    expect(lease.sourceBaseline).toBeNull();
+    await lease.release();
+    expect(mocks.lsp[0]?.shutdown).toHaveBeenCalledOnce();
+  });
+
+  it("captures each session's own starting files on a shared host", async () => {
+    const cwd = createAgentDir();
+    const options = { projectTrusted: true };
+    const base = join(cwd, "base.ts");
+    const added = join(cwd, "new.ts");
+    mocks.scanSources
+      .mockResolvedValueOnce({ status: "complete", files: [base] })
+      .mockResolvedValueOnce({ status: "complete", files: [base, added] });
+    const first = await acquireWorkspaceProviderHost(cwd, options);
+    const second = await acquireWorkspaceProviderHost(cwd, options);
+    expect(second.lspController).toBe(first.lspController);
+    expect(first.sourceBaseline).toEqual(new Set([base]));
+    expect(second.sourceBaseline).toEqual(new Set([base, added]));
+    await second.release();
+    await first.release();
   });
 
   it.each([true, false])(

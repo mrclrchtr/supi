@@ -59,6 +59,16 @@ export interface HealthWorkflowDeps {
   readonly updateMaintenanceState: (state: LspMaintenanceState) => void;
 }
 
+function withInventoryCoverage(
+  diagnostics: HealthData["diagnostics"],
+  state: LspMaintenanceState,
+): HealthData["diagnostics"] {
+  if (diagnostics.kind === "not-requested" || diagnostics.scope.kind === "file") return diagnostics;
+  return state.initialInventoryUnavailable
+    ? { ...diagnostics, initialInventoryUnavailable: true }
+    : diagnostics;
+}
+
 /** Collect health facts without rendering a public result. */
 export async function runHealthWorkflow(
   input: HealthWorkflowInput,
@@ -143,7 +153,7 @@ export async function runHealthWorkflow(
     serverInventoryAvailable,
     structuralAvailable: capabilityStates.structural.kind === "ready",
     structuralStatus: describeStructuralState(capabilityStates.structural),
-    diagnostics,
+    diagnostics: withInventoryCoverage(diagnostics, deps.maintenanceState),
     servers,
     refresh: refreshCollection.attempt,
     level,

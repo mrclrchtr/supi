@@ -69,7 +69,7 @@ export async function createRealCFamilyAssociationWorkspace(
     session.setProjectTrusted(true);
     session.setAutomaticPathPolicy(lease.automaticPathPolicy);
     session.attachLspController(controller);
-    session.seedSentinelSnapshot(lease.sentinelSnapshot);
+    session.seedLspMaintenance(lease.sentinelSnapshot, lease.sourceBaseline);
     return {
       cwd,
       protocolLogPath,

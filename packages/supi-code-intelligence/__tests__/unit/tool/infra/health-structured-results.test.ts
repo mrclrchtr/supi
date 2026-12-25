@@ -421,6 +421,38 @@ describe("registered health structured results", () => {
       refresh: { kind: "not-attempted", attempt: null },
     });
   });
+  it("warns on broad checks without a starting inventory, not on a file with a retained refresh", async () => {
+    ready({ fileDiagnostics: async () => ({ kind: "completed", data: [] }) });
+    const t = tool();
+    const directory = join(cwd, "src");
+    mkdirSync(directory);
+    const file = join(directory, "early.ts");
+    writeFileSync(file, "const early = true;");
+    const warning = "files added early in the session may be missed";
+    const passive = await call(t, {});
+    expect(passive.structuredContent).toMatchObject({
+      diagnostics: { initialInventoryUnavailable: true },
+      refresh: { kind: "not-requested", attempt: null },
+    });
+    expect(passive.content[0].text).toContain(warning);
+    expect(passive.content[0].text).toContain("Check changed files individually");
+
+    const refreshed = await call(t, { refresh: true });
+    expect(refreshed.structuredContent).toMatchObject({
+      refresh: {
+        attempt: { sourceTracking: { status: "complete", initialInventoryUnavailable: true } },
+      },
+    });
+    expect(refreshed.content[0].text).toContain(warning);
+    const snapshot = await call(t, { scope: directory });
+    expect(snapshot.content[0].text).toContain(warning);
+
+    const targeted = await call(t, { scope: file });
+    expect(targeted.structuredContent.diagnostics).not.toHaveProperty(
+      "initialInventoryUnavailable",
+    );
+    expect(targeted.content[0].text).not.toContain(warning);
+  });
   it("keeps maintenance recovery separate from diagnostic confirmation", async () => {
     ready();
     const result = await call(tool(), { refresh: true });

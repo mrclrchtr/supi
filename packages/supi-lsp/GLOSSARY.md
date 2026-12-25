@@ -23,7 +23,7 @@ A semantic request for one exact file selected by the user or agent. It may rout
 _Avoid_: automatic source support, ambient request, excluded means unavailable
 
 **Source baseline**:
-The latest complete set of automatic-policy-eligible files with a configured LSP extension. The first complete inventory establishes it without treating existing files as created; a limited inventory does not replace it.
+The session's latest complete set of automatic-policy-eligible files with a configured LSP extension. Each session captures its own set at startup. If that fails, the first complete broad refresh establishes the baseline without treating existing files as created. The session keeps warning about potentially missed additions. A limited inventory never replaces the baseline.
 _Avoid_: sentinel snapshot, current file list, source mtime snapshot
 
 **Created-source queue**:

@@ -21,6 +21,7 @@ import {
   formatSourceTrackingDetails,
   formatStaleDiagnosticRestarts as formatStaleDiagnosticRestartsText,
   formatStartupRetry,
+  INITIAL_INVENTORY_WARNING,
   isFileReadinessPending,
 } from "./refresh-outcome.ts";
 import type {
@@ -41,6 +42,9 @@ export function renderHealthResult(result: HealthResultAssembly, cwd: string): s
   const semanticRequested = hasDiagnostics || hasSection("servers");
 
   renderStatusLine(lines, data, semanticRequested);
+  if (data.diagnostics.initialInventoryUnavailable) {
+    lines.push(`**Warning**: ${INITIAL_INVENTORY_WARNING}`, "");
+  }
   renderRefreshStatus(lines, data, hasDiagnostics, cwd);
   if (hasDiagnostics) renderDiagnosticsSection(lines, data, cwd);
   if (semanticRequested) renderCapabilityWarningsSection(lines, result.details.capabilityWarnings);
@@ -121,7 +125,7 @@ function completedRefreshText(
       ? "completed no-op — no active clients were targeted"
       : `completed — ${attempt.attemptedActiveClients} active client${plural(attempt.attemptedActiveClients)} targeted`;
   const staleRestart = noOp ? null : formatStaleDiagnosticRestarts(attempt);
-  const sourceTracking = formatSourceTracking(attempt.sourceTracking);
+  const sourceTracking = formatSourceTracking(attempt.sourceTracking, "previous");
   const outcome = [
     includeSourceTracking ? sourceTracking : null,
     staleRestart,
@@ -193,7 +197,7 @@ function failedRefreshText(
   const startupRetry = attempt.startupRetry ? formatStartupRetry(attempt.startupRetry) : null;
   const staleRestart = formatStaleDiagnosticRestarts(attempt);
   const sourceTracking = includeSourceTracking
-    ? formatSourceTracking(attempt.sourceTracking)
+    ? formatSourceTracking(attempt.sourceTracking, "previous")
     : null;
   const evidence = attempt.diagnosticEvidence
     ? `; maintenance evidence: ${formatDiagnosticEvidence(attempt.diagnosticEvidence)}`
