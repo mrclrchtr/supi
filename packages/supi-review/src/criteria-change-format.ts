@@ -1,4 +1,67 @@
 import type { ReviewCriteriaChange, ReviewIssueIdentity } from "./criteria-types.ts";
+import type { ReviewTaskResult } from "./types.ts";
+
+type ReportView = "overview" | "full";
+
+function issueHash(hash: string, view: ReportView) {
+  return view === "overview" ? hash.slice(0, 12) : hash;
+}
+
+interface IssueGroup {
+  source: ReviewIssueIdentity;
+  selections: Map<string, { source: ReviewIssueIdentity; tasks: string[] }>;
+}
+
+/** Group only identical captures and selections. Prefixes are display-only. */
+function issueLines(results: ReviewTaskResult[], view: ReportView) {
+  const groups = new Map<string, IssueGroup>();
+  for (const { taskId, issueSources } of results) {
+    for (const source of issueSources ?? []) {
+      const key = JSON.stringify([source.githubIssue, source.fetchedAt, source.sha256]);
+      let group = groups.get(key);
+      if (!group) {
+        group = { source, selections: new Map() };
+        groups.set(key, group);
+      }
+      const selection = JSON.stringify([source.selections, source.excerptSha256]);
+      const row = group.selections.get(selection);
+      if (row) row.tasks.push(taskId);
+      else group.selections.set(selection, { source, tasks: [taskId] });
+    }
+  }
+  const lines: string[] = [];
+  for (const { source, selections } of groups.values()) {
+    lines.push(
+      `GitHub issue ${source.githubIssue} (${source.url}), fetched ${source.fetchedAt}; SHA-256 ${issueHash(source.sha256, view)}`,
+    );
+    for (const { source: selected, tasks } of selections.values()) {
+      const label = selected.selections
+        .map((path) => (path ? JSON.stringify(path) : "Entire issue"))
+        .join(", ");
+      lines.push(
+        `  - ${tasks.join(", ")}: ${label}; selected SHA-256 ${issueHash(selected.excerptSha256, view)}`,
+      );
+    }
+  }
+  return lines;
+}
+
+/** Keep source provenance and task-specific changes ahead of findings. */
+export function formatChangedCriteria(results: ReviewTaskResult[], view: ReportView): string[] {
+  const lines = issueLines(results, view);
+  for (const { taskId, changedCriteriaFiles, criteriaChanges } of results) {
+    if (changedCriteriaFiles?.length)
+      lines.push(
+        `Changed criteria files (${taskId}): ${changedCriteriaFiles.map((path) => JSON.stringify(path)).join(", ")}`,
+      );
+    if (criteriaChanges?.length)
+      lines.push(
+        `Review Criteria changes (${taskId}):`,
+        ...criteriaChanges.map((change) => `- ${formatCriteriaChange(change, { view })}`),
+      );
+  }
+  return lines;
+}
 
 /** Include the same provenance in reviewer packets and caller reports, never the body. */
 export function formatIssueSource(issue: ReviewIssueIdentity): string {
@@ -31,22 +94,27 @@ export function criteriaChangeSection(changes: readonly ReviewCriteriaChange[]):
 export interface CriteriaChangeFormatOptions {
   /** Include SHA-256 transitions in detailed packet output. */
   readonly detail?: boolean;
+  /** Shorten only issue digests in overview output. */
+  readonly view?: ReportView;
 }
 
-function hashTransition(change: {
-  readonly status: "added" | "removed" | "changed";
-  readonly previousSha256?: string | undefined;
-  readonly currentSha256?: string | undefined;
-}): string {
+function hashTransition(
+  change: {
+    readonly status: "added" | "removed" | "changed";
+    readonly previousSha256?: string | undefined;
+    readonly currentSha256?: string | undefined;
+  },
+  view: ReportView = "full",
+): string {
+  const previous = change.previousSha256 && issueHash(change.previousSha256, view);
+  const current = change.currentSha256 && issueHash(change.currentSha256, view);
   if (change.status === "added") {
-    return change.currentSha256 ? ` (SHA-256 ${change.currentSha256})` : "";
+    return current ? ` (SHA-256 ${current})` : "";
   }
   if (change.status === "removed") {
-    return change.previousSha256 ? ` (previous SHA-256 ${change.previousSha256})` : "";
+    return previous ? ` (previous SHA-256 ${previous})` : "";
   }
-  return change.previousSha256 && change.currentSha256
-    ? ` (SHA-256 ${change.previousSha256} → ${change.currentSha256})`
-    : "";
+  return previous && current ? ` (SHA-256 ${previous} → ${current})` : "";
 }
 
 function selectionsNote(change: {
@@ -73,12 +141,15 @@ export function formatCriteriaChange(
     case "criteria-file":
       return `Review Criteria source ${JSON.stringify(change.path)} ${change.status}${detail ? hashTransition(change) : ""}${selectionsNote(change)}`;
     case "github-issue": {
-      const selected = hashTransition({
-        status: change.status,
-        previousSha256: change.previousExcerptSha256,
-        currentSha256: change.currentExcerptSha256,
-      });
-      return `GitHub issue ${change.githubIssue} ${change.status}; body${hashTransition(change)}; selected${selected}${selectionsNote(change)}`;
+      const selected = hashTransition(
+        {
+          status: change.status,
+          previousSha256: change.previousExcerptSha256,
+          currentSha256: change.currentExcerptSha256,
+        },
+        options.view,
+      );
+      return `GitHub issue ${change.githubIssue} ${change.status}; body${hashTransition(change, options.view)}; selected${selected}${selectionsNote(change)}`;
     }
     case "instruction-file":
       return `Repository instruction file ${JSON.stringify(change.path)} ${change.status}${detail ? hashTransition(change) : ""}`;

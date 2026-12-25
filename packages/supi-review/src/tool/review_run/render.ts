@@ -2,6 +2,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
+import { formatChangedCriteria } from "../../criteria-change-format.ts";
 import { recoveryModels, resultModelLabel, reviewerLabel } from "../../reviewer-models.ts";
 import {
   buildTaskSection,
@@ -24,7 +25,7 @@ import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
 } from "./execution.ts";
-import { formatChangedCriteria, formatTargetDivergence, workspaceEndpoints } from "./format.ts";
+import { formatTargetDivergence, workspaceEndpoints } from "./format.ts";
 import { isFollowUpTask, isVerificationTask } from "./input-schema.ts";
 import { type BackgroundStartDetails, isBackgroundStart } from "./result.ts";
 import { pendingReviewTasks } from "./structured.ts";
@@ -370,7 +371,7 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   appendReportPath(container, details.output, theme);
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) container.addChild(new Text(theme.fg("warning", `target: ${divergence}`), 1, 0));
-  for (const notice of formatChangedCriteria(details.results)) {
+  for (const notice of formatChangedCriteria(details.results, "overview")) {
     container.addChild(new Text(theme.fg("warning", notice), 1, 0));
   }
   if (details.cleanupWarning) {

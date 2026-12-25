@@ -1,5 +1,5 @@
 import { type AcceptedLimitation, carriesOnEscalation } from "../../assessment.ts";
-import { formatCriteriaChange, formatIssueSource } from "../../criteria-change-format.ts";
+import { formatChangedCriteria } from "../../criteria-change-format.ts";
 import {
   type ReviewFindingDispositionKind,
   type ReviewFindingReconciliation,
@@ -73,24 +73,6 @@ export function formatTargetDivergence(
   return divergence.mergeBase
     ? `from ${from} is not an ancestor of the reviewed state (merge base ${divergence.mergeBase}). The reviewed change also reverses the commits only from contains; changing the base needs a fresh review; pass the merge base as from to review only this side's own changes.`
     : `from ${from} has no merge base with the reviewed state; the reviewed change compares unrelated histories.`;
-}
-
-/** Keep criteria changes ahead of findings so a long task report cannot bury another task's notice. */
-export function formatChangedCriteria(results: ReviewTaskResult[]): string[] {
-  return results.flatMap(({ taskId, changedCriteriaFiles, criteriaChanges, issueSources }) => [
-    ...(issueSources ?? []).map((issue) => `Source (${taskId}): ${formatIssueSource(issue)}`),
-    ...(changedCriteriaFiles?.length
-      ? [
-          `Changed criteria files (${taskId}): ${changedCriteriaFiles.map((path) => JSON.stringify(path)).join(", ")}`,
-        ]
-      : []),
-    ...(criteriaChanges?.length
-      ? [
-          `Review Criteria changes (${taskId}):`,
-          ...criteriaChanges.map((change) => `- ${formatCriteriaChange(change)}`),
-        ]
-      : []),
-  ]);
 }
 
 function appendSubmissionRecovery(lines: string[], result: ReviewTaskResult): void {
@@ -363,16 +345,21 @@ export function formatReviewDelivery(
   ];
   const divergence = formatTargetDivergence(details.snapshot);
   if (divergence) metadata.push(`Target warning: ${divergence}`);
-  metadata.push(...formatChangedCriteria(details.results));
+  const cleanup: string[] = [];
   if (details.cleanupWarning) {
-    metadata.push(
+    cleanup.push(
       "",
       `Review Workspace cleanup warning: ${details.cleanupWarning.message}`,
       `Workspace: ${details.cleanupWarning.workspacePath}`,
       `Recovery: ${details.cleanupWarning.recoveryCommand}`,
     );
   }
-  lines.push(...assessmentOverview(details), ...metadata);
+  lines.push(
+    ...assessmentOverview(details),
+    ...metadata,
+    ...formatChangedCriteria(details.results, "full"),
+    ...cleanup,
+  );
   const sections: string[] = [];
   const index: IndexedFinding[] = [];
   for (const task of details.review.tasks) {
@@ -390,7 +377,12 @@ export function formatReviewDelivery(
       "Current findings:",
       ...index.sort(compareFindings).map((entry) => entry.row),
     );
-  overview.push(...metadata, ...sections);
+  overview.push(
+    ...metadata,
+    ...formatChangedCriteria(details.results, "overview"),
+    ...cleanup,
+    ...sections,
+  );
   return { full: lines.join("\n"), overview: overview.join("\n") };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
+import { formatReviewBatch, formatReviewDelivery } from "../../src/tool/review_run/format.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../src/types.ts";
 import {
   completedResult,
@@ -222,6 +222,49 @@ describe("formatReviewBatch", () => {
     expect(obligationLine).toContain("carried");
     expect(output).toContain("Findings: 1 total · 1 blocking");
     expect(output).not.toContain("Findings: 5 total");
+  });
+
+  it("groups repeated issue selections by full identity and shortens only the overview", () => {
+    const issue = {
+      githubIssue: "owner/repo#7",
+      url: "https://github.com/owner/repo/issues/7",
+      fetchedAt: "2026-03-01T10:00:00.000Z",
+      sha256: "d".repeat(64),
+      selections: [["UI", "Rules"]],
+      excerptSha256: "e".repeat(64),
+    };
+    const sources = [
+      issue,
+      { ...issue },
+      { ...issue, selections: [null], excerptSha256: "f".repeat(64) },
+      { ...issue, sha256: `${"d".repeat(12)}${"1".repeat(52)}` },
+    ];
+    const tasks = ["spec", "ui", "all", "other"].map((id) => ({ ...details.review.tasks[0], id }));
+    const { full, overview } = formatReviewDelivery(
+      {
+        ...details,
+        review: { tasks },
+        results: tasks.map(({ id }, i) => ({
+          ...details.results[0],
+          taskId: id,
+          issueSources: [sources[i]],
+        })),
+      },
+      {},
+    );
+    for (const output of [full, overview]) {
+      expect(output.split(issue.url)).toHaveLength(3);
+      expect(containingLine(output, "spec", "ui", "Rules")).toContain("e".repeat(12));
+      expect(containingLine(output, "all", "Entire issue")).toContain("f".repeat(12));
+      expect(containingLine(output, "other", "Rules")).not.toContain("spec");
+    }
+    for (const source of sources) {
+      expect(full).toContain(source.sha256);
+      expect(full).toContain(source.excerptSha256);
+      expect(overview).toContain(source.sha256.slice(0, 12));
+      expect(overview).not.toContain(source.sha256.slice(0, 13));
+      expect(overview).not.toContain(source.excerptSha256.slice(0, 13));
+    }
   });
 
   it("reports follow-up Review Criteria changes ahead of task findings", () => {
