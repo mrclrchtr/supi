@@ -332,7 +332,6 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
     [
       ...(running ? [theme.fg("warning", running)] : []),
       ...tasks,
-      ...verificationLines(details),
       theme.fg("dim", frozenWorkspace(details)),
       theme.fg(
         "dim",

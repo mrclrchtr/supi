@@ -95,7 +95,6 @@ it("keeps the handle across collections but rejects it after only one reviewer a
     followUpId,
   });
   expect(resultsOf(repeat).every((task) => !task.checkpoint)).toBe(true);
-  await current.reopenParent();
   writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
   git(cwd, "commit", "-am", "C");
   const run = () =>
@@ -111,6 +110,10 @@ it("keeps the handle across collections but rejects it after only one reviewer a
   const partial = await pending;
   expect(partial.details.followUpId).toBeUndefined();
   expect(partial.details.verificationUnavailable).toMatch(/failed/);
+  const late = await collect();
+  expect(late.details.followUpId).toBeUndefined();
+  expect(late.details.verificationUnavailable).toMatch(/superseded/);
+  await current.reopenParent();
   await expect(run()).rejects.toThrow(/stale/i);
   expect(current.children).toHaveLength(4);
 });

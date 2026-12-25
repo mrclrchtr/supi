@@ -607,6 +607,20 @@ describe("review_run TUI", () => {
     expect(output).toContain("input review");
   });
 
+  it("keeps the batch verification call in the expanded view only", () => {
+    const followUpId = "fixcheck-example";
+    for (const expanded of [false, true]) {
+      const rendered = renderRunResult(
+        { content: [], details: { ...details, followUpId } },
+        { expanded, isPartial: false },
+        theme,
+      )
+        .render(160)
+        .join("\n");
+      expect(rendered.includes(followUpId)).toBe(expanded);
+    }
+  });
+
   it("shows stable F# references beside current findings in the expanded view", () => {
     const result: ReviewTaskResult = {
       ...completedResult(details.results[0]),

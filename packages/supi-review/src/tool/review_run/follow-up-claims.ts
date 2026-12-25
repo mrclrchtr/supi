@@ -143,7 +143,11 @@ export class ReviewFollowUpClaims {
       readonly parentCheckpointId: string | null;
     }[];
     readonly branch: readonly SessionEntry[];
-  }): { included: ReadonlySet<string>; reusable: ReadonlySet<string> } {
+  }): {
+    included: ReadonlySet<string>;
+    reusable: ReadonlySet<string>;
+    superseded: ReadonlySet<string>;
+  } {
     this.reconcile(input.branch);
     const saved = readSavedReviewConversations(input.branch);
     const conversations = new Map(
@@ -151,17 +155,14 @@ export class ReviewFollowUpClaims {
     );
     const included = new Set<string>();
     const reusable = new Set<string>();
+    const superseded = new Set<string>();
     for (const checkpoint of input.checkpoints) {
       const current = conversations.get(checkpoint.conversationId);
-      if (
-        !current?.unavailableReason &&
-        current?.latest?.checkpointId === checkpoint.checkpointId
-      ) {
-        reusable.add(checkpoint.checkpointId);
+      if (saved.checkpointIds.has(checkpoint.checkpointId)) {
+        classifyRepeat(current, checkpoint.checkpointId, { reusable, superseded });
         continue;
       }
       if (
-        saved.checkpointIds.has(checkpoint.checkpointId) ||
         saved.consumed.has(checkpoint.checkpointId) ||
         this.#checkpointPayloadClaims.has(checkpoint.checkpointId)
       ) {
@@ -185,7 +186,7 @@ export class ReviewFollowUpClaims {
       this.#checkpointPayloadClaims.set(checkpoint.checkpointId, input.callId);
       included.add(checkpoint.checkpointId);
     }
-    return { included, reusable };
+    return { included, reusable, superseded };
   }
 
   /** Release settled claims whose result was stored, or every settled claim after a turn. */
@@ -264,6 +265,17 @@ function findLaunchEntryId(branch: readonly SessionEntry[], callId: string): str
 
 function isClaimOnBranch(claim: PendingReviewAdvance, branch: readonly SessionEntry[]): boolean {
   return !claim.launchId || branch.some((entry) => entry.id === claim.launchId);
+}
+
+/** Only a valid saved chain can distinguish an old round from a reusable repeat. */
+function classifyRepeat(
+  current: SavedReviewConversation | undefined,
+  checkpointId: string,
+  sets: { reusable: Set<string>; superseded: Set<string> },
+) {
+  if (current?.unavailableReason || !current?.latest) return;
+  const ids = current.latest.checkpointId === checkpointId ? sets.reusable : sets.superseded;
+  ids.add(checkpointId);
 }
 
 /** Whether a background checkpoint is the next saved successor on this branch. */

@@ -36,10 +36,11 @@ interface VerificationInput {
   readonly dispositions?: readonly { ref: string; status: "fixed" | "accepted"; reason: string }[];
 }
 
-function callerClaims({ targets, dispositions = [] }: VerificationInput) {
+function callerClaims({ assignment, targets, dispositions = [] }: VerificationInput) {
   const available = new Set(targets.map(({ reference }) => reference));
   return dispositions.map(({ ref, status, reason }) => {
-    if (!available.delete(ref)) throw new Error(`Unknown or duplicate caller disposition: ${ref}.`);
+    if (!available.delete(ref))
+      throw new Error(`Unknown or duplicate caller disposition: ${assignment.task.id} ${ref}.`);
     if (status !== "fixed" && status !== "accepted") throw new Error("Invalid caller disposition.");
     return {
       ref,

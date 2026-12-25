@@ -11,10 +11,13 @@ import {
 function repeatedResult(
   result: ReviewStoredTaskResult,
   checkpointId: string,
-  reusable: ReadonlySet<string>,
-) {
+  target: { reusable: ReadonlySet<string>; superseded: ReadonlySet<string> },
+): ReviewStoredTaskResult {
   const repeat = withoutReviewCheckpoint(result);
-  return reusable.has(checkpointId) ? { ...repeat, repeatedCheckpointId: checkpointId } : repeat;
+  if (target.superseded.has(checkpointId)) return { ...repeat, superseded: true };
+  return target.reusable.has(checkpointId)
+    ? { ...repeat, repeatedCheckpointId: checkpointId }
+    : repeat;
 }
 
 function deliveryResult(
@@ -27,6 +30,7 @@ function deliveryResult(
     readonly branch: readonly SessionEntry[];
     readonly included: ReadonlySet<string>;
     readonly reusable: ReadonlySet<string>;
+    readonly superseded: ReadonlySet<string>;
   },
   result: ReviewStoredTaskResult,
 ): ReviewStoredTaskResult {
@@ -56,7 +60,7 @@ function deliveryResult(
   const checkpoint = result.checkpoint;
   if (!checkpoint) return result;
   if (!target.included.has(checkpoint.checkpointId)) {
-    return repeatedResult(result, checkpoint.checkpointId, target.reusable);
+    return repeatedResult(result, checkpoint.checkpointId, target);
   }
   deliverBackgroundCheckpoint(
     input,

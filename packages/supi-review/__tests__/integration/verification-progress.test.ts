@@ -76,6 +76,9 @@ it("verifies three exact checkpoints after restart and scopes overlapping F1 cla
   await expect(
     run([{ verify: { followUpId, dispositions: [{ ...dispositions[0], taskId: "unknown" }] } }]),
   ).rejects.toThrow(/unknown/i);
+  await expect(
+    run([{ verify: { followUpId, dispositions: [...dispositions, dispositions[1]] } }]),
+  ).rejects.toThrow(/spec F1/);
   expect(current.children).toHaveLength(3);
   const pending = run(tasks);
   await waitForChild(current, 5, pending);

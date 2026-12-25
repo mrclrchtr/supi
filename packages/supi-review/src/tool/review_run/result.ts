@@ -252,7 +252,9 @@ export function buildRunResult(
       : outcome.details.results;
   const baseDetails = {
     ...outcome.details,
-    ...verificationOffer(results),
+    ...(outcome.details.secondOpinion
+      ? { verificationUnavailable: "Second opinions do not save checkpoints." }
+      : verificationOffer(results)),
     results,
     ...(collection && { delivery: collection.delivery }),
   };

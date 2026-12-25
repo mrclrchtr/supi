@@ -170,6 +170,8 @@ export type ReviewStoredTaskResult = ReviewTaskResult & {
   checkpoint?: ReviewCheckpoint;
   /** Exact pointer retained instead of redelivering a previously saved checkpoint. */
   readonly repeatedCheckpointId?: string;
+  /** A later checkpoint on this branch superseded this collected result. */
+  readonly superseded?: true;
   interruption?: ReviewInterruption;
   resumedFrom?: string;
   /** Retain the frozen snapshot fact for hints when a repeat omits the private checkpoint. */

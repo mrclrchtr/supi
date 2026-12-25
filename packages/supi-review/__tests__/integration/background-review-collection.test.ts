@@ -458,6 +458,7 @@ describe("collecting a Background Review", () => {
       results: [{ status: "completed" }],
     });
     expect(opinion.details).not.toHaveProperty("results.0.checkpoint");
+    expect(opinion.details.verificationUnavailable).toMatch(/second opinions/i);
     expect(text(opinion)).toContain('kind="second-opinion"');
     expect(text(opinion)).toContain('policy="verify"');
     expect(text(opinion)).not.toContain("review_feedback");

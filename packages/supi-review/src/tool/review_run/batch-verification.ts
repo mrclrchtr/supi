@@ -15,6 +15,7 @@ export const FIX_CHECK_PREFIX = "fixcheck-";
 export function verificationBarrier(result: ReviewStoredTaskResult): string | undefined {
   if (result.status !== "completed") return result.status;
   if (result.mode !== "change") return "state tasks require a full assessment";
+  if (result.superseded) return "checkpoint superseded; use the latest task result";
   if (requiresFullReview(result)) return "full review required";
   if (result.checkpointUnavailable)
     return `checkpoint unavailable (${result.checkpointUnavailable})`;
