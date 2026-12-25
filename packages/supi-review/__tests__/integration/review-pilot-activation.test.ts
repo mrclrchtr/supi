@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
-import { getTool } from "@mrclrchtr/supi-test-utils";
+import { getTool, getTools } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
@@ -82,16 +82,34 @@ function feedbackTool(current: BackgroundHarness) {
 const reviewIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("opt-in Review pilot activation", () => {
+  it("keeps disabled tools inactive when pilot guidance changes under --tools", async () => {
+    harness = await reviewHarness(sdk, { pilotEnabled: false, agentToolEnabled: false });
+    const { pi } = harness;
+    pi.setActiveTools(["read"]);
+    // Pi refreshes all matching --tools names on dynamic registration, even inactive ones.
+    vi.spyOn(pi, "registerTool").mockImplementation(() => {
+      pi.setActiveTools(["read", "review_run", "review_feedback", "review_audit"]);
+    });
+    await setPilot(harness, "on");
+    expect(pi.getActiveTools()).toEqual(["read"]);
+  });
+
   it("keeps the pilot off by default, applies it live, and preserves Foreground identity", async () => {
     harness = await reviewHarness(
       sdk,
-      { pilotEnabled: false, auditEnabled: false },
+      { pilotEnabled: false, auditEnabled: false, additionalReviewers: [{ model: "test/free" }] },
       { persistentParent: true, pilot: { now: () => 10_000 } },
     );
     const current = harness;
     const cwd = current.ctx.cwd;
     expect(current.pi.getActiveTools()).not.toContain("review_feedback");
     expect(current.pi.getActiveTools()).toContain("review_run");
+
+    const description = () =>
+      getTools(current.pi)
+        .filter((tool) => tool.name === "review_run")
+        .at(-1)?.description;
+    expect(description()).not.toContain("test/free");
 
     const unmeasured = await foregroundResult(current, sdk, { alpha: [numberedFinding(0)] });
     expect(unmeasured.details).not.toHaveProperty("executionId");
@@ -104,6 +122,7 @@ describe("opt-in Review pilot activation", () => {
     });
 
     await setPilot(current, "on");
+    expect(description()).toContain("test/free");
     expect(current.pi.getActiveTools()).toContain("review_feedback");
 
     const measured = await foregroundResult(current, sdk, { beta: [numberedFinding(1)] });
@@ -145,6 +164,7 @@ describe("opt-in Review pilot activation", () => {
     });
 
     await setPilot(current, "off");
+    expect(description()).not.toContain("test/free");
     expect(current.pi.getActiveTools()).not.toContain("review_feedback");
   });
 
@@ -266,6 +286,7 @@ describe("opt-in Review pilot activation", () => {
       divergentFeedbackHistories: 0,
     });
     expect(partialReport.reviews).toEqual({
+      excludedUsageTasksWithoutCompletion: 0,
       starts: 1,
       completions: 1,
       missingCompletions: 0,

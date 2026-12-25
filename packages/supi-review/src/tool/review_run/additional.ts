@@ -1,7 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 
 const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -28,7 +27,7 @@ function configuredSlot(config: ReviewConfig, slot: number) {
 
 /** Snapshot for registration only; launch rechecks trust, configuration and model access. */
 export function additionalSlotSnapshot(ctx?: ExtensionContext) {
-  if (!secondOpinionPilotActive || !ctx || !supportsBackgroundReview(ctx)) return [];
+  if (!ctx || !supportsBackgroundReview(ctx)) return [];
   const { config } = resolveReviewConfig(ctx);
   if (!config.pilotEnabled) return [];
   return [1, 2].flatMap((slot) => {
@@ -91,7 +90,6 @@ export function additionalReview(parsed: ParsedRunReviewInput, config: ReviewCon
       recoveryModel: "disabled",
       reviewerCodemodeEnabled: false,
       reviewerWebEnabled: false,
-      postReviewPolicy: secondOpinionPilotActive ? config.postReviewPolicy : "report",
     } satisfies ReviewConfig,
   };
 }

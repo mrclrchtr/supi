@@ -1,6 +1,5 @@
 import { wrapExtensionContext } from "@mrclrchtr/supi-core/context";
 import type { PostReviewPolicy } from "../../config.ts";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import type { ReviewBatchDetails, ReviewReportReference } from "../../types.ts";
 
 function findingCount(details: ReviewBatchDetails): number {
@@ -48,7 +47,7 @@ function policyInstructions(
     case "report":
       if (secondOpinion)
         return ["Report the verification without editing or asking a follow-up question."];
-      if (secondOpinionPilotActive && feedback)
+      if (feedback)
         return [
           "Report the review result. Do not verify findings, edit code, or ask a post-review question.",
         ];
@@ -64,32 +63,16 @@ function feedbackLines(
   secondOpinion: boolean,
 ): string[] {
   if (!executionId) return [];
-  if (secondOpinionPilotActive) {
-    const timing =
-      policy === "ask" ? "After the user's choice and any required verification, make" : "Make";
-    const terminal =
-      policy === "report" && !secondOpinion
-        ? " Record unverified correctness and unknown relevance without inspection, then stop."
-        : "";
-    return [
-      `${timing} one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering every current [taskId#position] finding across all completed tasks in this Review, never predecessor F# references. Do not wait for or combine other Reviews.${terminal}`,
-      "Record normal decisions, preferably before fixes. Separate correctness against frozen Target Evidence from current relevance. Use uncertain if inconclusive, unverified if unchecked and unknown for unclear relevance. Later corrections are allowed.",
-      "Do not investigate solely for feedback. Missing or failed feedback never blocks edits or landing.",
-    ];
-  }
-  if (policy === "report") return [];
   const timing =
-    policy === "ask"
-      ? "After the user chooses a verify or fix action, record Finding Assessments with one combined review_feedback call, normally before fixes; report-only stays terminal."
-      : "After your normal post-review decisions, record Finding Assessments with one combined review_feedback call, normally before fixes.";
-  const verification =
-    policy === "fix"
-      ? "The light applicability check is not full Finding Verification, so leave correctness unverified unless you checked it."
-      : "Leave correctness unverified when you did not check it.";
+    policy === "ask" ? "After the user's choice and any required verification, make" : "Make";
+  const terminal =
+    policy === "report" && !secondOpinion
+      ? " Record unverified correctness and unknown relevance without inspection, then stop."
+      : "";
   return [
-    timing,
-    `Pass executionId ${JSON.stringify(executionId)} and assess only current findings from completed tasks, using their [taskId#position] references in the report; never use predecessor reconciliation F# references. Keep correctness against the reviewed target separate from current relevance to the live checkout. ${verification}`,
-    "Do not inspect, verify, or hunt for duplicates only to record feedback. Do not open a separate feedback-only turn. Feedback is not authorization to fix, respect a direct user disposition, and missing or failed feedback must not block edits or landing.",
+    `${timing} one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering every current [taskId#position] finding across all completed tasks in this Review, never predecessor F# references. Do not wait for or combine other Reviews.${terminal}`,
+    "Record normal decisions, preferably before fixes. Separate correctness against frozen Target Evidence from current relevance. Use uncertain if inconclusive, unverified if unchecked and unknown for unclear relevance. Later corrections are allowed.",
+    "Do not investigate solely for feedback. Missing or failed feedback never blocks edits or landing.",
   ];
 }
 
@@ -128,7 +111,7 @@ export function buildPostReviewInstruction(
       "Some Review Tasks did not complete. Act on available findings from completed tasks and report the incomplete tasks.",
     );
   }
-  if (details.secondOpinion && (!secondOpinionPilotActive || findings === 0)) {
+  if (details.secondOpinion && findings === 0) {
     lines[0] =
       "Optional second opinion only. This does not change the primary review policy or interrupt ongoing work.";
     lines.push(

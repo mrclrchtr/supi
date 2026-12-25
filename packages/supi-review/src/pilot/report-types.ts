@@ -85,6 +85,9 @@ export type ReviewPilotRecoveryGrouping = "none" | "attempted";
 
 /** Comparison dimensions for grouped task metrics. */
 export interface ReviewPilotComparisonKey {
+  /** Legacy records have no role. Only second opinions have a configured slot. */
+  readonly role?: "primary" | "additional";
+  readonly slot?: number;
   /** Resulting model (`provider/model-id`), after a fresh-inspection fallback when one ran. */
   readonly modelId: string;
   readonly effectiveThinkingLevel: ModelThinkingLevel;
@@ -285,7 +288,7 @@ export interface ReviewPilotReport {
   readonly scope: { readonly since: string | null; readonly until: string | null };
   readonly sessions: ReviewPilotSessionCoverage;
   /** Distinct opportunities, recorded decisions and observed second opinions. */
-  readonly selection?: ReturnType<typeof summarizeSelection>;
+  readonly selection: ReturnType<typeof summarizeSelection>;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
   readonly recovery: ReviewPilotRecoverySummary;

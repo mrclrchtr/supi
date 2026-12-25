@@ -75,9 +75,15 @@ The Review supplies repository instruction files for changed paths. For fresh ta
 - For repository documents, use `sources` with paths relative to the frozen after state, e.g. `[{"path":"docs/standards.md","section":["Frontend","Tests"]}]`.
 - Quote external material (including fetched issue requirements) in the task's `instructions`. Add only change-specific guidance, not a checklist or axis brief.
 
+**Review Pilot:** For a fresh committed change when `review_run` lists pilot slots, choose zero, one or two available slots based on risk, uncertain coverage and the value of independent inspection. Respect user instructions, project trust and provider permissions. This includes private repositories: evidence can reach those providers without a per-run prompt. Record the choice in `selectedSlots` on the primary Review (`[]` for none).
+
+After the primary starts, launch each selected slot in a separate background `review_run` with `additionalReviewer`, `primaryExecutionId` from the primary Review ID, the same full committed endpoints and one fresh inline change task without a profile. Give independent instructions, not other reviewers' conclusions. Never wait for extras to present, assess or act on the primary.
+
+Collect each extra separately. Verify every finding against the frozen change, even if already fixed. Check current relevance separately. Follow the user's instructions and the Post-Review Policy; fix only confirmed, applicable, non-duplicate issues when authorized. Report extras separately without changing primary verdicts. When prompted, submit one combined `review_feedback` per complete Review with findings across all its tasks. Link duplicate causes across complete reports using `duplicateOf.executionId`; correct earlier assessments if needed. Feedback never gates work.
+
 `review_run` runs in one of two modes:
 
-- **Background (default in TUI and RPC):** the call returns a handle once the Review Target is frozen. End your turn there; do not poll. When the Completion Notice arrives, collect the report with `agent_result` and its `batchId`, run Finding Verification as the report's Post-Review Policy directs, then continue with step 5.
+- **Background (default in TUI and RPC):** the call returns a handle once the Review Target is frozen. Launch any selected extras before ending your turn; do not poll. When the Completion Notice arrives, collect the report with `agent_result` and its `batchId`, run Finding Verification as the report's Post-Review Policy directs, then continue with step 5.
 - **Foreground (print and JSON, or `mode: "foreground"`):** the call waits and returns the report directly. Run Finding Verification as its Post-Review Policy directs, then continue with step 5.
 
 ### 5. Aggregate

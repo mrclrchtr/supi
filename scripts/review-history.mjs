@@ -59,7 +59,9 @@ function taskRow(result, tasks) {
     findings: Array.isArray(result.findings) ? result.findings.length : null,
     tokens: Number.isFinite(totalTokens) ? totalTokens : null,
     cost:
-      Number.isFinite(cost?.total) && (cost.total > 0 || cost.totalFromProvider === true)
+      Number.isFinite(cost?.total) &&
+      !(typeof cost.unpricedItems === "number" && cost.unpricedItems > 0) &&
+      (cost.total > 0 || cost.totalFromProvider === true)
         ? cost.total
         : null,
   };

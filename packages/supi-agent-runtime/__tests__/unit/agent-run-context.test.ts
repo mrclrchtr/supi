@@ -415,6 +415,28 @@ it("omits diagnostics tokens for a canceled restored run without new usage", asy
   expect(outcome.diagnostics).not.toHaveProperty("tokens");
 });
 
+it("marks new zero-cost stats as unpriced when a restored run has no message usage", async () => {
+  const harness = createHarness(mocks);
+  useRestoredManager(harness);
+  harness.session.getSessionStats
+    .mockReturnValueOnce({
+      tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      cost: 0,
+    })
+    .mockReturnValue({
+      tokens: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, total: 10 },
+      cost: 0,
+    });
+  const run = startAgentRun({
+    inputs: { ...inputs(), context: savedContext() },
+    prompt: "resume",
+    completionResolver: () => "done",
+  });
+  await expect(run.result).resolves.toMatchObject({
+    usage: { totalTokens: 10, cost: { unpricedItems: 1 } },
+  });
+});
+
 it("uses disposal-billed restored-run usage in failed diagnostics", async () => {
   const harness = createHarness(mocks);
   useRestoredManager(harness);

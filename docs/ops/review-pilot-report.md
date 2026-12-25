@@ -68,15 +68,15 @@ The console and JSON reports contain only aggregate counts, model IDs, profile n
 
 ## Stored data and sources
 
-The pilot appends compact custom entries to the owning Pi session branch: `supi-review-pilot` with kinds `review-start` at the observed start and `review-completion` at settlement, and `supi-review-feedback` for recorded assessments. Settlement happens when every task is terminal, independently of collecting a Background Review. Turning the pilot off while a Review is running suppresses that Review's completion entry; its saved start remains and counts as a missing completion. Collecting a Background Review again writes no new completion, and identical feedback retries write no new entry. The entries contain no finding text, source code, repository paths, prompts, tool arguments or transcripts; the local project key is a short hash of the checkout path.
+The pilot appends compact custom entries to the owning Pi session branch: `supi-review-pilot` with kinds `review-start` at the observed start and `review-completion` at settlement, and `supi-review-feedback` for recorded assessments. A separate frozen entry records committed evidence before background collection. A measured Review also records role, workload, selected slots or attempted slot, session identity and comparison links. Settlement happens when every task is terminal, independently of collecting a Background Review. Turning the pilot off while a Review is running suppresses that Review's completion entry; its saved start remains and counts as a missing completion. Collecting a Background Review again writes no new completion, and identical feedback retries write no new entry. The entries contain no finding text, source code, repository paths, prompts, tool arguments or transcripts; the local project key is a short hash of the checkout path.
 
-The report reads only branch links (`id`, `parentId`) and these entry types from each scanned session file. Records are validated, filtered by Review start time, then deduplicated by Review ID across all scanned files. Coverage counts invalid records, duplicates skipped, records outside the window, completions without a recorded start, and divergent feedback histories. A recorded start without a completion counts as missing completion; the report never infers a failed Review or a duration.
+The report also reads branch links (`id`, `parentId`), collection markers and reviewer usage from saved `review_run` and `agent_result` results. It does not need replay files. Records are validated, filtered by Review start time, then deduplicated by Review ID across all scanned files. Coverage counts invalid records, duplicates skipped, records outside the window, completions without a recorded start, and divergent feedback histories. A recorded start without a completion counts as missing completion; the report never infers a failed Review or a duration.
 
 ## Session branches and feedback divergence
 
 `review_feedback` accepts only a complete Review report on the owning session branch while Agent tools and the Review pilot are on. Otherwise it returns `unavailable`: disabled settings give `feedback-disabled`, a partial Background collection gives `report-incomplete`, a branch without a complete report for the Review gives `report-not-found`, and a report without the Review's pilot anchor or a changed owning session gives `ownership-changed`. A Background collection on such a branch still shows the report but omits the feedback request.
 
-The report follows session tree links. Copied feedback records collapse, a history that is a prefix of a longer history does not compete with it, and unrelated branches stay isolated. When a Review has more than one unrelated maximal feedback history, the Review counts in `divergentFeedbackHistories` and its histories are never merged: the longest history with a valid assessment applies (ties: latest tip `recordedAt`, then canonical key). Corrections apply in branch order, and saved assessments with unknown findings or invalid duplicate links are skipped during the join.
+The report follows session tree links. Copied feedback records collapse, a history that is a prefix of a longer history does not compete with it, and unrelated branches stay isolated. When a Review or connected set of cross-linked Reviews has more than one unrelated maximal feedback history, the group counts once in `divergentFeedbackHistories` and its histories are never merged: the longest history with a valid assessment applies (ties: latest tip `recordedAt`, then canonical key). Corrections apply in branch order, and saved assessments with unknown findings or invalid duplicate links are skipped during the join.
 
 ## Metrics and denominators
 
@@ -88,7 +88,7 @@ The report follows session tree links. Copied feedback records collapse, a histo
 | Task runtime | Observed time from task start to terminal outcome, including recovery. Unobserved durations stay outside the sample. Each timing reports its sample count and median; P90 is the nearest-rank sample (`ceil(0.9 × n)`) |
 | Review runtime | Whole-Review wall time from observed start through preparation to result availability, counted once per Review. It excludes collection delay, feedback and later fixes |
 | Recovery incidence | Tasks with at least one recovery attempt divided by observed tasks, reported overall and per starting reviewer model. Attempt counts by kind (`fresh-inspection` or `submission-recovery`), model and outcome are separate from task counts. A recovered task's runtime includes recovery once |
-| Comparison groups | Reviewer model (the resulting model after a fresh-inspection fallback), effective thinking level, Review Profile (`(custom)` when none), Review Mode and recovery (`none` or `attempted`). Requested thinking levels, projects, deliveries, change sizes and assessing models stay as context beside each group |
+| Comparison groups | Review role (unknown for legacy records), second opinion slot, reviewer model (the resulting model after a fresh-inspection fallback), effective thinking level, Review Profile (`(custom)` when none), Review Mode and recovery (`none` or `attempted`). Requested thinking levels, projects, deliveries, change sizes and assessing models stay as context beside each group |
 
 Assessment counts cover original findings of completed Review Tasks in scope:
 
@@ -112,13 +112,37 @@ Observed usefulness counts distinct relevant problems:
 
 Example: Standards and States each confirm the same relevant defect, and Standards also reports a refuted finding. With all three assessed, the confirmation rate is 2/3 and the Review has one distinct relevant problem. A second complete, clean Review makes the yield one problem over two Reviews without changing 2/3. An unassessed Review with findings lowers assessment coverage, not the confirmation rate.
 
+## Second opinions
+
+Use `selection` in the JSON report to separate opportunities, decisions and attempts:
+
+- `changes` counts distinct eligible changes by project, committed endpoints and diff hash. Selected, completed and assessed count changes reaching each stage with at least one extra. Repeating the same Review can add attempts without adding changes.
+- `primaries` counts fresh committed change Reviews. A nonempty `selectedSlots` or linked attempt counts as selected. An explicit empty list with no attempt means skipped; omission without attempts means unknown. Working trees, state-only Reviews, follow-ups, Fix Verifications, unpaired extras and unknown eligibility appear separately under `excluded`.
+- `additional` counts attempts, including failed launches before a Reviewer Session starts. Completion, coverage and assessment are separate. A complete clean report needs no assessment. Unknown or uncertain judgments are not decisive.
+
+Pair by the primary execution ID on the owning session branch, not by matching text, times or patches. Each extra uses the same project, full commit IDs and frozen diff hash. Link a verified duplicate by task ID and zero-based finding position; add `duplicateOf.executionId` for another complete report in the comparison. A later correction can link in either direction. Invalid links, including cycles, do not erase other valid assessments.
+
+### Reading comparisons
+
+`selection.comparisons.reviewers` separates slots by model, assignment, primary team and participating slots. A usable pair needs complete coverage and decisive judgments (confirmed or refuted) on both sides. Count confirmed causes against the frozen change even when no longer applicable. The within-Review usefulness metric above still requires current relevance.
+
+- **Additional**: a confirmed cause the primary team did not report. A usable pair still counts if another slot failed.
+- **Exclusive**: an additional cause no other participating slot reported. This and the distinct group total require complete evidence for all selected and attempted slots on one branch. Check `samples`, `exclusiveSamples`, incomplete groups, excluded pairs and absent slots. Missing evidence is not a zero.
+- If both extras confirm the same cause absent from the primary, each adds one, neither has an exclusive cause, and the group adds one. A blocking cause counts once, not as a prevented incident.
+
+### Usage and cost
+
+Saved task results contribute usage once per execution and task, including recovery. Token categories and cost show observed and missing counts. No completion means exclusion, not free work. A zero price needs provider confirmation; positive prices can be estimates. Older aggregates and auxiliary calls combined in one codemode result can conceal unpriced calls.
+
+Cost per additional cause divides extra reviewer cost by distinct additional causes in the same usable cohort, including clean runs. It is unavailable with missing prices or no additional causes. Excluded pair costs appear separately. Primary costs and the containing agent's verification and feedback work are not part of this ratio.
+
 ## Interpretation limits
 
-The report prints these limits with every result:
+Every report includes these caveats, summarized here:
 
 - No recall: defects the Reviewers did not report are not observed.
 - No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth. The Agent may have written the code and may be biased.
-- No controlled comparison: projects, profiles, modes, thinking levels, change sizes and verification policies differ between Reviews.
+- No controlled comparison: the agent chooses extras by risk and uncertainty. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.
 - Divergent feedback histories are never merged (see [Session branches and feedback divergence](#session-branches-and-feedback-divergence)).
 
 Missing completions, missing assessments, task failures and unknown relevance remain visible gaps; they are not zero latency, clean passes or negative judgments. The report does not rank models on one score or run additional reviewers.

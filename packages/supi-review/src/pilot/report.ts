@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { collectedExecutionId } from "../feedback/comparison.ts";
 import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../feedback/records.ts";
-import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { REVIEW_PILOT_ENTRY_TYPE, REVIEW_PILOT_FROZEN_ENTRY_TYPE } from "./records.ts";
 import { analyzeReviewPilotSessions } from "./report-metrics.ts";
 import type { ReviewPilotReport, ReviewPilotReportOptions } from "./report-types.ts";
@@ -11,11 +10,9 @@ import { collectReviewUsage, type ReviewUsageIndex } from "./report-usage.ts";
 /** Fixed observational limits reported beside every local Review pilot report. */
 export const REVIEW_PILOT_REPORT_LIMITS = [
   "No recall: defects the Reviewers did not report are not observed.",
-  "No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth.",
-  "No controlled comparison: projects, profiles, modes, thinking levels, change sizes and verification policies differ between Reviews.",
-  secondOpinionPilotActive
-    ? "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and divergentFeedbackHistories counts each affected group of cross-linked Reviews or isolated Review once."
-    : "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and the Review counts in divergentFeedbackHistories.",
+  "No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth. The Agent may have written the code and may be biased.",
+  "No controlled comparison: the agent chooses extras by risk and uncertainty. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.",
+  "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and divergentFeedbackHistories counts each affected group of cross-linked Reviews or isolated Review once.",
 ] as const;
 
 function sessionFiles(sessionsDir: string): string[] {
@@ -28,7 +25,7 @@ function sessionFiles(sessionsDir: string): string[] {
 const RETAINED_CUSTOM_TYPES = new Set([
   REVIEW_PILOT_ENTRY_TYPE,
   REVIEW_FEEDBACK_ENTRY_TYPE,
-  ...(secondOpinionPilotActive ? [REVIEW_PILOT_FROZEN_ENTRY_TYPE] : []),
+  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
 ]);
 
 interface RetainedSessionEntry {
@@ -64,7 +61,7 @@ function retainSessionEntry(entry: unknown): RetainedSessionEntry | undefined {
     retained.customType = candidate.customType;
     if ("data" in candidate) retained.data = candidate.data;
   }
-  const collected = secondOpinionPilotActive && collectedExecutionId(entry);
+  const collected = collectedExecutionId(entry);
   if (collected) retained.collectedExecutionId = collected;
   return retained;
 }
@@ -136,7 +133,7 @@ function scanSession(file: string, usage?: ReviewUsageIndex): unknown[] {
  */
 export function readReviewPilotReport(options: ReviewPilotReportOptions): ReviewPilotReport {
   const files = sessionFiles(options.sessionsDir);
-  const usage: ReviewUsageIndex | undefined = secondOpinionPilotActive ? new Map() : undefined;
+  const usage: ReviewUsageIndex = new Map();
   const sessions = files.map((file) => scanSession(file, usage));
   const analyzed = analyzeReviewPilotSessions(sessions, options, usage);
   return {
@@ -146,21 +143,17 @@ export function readReviewPilotReport(options: ReviewPilotReportOptions): Review
     },
     sessions: { scanned: files.length, withRecords: analyzed.sessionsWithRecords },
     coverage: analyzed.coverage,
-    ...(analyzed.selection && { selection: analyzed.selection }),
+    selection: analyzed.selection,
     reviews: analyzed.reviews,
     recovery: analyzed.recovery,
     tasks: analyzed.tasks,
     limits: [
       ...REVIEW_PILOT_REPORT_LIMITS,
-      ...(usage
-        ? [
-            "Additional causes compare each decisive extra with its primary team. Exclusive and group totals require all selected and attempted participants on one branch. Blockers describe reports, not prevented incidents.",
-            "Cost per additional cause includes clean extra runs in the same cohort, excludes primary costs and excluded pairs, and is unavailable for incomplete pricing or zero additional causes.",
-            "Usage covers only Reviews with a completion record. See reviews.excludedUsageTasksWithoutCompletion for excluded tasks with delivered usage.",
-            "Older aggregates and auxiliary calls that Pi combines in one codemode result may hide unpriced calls behind a positive total.",
-            "Reviewer usage excludes the containing Agent's verification costs. Prices may be estimates; totals include only observed prices.",
-          ]
-        : []),
+      "Additional causes compare each decisive extra with its primary team. Exclusive and group totals require all selected and attempted participants on one branch. Blockers describe reports, not prevented incidents.",
+      "Cost per additional cause includes clean extra runs in the same cohort, excludes primary costs and excluded pairs, and is unavailable for incomplete pricing or zero additional causes.",
+      "Usage covers only Reviews with a completion record. See reviews.excludedUsageTasksWithoutCompletion for excluded tasks with delivered usage.",
+      "Older aggregates and auxiliary calls that Pi combines in one codemode result may hide unpriced calls behind a positive total.",
+      "Reviewer usage excludes the containing Agent's verification costs. Prices may be estimates; totals include only observed prices.",
     ],
   };
 }

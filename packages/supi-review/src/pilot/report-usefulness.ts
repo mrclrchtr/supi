@@ -200,7 +200,9 @@ export function summarizeReviewPilotUsefulness(input: {
     totalHits += eligibility.hits.total;
     totalReviews++;
     const taskGroups = new Set(
-      review.completion.tasks.map((task) => comparisonId(taskComparisonKey(task))),
+      review.completion.tasks.map((task) =>
+        comparisonId(taskComparisonKey(task, review.completion)),
+      ),
     );
     for (const id of taskGroups) groupFor(id).reviews++;
     for (const [id, hits] of eligibility.hits.byComparison) groupFor(id).hits += hits;

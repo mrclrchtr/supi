@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { eligiblePrimary, sameOwner, validEvidence } from "../feedback/comparison.ts";
-import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import type { ReviewPilotInput, ReviewPilotOptions } from "./measure.ts";
 import {
@@ -40,7 +39,6 @@ function primaryWorkload(input: ReviewPilotInput): ReviewPilotStartRecord["workl
 
 /** Bind a comparison participant to the owning session without copying arbitrary link text. */
 export function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilotInput) {
-  if (!secondOpinionPilotActive) return undefined;
   const sessionId = options.session.sessionId();
   if (!input.secondOpinion)
     return {

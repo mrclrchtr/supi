@@ -5,9 +5,7 @@ import {
   REVIEW_FEEDBACK_REJECTION_REASONS,
   REVIEW_FEEDBACK_UNAVAILABLE_REASONS,
 } from "../../feedback/assessments.ts";
-import { DUPLICATE_LINK_REJECTION_REASONS } from "../../feedback/duplicate-links.ts";
 import { FINDING_CORRECTNESS, FINDING_RELEVANCE } from "../../feedback/records.ts";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 
 const findingReferenceSchema = Type.Object(
   {
@@ -24,15 +22,13 @@ const assessmentSchema = Type.Object(
     correctness: Type.Enum(FINDING_CORRECTNESS, { type: "string" }),
     relevance: Type.Enum(FINDING_RELEVANCE, { type: "string" }),
     duplicateOf: Type.Optional(
-      secondOpinionPilotActive
-        ? Type.Object(
-            {
-              ...findingReferenceSchema.properties,
-              executionId: Type.Optional(Type.String()),
-            },
-            { additionalProperties: false },
-          )
-        : findingReferenceSchema,
+      Type.Object(
+        {
+          ...findingReferenceSchema.properties,
+          executionId: Type.Optional(Type.String()),
+        },
+        { additionalProperties: false },
+      ),
     ),
   },
   { additionalProperties: false },
@@ -43,9 +39,7 @@ const rejectionSchema = Type.Object(
     taskId: Type.String(),
     findingPosition: Type.Integer({ minimum: 0 }),
     field: Type.Enum(REVIEW_FEEDBACK_REJECTION_FIELDS, { type: "string" }),
-    reason: secondOpinionPilotActive
-      ? Type.Enum(REVIEW_FEEDBACK_REJECTION_REASONS, { type: "string" })
-      : Type.Enum(DUPLICATE_LINK_REJECTION_REASONS, { type: "string" }),
+    reason: Type.Enum(REVIEW_FEEDBACK_REJECTION_REASONS, { type: "string" }),
   },
   { additionalProperties: false },
 );

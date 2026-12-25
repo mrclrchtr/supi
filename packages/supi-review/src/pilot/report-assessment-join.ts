@@ -2,7 +2,6 @@ import { comparisonMembers, submittedAssessments } from "../feedback/comparison.
 import { duplicateLinkRejection } from "../feedback/duplicate-links.ts";
 import type { ReviewFeedbackRecord, ReviewFindingAssessment } from "../feedback/records.ts";
 import { findingReferenceKey } from "../feedback/records.ts";
-import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type { ReviewPilotCompletionRecord, ReviewPilotStartRecord } from "./records.ts";
 import { taskComparisonKey } from "./report-aggregate.ts";
 import type {
@@ -57,7 +56,7 @@ function completionFindings(completion: ReviewPilotCompletionRecord): FindingCon
   const contexts: FindingContext[] = [];
   for (const task of completion.tasks) {
     if (task.status !== "completed" || !task.findings) continue;
-    const comparison = taskComparisonKey(task);
+    const comparison = taskComparisonKey(task, completion);
     for (let findingPosition = 0; findingPosition < task.findings.length; findingPosition++) {
       const taskId = task.taskId;
       contexts.push({
@@ -297,7 +296,6 @@ function comparisonBranches(
   selected: ReadonlyMap<string, string>,
 ) {
   const branches = new Map<string, Set<number>>();
-  if (!secondOpinionPilotActive) return branches;
   let branch = 0;
   for (const { entries, feedback } of branchHistories(input, topologies, owned)) {
     branch++;
@@ -331,7 +329,7 @@ export function joinReviewPilotAssessments(
   for (const completion of observations.values()) {
     const contexts = completionFindings(completion);
     allReports.set(completion.executionId, {
-      measured: secondOpinionPilotActive && completion.role !== undefined,
+      measured: completion.role !== undefined,
       contexts,
       findingKeys: new Set(contexts.map((context) => context.key)),
       effective: new Map(),

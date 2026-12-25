@@ -1,6 +1,5 @@
 import { type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import type { ReviewProfileSummary } from "../../profile-catalogue.ts";
 import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
@@ -74,26 +73,22 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
     {
       target: Type.Optional(targetSchema),
       paths: Type.Optional(scopePathsSchema),
-      ...(secondOpinionPilotActive
-        ? {
-            selectedSlots: Type.Optional(
-              Type.Array(Type.Integer({ minimum: 1, maximum: 2 }), {
-                maxItems: 2,
-                uniqueItems: true,
-                description:
-                  "Pilot: record intended slots on a fresh committed primary change ([] deliberately skips, omitted unknown). Does not launch them.",
-              }),
-            ),
-            primaryExecutionId: Type.Optional(
-              Type.String({
-                minLength: 1,
-                maxLength: 128,
-                description:
-                  "With additionalReviewer only: link to the measured primary Review ID for the same committed change.",
-              }),
-            ),
-          }
-        : {}),
+      selectedSlots: Type.Optional(
+        Type.Array(Type.Integer({ minimum: 1, maximum: 2 }), {
+          maxItems: 2,
+          uniqueItems: true,
+          description:
+            "Pilot: record intended slots on a fresh committed primary change ([] deliberately skips, omitted unknown). Does not launch them.",
+        }),
+      ),
+      primaryExecutionId: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 128,
+          description:
+            "With additionalReviewer only: link to the measured primary Review ID for the same committed change.",
+        }),
+      ),
       additionalReviewer: Type.Optional(
         Type.Integer({
           minimum: 1,

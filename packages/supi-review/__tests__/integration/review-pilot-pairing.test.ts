@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { getTool, getTools } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
+import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../../src/feedback/records.ts";
 import { readReviewPilotEntries, readReviewPilotReport } from "../../src/pilot/report.ts";
 import { analyzeReviewPilotSessions } from "../../src/pilot/report-metrics.ts";
 import {
@@ -16,7 +17,6 @@ import { git } from "../helpers/git.ts";
 import { expectStructuredOutput, numberedFinding } from "../helpers/review-feedback.ts";
 import { pilotRecords } from "../helpers/review-pilot.ts";
 
-vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@earendil-works/pi-coding-agent")>()),
@@ -34,25 +34,121 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-async function setup(pilotEnabled = true) {
+async function setup(pilotEnabled = true, enabled = ["free"]) {
   harness = await reviewHarness(
     sdk,
     {
       pilotEnabled,
-      additionalReviewers: [{ model: "test/free" }, { model: "test/disabled" }],
+      additionalReviewers: [{ model: "test/free" }, { model: "test/second" }],
     },
     { persistentParent: true },
   );
   const current = harness;
   const { cwd, model, modelRegistry } = current.ctx;
   if (!model) throw new Error("Missing test model");
-  writeFileSync(join(cwd, ".pi/settings.json"), JSON.stringify({ enabledModels: ["test/free"] }));
-  modelRegistry.getAvailable = () => [{ ...model, id: "free" }];
+  writeFileSync(
+    join(cwd, ".pi/settings.json"),
+    JSON.stringify({ enabledModels: enabled.map((id) => `test/${id}`) }),
+  );
+  modelRegistry.getAvailable = () => enabled.map((id) => ({ ...model, id }));
   const from = git(cwd, "rev-parse", "HEAD").trim();
   git(cwd, "commit", "-am", "change");
   const target = { committed: { from, to: git(cwd, "rev-parse", "HEAD").trim() } };
   return { current, target };
 }
+
+it.each([true, false])(
+  "persists one assessment submission per Review and credits only the exclusive cause (primary first: %s)",
+  async (primaryFirst) => {
+    const { current, target } = await setup(true, ["free", "second"]);
+    const axes = ["standards", "spec", "states"];
+    const primary = await current.invoke("review_run", {
+      target,
+      tasks: axes.map((id) => task(id)),
+      selectedSlots: [1, 2],
+    });
+    const extra = (additionalReviewer: number, id: string) =>
+      current.invoke("review_run", {
+        target,
+        tasks: [task(id)],
+        additionalReviewer,
+        primaryExecutionId: primary.details.executionId,
+      });
+    const duplicate = await extra(1, "duplicate");
+    const exclusive = await extra(2, "exclusive");
+    await waitForReviewers(current, 5);
+
+    const duplicateOf = {
+      executionId: (primaryFirst ? primary : duplicate).details.executionId,
+      taskId: primaryFirst ? "standards" : "duplicate",
+      findingPosition: 0,
+    };
+    const cause: Record<string, number> = {
+      standards: 0,
+      spec: 1,
+      states: 2,
+      duplicate: 0,
+      exclusive: 3,
+    };
+    const deliver = async (run: typeof primary, ids: string[]) => {
+      const { batchId, executionId } = run.details;
+      const assessments = [];
+      for (const id of ids) {
+        const late = id === (primaryFirst ? "duplicate" : "standards");
+        await submitReview(sdk, current, id, [numberedFinding(cause[id])]);
+        assessments.push({
+          taskId: id,
+          findingPosition: 0,
+          correctness: "confirmed",
+          relevance: late ? "no-longer-applicable" : "relevant",
+          ...(late && { duplicateOf }),
+        });
+      }
+      const result = await current.invoke("agent_result", { batchId, wait: true });
+      expect(text(result)).toContain("review_feedback");
+      const feedback = await current.invoke("review_feedback", { executionId, assessments });
+      expect(expectStructuredOutput(feedback)).toMatchObject({
+        recorded: assessments,
+        rejected: [],
+        missing: [],
+      });
+      expect(text(await current.invoke("agent_result", { batchId }))).not.toContain(
+        "review_feedback",
+      );
+    };
+    if (primaryFirst) await deliver(primary, axes);
+    else await deliver(duplicate, ["duplicate"]);
+    writeFileSync(join(current.ctx.cwd, "tracked.txt"), "fixed\n");
+    await deliver(exclusive, ["exclusive"]);
+    if (primaryFirst) await deliver(duplicate, ["duplicate"]);
+    else await deliver(primary, axes);
+
+    await current.reopenParent();
+    expect(
+      current.manager
+        .getBranch()
+        .filter(
+          (entry) => entry.type === "custom" && entry.customType === REVIEW_FEEDBACK_ENTRY_TYPE,
+        ),
+    ).toHaveLength(3);
+    const file = current.manager.getSessionFile();
+    if (!file) throw new Error("Missing persistent parent");
+    const report = readReviewPilotReport({ sessionsDir: dirname(file) });
+    expect(report.reviews).toMatchObject({ starts: 3, completions: 3 });
+    expect(report.tasks).toMatchObject({
+      total: 5,
+      assessments: { confirmed: 5, missing: 0 },
+      usefulness: { hits: 4 },
+    });
+    expect(report.selection.comparisons).toMatchObject({
+      groups: { samples: 1, additional: 1, additionalBlocking: 1, incomplete: 0 },
+      reviewers: [
+        { slot: 1, modelId: "test/free", additional: 0, exclusive: 0 },
+        { slot: 2, modelId: "test/second", additional: 1, exclusive: 1 },
+      ],
+    });
+  },
+);
 
 it("offers only enabled configured slots for discretionary selection", async () => {
   const { current } = await setup();
@@ -61,7 +157,7 @@ it("offers only enabled configured slots for discretionary selection", async () 
     .filter((tool) => tool.name === "review_run")
     .at(-1)?.description;
   expect(description).toMatch(/1\D+test\/free\W+available\b/);
-  expect(description).toMatch(/2\D+test\/disabled\W+unavailable\b/);
+  expect(description).toMatch(/2\D+test\/second\W+unavailable\b/);
 });
 
 it.each(["print", "json"] as const)(
@@ -514,7 +610,7 @@ it("retains a selected slot's failed model resolution before session creation", 
       status: "failed",
       tasks: [],
       linkStatus: "ok",
-      reviewer: { modelId: "test/disabled" },
+      reviewer: { modelId: "test/second" },
     },
   ]);
   await waitForReviewers(current, 1);

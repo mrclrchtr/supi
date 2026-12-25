@@ -1,5 +1,5 @@
 import { combineAgentRunUsage } from "@mrclrchtr/supi-agent-runtime/api";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
   pilotEntry,
@@ -7,8 +7,6 @@ import {
   temporaryDirectories,
   writeSessionEntries,
 } from "../helpers/review-pilot.ts";
-
-vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
 
 const tempDir = temporaryDirectories();
 const reviewer = {

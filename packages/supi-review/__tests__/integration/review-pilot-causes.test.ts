@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
   feedbackEntry,
@@ -12,7 +12,6 @@ import {
   writeSessionEntries,
 } from "../helpers/review-pilot.ts";
 
-vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
 const temporary = temporaryDirectories();
 const time = "2026-01-01T10:00:00Z";
 const evidence = { fromCommit: "a".repeat(40), toCommit: "b".repeat(40), diffHash: "c".repeat(64) };
@@ -26,20 +25,33 @@ function review(
   findings: PilotFindingSpec[] = [],
   {
     selectedSlots,
+    modelId = `provider/${slot}`,
+    timeout = false,
     executionId = slot ? `${primary}-${slot}` : primary,
-  }: { selectedSlots?: number[]; executionId?: string } = {},
+  }: { selectedSlots?: number[]; executionId?: string; modelId?: string; timeout?: boolean } = {},
 ) {
   const [start, completion] = pilotReviewRecords({
     executionId,
     startedAt: time,
-    reviewer: { modelId: `provider/${slot}` },
+    reviewer: { modelId },
     tasks: [
-      pilotTaskObservation({
-        taskId: "same",
-        modelId: `provider/${slot}`,
-        profile: null,
-        findings,
-      }),
+      timeout
+        ? {
+            taskId: "same",
+            modelId,
+            profile: null,
+            mode: "change",
+            status: "timeout",
+            durationMs: 60_000,
+            requestedThinkingLevel: "max",
+            effectiveThinkingLevel: "high",
+          }
+        : pilotTaskObservation({
+            taskId: "same",
+            modelId,
+            profile: null,
+            findings,
+          }),
     ],
   });
   const identity = {
@@ -255,6 +267,38 @@ function usage(executionId: string, total: number, unpricedItems = 0) {
     },
   };
 }
+
+it("separates same-model custom task metrics by primary and second opinion slot", () => {
+  const sessionsDir = temporary("pilot-role-");
+  const shared = { modelId: "provider/shared" };
+  writeSessionEntries(sessionsDir, "a.jsonl", [
+    ...review("p", 0, [], shared),
+    usage("p", 5),
+    ...review("p", 1, [{}], shared),
+    usage("p-1", 2),
+    feedbackEntry(reviewFeedbackRecord("p-1", time, [confirmed])),
+    ...review("p", 2, [], { ...shared, timeout: true }),
+    usage("p-2", 3),
+  ]);
+  const { comparisons } = readReviewPilotReport({ sessionsDir }).tasks;
+  expect(comparisons).toHaveLength(3);
+  expect(comparisons.find(({ comparison }) => comparison.role === "primary")).toMatchObject({
+    usage: { cost: { total: 5 } },
+    outcomes: { timeout: 0 },
+  });
+  expect(comparisons.find(({ comparison }) => comparison.slot === 1)).toMatchObject({
+    comparison: { role: "additional" },
+    assessments: { confirmed: 1 },
+    usefulness: { hits: 1, reviews: 1 },
+    runtimeMs: { samples: 1, medianMs: 1_000 },
+  });
+  expect(comparisons.find(({ comparison }) => comparison.slot === 2)).toMatchObject({
+    comparison: { role: "additional" },
+    usage: { cost: { total: 3 } },
+    outcomes: { timeout: 1 },
+    runtimeMs: { medianMs: 60_000 },
+  });
+});
 
 it("counts a retry's cause once per slot, pricing successful attempts apart from failures", () => {
   const sessionsDir = temporary("pilot-retry-");

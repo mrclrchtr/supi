@@ -1,26 +1,19 @@
 import type { Static } from "typebox";
 import { Type } from "typebox";
 import { FINDING_CORRECTNESS, FINDING_RELEVANCE } from "../../feedback/records.ts";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 
 const localTarget = {
   taskId: Type.String({ minLength: 1 }),
   findingPosition: Type.Integer({ minimum: 0 }),
 };
-const duplicateTarget = secondOpinionPilotActive
-  ? Type.Object(
-      { ...localTarget, executionId: Type.Optional(Type.String({ minLength: 1 })) },
-      {
-        additionalProperties: false,
-        description:
-          "Same cause in this Review, or supply executionId for another complete report in the same comparison.",
-      },
-    )
-  : Type.Object(localTarget, {
-      additionalProperties: false,
-      description:
-        "Another finding in the same Review, including across tasks, that is an obvious duplicate.",
-    });
+const duplicateTarget = Type.Object(
+  { ...localTarget, executionId: Type.Optional(Type.String({ minLength: 1 })) },
+  {
+    additionalProperties: false,
+    description:
+      "Same cause in this Review, or supply executionId for another complete report in the same comparison.",
+  },
+);
 
 const assessmentSchema = Type.Object(
   {

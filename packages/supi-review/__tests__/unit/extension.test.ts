@@ -10,9 +10,8 @@ const mocks = vi.hoisted(() => ({
   syncReviewAgentTools: vi.fn(() => ({ agentToolEnabled: true })),
 }));
 
-vi.mock("../../src/config.ts", () => ({
-  loadReviewAvailabilityConfig: () => ({ footerIndicator: true }),
-  REVIEW_CONFIG_SECTION: "review",
+vi.mock("../../src/config.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/config.ts")>()),
   registerReviewSettings: mocks.registerReviewSettings,
   syncReviewAgentTools: mocks.syncReviewAgentTools,
 }));

@@ -1,5 +1,4 @@
 import { feedbackEntryData, parseReviewFeedbackRecord } from "../feedback/record-validation.ts";
-import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import type {
   ReviewPilotCompletionRecord,
   ReviewPilotStartRecord,
@@ -74,7 +73,7 @@ interface ComparisonAccumulator extends TaskMetricsAccumulator, ContextAccumulat
 /** Aggregate result of analyzing saved pilot sessions. */
 export interface ReviewPilotSessionAnalysis {
   readonly sessionsWithRecords: number;
-  readonly selection?: ReturnType<typeof summarizeSelection>;
+  readonly selection: ReturnType<typeof summarizeSelection>;
   readonly coverage: ReviewPilotReportCoverage;
   readonly reviews: ReviewPilotReviewSummary;
   readonly recovery: ReviewPilotRecoverySummary;
@@ -121,7 +120,7 @@ function addTaskToComparison(
   task: ReviewPilotTaskObservation,
   usage?: ReviewUsageIndex,
 ): void {
-  const comparison = taskComparisonKey(task);
+  const comparison = taskComparisonKey(task, completion);
   const id = comparisonId(comparison);
   let group = groups.get(id);
   if (!group) {
@@ -150,7 +149,9 @@ function compareComparisonGroups(
     compareText(left.comparison.effectiveThinkingLevel, right.comparison.effectiveThinkingLevel) ||
     compareProfiles(left.comparison.profile, right.comparison.profile) ||
     compareText(left.comparison.mode, right.comparison.mode) ||
-    compareText(left.comparison.recovery, right.comparison.recovery)
+    compareText(left.comparison.recovery, right.comparison.recovery) ||
+    compareText(left.comparison.role ?? "", right.comparison.role ?? "") ||
+    (left.comparison.slot ?? 0) - (right.comparison.slot ?? 0)
   );
 }
 
@@ -307,7 +308,6 @@ function processPilotEntry(
   const selected = inWindow(record.startedAt, window);
   if (!selected) {
     state.coverage.outsideWindow++;
-    if (!secondOpinionPilotActive) return false;
     if (record.kind === "review-completion" && !state.outsideCompletions.has(record.executionId))
       state.outsideCompletions.set(record.executionId, record);
   }
@@ -389,9 +389,7 @@ export function analyzeReviewPilotSessions(
   const tasks = summarizeTasks(state, recovery, joinedReviews, usefulness);
   return {
     sessionsWithRecords: sourcesWithRecords.size,
-    ...(secondOpinionPilotActive && {
-      selection: summarizeSelection({ ...state, joinedReviews, sessions, branches }),
-    }),
+    selection: summarizeSelection({ ...state, joinedReviews, sessions, branches }),
     coverage: state.coverage,
     reviews: summarizeReviews(state.starts, state.completions, usage),
     recovery: finalizeRecovery(recovery),

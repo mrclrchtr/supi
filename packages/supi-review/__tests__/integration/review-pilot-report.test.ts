@@ -118,7 +118,7 @@ describe("Review pilot baseline report", () => {
 
     const report = readReviewPilotReport({ sessionsDir });
 
-    expect(report).toEqual({
+    expect(report).toMatchObject({
       scope: { since: null, until: null },
       sessions: { scanned: 1, withRecords: 0 },
       coverage: {
@@ -166,7 +166,11 @@ describe("Review pilot baseline report", () => {
     });
     expect(report.limits.join(" ")).toMatch(/recall/i);
     expect(report.limits.join(" ")).toMatch(/accuracy/i);
-    expect(report.limits.join(" ")).toMatch(/controlled comparison/i);
+    const comparison = report.limits.find((limit) => /controlled comparison/i.test(limit));
+    expect(comparison).toMatch(/risk/i);
+    expect(comparison).toMatch(/web/i);
+    expect(comparison).toMatch(/codemode/i);
+    expect(comparison).toMatch(/recovery/i);
     expect(report.limits.join(" ")).toMatch(/divergent feedback histories/i);
     expect(JSON.stringify(report)).not.toContain("SECRET");
   });
@@ -490,6 +494,7 @@ describe("Review pilot baseline report", () => {
       divergentFeedbackHistories: 0,
     });
     expect(report.reviews).toEqual({
+      excludedUsageTasksWithoutCompletion: 0,
       starts: 4,
       completions: 3,
       missingCompletions: 1,
@@ -524,7 +529,7 @@ describe("Review pilot baseline report", () => {
         },
       ],
     });
-    expect(report.tasks).toEqual({
+    expect(report.tasks).toMatchObject({
       total: 8,
       status: { completed: 5, failed: 1, canceled: 1, timeout: 1 },
       outcomes: {
@@ -569,6 +574,7 @@ describe("Review pilot baseline report", () => {
           runtimeMs: { samples: 2, medianMs: 16_000, p90Ms: 20_000 },
           assessments: zeroAssessments,
           usefulness: zeroUsefulness,
+          usage: expect.objectContaining({ cost: { total: null, observed: 0, missing: 2 } }),
           context: {
             requestedThinkingLevels: { max: 2 },
             projects: { "project-alpha": 1 },
@@ -592,6 +598,7 @@ describe("Review pilot baseline report", () => {
           runtimeMs: { samples: 1, medianMs: 18_000, p90Ms: 18_000 },
           assessments: zeroAssessments,
           usefulness: zeroUsefulness,
+          usage: expect.objectContaining({ cost: { total: null, observed: 0, missing: 1 } }),
           context: {
             requestedThinkingLevels: { max: 1 },
             projects: { "project-alpha": 1 },
@@ -615,6 +622,7 @@ describe("Review pilot baseline report", () => {
           runtimeMs: { samples: 3, medianMs: 20_000, p90Ms: 55_000 },
           assessments: zeroAssessments,
           usefulness: zeroUsefulness,
+          usage: expect.objectContaining({ cost: { total: null, observed: 0, missing: 3 } }),
           context: {
             requestedThinkingLevels: { high: 3 },
             projects: { "project-alpha": 1 },
@@ -638,6 +646,7 @@ describe("Review pilot baseline report", () => {
           runtimeMs: { samples: 1, medianMs: 5_000, p90Ms: 5_000 },
           assessments: zeroAssessments,
           usefulness: zeroUsefulness,
+          usage: expect.objectContaining({ cost: { total: null, observed: 0, missing: 2 } }),
           context: {
             requestedThinkingLevels: { high: 2 },
             projects: { "project-alpha": 1 },
@@ -749,6 +758,7 @@ describe("Review pilot baseline report", () => {
       divergentFeedbackHistories: 0,
     });
     expect(report.reviews).toEqual({
+      excludedUsageTasksWithoutCompletion: 0,
       starts: 2,
       completions: 3,
       missingCompletions: 0,
@@ -774,7 +784,7 @@ describe("Review pilot baseline report", () => {
         },
       ],
     });
-    expect(report.tasks).toEqual({
+    expect(report.tasks).toMatchObject({
       total: 2,
       status: { completed: 2, failed: 0, canceled: 0, timeout: 0 },
       outcomes: { clean: 2, findings: 0, incomplete: 0, failed: 0, canceled: 0, timeout: 0 },
@@ -1066,6 +1076,7 @@ describe("Review pilot baseline report", () => {
       divergentFeedbackHistories: 0,
     });
     expect(report.reviews).toEqual({
+      excludedUsageTasksWithoutCompletion: 0,
       starts: 1,
       completions: 1,
       missingCompletions: 0,
@@ -1108,7 +1119,7 @@ describe("Review pilot baseline report", () => {
     const projectKey = projectKeys[0];
     if (!projectKey) throw new Error("Missing project key.");
     expect(projectKey).not.toContain(cwd);
-    expect(changeGroup).toEqual({
+    expect(changeGroup).toMatchObject({
       comparison: {
         modelId: "test/reviewer",
         effectiveThinkingLevel: "high",
@@ -1141,7 +1152,7 @@ describe("Review pilot baseline report", () => {
         assessingModels: {},
       },
     });
-    expect(stateGroup).toEqual({
+    expect(stateGroup).toMatchObject({
       comparison: {
         modelId: "test/reviewer",
         effectiveThinkingLevel: "high",

@@ -2,7 +2,6 @@ import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-ag
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
@@ -154,8 +153,7 @@ export function collectReviewBatch(
         batchId: handle.batchId,
         delivery,
       },
-      feedbackAvailable:
-        options.feedbackAvailable !== false && !(secondOpinionPilotActive && previouslyComplete),
+      feedbackAvailable: options.feedbackAvailable !== false && !previouslyComplete,
       ...(prepared ? { storedResults: prepared } : {}),
     });
     return {

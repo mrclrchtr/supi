@@ -4,7 +4,6 @@ import type {
   ReviewPilotStartRecord,
 } from "../pilot/records.ts";
 import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "../pilot/report-records.ts";
-import { secondOpinionPilotActive } from "../pilot-rollout.ts";
 import { reviewBatchToolResult } from "../review-session-entry.ts";
 import type { ReviewFeedbackRecord } from "./records.ts";
 
@@ -170,7 +169,6 @@ export function comparisonMembers(branch: readonly unknown[]) {
   const members = new Map<string, string>();
   const pending = new Map<string, string>();
   const owners = new Map<string, string>();
-  if (!secondOpinionPilotActive) return { members, pending, owners };
   const records = observations(branch);
   const collected = new Set(
     branch.map(

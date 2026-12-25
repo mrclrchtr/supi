@@ -12,6 +12,7 @@ import {
   type SupiProjectTrust,
   supiProjectTrust,
 } from "@mrclrchtr/supi-core/config";
+import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { LocalReviewAuditStore } from "./audit/local-review-audit-store.ts";
 import { registerReviewBatchOwner } from "./background/owner.ts";
 import {
@@ -54,7 +55,9 @@ export default function reviewExtension(
   pi.on("session_tree", (_event, ctx) =>
     followUpClaims.reconcile(ctx.sessionManager.getBranch(), true),
   );
+  let refreshPilotGuidance: ((enabled: boolean) => void) | undefined;
   pi.on("session_shutdown", () => {
+    refreshPilotGuidance = undefined;
     activeContext = undefined;
     followUpClaims.clear();
   });
@@ -81,6 +84,7 @@ export default function reviewExtension(
   const indicator = registerReviewIndicator(pi, batchOwner);
   registerReviewSettings(pi, (config, cwd, trust) => {
     syncCollectionTools(config, cwd, trust);
+    refreshPilotGuidance?.(config.pilotEnabled);
     indicator.setEnabled(config.footerIndicator);
   });
   registerReviewAuditTool(pi, auditStore);
@@ -89,23 +93,36 @@ export default function reviewExtension(
     notifyIgnoredSupiProjectSettings(ctx);
     const trust = supiProjectTrust(ctx);
     const profiles = await discoverReviewProfiles(ctx.cwd, trust);
-    registerReviewRunTool(
-      pi,
-      {
-        localAuditStore: auditStore,
-        registry,
-        batchOwner,
-        indicator,
-        pilot: {
-          session: pilotSession,
-          ...(options.pilotClock ? { now: options.pilotClock } : {}),
+    const registerRun = () =>
+      registerReviewRunTool(
+        pi,
+        {
+          localAuditStore: auditStore,
+          registry,
+          batchOwner,
+          indicator,
+          pilot: {
+            session: pilotSession,
+            ...(options.pilotClock ? { now: options.pilotClock } : {}),
+          },
+          followUpClaims,
         },
-        followUpClaims,
-      },
-      profiles,
-      ctx,
-    );
-    syncCollectionTools(syncReviewAgentTools(pi, ctx.cwd, trust), ctx.cwd, trust);
+        profiles,
+        ctx,
+      );
+    registerRun();
+    const config = syncReviewAgentTools(pi, ctx.cwd, trust);
+    syncCollectionTools(config, ctx.cwd, trust);
+    let pilotEnabled = config.pilotEnabled;
+    refreshPilotGuidance = (enabled) => {
+      if (enabled === pilotEnabled) return;
+      // Dynamic registration can reactivate every --tools match, including disabled tools.
+      const active = new Set(pi.getActiveTools());
+      registerRun();
+      const reactivated = pi.getActiveTools().filter((name) => !active.has(name));
+      setToolsActive(pi, reactivated, false);
+      pilotEnabled = enabled;
+    };
   });
   registerAgentCleanupCommand(pi);
 }

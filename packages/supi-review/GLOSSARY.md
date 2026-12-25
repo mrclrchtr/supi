@@ -152,6 +152,22 @@ _Avoid_: Reviewer Session, review rerun, fixing
 One execution request that supplies a Review Target and a complete set of Review Tasks.
 _Avoid_: separate execution mode, review batch
 
+**Primary Review**:
+The main **Review** whose **Task Verdicts** stand independently of any **Second Opinion**.
+
+**Second Opinion**:
+An independent **Background Review** of a committed change by a configured reviewer, requested on its own or paired with a **Primary Review**.
+_Avoid_: recovery attempt, extra primary task
+
+**Review Comparison**:
+A **Primary Review** and the **Second Opinions** linked to it for the same frozen change.
+
+**Additional Cause**:
+A confirmed underlying problem reported by a **Second Opinion** but not by the **Primary Review**, even if it has since been fixed.
+
+**Exclusive Cause**:
+An **Additional Cause** reported by only one participating reviewer slot in a complete **Review Comparison**.
+
 **Background Review**:
 A Review whose caller continues once the Review Workspace is frozen and prepared, while its Review Tasks run as one Background Run Batch. Its single Completion Notice arrives when every task is terminal, and the Post-Review Policy applies only to the complete collected result.
 _Avoid_: async review, detached review, partial review

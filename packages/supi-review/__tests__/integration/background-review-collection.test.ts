@@ -7,7 +7,6 @@ import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { summarizeReviewBranch } from "../../src/indicator/state.ts";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
-import * as rollout from "../../src/pilot-rollout.ts";
 import {
   finding,
   reviewerInputs,
@@ -373,8 +372,7 @@ describe("collecting a Background Review", () => {
     expect(failureReason).not.toMatch(/follow-up/i);
   });
 
-  it.each([false, true])("isolates extras without fallback, rollout=%s", async (active) => {
-    if (active) vi.spyOn(rollout, "secondOpinionPilotActive", "get").mockReturnValue(true);
+  it("isolates extras without fallback", async () => {
     harness = await reviewHarness(sdk, {
       additionalReviewers: [{ model: "test/free" }],
       recoveryModel: "test/paid",
@@ -431,7 +429,7 @@ describe("collecting a Background Review", () => {
     });
     expect(opinion.details).not.toHaveProperty("results.0.checkpoint");
     expect(text(opinion)).toContain('kind="second-opinion"');
-    expect(text(opinion).includes('policy="verify"')).toBe(active);
+    expect(text(opinion)).toContain('policy="verify"');
     expect(text(opinion)).not.toContain("review_feedback");
     const summary = summarizeReviewBranch(current.manager.getBranch());
     expect(summary.collected.has(batchId)).toBe(true);
@@ -439,7 +437,6 @@ describe("collecting a Background Review", () => {
   });
 
   it("assesses a standalone second opinion after the primary finding was fixed", async () => {
-    vi.spyOn(rollout, "secondOpinionPilotActive", "get").mockReturnValue(true);
     harness = await reviewHarness(sdk, {
       additionalReviewers: [{ model: "test/free" }],
       pilotEnabled: true,

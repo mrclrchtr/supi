@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { ReviewPilotStartRecord } from "../../src/pilot/records.ts";
 import { readReviewPilotReport } from "../../src/pilot/report.ts";
 import {
@@ -12,7 +12,6 @@ import {
   writeSessionEntries,
 } from "../helpers/review-pilot.ts";
 
-vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
 const tempDir = temporaryDirectories();
 const evidence = { fromCommit: "a".repeat(40), toCommit: "b".repeat(40), diffHash: "c".repeat(64) };
 const clean = pilotTaskObservation({ taskId: "same", profile: null });

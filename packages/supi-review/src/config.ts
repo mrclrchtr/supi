@@ -48,7 +48,12 @@ export interface ReviewConfig extends Record<string, unknown> {
   bootstrapCommand: string;
   /** Default containing-Agent behavior after a review returns findings. */
   postReviewPolicy: PostReviewPolicy;
-  /** Measure Reviews locally and expose Finding Assessments through review_feedback. */
+  /**
+   * Measure Reviews locally and enable review_feedback. The agent may use up to two configured
+   * reviewer slots for committed changes and send private evidence to providers without
+   * another prompt. Retries and repeated Reviews can add billed calls.
+   * Local reviewer replay is a separate opt-in.
+   */
   pilotEnabled: boolean;
   /** Show the Review Indicator in the footer. */
   footerIndicator: boolean;
@@ -293,7 +298,7 @@ export function registerReviewSettings(
           key: "pilotEnabled",
           label: "Review pilot",
           description:
-            "Measure Reviews locally and let the agent record Finding Assessments with review_feedback after a complete Review. Needs Agent tools; adds no extra runs or replay consent.",
+            "Measure Reviews locally and enable review_feedback (needs Agent tools). The agent may use up to two configured reviewer slots for committed changes and send private evidence to providers without another prompt. Retries and repeated Reviews can add billed calls. Local replay is separate.",
         },
         {
           kind: "boolean" as const,

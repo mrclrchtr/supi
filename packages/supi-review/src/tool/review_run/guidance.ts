@@ -3,14 +3,14 @@ import type { additionalSlotSnapshot } from "./additional.ts";
 export const toolDescription =
   "Run independent inspection-only code reviews or repository-state audits against defined criteria in one frozen snapshot. Return structured findings, criteria coverage, full verdicts or partial verification outcomes, and conversation references for completed tasks. In TUI and RPC it runs in the background by default; after the completion notice, collect the report with agent_result instead of polling. Use continue for full reassessment, verify for partial fix checks on the same change assignment, or a fresh review for independent judgment. Both saved selectors keep the original base. Not for general repository exploration or implementation.";
 
-/** Session-start snapshot only. Each launch rechecks trust, configuration and model access. */
+/** Registration snapshot only. Each launch rechecks trust, configuration and model access. */
 export function reviewDescription(snapshot: ReturnType<typeof additionalSlotSnapshot>) {
   const slots = snapshot.map(
     ({ slot, model, available }) =>
       `${slot}: ${model} (${available ? "available" : "unavailable"})`,
   );
   if (!slots.length) return toolDescription;
-  return `${toolDescription} Review Pilot slots at session start: ${slots.join(", ")}. For each fresh committed change choose zero, one or both available slots by risk, uncertainty and likely independent value. Respect instructions, trust and provider permissions, including for private repositories: evidence may reach providers without a prompt. Launch each separately in background with primaryExecutionId from the primary start, its full committed from/to and independent inline instructions, never others' conclusions. Don't wait for extras to collect, assess or act on the primary.`;
+  return `${toolDescription} Review Pilot slots: ${slots.join(", ")}. For a fresh committed change record zero, one or both available slots in selectedSlots by risk, uncertainty and likely independent value. Respect instructions, trust and provider permissions, including for private repositories: evidence may reach providers without a prompt. Unless explicitly requested, launch only with the pilot on and a measured primary Review ID. Pass it as primaryExecutionId in each separate background call with the same full committed from/to and independent inline instructions, never others' conclusions. Don't wait for extras to collect, assess or act on the primary.`;
 }
 
 export const promptSnippet = "Run independent inspection-only reviews or follow-ups";

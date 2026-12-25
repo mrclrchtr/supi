@@ -1,4 +1,4 @@
-import type { ReviewPilotTaskObservation } from "./records.ts";
+import type { ReviewPilotCompletionRecord, ReviewPilotTaskObservation } from "./records.ts";
 import type {
   ReviewPilotComparisonKey,
   ReviewPilotRate,
@@ -121,9 +121,14 @@ function recoveryGrouping(task: ReviewPilotTaskObservation): ReviewPilotRecovery
   return task.recovery ? "attempted" : "none";
 }
 
-/** Comparable comparison key of one observed task. */
-export function taskComparisonKey(task: ReviewPilotTaskObservation): ReviewPilotComparisonKey {
+/** Keep identical model settings separate across the primary Review and each extra slot. */
+export function taskComparisonKey(
+  task: ReviewPilotTaskObservation,
+  participant: Pick<ReviewPilotCompletionRecord, "role" | "slot">,
+): ReviewPilotComparisonKey {
   return {
+    ...(participant.role && { role: participant.role }),
+    ...(participant.role === "additional" && { slot: participant.slot }),
     modelId: task.modelId,
     effectiveThinkingLevel: task.effectiveThinkingLevel,
     profile: task.profile,
@@ -135,6 +140,8 @@ export function taskComparisonKey(task: ReviewPilotTaskObservation): ReviewPilot
 /** Stable map key for one comparison key. */
 export function comparisonId(key: ReviewPilotComparisonKey): string {
   return JSON.stringify([
+    key.role,
+    key.slot,
     key.modelId,
     key.effectiveThinkingLevel,
     key.profile,

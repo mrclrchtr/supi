@@ -5,7 +5,6 @@ import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from ".
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import { beginReviewPilot } from "../../pilot/measure.ts";
-import { secondOpinionPilotActive } from "../../pilot-rollout.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
 import { additionalReview, supportsBackgroundReview } from "./additional.ts";
@@ -117,7 +116,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
   } catch (error) {
     if (handle) await handle.stop();
     else {
-      if (secondOpinionPilotActive) prepared.review.pilot?.settleBeforeTaskExecution("failed");
+      prepared.review.pilot?.settleBeforeTaskExecution("failed");
       await prepared.review.workspace.cleanup();
     }
     throw error;
@@ -310,7 +309,7 @@ async function runBackgroundReviewCall(input: {
     });
     const started = await startBackgroundReview({
       preparing: () => {
-        if (secondOpinionPilotActive && input.secondOpinion) signal?.throwIfAborted();
+        if (input.secondOpinion) signal?.throwIfAborted();
         preparing = true;
       },
       callId,
@@ -326,13 +325,7 @@ async function runBackgroundReviewCall(input: {
   } catch (error) {
     for (const { claim } of claims) claim.release();
     // Only preflight failures need a record here. Preparation owns all later outcomes.
-    if (
-      !preparing &&
-      secondOpinionPilotActive &&
-      input.secondOpinion &&
-      config.pilotEnabled &&
-      options.pilot
-    ) {
+    if (!preparing && input.secondOpinion && config.pilotEnabled && options.pilot) {
       const pilot = beginReviewPilot(
         { ...options.pilot, delivery: "background" },
         {

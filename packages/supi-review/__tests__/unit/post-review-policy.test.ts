@@ -243,18 +243,15 @@ describe("post-review policy", () => {
     }
   });
 
-  it("requests Finding Assessments only for a measured Review and never under report policy", () => {
+  it("requests Finding Assessments only for an available measured Review", () => {
     const measured = { ...makeDetails(), executionId: "review-execution" };
-    for (const policy of ["ask", "verify", "verify-and-fix", "fix"] as const) {
+    for (const policy of ["ask", "verify", "verify-and-fix", "fix", "report"] as const) {
       const instruction = buildPostReviewInstruction(policy, measured, output) ?? "";
       expect(instruction).toContain("review_feedback");
       expect(instruction).toContain('"review-execution"');
-    }
-    expect(buildPostReviewInstruction("report", measured, output)).not.toContain("review_feedback");
-    expect(buildPostReviewInstruction("verify", makeDetails(), output)).not.toContain(
-      "review_feedback",
-    );
-    for (const policy of ["ask", "verify", "verify-and-fix", "fix"] as const) {
+      expect(buildPostReviewInstruction(policy, makeDetails(), output)).not.toContain(
+        "review_feedback",
+      );
       const unavailable = buildPostReviewInstruction(policy, measured, output, {
         feedbackAvailable: false,
       });

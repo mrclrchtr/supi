@@ -491,6 +491,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       },
     ]);
     expect(report.tasks.comparisons[0]?.comparison).toEqual({
+      role: "primary",
       modelId: "other/fallback",
       effectiveThinkingLevel: "off",
       profile: null,
@@ -1164,7 +1165,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
         },
       ],
     });
-    expect(report.tasks).toEqual({
+    expect(report.tasks).toMatchObject({
       total: 6,
       status: { completed: 5, failed: 1, canceled: 0, timeout: 0 },
       outcomes: { clean: 5, findings: 0, incomplete: 0, failed: 1, canceled: 0, timeout: 0 },

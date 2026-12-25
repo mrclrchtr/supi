@@ -328,7 +328,7 @@ it("filters by checkout family, delivery window and profile, separating continua
   const result = history(
     [
       report(1),
-      report(2),
+      report(2, { usage: { totalTokens: 10, cost: { total: 0.1, unpricedItems: 1 } } }),
       followUp,
       other,
       spec,

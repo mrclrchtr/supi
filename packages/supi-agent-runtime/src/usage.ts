@@ -310,6 +310,7 @@ function subtractUsage(after: Usage | undefined, before: Usage | undefined): Usa
       cacheRead: difference(after.cost.cacheRead, before?.cost.cacheRead),
       cacheWrite: difference(after.cost.cacheWrite, before?.cost.cacheWrite),
       total: difference(after.cost.total, before?.cost.total),
+      ...unpricedDelta(after, before),
       totalFromProvider: isProviderReportedUsageDelta(after, before),
     },
   };

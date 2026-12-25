@@ -121,11 +121,13 @@ function formatContext(context) {
 
 function groupColumns(comparison) {
   return {
+    role: comparison.role ?? "unknown",
+    slot: comparison.slot ?? "-",
     model: comparison.modelId,
-    effectiveLevel: comparison.effectiveThinkingLevel,
+    effectiveLevel: comparison.effectiveThinkingLevel ?? "unknown",
     profile: comparison.profile ?? "(custom)",
     mode: comparison.mode,
-    recovery: comparison.recovery,
+    recovery: comparison.recovery ?? "unknown",
   };
 }
 
@@ -137,7 +139,47 @@ function groupKey(comparison) {
     columns.profile,
     columns.mode,
     columns.recovery,
+    columns.role,
+    columns.slot,
   ].join(" | ");
+}
+
+function formatCauses(cohort) {
+  return (
+    `additional ${cohort.additional ?? "unavailable"} (blocking ${cohort.additionalBlocking ?? "unavailable"}, n=${cohort.samples}); ` +
+    `${formatUsage({ cost: cohort.cost })}; cost per additional cause ${cohort.costPerAdditional ?? "unavailable"}`
+  );
+}
+
+function printSelection({ changes, primaries, additional, excluded, comparisons }) {
+  console.log(
+    `Distinct changes: ${formatCounts(changes)}; primary decisions: ${formatCounts(primaries)}`,
+  );
+  console.log(`Second opinions: ${formatCounts(additional)}; excluded: ${formatCounts(excluded)}`);
+  const { groups, reviewers, excludedPairs, absentSlots } = comparisons;
+  console.log(
+    `Distinct causes across slots: ${formatCauses(groups)}; incomplete groups ${groups.incomplete}; ` +
+      `excluded pairs ${excludedPairs}; selected slots without attempts ${absentSlots}`,
+  );
+  for (const reviewer of reviewers) {
+    console.log(
+      `  Slot ${reviewer.slot} [${groupKey(reviewer)}] with slots ${reviewer.participatingSlots.join(", ")} ` +
+        `against primary team [${reviewer.primaryTeam.map(groupKey).join("; ")}]: ${formatCauses(reviewer)}; ` +
+        `exclusive ${reviewer.exclusive ?? "unavailable"} (blocking ${reviewer.exclusiveBlocking ?? "unavailable"}, n=${reviewer.exclusiveSamples}); ` +
+        `excluded pairs ${reviewer.excludedPairs}, ${formatUsage({ cost: reviewer.excludedCost })}`,
+    );
+    printAssessments(reviewer.assessments);
+  }
+}
+
+function printAssessments(assessments) {
+  console.log(
+    `Assessments: ${assessments.reported} reported; confirmed ${assessments.confirmed}, ` +
+      `refuted ${assessments.refuted}, uncertain ${assessments.uncertain}, ` +
+      `unverified ${assessments.unverified}, missing ${assessments.missing}; ` +
+      `coverage ${formatRate(assessments.coverage)}, decisive ${formatRate(assessments.decisiveCoverage)}, ` +
+      `confirmation rate ${formatRate(assessments.confirmationRate)}`,
+  );
 }
 
 function printReport(report) {
@@ -151,15 +193,7 @@ function printReport(report) {
       `${report.coverage.divergentFeedbackHistories} divergent feedback histories)\n`,
   );
 
-  if (report.selection) {
-    const { changes, primaries, additional, excluded } = report.selection;
-    console.log(
-      `Distinct changes: ${formatCounts(changes)}; primary decisions: ${formatCounts(primaries)}`,
-    );
-    console.log(
-      `Second opinions: ${formatCounts(additional)}; excluded: ${formatCounts(excluded)}`,
-    );
-  }
+  printSelection(report.selection);
 
   const reviews = report.reviews;
   console.log(
@@ -194,14 +228,7 @@ function printReport(report) {
       `runtime ${formatTiming(tasks.runtimeMs)}`,
   );
   if (tasks.usage) console.log(`Reviewer usage: ${formatUsage(tasks.usage)}`);
-  const assessments = tasks.assessments;
-  console.log(
-    `Assessments: ${assessments.reported} reported; confirmed ${assessments.confirmed}, ` +
-      `refuted ${assessments.refuted}, uncertain ${assessments.uncertain}, ` +
-      `unverified ${assessments.unverified}, missing ${assessments.missing}; ` +
-      `coverage ${formatRate(assessments.coverage)}, decisive ${formatRate(assessments.decisiveCoverage)}, ` +
-      `confirmation rate ${formatRate(assessments.confirmationRate)}`,
-  );
+  printAssessments(tasks.assessments);
   const usefulness = tasks.usefulness;
   console.log(
     `Usefulness: ${usefulness.hits} observed relevant hits over ${usefulness.reviews} eligible Reviews; ` +

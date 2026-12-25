@@ -69,8 +69,9 @@ function taskKeys(start: ReviewPilotStartRecord, review?: ReviewPilotJoinedRevie
   return start.tasks.map(({ taskId, startingModelId, profile, mode }) => {
     const task = review?.completion.tasks.find((item) => item.taskId === taskId);
     return task
-      ? taskComparisonKey(task)
+      ? taskComparisonKey(task, start)
       : {
+          role: start.role,
           modelId: startingModelId ?? start.reviewer.modelId,
           effectiveThinkingLevel: null,
           profile,

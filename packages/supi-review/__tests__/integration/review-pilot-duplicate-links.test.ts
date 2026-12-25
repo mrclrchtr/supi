@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { readReviewPilotEntries, readReviewPilotReport } from "../../src/pilot/report.ts";
 import { analyzeReviewPilotSessions } from "../../src/pilot/report-metrics.ts";
 import {
@@ -12,7 +12,6 @@ import {
   writeSessionEntries,
 } from "../helpers/review-pilot.ts";
 
-vi.mock("../../src/pilot-rollout.ts", () => ({ secondOpinionPilotActive: true }));
 const temporary = temporaryDirectories();
 const time = "2026-01-01T10:00:00Z";
 const evidence = { fromCommit: "a".repeat(40), toCommit: "b".repeat(40), diffHash: "c".repeat(64) };
