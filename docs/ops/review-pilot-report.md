@@ -82,8 +82,8 @@ The report follows session tree links. Copied feedback records collapse, a histo
 
 | Metric | Definition |
 | --- | --- |
-| Review failure rate | Failed completions divided by all observed completions, including canceled Reviews |
-| Task failure rate | Failed Tasks divided by all observed Tasks, including canceled and timed-out Tasks |
+| Review failure rate | Failed batches divided by all observed batch completions, including canceled Reviews. A completed batch can contain failed or timed-out Tasks. |
+| Task failure rate | Failed Tasks divided by all observed Tasks, including canceled and timed-out Tasks. The CLI also shows failed and timed-out Tasks combined, e.g. `2/5` for one failure and one timeout among five Tasks. |
 | Task outcomes | `clean`: completed with complete Criteria Coverage and `pass` verdict; `findings`: completed with complete Criteria Coverage and findings; `incomplete`: completed with incomplete Criteria Coverage or verdict; `failed`, `canceled`, `timeout` |
 | Task runtime | Observed time from task start to terminal outcome, including recovery. Unobserved durations stay outside the sample. Each timing reports its sample count and median; P90 is the nearest-rank sample (`ceil(0.9 × n)`) |
 | Review runtime | Whole-Review wall time from observed start through preparation to result availability, counted once per Review. It excludes collection delay, feedback and later fixes |

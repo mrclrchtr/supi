@@ -199,7 +199,8 @@ function printReport(report) {
   console.log(
     `Reviews: ${reviews.starts} starts, ${reviews.completions} completions, ` +
       `${reviews.missingCompletions} missing completions; status ${formatReviewStatus(reviews.status)}; ` +
-      `failure rate ${formatRate(reviews.failureRate)}; runtime ${formatTiming(reviews.runtimeMs)}`,
+      `batch failure rate ${formatRate(reviews.failureRate)} (completed batches can contain failed or timed-out tasks); ` +
+      `runtime ${formatTiming(reviews.runtimeMs)}`,
   );
 
   if (reviews.excludedUsageTasksWithoutCompletion !== undefined) {
@@ -224,7 +225,8 @@ function printReport(report) {
   const tasks = report.tasks;
   console.log(
     `\nTasks: ${tasks.total} total; status ${formatTaskStatus(tasks.status)}; ` +
-      `outcomes ${formatOutcomes(tasks.outcomes)}; failure rate ${formatRate(tasks.failureRate)}; ` +
+      `outcomes ${formatOutcomes(tasks.outcomes)}; failure rate ${formatRate(tasks.failureRate)} (timeouts separate); ` +
+      `failed or timed out ${tasks.status.failed + tasks.status.timeout}/${tasks.total}; ` +
       `runtime ${formatTiming(tasks.runtimeMs)}`,
   );
   if (tasks.usage) console.log(`Reviewer usage: ${formatUsage(tasks.usage)}`);
@@ -254,7 +256,7 @@ function printReport(report) {
         failed: group.outcomes.failed,
         canceled: group.outcomes.canceled,
         timeout: group.outcomes.timeout,
-        "failure rate": formatRate(group.failureRate),
+        "failed only": formatRate(group.failureRate),
         runtime: formatTiming(group.runtimeMs),
       })),
     );
