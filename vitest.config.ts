@@ -108,7 +108,7 @@ export default defineConfig({
     // Give every test file its own Pi agent directory before subject modules load, so global
     // config reads and writes never touch the host's ~/.pi/agent.
     setupFiles: ["./scripts/vitest-agent-dir.mjs"],
-    exclude: ["**/node_modules/**", "**/.worktrees/**", "**/dist/**"],
+    exclude: ["**/node_modules/**", "**/.worktrees/**", "**/.scratch/**", "**/dist/**"],
     onUnhandledError(error) {
       if (isBenignVscodeJsonRpcShutdownNoise(error)) {
         return false;
