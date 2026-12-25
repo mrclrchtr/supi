@@ -24,7 +24,9 @@ export async function prepareVerifications(
   criteria: Extract<Awaited<ReturnType<typeof resolvePreparedCriteria>>, { kind: "ready" }>,
 ) {
   const verifications = new Map<string, ReturnType<typeof prepareVerification>>();
-  for (const [id, task] of input.continuation?.tasks ?? []) {
+  const tasks = input.continuation?.tasks;
+  if (!tasks) return verifications;
+  for (const [id, task] of tasks) {
     if (!task.verification) continue;
     const { predecessor, assignment } = task;
     const { result } = predecessor;
@@ -61,6 +63,15 @@ export async function prepareVerifications(
           criteria: criteria.selection.criteria.get(id),
         },
         targets: task.reconciliationTargets,
+        relatedFixes: evidence.sameParent
+          ? [...tasks.values()].flatMap((peer) =>
+              peer !== task &&
+              peer.verification &&
+              peer.predecessor.round?.target.toCommit === evidence.delta.fromCommit
+                ? peer.reconciliationTargets.map(({ finding }) => finding.title)
+                : [],
+            )
+          : undefined,
         accepted: result.accepted,
         dispositions: task.verification.dispositions,
       }),

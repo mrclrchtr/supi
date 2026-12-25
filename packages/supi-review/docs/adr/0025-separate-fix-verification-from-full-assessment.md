@@ -24,7 +24,17 @@ Optional caller dispositions name a unique predecessor reference, a claim (`fixe
 
 ## Evidence and reconciliation
 
-Record the actual snapshot each round separately from the immutable assignment and retain the last full assessment identity. After full B and partial C against A, inspect C→D in the context of A→D. Freeze the current working tree including uncommitted changes. Require an exact reconstructible predecessor commit and ancestry; do not retain extra snapshots. The Verification Delta guides investigation, never access or finding eligibility.
+Record the actual snapshot each round separately from the immutable assignment and retain the last full assessment identity. After full B and partial C against A, inspect C→D in the context of A→D. For an ancestor commit, keep requiring an exact reconstructible predecessor and include current uncommitted changes. Do not retain extra snapshots. The Verification Delta guides investigation, never access or finding eligibility.
+
+### Amended tips
+
+[#912](https://github.com/mrclrchtr/supi/issues/912) relaxes ancestry only for `verify` between Sibling Commits. An amend replaces the tip, so comparing the new tip to its parent would repeat the original change. Compare the two tips directly instead. Both snapshots must exactly match distinct clean commits with the same sole parent. Require a valid Review Checkpoint chain rooted in a full assessment, the same repository, assignment and pinned base, unchanged Review Criteria including repository instruction files, and verifiable Git objects and patch evidence. An empty correction gives `Full review required: no code changes`. Never substitute a fresh sibling diff for a missing checkpoint.
+
+Apply these checks to each sibling step, even after partial results. For example, after full A→B, verify B→B′ (amend), B′→C (descendant), then C→C′ and C′→C″ (amends). Keep A and the last full assessment throughout. Neither `continue` nor the ancestor path changes.
+
+The shared parent proves neither intent nor scope. The skill checks every change against prior findings and open obligations across all applicable axes, allowing necessary follow-ons. Keep other reviewers' verdicts out of each Reviewer's context. Each Reviewer independently checks attribution and impact from current evidence, including callers and dependencies. For an unrelated change even with bounded effects, or uncertain attribution or impact, submit `unbounded` so `full_review_required` preserves prior obligations.
+
+### All verification rounds
 
 Check all changes, affected callers and dependencies, regressions and changed criteria. Report both checked and excluded scope. Require [current Target Evidence](0024-require-target-evidence-before-submission-recovery.md), even during recovery. Reconcile each direct finding and carried obligation once: link `open` to a current finding, explain a verified fix (`resolved`), inapplicability or an evidence gap (`unverified`). Only verification adds `accepted`: preserve the remaining limitation and evidence of authorization, even for an original blocker. Unsupported acceptance cannot close a finding. Do not count acceptance as a fix or reopen it without new evidence.
 
@@ -34,7 +44,7 @@ Derive the first matching Verification Outcome from validated facts. Keep findin
 
 | Condition | Outcome |
 | --- | --- |
-| Impact cannot be bounded | `full_review_required` |
+| Impact cannot be bounded or a sibling change is unrelated or cannot be attributed | `full_review_required` |
 | Current blocker | `issues` |
 | Missing focused coverage or any unverified obligation | `incomplete` |
 | Otherwise, including advisory findings only | `verified` |

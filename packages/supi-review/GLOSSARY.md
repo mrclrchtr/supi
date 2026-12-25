@@ -81,8 +81,11 @@ _Avoid_: Review Follow-up, Finding Verification, fix-only verdict
 **Verification Delta**:
 The change from the direct predecessor's actual reviewed snapshot to the current frozen snapshot. It guides **Fix Verification** without replacing the original pinned base or restricting findings to edited lines.
 
+**Sibling Commits**:
+Distinct commits with the same sole parent, such as a reviewed tip and its amended replacement. Their **Verification Delta** compares the two tips directly; their shared parent alone does not establish that the changes are fixes.
+
 **Verification Outcome**:
-The partial result of **Fix Verification**, never a **Task Verdict**. In priority order: `full_review_required` for unbounded impact, `issues` for a current blocker, `incomplete` for missing focused coverage or unresolved evidence gaps, otherwise `verified`.
+The partial result of **Fix Verification**, never a **Task Verdict**. In priority order: `full_review_required` for unbounded impact or an unrelated or unattributable change between **Sibling Commits**, `issues` for a current blocker, `incomplete` for missing focused coverage or unresolved evidence gaps, otherwise `verified`.
 
 **Review Checkpoint**:
 The durable state of one completed **Review Task** saved with a delivered foreground result or a stored background collection: saved Reviewer Session context, original assignment, resolved **Review Criteria** identity, result, finding references and obligations. Only the latest successfully delivered or collected checkpoint on the active session branch can continue; it follows parent-session retention and is not a Local Reviewer Replay. A completed full assessment that captured no usable new context keeps its report and verdict without a checkpoint or continuation reference, releasing its predecessor for retry. A **Fix Verification** that requires full reassessment must prevent another partial round.

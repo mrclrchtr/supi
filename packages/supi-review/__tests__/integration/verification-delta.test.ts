@@ -141,6 +141,73 @@ it("uses the direct predecessor, not the original after commit, and rejects unve
   }
 });
 
+it("focuses a clean same-parent amendment on the correction, not the integration", async () => {
+  const predecessor = await previous();
+  const { assignment } = predecessor;
+  writeFileSync(join(cwd, "caller"), "corrected\n");
+  git(cwd, "commit", "--amend", "-am", "C");
+  const snapshot = await resolveReviewSnapshot(cwd, { committed: { from: "HEAD^" } });
+  const workspace = await materializeReviewWorkspace(snapshot);
+  try {
+    const input = { predecessor, assignment, snapshot, workspace, criteriaIdentity: criteria };
+    expect(await buildVerificationDelta(input)).toMatchObject({
+      kind: "ready",
+      sameParent: true,
+      integration: { changes: [{ path: "callee" }, { path: "caller" }] },
+      delta: { fromCommit: predecessor.round.target.toCommit, changes: [{ path: "caller" }] },
+    });
+    for (const candidate of [
+      {
+        ...input,
+        criteriaIdentity: { ...criteria, packaged: [{ path: "spec.md", sha256: "b".repeat(64) }] },
+      },
+      {
+        ...input,
+        predecessor: { ...predecessor, round: { ...predecessor.round, diffHash: "0".repeat(64) } },
+      },
+      {
+        ...input,
+        predecessor: { ...predecessor, round: { ...predecessor.round, matchesCommit: false } },
+      },
+    ]) {
+      expect((await buildVerificationDelta(candidate)).kind).toBe("full_review_required");
+    }
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+it.each(["message only", "rebase", "merge"])("does not verify a %s rewrite", async (kind) => {
+  const predecessor = await previous();
+  const { assignment } = predecessor;
+  const from = predecessor.round.target.fromCommit!;
+  git(cwd, "commit", "--amend", "-m", "rewritten B");
+  if (kind !== "message only") {
+    const sibling = git(cwd, "rev-parse", "HEAD").trim();
+    git(cwd, "checkout", "--detach", from);
+    writeFileSync(join(cwd, "caller"), "changed base\n");
+    git(cwd, "commit", "-am", "new base");
+    if (kind === "merge") git(cwd, "merge", "--no-edit", sibling);
+    else git(cwd, "cherry-pick", sibling);
+  }
+  const snapshot = await resolveReviewSnapshot(cwd, { committed: { from } });
+  const workspace = await materializeReviewWorkspace(snapshot);
+  try {
+    const result = await buildVerificationDelta({
+      predecessor,
+      assignment,
+      snapshot,
+      workspace,
+      criteriaIdentity: criteria,
+    });
+    expect(result.kind).toBe("full_review_required");
+    if (kind === "message only")
+      expect(result).toMatchObject({ reason: expect.stringMatching(/no code changes/i) });
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
 it("requires full review when a rewrite drops the predecessor even if its patch survives", async () => {
   const predecessor = await previous();
   const { assignment } = predecessor;

@@ -148,7 +148,12 @@ The reviewer checks earlier findings, unresolved evidence gaps and all changes s
 
 **Partial results never count as a full pass.** The report distinguishes what was checked from what was not reassessed. A blocker gives `issues`; otherwise a coverage or evidence gap gives `incomplete`. With neither, the result is `verified`, even if advisory findings remain. If the reviewer cannot bound the impact, `full_review_required` takes priority. Another verification is blocked until a full reassessment, even after a reload. No review restarts automatically.
 
-The `code-review` skill can choose verification only when the previous review covered all applicable axes, the assignment and requirements remain compatible, the exact previous snapshot is an ancestor commit and the impact is bounded. An earlier snapshot with uncommitted edits needs a full review. Without a checkpoint, the skill can instead review a bounded fix diff from the exact previous commit under the same safeguards. That review covers only the diff. Use a fresh full review for independent judgment or a changed base or assignment. A required full integration review and a `state` audit always need full coverage.
+The `code-review` skill requires prior coverage of all applicable axes, the same assignment, base and requirements, and a nonempty fix with bounded impact. Use a fresh full review for independent judgment or a changed base or assignment. A required full integration review and a `state` audit always need full coverage.
+
+- **New commits or working-tree fixes:** The exact previous snapshot must be an ancestor commit. Without a checkpoint, the skill can instead review the bounded fix diff from that commit under the same safeguards. That review covers only the diff.
+- **Amended tip:** The previous and current snapshots must match distinct clean commits with the same sole parent. Each axis needs a valid checkpoint chain back to a full review, unchanged criteria (including repository instructions) and verifiable Git objects and patches. Without those, use a full review, not a fresh fix diff. A message-only amend gives `Full review required: no code changes`.
+
+For an amend, the skill checks every change against prior findings and open obligations across all applicable axes, including necessary follow-on work. Each reviewer independently checks the changes and their effects. An unrelated edit, even a small one, or uncertainty about attribution or impact requires full review. Earlier open obligations carry forward.
 
 ### See progress
 

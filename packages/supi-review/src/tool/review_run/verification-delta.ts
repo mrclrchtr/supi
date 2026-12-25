@@ -66,6 +66,26 @@ async function predecessorHash(cwd: string, base: string, tip: string, signal?: 
   return digest.finish(0).diffHash;
 }
 
+/** For replacements, both complete parent lists must equal the single merge base. */
+async function verificationHistory(
+  { workspace, signal }: VerificationInput,
+  previous: string,
+  tip: string,
+) {
+  const { cwd } = workspace;
+  const common = await runGitAllowExit(cwd, ["merge-base", previous, tip], [1], { signal });
+  const parent = common.trim();
+  if (parent === previous) return "ancestor";
+  if (!parent || !workspace.matchesCommit) return "unsupported";
+  const parents = await runGit(
+    cwd,
+    ["show", "--no-patch", "--no-show-signature", "--format=%P", previous, tip, "--"],
+    undefined,
+    signal,
+  );
+  return parents.trimEnd() === `${parent}\n${parent}` ? "sibling" : "unsupported";
+}
+
 /** Build advisory evidence before bootstrap or reviewer dispatch, never from the caller's index. */
 export async function buildVerificationDelta(input: VerificationInput) {
   const { predecessor, snapshot, workspace, signal } = input;
@@ -89,17 +109,22 @@ export async function buildVerificationDelta(input: VerificationInput) {
   if (objects.trimEnd() !== commits.map((id) => `${id} commit`).join("\n")) {
     return requireFull("Missing review commit.");
   }
-  const common = await runGitAllowExit(cwd, ["merge-base", fromCommit, tip], [1], { signal });
-  if (common.trim() !== fromCommit)
-    return requireFull("Predecessor is not an ancestor of the target.");
+  const history = await verificationHistory(input, fromCommit, tip);
+  if (history === "unsupported")
+    return requireFull("Expected an ancestor or exact tips with the same single parent.");
+  const sameParent = history === "sibling";
   const hash = await predecessorHash(cwd, base, fromCommit, signal);
   if (hash !== round.diffHash)
     return requireFull("Predecessor patch does not match the reviewed snapshot.");
   const changes = await frozenChanges(cwd, fromCommit, signal);
+  const criteriaChanges = diffReviewCriteria(predecessor.criteriaIdentity, input.criteriaIdentity);
+  if (sameParent && criteriaChanges.length) return requireFull("Review criteria changed.");
+  if (sameParent && !changes.length) return requireFull("No code changes since the last review.");
   return {
     kind: "ready",
+    sameParent,
     integration: snapshot,
     delta: { fromCommit, changes },
-    criteriaChanges: diffReviewCriteria(predecessor.criteriaIdentity, input.criteriaIdentity),
+    criteriaChanges,
   } as const;
 }

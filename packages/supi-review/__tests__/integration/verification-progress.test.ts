@@ -173,6 +173,39 @@ it("uses B→C and C→D for verification, carries F1 and returns to A→E for a
   expect(complete.result).toMatchObject({ verdict: "pass" });
 });
 
+it("verifies each amend and a subsequent commit against its predecessor while keeping A and F1", async () => {
+  const { current, original, base, latest, params } = await initialReview();
+  const { cwd } = current.ctx;
+  for (const label of ["C", "D", "E"]) {
+    const predecessor = git(cwd, "rev-parse", "HEAD");
+    writeFileSync(join(cwd, "tracked.txt"), `${label}\n`);
+    const amend = label !== "E";
+    git(cwd, "commit", ...(amend ? ["--amend"] : []), "-am", label);
+    const { child, pending } = await startReview(current, params, current.children.length);
+    expect(child.session.prompt.mock.calls[0]?.[0]).toContain(
+      `git diff --cached ${predecessor} --`,
+    );
+    inspectTarget(child, "tracked.txt", `${label}\n`);
+    await verify(child, {
+      reconciliation: [
+        amend
+          ? { ...resolved, disposition: "unverified", explanation: "Missing evidence" }
+          : resolved,
+      ],
+    });
+    const delivered = await pending;
+    expect(expectStructuredContent(getTool(current.pi, "review_run"), delivered)).toMatchObject({
+      workspaceReceipt: { fromCommit: base, toCommit: git(cwd, "rev-parse", "HEAD") },
+    });
+    expect(resultsOf(delivered)[0]).toMatchObject({
+      assessment: "verification",
+      outcome: amend ? "incomplete" : "verified",
+      obligations: amend ? [{ reference: "F1" }] : [],
+    });
+    expect(latest().round?.lastFullCheckpointId).toBe(original.checkpointId);
+  }
+});
+
 it("keeps a blocker and a carried obligation through escalation without duplicating linked targets", async () => {
   const { next, latest, current } = await initialReview();
   const c = await next("C");
