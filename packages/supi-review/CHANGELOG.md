@@ -5,6 +5,7 @@
 - The built-in `standards` reviewer now checks whether existing documentation, tool descriptions or skills contradict a new or changed workflow.
 
 - Fix Verification shows the full escalation reason in the overview and explains why a message-only amend cannot inherit a verdict.
+- Fix Verification shows the full escalation reason in the overview. A message-only amend now shows a warning explaining why the verdict cannot carry over, even when collapsed.
 
 - Fix Verification can now check an amended commit against the previously reviewed tip when both share the same sole parent. It requires a review checkpoint and unchanged criteria. Unrelated edits require full review; verification remains partial.
 

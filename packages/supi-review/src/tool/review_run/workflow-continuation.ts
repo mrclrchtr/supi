@@ -12,6 +12,7 @@ import { reviewCriteriaDigest } from "./checkpoint.ts";
 import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation } from "./checkpoint-types.ts";
 import { buildVerificationDelta } from "./verification-delta.ts";
+import { FULL_REVIEW_PREFIX } from "./verification-messages.ts";
 import { prepareVerification } from "./verification-protocol.ts";
 import type { RunReviewInput } from "./workflow.ts";
 import { reviewWorkspaceCleanupReason } from "./workflow-target.ts";
@@ -44,7 +45,7 @@ export async function prepareVerifications(
       // Git diagnostics may contain private workspace paths or target content.
       throw new Error("Could not reconstruct the Verification Delta.");
     });
-    if (evidence.kind !== "ready") throw new Error(`Full review required: ${evidence.reason}`);
+    if (evidence.kind !== "ready") throw new Error(`${FULL_REVIEW_PREFIX}${evidence.reason}`);
     verifications.set(
       id,
       prepareVerification({

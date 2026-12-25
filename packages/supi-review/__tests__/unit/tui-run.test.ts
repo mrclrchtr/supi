@@ -480,6 +480,22 @@ describe("review_run TUI", () => {
     expect(output).toContain("Thinking: max clamped to high");
   });
 
+  it("shows the complete message-only amend warning even in a narrow collapsed result", () => {
+    const message =
+      "Full review required: no code changes to verify. The previous verdict does not carry over to the amended commit.";
+    const marked = { ...theme, fg: (color: string, text: string) => `${color}: ${text}` } as Theme;
+    for (const expanded of [false, true]) {
+      const rows = renderRunResult(
+        { content: [{ type: "text", text: message }] },
+        { expanded, isPartial: false },
+        marked,
+        { isError: true },
+      ).render(60);
+      expect(rows.map((line) => line.trim()).join(" ")).toBe(`warning: ${message}`);
+      expect(rows.every((line) => visibleWidth(line) <= 60)).toBe(true);
+    }
+  });
+
   it("uses render context for tool failures", () => {
     const output = renderRunResult(
       { content: [], details },

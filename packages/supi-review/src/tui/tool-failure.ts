@@ -3,6 +3,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Text } from "@earendil-works/pi-tui";
 import { sanitizeReviewFailureText } from "../failure-text.ts";
+import {
+  EMPTY_CORRECTION_REASON,
+  FULL_REVIEW_PREFIX,
+} from "../tool/review_run/verification-messages.ts";
 
 const MAX_FAILURE_CAUSE_CHARACTERS = 4096;
 const MAX_COLLAPSED_FAILURE_ROWS = 2;
@@ -68,5 +72,9 @@ export function renderToolFailure(
   expanded: boolean,
   theme: Theme,
 ): Component {
-  return new ToolFailureResult(readFailureCause(result), { expanded, label }, theme);
+  const cause = readFailureCause(result);
+  if (cause.text === FULL_REVIEW_PREFIX + EMPTY_CORRECTION_REASON) {
+    return new Text(theme.fg("warning", cause.text), 0, 0);
+  }
+  return new ToolFailureResult(cause, { expanded, label }, theme);
 }

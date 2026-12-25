@@ -7,6 +7,7 @@ import type { ReviewSnapshot } from "../../types.ts";
 import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
 import { stableJson } from "./checkpoint.ts";
 import type { ReviewCheckpoint, ReviewTaskAssignment } from "./checkpoint-types.ts";
+import { EMPTY_CORRECTION_REASON } from "./verification-messages.ts";
 
 interface VerificationInput {
   readonly predecessor: Pick<ReviewCheckpoint, "assignment" | "round" | "criteriaIdentity">;
@@ -119,10 +120,7 @@ export async function buildVerificationDelta(input: VerificationInput) {
   const changes = await frozenChanges(cwd, fromCommit, signal);
   const criteriaChanges = diffReviewCriteria(predecessor.criteriaIdentity, input.criteriaIdentity);
   if (sameParent && criteriaChanges.length) return requireFull("Review criteria changed.");
-  if (sameParent && !changes.length)
-    return requireFull(
-      "no code changes to verify. The previous verdict does not carry over to the amended commit.",
-    );
+  if (sameParent && !changes.length) return requireFull(EMPTY_CORRECTION_REASON);
   return {
     kind: "ready",
     sameParent,
