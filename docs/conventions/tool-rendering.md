@@ -211,7 +211,7 @@ The default binding for `app.tools.expand` is `Ctrl+O`, but users can change or 
 
 ## Offline previews
 
-Use `pnpm renderer:preview` to draw a fixed example with the current worktree before reloading Pi. Use `tui_render` after reload for actual session calls. Both use the same [capture module](../../packages/supi-core/src/renderer-capture.ts). Neither runs the displayed command.
+Use `pnpm renderer:preview` before reloading Pi. Each invocation loads the current worktree, including uncommitted edits, in a fresh process. Static fixtures only draw examples. The `github-sources` scenario below also executes tools. Use `tui_render` after reload to redraw calls stored in the active session without executing them again. Both use the same [capture module](../../packages/supi-core/src/renderer-capture.ts).
 
 ```bash
 pnpm renderer:preview --help
@@ -230,6 +230,22 @@ screenshots/tapes/record.sh supi-extras-codemode
 - The [Codemode tape](../../screenshots/tapes/supi-extras-codemode.tape) records the success fixture without credentials or a model. Review the PNG before committing it.
 
 For direct renderer tests where color conveys state, use [`createMarkedTheme()`](../../packages/supi-test-utils/src/marked-theme.ts) from `@mrclrchtr/supi-test-utils`. Assert the relevant tone, not the whole rendered row. Use a generous width because the markers take space.
+
+### Inspect a collected Review offline
+
+```bash
+pnpm renderer:preview review_run github-sources --format marked --width 32,120
+```
+
+This prepared scenario runs real `review_run` and `agent_result` tools with scripted Pi responses and a local `gh` stand-in. It needs Git but no credentials, provider requests or GitHub access. It commits only in a temporary repository. Two tasks share `Acceptance`; another selects `Output`. The scenario changes the issue, continues the three conversations and collects the second Background Review. It prints the final `agent_result` model text and structured data once, then draws that same call collapsed and expanded at each width. `--expanded` is unnecessary here.
+
+Check grouped selections and 12-character hashes in the overview against full `issueSources[].sha256` and `excerptSha256` values in `structuredContent`. Look for `[dim]` sources and `[warning]` changes in the wide expanded view. Collapsed rows show a dim count. A generic fallback means a renderer is absent; a renderer exception reports the failing slot and exits unsuccessfully. A missing result or structured output is a separate execution problem.
+
+The repository, Pi configuration and full reports live under one `supi-preview-*` directory in the system temporary directory. The CLI removes it on exit, so printed report paths expire. After a hard kill, remove only that run's directory. To check a local renderer edit, rerun the command without reloading the parent session.
+
+### When to use live probes
+
+Only use [the RPC probe](../../scripts/pi-rpc-probe.mjs) when checking actual provider responses, credentials or live session events. It has no TUI view. Live prompts and tools can send private data to providers, incur charges and change files or external state. RPC writes **all raw events** to `/tmp/pi-rpc-probe-events.jsonl` by default. Pass `--events` with a path in a private temporary directory, keep the log out of shared output and remove the directory after inspection. Collect background results before exit. `probe:tool` also makes live provider calls. For fullscreen interactions see [the TUI probe](../../scripts/pi-tui-probe.mjs). No live probe is required for CI or Land.
 
 ## Review checklist
 

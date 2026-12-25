@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import {
+  captureToolRow,
   TUI_RENDER_DEFAULT_WIDTH,
   TUI_RENDER_FORMATS,
   TUI_RENDER_MAX_WIDTH,
@@ -34,6 +35,30 @@ function parseWidths(value) {
   });
 }
 
+function checkRenderer(row) {
+  for (const [slot, kind] of Object.entries(row.renderer)) {
+    if (kind === "fallback") console.error(`${slot}: generic fallback`);
+  }
+  if (row.rendererErrors.length) throw new Error(JSON.stringify(row.rendererErrors));
+}
+
+function printScenario(frame, widths, format) {
+  const { toolName, result } = frame.selection;
+  console.log(`--- ${toolName} content (temporary reports removed on exit) ---`);
+  console.log(result.content.map((block) => block.text).join("\n") || "(missing content)");
+  console.log("--- structuredContent ---");
+  console.log(JSON.stringify(result.structuredContent, null, 2) ?? "(missing structuredContent)");
+  for (const width of widths) {
+    console.log(`--- ${width} columns ---`);
+    for (const expanded of [false, true]) {
+      console.log(expanded ? "--- expanded ---" : "--- collapsed ---");
+      const row = captureToolRow({ ...frame, expanded, width, format });
+      console.log(row.lines.join("\n"));
+      checkRenderer(row);
+    }
+  }
+}
+
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -46,9 +71,12 @@ async function main() {
   });
   const [tool, name] = positionals;
   const fixtures = registry.get(tool);
-  if (values.help || positionals.length !== 2 || !fixtures || !Object.hasOwn(fixtures, name)) {
+  const scenario = tool === "review_run" && name === "github-sources";
+  const known = scenario || (fixtures && Object.hasOwn(fixtures, name));
+  if (values.help || positionals.length !== 2 || !known) {
     const usage = [
       "pnpm renderer:preview <tool> <fixture> [--width 20,80] [--format plain|ansi|marked] [--expanded]",
+      "  review_run github-sources: execute offline and show both views",
       ...Array.from(registry, ([key, entries]) => `  ${key}: ${Object.keys(entries).join(", ")}`),
     ].join("\n");
     if (!values.help) throw new Error(usage);
@@ -58,9 +86,13 @@ async function main() {
   if (!TUI_RENDER_FORMATS.includes(values.format))
     throw new Error("Expected plain, ansi or marked");
   const widths = parseWidths(values.width);
+  if (scenario) {
+    const { previewReview } = await import("./preview-review.mjs");
+    return previewReview((frame) => printScenario(frame, widths, values.format));
+  }
   for (const width of widths) {
     const row = await fixtures[name]({ width, format: values.format, expanded: values.expanded });
-    if (row.rendererErrors.length) throw new Error(JSON.stringify(row.rendererErrors));
+    checkRenderer(row);
     if (row.running && !row.running.applied)
       console.error("This view cannot simulate elapsed time. Only the started call is shown.");
     if (widths.length > 1) console.log(`--- ${width} columns ---`);
