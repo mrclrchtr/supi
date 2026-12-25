@@ -42,6 +42,17 @@ function checkRenderer(row) {
   if (row.rendererErrors.length) throw new Error(JSON.stringify(row.rendererErrors));
 }
 
+function drawScenario(view) {
+  try {
+    return captureToolRow(view);
+  } catch (error) {
+    const state = view.expanded ? "expanded" : "collapsed";
+    throw new Error(`Render failed (${state}, ${view.width} columns): ${error.message}`, {
+      cause: error,
+    });
+  }
+}
+
 function printScenario(frame, widths, format) {
   const { toolName, result } = frame.selection;
   console.log(`--- ${toolName} content (temporary reports removed on exit) ---`);
@@ -52,7 +63,7 @@ function printScenario(frame, widths, format) {
     console.log(`--- ${width} columns ---`);
     for (const expanded of [false, true]) {
       console.log(expanded ? "--- expanded ---" : "--- collapsed ---");
-      const row = captureToolRow({ ...frame, expanded, width, format });
+      const row = drawScenario({ ...frame, expanded, width, format });
       console.log(row.lines.join("\n"));
       checkRenderer(row);
     }

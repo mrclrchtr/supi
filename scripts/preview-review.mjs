@@ -63,12 +63,23 @@ function reviewer(messages) {
 }
 
 function requireReport(data, count) {
-  if (
-    !data.complete ||
-    data.results.length !== count ||
-    data.results.some((task) => task.verdict !== "pass")
-  )
-    throw new Error("Review did not complete successfully");
+  if (!data.complete) throw new Error("agent_result: incomplete background review");
+  if (data.results.length !== count)
+    throw new Error(`Expected ${count} review tasks, received ${data.results.length}`);
+  for (const task of data.results) {
+    if (task.verdict !== "pass")
+      throw new Error(`${task.taskId}: ${task.failureCode ?? task.verdict ?? task.status}`);
+  }
+}
+
+function requireOutput(event) {
+  if (event.isError) {
+    const reason = event.result.content.find((block) => block.type === "text")?.text;
+    throw new Error(`${event.toolName} failed: ${reason ?? "no error text"}`);
+  }
+  if (!event.result.structuredContent)
+    throw new Error(`${event.toolName}: missing structuredContent`);
+  return event.result.structuredContent;
 }
 
 async function run(offline, issue) {
@@ -100,9 +111,7 @@ async function run(offline, issue) {
     const event = completed.get(message.toolCallId);
     if (!event) return fauxAssistantMessage("done");
     completed.delete(message.toolCallId);
-    const data = event.result.structuredContent;
-    if (event.isError) throw new Error(`${event.toolName} failed`);
-    if (!data) throw new Error(`${event.toolName}: missing structuredContent`);
+    const data = requireOutput(event);
     if (event.toolName === "review_run")
       return call("agent_result", { batchId: data.batchId, wait: true });
     requireReport(data, tasks.length);
@@ -119,7 +128,11 @@ async function run(offline, issue) {
     collection = event;
     return fauxAssistantMessage("done");
   }
-  const timeout = setTimeout(() => offline.session.abort(), 30000);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    void offline.session.abort();
+  }, 30000);
   try {
     // Bound the scripted turns, including retries and notices, without resetting the queue.
     await offline.callTool(
@@ -127,6 +140,7 @@ async function run(offline, issue) {
       { mode: "background", tasks },
       { responses: Array(32).fill(respond) },
     );
+    if (timedOut) throw new Error("Offline review timed out after 30s");
     if (!collection)
       throw new Error(
         offline.session.messages.at(-1)?.errorMessage ?? "Missing final agent_result",
@@ -144,6 +158,7 @@ export async function previewReview(draw) {
   const root = mkdtempSync(join(tmpdir(), "supi-preview-"));
   let offline;
   try {
+    console.error(`Temporary preview directory: ${root}`);
     const { cwd, agentDir, issue } = prepare(root);
     initTheme("dark", false);
     const theme = globalThis[Symbol.for("@earendil-works/pi-coding-agent:theme")];
