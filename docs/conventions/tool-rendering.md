@@ -229,6 +229,8 @@ screenshots/tapes/record.sh supi-extras-codemode
 - Reuse the fixture in integration tests. Assert visible facts and check `rendererErrors` so a generic fallback cannot hide a broken renderer. Use `plain` for text, `marked` for theme tokens and `ansi` for terminal recordings.
 - The [Codemode tape](../../screenshots/tapes/supi-extras-codemode.tape) records the success fixture without credentials or a model. Review the PNG before committing it.
 
+For direct renderer tests where color conveys state, use [`createMarkedTheme()`](../../packages/supi-test-utils/src/marked-theme.ts) from `@mrclrchtr/supi-test-utils`. Assert the relevant tone, not the whole rendered row. Use a generous width because the markers take space.
+
 ## Review checklist
 
 Inspect changed renderers with representative calls in both collapsed and expanded views. Check long inputs at narrow widths for wrapping and truncation. After `/reload`, use `tui_render` with `format: "marked"` on a matching call to verify theme colors. It uses the loaded renderers, not source edits made since the last load. Check the applicable [lifecycle paths](#renderer-lifecycle) separately.

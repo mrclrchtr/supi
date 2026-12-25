@@ -1,6 +1,7 @@
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { type Theme, truncateHead } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { createMarkedTheme } from "@mrclrchtr/supi-test-utils";
 import { describe, expect, it } from "vitest";
 import { renderReviewCollection, renderReviewText } from "../../src/background/render.ts";
 import { buildReviewCompletionNotice } from "../../src/tool/agent_result/result.ts";
@@ -406,7 +407,7 @@ describe("review_run TUI", () => {
     const expanded = renderRunResult(
       { content: [], details: changed },
       { expanded: true, isPartial: false },
-      { ...theme, fg: (color: string, text: string) => `[${color}]${text}` } as Theme,
+      createMarkedTheme() as unknown as Theme,
     )
       .render(200)
       .join("\n");

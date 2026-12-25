@@ -47,7 +47,7 @@ devkit manages Git worktrees, checks commits and repository setup, and lands cha
 - Choose the smallest check that catches the likely failure. During development, run focused tests and affected package typechecks. For docs, specs, skills or automation policy, validate the affected content or syntax.
 - After changing shared types or interfaces, run `pnpm typecheck:ai` as soon as the change is coherent. When integrating parallel agent work, check the combined changes with Biome, typecheck and focused tests before review.
 - Validate config syntax migrations with the tool that reads the config. For pnpm, check that the lockfile diff contains only expected metadata changes and no dependency resolution changes, then run `pnpm install --frozen-lockfile`.
-- Never overlap Vitest in one checkout. Follow [capacity and cross-worktree limits](docs/conventions/testing.md#local-capacity-pilot).
+- Never overlap Vitest in one checkout. When agents share a checkout, only the coordinator runs Vitest. Writers prepare tests and send the filters to the coordinator. Follow [capacity and cross-worktree limits](docs/conventions/testing.md#local-capacity-pilot).
 - Full verification is required for shared APIs, cross-package behavior, resolved dependencies, packaging, publishing, shared build/test behavior or unclear impact. Honor explicit verification requests.
 - **With Land:** Leave policy tests and the full fast check suite to Land. For full verification, run **both** `pnpm test:servers:ai` and `pnpm pack:verify` before Land instead of running `pnpm verify:ai`.
 - **Without Land:** Run `pnpm test:policy:ai` for localized code or test changes, `pnpm verify:ai` for full verification.
