@@ -31,15 +31,30 @@ export function createReviewReport(
   let fullOutputPath: string;
   try {
     fullOutputPath = writeSpillFile({ owner: "review", name: "review-report.md", content: full });
-  } catch {
-    return inlineReport(full, cwd);
+  } catch (error) {
+    recordDebugEvent({
+      source: "supi-review",
+      level: "warning",
+      category: "review-report",
+      message: "Review report write failed; falling back to bounded inline delivery",
+      cwd,
+      data: {
+        totalCharacters: full.length,
+        errorCode: (error as NodeJS.ErrnoException)?.code ?? "unknown",
+      },
+    });
+    return inlineReport(full);
   }
-  const link = `Full report: ${fullOutputPath} (read with each finding's offset and limit)`;
+  const link = [
+    `Full report: ${fullOutputPath}`,
+    "Use read with offset and limit for findings. Read the file for task summaries, reconciliation reasons and verification evidence.",
+    "If unavailable, recollect a live background batch or request the missing details. Never assess from titles alone.",
+  ].join("\n");
   const warning = "Index truncated; read the full report for omitted entries.";
   const page = truncateHead(overview, {
     maxBytes:
       DEFAULT_MAX_BYTES - APPENDED_TEXT_BYTE_RESERVE - Buffer.byteLength(link + warning) - 2,
-    maxLines: DEFAULT_MAX_LINES - APPENDED_TEXT_LINE_RESERVE - 2,
+    maxLines: DEFAULT_MAX_LINES - APPENDED_TEXT_LINE_RESERVE - 4,
   });
   return {
     text: [page.content, ...(page.truncated ? [warning] : []), link].join("\n"),
@@ -53,26 +68,13 @@ export function createReviewReport(
   };
 }
 
-function inlineReport(text: string, cwd: string): ReviewReport {
+function inlineReport(text: string): ReviewReport {
   const report = truncateHeadToSpill(text, {
     owner: "review",
     name: "review-report.md",
     maxBytes: DEFAULT_MAX_BYTES - APPENDED_TEXT_BYTE_RESERVE,
     maxLines: DEFAULT_MAX_LINES - APPENDED_TEXT_LINE_RESERVE,
   });
-  if (report.spillError !== undefined) {
-    recordDebugEvent({
-      source: "supi-review",
-      level: "warning",
-      category: "review-report",
-      message: "Review report spill failed; the cut part is not readable",
-      cwd,
-      data: {
-        totalCharacters: text.length,
-        errorCode: (report.spillError as NodeJS.ErrnoException).code ?? "unknown",
-      },
-    });
-  }
   return {
     text: report.text,
     reference: {

@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MAX_BYTES } from "@earendil-works/pi-coding-agent";
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewCriteriaIdentity } from "../../src/criteria-types.ts";
 import type { ReviewRunCapture } from "../../src/tool/review_run/checkpoint-types.ts";
@@ -203,6 +208,7 @@ it("keeps the file accessible and discloses an oversized index even without find
 });
 
 it("falls back to the full inline report if a short report cannot be saved", () => {
+  configureDebugRegistry({ enabled: true });
   vi.stubEnv("TMPDIR", join(tmpdir(), `missing-${process.pid}`, "deeper"));
   try {
     const built = buildRunResult(outcome, "ask", "/repo");
@@ -210,7 +216,11 @@ it("falls back to the full inline report if a short report cannot be saved", () 
     expect(report).toContain("Clean.");
     expect(built.details.output.fullOutputPath).toBeUndefined();
     expect(built.details.output.truncated).toBe(false);
+    expect(
+      getDebugEvents({ source: "supi-review", category: "review-report" }).events,
+    ).toMatchObject([{ level: "warning", data: { errorCode: "ENOENT" } }]);
   } finally {
+    resetDebugRegistry();
     vi.unstubAllEnvs();
   }
 });

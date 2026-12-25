@@ -247,14 +247,8 @@ function appendCurrentFindings(
   }
 }
 
-function appendTaskResult(
-  lines: string[],
-  overview: string[],
-  index: IndexedFinding[],
-  result: ReviewTaskResult,
-): void {
-  const start = lines.length;
-  lines.push("", `## ${result.taskId}`, `Review Mode: ${result.mode}`);
+function taskHeader(result: ReviewTaskResult): string[] {
+  const lines = ["", `## ${result.taskId}`, `Review Mode: ${result.mode}`];
   if (result.conversationId) {
     lines.push(
       `Conversation: ${result.conversationId} (Review Follow-up: ${continuationHint(result)})`,
@@ -272,8 +266,7 @@ function appendTaskResult(
   appendSubmissionRecovery(lines, result);
   if (result.status !== "completed") {
     appendTaskStatus(lines, result);
-    overview.push(...lines.slice(start));
-    return;
+    return lines;
   }
 
   lines.push(formatFindingCounts(result.findingCounts));
@@ -285,12 +278,22 @@ function appendTaskResult(
       `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
     );
   }
+  return lines;
+}
+
+function appendTaskResult(
+  lines: string[],
+  overview: string[],
+  index: IndexedFinding[],
+  result: ReviewTaskResult,
+): void {
+  const header = taskHeader(result);
+  lines.push(...header);
+  overview.push(...header);
+  if (result.status !== "completed") return;
   const stableReferences = findingReferences(result);
-  overview.push(...lines.slice(start));
   const history = reconciliationFacts(result, stableReferences);
-  for (const entry of result.reopened ?? []) {
-    overview.push(`${entry.reference} reopened → current finding ${entry.currentFinding}`);
-  }
+  overview.push(...assessmentDetails(result, "index"));
   lines.push(...assessmentDetails(result), "", result.summary);
   appendCurrentFindings(lines, result, index, stableReferences);
   if (history.length) {
@@ -353,40 +356,40 @@ export function formatReviewDelivery(
   ];
   if (options.reviewedStateNote) lines.push(options.reviewedStateNote);
   const overview = [...lines, ...assessmentOverview(details, "index")];
-  const indexStart = overview.length;
-  lines.push(...assessmentOverview(details));
-  const metadataStart = lines.length;
-  lines.push(`Target: ${details.snapshot.title}`, `Focus: ${formatScopeFocus(details.scope)}`);
+  const metadata = [
+    `Target: ${details.snapshot.title}`,
+    `Focus: ${formatScopeFocus(details.scope)}`,
+  ];
   const divergence = formatTargetDivergence(details.snapshot);
-  if (divergence) lines.push(`Target warning: ${divergence}`);
-  lines.push(...formatChangedCriteria(details.results));
+  if (divergence) metadata.push(`Target warning: ${divergence}`);
+  metadata.push(...formatChangedCriteria(details.results));
   if (details.cleanupWarning) {
-    lines.push(
+    metadata.push(
       "",
       `Review Workspace cleanup warning: ${details.cleanupWarning.message}`,
       `Workspace: ${details.cleanupWarning.workspacePath}`,
       `Recovery: ${details.cleanupWarning.recoveryCommand}`,
     );
   }
-  overview.push(...lines.slice(metadataStart));
+  lines.push(...assessmentOverview(details), ...metadata);
+  const sections: string[] = [];
   const index: IndexedFinding[] = [];
   for (const task of details.review.tasks) {
     const result = details.results.find((candidate) => candidate.taskId === task.id);
-    if (result) appendTaskResult(lines, overview, index, result);
+    if (result) appendTaskResult(lines, sections, index, result);
     else if (options.running) {
       const pending = ["", `## ${task.id}`, `Review Mode: ${task.mode}`, "Status: running"];
       lines.push(...pending);
-      overview.push(...pending);
+      sections.push(...pending);
     }
   }
   if (index.length)
-    overview.splice(
-      indexStart,
-      0,
+    overview.push(
       "",
       "Current findings:",
       ...index.sort(compareFindings).map((entry) => entry.row),
     );
+  overview.push(...metadata, ...sections);
   return { full: lines.join("\n"), overview: overview.join("\n") };
 }
 

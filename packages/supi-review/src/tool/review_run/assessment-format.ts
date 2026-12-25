@@ -75,27 +75,35 @@ export function assessmentHighlights(result: CompletedTask, listPriority = true)
   return lines;
 }
 
+function appendFullScope(
+  lines: string[],
+  scope: Extract<CompletedTask, { assessment: "verification" }>["coverage"],
+) {
+  if (preview(scope.checked) !== scope.checked) lines.push(`Checked: ${scope.checked}`);
+  if (preview(scope.excluded) !== scope.excluded) lines.push(`Excluded: ${scope.excluded}`);
+  if (scope.status !== "complete" && preview(scope.reason) !== scope.reason) {
+    lines.push(`${scope.status}: ${scope.reason}`);
+  }
+}
+
 /** Expanded history includes older acceptances and reopenings, never authorization quotes. */
-export function assessmentDetails(result: CompletedTask): string[] {
+export function assessmentDetails(
+  result: CompletedTask,
+  view: "full" | "index" = "full",
+): string[] {
   const lines: string[] = [];
   if (result.assessment === "verification") {
-    const scope = result.coverage;
-    if (preview(scope.checked) !== scope.checked) lines.push(`Checked: ${scope.checked}`);
-    if (preview(scope.excluded) !== scope.excluded) lines.push(`Excluded: ${scope.excluded}`);
-    if (scope.status !== "complete" && preview(scope.reason) !== scope.reason) {
-      lines.push(`${scope.status}: ${scope.reason}`);
-    }
+    if (view === "full") appendFullScope(lines, result.coverage);
     for (const entry of result.accepted) {
-      if (!result.reconciliation.some((row) => row.reference === entry.reference)) {
-        lines.push(
-          `${entry.reference} · accepted limitation: ${entry.finding.title} — ${entry.explanation}`,
-        );
-      }
+      if (result.reconciliation.some((row) => row.reference === entry.reference)) continue;
+      lines.push(
+        `${entry.reference} · accepted limitation: ${entry.finding.title}${view === "full" ? ` — ${entry.explanation}` : ""}`,
+      );
     }
   }
   for (const entry of result.reopened ?? []) {
     lines.push(
-      `${entry.reference} reopened → current finding ${entry.currentFinding}: ${entry.newEvidence}`,
+      `${entry.reference} reopened → current finding ${entry.currentFinding}${view === "full" ? `: ${entry.newEvidence}` : ""}`,
     );
   }
   return lines;
