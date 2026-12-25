@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.1.0]
+## [23.0.0]
 
 - When Codemode is active, its tool description now asks the agent to locate relevant symbols or headings before returning excerpts.
 

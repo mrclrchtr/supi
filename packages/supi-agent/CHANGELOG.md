@@ -1,6 +1,6 @@
 # Changelog
 
-## [22.1.0]
+## [23.0.0]
 
 - Agent Runs with Codemode now get a hint to locate relevant symbols or headings and return only the excerpts needed.
 
