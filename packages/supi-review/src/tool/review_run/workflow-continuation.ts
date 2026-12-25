@@ -239,7 +239,7 @@ export async function resolvePreparedCriteria(options: {
     return {
       kind: "invalid",
       reason: reviewWorkspaceCleanupReason(
-        "The original Review criteria or instruction files have changed.",
+        "The original Review criteria or instruction files have changed. Start a fresh review.",
         warning,
       ),
     };

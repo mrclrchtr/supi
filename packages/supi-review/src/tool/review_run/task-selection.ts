@@ -153,7 +153,15 @@ export function resolveReviewSelection(
   parsed: ParsedRunReviewInput,
   branch: readonly SessionEntry[],
 ): ResolvedReviewSelection {
-  if (parsed.resumeId) return resolveResume(parsed.resumeId, branch);
+  if (parsed.resumeId) {
+    try {
+      return resolveResume(parsed.resumeId, branch);
+    } catch (error) {
+      throw new Error(`Resume unavailable: ${errorMessage(error)} Start a fresh review.`, {
+        cause: error,
+      });
+    }
+  }
   const entries = resolveTaskEntries(parsed, branch);
   const metadata = resolveBatchMetadata(entries);
   const { review, scope } = normalizeTaskSelection(parsed, entries, metadata);

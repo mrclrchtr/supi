@@ -371,9 +371,14 @@ export async function runReviewer(
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };
   if (outcome.kind === "failed" && recovery.interrupted && !invocation.secondOpinion) {
-    const interruption = captureInspectionResume(invocation, outcome.context);
+    const interruption = invocation.projectTrusted
+      ? captureInspectionResume(invocation, outcome.context)
+      : undefined;
     if (interruption) result.interruption = interruption;
-    else result.resumeUnavailable = "No usable inspection context survived the interruption.";
+    else
+      result.resumeUnavailable = invocation.projectTrusted
+        ? "No usable inspection context survived the interruption. Start a fresh review."
+        : "Saving an interrupted inspection requires a trusted project. Start a fresh review.";
   }
   if (!invocation.audit || !session || !observation.trace) return result;
   return withReviewerAudit({ invocation, observation, session, protocolPrompt, result });

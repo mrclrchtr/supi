@@ -143,17 +143,18 @@ export class ReviewFollowUpClaims {
       readonly parentCheckpointId: string | null;
     }[];
     readonly branch: readonly SessionEntry[];
-  }): ReadonlySet<string> {
+  }): { included: ReadonlySet<string>; reusable: ReadonlySet<string> } {
     this.reconcile(input.branch);
     const saved = readSavedReviewConversations(input.branch);
     const conversations = new Map(
       saved.conversations.map((conversation) => [conversation.conversationId, conversation]),
     );
     const included = new Set<string>();
+    const reusable = new Set<string>();
     for (const checkpoint of input.checkpoints) {
       if (
         saved.checkpointIds.has(checkpoint.checkpointId) ||
-        saved.interruptions.has(checkpoint.checkpointId) ||
+        saved.consumed.has(checkpoint.checkpointId) ||
         this.#checkpointPayloadClaims.has(checkpoint.checkpointId)
       ) {
         continue;
@@ -170,10 +171,14 @@ export class ReviewFollowUpClaims {
       ) {
         continue;
       }
+      if (saved.interruptions.has(checkpoint.checkpointId)) {
+        reusable.add(checkpoint.checkpointId);
+        continue;
+      }
       this.#checkpointPayloadClaims.set(checkpoint.checkpointId, input.callId);
       included.add(checkpoint.checkpointId);
     }
-    return included;
+    return { included, reusable };
   }
 
   /** Release settled claims whose result was stored, or every settled claim after a turn. */

@@ -9,7 +9,7 @@ import {
   text,
   waitForReviewers,
 } from "../helpers/background-review.ts";
-import { git } from "../helpers/git.ts";
+import { git, reviewWorktrees } from "../helpers/git.ts";
 import { fakeIssue } from "../helpers/github-issue.ts";
 import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
 
@@ -95,19 +95,8 @@ describe("Interrupted Review Tasks", () => {
     first.child.toolCalls(reviewRead("unanswered", "tracked.txt"));
     first.child.failProvider(outage);
     const result = resultsOf(await first.pending)[0];
-    expect(result).toMatchObject({ status: "failed" });
-    if (!result?.resumeId) {
-      expect(result?.resumeUnavailable).toEqual(expect.any(String));
-      return;
-    }
-    const next = await startReview(harness, resume(result), 1);
-    restoreMessages(next.child);
-    expect(await submit(next.child, "No inspection")).toMatchObject({
-      isError: true,
-      details: { reason: "missing-target-evidence" },
-    });
-    next.child.finish();
-    expect(resultsOf(await next.pending)[0]).toMatchObject({ status: "failed" });
+    expect(result).toMatchObject({ status: "failed", resumeUnavailable: expect.any(String) });
+    expect(result).not.toHaveProperty("resumeId");
   });
 
   it("does not offer a resume for exhausted quota even with delivered evidence", async () => {
@@ -191,9 +180,9 @@ describe("Interrupted Review Tasks", () => {
     await interrupt(interrupted.child);
     const params = resume(resultsOf(await interrupted.pending)[0]);
     const next = await startReview(harness, params, 2);
-    await expect(harness.invoke("review_run", { mode: "foreground", ...params })).rejects.toThrow(
-      /active/i,
-    );
+    const concurrent = harness.invoke("review_run", { mode: "foreground", ...params });
+    await expect(concurrent).rejects.toThrow(/active/i);
+    await expect(concurrent).rejects.not.toThrow(/fresh review/i);
     await interrupt(next.child);
     const replacement = resume(resultsOf(await next.pending)[0]);
     await expect(harness.invoke("review_run", { mode: "foreground", ...params })).rejects.toThrow(
@@ -311,6 +300,62 @@ describe("Interrupted Review Tasks", () => {
     expect(resultsOf(await latest.pending)[0]).toMatchObject({ status: "completed" });
   });
 
+  it("does not advertise a background interruption superseded before collection", async () => {
+    harness = await reviewHarness(sdk);
+    const initial = await startReview(harness, { tasks: [stateTask()] }, 0);
+    inspectTarget(initial.child);
+    await submitSuccess(initial.child);
+    const conversationId = resultsOf(await initial.pending)[0]?.conversationId;
+    const followUp = { tasks: [{ continue: { conversationId } }] };
+    const batch = await harness.invoke("review_run", { mode: "background", ...followUp });
+    await waitForReviewers(harness, 1);
+    const child = harness.children[1];
+    if (!child) throw new Error("Missing background follow-up");
+    await interrupt(child);
+    const cwd = harness.ctx.cwd;
+    await vi.waitFor(() => expect(reviewWorktrees(cwd)).toHaveLength(0));
+    const newer = await startReview(harness, followUp, 2);
+    inspectTarget(newer.child);
+    await submitSuccess(newer.child, "Later review", [], []);
+    expect(resultsOf(await newer.pending)[0]?.status).toBe("completed");
+    const report = await harness.invoke("agent_result", {
+      batchId: (batch.details as { batchId: string }).batchId,
+      wait: true,
+    });
+    const result = resultsOf(report)[0];
+    expect(result).toMatchObject({ status: "failed", resumeUnavailable: expect.any(String) });
+    expect(result).not.toHaveProperty("resumeId");
+    expect(text(report)).not.toContain("Resume with review_run");
+  });
+
+  it("rejects overrides and identifies malformed selectors rather than blaming a missing task mode", async () => {
+    harness = await reviewHarness(sdk);
+    const selector = { resume: { resumeId: "resume-unknown" } };
+    await expect(harness.invoke("review_run", { tasks: [selector], target: {} })).rejects.toThrow(
+      /alone/i,
+    );
+    await expect(
+      harness.invoke("review_run", { tasks: [selector, { verify: {} }] }),
+    ).rejects.toThrow(/verify/i);
+    await expect(
+      harness.invoke("review_run", { tasks: [{ resume: { id: "bad" } }] }),
+    ).rejects.toThrow(/resumeId/i);
+  });
+
+  it("does not offer private inspection history in an untrusted project", async () => {
+    harness = await reviewHarness(sdk);
+    harness.ctx.isProjectTrusted = () => false;
+    const first = await startReview(harness, { tasks: [stateTask()] }, 0);
+    await interrupt(first.child);
+    const failed = resultsOf(await first.pending)[0];
+    expect(failed).toMatchObject({
+      status: "failed",
+      resumeUnavailable: expect.stringMatching(/trust/i),
+    });
+    expect(failed).not.toHaveProperty("interruption");
+    expect(failed).not.toHaveProperty("resumeId");
+  });
+
   it("collects an interruption once and resumes only the failed background sibling", async () => {
     harness = await reviewHarness(sdk);
     const started = await harness.invoke("review_run", {
@@ -328,6 +373,7 @@ describe("Interrupted Review Tasks", () => {
     const params = resume(first[1]);
     const repeated = resultsOf(await harness.invoke("agent_result", collect));
     expect(repeated[1]).not.toHaveProperty("interruption");
+    expect(repeated[1]?.resumeId).toBe(first[1]?.resumeId);
     const next = await harness.invoke("review_run", { mode: "background", ...params });
     await waitForReviewers(harness, 1);
     expect(harness.children).toHaveLength(3);
@@ -342,5 +388,8 @@ describe("Interrupted Review Tasks", () => {
       wait: true,
     });
     expect(resultsOf(report)).toMatchObject([{ taskId: "lost", verdict: "pass" }]);
+    const used = resultsOf(await harness.invoke("agent_result", collect))[1];
+    expect(used).not.toHaveProperty("resumeId");
+    expect(used).toMatchObject({ resumeUnavailable: expect.any(String) });
   });
 });

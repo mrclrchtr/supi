@@ -7,7 +7,7 @@ import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
 import type { ReviewTaskContinuation } from "./checkpoint-types.ts";
-import { selectedResume } from "./resume-selector.ts";
+import { resumeTaskSchema, selectedResume } from "./resume-selector.ts";
 import { reviewInputSchemaFor, verifyTaskSchema } from "./schemas.ts";
 
 function endpointSchema() {
@@ -246,6 +246,10 @@ function singleTaskInputError(
   task: Record<string, unknown>,
   schema: typeof runReviewSchema,
 ): Error | undefined {
+  if ("resume" in task)
+    return Value.Check(resumeTaskSchema, task)
+      ? undefined
+      : new Error("Use resume alone with a resumeId.");
   if ("findingScope" in task) {
     return new Error("Review task findingScope is removed; set mode to change or state.");
   }

@@ -42,7 +42,6 @@ export function resumeHint(result: ReviewTaskResult): string | undefined {
   if (result.status !== "failed") return undefined;
   if (result.resumeId)
     return `Resume with review_run: ${JSON.stringify({ tasks: [{ resume: { resumeId: result.resumeId } }] })}`;
-  if (result.resumeUnavailable)
-    return `Resume unavailable: ${result.resumeUnavailable} Start a fresh review.`;
+  if (result.resumeUnavailable) return `Resume unavailable: ${result.resumeUnavailable}`;
   return undefined;
 }

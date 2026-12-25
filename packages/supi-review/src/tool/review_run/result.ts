@@ -205,7 +205,7 @@ function interruptedResult(
   const context = contextDelta(inspection.context, plan.baseContext);
   const criteriaDigest = capture.prepared?.criteriaDigests.get(taskId);
   if (!context || !capture.prepared || !criteriaDigest)
-    return { ...result, resumeUnavailable: "Incomplete inspection context." };
+    return { ...result, resumeUnavailable: "Incomplete inspection context. Start a fresh review." };
   const data = {
     version: 1 as const,
     conversationId: plan.conversationId,
@@ -215,7 +215,6 @@ function interruptedResult(
     snapshot: capture.prepared.snapshot,
     criteriaDigest,
     inspection: { ...inspection, context },
-    previous: continuation?.resume?.resumeId,
   };
   const resumeId = interruptionId(data);
   return { ...result, resumeId, interruption: { ...data, resumeId } };

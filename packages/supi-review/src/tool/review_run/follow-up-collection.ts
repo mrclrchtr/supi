@@ -17,6 +17,7 @@ function deliveryResult(
     readonly collectionCallId: string;
     readonly branch: readonly SessionEntry[];
     readonly included: ReadonlySet<string>;
+    readonly reusable: ReadonlySet<string>;
   },
   result: ReviewStoredTaskResult,
 ): ReviewStoredTaskResult {
@@ -30,7 +31,16 @@ function deliveryResult(
   }
   if (result.interruption) {
     const { resumeId } = result.interruption;
-    if (!target.included.has(resumeId)) return withoutReviewCheckpoint(result);
+    if (!target.included.has(resumeId)) {
+      const repeat = withoutReviewCheckpoint(result);
+      if (target.reusable.has(resumeId) || repeat.status !== "failed") return repeat;
+      const { resumeId: _id, ...unavailable } = repeat;
+      return {
+        ...unavailable,
+        resumeUnavailable:
+          "This inspection is superseded or reserved by another call. Check pending and newer results before starting a fresh review.",
+      };
+    }
     if (result.resumedFrom) input.claimsByTask.get(result.taskId)?.checkpointDelivered(resumeId);
     return result;
   }
@@ -76,7 +86,7 @@ export function prepareBackgroundCollection(input: {
       results = assembleReviewStoredResults(completed, input.assembly);
       cached = { outcome: completed, results };
     }
-    const included = input.followUpClaims.prepareCheckpointDeliveries({
+    const delivery = input.followUpClaims.prepareCheckpointDeliveries({
       callId: collectionCallId,
       launchCallId: input.launchCallId,
       checkpoints: results.flatMap((result) =>
@@ -100,7 +110,7 @@ export function prepareBackgroundCollection(input: {
       ),
       branch,
     });
-    const target = { collectionCallId, branch, included };
+    const target = { collectionCallId, branch, ...delivery };
     return results.map((result) => deliveryResult(input, target, result));
   };
 }

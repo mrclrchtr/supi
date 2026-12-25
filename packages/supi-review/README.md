@@ -130,7 +130,7 @@ If a temporary provider outage outlasts automatic recovery, ask the agent to res
 
 The reviewer keeps the evidence it already received and finishes the outstanding checks. This works for initial reviews, follow-ups and Fix Verification. Successful siblings do not run again. The task stays failed until a valid submission; a failed attempt leaves the last completed conversation usable.
 
-SuPi must reconstruct the exact snapshot. It does not save a patch to restore uncommitted edits. If the snapshot or saved context is unavailable, ask for a fresh review. You cannot resume a canceled or timed-out task, an authentication or quota failure, or an attempt already running or superseded.
+Saving and resuming an interrupted review require a trusted project (`/trust`). SuPi must reconstruct the exact snapshot and match the original criteria, including any GitHub issue sources. It does not save a patch to restore uncommitted edits. If the snapshot or saved context is unavailable, ask for a fresh review. You cannot resume a canceled or timed-out task, an authentication or quota failure, or an attempt already running or superseded.
 
 ### Review follow-ups
 

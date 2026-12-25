@@ -138,7 +138,7 @@ function resumeTargetError(snapshot: ReviewSnapshot, expected: ReviewedSnapshot)
     expected.target.fromCommit !== target.fromCommit ||
     expected.target.includeUncommittedChanges !== target.includeUncommittedChanges
   )
-    return "The original frozen Review target has changed.";
+    return "The original frozen Review target has changed. Start a fresh review.";
   return undefined;
 }
 
@@ -322,7 +322,13 @@ export async function resolveReviewInput(input: {
     return { kind: "ready", snapshot, review, scope };
   } catch (error) {
     input.signal?.throwIfAborted();
-    return { kind: "no-target", reason: snapshotErrorReason(error) };
+    const reason = snapshotErrorReason(error);
+    return {
+      kind: "no-target",
+      reason: input.continuation?.resume
+        ? `${reason} Restore the original snapshot to retry, or start a fresh review.`
+        : reason,
+    };
   }
 }
 

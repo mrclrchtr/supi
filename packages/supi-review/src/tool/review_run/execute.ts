@@ -363,14 +363,6 @@ function assertResumeDelivery(id: string, branch: readonly SessionEntry[]) {
     throw new Error("Resume reference is stale or no longer on the active branch.");
 }
 
-function resumeError(parsed: ParsedRunReviewInput, error: unknown, signal?: AbortSignal) {
-  if (!parsed.resumeId || signal?.aborted) return error;
-  return new Error(
-    `Resume unavailable: ${error instanceof Error ? error.message : "Unknown failure."} Start a fresh review.`,
-    { cause: error },
-  );
-}
-
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
 export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): ToolExecute {
   const followUpClaims = options.followUpClaims ?? new ReviewFollowUpClaims();
@@ -379,26 +371,22 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
     const parsed = parseRunReviewToolInput(params, options.parameters);
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
     if (parsed.resumeId && !ctx.isProjectTrusted())
-      throw new Error("Resume requires a trusted project. Start a fresh review.");
+      throw new Error("Resume requires a trusted project. Check /trust before retrying.");
     const additional = additionalReview(parsed, config);
     const executeOptions = withSelection(options, parsed.selectedSlots);
     const requestedMode = additional ? "background" : (parsed.mode ?? defaultReviewRunMode(ctx));
     const common = { parsed, callId, followUpClaims, config, ignoredProjectKeys, signal, ctx };
-    try {
-      if (requestedMode === "background")
-        return await runBackgroundReviewCall({
-          ...common,
-          options: executeOptions,
-          config: additional?.config ?? config,
-          secondOpinion: additional?.policy,
-        });
-      return await runForegroundReview({
+    if (requestedMode === "background")
+      return runBackgroundReviewCall({
         ...common,
-        executeOptions,
-        onUpdate: onUpdate as Parameters<typeof runForegroundReview>[0]["onUpdate"],
+        options: executeOptions,
+        config: additional?.config ?? config,
+        secondOpinion: additional?.policy,
       });
-    } catch (error) {
-      throw resumeError(parsed, error, signal);
-    }
+    return runForegroundReview({
+      ...common,
+      executeOptions,
+      onUpdate: onUpdate as Parameters<typeof runForegroundReview>[0]["onUpdate"],
+    });
   };
 }

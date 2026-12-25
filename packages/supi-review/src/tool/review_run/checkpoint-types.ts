@@ -113,7 +113,6 @@ export interface ReviewTaskContinuation {
 export interface ReviewInterruption {
   readonly version: 1;
   readonly resumeId: string;
-  readonly previous?: string;
   readonly conversationId: string;
   readonly parentCheckpointId: string | null;
   readonly assignment: ReviewTaskAssignment;
