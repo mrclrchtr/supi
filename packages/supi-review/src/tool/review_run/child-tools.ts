@@ -41,7 +41,8 @@ export const REVIEW_CHILD_TOOL_SPECS = {
     name: "submit_review",
     label: "Submit Review",
     description:
-      "Submit the one final structured result for this review task. A successful call ends the Reviewer Session.",
+      "Submit the one final structured result for this review task. A successful call ends the Reviewer Session. For unused fields, omit optional keys and use null for required nullable keys.",
+    constrainedSampling: { type: "json_schema", strict: "prefer" },
     exposure: "model-only",
     annotations: CHILD_TOOL_ANNOTATIONS,
     parameters: reviewSubmissionSchema,

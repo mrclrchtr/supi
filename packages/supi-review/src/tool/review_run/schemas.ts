@@ -207,13 +207,13 @@ export const reviewFindingSchema = Type.Object(
             Type.Integer({
               minimum: 1,
               description:
-                "Last 1-based inclusive line; omit for a single-line finding, otherwise must be at least startLine.",
+                "Last 1-based inclusive line for a multi-line finding; must be at least startLine.",
             }),
           ),
         },
         {
           additionalProperties: false,
-          description: "Optional exact source span for this finding.",
+          description: "Exact source span when known.",
         },
       ),
     ),
@@ -245,7 +245,7 @@ export const reviewFindingReconciliationSchema = Type.Object(
       Type.Integer({
         minimum: 1,
         description:
-          "1-based position of the linked current finding in findings; required for open and omitted otherwise.",
+          "1-based position of the linked current finding in findings; required only for open.",
       }),
     ),
   },
@@ -274,7 +274,7 @@ function reviewSubmissionFields() {
           Type.String({
             maxLength: REVIEW_LIMITS.criteriaCoverageReasonCharacters,
             pattern: "\\S",
-            description: "Use only when status is incomplete; omit it when status is complete.",
+            description: "Name the unavailable criteria source only when status is incomplete.",
           }),
         ),
       },
@@ -299,7 +299,7 @@ export const reviewFollowUpSubmissionSchema = Type.Object(
     reconciliation: Type.Optional(
       Type.Array(reviewFindingReconciliationSchema, {
         description:
-          "Exactly one explained disposition per predecessor finding reference listed in the Reviewer Packet; required when predecessor findings exist, omit when none.",
+          "Exactly one explained disposition per predecessor finding reference listed in the Reviewer Packet; required only when predecessor findings exist.",
       }),
     ),
   },
