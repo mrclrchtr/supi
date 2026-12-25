@@ -14,7 +14,6 @@ import { summarizeReviewSnapshot } from "../../git.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../../thinking.ts";
 import type {
-  ChildRunOutcome,
   ReviewerCapabilityWarning,
   ReviewerExtensionSetStatus,
   ReviewerInvocation,
@@ -22,16 +21,14 @@ import type {
   ReviewerSubmission,
   ReviewSubmission,
 } from "../../types.ts";
+import { providerFailureReason, withFailureReason } from "./child-failures.ts";
 import { runIsolatedChild } from "./child-session.ts";
 import {
   createReviewRecoveryDeclineTool,
   createReviewSubmissionTool,
   type ReviewRecoveryTerminalState,
 } from "./child-tools.ts";
-import {
-  hasEvidenceBeforeSubmission,
-  MISSING_TARGET_EVIDENCE_FAILURE_REASON,
-} from "./inspection.ts";
+import { hasEvidenceBeforeSubmission } from "./inspection.ts";
 import { InstructionFileUsageObserver } from "./instruction-usage.ts";
 import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
@@ -84,19 +81,6 @@ function auditOutcome(result: ReviewerRunResult): ReviewAuditRecordInput["outcom
   if (result.kind === "failed") return { kind: result.kind, failureCode: result.failureCode };
   if (result.kind === "timeout") return { kind: result.kind, timeoutMs: result.timeoutMs };
   return { kind: result.kind };
-}
-
-function withEvidenceFailureReason(
-  outcome: ChildRunOutcome<ReviewerSubmission>,
-  terminal: ReviewRecoveryTerminalState,
-): ChildRunOutcome<ReviewerSubmission> {
-  if (
-    terminal.evidencePhase !== "rejected" ||
-    outcome.kind !== "failed" ||
-    outcome.failureCode !== "missing-structured-output"
-  )
-    return outcome;
-  return { ...outcome, failureReason: MISSING_TARGET_EVIDENCE_FAILURE_REASON };
 }
 
 interface ReviewerSessionObservation {
@@ -304,6 +288,7 @@ export async function runReviewer(
     };
   }
   let session: AgentRunSessionView | undefined;
+  let providerReason: string | undefined;
   const { submission, terminal, tool, decline } = reviewerTools(invocation, () => session);
   const observation: ReviewerSessionObservation = {
     reviewerExtensionSetStatus: "unobserved",
@@ -379,7 +364,12 @@ export async function runReviewer(
     onSessionCreated: (created) => {
       session = created;
       recoveryObservation?.onSessionCreated?.();
-      return observeReviewerSession(created, invocation, observation);
+      const stop = observeReviewerSession(created, invocation, observation);
+      return () => {
+        stop?.();
+        // The runtime deactivates the view immediately after observer cleanup.
+        if (!submission.value) providerReason = providerFailureReason(created);
+      };
     },
     onProgress: invocation.onProgress,
   });
@@ -387,7 +377,7 @@ export async function runReviewer(
   const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
   if (recoveryObservation) recoveryObservation.recovery = recovery.pilotObservation();
   const result: ReviewerRunResult = {
-    ...withEvidenceFailureReason(outcome, terminal),
+    ...withFailureReason(outcome, terminal, providerReason),
     modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,
     requestedThinkingLevel,
     effectiveThinkingLevel: recovery.inspector?.thinkingLevel ?? effectiveThinkingLevel,

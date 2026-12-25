@@ -354,6 +354,26 @@ describe("collecting a Background Review", () => {
     expect(repeated.usage).toBeUndefined();
   });
 
+  it("explains provider model failures without disclosing provider text", async () => {
+    const { current, batchId } = await start(["retired", "missing", "unknown"]);
+    current
+      .child("retired")
+      .failProvider('400 {"code":"ModelDeprecated","message":"private prompt"}');
+    current.child("missing").failProvider("model_not_found: private path");
+    current.child("unknown").failProvider("private details");
+
+    const collected = await current.invoke("agent_result", { batchId, wait: true });
+    expect(text(collected)).toMatch(/Reason: .*ModelDeprecated.*another model/i);
+    expect(collected.details).toMatchObject({
+      results: [
+        { status: "failed", failureReason: expect.stringContaining("ModelDeprecated") },
+        { status: "failed", failureReason: expect.stringMatching(/model not found/i) },
+        { status: "failed", diagnostics: { lastAssistantErrorText: "provider error" } },
+      ],
+    });
+    expect(JSON.stringify(collected)).not.toMatch(/private (prompt|path|details)/);
+  });
+
   it("reports a neutral evidence reason when a fresh Reviewer fails without evidence", async () => {
     const { current, batchId } = await start(["alpha"]);
     const alpha = current.child("alpha");
@@ -406,12 +426,21 @@ describe("collecting a Background Review", () => {
     const primary = summarizeReviewBranch(current.manager.getBranch()).latest;
     expect(primary).toBeDefined();
     const child = current.child("extra");
-    child.failProvider("Unavailable");
+    child.failProvider("ModelAccessDenied: private account");
     const result = await current.invoke("agent_result", {
       batchId: (extra.details as { batchId: string }).batchId,
       wait: true,
     });
-    expect(result.details).toMatchObject({ results: [{ modelId: "test/free", status: "failed" }] });
+    expect(result.details).toMatchObject({
+      results: [
+        {
+          modelId: "test/free",
+          status: "failed",
+          failureReason: expect.stringMatching(/access denied/i),
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain("private account");
     expect(child.session.setModel).not.toHaveBeenCalled();
     expect(child.session.prompt).toHaveBeenCalledTimes(1);
     const next = await current.invoke("review_run", {

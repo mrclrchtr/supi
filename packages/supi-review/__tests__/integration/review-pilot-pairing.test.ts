@@ -156,8 +156,8 @@ it("offers only enabled configured slots for discretionary selection", async () 
   const description = getTools(current.pi)
     .filter((tool) => tool.name === "review_run")
     .at(-1)?.description;
-  expect(description).toMatch(/1\D+test\/free\W+available\b/);
-  expect(description).toMatch(/2\D+test\/second\W+unavailable\b/);
+  expect(description).toMatch(/1\D+test\/free\W+available locally\b/);
+  expect(description).toMatch(/2\D+test\/second\W+unavailable locally\b/);
 });
 
 it.each(["print", "json"] as const)(

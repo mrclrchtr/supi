@@ -2,6 +2,7 @@
 
 ## [22.1.0]
 
+- Review reports now explain recognized provider errors such as `ModelDeprecated` without quoting private error text. Second opinion slots show local availability, not provider health.
 - Reviewers now request strict schema enforcement for `submit_review` when Pi supports it. Other models keep the existing submission format.
 - Configure up to two second opinion slots in `review.additionalReviewers`. You can request a standalone second opinion on a committed change even with **Review pilot** off (the default). With the pilot on, the agent can choose slots itself and send evidence from private repositories to those providers without a separate prompt.
 - The agent verifies second opinions separately and follows your normal edit permissions. Feedback covers one complete Review at a time, including unverified findings under report-only. The local pilot report compares additional and exclusive causes, coverage and reviewer costs ([#923](https://github.com/mrclrchtr/supi/issues/923)).

@@ -7,10 +7,10 @@ export const toolDescription =
 export function reviewDescription(snapshot: ReturnType<typeof additionalSlotSnapshot>) {
   const slots = snapshot.map(
     ({ slot, model, available }) =>
-      `${slot}: ${model} (${available ? "available" : "unavailable"})`,
+      `${slot}: ${model} (${available ? "available" : "unavailable"} locally)`,
   );
   if (!slots.length) return toolDescription;
-  return `${toolDescription} Review Pilot slots: ${slots.join(", ")}. For a fresh committed change record zero, one or both available slots in selectedSlots by risk, uncertainty and likely independent value. Respect instructions, trust and provider permissions, including for private repositories: evidence may reach providers without a prompt. Unless explicitly requested, launch only with the pilot on and a measured primary Review ID. Pass it as primaryExecutionId in each separate background call with the same full committed from/to and independent inline instructions, never others' conclusions. Don't wait for extras to collect, assess or act on the primary.`;
+  return `${toolDescription} Review Pilot slots (provider health not checked): ${slots.join(", ")}. For a fresh committed change record zero, one or both available slots in selectedSlots by risk, uncertainty and likely independent value. Respect instructions, trust and provider permissions, including for private repositories: evidence may reach providers without a prompt. Unless explicitly requested, launch only with the pilot on and a measured primary Review ID. Pass it as primaryExecutionId in each separate background call with the same full committed from/to and independent inline instructions, never others' conclusions. Don't wait for extras to collect, assess or act on the primary.`;
 }
 
 export const promptSnippet = "Run independent inspection-only reviews or follow-ups";
