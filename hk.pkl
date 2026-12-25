@@ -70,7 +70,8 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
   ["pre-commit"] {
     steps {
       ["tool-schema-integrity"] {
-        glob = List("packages/*/src/tool/*/spec.ts")
+        // Tool specs also import parameter schemas, selectors and shared schema modules.
+        glob = List("packages/*/src/tool/*/{spec,input,*schema,*schemas,*-selector,child-tools}.ts")
         exclusive = true
         check = "pnpm exec vitest run scripts/__tests__/tool-schema-integrity.test.mjs --reporter=agent"
       }
