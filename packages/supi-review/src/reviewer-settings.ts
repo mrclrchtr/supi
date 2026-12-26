@@ -1,0 +1,211 @@
+import {
+  readStoredSupiConfigSection,
+  removeSupiConfigKey,
+  type SupiProjectTrust,
+  supiProjectTrustOf,
+  writeSupiConfig,
+} from "@mrclrchtr/supi-core/config";
+import { getSelectableModels } from "@mrclrchtr/supi-core/model-selection";
+import type {
+  ScopedFieldValue,
+  SettingsAction,
+  SettingsContext,
+  SettingsModule,
+  ValueSource,
+} from "@mrclrchtr/supi-core/settings";
+import { additionalRows, editAdditional } from "./additional-settings.ts";
+import { packageProfiles } from "./package-profiles.ts";
+import { discoverReviewProfiles } from "./profile-catalogue.ts";
+import { REVIEW_THINKING_LEVELS, resolveReviewThinkingLevel } from "./thinking.ts";
+
+type Collection = "profileModels" | "additionalReviewers";
+
+/** Read stored values even when untrusted, but only for the settings editor. */
+function stored(section: string, { cwd, scope, ctx }: SettingsContext) {
+  const global = readStoredSupiConfigSection(section, cwd, { scope: "global" }) ?? {};
+  const project =
+    scope === "project" ? (readStoredSupiConfigSection(section, cwd, { scope }) ?? {}) : {};
+  const trust = supiProjectTrustOf(ctx, cwd);
+  return {
+    trust,
+    values: { ...global, ...project },
+    source(key: Collection): ValueSource {
+      return Object.hasOwn(project, key)
+        ? "project"
+        : Object.hasOwn(global, key)
+          ? "global"
+          : "default";
+    },
+  };
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function profileEntry(value: unknown) {
+  return typeof value === "string" ? { model: value } : record(value);
+}
+
+function editProfile(value: unknown, key: string, action: SettingsAction) {
+  const match = /^profileModels\.([a-z][a-z0-9-]*)\.(model|thinkingLevel)$/.exec(key);
+  if (!match?.[1] || !match[2]) throw new Error("Unknown profile setting.");
+  const [, id, property] = match;
+  const profiles = { ...record(value) };
+  const entry = { ...profileEntry(profiles[id]) };
+  if (action.kind === "unset" || action.value === "inherit") delete entry[property];
+  else if (property === "thinkingLevel")
+    entry.thinkingLevel = resolveReviewThinkingLevel(action.value);
+  else if (action.value === "current" || /^\S+\/\S+$/.test(action.value))
+    entry.model = action.value;
+  else throw new Error("Choose current or a provider/model for this profile.");
+  if (!Object.keys(entry).length) delete profiles[id];
+  else profiles[id] = Object.keys(entry).length === 1 && entry.model ? entry.model : entry;
+  return profiles;
+}
+
+function profileRows(
+  id: string,
+  data: ReturnType<typeof stored>,
+  models: ReadonlySet<string>,
+): ScopedFieldValue[] {
+  const entry = profileEntry(record(data.values.profileModels)[id]);
+  const model = String(entry.model ?? "inherit");
+  const thinking = String(entry.thinkingLevel ?? "inherit");
+  const subsection = `Profile models: ${id}`;
+  const source = data.source("profileModels");
+  return [
+    {
+      subsection,
+      source,
+      unsetLabel: false,
+      field: {
+        key: `profileModels.${id}.model`,
+        kind: "modelPicker",
+        label: "Model",
+        includeDisabled: false,
+        staticOptions: [
+          { value: "inherit", label: "Inherit reviewer model" },
+          { value: "current", label: "Current session model" },
+        ],
+      },
+      displayValue:
+        model === "inherit"
+          ? `Inherit (${data.values.agentModel ?? "current"})`
+          : model === "current" || models.has(model)
+            ? model
+            : `${model} (unavailable)`,
+      editValue: model,
+    },
+    {
+      subsection,
+      source,
+      unsetLabel: false,
+      field: {
+        key: `profileModels.${id}.thinkingLevel`,
+        kind: "enum",
+        label: "Thinking level",
+        values: ["inherit", ...REVIEW_THINKING_LEVELS],
+      },
+      displayValue:
+        thinking === "inherit"
+          ? `Inherit (${data.values.reviewerThinkingLevel ?? "max"})`
+          : thinking,
+      editValue: thinking,
+    },
+  ];
+}
+
+/** Only the entire list/map inherits across scopes. Per-entry defaults never read a global entry. */
+function collectionRows(
+  key: Collection,
+  rows: ScopedFieldValue[],
+  data: ReturnType<typeof stored>,
+): ScopedFieldValue[] {
+  const source = data.source(key);
+  const ignored = source === "project" && !data.trust.trusted;
+  const label = key === "profileModels" ? "Profile overrides" : "Reviewer list";
+  const subsection = key === "profileModels" ? "Profile models" : "Additional reviewers";
+  const summary: ScopedFieldValue = {
+    field: {
+      kind: "enum",
+      key,
+      label,
+      values: [],
+      description:
+        "Editing a project entry copies the entire global collection. Reset removes the entire scoped override.",
+    },
+    source,
+    subsection,
+    editValue: "",
+    displayValue: source,
+    unsetLabel: `${source === "project" ? "Inherit" : "Reset"} entire ${label.toLowerCase()}`,
+  };
+  return [summary, ...rows].map((row) => ({
+    ...row,
+    unsetLabel:
+      row.unsetLabel ?? (row.field.kind === "number" ? "Use default (600 seconds)" : false),
+    ignoredUntrusted: ignored,
+    displayValue: ignored
+      ? `${row.displayValue} (project, ignored: not trusted)`
+      : row === summary || row.field.key.endsWith(".add")
+        ? row.displayValue
+        : `${row.displayValue} (${row.source})`,
+  }));
+}
+
+/** Keep one Review module so a fresh read can add or remove groups while the overlay is open. */
+export function withReviewerSettings(
+  fixed: SettingsModule,
+  refresh: (cwd: string, trust: SupiProjectTrust) => void,
+): SettingsModule {
+  return {
+    ...fixed,
+    async read(request) {
+      const { rows } = await fixed.read(request);
+      const data = stored(fixed.id, request);
+      const level = rows.find((row) => row.field.key === "additionalReviewerThinkingLevel");
+      if (level) level.subsection = "Additional reviewers";
+      const models = new Set(
+        request.ctx ? getSelectableModels(request.ctx).map((model) => model.canonicalId) : [],
+      );
+      const slots = additionalRows(
+        data.values.additionalReviewers,
+        level?.editValue ?? "max",
+        models,
+        data.source("additionalReviewers"),
+      );
+      const profiles = await discoverReviewProfiles(request.cwd, data.trust);
+      const ids = new Set([...packageProfiles, ...profiles].map((profile) => profile.id));
+      return {
+        rows: [
+          ...rows,
+          ...collectionRows("additionalReviewers", slots, data),
+          ...collectionRows(
+            "profileModels",
+            Array.from(ids).flatMap((id) => profileRows(id, data, models)),
+            data,
+          ),
+        ],
+      };
+    },
+    async apply(request) {
+      const { cwd, scope, fieldKey, action } = request;
+      const key = fieldKey.split(".")[0];
+      if (key !== "additionalReviewers" && key !== "profileModels") return fixed.apply(request);
+      const location = { section: fixed.id, cwd, scope };
+      const data = stored(fixed.id, request);
+      if (fieldKey === key) {
+        if (action.kind !== "unset") throw new Error("Only reset is supported for a collection.");
+        removeSupiConfigKey(location, key);
+      } else {
+        const edit = key === "additionalReviewers" ? editAdditional : editProfile;
+        writeSupiConfig(location, { [key]: edit(data.values[key], fieldKey, action) });
+      }
+      refresh(cwd, data.trust);
+      return {};
+    },
+  };
+}

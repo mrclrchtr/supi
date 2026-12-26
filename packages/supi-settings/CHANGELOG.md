@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.0.0]
+
+- Settings can group dynamic rows and name their reset actions. Opening a model picker with an unavailable model keeps it selected instead of suggesting a replacement.
+
 ## [21.0.0]
 
 - **Breaking:** The global SuPi config edited in `/supi-settings` and audited by the `supi-setup` skill now lives in Pi's agent directory, and `/supi-settings` shows that path. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.

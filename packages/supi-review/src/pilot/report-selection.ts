@@ -220,7 +220,10 @@ function decisions(
   const selected = new Set<string>();
   for (const [id, key] of eligible) {
     const slots = starts.get(id)?.selectedSlots;
-    const valid = Array.isArray(slots) && slots.every((slot) => slot === 1 || slot === 2);
+    const valid =
+      Array.isArray(slots) &&
+      slots.every((slot) => Number.isInteger(slot) && slot > 0) &&
+      new Set(slots).size === slots.length;
     if (attempted.has(id) || (valid && slots.length > 0)) {
       primaries.selected++;
       selected.add(key);

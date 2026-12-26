@@ -100,6 +100,8 @@ export interface ReviewTaskExecution {
   readonly secondOpinion?: ReviewerInvocation["secondOpinion"];
   /** Resolved primary models by task ID when a Review uses multiple selections. */
   readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
+  /** Per-task requests when thinking levels differ, independent of model selection. */
+  readonly taskThinkingLevels?: ReadonlyMap<string, ReviewThinkingLevel>;
   /** Defaults to the Reviewer default thinking level. */
   readonly reviewerThinkingLevel?: ReviewThinkingLevel;
   readonly projectTrusted?: boolean;
@@ -136,11 +138,7 @@ export interface ReviewTaskExecution {
 }
 
 /** Reviewer Session options shared by every task of one fan-out. */
-function sharedReviewerOptions(
-  execution: ReviewTaskExecution,
-  requestedThinkingLevel: ReviewThinkingLevel,
-  runGroupId: string,
-) {
+function sharedReviewerOptions(execution: ReviewTaskExecution, runGroupId: string) {
   const {
     authorizedAuxiliaryModels,
     reviewerWebTools,
@@ -154,7 +152,6 @@ function sharedReviewerOptions(
     cwd: execution.workspaceCwd,
     secondOpinion: execution.secondOpinion,
     snapshot: execution.snapshot,
-    requestedThinkingLevel,
     reviewerCodemodeEnabled: execution.reviewerCodemodeEnabled ?? false,
     ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
     ...(reviewerWebTools ? { reviewerWebTools } : {}),
@@ -199,6 +196,7 @@ function taskInvocation(input: {
   readonly execution: ReviewTaskExecution;
   readonly reviewerOptions: ReturnType<typeof sharedReviewerOptions> & {
     model: ReviewModelSelection;
+    requestedThinkingLevel: ReviewThinkingLevel;
   };
   readonly task: ReviewTask;
   readonly packet: ReturnType<typeof buildReviewPacket>;
@@ -297,12 +295,14 @@ export async function executeReviewTasks(
     content: [{ type: "text", text: "Reviewing frozen Review Workspace…" }],
     details: progressDetails(),
   });
-  const reviewerOptions = sharedReviewerOptions(execution, reviewerThinkingLevel, runGroupId);
+  const reviewerOptions = sharedReviewerOptions(execution, runGroupId);
   // Only the embedded root file is known; headless Orientation still delivers indexed files.
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
   return Promise.all(
     review.tasks.map(async (task) => {
       const model = execution.taskModels?.get(task.id) ?? execution.model;
+      const requestedThinkingLevel =
+        execution.taskThinkingLevels?.get(task.id) ?? reviewerThinkingLevel;
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
       const packet =
         execution.verifications?.get(task.id)?.packet ??
@@ -350,7 +350,7 @@ export async function executeReviewTasks(
       };
       const invocation = taskInvocation({
         execution,
-        reviewerOptions: { ...reviewerOptions, model },
+        reviewerOptions: { ...reviewerOptions, model, requestedThinkingLevel },
         task,
         packet,
         packetWorkspace,
@@ -382,8 +382,8 @@ export async function executeReviewTasks(
           task,
           packetHash: packet.packetHash,
           modelId: model.canonicalId,
-          requestedThinkingLevel: reviewerThinkingLevel,
-          effectiveThinkingLevel: clampReviewThinkingLevel(model.model, reviewerThinkingLevel),
+          requestedThinkingLevel,
+          effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
         });
         debugSummary(taskResult, "unobserved");
         taskStates[task.id] = { status: "failed" };

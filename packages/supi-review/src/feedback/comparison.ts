@@ -116,7 +116,9 @@ function primaryEvidence(
 export function eligibleAdditional(start: ReviewPilotStartRecord) {
   return (
     start.role === "additional" &&
-    (start.slot === 1 || start.slot === 2) &&
+    start.slot !== undefined &&
+    Number.isInteger(start.slot) &&
+    start.slot > 0 &&
     start.tasks.length === 1 &&
     start.tasks[0]?.mode === "change"
   );

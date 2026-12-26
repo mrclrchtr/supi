@@ -39,13 +39,14 @@ export function buildActionMenu(field: ScopedFieldValue, scope: SettingsScope): 
       menu.push({ value: "edit", label: "Choose model…" });
   }
 
+  if (field.unsetLabel === false) return menu;
   if (scope === "project") {
     if (field.source === "project") {
       const label = field.inheritanceSource === "global" ? "Inherit from global" : "Use default";
-      menu.push({ value: "inherit", label });
+      menu.push({ value: "inherit", label: field.unsetLabel ?? label });
     }
   } else if (field.source === "global") {
-    menu.push({ value: "resetToDefault", label: "Reset to default" });
+    menu.push({ value: "resetToDefault", label: field.unsetLabel ?? "Reset to default" });
   }
 
   return menu;

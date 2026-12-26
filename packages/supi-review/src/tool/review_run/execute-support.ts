@@ -17,7 +17,7 @@ import {
   resolveRecoveryReviewModel,
 } from "../../model.ts";
 import type { ReviewPilotOptions } from "../../pilot/measure.ts";
-import { resolveReviewThinkingLevel } from "../../thinking.ts";
+import { type ReviewThinkingLevel, resolveReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewInput,
   ReviewModelSelection,
@@ -67,7 +67,25 @@ function resolveReviewerModel(ctx: ToolContext, configuredModelId: string) {
   return reviewer;
 }
 
-/** Resolve every selected model before starting any sibling, including restored assignments. */
+function reviewerSettings(config: ReviewConfig, { id, profile }: ReviewInput["tasks"][number]) {
+  let override =
+    profile && config.profileModels && Object.hasOwn(config.profileModels, profile)
+      ? config.profileModels[profile]
+      : undefined;
+  if (typeof override === "string") override = { model: override };
+  if (
+    override !== undefined &&
+    (!override || typeof override !== "object" || Array.isArray(override))
+  )
+    throw new Error(`Invalid model for Review Task "${id}".`);
+  const { model = config.agentModel, thinkingLevel = config.reviewerThinkingLevel } =
+    override ?? {};
+  if (typeof model !== "string" || !model.trim())
+    throw new Error(`Invalid model for Review Task "${id}".`);
+  return { model, thinkingLevel: resolveReviewThinkingLevel(thinkingLevel) };
+}
+
+/** Resolve all selected models and levels before starting any sibling, including restored assignments. */
 function resolveReviewerModels(ctx: ToolContext, review: ReviewInput, config: ReviewConfig) {
   if (
     config.profileModels !== undefined &&
@@ -78,20 +96,24 @@ function resolveReviewerModels(ctx: ToolContext, review: ReviewInput, config: Re
     throw new Error("review.profileModels must map profile IDs to models.");
   const resolved = new Map<string, ReviewModelSelection>();
   const taskModels = new Map<string, ReviewModelSelection>();
-  for (const { id, profile } of review.tasks) {
-    const configured =
-      profile && config.profileModels && Object.hasOwn(config.profileModels, profile)
-        ? config.profileModels[profile]
-        : config.agentModel;
-    if (typeof configured !== "string" || !configured.trim())
-      throw new Error(`Invalid model for Review Task "${id}".`);
+  const taskThinkingLevels = new Map<string, ReviewThinkingLevel>();
+  for (const task of review.tasks) {
+    const { model: configured, thinkingLevel } = reviewerSettings(config, task);
     const model = resolved.get(configured) ?? resolveReviewerModel(ctx, configured);
     resolved.set(configured, model);
-    taskModels.set(id, model);
+    taskModels.set(task.id, model);
+    taskThinkingLevels.set(task.id, thinkingLevel);
   }
   const reviewerModel = resolved.values().next().value;
-  if (!reviewerModel) throw new Error("Missing Review Task.");
-  return { reviewerModel, ...(resolved.size > 1 ? { taskModels } : {}) };
+  // The batch identity describes the first reviewer; levels can differ even on one model.
+  const reviewerThinkingLevel = taskThinkingLevels.values().next().value;
+  if (!reviewerModel || !reviewerThinkingLevel) throw new Error("Missing Review Task.");
+  return {
+    reviewerModel,
+    reviewerThinkingLevel,
+    ...(resolved.size > 1 ? { taskModels } : {}),
+    ...(new Set(taskThinkingLevels.values()).size > 1 ? { taskThinkingLevels } : {}),
+  };
 }
 
 /** Resolve configuration and models into one Review request for either mode. */
@@ -103,7 +125,6 @@ export function buildReviewRequest(
 ): RunReviewInput {
   const { localAuditStore, registry, signal, mode } = options;
   const events = options.events ?? { on: () => () => {}, emit: () => {} };
-  const reviewerThinkingLevel = resolveReviewThinkingLevel(config.reviewerThinkingLevel);
   const models = resolveReviewerModels(ctx, reviewInput.review, config);
   const auditStore = config.auditEnabled ? localAuditStore : undefined;
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
@@ -121,7 +142,6 @@ export function buildReviewRequest(
     review: reviewInput.review,
     scope: reviewInput.scope,
     ...models,
-    reviewerThinkingLevel,
     reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
     reviewerWebTools: captureReviewerWebTools(config.reviewerWebEnabled, events, ctx.cwd),
     ...(recoveryModel ? { recoveryModel } : {}),

@@ -39,10 +39,71 @@ describe("Review Follow-ups through default production tooling", () => {
     expect(harness.children).toHaveLength(0);
   });
 
+  it("rejects an invalid selected profile level before starting any sibling", async () => {
+    harness = await reviewHarness(sdk, { profileModels: { states: { thinkingLevel: "unknown" } } });
+    await expect(
+      harness.invoke("review_run", {
+        mode: "background",
+        target: {},
+        tasks: [stateTask("fresh"), { id: "profiled", mode: "change", profile: "states" }],
+      }),
+    ).rejects.toThrow(/thinking level.*unknown/i);
+    expect(harness.children).toHaveLength(0);
+  });
+
+  it("keeps independent thinking levels when profiles and inline tasks share the agent model", async () => {
+    harness = await reviewHarness(sdk, {
+      agentModel: "test/other",
+      profileModels: { states: { thinkingLevel: "low" }, standards: "test/other" },
+      reviewerThinkingLevel: "high",
+      pilotEnabled: true,
+    });
+    const current = harness;
+    if (!current.ctx.model) throw new Error("Missing test model");
+    const other = { ...current.ctx.model, id: "other", reasoning: true };
+    current.ctx.modelRegistry.getAvailable = () => [other];
+    writeFileSync(
+      join(current.ctx.cwd, ".pi/settings.json"),
+      JSON.stringify({ enabledModels: ["test/other"] }),
+    );
+    const pending = current.invoke("review_run", {
+      mode: "foreground",
+      target: {},
+      tasks: [
+        { id: "profiled", mode: "change", profile: "states" },
+        { id: "legacy", mode: "change", profile: "standards" },
+        stateTask("inline"),
+      ],
+    });
+    await waitForReviewers(current, 3, pending);
+    for (const child of current.children) {
+      inspectTarget(child);
+      await submitSuccess(child);
+    }
+    expect(resultsOf(await pending)).toMatchObject([
+      { taskId: "profiled", modelId: "test/other", effectiveThinkingLevel: "low" },
+      { taskId: "legacy", modelId: "test/other", effectiveThinkingLevel: "high" },
+      { taskId: "inline", modelId: "test/other", effectiveThinkingLevel: "high" },
+    ]);
+    const records = pilotRecords(current.manager.getBranch());
+    expect(records.at(-2)).toMatchObject({ reviewer: { requestedThinkingLevel: "low" } });
+    expect(records.at(-1)).toMatchObject({
+      reviewer: { effectiveThinkingLevel: "low" },
+      tasks: [
+        { requestedThinkingLevel: "low" },
+        { requestedThinkingLevel: "high" },
+        { requestedThinkingLevel: "high" },
+      ],
+    });
+  });
+
   it("routes a restored profile independently of a fresh sibling and records both models", async () => {
     harness = await reviewHarness(sdk, {
       agentModel: "test/other",
-      profileModels: { states: "current", standards: "test/missing" },
+      profileModels: {
+        states: { model: "current", thinkingLevel: "medium" },
+        standards: "test/missing",
+      },
       reviewerThinkingLevel: "high",
       pilotEnabled: true,
     });
@@ -86,7 +147,12 @@ describe("Review Follow-ups through default production tooling", () => {
     ];
     expect(records.at(-2)).toMatchObject({ kind: "review-start", tasks: startingModels });
     expect(records.at(-1)).toMatchObject({ kind: "review-completion", tasks: startingModels });
-    expect(records.at(-1)).toMatchObject({ tasks: expected });
+    expect(records.at(-1)).toMatchObject({
+      tasks: [
+        { ...expected[0], requestedThinkingLevel: "high" },
+        { ...expected[1], requestedThinkingLevel: "medium" },
+      ],
+    });
   });
 
   it("runs a mixed follow-up through the default review_run tool and exposes task references", async () => {

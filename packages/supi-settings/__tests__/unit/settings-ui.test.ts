@@ -97,6 +97,14 @@ describe("createInputSubmenu", () => {
 });
 
 describe("createModelPickerSubmenu", () => {
+  it("keeps an unavailable configured model selected instead of disabling it on Enter", () => {
+    const done = vi.fn();
+    const submenu = createModelPickerSubmenu("missing/reviewer", done);
+    expect(submenu.render(80).join("\n")).toContain("unavailable");
+    submenu.handleInput("\r");
+    expect(done).toHaveBeenCalledWith("missing/reviewer");
+  });
+
   it("keeps disabled as the default first choice", () => {
     const done = vi.fn();
     const submenu = createModelPickerSubmenu("disabled", done);

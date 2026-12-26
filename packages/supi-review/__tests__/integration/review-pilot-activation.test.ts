@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { type SettingsModule, SUPI_SETTINGS_COLLECT_EVENT } from "@mrclrchtr/supi-core/settings";
@@ -92,6 +93,36 @@ describe("opt-in Review pilot activation", () => {
     });
     await setPilot(harness, "on");
     expect(pi.getActiveTools()).toEqual(["read"]);
+  });
+
+  it("refreshes slot availability when the additional thinking level changes with the pilot on", async () => {
+    harness = await reviewHarness(sdk, {
+      pilotEnabled: true,
+      additionalReviewers: [{ model: "test/free" }],
+      additionalReviewerThinkingLevel: "invalid",
+    });
+    const { ctx, pi } = harness;
+    const model = ctx.model;
+    if (!model) throw new Error("Missing test model");
+    ctx.modelRegistry.getAvailable = () => [{ ...model, id: "free" }];
+    writeFileSync(
+      join(ctx.cwd, ".pi/settings.json"),
+      JSON.stringify({ enabledModels: ["test/free"] }),
+    );
+    await pi.emit("session_start", { type: "session_start", reason: "resume" }, ctx);
+    const description = () =>
+      getTools(pi)
+        .filter((tool) => tool.name === "review_run")
+        .at(-1)?.description;
+    expect(description()).toMatch(/test\/free\W+unavailable locally/);
+    await reviewSettings(harness).apply({
+      scope: "project",
+      cwd: ctx.cwd,
+      fieldKey: "additionalReviewerThinkingLevel",
+      action: { kind: "set", value: "low" },
+      ctx,
+    });
+    expect(description()).toMatch(/test\/free\W+available locally/);
   });
 
   it("keeps the pilot off by default, applies it live, and preserves Foreground identity", async () => {

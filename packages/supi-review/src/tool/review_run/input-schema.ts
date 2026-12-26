@@ -83,8 +83,7 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
       target: Type.Optional(targetSchema),
       paths: Type.Optional(scopePathsSchema),
       selectedSlots: Type.Optional(
-        Type.Array(Type.Integer({ minimum: 1, maximum: 2 }), {
-          maxItems: 2,
+        Type.Array(Type.Integer({ minimum: 1 }), {
           uniqueItems: true,
           description:
             "Pilot: record intended slots on a fresh committed primary change ([] deliberately skips, omitted unknown). Does not launch them.",
@@ -101,9 +100,8 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
       additionalReviewer: Type.Optional(
         Type.Integer({
           minimum: 1,
-          maximum: 2,
           description:
-            "Optional configured second opinion (1 or 2). Separate background call with exact committed from/to SHAs and one fresh inline change task. Never required for the main verdict.",
+            "Configured second opinion by slot. Separate background call with exact committed from/to SHAs and one fresh inline change task. Never required for the main verdict.",
         }),
       ),
       mode: Type.Optional(

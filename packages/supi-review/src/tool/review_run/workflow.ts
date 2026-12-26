@@ -70,7 +70,9 @@ export interface RunReviewInput {
   };
   /** Resolved primary models by task ID when a Review uses multiple selections. */
   readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
-  /** Requested thinking level for Reviewer Sessions in this workflow. */
+  /** Per-task requests when thinking levels differ, independent of model selection. */
+  readonly taskThinkingLevels?: ReadonlyMap<string, ReviewThinkingLevel>;
+  /** Requested thinking level for the first reviewer and default for all tasks. */
   reviewerThinkingLevel?: ReviewThinkingLevel;
   /** Opt Reviewer investigation into Pi codemode and scoped auxiliary models. */
   reviewerCodemodeEnabled?: boolean;
@@ -321,6 +323,7 @@ export async function executePreparedReview(
         scope,
         model: request.reviewerModel,
         taskModels: request.taskModels,
+        taskThinkingLevels: request.taskThinkingLevels,
         secondOpinion: request.secondOpinion,
         reviewerThinkingLevel: request.reviewerThinkingLevel,
         projectTrusted: request.projectTrusted,

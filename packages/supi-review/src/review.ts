@@ -115,7 +115,8 @@ export default function reviewExtension(
     syncCollectionTools(config, ctx.cwd, trust);
     let pilotEnabled = config.pilotEnabled;
     refreshPilotGuidance = (enabled) => {
-      if (enabled === pilotEnabled) return;
+      // Slot settings can change without toggling the pilot.
+      if (!enabled && !pilotEnabled) return;
       // Dynamic registration can reactivate every --tools match, including disabled tools.
       const active = new Set(pi.getActiveTools());
       registerRun();

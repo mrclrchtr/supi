@@ -74,10 +74,10 @@ export function createModelPickerSubmenu(
   handleInput: (data: string) => boolean;
 } {
   const items = buildModelItems(ctx, options);
-  const initialIndex = Math.max(
-    0,
-    items.findIndex((item) => item.value === currentValue),
-  );
+  if (currentValue && !items.some((item) => item.value === currentValue)) {
+    items.unshift({ value: currentValue, label: `${currentValue} (unavailable)` });
+  }
+  const initialIndex = items.findIndex((item) => item.value === currentValue);
 
   const container = new Container();
   container.addChild(new Text("  Select model", 1, 0));

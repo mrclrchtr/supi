@@ -5,7 +5,6 @@ import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from ".
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import { beginReviewPilot } from "../../pilot/measure.ts";
-import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
 import { additionalReview, supportsBackgroundReview } from "./additional.ts";
 import { readSavedReviewConversations } from "./checkpoint-record.ts";
@@ -341,7 +340,7 @@ async function runBackgroundReviewCall(input: {
           target: selection.target,
           secondOpinion: input.secondOpinion,
           reviewerModel: { canonicalId: config.agentModel },
-          reviewerThinkingLevel: resolveReviewThinkingLevel(config.reviewerThinkingLevel),
+          reviewerThinkingLevel: input.secondOpinion.thinkingLevel,
         },
       );
       if (input.secondOpinion.primaryExecutionId) pilot?.checkPrimary();

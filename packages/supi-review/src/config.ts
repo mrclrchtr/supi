@@ -10,6 +10,7 @@ import {
 import { setToolsActive } from "@mrclrchtr/supi-core/session";
 import { defineConfigSettings, registerSettings } from "@mrclrchtr/supi-core/settings";
 import { CURRENT_SESSION_REVIEW_MODEL } from "./model.ts";
+import { withReviewerSettings } from "./reviewer-settings.ts";
 import {
   REVIEW_THINKING_LEVELS,
   REVIEWER_DEFAULT_THINKING_LEVEL,
@@ -35,9 +36,15 @@ export interface ReviewConfig extends Record<string, unknown> {
   /** Canonical reviewer model id, or `current` for the active session model. */
   agentModel: string;
   /** Per-profile overrides, validated on selection. Inline tasks use agentModel. */
-  profileModels?: Readonly<Record<string, string>>;
+  profileModels?: Readonly<Record<string, string | { model?: string; thinkingLevel?: string }>>;
+  /** Independent default for additional reviewers; never inherited from primary reviews. */
+  additionalReviewerThinkingLevel: string;
   /** Background second opinions. Validate the selected JSON slot only when requested. */
-  additionalReviewers?: readonly { model: string; timeoutSeconds?: number }[];
+  additionalReviewers?: readonly {
+    model: string;
+    thinkingLevel?: string;
+    timeoutSeconds?: number;
+  }[];
   /** Configured Reviewer thinking level; validated when Reviewer Sessions start. */
   reviewerThinkingLevel: string;
   /** Explicit canonical fallback inspection and submission model id, or `disabled`. */
@@ -49,7 +56,7 @@ export interface ReviewConfig extends Record<string, unknown> {
   /** Default containing-Agent behavior after a review returns findings. */
   postReviewPolicy: PostReviewPolicy;
   /**
-   * Measure Reviews locally and enable review_feedback. The agent may use up to two configured
+   * Measure Reviews locally and enable review_feedback. The agent uses all available
    * reviewer slots for committed changes and send private evidence to providers without
    * another prompt. Retries and repeated Reviews can add billed calls.
    * Local reviewer replay is a separate opt-in.
@@ -69,6 +76,7 @@ export const REVIEW_DEFAULTS: ReviewConfig = {
   agentModel: CURRENT_SESSION_REVIEW_MODEL,
   profileModels: {},
   additionalReviewers: [],
+  additionalReviewerThinkingLevel: REVIEWER_DEFAULT_THINKING_LEVEL,
   reviewerThinkingLevel: REVIEWER_DEFAULT_THINKING_LEVEL,
   recoveryModel: "disabled",
   auditEnabled: false,
@@ -130,6 +138,10 @@ export function loadReviewConfig(cwd: string, options: ReviewConfigLoadOptions):
     agentModel: readModel(raw.agentModel, REVIEW_DEFAULTS.agentModel),
     profileModels: raw.profileModels,
     additionalReviewers: raw.additionalReviewers,
+    additionalReviewerThinkingLevel: readThinkingLevel(
+      raw.additionalReviewerThinkingLevel,
+      REVIEWER_DEFAULT_THINKING_LEVEL,
+    ),
     reviewerThinkingLevel: readThinkingLevel(
       raw.reviewerThinkingLevel,
       REVIEW_DEFAULTS.reviewerThinkingLevel as ReviewThinkingLevel,
@@ -227,97 +239,103 @@ export function registerReviewSettings(
     value: CURRENT_SESSION_REVIEW_MODEL,
     label: "current session model",
   };
-  registerSettings(
-    pi,
-    defineConfigSettings({
-      id: REVIEW_CONFIG_SECTION,
-      label: "Review",
-      section: REVIEW_CONFIG_SECTION,
-      defaults: REVIEW_DEFAULTS,
-      fields: [
-        {
-          kind: "boolean",
-          key: "agentToolEnabled",
-          label: "Agent tools",
-          description:
-            "Enable review start and audit tools for agents, and the agent_result and agent_cancel tools that collect Background Reviews.",
-        },
-        {
-          kind: "boolean",
-          key: "reviewerCodemodeEnabled",
-          label: "Reviewer codemode",
-          description:
-            "Enable codemode scripting and auxiliary-model requests during Reviewer investigation; may transmit repository evidence and incur provider costs.",
-        },
-        {
-          kind: "boolean",
-          key: "reviewerWebEnabled",
-          label: "Reviewer web access",
-          description:
-            "Give Reviewers the Web tools this session provides (supi-web) during investigation; queries and URLs reach external services.",
-        },
-        {
-          kind: "modelPicker",
-          key: "agentModel",
-          label: "Reviewer model",
-          description: "Default reviewer for tasks without a profile model override.",
-          includeDisabled: false,
-          staticOptions: [currentOption],
-        },
-        {
-          kind: "enum",
-          key: "reviewerThinkingLevel",
-          label: "Reviewer thinking level",
-          description: "Pi reasoning level for Reviewer Sessions.",
-          values: [...REVIEW_THINKING_LEVELS],
-        },
-        {
-          kind: "modelPicker",
-          key: "recoveryModel",
-          label: "Recovery model",
-          description:
-            "Retries an early failure with full reviewer tools or submits a review after inspection.",
-          includeDisabled: true,
-        },
-        {
-          kind: "string",
-          key: "bootstrapCommand",
-          label: "Bootstrap command",
-          description:
-            "Run once in the frozen Review Workspace before reviewers start. Empty lets reviewers bootstrap when needed.",
-        },
-        {
-          kind: "enum",
-          key: "postReviewPolicy",
-          label: "After review",
-          description: "Default Agent behavior when a completed review returns findings.",
-          values: [...POST_REVIEW_POLICIES],
-        },
-        {
-          kind: "boolean",
-          key: "pilotEnabled",
-          label: "Review pilot",
-          description:
-            "Measure Reviews locally and enable review_feedback (needs Agent tools). The agent may use up to two configured reviewer slots for committed changes and send private evidence to providers without another prompt. Retries and repeated Reviews can add billed calls. Local replay is separate.",
-        },
-        {
-          kind: "boolean" as const,
-          key: "auditEnabled",
-          label: "Local reviewer replay",
-          description: "Record every reviewer's raw messages and tool output for seven days.",
-        },
-        {
-          kind: "boolean",
-          key: "footerIndicator",
-          label: "Footer indicator",
-          description:
-            "Show running Reviews, Background Reviews awaiting collection, and the Task Verdict counts of the latest Review in the footer.",
-        },
-      ],
-      afterPersist: ({ cwd, trust }) => {
-        const config = syncReviewAgentTools(pi, cwd, trust);
-        afterSync?.(config, cwd, trust);
+  const refresh = (cwd: string, trust: SupiProjectTrust) => {
+    const config = syncReviewAgentTools(pi, cwd, trust);
+    afterSync?.(config, cwd, trust);
+  };
+  const fixed = defineConfigSettings({
+    id: REVIEW_CONFIG_SECTION,
+    label: "Review",
+    section: REVIEW_CONFIG_SECTION,
+    defaults: REVIEW_DEFAULTS,
+    fields: [
+      {
+        kind: "boolean",
+        key: "agentToolEnabled",
+        label: "Agent tools",
+        description:
+          "Enable review start and audit tools for agents, and the agent_result and agent_cancel tools that collect Background Reviews.",
       },
-    }),
-  );
+      {
+        kind: "boolean",
+        key: "reviewerCodemodeEnabled",
+        label: "Reviewer codemode",
+        description:
+          "Enable codemode scripting and auxiliary-model requests during Reviewer investigation; may transmit repository evidence and incur provider costs.",
+      },
+      {
+        kind: "boolean",
+        key: "reviewerWebEnabled",
+        label: "Reviewer web access",
+        description:
+          "Give Reviewers the Web tools this session provides (supi-web) during investigation; queries and URLs reach external services.",
+      },
+      {
+        kind: "modelPicker",
+        key: "agentModel",
+        label: "Reviewer model",
+        description: "Default reviewer for tasks without a profile model override.",
+        includeDisabled: false,
+        staticOptions: [currentOption],
+      },
+      {
+        kind: "enum",
+        key: "reviewerThinkingLevel",
+        label: "Reviewer thinking level",
+        description: "Pi reasoning level for Reviewer Sessions.",
+        values: [...REVIEW_THINKING_LEVELS],
+      },
+      {
+        kind: "modelPicker",
+        key: "recoveryModel",
+        label: "Recovery model",
+        description:
+          "Retries an early failure with full reviewer tools or submits a review after inspection.",
+        includeDisabled: true,
+      },
+      {
+        kind: "string",
+        key: "bootstrapCommand",
+        label: "Bootstrap command",
+        description:
+          "Run once in the frozen Review Workspace before reviewers start. Empty lets reviewers bootstrap when needed.",
+      },
+      {
+        kind: "enum",
+        key: "postReviewPolicy",
+        label: "After review",
+        description: "Default Agent behavior when a completed review returns findings.",
+        values: [...POST_REVIEW_POLICIES],
+      },
+      {
+        kind: "boolean",
+        key: "pilotEnabled",
+        label: "Review pilot",
+        description:
+          "Measure Reviews locally and enable review_feedback (needs Agent tools). The agent uses all available reviewer slots for fresh committed changes and send private evidence to providers without another prompt. Retries and repeated Reviews can add billed calls. Local replay is separate.",
+      },
+      {
+        kind: "boolean" as const,
+        key: "auditEnabled",
+        label: "Local reviewer replay",
+        description: "Record every reviewer's raw messages and tool output for seven days.",
+      },
+      {
+        kind: "boolean",
+        key: "footerIndicator",
+        label: "Footer indicator",
+        description:
+          "Show running Reviews, Background Reviews awaiting collection, and the Task Verdict counts of the latest Review in the footer.",
+      },
+      {
+        kind: "enum",
+        key: "additionalReviewerThinkingLevel",
+        label: "Additional reviewer thinking level",
+        description: "Default for additional reviewers only, limited by each model's capabilities.",
+        values: [...REVIEW_THINKING_LEVELS],
+      },
+    ],
+    afterPersist: ({ cwd, trust }) => refresh(cwd, trust),
+  });
+  registerSettings(pi, withReviewerSettings(fixed, refresh));
 }

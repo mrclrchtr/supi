@@ -45,7 +45,8 @@ function primary(
 it("distinguishes declared selection, deliberate skips and missing decisions on repeated changes", () => {
   const sessionsDir = tempDir("supi-selection-");
   const entries = [
-    ...primary("one", "committed-change", [1, 2]),
+    ...primary("one", "committed-change", [1, 4, 9]),
+    ...primary("duplicate", "committed-change", [4, 4]),
     ...primary("repeat", "committed-change", []),
     ...primary("unknown", "committed-change"),
     ...primary("tree", "working-tree"),
@@ -59,7 +60,7 @@ it("distinguishes declared selection, deliberate skips and missing decisions on 
   const report = readReviewPilotReport({ sessionsDir });
   expect(report.selection).toMatchObject({
     changes: { eligible: 1, selected: 1 },
-    primaries: { eligible: 3, selected: 1, skipped: 1, unknownSelection: 1 },
+    primaries: { eligible: 4, selected: 1, skipped: 1, unknownSelection: 2 },
     excluded: { workingTree: 1, stateOnly: 1, followUp: 1, verification: 1, unknown: 1 },
     additional: { attempts: 0 },
   });

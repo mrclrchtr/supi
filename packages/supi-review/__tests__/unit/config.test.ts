@@ -59,6 +59,7 @@ describe("review config", () => {
       agentModel: CURRENT_SESSION_REVIEW_MODEL,
       profileModels: {},
       additionalReviewers: [],
+      additionalReviewerThinkingLevel: "max",
       reviewerThinkingLevel: "max",
       recoveryModel: "disabled",
       auditEnabled: false,
@@ -94,6 +95,7 @@ describe("review config", () => {
       agentModel: "openai/reviewer",
       profileModels: {},
       additionalReviewers: [],
+      additionalReviewerThinkingLevel: "max",
       recoveryModel: "openai/recovery",
       reviewerThinkingLevel: "high",
       auditEnabled: false,
@@ -108,12 +110,14 @@ describe("review config", () => {
     const overrides = {
       profileModels: { states: "test/other" },
       additionalReviewers: [{ model: "test/free" }],
+      additionalReviewerThinkingLevel: "low",
     };
     writeSupiConfig({ section: REVIEW_CONFIG_SECTION, scope: "project", cwd }, overrides);
     expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(true) })).toMatchObject(overrides);
     expect(loadReviewConfig(cwd, { trust: fixedSupiProjectTrust(false) })).toMatchObject({
       profileModels: {},
       additionalReviewers: [],
+      additionalReviewerThinkingLevel: "max",
     });
   });
 
@@ -230,6 +234,7 @@ describe("review config", () => {
           expect.objectContaining({ kind: "boolean", key: "pilotEnabled" }),
           expect.objectContaining({ kind: "boolean", key: "auditEnabled" }),
           expect.objectContaining({ kind: "boolean", key: "footerIndicator" }),
+          expect.objectContaining({ kind: "enum", key: "additionalReviewerThinkingLevel" }),
         ],
       }),
     );

@@ -1,6 +1,11 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
+import {
+  REVIEWER_DEFAULT_THINKING_LEVEL,
+  type ReviewThinkingLevel,
+  resolveReviewThinkingLevel,
+} from "../../thinking.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 
 const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -17,20 +22,38 @@ function configuredSlot(config: ReviewConfig, slot: number) {
   if (typeof entry?.model !== "string" || !/^\S+\/\S+$/.test(entry.model.trim())) return;
   const seconds = entry.timeoutSeconds === undefined ? 600 : entry.timeoutSeconds;
   const model = entry.model.trim();
+  let thinkingLevel: ReviewThinkingLevel;
+  try {
+    thinkingLevel = resolveReviewThinkingLevel(
+      entry.thinkingLevel === undefined
+        ? config.additionalReviewerThinkingLevel
+        : entry.thinkingLevel,
+    );
+  } catch (error) {
+    // Failed attempts need a valid pilot level; never launch with a fallback.
+    return {
+      model,
+      thinkingLevel: REVIEWER_DEFAULT_THINKING_LEVEL,
+      error:
+        error instanceof Error ? error : new Error("Invalid additional reviewer thinking level."),
+    };
+  }
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
     return {
       model,
+      thinkingLevel,
       error: new Error("Additional reviewer timeoutSeconds must be an integer from 1 to 3600."),
     };
-  return { model, timeoutMs: seconds * 1000 };
+  return { model, thinkingLevel, timeoutMs: seconds * 1000 };
 }
 
 /** Snapshot for registration only; launch rechecks trust, configuration and model access. */
 export function additionalSlotSnapshot(ctx?: ExtensionContext) {
   if (!ctx || !supportsBackgroundReview(ctx)) return [];
   const { config } = resolveReviewConfig(ctx);
-  if (!config.pilotEnabled) return [];
-  return [1, 2].flatMap((slot) => {
+  if (!config.pilotEnabled || !Array.isArray(config.additionalReviewers)) return [];
+  return config.additionalReviewers.flatMap((_, index) => {
+    const slot = index + 1;
     const entry = configuredSlot(config, slot);
     if (!entry) return [];
     const { model, error } = entry;
@@ -80,12 +103,13 @@ export function additionalReview(parsed: ParsedRunReviewInput, config: ReviewCon
     throw new Error(
       `Configure review.additionalReviewers slot ${slot} with an explicit provider/model.`,
     );
-  const { model, ...timeout } = entry;
+  const { model, ...policy } = entry;
   return {
-    policy: { ...timeout, slot, primaryExecutionId: parsed.primaryExecutionId },
+    policy: { ...policy, slot, primaryExecutionId: parsed.primaryExecutionId },
     config: {
       ...config,
       agentModel: model,
+      reviewerThinkingLevel: entry.thinkingLevel,
       profileModels: {},
       recoveryModel: "disabled",
       reviewerCodemodeEnabled: false,

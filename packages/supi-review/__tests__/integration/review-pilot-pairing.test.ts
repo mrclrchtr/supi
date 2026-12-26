@@ -39,7 +39,14 @@ async function setup(pilotEnabled = true, enabled = ["free"]) {
     sdk,
     {
       pilotEnabled,
-      additionalReviewers: [{ model: "test/free" }, { model: "test/second" }],
+      reviewerThinkingLevel: "low",
+      additionalReviewerThinkingLevel: "medium",
+      additionalReviewers: [
+        { model: "test/free" },
+        { model: "test/second" },
+        { model: "disabled" },
+        { model: "test/second", thinkingLevel: "high" },
+      ],
     },
     { persistentParent: true },
   );
@@ -65,7 +72,7 @@ it.each([true, false])(
     const primary = await current.invoke("review_run", {
       target,
       tasks: axes.map((id) => task(id)),
-      selectedSlots: [1, 2],
+      selectedSlots: [1, 4],
     });
     const extra = (additionalReviewer: number, id: string) =>
       current.invoke("review_run", {
@@ -75,8 +82,15 @@ it.each([true, false])(
         primaryExecutionId: primary.details.executionId,
       });
     const duplicate = await extra(1, "duplicate");
-    const exclusive = await extra(2, "exclusive");
+    const exclusive = await extra(4, "exclusive");
     await waitForReviewers(current, 5);
+    expect(
+      pilotRecords(current.manager.getBranch()).filter((r) => r.kind === "review-start"),
+    ).toMatchObject([
+      { role: "primary", reviewer: { requestedThinkingLevel: "low" } },
+      { slot: 1, reviewer: { requestedThinkingLevel: "medium" } },
+      { slot: 4, reviewer: { requestedThinkingLevel: "high" } },
+    ]);
 
     const duplicateOf = {
       executionId: (primaryFirst ? primary : duplicate).details.executionId,
@@ -144,19 +158,21 @@ it.each([true, false])(
       groups: { samples: 1, additional: 1, additionalBlocking: 1, incomplete: 0 },
       reviewers: [
         { slot: 1, modelId: "test/free", additional: 0, exclusive: 0 },
-        { slot: 2, modelId: "test/second", additional: 1, exclusive: 1 },
+        { slot: 4, modelId: "test/second", additional: 1, exclusive: 1 },
       ],
     });
   },
 );
 
-it("offers only enabled configured slots for discretionary selection", async () => {
+it("preserves slot numbers across disabled reviewers and reports local availability", async () => {
   const { current } = await setup();
   await current.pi.emit("session_start", { type: "session_start", reason: "resume" }, current.ctx);
   const description = getTools(current.pi)
     .filter((tool) => tool.name === "review_run")
     .at(-1)?.description;
   expect(description).toMatch(/1\D+test\/free\W+available locally\b/);
+  expect(description).not.toContain("disabled");
+  expect(description).toMatch(/4\D+test\/second\W+unavailable locally\b/);
   expect(description).toMatch(/2\D+test\/second\W+unavailable locally\b/);
 });
 
@@ -194,7 +210,7 @@ it.each(["print", "json"] as const)(
   },
 );
 
-it("records launch lookup failure and invalid timeout without starting a reviewer", async () => {
+it("records launch lookup, timeout and thinking level failures without starting a reviewer", async () => {
   const { current, target } = await setup();
   const started = await current.invoke("review_run", { target, tasks: [task("primary")] });
   const request = {
@@ -217,17 +233,32 @@ it("records launch lookup failure and invalid timeout without starting a reviewe
     JSON.stringify({
       review: {
         pilotEnabled: true,
-        additionalReviewers: [{ model: "test/free", timeoutSeconds: 0 }],
+        reviewerThinkingLevel: "invalid-primary",
+        additionalReviewerThinkingLevel: "invalid-default",
+        additionalReviewers: [
+          { model: "test/free", timeoutSeconds: 0, thinkingLevel: "low" },
+          { model: "test/free" },
+          { model: "test/free", thinkingLevel: "invalid-slot" },
+        ],
       },
     }),
   );
   await expect(current.invoke("review_run", request)).rejects.toThrow(/timeoutSeconds/);
+  for (const additionalReviewer of [2, 3]) {
+    await expect(current.invoke("review_run", { ...request, additionalReviewer })).rejects.toThrow(
+      /thinking level/i,
+    );
+  }
   expect(
     pilotRecords(current.manager.getBranch()).filter((r) => r.role === "additional"),
   ).toMatchObject([
     { kind: "review-start" },
     { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
-    { kind: "review-start" },
+    { kind: "review-start", reviewer: { requestedThinkingLevel: "low" } },
+    { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
+    { kind: "review-start", slot: 2 },
+    { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
+    { kind: "review-start", slot: 3 },
     { status: "failed", linkStatus: "ok", reviewerSessionStarted: false },
   ]);
   await waitForReviewers(current, 1);

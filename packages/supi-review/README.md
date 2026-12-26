@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 | | |
 |---|---|
 | For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~2,300 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each review also runs 1 to 4 reviewer sessions with the selected models ([details](#context-cost)) |
+| Context cost | ~2,300 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~150 with pilot slots. Each primary review runs 1 to 4 reviewer sessions, plus one separate session per second opinion ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit. Optional: GitHub CLI (`gh`) for issue criteria. |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -193,7 +193,7 @@ node scripts/review-pilot-report.mjs --since 7d
 node scripts/review-pilot-report.mjs --help
 ```
 
-The report needs no **Debug** or **Local reviewer replay** setting. See [Review pilot report](../../docs/ops/review-pilot-report.md) for stored data, comparison groups, denominators, missing data, recovery, runtime and limits. It shows which confirmed causes each slot added beyond the primary team and which only that slot reported. The agent chooses changes by risk, and reviewers have different tasks and tools. These observations are not a controlled benchmark or a measure of missed defects.
+The report needs no **Debug** or **Local reviewer replay** setting. See [Review pilot report](../../docs/ops/review-pilot-report.md) for stored data, comparison groups, denominators, missing data, recovery, runtime and limits. It shows which confirmed causes each slot added beyond the primary team and which only that slot reported. Slot availability, user instructions, tasks and tools can differ between Reviews. These observations are not a controlled benchmark or a measure of missed defects.
 
 ## Settings
 
@@ -203,39 +203,52 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 |---|---|---|---|
 | Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `/agents` and `/supi-agent-cleanup` stay. |
 | Reviewer model | `agentModel` | current session model | Default model for tasks without a profile override |
-| JSON only | `profileModels` | `{}` | Map profile IDs to scoped model IDs or `current` |
-| JSON only | `additionalReviewers` | `[]` | Up to two optional background second opinions, selected by slot |
-| Reviewer thinking level | `reviewerThinkingLevel` | `max` | Reasoning level of reviewers, limited to what the model supports |
+| Profile overrides | `profileModels` | `{}` | Override the primary model, thinking level or both by profile ID |
+| Additional reviewers | `additionalReviewers` | `[]` | Configure numbered slots for separate background second opinions |
+| Additional reviewer thinking level | `additionalReviewerThinkingLevel` | `max` | Default for slots without their own thinking level |
+| Reviewer thinking level | `reviewerThinkingLevel` | `max` | Primary thinking level unless the profile overrides it |
 | Recovery model | `recoveryModel` | disabled | If the reviewer fails before inspection, a different model can inspect the same frozen files once with the reviewer’s tools. Without evidence, the task fails. After inspection, the reviewer retries submission first, then this model can submit from the same history. |
 | Reviewer codemode | `reviewerCodemodeEnabled` | off | Lets reviewers use Pi codemode scripts and the classifier and image models of the session |
 | Reviewer web access | `reviewerWebEnabled` | off | Gives reviewers the web tools that your session has from [`supi-web`](../supi-web/README.md). Web content can explain criteria, but every finding must rest on code. |
 | Bootstrap command | `bootstrapCommand` | empty | Shell command that runs once in the review copy before reviewers start, for example `pnpm install --frozen-lockfile`. When empty, a reviewer can install dependencies when needed. |
 | After review | `postReviewPolicy` | `ask` | What the agent does when a review has findings: `ask`, `verify` (then ask), `verify-and-fix`, `fix`, or `report` |
-| Review pilot | `pilotEnabled` | off | Measures Reviews locally and enables `review_feedback` (needs **Agent tools**). The agent may use up to two configured reviewer slots for committed changes and send private evidence to providers without another prompt. Retries and repeated Reviews can add billed calls. **Local reviewer replay** is separate. |
+| Review pilot | `pilotEnabled` | off | Measures Reviews locally and enables `review_feedback` (needs **Agent tools**). For fresh committed changes the agent launches **all** locally available, authorized slots unless you explicitly direct otherwise. Each can send private evidence to a provider and incur charges without another prompt. **Local reviewer replay** is separate. |
 | Local reviewer replay | `auditEnabled` | off | Saves a private seven-day replay of every task's messages and tool output and gives the agent `review_audit` to read it (needs **Agent tools**). Review follow-ups use your session file instead. |
 | Footer indicator | `footerIndicator` | on | Shows the review entry in the footer |
 
-Changes apply at once. **Reviewer thinking level** accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`; an invalid value stops the review with an error.
+Changes in `/supi-settings` apply at once. Use `/reload` after editing JSON or changing model access. Thinking levels are `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. Pi limits the requested level to what the selected model supports. An invalid level stops the review with an error.
+
+Open the profile or additional reviewer subsection directly under **Review**. The first project edit copies the entire inherited profile map or reviewer list. Later global changes to that collection no longer apply. Reset the whole project map or list to inherit it again.
 
 ### Route reviews by profile
 
-For example, use the session model except for `states`, and make one extra reviewer available:
+Set the model and thinking level independently. An omitted model inherits **Reviewer model**; `current` explicitly selects the session model. An omitted thinking level inherits **Reviewer thinking level**. A model string still works as a model-only override. For example, lower thinking for `standards` and change both settings for `states`:
 
 ```json
 {
   "review": {
     "agentModel": "current",
-    "profileModels": { "states": "openai-codex/gpt-6.3-astra" },
+    "profileModels": {
+      "standards": { "thinkingLevel": "medium" },
+      "states": { "model": "openai-codex/gpt-6.3-astra", "thinkingLevel": "high" }
+    },
+    "additionalReviewerThinkingLevel": "medium",
     "additionalReviewers": [
-      { "model": "opencode-go/subq-savant-1.4-free", "timeoutSeconds": 600 }
+      { "model": "opencode-go/subq-savant-1.4-free", "thinkingLevel": "low", "timeoutSeconds": 600 }
     ]
   }
 }
 ```
 
-Set these keys in JSON. A trusted project's map or list replaces the global value. Use explicit `provider/model` IDs from Pi's enabled models. An unavailable selected model stops the call before any reviewer starts. A follow-up uses the current mapping for its saved profile, so a new provider can receive the previous conversation. Inline tasks use the default model.
+Use explicit `provider/model` IDs from Pi's enabled models. An unavailable selected model stops the call before any reviewer starts. A follow-up uses the current mapping for its saved profile, so a new provider can receive the previous conversation. Inline primary tasks use the primary defaults.
 
-In TUI or RPC, ask for a separate second opinion by slot (1 or 2), even with the pilot off. With **Review pilot** on, the agent can also choose zero, one or both available slots for each fresh committed change based on risk and likely benefit. The agent needs a measured primary Review ID to launch those slots on its own. Changing **Review pilot** in `/supi-settings` updates the slot list immediately. Use `/reload` after editing JSON or changing model access. An **available locally** slot has valid settings and Pi can resolve its model. Each launch repeats these local checks. They do not test provider health or confirm that the provider still serves the model. **This includes private repositories:** configured providers can receive repository evidence without another prompt. Enable only providers you authorize and check their terms and prices. To prevent extra calls, leave the list empty or tell the agent not to use them.
+### Additional reviewers
+
+Choose **Add reviewer** for each second opinion. You can add as many slots as you need. Each slot has its own model, optional thinking level and timeout. Slot numbers start at 1. Disabling slot 2 keeps slot 3 at 3; only trailing disabled slots are removed. A slot without a thinking override uses `review.additionalReviewerThinkingLevel` (default `max`), independent of the primary and its profile.
+
+In TUI or RPC you can request a standalone second opinion by slot number even with **Review pilot** off. With the pilot on, the agent records every locally available, authorized slot on each fresh committed primary Review and launches each separately using the measured primary Review ID, unless you explicitly limit or skip extras. Even a small change can trigger every slot. Repeated Reviews and retries can add billed calls.
+
+**Available locally** means the settings are valid and Pi can resolve the model. Each launch repeats these checks. They do not confirm provider health or model availability on the provider's end. **This includes private repositories:** configured providers can receive evidence without another prompt. Enable only providers you authorize and check their terms and prices. To prevent extra calls, leave the list empty or tell the agent not to use it.
 
 Each slot runs a separate background Review of the same exact commits with one inline change task, not a profile. Working-tree changes, follow-ups and fix checks cannot be paired. The agent presents the primary result without waiting for extras. It verifies each extra finding against the frozen change, then checks whether it still applies. Your instructions and **After review** govern edits. A duplicate or an already fixed issue needs no second fix. Extras never change the primary verdict.
 
@@ -254,7 +267,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 Reading only selected findings can save context. Reading the whole report adds the overview and extra tool calls, so the total cost can exceed that of an inline report.
 
-To reduce the cost, select smaller models for the default and profile overrides, skip second opinions or a lower **Reviewer thinking level**, or use fewer tasks per review.
+To reduce the cost, select smaller models for the default and profile overrides, disable unused slots, lower the relevant thinking levels, or use fewer tasks per review.
 
 ## Requirements and limits
 

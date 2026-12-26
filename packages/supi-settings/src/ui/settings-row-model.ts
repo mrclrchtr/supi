@@ -16,7 +16,7 @@ export function rowsFromModules(loaded: LoadedSettingsModule[]): ScopedRow[] {
       ...snapshot.rows.map((field) => ({
         flatId: `${module.id}.${field.field.key}`,
         moduleLabel: module.label,
-        subsectionLabel: module.subsection,
+        subsectionLabel: field.subsection ?? module.subsection,
         field,
       })),
     );

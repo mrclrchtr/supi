@@ -121,6 +121,8 @@ Example: Standards and States each confirm the same relevant defect, and Standar
 
 ## Second opinions
 
+With the pilot on, the agent must record and launch all locally available, authorized slots for each fresh committed primary change Review unless the user explicitly directs otherwise. Slot numbers start at 1 and can have gaps: disabling slot 2 does not renumber slot 3. Each launch is a separate, potentially billable Review, even on a small change. See [Additional reviewers](../../packages/supi-review/README.md#additional-reviewers) for provider permissions and limits.
+
 Use `selection` in the JSON report to separate opportunities, decisions and attempts:
 
 - `changes` counts distinct eligible changes by project, committed endpoints and diff hash. Selected, completed and assessed count changes reaching each stage with at least one extra. Repeating the same Review can add attempts without adding changes.
@@ -135,7 +137,7 @@ Pair by the primary execution ID on the owning session branch, not by matching t
 
 - **Additional**: a confirmed cause the primary team did not report. A usable pair still counts if another slot failed.
 - **Exclusive**: an additional cause no other participating slot reported. This and the distinct group total require complete evidence for all selected and attempted slots on one branch. Check `samples`, `exclusiveSamples`, incomplete groups, excluded pairs and absent slots. Missing evidence is not a zero.
-- If both extras confirm the same cause absent from the primary, each adds one, neither has an exclusive cause, and the group adds one. A blocking cause counts once, not as a prevented incident.
+- If two extras confirm the same cause absent from the primary, each adds one, neither has an exclusive cause, and the group adds one. A blocking cause counts once, not as a prevented incident.
 
 ### Usage and cost
 
@@ -149,7 +151,7 @@ Every report includes these caveats, summarized here:
 
 - No recall: defects the Reviewers did not report are not observed.
 - No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth. The Agent may have written the code and may be biased.
-- No controlled comparison: the agent chooses extras by risk and uncertainty. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.
+- No controlled comparison: user instructions, provider permissions and local model availability can change which slots run. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.
 - Divergent feedback histories are never merged (see [Session branches and feedback divergence](#session-branches-and-feedback-divergence)).
 
 Missing completions, missing assessments, task failures and unknown relevance remain visible gaps; they are not zero latency, clean passes or negative judgments. The report does not rank models on one score or run additional reviewers.

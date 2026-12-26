@@ -197,6 +197,10 @@ export interface ConfigSettingsOptions {
 
 /** Resolved value for one field in one scope. */
 export interface ScopedFieldValue {
+  /** Optional group within a dynamic snapshot; takes precedence over the module subsection. */
+  subsection?: string;
+  /** Nested values can name their reset action or hide it when reset belongs to the collection. */
+  unsetLabel?: string | false;
   /** The field descriptor. */
   field: SettingsField;
   /** Display value string shown in the row (with source badge). */
