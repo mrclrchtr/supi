@@ -85,6 +85,22 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
         exclusive = true
         check = "pnpm exec vitest run scripts/__tests__/tool-schema-integrity.test.mjs --reporter=agent"
       }
+      ["fix-verification-benchmark"] {
+        // The standalone benchmark loads Review through jiti, outside Vitest's import graph.
+        glob = List(
+          "packages/supi-review/src/tool/review_run/*.ts",
+          "packages/supi-review/src/tool/review-delivery.ts",
+          "packages/supi-review/src/background/*.ts",
+          "packages/supi-agent-runtime/src/background/*.ts",
+          "packages/supi-agent-runtime/src/{conversation-types,run-checkpoints,run-conversations}.ts",
+          "scripts/fix-verification-{benchmark,fixtures}.mjs",
+          "scripts/review-benchmark.mjs",
+          "scripts/__tests__/fix-verification-benchmark.test.mjs",
+          "scripts/__tests__/helpers/fix-verification-runner.mjs"
+        )
+        exclusive = true
+        check = "pnpm exec vitest run scripts/__tests__/fix-verification-benchmark.test.mjs --reporter=agent"
+      }
       ["social-previews"] {
         glob = List(
           "package.json",

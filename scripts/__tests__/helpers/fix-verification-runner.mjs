@@ -102,7 +102,20 @@ async function main() {
       }),
     );
     const emit = (row) => console.log(JSON.stringify(row));
-    await runPairs({ cwd, ctx, fixture, emit, repeat: 0 });
+    await runPairs({
+      cwd,
+      ctx,
+      fixture,
+      repeat: 0,
+      emit(row) {
+        assert.equal(
+          row.status,
+          "completed",
+          `${row.scenario}/${row.strategy}: ${row.status} (${row.failureCode ?? "no failure code"})`,
+        );
+        emit(row);
+      },
+    });
     assert.equal(histories.length, 2);
     for (const history of histories) {
       assert(history.includes("Rows still lack names"), "Missing verify checkpoint");
