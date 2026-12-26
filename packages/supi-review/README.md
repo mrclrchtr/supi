@@ -203,9 +203,9 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 |---|---|---|---|
 | Agent tools | `agentToolEnabled` | on | Gives the agent `review_run`, and `agent_result` and `agent_cancel` to collect and stop background reviews. When off, `agent_result` and `agent_cancel` stay only if another package, such as `supi-agent`, needs them. `/agents` and `/supi-agent-cleanup` stay. |
 | Reviewer model | `agentModel` | current session model | Default model for tasks without a profile override |
-| Profile overrides | `profileModels` | `{}` | Override the primary model, thinking level or both by profile ID |
+| Profile models | `profileModels` | `{}` | Override the primary model, thinking level or both by profile ID |
 | Additional reviewers | `additionalReviewers` | `[]` | Configure numbered slots for separate background second opinions |
-| Additional reviewer thinking level | `additionalReviewerThinkingLevel` | `max` | Default for slots without their own thinking level |
+| Default thinking level (Additional reviewers) | `additionalReviewerThinkingLevel` | `max` | Default for slots without their own thinking level |
 | Reviewer thinking level | `reviewerThinkingLevel` | `max` | Primary thinking level unless the profile overrides it |
 | Recovery model | `recoveryModel` | disabled | If the reviewer fails before inspection, a different model can inspect the same frozen files once with the reviewer’s tools. Without evidence, the task fails. After inspection, the reviewer retries submission first, then this model can submit from the same history. |
 | Reviewer codemode | `reviewerCodemodeEnabled` | off | Lets reviewers use Pi codemode scripts and the classifier and image models of the session |
@@ -218,7 +218,7 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 
 Changes in `/supi-settings` apply at once. Use `/reload` after editing JSON or changing model access. Thinking levels are `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. Pi limits the requested level to what the selected model supports. An invalid level stops the review with an error.
 
-Open the profile or additional reviewer subsection directly under **Review**. The first project edit copies the entire inherited profile map or reviewer list. Later global changes to that collection no longer apply. Reset the whole project map or list to inherit it again.
+Open the profile or additional reviewer subsection directly under **Review**. The first project edit copies the entire inherited profile map or reviewer list. Later global changes to that collection no longer apply. Use **Inherit global profile models** or **Inherit global list** to remove a project override. In global scope, **Reset profile models** and **Reset reviewer list** remove the corresponding global overrides. These actions appear only when the selected scope has an override.
 
 ### Route reviews by profile
 

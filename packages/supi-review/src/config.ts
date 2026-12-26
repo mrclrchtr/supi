@@ -331,7 +331,7 @@ export function registerReviewSettings(
       {
         kind: "enum",
         key: "additionalReviewerThinkingLevel",
-        label: "Additional reviewer thinking level",
+        label: "Default thinking level",
         description: "Default for additional reviewers only, limited by each model's capabilities.",
         values: [...REVIEW_THINKING_LEVELS],
       },

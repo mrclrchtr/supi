@@ -33,6 +33,15 @@ it("copies the slot list on first project edit and resets even an empty project 
   const { settings, request } = editor();
   const global = { section: "review", cwd, scope: "global" as const };
   writeSupiConfig(global, { additionalReviewers: [{ model: "p/a" }, { model: "p/b" }] });
+  const globalRows = (await settings.read(global)).rows;
+  const add = globalRows.findIndex((row) => row.field.key === "additionalReviewers.add");
+  expect(globalRows[add + 1]).toMatchObject({
+    field: { label: "Reset reviewer list" },
+    displayValue: "Reset…",
+  });
+  expect(
+    (await settings.read(request)).rows.some((row) => row.field.key === "additionalReviewers"),
+  ).toBe(false);
   const stored = () => readStoredSupiConfigSection("review", cwd, request)?.additionalReviewers;
   const disable = (slot: number) =>
     settings.apply({
@@ -48,6 +57,7 @@ it("copies the slot list on first project edit and resets even an empty project 
   const rows = (await settings.read(request)).rows;
   expect(rows.find((row) => row.field.key === "additionalReviewers")).toMatchObject({
     source: "project",
+    field: { label: "Inherit global list" },
     ignoredUntrusted: true,
   });
   await settings.apply({ ...request, fieldKey: "additionalReviewers", action: { kind: "unset" } });
@@ -89,6 +99,9 @@ it("copies the complete profile map, distinguishes current from inherit, and res
   expect(
     changed.find((row) => row.field.key === "profileModels.states.model")?.ignoredUntrusted,
   ).toBe(true);
+  expect(changed.find((row) => row.field.key === "profileModels")?.field.label).toBe(
+    "Inherit global profile models",
+  );
   await settings.apply({ ...request, fieldKey: "profileModels", action: { kind: "unset" } });
   expect(stored()).toBeUndefined();
   expect(

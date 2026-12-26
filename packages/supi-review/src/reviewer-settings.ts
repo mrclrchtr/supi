@@ -29,6 +29,7 @@ function stored(section: string, { cwd, scope, ctx }: SettingsContext) {
   const trust = supiProjectTrustOf(ctx, cwd);
   return {
     trust,
+    scope,
     values: { ...global, ...project },
     source(key: Collection): ValueSource {
       return Object.hasOwn(project, key)
@@ -121,24 +122,33 @@ function collectionRows(
 ): ScopedFieldValue[] {
   const source = data.source(key);
   const ignored = source === "project" && !data.trust.trusted;
-  const label = key === "profileModels" ? "Profile overrides" : "Reviewer list";
-  const subsection = key === "profileModels" ? "Profile models" : "Additional reviewers";
-  const summary: ScopedFieldValue = {
+  const profiles = key === "profileModels";
+  const inherit = source === "project";
+  const label = inherit
+    ? profiles
+      ? "Inherit global profile models"
+      : "Inherit global list"
+    : profiles
+      ? "Reset profile models"
+      : "Reset reviewer list";
+  const reset: ScopedFieldValue = {
     field: {
       kind: "enum",
       key,
       label,
       values: [],
-      description:
-        "Editing a project entry copies the entire global collection. Reset removes the entire scoped override.",
+      description: inherit
+        ? "Remove all project overrides in this section and use the global configuration."
+        : "Remove all global overrides in this section. Project overrides are unchanged.",
     },
     source,
-    subsection,
+    subsection: profiles ? "Profile models" : "Additional reviewers",
     editValue: "",
-    displayValue: source,
-    unsetLabel: `${source === "project" ? "Inherit" : "Reset"} entire ${label.toLowerCase()}`,
+    displayValue: inherit ? "Inherit…" : "Reset…",
+    unsetLabel: label,
   };
-  return [summary, ...rows].map((row) => ({
+  if (source === data.scope) rows.splice(profiles ? 0 : 1, 0, reset);
+  return rows.map((row) => ({
     ...row,
     unsetLabel:
       row.unsetLabel ??
@@ -146,7 +156,7 @@ function collectionRows(
     ignoredUntrusted: ignored,
     displayValue: ignored
       ? `${row.displayValue} (project, ignored: not trusted)`
-      : row === summary || row.field.key.endsWith(".add")
+      : row === reset || row.field.key.endsWith(".add")
         ? row.displayValue
         : `${row.displayValue} (${row.source})`,
   }));
