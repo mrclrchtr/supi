@@ -25,6 +25,8 @@ import type {
   ReviewTargetSpec,
 } from "../../types.ts";
 import { captureReviewerWebTools } from "../../web-access.ts";
+import type { ReviewWorkspaceCleanupWarning } from "../../workspace/review-workspace.ts";
+import { withReleaseWarning } from "../../workspace/review-workspace-owner.ts";
 import type { ReviewRunCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
 import type { ReviewFollowUpClaims } from "./follow-up.ts";
 import type { ReviewRunMode, runReviewSchema } from "./input-schema.ts";
@@ -173,11 +175,17 @@ export function buildReviewRequest(
 /** A curated preparation message safe to report separately from the underlying failure. */
 export class ReviewStartError extends Error {}
 
-/** Preserve an original startup failure as cause without changing the sanitized error message. */
-export function reviewFailureError(outcome: { reason: string; cause?: unknown }): Error {
-  return outcome.cause === undefined
-    ? new ReviewStartError(outcome.reason)
-    : new ReviewStartError(outcome.reason, { cause: outcome.cause });
+/** Preserve an original startup failure as cause without changing the sanitized reason. */
+export function reviewFailureError(outcome: {
+  reason: string;
+  cause?: unknown;
+  cleanupWarning?: ReviewWorkspaceCleanupWarning;
+}): unknown {
+  const error =
+    outcome.cause === undefined
+      ? new ReviewStartError(outcome.reason)
+      : new ReviewStartError(outcome.reason, { cause: outcome.cause });
+  return withReleaseWarning(error, outcome.cleanupWarning);
 }
 
 /** Record intended slots only on the primary, including an explicit skip. */

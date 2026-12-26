@@ -138,14 +138,17 @@ async function removeWorktree(repositoryRoot: string, cwd: string): Promise<void
   await runGit(repositoryRoot, ["worktree", "remove", "--force", cwd]);
 }
 
-/** Remove a disposable worktree and its parent, or leave both in place with recovery facts. */
+/**
+ * Remove a disposable worktree and its parent, or leave both in place with recovery facts. Without
+ * `repositoryRoot` Git holds no worktree to remove.
+ */
 async function releaseWorkspace(
-  repositoryRoot: string,
+  repositoryRoot: string | undefined,
   cwd: string,
   parentDirectory: string,
 ): Promise<AgentWorkspaceReleaseFailure | undefined> {
   try {
-    await removeWorktree(repositoryRoot, cwd);
+    if (repositoryRoot) await removeWorktree(repositoryRoot, cwd);
     await rm(parentDirectory, { recursive: true, force: true });
     return undefined;
   } catch {
@@ -203,11 +206,22 @@ export async function createDisposableWorkspace(
     }
     receipt = await verifyWorkspace(options, cwd);
   } catch (error) {
+    // `git worktree add` can fail after it created the worktree, for example in a checkout hook.
     if (!created) {
-      await rm(parentDirectory, { recursive: true, force: true }).catch(() => undefined);
-      throw error;
+      // Only skip Git removal if we can prove the checkout was never registered.
+      const list = await runGit(state.repositoryRoot, [
+        "worktree",
+        "list",
+        "--porcelain",
+        "-z",
+      ]).catch(() => undefined);
+      created = list === undefined || list.split("\0").includes(`worktree ${cwd}`);
     }
-    const failure = await releaseWorkspace(state.repositoryRoot, cwd, parentDirectory);
+    const failure = await releaseWorkspace(
+      created ? state.repositoryRoot : undefined,
+      cwd,
+      parentDirectory,
+    );
     throw failure ? new AgentWorkspaceReleaseError(error, failure) : error;
   }
 

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { RunBatchHandle } from "@mrclrchtr/supi-agent-runtime/api";
 import { reviewerModels } from "../reviewer-models.ts";
+import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../thinking.ts";
 import type { CompletedReviewOutcome } from "../tool/review_run/result.ts";
+import { unexpectedTaskResult } from "../tool/review_run/task-result.ts";
 import {
   executePreparedReview,
   type PreparedReview,
@@ -54,12 +56,19 @@ export function startReviewBatch(
     : abort.signal;
   let outcome: CompletedReviewOutcome | undefined;
   let failure: Error | undefined;
+  let breakingOff = false;
   const result = executePreparedReview(prepared, {
     signal: stopSignal,
+    onExecutionFailure: () => {
+      breakingOff = true;
+      abort.abort();
+    },
     batch: {
       batchId,
       runKeys,
       onTaskResult: (taskResult) => {
+        // A sibling can finish while Git is still releasing the workspace.
+        if (breakingOff) return;
         finished.set(taskResult.taskId, taskResult);
         options.onTaskResult(batchId, taskResult);
       },
@@ -71,9 +80,32 @@ export function startReviewBatch(
     },
     (error: unknown) => {
       failure = error instanceof Error ? error : new Error(String(error));
+      settleUnfinished();
       throw failure;
     },
   );
+  /** Close open tasks after a break-off, so the notice, claims and collection do not wait on them. */
+  function settleUnfinished(): void {
+    const { reviewerModel, taskModels, taskThinkingLevels, reviewerThinkingLevel } =
+      prepared.request;
+    for (const task of prepared.review.tasks) {
+      if (finished.has(task.id)) continue;
+      const model = taskModels?.get(task.id) ?? reviewerModel;
+      const requestedThinkingLevel =
+        taskThinkingLevels?.get(task.id) ??
+        reviewerThinkingLevel ??
+        REVIEWER_DEFAULT_THINKING_LEVEL;
+      const taskResult = unexpectedTaskResult({
+        task,
+        packetHash: "",
+        modelId: model.canonicalId,
+        requestedThinkingLevel,
+        effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
+      });
+      finished.set(task.id, taskResult);
+      options.onTaskResult(batchId, taskResult);
+    }
+  }
   let stopping: Promise<void> | undefined;
   const results = () => tasks.flatMap((task) => finished.get(task.taskId) ?? []);
   const partialBase = {

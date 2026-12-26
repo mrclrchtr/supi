@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { getTool, getTools } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
@@ -35,7 +36,11 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-async function setup(pilotEnabled = true, enabled = ["free"]) {
+async function setup(
+  pilotEnabled = true,
+  enabled = ["free"],
+  review: Record<string, unknown> = {},
+) {
   harness = await reviewHarness(
     sdk,
     {
@@ -48,6 +53,7 @@ async function setup(pilotEnabled = true, enabled = ["free"]) {
         { model: "disabled" },
         { model: "test/second", thinkingLevel: "high" },
       ],
+      ...review,
     },
     { persistentParent: true },
   );
@@ -157,6 +163,44 @@ it.each([true, false])(
     expect(
       text(await current.invoke("agent_result", { batchId: start.details.batchId, wait: true })),
     ).toContain(String(start.details.executionId));
+  },
+);
+
+it.each([true, false])(
+  "names the complete recovery command when a slot leaves its workspace (abort: %s)",
+  async (abort) => {
+    const scratch = mkdtempSync(join(tmpdir(), "supi-review-slot-"));
+    const primaryReady = join(scratch, "primary");
+    const slotReady = join(scratch, "slot");
+    // The first bootstrap belongs to the primary; the slot's makes `git worktree remove` fail.
+    const { current, target } = await setup(true, ["free"], {
+      bootstrapCommand: `if [ ! -f '${primaryReady}' ]; then touch '${primaryReady}'; exit 0; fi; mkdir blocked && echo pinned > blocked/file.txt && chmod 555 blocked && touch '${slotReady}'; ${abort ? "exec sleep 30" : "exit 1"}`,
+    });
+    const controller = new AbortController();
+    Object.defineProperty(current.ctx, "signal", { value: controller.signal, configurable: true });
+    const pending = current.invoke("review_run", {
+      target,
+      tasks: [task("primary")],
+      secondOpinions: { slots: [1], instructions: "Check edits." },
+    });
+    await vi.waitFor(() => expect(existsSync(slotReady)).toBe(true), { timeout: 10_000 });
+    if (abort) controller.abort();
+    const start = await pending;
+    const [slot] = start.details.secondOpinions as { status: string; reason: string }[];
+    const [, workspace, parent] =
+      /Recovery: git worktree remove --force '([^']+)'; rm -rf '([^']+)'$/.exec(
+        slot?.reason ?? "",
+      ) ?? [];
+    if (!workspace || !parent) throw new Error(`Missing recovery command in: ${slot?.reason}`);
+    try {
+      expect(slot?.status).toBe(abort ? "aborted" : "failed");
+      expect(existsSync(workspace)).toBe(true);
+      expect(text(start)).toContain(slot?.reason);
+    } finally {
+      chmodSync(join(workspace, "blocked"), 0o755);
+      rmSync(parent, { recursive: true, force: true });
+      rmSync(scratch, { recursive: true, force: true });
+    }
   },
 );
 

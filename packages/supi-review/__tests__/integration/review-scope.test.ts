@@ -105,7 +105,7 @@ describe("runReview batch Review Scope", () => {
   it("rejects a missing scope path before a Reviewer Session starts", async () => {
     const outcome = await review(cwd, {}, { paths: ["missing.txt"] });
 
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: "invalid",
       reason: 'Review Scope path "missing.txt" does not exist in the frozen after state.',
     });
@@ -120,7 +120,7 @@ describe("runReview batch Review Scope", () => {
 
     const outcome = await review(cwd, {}, { paths: ["ignored.txt"] });
 
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: "invalid",
       reason:
         'Review Scope path "ignored.txt" is ignored untracked content and is not in the frozen after state.',
@@ -170,7 +170,7 @@ describe("runReview batch Review Scope", () => {
       reviewerModel: model,
     });
 
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: "invalid",
       reason:
         'Review Scope path "baseline-only.txt" is ignored untracked content and is not in the frozen after state.',
@@ -189,7 +189,7 @@ describe("runReview batch Review Scope", () => {
 
     const deleted = await review(cwd, {}, { paths: ["src/deleted.txt"] });
 
-    expect(deleted).toEqual({
+    expect(deleted).toMatchObject({
       kind: "invalid",
       reason:
         'Review Scope path "src/deleted.txt" was deleted from the frozen after state. Select a surviving parent directory instead.',

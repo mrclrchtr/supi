@@ -390,7 +390,7 @@ describe("review_run TUI", () => {
           executionId: "run-other",
         },
         { slot: 3, status: "failed", reason: "No model\n token=private-key" },
-        { slot: 4, status: "aborted" },
+        { slot: 4, status: "aborted", reason: "Recovery: rm -rf '/tmp/two  spaces'" },
       ],
     };
     for (const expanded of [false, true]) {
@@ -401,6 +401,7 @@ describe("review_run TUI", () => {
       expect(containingLine(output, "Slot 3", "failed")).toContain("No model");
       expect(output).not.toContain("private-key");
       expect(containingLine(output, "Slot 4")).toContain("aborted");
+      if (expanded) expect(output).toContain("'/tmp/two  spaces'");
       expect(output.match(/Shared target/g)).toHaveLength(1);
       for (const id of ["batch-main", "run-main", "batch-other", "run-other"]) {
         expect(output.includes(id)).toBe(expanded);

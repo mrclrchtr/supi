@@ -13,7 +13,12 @@ import { dirname, join } from "node:path";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reviewHarness, task } from "../helpers/background-review.ts";
+import {
+  reviewHarness,
+  submitReview,
+  task,
+  waitForReviewers,
+} from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -35,6 +40,7 @@ vi.mock("../../src/target/packet.ts", async (importOriginal) => {
 
 import { executePreparedReview, prepareReview } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection, ReviewTask } from "../../src/types.ts";
+import type { ReviewWorkspaceCleanupWarning } from "../../src/workspace/review-workspace.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -70,18 +76,29 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-/** The left-over workspace named by a warning; its recovery command must remove it. */
-function expectRecoverable(message: string, cwd: string) {
-  const [, command, workspace] =
-    /Review Workspace cleanup warning: .* Recovery: (git worktree remove --force '([^']+)'.*)$/s.exec(
+/** Run a reported recovery command after unblocking its workspace; it must finish the removal. */
+function expectRecoverable(
+  warning: Pick<ReviewWorkspaceCleanupWarning, "workspacePath" | "recoveryCommand"> | undefined,
+  cwd: string,
+) {
+  if (!warning) throw new Error("Missing cleanup warning.");
+  const { workspacePath, recoveryCommand } = warning;
+  unreleased.push(workspacePath);
+  expect(existsSync(workspacePath)).toBe(true);
+  chmodSync(join(workspacePath, "blocked"), 0o755);
+  execFileSync("sh", ["-c", recoveryCommand], { cwd, stdio: "pipe" });
+  expect(existsSync(dirname(workspacePath))).toBe(false);
+}
+
+/** The warning a user or agent can read at the end of an error message or launch reason. */
+function visibleWarning(message: string) {
+  const [, recoveryCommand, workspacePath] =
+    /Review Workspace cleanup warning: .* Recovery: (git worktree remove --force '([^']+)'; rm -rf '[^']+')/s.exec(
       message,
     ) ?? [];
-  if (!command || !workspace) throw new Error(`Missing recovery command in: ${message}`);
-  unreleased.push(workspace);
-  expect(existsSync(workspace)).toBe(true);
-  chmodSync(join(workspace, "blocked"), 0o755);
-  execFileSync("sh", ["-c", command], { cwd, stdio: "pipe" });
-  expect(existsSync(dirname(workspace))).toBe(false);
+  if (!recoveryCommand || !workspacePath)
+    throw new Error(`Missing recovery command in: ${message}`);
+  return { recoveryCommand, workspacePath };
 }
 
 const rejection = (work: Promise<unknown>): Promise<Error> =>
@@ -101,10 +118,10 @@ const prepare = (options: Partial<Parameters<typeof prepareReview>[0]> = {}) =>
     ...options,
   });
 
-async function invalidReason(options?: Parameters<typeof prepare>[0]): Promise<string> {
+async function invalid(options?: Parameters<typeof prepare>[0]) {
   const outcome = await prepare(options);
   if (outcome.kind !== "invalid") throw new Error(`Expected invalid, got ${outcome.kind}.`);
-  return outcome.reason;
+  return outcome;
 }
 
 function installCheckoutHook(script: string): void {
@@ -133,22 +150,55 @@ describe("Review Workspace Release during preparation", () => {
   ])("reports the recovery command when $step fails", async ({ options, reason }) => {
     writeFileSync(join(repo, ".git", "info", "exclude"), "blocked/\n");
     installCheckoutHook(BLOCK);
-    const message = await invalidReason(options);
-    expect(message).toMatch(reason);
-    expectRecoverable(message, repo);
+    const outcome = await invalid(options);
+    expect(outcome.reason).toMatch(reason);
+    expectRecoverable(outcome.cleanupWarning, repo);
   });
 
   it("reports the recovery command when the Dependency Bootstrap fails", async () => {
-    const message = await invalidReason({ bootstrapCommand: `${BLOCK} && exit 1` });
-    expect(message).toMatch(/^Configured Dependency Bootstrap failed\./);
-    expectRecoverable(message, repo);
+    const outcome = await invalid({ bootstrapCommand: `${BLOCK} && exit 1` });
+    expect(outcome.reason).toBe("Configured Dependency Bootstrap failed.");
+    expect(outcome.cause).toMatchObject({
+      cause: expect.objectContaining({ message: "Dependency Bootstrap failed." }),
+    });
+    expectRecoverable(outcome.cleanupWarning, repo);
   });
 
   it("reports the recovery command when freezing itself fails", async () => {
     installCheckoutHook(BLOCK);
-    const message = await invalidReason();
-    expect(message).toMatch(/^Review Workspace does not match the pinned target patch\./);
-    expectRecoverable(message, repo);
+    const outcome = await invalid();
+    expect(outcome.reason).toMatch(/^Review Workspace does not match the pinned target patch\./);
+    expectRecoverable(outcome.cleanupWarning, repo);
+  });
+
+  it("reports the recovery command when the checkout fails after creating files", async () => {
+    installCheckoutHook(`${BLOCK}; exit 1`);
+    const outcome = await invalid();
+    expect(outcome.reason).toBe("Could not create the Review Workspace.");
+    expectRecoverable(outcome.cleanupWarning, repo);
+  });
+
+  it("keeps a writable checkout when Git refuses to release its registration", async () => {
+    installCheckoutHook(
+      `git worktree lock "$PWD" && chmod 555 "$(git rev-parse --absolute-git-dir)"; exit 1`,
+    );
+    const outcome = await invalid();
+    const admin = join(repo, ".git/worktrees/workspace");
+    chmodSync(admin, 0o755);
+    const warning = outcome.cleanupWarning;
+    if (!warning) throw new Error("Missing recovery command.");
+    unreleased.push(warning.workspacePath);
+    expect(existsSync(warning.workspacePath)).toBe(true);
+    git(repo, "worktree", "unlock", warning.workspacePath);
+    execFileSync("sh", ["-c", warning.recoveryCommand], { cwd: repo });
+    expect(reviewWorktrees(repo)).toEqual([]);
+    expect(existsSync(dirname(warning.workspacePath))).toBe(false);
+  });
+
+  it("deregisters a workspace whose checkout failed", async () => {
+    installCheckoutHook("exit 1");
+    expect(await invalid()).not.toHaveProperty("cleanupWarning");
+    expect(reviewWorktrees(repo)).toEqual([]);
   });
 
   it("reports the recovery command when the target diff cannot be saved", async () => {
@@ -158,12 +208,12 @@ describe("Review Workspace Release during preparation", () => {
     git(repo, "add", ".");
     git(repo, "commit", "-m", "change");
     installCheckoutHook(`${BLOCK} && mkdir ../target.diff`);
-    const message = await invalidReason({
+    const outcome = await invalid({
       target: { committed: { from, to: "HEAD" } },
       review: { tasks: [{ ...stateTask, mode: "change" }] },
     });
-    expect(message).toMatch(/^Could not create the Review Workspace\./);
-    expectRecoverable(message, repo);
+    expect(outcome.reason).toMatch(/^Could not create the Review Workspace\./);
+    expectRecoverable(outcome.cleanupWarning, repo);
   });
 
   it("stays a cancellation and still reports the recovery command", async () => {
@@ -180,7 +230,7 @@ describe("Review Workspace Release during preparation", () => {
     const error = await pending;
     expect(error.name).toBe("AbortError");
     expect(error.cause).toBe(controller.signal.reason);
-    expectRecoverable(error.message, repo);
+    expectRecoverable(visibleWarning(error.message), repo);
   });
 
   it("rejects with the unchanged cancellation when the release succeeds", async () => {
@@ -210,7 +260,17 @@ describe("Review Workspace Release after preparation", () => {
     const error = await rejection(executePreparedReview(prepared.review));
     expect(error.message).toMatch(/^Packet failed\./);
     expect(error.cause).toBe(failure);
-    expectRecoverable(error.message, repo);
+    expectRecoverable(visibleWarning(error.message), repo);
+  });
+
+  it("shows the recovery command when a foreground review_run fails", async () => {
+    harness = await reviewHarness(sdk, { bootstrapCommand: `${BLOCK} && exit 1` });
+    const current = harness;
+    const error = await rejection(
+      current.invoke("review_run", { mode: "foreground", tasks: [task("alpha")] }),
+    );
+    expect(error.message).toMatch(/^Configured Dependency Bootstrap failed\./);
+    expectRecoverable(visibleWarning(error.message), current.ctx.cwd);
   });
 
   it("reports the recovery command when the session closes before the batch starts", async () => {
@@ -228,10 +288,10 @@ describe("Review Workspace Release after preparation", () => {
     writeFileSync(proceed, "");
     const error = await pending;
     expect(error.message).toMatch(/session is closed/i);
-    expectRecoverable(error.message, current.ctx.cwd);
+    expectRecoverable(visibleWarning(error.message), current.ctx.cwd);
   });
 
-  it("fails a collection without wait when a Background Review broke off", async () => {
+  it("announces a Background Review that broke off and fails its collection", async () => {
     harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
     const current = harness;
     packet.onBuild = () => {
@@ -242,11 +302,53 @@ describe("Review Workspace Release after preparation", () => {
       tasks: [task("alpha")],
     });
     const { batchId } = started.details as { batchId: string };
-    await vi.waitFor(() => expect(reviewWorktrees(current.ctx.cwd)).toHaveLength(0), {
-      timeout: 5_000,
-    });
-    const error = await vi.waitFor(() => rejection(current.invoke("agent_result", { batchId })));
+    await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1), { timeout: 5_000 });
+    const error = await rejection(current.invoke("agent_result", { batchId }));
     expect(error.message).toMatch(/^Packet failed\./);
-    expectRecoverable(error.message, current.ctx.cwd);
+    expectRecoverable(visibleWarning(error.message), current.ctx.cwd);
+  });
+
+  it("stops running siblings and lets a follow-up retry after a break-off", async () => {
+    harness = await reviewHarness(sdk);
+    const current = harness;
+    await current
+      .invoke("review_run", { mode: "background", tasks: [task("alpha")] })
+      .then(async (started) => {
+        await waitForReviewers(current, 1);
+        await submitReview(sdk, current, "alpha");
+        const { batchId } = started.details as { batchId: string };
+        await current.invoke("agent_result", { batchId, wait: true });
+      });
+    const collected = current.manager
+      .getBranch()
+      .flatMap((entry) =>
+        entry.type === "message" && entry.message.role === "toolResult"
+          ? [entry.message.details as { results?: { conversationId?: string }[] }]
+          : [],
+      );
+    const conversationId = collected.flatMap((details) => details.results ?? [])[0]?.conversationId;
+    if (!conversationId) throw new Error("Missing Review conversation.");
+    const request = {
+      mode: "background",
+      tasks: [task("beta"), { continue: { conversationId } }],
+    };
+
+    let builds = 0;
+    packet.onBuild = () => {
+      if (++builds === 2) throw new Error("Packet failed.");
+    };
+    const { batchId } = (await current.invoke("review_run", request)).details as {
+      batchId: string;
+    };
+    await expect(current.invoke("agent_result", { batchId, wait: true })).rejects.toThrow(
+      /^Packet failed\./,
+    );
+    await vi.waitFor(() =>
+      expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(0),
+    );
+
+    packet.onBuild = undefined;
+    await current.invoke("review_run", request);
+    await waitForReviewers(current, 2);
   });
 });

@@ -5,8 +5,11 @@ import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from ".
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import { beginReviewPilot } from "../../pilot/measure.ts";
-import type { ReviewInput, ReviewScope } from "../../types.ts";
-import { withReleaseWarning } from "../../workspace/review-workspace-owner.ts";
+import type { ReviewBatchDetails, ReviewInput, ReviewScope } from "../../types.ts";
+import {
+  UnreleasedReviewWorkspaceError,
+  withReleaseWarning,
+} from "../../workspace/review-workspace-owner.ts";
 import {
   additionalReview,
   planSecondOpinions,
@@ -26,11 +29,7 @@ import {
   withSelection,
 } from "./execute-support.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
-import {
-  assertFollowUpParentsOnBranch,
-  type ReviewAdvanceClaim,
-  ReviewFollowUpClaims,
-} from "./follow-up.ts";
+import { assertFollowUpParentsOnBranch, ReviewFollowUpClaims } from "./follow-up.ts";
 import { prepareBackgroundCollection } from "./follow-up-collection.ts";
 import {
   type ParsedRunReviewInput,
@@ -44,6 +43,8 @@ import {
 } from "./result.ts";
 import { reviewProgressOutput } from "./structured.ts";
 import {
+  type AcquiredFollowUpClaim,
+  acquireFollowUpClaims,
   type ResolvedReviewSelection,
   resolveSelectionWithPendingClaims,
 } from "./task-selection.ts";
@@ -68,11 +69,6 @@ interface BackgroundReviewStart {
   readonly postReviewPolicy: PostReviewPolicy;
   readonly ctx: ToolContext;
   readonly indicator?: ReviewIndicator;
-}
-
-interface AcquiredFollowUpClaim {
-  readonly taskId: string;
-  readonly claim: ReviewAdvanceClaim;
 }
 
 /**
@@ -133,7 +129,13 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
     if (!handle) throw await discardPreparedReview(prepared.review, error);
     // The started Review releases its workspace itself.
     await handle.stop();
-    throw withReleaseWarning(error, handle.outcome()?.details.cleanupWarning);
+    const failure = handle.failure();
+    throw withReleaseWarning(
+      error,
+      failure instanceof UnreleasedReviewWorkspaceError
+        ? failure.cleanupWarning
+        : handle.outcome()?.details.cleanupWarning,
+    );
   }
   if (!handle) throw new Error("The Background Review did not start.");
   start.indicator?.trackBackground(handle, ctx);
@@ -195,33 +197,6 @@ function requestInput(
   };
 }
 
-function acquireFollowUpClaims(input: {
-  readonly followUpClaims: ReviewFollowUpClaims;
-  readonly selection: ResolvedReviewSelection;
-  readonly callId: string;
-  readonly branch: readonly SessionEntry[];
-  readonly mode?: "foreground" | "background";
-}): AcquiredFollowUpClaim[] {
-  const continuation = input.selection.continuation;
-  const followUps: [string, { conversationId: string }][] = continuation?.resume
-    ? [[continuation.resume.assignment.task.id, continuation.resume]]
-    : [...(continuation?.tasks.entries() ?? [])];
-  if (followUps.length === 0) return [];
-  const claimed = input.followUpClaims.beginMany({
-    conversationIds: followUps.map(([, followUp]) => followUp.conversationId),
-    callId: input.callId,
-    branch: input.branch,
-    ...(input.mode ? { mode: input.mode } : {}),
-  });
-  const acquired: AcquiredFollowUpClaim[] = [];
-  for (const [taskId, followUp] of followUps) {
-    const claim = claimed.get(followUp.conversationId);
-    if (!claim) throw new Error("Review Follow-up claims could not be acquired.");
-    acquired.push({ taskId, claim });
-  }
-  return acquired;
-}
-
 async function runForegroundReview(input: {
   readonly parsed: ParsedRunReviewInput;
   readonly callId: string;
@@ -249,6 +224,7 @@ async function runForegroundReview(input: {
   const claims = acquireFollowUpClaims({ followUpClaims, selection, callId, branch });
   const capture: ReviewRunCapture = {};
   let run: ReviewIndicatorRun | undefined;
+  let cleanupWarning: ReviewBatchDetails["cleanupWarning"];
   try {
     const request = buildReviewRequest(ctx, requestInput(selection, capture), config, {
       ...executeOptions,
@@ -261,6 +237,7 @@ async function runForegroundReview(input: {
     const wrappedUpdate = makeForegroundUpdate(selection, run, onUpdate);
     const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
     if (outcome.kind !== "completed") throw reviewFailureError(outcome);
+    cleanupWarning = outcome.details.cleanupWarning;
     if (parsed.resumeId) assertResumeDelivery(parsed.resumeId, ctx.sessionManager.getBranch());
     if (selection.continuation && selection.continuation.tasks.size > 0) {
       assertFollowUpParentsOnBranch(
@@ -288,7 +265,7 @@ async function runForegroundReview(input: {
     return result;
   } catch (error) {
     for (const { claim } of claims) claim.release();
-    throw error;
+    throw withReleaseWarning(error, cleanupWarning);
   } finally {
     run?.end();
   }

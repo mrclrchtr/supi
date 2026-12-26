@@ -99,7 +99,7 @@ describe("Review start boundary", () => {
         }),
       }),
     );
-    expect(prepared).toEqual({
+    expect(prepared).toMatchObject({
       kind: "invalid",
       reason: "Configured Dependency Bootstrap failed.",
     });

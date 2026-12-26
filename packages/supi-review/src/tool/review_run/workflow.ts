@@ -35,6 +35,7 @@ import type {
 import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
 import {
   prepareInReviewWorkspace,
+  type WorkspacePreparation,
   withReleaseWarning,
 } from "../../workspace/review-workspace-owner.ts";
 import type { ReviewRunCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
@@ -136,9 +137,8 @@ export interface PreparedReview {
 
 /** Result of {@link prepareReview}: a prepared Review or the reason no Review can start. */
 export type PrepareReviewOutcome =
-  | { kind: "prepared"; review: PreparedReview }
-  | { kind: "no-target"; reason: string }
-  | { kind: "invalid"; reason: string; cause?: unknown };
+  | WorkspacePreparation<PreparedReview>
+  | { kind: "no-target"; reason: string };
 
 /** Cancellation and progress for executing one prepared Review. */
 export interface ExecutePreparedReviewControl {
@@ -146,6 +146,8 @@ export interface ExecutePreparedReviewControl {
   onUpdate?: OnUpdate;
   /** Batch identity and per-task result observer of a Background Review. */
   batch?: ReviewExecutionBatch;
+  /** Stop sibling sessions before a failed execution starts releasing the workspace. */
+  onExecutionFailure?: () => void;
 }
 
 /**
@@ -352,6 +354,7 @@ export async function executePreparedReview(
       }),
     );
   } catch (error) {
+    control.onExecutionFailure?.();
     throw withReleaseWarning(error, await workspace.release());
   }
   const cleanupWarning = await workspace.release();

@@ -44,7 +44,8 @@ export function renderBackgroundStart(
       const label = run.slot === null ? "Primary" : `Slot ${run.slot}`;
       const color = run.status === "started" ? "success" : "error";
       const cause = sanitizeReviewFailureText(String(run.reason ?? ""));
-      const reason = truncateToWidth(cause.replace(/\s+/g, " "), expanded ? 512 : 80);
+      // The source bounds the reason; a recovery command after it must stay complete.
+      const reason = expanded ? cause : truncateToWidth(cause.replace(/\s+/g, " "), 80);
       const model = modelLabel(run.model, compact);
       const row = [label, !success && run.status, model, reason].filter(Boolean).join(" · ");
       const ids = expanded && identifiers(run);

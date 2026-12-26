@@ -10,27 +10,41 @@ import {
 /** Outcome of preparing a Review inside its newly frozen Review Workspace. */
 export type WorkspacePreparation<T> =
   | { kind: "prepared"; review: T }
-  | { kind: "invalid"; reason: string; cause?: unknown };
-
-function withWarning(reason: string, warning?: ReviewWorkspaceCleanupWarning): string {
-  return warning
-    ? `${reason} Review Workspace cleanup warning: ${warning.message} Recovery: ${warning.recoveryCommand}`
-    : reason;
-}
+  | {
+      kind: "invalid";
+      reason: string;
+      cause?: unknown;
+      /** Set when the workspace was left in place. */
+      cleanupWarning?: ReviewWorkspaceCleanupWarning;
+    };
 
 /**
- * Add a failed release to the error that ended the Review. The original error stays the `cause`,
- * and its name is kept so that a cancellation is still recognized as one.
+ * The error that ended a Review whose workspace could not be released. The message carries the
+ * recovery command; `cause` is the original error, whose name is kept so that a cancellation is
+ * still recognized as one.
  */
+export class UnreleasedReviewWorkspaceError extends Error {
+  readonly cleanupWarning: ReviewWorkspaceCleanupWarning;
+
+  constructor(error: unknown, cleanupWarning: ReviewWorkspaceCleanupWarning) {
+    const reason = error instanceof Error ? error.message : String(error);
+    super(`${reason} ${releaseWarningText(cleanupWarning)}`, { cause: error });
+    if (error instanceof Error) this.name = error.name;
+    this.cleanupWarning = cleanupWarning;
+  }
+}
+
+/** One-line warning with the recovery command. Never truncate it: a cut command is unusable. */
+export function releaseWarningText(warning: ReviewWorkspaceCleanupWarning): string {
+  return `Review Workspace cleanup warning: ${warning.message} Recovery: ${warning.recoveryCommand}`;
+}
+
+/** Add a failed release, if any, to the error that ended the Review. */
 export function withReleaseWarning(
   error: unknown,
   warning?: ReviewWorkspaceCleanupWarning,
 ): unknown {
-  if (!warning) return error;
-  const reason = error instanceof Error ? error.message : String(error);
-  const combined = new Error(withWarning(reason, warning), { cause: error });
-  if (error instanceof Error) combined.name = error.name;
-  return combined;
+  return warning ? new UnreleasedReviewWorkspaceError(error, warning) : error;
 }
 
 /** Only Review's own messages are safe to show; Git errors can contain private paths. */
@@ -38,6 +52,23 @@ function freezeFailureReason(error: unknown): string {
   return error instanceof Error && error.message.startsWith("Review Workspace ")
     ? error.message
     : "Could not create the Review Workspace.";
+}
+
+/** Cancellation rejects; every other failure becomes an `invalid` outcome. */
+function endPreparation(input: {
+  readonly signal: AbortSignal | undefined;
+  readonly reason: string;
+  readonly cause: unknown;
+  readonly cleanupWarning: ReviewWorkspaceCleanupWarning | undefined;
+}) {
+  const { signal, reason, cause, cleanupWarning } = input;
+  if (signal?.aborted) throw withReleaseWarning(signal.reason, cleanupWarning);
+  return {
+    kind: "invalid" as const,
+    reason,
+    cause,
+    ...(cleanupWarning ? { cleanupWarning } : {}),
+  };
 }
 
 /**
@@ -56,16 +87,14 @@ export async function prepareInReviewWorkspace<T>(
   } catch (error) {
     const unreleased = error instanceof AgentWorkspaceReleaseError ? error : undefined;
     const cause = unreleased ? unreleased.cause : error;
-    const warning = unreleased && reviewWorkspaceCleanupWarning(unreleased.failure);
-    if (signal?.aborted) throw withReleaseWarning(signal.reason, warning);
-    return { kind: "invalid", reason: withWarning(freezeFailureReason(cause), warning), cause };
+    const cleanupWarning = unreleased && reviewWorkspaceCleanupWarning(unreleased.failure);
+    return endPreparation({ signal, reason: freezeFailureReason(cause), cause, cleanupWarning });
   }
   try {
     return { kind: "prepared", review: await prepare(workspace) };
-  } catch (error) {
-    const warning = await workspace.release();
-    if (signal?.aborted) throw withReleaseWarning(signal.reason, warning);
-    const reason = error instanceof Error ? error.message : String(error);
-    return { kind: "invalid", reason: withWarning(reason, warning) };
+  } catch (cause) {
+    const cleanupWarning = await workspace.release();
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    return endPreparation({ signal, reason, cause, cleanupWarning });
   }
 }

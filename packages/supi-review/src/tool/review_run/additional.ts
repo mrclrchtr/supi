@@ -8,6 +8,10 @@ import {
   type ReviewThinkingLevel,
   resolveReviewThinkingLevel,
 } from "../../thinking.ts";
+import {
+  releaseWarningText,
+  UnreleasedReviewWorkspaceError,
+} from "../../workspace/review-workspace-owner.ts";
 import { ReviewStartError } from "./execute-support.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 import type { SecondOpinionStart } from "./result.ts";
@@ -113,6 +117,22 @@ export function planSecondOpinions(
 
 type SlotPlan = NonNullable<ReturnType<typeof planSecondOpinions>>[number];
 
+/** Bound and sanitize the reason, then append a failed workspace release in full. */
+function startFailure(
+  thrown: unknown,
+  signal: AbortSignal | undefined,
+): Pick<SecondOpinionStart, "status" | "reason"> {
+  const unreleased = thrown instanceof UnreleasedReviewWorkspaceError ? thrown : undefined;
+  const error = unreleased ? unreleased.cause : thrown;
+  const warning = unreleased ? ` ${releaseWarningText(unreleased.cleanupWarning)}` : "";
+  if (signal?.aborted) return { status: "aborted", reason: `Start canceled.${warning}` };
+  const reason =
+    error instanceof ReviewStartError
+      ? sanitizeReviewFailureText(error.message).replace(/\s+/g, " ").slice(0, 512)
+      : "";
+  return { status: "failed", reason: `${reason || "Review preparation failed."}${warning}` };
+}
+
 /** Once the primary is owned, report each launch independently. Never expose raw provider errors. */
 export function startSecondOpinions(
   plans: SlotPlan[],
@@ -141,12 +161,7 @@ export function startSecondOpinions(
           executionId: review.pilot?.executionId,
         };
       } catch (error) {
-        if (signal?.aborted) return { slot, model, status: "aborted", reason: "Start canceled." };
-        const reason =
-          error instanceof ReviewStartError
-            ? sanitizeReviewFailureText(error.message).replace(/\s+/g, " ").slice(0, 512)
-            : "";
-        return { slot, model, status: "failed", reason: reason || "Review preparation failed." };
+        return { slot, model, ...startFailure(error, signal) };
       }
     }),
   );

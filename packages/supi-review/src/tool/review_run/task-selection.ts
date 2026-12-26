@@ -7,6 +7,7 @@ import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation, ReviewTaskContinuation } from "./checkpoint-types.ts";
 import {
   type ResolvedReviewFollowUp,
+  type ReviewAdvanceClaim,
   type ReviewFollowUpClaims,
   resolveReviewFollowUp,
 } from "./follow-up.ts";
@@ -203,4 +204,38 @@ export function resolveSelectionWithPendingClaims(
     }
     throw error;
   }
+}
+
+/** One saved conversation reserved for a task of this run. */
+export interface AcquiredFollowUpClaim {
+  readonly taskId: string;
+  readonly claim: ReviewAdvanceClaim;
+}
+
+/** Reserve every conversation that the selection continues or resumes. */
+export function acquireFollowUpClaims(input: {
+  readonly followUpClaims: ReviewFollowUpClaims;
+  readonly selection: ResolvedReviewSelection;
+  readonly callId: string;
+  readonly branch: readonly SessionEntry[];
+  readonly mode?: "foreground" | "background";
+}): AcquiredFollowUpClaim[] {
+  const continuation = input.selection.continuation;
+  const followUps: [string, { conversationId: string }][] = continuation?.resume
+    ? [[continuation.resume.assignment.task.id, continuation.resume]]
+    : [...(continuation?.tasks.entries() ?? [])];
+  if (followUps.length === 0) return [];
+  const claimed = input.followUpClaims.beginMany({
+    conversationIds: followUps.map(([, followUp]) => followUp.conversationId),
+    callId: input.callId,
+    branch: input.branch,
+    ...(input.mode ? { mode: input.mode } : {}),
+  });
+  const acquired: AcquiredFollowUpClaim[] = [];
+  for (const [taskId, followUp] of followUps) {
+    const claim = claimed.get(followUp.conversationId);
+    if (!claim) throw new Error("Review Follow-up claims could not be acquired.");
+    acquired.push({ taskId, claim });
+  }
+  return acquired;
 }
