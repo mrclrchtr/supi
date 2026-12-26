@@ -4,6 +4,7 @@ export const toolDescription =
 
 /** Optional reminders for the calling agent; they reach it only through Pi's default prompt. */
 export const promptGuidelines: string[] = [
+  "When the scope is uncertain, state the limits in agent_run instructions. If the agent reports a scope expansion, continue the same conversation with a bounded task.",
   "Check the paths and facts you pass to agent_run; the child cannot ask and spends calls on a wrong path.",
   "Name in agent_run instructions only the documents the task needs; long reading lists get skipped.",
 ];
