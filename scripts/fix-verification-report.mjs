@@ -23,13 +23,19 @@ function index(items, key) {
   return result;
 }
 
+function expectedDecision({ strategy, expected }) {
+  if (strategy === "verify" && expected.escalate) return "full_review_required";
+  if (expected.defects.length) return "issues";
+  return strategy === "verify" ? "verified" : "pass";
+}
+
 function quality(row, assessment) {
   const { runId, expected, outcome } = row;
   if (
     !row.pairId ||
     !row.scenario ||
     !row.status ||
-    !["initial", "follow-up", "retry"].includes(row.phase) ||
+    !["initial", "follow-up"].includes(row.phase) ||
     !["initial", "verify", "continue"].includes(row.strategy) ||
     !Array.isArray(expected?.defects) ||
     typeof expected.escalate !== "boolean"
@@ -43,8 +49,13 @@ function quality(row, assessment) {
     completed &&
     ["verified", "issues", "incomplete", "full_review_required"].includes(outcome);
   const escalated = verify ? outcome === "full_review_required" : null;
+  const decision = outcome ?? row.verdict ?? null;
   const result = {
     runId,
+    decision,
+    expectedDecision: expectedDecision(row),
+    correctDecision: completed && decision ? decision === expectedDecision(row) : null,
+    missedBlockers: null,
     missedDefects: null,
     falsePositives: null,
     unassessedFindings: findings.size,
@@ -68,6 +79,7 @@ function quality(row, assessment) {
 function scoreFindings({ runId, expected }, findings, assessment) {
   const labels = index(assessment.findings, "reference");
   const detected = new Set();
+  const blocking = new Set();
   let falsePositives = 0;
   for (const { reference, defects, classification } of labels.values()) {
     if (
@@ -80,15 +92,29 @@ function scoreFindings({ runId, expected }, findings, assessment) {
       throw new Error(`Invalid finding assessment for ${runId}: ${reference}`);
     }
     if (classification === "false-positive") falsePositives++;
-    for (const defect of defects) detected.add(defect);
+    for (const defect of defects) {
+      detected.add(defect);
+      if (findings.get(reference).blocksAcceptance) blocking.add(defect);
+    }
   }
   if (labels.size !== findings.size) throw new Error(`Incomplete finding assessments for ${runId}`);
   return {
+    missedBlockers: expected.defects.filter((defect) => !blocking.has(defect)),
     missedDefects: expected.defects.filter((defect) => !detected.has(defect)),
     falsePositives,
     unassessedFindings: 0,
     reconciliation: assessment.reconciliation,
   };
+}
+
+function usageSummary(rows) {
+  const summary = summarize(rows, distribution);
+  summary.modelId = rows[0].model ?? summary.modelId;
+  summary.thinking = rows[0].settings?.reviewerThinkingLevel ?? summary.thinking;
+  for (const field of ["input", "output", "cacheRead", "cacheWrite", "tokens", "cost"]) {
+    summary[field].ambiguous = rows.filter((row) => row.ambiguous?.includes(field)).length;
+  }
+  return summary;
 }
 
 function phaseSummary(rows, scores) {
@@ -98,7 +124,9 @@ function phaseSummary(rows, scores) {
     scenario,
     phase,
     strategy,
-    ...summarize(rows, distribution),
+    ...usageSummary(rows),
+    blocked: rows.filter((row) => row.status === "blocked").length,
+    missedBlockers: distribution(results.map((score) => score.missedBlockers?.length)),
     first: rows.filter((row) => row.order === 0).length,
     unverifiedPredecessors: results.reduce(
       (n, score) => n + score.unverifiedPredecessors.length,
@@ -109,7 +137,7 @@ function phaseSummary(rows, scores) {
     escalationCost: distribution(rows.map((row) => row.escalationCost)),
     failures: rows
       .filter((row) => row.status !== "completed")
-      .map(({ runId, status }) => ({ runId, status })),
+      .map(({ runId, status, failureCode }) => ({ runId, status, failureCode })),
     misses: distribution(results.map((result) => result.missedDefects?.length)),
     falsePositives: distribution(results.map((result) => result.falsePositives)),
     unassessedFindings: results.reduce((sum, result) => sum + result.unassessedFindings, 0),
@@ -151,6 +179,10 @@ function pairedMetrics(pairs) {
     );
     metrics[field] = {
       observed: matched.length,
+      ambiguous: pairs.filter(
+        (pair) =>
+          pair.verify.ambiguous?.includes(field) || pair.continue.ambiguous?.includes(field),
+      ).length,
       missing: pairs.length - matched.length,
       verify: distribution(matched.map((pair) => pair.verify[field])).median,
       continue: distribution(matched.map((pair) => pair.continue[field])).median,
@@ -164,7 +196,12 @@ function pairedMetrics(pairs) {
 
 function exclusion(row, runs, scores) {
   if (!row) return "missing follow-up";
-  if (row.status !== "completed") return row.status;
+  if (row.status !== "completed") return row.failureCode ?? row.status;
+  if (row.outcome === "incomplete" || row.verdict === "incomplete") return "incomplete";
+  return ancestorExclusion(row, runs, scores);
+}
+
+function ancestorExclusion(row, runs, scores) {
   const seen = new Set();
   while (row.phase !== "initial") {
     if (seen.has(row.runId)) throw new Error(`Cyclic ancestry: ${row.runId}`);
@@ -182,14 +219,35 @@ function exclusion(row, runs, scores) {
 
 /** Join human labels by run and finding, keeping raw phase costs separate from comparable follow-ups. */
 export function summarizePairs(rows, assessments = []) {
+  if (!rows.length || rows.some((row) => row.batchId !== rows[0].batchId))
+    throw new Error("Expected one nonempty batch");
   const runs = index(rows, "runId");
   const labels = index(assessments, "runId");
   for (const id of labels.keys())
     if (!runs.has(id)) throw new Error(`Unknown assessment runId: ${id}`);
   const scores = new Map(rows.map((row) => [row.runId, quality(row, labels.get(row.runId))]));
-  const phases = Map.groupBy(rows, ({ scenario, phase, strategy, modelId, profile, thinking }) =>
-    JSON.stringify([scenario, phase, strategy, modelId, profile, thinking]),
+  const phases = Map.groupBy(
+    rows,
+    ({ scenario, phase, strategy, model, modelId, settings, thinking }) =>
+      JSON.stringify([
+        scenario,
+        phase,
+        strategy,
+        model ?? modelId,
+        settings?.reviewerThinkingLevel ?? thinking,
+      ]),
   );
+  return {
+    planned: rows[0].planned,
+    recorded: rows.length,
+    missingRows: rows[0].planned === undefined ? null : rows[0].planned - rows.length,
+    quality: [...scores.values()],
+    phases: [...phases.values()].map((group) => phaseSummary(group, scores)),
+    scenarios: compare(rows, runs, scores),
+  };
+}
+
+function compare(rows, runs, scores) {
   const followUps = rows.filter((row) => row.phase === "follow-up");
   const scenarios = [];
   for (const [scenario, group] of Map.groupBy(followUps, (row) => row.scenario)) {
@@ -213,9 +271,5 @@ export function summarizePairs(rows, assessments = []) {
       metrics: pairedMetrics(comparable),
     });
   }
-  return {
-    quality: [...scores.values()],
-    phases: [...phases.values()].map((group) => phaseSummary(group, scores)),
-    scenarios,
-  };
+  return scenarios;
 }

@@ -43,7 +43,7 @@ function pair(pairId, verify, full) {
   ];
 }
 
-it("takes the median of matched differences and isolates retry and failed costs", () => {
+it("takes the median of matched differences and isolates failed costs", () => {
   const [failed, other] = pair("e", 10, 400);
   const report = summarizePairs(
     [
@@ -54,7 +54,6 @@ it("takes the median of matched differences and isolates retry and failed costs"
       ...pair("d", null, 0),
       { ...failed, status: "failed" },
       other,
-      { ...other, phase: "retry", runId: "retry", durationMs: 900 },
     ],
     [assessment],
   );
@@ -65,7 +64,6 @@ it("takes the median of matched differences and isolates retry and failed costs"
       durationMs: { observed: 3, missing: 1, verify: 10, continue: 3, verifyMinusContinue: 1 },
     },
   });
-  expect(report.phases.find((group) => group.phase === "retry").durationMs.total).toBe(900);
   expect(report.phases.find((group) => group.strategy === "verify").failures).toEqual([
     { runId: "e-v", status: "failed" },
   ]);
@@ -125,9 +123,29 @@ it.each(["miss", "reconciliation"])(
   },
 );
 
+it("exposes incomplete pairs, downgraded blockers and ambiguous counters", () => {
+  const [verify, full] = pair("a", 2, 4);
+  const report = summarizePairs(
+    [
+      { ...initial, planned: 17, verdict: "pass_with_findings" },
+      { ...verify, outcome: "incomplete", ambiguous: ["cacheRead"] },
+      full,
+    ],
+    [assessment],
+  );
+  expect(report.missingRows).toBe(14);
+  expect(report.quality[0]).toMatchObject({
+    decision: "pass_with_findings",
+    correctDecision: false,
+    missedBlockers: ["limit"],
+  });
+  expect(report.scenarios[0].comparable).toBe(0);
+  expect(report.phases[1].cacheRead.ambiguous).toBe(1);
+});
+
 it("rejects ambiguous, stale and incomplete manual labels", () => {
   expect(() => summarizePairs([initial], [assessment, assessment])).toThrow(/duplicate/);
-  expect(() => summarizePairs([], [assessment])).toThrow(/Unknown/);
+  expect(() => summarizePairs([initial], [{ ...assessment, runId: "stale" }])).toThrow(/Unknown/);
   expect(() => summarizePairs([initial], [{ ...assessment, findings: [] }])).toThrow(/Incomplete/);
   expect(() =>
     summarizePairs(

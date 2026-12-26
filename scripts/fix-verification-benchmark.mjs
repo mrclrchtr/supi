@@ -14,9 +14,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createJiti } from "jiti";
 import { checkout, prepare } from "./fix-verification-fixtures.mjs";
 import { benchmarkTask } from "./review-benchmark.mjs";
 
+const jiti = createJiti(import.meta.url);
 const assignment = {
   id: "order",
   mode: "change",
@@ -74,7 +76,7 @@ export function measurements(result, content) {
     ...task,
     ambiguous,
     tokensWithoutCacheReads: task.cacheRead && task.tokens ? task.tokensWithoutCacheReads : null,
-    retries: task.retries ?? null,
+    retries: task.retries ?? (["completed", "failed"].includes(result.status) ? 0 : null),
     unverified:
       result.reconciliation
         ?.filter((entry) => entry.disposition === "unverified")
@@ -116,8 +118,8 @@ function usable(row) {
 /** Each arm gets its own branch of tool results, never a copy of the other arm's new result. */
 export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} }) {
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
-  const { makeRunReviewExecute } = await import(
-    "../packages/supi-review/src/tool/review_run/execute.ts"
+  const { makeRunReviewExecute } = await jiti.import(
+    "../packages/supi-review/src/tool/review_run/execute.ts",
   );
   const histories = new Map();
   const prefix = `${metadata.batchId ?? randomUUID()}:${repeat}`;
@@ -125,6 +127,7 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
     const { runId, target } = base;
     const start = performance.now();
     let response;
+    let failureCode = "execution_failed";
     try {
       response = await makeRunReviewExecute()(
         runId,
@@ -135,14 +138,19 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
         },
         context,
       );
-    } catch {
-      // Provider exceptions can contain private payloads. Keep only a fixed failure code.
+    } catch (error) {
+      // Never retain raw exceptions: they may include provider payloads.
+      if (error instanceof Error && error.message.startsWith("Full review required: "))
+        failureCode = "full_review_required";
+      else if (error instanceof TypeError) failureCode = "invalid_request";
     }
     base.durationMs = Math.round(performance.now() - start);
-    const result = response?.details?.results?.[0] ?? {
-      status: "failed",
-      failureCode: "execution_failed",
-    };
+    const result = response?.details?.results?.[0];
+    if (!result)
+      return {
+        row: { ...base, ...measurements({}, response?.content), status: "failed", failureCode },
+        result: {},
+      };
     const row = { ...base, ...measurements(result, response?.content) };
     if (
       result.status === "completed" &&
@@ -234,6 +242,7 @@ async function live(cwd, fixture, args) {
     reviewerWebEnabled: false,
     recoveryModel: "disabled",
     bootstrapCommand: "",
+    postReviewPolicy: "report",
     auditEnabled: false,
     pilotEnabled: false,
   };
@@ -241,7 +250,7 @@ async function live(cwd, fixture, args) {
   writeFileSync(join(cwd, ".pi/settings.json"), "{}");
   writeFileSync(join(cwd, ".pi/supi/config.json"), JSON.stringify({ review: settings }));
   const { ModelRegistry, ModelRuntime } = await import("@earendil-works/pi-coding-agent");
-  const { resolveReviewConfig } = await import("../packages/supi-review/src/config.ts");
+  const { resolveReviewConfig } = await jiti.import("../packages/supi-review/src/config.ts");
   const runtime = await ModelRuntime.create();
   try {
     const split = args.model.indexOf("/");
@@ -257,10 +266,12 @@ async function live(cwd, fixture, args) {
     };
     const { config } = resolveReviewConfig(ctx);
     for (const [key, value] of Object.entries(settings)) assert.equal(config[key], value, key);
-    const revision = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: fileURLToPath(new URL("..", import.meta.url)),
-      encoding: "utf8",
-    }).trim();
+    const repo = { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8" };
+    assert(
+      !execFileSync("git", ["status", "--porcelain"], repo),
+      "Live comparisons require a clean checkout",
+    );
+    const revision = execFileSync("git", ["rev-parse", "HEAD"], repo).trim();
     const metadata = {
       version: 1,
       batchId: randomUUID(),
@@ -268,6 +279,7 @@ async function live(cwd, fixture, args) {
       model: args.model,
       settings,
       repetitions: args.repetitions,
+      planned: args.repetitions * (1 + 2 * fixture.cases.length),
     };
     const fd = openSync(args.output, "wx", 0o600);
     try {
