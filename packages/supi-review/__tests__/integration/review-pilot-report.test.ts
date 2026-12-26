@@ -167,7 +167,9 @@ describe("Review pilot baseline report", () => {
     expect(report.limits.join(" ")).toMatch(/recall/i);
     expect(report.limits.join(" ")).toMatch(/accuracy/i);
     const comparison = report.limits.find((limit) => /controlled comparison/i.test(limit));
-    expect(comparison).toMatch(/risk/i);
+    expect(comparison).toMatch(/user instructions/i);
+    expect(comparison).toMatch(/provider permissions/i);
+    expect(comparison).toMatch(/model availability/i);
     expect(comparison).toMatch(/web/i);
     expect(comparison).toMatch(/codemode/i);
     expect(comparison).toMatch(/recovery/i);
