@@ -177,6 +177,13 @@ export function reviewFailureError(outcome: { reason: string; cause?: unknown })
     : new Error(outcome.reason, { cause: outcome.cause });
 }
 
+/** Record intended slots only on the primary, including an explicit skip. */
+export function withSelection(options: RunReviewExecuteOptions, selectedSlots?: readonly number[]) {
+  return selectedSlots && options.pilot
+    ? { ...options, pilot: { ...options.pilot, selectedSlots } }
+    : options;
+}
+
 /** Tell the containing Agent which project review settings did not apply. */
 export function withIgnoredSettingsNote<T>(
   result: AgentToolResult<T>,

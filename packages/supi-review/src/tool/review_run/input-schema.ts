@@ -15,66 +15,8 @@ import {
   verifyTaskSchema,
 } from "./follow-up-selector.ts";
 import { resumeTaskSchema, selectedResume } from "./resume-selector.ts";
-import { reviewInputSchemaFor } from "./schemas.ts";
-
-function endpointSchema() {
-  return Type.String({
-    maxLength: 512,
-    pattern: "^\\S+$",
-  });
-}
-
-const scopePathsSchema = Type.Array(
-  Type.String({
-    maxLength: REVIEW_LIMITS.reviewScopePathCharacters,
-    pattern: "\\S",
-    description: "Repository-relative path in the frozen after state; a leading @ is literal.",
-  }),
-  {
-    minItems: 1,
-    maxItems: REVIEW_LIMITS.reviewScopePathsPerTarget,
-    description:
-      "Advisory focus for all tasks; it does not limit inspection, changed-path evidence, or findings.",
-  },
-);
-
-const workingTreeTargetSchema = Type.Object(
-  {
-    from: Type.Optional(endpointSchema()),
-  },
-  {
-    additionalProperties: false,
-    description:
-      "Freeze the current filesystem, including staged, unstaged, and non-ignored untracked files; from selects the before commit.",
-  },
-);
-
-const committedTargetSchema = Type.Object(
-  {
-    from: Type.Optional(endpointSchema()),
-    to: Type.Optional(endpointSchema()),
-  },
-  {
-    additionalProperties: false,
-    description:
-      "Freeze committed state; from and to select before and after commits. The to endpoint defaults to HEAD. Change tasks require from and cannot use a root commit as to.",
-  },
-);
-
-const targetDescription =
-  "Omit for the current filesystem, or select workingTree or committed. Endpoints are commits, not ranges. from is compared two-dot: for branch work pass the merge base, not the base branch tip. A Review Follow-up keeps the original change before commit; a different base needs a fresh review. All-state batches omit from.";
-
-const targetSchema = Type.Object(
-  {
-    workingTree: Type.Optional(workingTreeTargetSchema),
-    committed: Type.Optional(committedTargetSchema),
-  },
-  {
-    maxProperties: 1,
-    additionalProperties: false,
-    description: targetDescription,
-  },
-);
+import { reviewInputSchemaFor, secondOpinionsSchema } from "./schemas.ts";
+import { scopePathsSchema, targetSchema } from "./target-schema.ts";
 
 /** Object-rooted provider-compatible schema for caller-defined Review execution. */
 export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
@@ -82,6 +24,7 @@ export function runReviewSchemaFor(profiles: readonly ReviewProfileSummary[]) {
     {
       target: Type.Optional(targetSchema),
       paths: Type.Optional(scopePathsSchema),
+      secondOpinions: Type.Optional(secondOpinionsSchema),
       selectedSlots: Type.Optional(
         Type.Array(Type.Integer({ minimum: 1 }), {
           uniqueItems: true,
@@ -122,6 +65,7 @@ export const runReviewSchema = runReviewSchemaFor([]);
 export type ReviewRunMode = "background" | "foreground";
 
 interface RawRunReviewInput extends ReviewInput {
+  secondOpinions?: Static<typeof secondOpinionsSchema>;
   selectedSlots?: number[];
   additionalReviewer?: number;
   primaryExecutionId?: string;
@@ -160,6 +104,7 @@ export interface ParsedRunReviewInput {
   readonly scope: ReviewScope;
   readonly scopeProvided: boolean;
   readonly mode?: ReviewRunMode;
+  readonly secondOpinions?: { slots: readonly number[]; task: ReviewTask };
   readonly selectedSlots?: readonly number[];
   readonly additionalReviewer?: number;
   readonly primaryExecutionId?: string;
@@ -360,6 +305,36 @@ function validateWorkload(
   }
 }
 
+function parseSecondOpinions(
+  parsed: RawRunReviewInput,
+  tasks: RunReviewTaskSelection[],
+): ParsedRunReviewInput["secondOpinions"] {
+  const group = parsed.secondOpinions;
+  if (
+    group &&
+    (parsed.selectedSlots ||
+      parsed.additionalReviewer !== undefined ||
+      parsed.primaryExecutionId !== undefined ||
+      parsed.mode === "foreground" ||
+      !tasks.length ||
+      tasks.some((t) => t.kind !== "fresh" || t.task.mode !== "change"))
+  ) {
+    throw new Error(
+      "secondOpinions requires fresh background change tasks without selectedSlots, additionalReviewer or primaryExecutionId.",
+    );
+  }
+  if (!group) return;
+  return {
+    slots: group.slots,
+    task: {
+      id: "review",
+      mode: "change",
+      instructions: group.instructions,
+      ...(group.sources && { sources: parseSources(group.sources, "task") }),
+    },
+  };
+}
+
 /** Validate and narrow one caller-defined Review request after provider-level JSON parsing. */
 export function parseRunReviewToolInput(
   input: unknown,
@@ -375,6 +350,7 @@ export function parseRunReviewToolInput(
     resumeId || batchVerification
       ? []
       : rawTasks.flatMap((task) => (isRecord(task) ? [parseTaskSelection(task)] : []));
+  const group = parseSecondOpinions(parsed, tasks);
   const normalizedTarget = normalizeReviewTarget(parsed.target);
   if (!batchVerification) validateWorkload(parsed, normalizedTarget, tasks);
   const scopeProvided = parsed.paths !== undefined;
@@ -386,7 +362,8 @@ export function parseRunReviewToolInput(
     scope,
     scopeProvided,
     ...(parsed.mode ? { mode: parsed.mode } : {}),
-    selectedSlots: parsed.selectedSlots,
+    secondOpinions: group,
+    selectedSlots: group?.slots ?? parsed.selectedSlots,
     additionalReviewer: parsed.additionalReviewer,
     primaryExecutionId: parsed.primaryExecutionId,
     ...(parsed.sharedContext !== undefined ? { sharedContext: parsed.sharedContext } : {}),

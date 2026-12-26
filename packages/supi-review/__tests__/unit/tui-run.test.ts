@@ -319,6 +319,55 @@ describe("review_run TUI", () => {
     expect(collected.render(80).join("\n")).toContain("provider/reviewer");
   });
 
+  it("keeps grouped starts and failures distinct without repeating the shared scope", () => {
+    const call = renderRunCall(
+      {
+        paths: ["src"],
+        secondOpinions: { slots: [1, 3, 4], instructions: "private assignment" },
+      },
+      theme,
+    )
+      .render(160)
+      .join("\n");
+    expect(call).toContain("3 second opinions");
+    expect(call.match(/path focus/g)).toHaveLength(1);
+    expect(call).not.toContain("private assignment");
+
+    const start = {
+      mode: "background",
+      batchId: "batch-main",
+      executionId: "run-main",
+      reviewerModelId: "provider/main",
+      targetTitle: "Shared target",
+      workspaceReceipt: details.workspaceReceipt,
+      secondOpinions: [
+        {
+          slot: 1,
+          model: "provider/other",
+          status: "started",
+          batchId: "batch-other",
+          executionId: "run-other",
+        },
+        { slot: 3, status: "failed", reason: "No model\n token=private-key" },
+        { slot: 4, status: "aborted" },
+      ],
+    };
+    for (const expanded of [false, true]) {
+      const view = renderRunResult({ details: start }, { expanded, isPartial: false }, theme);
+      const output = view.render(120).join("\n");
+      expect(containingLine(output, "Primary", "started")).toContain("provider/main");
+      expect(containingLine(output, "Slot 1", "started")).toContain("provider/other");
+      expect(containingLine(output, "Slot 3", "failed")).toContain("No model");
+      expect(output).not.toContain("private-key");
+      expect(containingLine(output, "Slot 4")).toContain("aborted");
+      expect(output.match(/Shared target/g)).toHaveLength(1);
+      for (const id of ["batch-main", "run-main", "batch-other", "run-other"]) {
+        expect(output.includes(id)).toBe(expanded);
+      }
+      expect(view.render(32).every((row) => visibleWidth(row) <= 32)).toBe(true);
+    }
+  });
+
   it("pairs each task with its routed reviewer during progress", () => {
     const reviewerModels = { audit: "provider/a", states: "provider/b" };
     for (const expanded of [false, true]) {

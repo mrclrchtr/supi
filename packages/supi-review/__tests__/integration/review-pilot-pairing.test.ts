@@ -64,6 +64,108 @@ async function setup(pilotEnabled = true, enabled = ["free"]) {
   return { current, target };
 }
 
+it("launches the same assignment in separately collectible batches linked to the primary", async () => {
+  const { current, target } = await setup(true, ["free", "second"]);
+  const start = await current.invoke("review_run", {
+    target,
+    tasks: [task("primary")],
+    secondOpinions: {
+      slots: [4, 1],
+      instructions: "Look for missing safeguards.",
+      sources: [{ path: "tracked.txt" }],
+    },
+  });
+  const extras = start.details.secondOpinions as {
+    slot: number;
+    batchId: string;
+    executionId: string;
+  }[];
+  expect(extras).toMatchObject([
+    { slot: 4, status: "started" },
+    { slot: 1, status: "started" },
+  ]);
+  expect(start.structuredContent).toMatchObject({
+    secondOpinions: extras.map(({ slot, batchId }) => ({ slot, batchId })),
+  });
+  await waitForReviewers(current, 3);
+  const prompts = current.children
+    .map((c) => c.session.prompt.mock.calls[0][0])
+    .filter((p) => p.includes("Look for missing safeguards."));
+  expect(prompts).toHaveLength(2);
+  for (const prompt of prompts) expect(prompt).toContain("tracked.txt");
+  const starts = pilotRecords(current.manager.getBranch()).filter((r) => r.kind === "review-start");
+  expect(starts[0]).toMatchObject({ selectedSlots: [4, 1] });
+  for (const extra of extras) {
+    expect(starts).toContainEqual(
+      expect.objectContaining({
+        slot: extra.slot,
+        executionId: extra.executionId,
+        requestedPrimaryExecutionId: start.details.executionId,
+      }),
+    );
+    expect(text(start)).toContain(extra.batchId);
+  }
+  await submitReview(sdk, current, "primary");
+  const primary = await current.invoke("agent_result", {
+    batchId: start.details.batchId,
+    wait: true,
+  });
+  expect(text(primary)).toContain(String(start.details.executionId));
+  for (const { batchId } of extras) {
+    await current.invoke("agent_cancel", { batchId });
+    expect((await current.invoke("agent_result", { batchId, wait: true })).details).toMatchObject({
+      batchId,
+    });
+  }
+});
+
+it.each([true, false])(
+  "retains the primary after slot preparation fails (abort: %s)",
+  async (abort) => {
+    const { current, target } = await setup(true, ["free", "second"]);
+    const controller = new AbortController();
+    Object.defineProperty(current.ctx, "signal", { value: controller.signal, configurable: true });
+    const registry = current.ctx.modelRegistry;
+    const available = registry.getAvailable;
+    registry.getAvailable = () => {
+      const models = available.call(registry);
+      if (!pilotRecords(current.manager.getBranch()).some((r) => r.kind === "review-start"))
+        return models;
+      if (abort) controller.abort();
+      return models.filter((m) => m.id !== "second");
+    };
+    const start = await current.invoke("review_run", {
+      target,
+      tasks: [task("primary")],
+      secondOpinions: { slots: [4, 1], instructions: "Check edits." },
+    });
+    expect(start.details.secondOpinions).toMatchObject([
+      { slot: 4, status: abort ? "aborted" : "failed" },
+      { slot: 1, status: abort ? "aborted" : "started" },
+    ]);
+    if (abort)
+      await current.pi.emit("agent_settled", { type: "agent_settled", aborted: true }, current.ctx);
+    Object.defineProperty(current.ctx, "signal", { value: undefined });
+    await waitForReviewers(current, abort ? 1 : 2);
+    await submitReview(sdk, current, "primary");
+    expect(
+      text(await current.invoke("agent_result", { batchId: start.details.batchId, wait: true })),
+    ).toContain(String(start.details.executionId));
+  },
+);
+
+it("rejects an unavailable later slot before starting the primary", async () => {
+  const { current, target } = await setup();
+  await expect(
+    current.invoke("review_run", {
+      target,
+      tasks: [task("primary")],
+      secondOpinions: { slots: [1, 4], instructions: "Review the change." },
+    }),
+  ).rejects.toThrow(/slot 4.*unavailable/i);
+  expect(pilotRecords(current.manager.getBranch())).toEqual([]);
+});
+
 it.each([true, false])(
   "persists one assessment submission per Review and credits only the exclusive cause (primary first: %s)",
   async (primaryFirst) => {

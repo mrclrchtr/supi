@@ -193,6 +193,19 @@ const run = Type.Union([
   Type.Object(
     {
       kind: Type.Literal("review-start"),
+      secondOpinions: Type.Optional(
+        Type.Array(
+          Type.Object(
+            {
+              slot: Type.Integer({ minimum: 1 }),
+              status: Type.Enum(["started", "failed", "aborted"] as const),
+              batchId: Type.Optional(Type.String()),
+              reason: Type.Optional(Type.String()),
+            },
+            closed,
+          ),
+        ),
+      ),
       batchId: Type.String(),
       workspaceReceipt,
       tasks: running,

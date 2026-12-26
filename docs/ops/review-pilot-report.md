@@ -121,7 +121,11 @@ Example: Standards and States each confirm the same relevant defect, and Standar
 
 ## Second opinions
 
-With the pilot on, the agent must record and launch all locally available, authorized slots for each fresh committed primary change Review unless the user explicitly directs otherwise. Slot numbers start at 1 and can have gaps: disabling slot 2 does not renumber slot 3. Each launch is a separate, potentially billable Review, even on a small change. See [Additional reviewers](../../packages/supi-review/README.md#additional-reviewers) for provider permissions and limits.
+With the pilot on, include `secondOpinions` in each fresh background `review_run` for a committed change with full `from` and `to` hashes. Select all locally available, authorized slots unless the user explicitly directs otherwise. Each slot is a separate, potentially billable Review, even on a small change. See [Additional reviewers](../../packages/supi-review/README.md#additional-reviewers) for provider permissions and limits.
+
+- `secondOpinions.slots` lists one or more distinct positive slot numbers. Disabling slot 2 does not renumber slot 3. The agent writes one nonempty inline change assignment in `secondOpinions.instructions` and can supply `secondOpinions.sources` in the same format as task sources. All slots share that assignment and those sources, without a profile. Primary tasks stay unchanged.
+- The tool checks all slots before starting the primary. After recording the primary start it attempts the extras in parallel and returns after the start attempts. On a slot error or cancellation, keep every started batch. Collect each separately and submit feedback per complete Review with findings. Do not wait for extras to act on the primary.
+- Never combine `secondOpinions` with `selectedSlots`, `additionalReviewer` or `primaryExecutionId`. The legacy `selectedSlots` input records selection only; use `selectedSlots: []` for a deliberate skip. Use `additionalReviewer` separately for an explicitly requested standalone launch (also available with the pilot off) or for a single-slot retry linked by `primaryExecutionId` to the measured primary.
 
 Use `selection` in the JSON report to separate opportunities, decisions and attempts:
 

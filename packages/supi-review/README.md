@@ -13,7 +13,7 @@ The [Pi coding agent](https://github.com/earendil-works/pi) gets up to four inde
 | | |
 |---|---|
 | For | You and your agent: the agent uses 3 tools, `review_feedback` when you turn on **Review pilot**, and `review_audit` when you turn on **Local reviewer replay**. You get a footer indicator, the `/agents` viewer, and a **Review** page in `/supi-settings`. |
-| Context cost | ~2,300 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~200 with one pilot slot (more for additional slots). Each primary review runs 1 to 4 reviewer sessions, plus one separate session per second opinion ([details](#context-cost)) |
+| Context cost | ~2,600 tokens in every request, ~200 of them shared with `supi-agent`; the opt-in tools add ~450 and ~350, plus ~200 with one pilot slot (more for additional slots). Each primary review runs 1 to 4 reviewer sessions, plus one separate session per second opinion ([details](#context-cost)) |
 | Needs | Git and a repository with at least one commit. Optional: GitHub CLI (`gh`) for issue criteria. |
 | Status | Beta, opt-in: not in the Recommended release stack. Interfaces can change. |
 
@@ -249,11 +249,13 @@ Use explicit `provider/model` IDs from Pi's enabled models. An unavailable selec
 
 Choose **Add reviewer** for each second opinion. You can add as many slots as you need. Each slot has its own model, optional thinking level and timeout. Slot numbers start at 1. Disabling slot 2 keeps slot 3 at 3; only trailing disabled slots are removed. A slot without a thinking override uses `review.additionalReviewerThinkingLevel` (default `max`), independent of the primary and its profile.
 
-In TUI or RPC you can request a standalone second opinion by slot number even with **Review pilot** off. With the pilot on, the agent records every locally available, authorized slot on each fresh committed primary Review and launches each separately using the measured primary Review ID, unless you explicitly limit or skip extras. Even a small change can trigger every slot. Repeated Reviews and retries can add billed calls.
+In TUI or RPC you can request a standalone second opinion by slot number even with **Review pilot** off. With the pilot on, the agent includes all locally available, authorized slots in the same call as each fresh background review of committed changes unless you explicitly limit or skip extras. Even a small change can trigger every slot. Repeated reviews and retries can add billed calls.
+
+The tool checks all selected slots before starting the primary review. After it records the primary start, it tries to start the extras in parallel. The call returns after the start attempts, not after the reviews finish. If a slot fails to start or you cancel the launch, the agent can still collect each review that started. It can retry a failed slot without repeating the primary review.
 
 **Available locally** means the settings are valid and Pi can resolve the model. Each launch repeats these checks. They do not confirm provider health or model availability on the provider's end. **This includes private repositories:** configured providers can receive evidence without another prompt. Enable only providers you authorize and check their terms and prices. To prevent extra calls, leave the list empty or tell the agent not to use it.
 
-Each slot runs a separate background Review of the same exact commits with one inline change task, not a profile. Working-tree changes, follow-ups and fix checks cannot be paired. The agent presents the primary result without waiting for extras. It verifies each extra finding against the frozen change, then checks whether it still applies. Your instructions and **After review** govern edits. A duplicate or an already fixed issue needs no second fix. Extras never change the primary verdict.
+Each slot runs a separate background review of the same exact commits. The agent writes one inline assignment for all slots, with the same optional sources and no profile. The primary tasks stay unchanged. Working-tree changes, follow-ups and fix checks cannot be paired. The agent presents the primary result without waiting for extras. It verifies each extra finding against the frozen change, then checks whether it still applies. Your instructions and **After review** govern edits. A duplicate or an already fixed issue needs no second fix. Extras never change the primary verdict.
 
 Extra sessions have no follow-up checkpoint, recovery, codemode or web tools. Their timeout is 1–3600 seconds (default 600), excluding workspace preparation. Normal Bash and bootstrap permissions still apply.
 
@@ -263,7 +265,7 @@ The tool declarations are in every request. Project profiles add only their IDs 
 
 | When | Cost |
 |---|---|
-| Every request | ~2,300 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~2,050 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
+| Every request | ~2,600 tokens for `review_run`, `agent_result`, and `agent_cancel`. `review_run` is ~2,400 of them. `agent_result` and `agent_cancel` (~200) count once when you also install `supi-agent`. |
 | Opt-in | ~450 tokens for `review_feedback` with **Review pilot**, plus ~200 for slot guidance with one configured reviewer (more for each additional slot); ~350 tokens for `review_audit`, after you turn on **Local reviewer replay** |
 | When used | A review adds an overview plus the details the agent reads; a background review also adds a short handle and completion notice. |
 | Outside your conversation | Each task runs one session with its selected model (profile override or **Reviewer model**). Each second opinion adds a session with its own model; verifying the findings also takes requests in your conversation. Sessions start at thinking level `max` by default. A reviewer makes many requests while it inspects code, so one review can cost much more than the conversation turn that started it. A Review Follow-up or Fix Verification runs a new reviewer session with the saved conversation as context, so it can cost as much as another review. A failed primary reviewer can retry submission up to twice, or start one new inspection with the recovery model and retry submission once. A new inspection can cost as much as another review. |

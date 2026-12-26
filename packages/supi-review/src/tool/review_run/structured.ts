@@ -8,6 +8,7 @@ import type {
 } from "../../types.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewExecutionProgressDetails } from "./execution.ts";
+import type { SecondOpinionStart } from "./result.ts";
 
 function publicReceipt({
   fromCommit,
@@ -160,9 +161,18 @@ export function reviewStartOutput(
   batchId: string,
   receipt: ReviewWorkspaceReceipt,
   tasks: { taskId: string; mode: ReviewTaskResult["mode"]; status: "running" }[],
+  secondOpinions?: SecondOpinionStart[],
 ): ReviewOutput {
   return {
     kind: "review-start",
+    ...(secondOpinions && {
+      secondOpinions: secondOpinions.map(({ slot, status, batchId, reason }) => ({
+        slot,
+        status,
+        ...(batchId && { batchId }),
+        ...(reason && { reason }),
+      })),
+    }),
     batchId,
     workspaceReceipt: publicReceipt(receipt),
     tasks: tasks.map(({ taskId, mode, status }) => ({ taskId, mode, status })),

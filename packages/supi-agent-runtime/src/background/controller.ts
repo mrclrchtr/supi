@@ -40,6 +40,7 @@ interface BatchRecord {
   readonly batch: RunBatch<RunBatchHandle, unknown>;
   readonly owner: OwnerRecord;
   readonly notified: Set<string>;
+  readonly launchGroup?: { readonly pending: boolean };
   acknowledged: boolean;
   abandoned: boolean;
   /** `agent_cancel` requested a stop; the batch sends no further Completion Notice. */
@@ -65,6 +66,7 @@ export class BackgroundRunBatches {
   #removeParentAbort?: () => void;
   #noticeTimer?: ReturnType<typeof setTimeout>;
   readonly #collecting = new Set<string>();
+  readonly #interruptedLaunches = new Set<object>();
 
   constructor(private readonly registry: AgentRunRegistry) {}
 
@@ -225,6 +227,7 @@ export class BackgroundRunBatches {
       batch,
       owner,
       notified: new Set(),
+      launchGroup: options.launchGroup,
       acknowledged: false,
       abandoned: false,
       stopRequested: false,
@@ -308,12 +311,13 @@ export class BackgroundRunBatches {
     if (signal.aborted) abort();
   }
 
-  /** Stop every owned batch, including post-result assessments, and pause notice delivery. */
   #abortParent(): void {
     this.#paused = true;
     clearTimeout(this.#noticeTimer);
     this.#noticeTimer = undefined;
-    for (const { batch } of this.#batches.values()) {
+    for (const { batch, launchGroup } of this.#batches.values()) {
+      if (launchGroup?.pending) this.#interruptedLaunches.add(launchGroup);
+      if (launchGroup && this.#interruptedLaunches.has(launchGroup)) continue;
       void batch.handle.stop().catch(() => undefined);
     }
   }
@@ -321,6 +325,7 @@ export class BackgroundRunBatches {
   /** Release operation listeners only after final parent settlement. */
   settleParent(aborted: boolean, ctx: ExtensionContext): void {
     if (aborted) this.#abortParent();
+    this.#interruptedLaunches.clear();
     this.#removeParentAbort?.();
     this.#removeParentAbort = undefined;
     this.#parentSignal = undefined;

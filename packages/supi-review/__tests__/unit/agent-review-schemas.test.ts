@@ -147,6 +147,7 @@ describe("agent review schemas", () => {
     expect(Object.keys(schema.properties)).toEqual([
       "target",
       "paths",
+      "secondOpinions",
       "selectedSlots",
       "primaryExecutionId",
       "additionalReviewer",
@@ -169,6 +170,23 @@ describe("agent review schemas", () => {
     expect(instructions).toMatch(/known requirement-to-source\/test locations/i);
     expect(instructions).toMatch(/navigation hints, not proof of coverage/i);
     expect(instructions).toMatch(/omit unknown mappings/i);
+  });
+
+  it.each([
+    { selectedSlots: [] },
+    { additionalReviewer: 1 },
+    { primaryExecutionId: "id" },
+    { mode: "foreground" },
+    { tasks: [{ resume: { resumeId: "id" } }] },
+  ])("rejects conflicting grouped launch options %j", (conflict) => {
+    expect(() =>
+      parseRunReviewToolInput({
+        tasks,
+        target: { committed: { from: "a".repeat(40), to: "b".repeat(40) } },
+        secondOpinions: { slots: [1], instructions: "Check changes." },
+        ...conflict,
+      }),
+    ).toThrow();
   });
 
   it("requires a Review Mode for every task", () => {

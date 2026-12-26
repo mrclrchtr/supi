@@ -6,7 +6,12 @@ import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import { beginReviewPilot } from "../../pilot/measure.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
-import { additionalReview, supportsBackgroundReview } from "./additional.ts";
+import {
+  additionalReview,
+  planSecondOpinions,
+  startSecondOpinions,
+  supportsBackgroundReview,
+} from "./additional.ts";
 import { readSavedReviewConversations } from "./checkpoint-record.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
 import {
@@ -17,6 +22,7 @@ import {
   type ToolContext,
   type ToolExecute,
   withIgnoredSettingsNote,
+  withSelection,
 } from "./execute-support.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
 import {
@@ -46,6 +52,7 @@ export type { RunReviewExecuteOptions } from "./execute-support.ts";
 
 /** Raw inputs of one Background Review start. */
 interface BackgroundReviewStart {
+  readonly launchGroup?: { pending: boolean };
   readonly callId: string;
   readonly preparing: () => void;
   readonly owner: ReviewBatchOwner | undefined;
@@ -87,6 +94,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
   let handle: ReviewBatchHandle | undefined;
   try {
     await owner.start({
+      launchGroup: start.launchGroup,
       callId,
       mode: "background",
       launchId,
@@ -125,7 +133,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
   }
   if (!handle) throw new Error("The Background Review did not start.");
   start.indicator?.trackBackground(handle, ctx);
-  return buildBackgroundStartResult(handle, prepared.review);
+  return { handle, review: prepared.review };
 }
 
 /**
@@ -283,18 +291,17 @@ async function runForegroundReview(input: {
 }
 
 async function runBackgroundReviewCall(input: {
+  readonly launchGroup?: { pending: boolean };
   readonly parsed: ParsedRunReviewInput;
   readonly followUpClaims: ReviewFollowUpClaims;
   readonly callId: string;
   readonly options: RunReviewExecuteOptions;
   readonly secondOpinion?: NonNullable<ReturnType<typeof additionalReview>>["policy"];
   readonly config: ReviewConfig;
-  readonly ignoredProjectKeys: readonly string[];
   readonly signal?: AbortSignal;
   readonly ctx: ToolContext;
-}): Promise<AgentToolResult<unknown>> {
-  const { parsed, followUpClaims, callId, options, config, ignoredProjectKeys, signal, ctx } =
-    input;
+}) {
+  const { parsed, followUpClaims, callId, options, config, signal, ctx } = input;
   const branch = ctx.sessionManager.getBranch();
   const selection = resolveSelectionWithPendingClaims(parsed, branch, followUpClaims);
   const claims = acquireFollowUpClaims({
@@ -314,6 +321,7 @@ async function runBackgroundReviewCall(input: {
       ...(signal ? { signal } : {}),
     });
     const started = await startBackgroundReview({
+      launchGroup: input.launchGroup,
       preparing: () => {
         if (input.secondOpinion) signal?.throwIfAborted();
         preparing = true;
@@ -327,7 +335,7 @@ async function runBackgroundReviewCall(input: {
       ctx,
       ...(options.indicator ? { indicator: options.indicator } : {}),
     });
-    return withIgnoredSettingsNote(started, ignoredProjectKeys);
+    return started;
   } catch (error) {
     for (const { claim } of claims) claim.release();
     // Only preflight failures need a record here. Preparation owns all later outcomes.
@@ -350,12 +358,6 @@ async function runBackgroundReviewCall(input: {
   }
 }
 
-function withSelection(options: RunReviewExecuteOptions, selectedSlots?: readonly number[]) {
-  return selectedSlots && options.pilot
-    ? { ...options, pilot: { ...options.pilot, selectedSlots } }
-    : options;
-}
-
 function assertResumeDelivery(id: string, branch: readonly SessionEntry[]) {
   const saved = readSavedReviewConversations(branch);
   if (!saved.interruptions.has(id) || saved.consumed.has(id))
@@ -371,21 +373,31 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
     const { config, ignoredProjectKeys } = resolveReviewConfig(ctx);
     if (parsed.resumeId && !ctx.isProjectTrusted())
       throw new Error("Resume requires a trusted project. Check /trust before retrying.");
+    const plans = planSecondOpinions(parsed, config, ctx);
     const additional = additionalReview(parsed, config);
     const executeOptions = withSelection(options, parsed.selectedSlots);
-    const requestedMode = additional ? "background" : (parsed.mode ?? defaultReviewRunMode(ctx));
     const common = { parsed, callId, followUpClaims, config, ignoredProjectKeys, signal, ctx };
-    if (requestedMode === "background")
-      return runBackgroundReviewCall({
+    if (plans || additional || (parsed.mode ?? defaultReviewRunMode(ctx)) === "background") {
+      const launchGroup = plans && { pending: true };
+      const primary = await runBackgroundReviewCall({
         ...common,
+        launchGroup,
         options: executeOptions,
         config: additional?.config ?? config,
         secondOpinion: additional?.policy,
       });
-    return runForegroundReview({
-      ...common,
-      executeOptions,
-      onUpdate: onUpdate as Parameters<typeof runForegroundReview>[0]["onUpdate"],
-    });
+      const extras =
+        plans &&
+        (await startSecondOpinions(plans, primary.review.pilot?.executionId, signal, (slot) =>
+          runBackgroundReviewCall({ ...common, ...slot, options, launchGroup }),
+        ));
+      if (launchGroup) launchGroup.pending = false;
+      return withIgnoredSettingsNote(
+        buildBackgroundStartResult(primary.handle, primary.review, extras),
+        ignoredProjectKeys,
+      );
+    }
+    const update = onUpdate as Parameters<typeof runForegroundReview>[0]["onUpdate"];
+    return runForegroundReview({ ...common, executeOptions, onUpdate: update });
   };
 }

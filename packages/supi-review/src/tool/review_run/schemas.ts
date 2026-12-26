@@ -44,6 +44,23 @@ const sourceSchema = Type.Union([
   ),
 ]);
 
+/** One inline assignment for all selected pilot slots. */
+export const secondOpinionsSchema = Type.Object(
+  {
+    slots: Type.Array(Type.Integer({ minimum: 1 }), { minItems: 1, uniqueItems: true }),
+    instructions: Type.String({
+      maxLength: REVIEW_LIMITS.taskInstructionCharacters,
+      pattern: "\\S",
+    }),
+    sources: Type.Optional(Type.Array(sourceSchema, { minItems: 1 })),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Pilot: start these slots with one shared assignment after a fresh background primary change (full committed hashes). Omit selectedSlots and standalone fields.",
+  },
+);
+
 /** Expose only the session's available profiles, never their instructions or sources. */
 export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) {
   const catalogue = new Map<string, ReviewProfileSummary>(

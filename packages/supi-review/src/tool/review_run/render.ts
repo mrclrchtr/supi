@@ -1,8 +1,9 @@
 /** TUI renderer for review_run. */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
+import { type Component, Container, Spacer, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import { formatChangedCriteria } from "../../criteria-change-format.ts";
+import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { recoveryModels, resultModelLabel, reviewerLabel } from "../../reviewer-models.ts";
 import { assessmentLines, formatAssessmentBadge } from "../../tui/assessment.ts";
 import {
@@ -22,8 +23,8 @@ import type {
 import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { deliveryLabel } from "./assessment-format.ts";
 import type {
+  ReviewExecutionProgressDetails as PartialReviewDetails,
   ReviewExecutionPartialTaskState,
-  ReviewExecutionProgressDetails,
 } from "./execution.ts";
 import { isBatchVerification, isFollowUpTask, isVerificationTask } from "./follow-up-selector.ts";
 import { formatTargetDivergence, verificationLines, workspaceEndpoints } from "./format.ts";
@@ -146,18 +147,16 @@ function formatCallScope(paths: unknown, inherited: string): string {
 export function renderRunCall(args: unknown, theme: Theme): Text {
   const params = isRecord(args) ? args : {};
   const { modes, inherited } = taskCallFacts(params.tasks);
+  const first = Array.isArray(params.tasks) ? params.tasks[0] : undefined;
+  const scope = formatCallScope(params.paths, inherited);
   const detail =
-    Array.isArray(params.tasks) && isRecord(params.tasks[0]) && "resume" in params.tasks[0]
+    isRecord(first) && "resume" in first
       ? "resume · original target and assignment"
-      : [
-          formatRequestedTarget(params.target),
-          modes,
-          formatCallScope(params.paths, inherited),
-        ].join(" · ");
-  return renderReviewToolCall(REVIEW_RUN_TOOL_NAME, "review", theme, detail);
+      : `${formatRequestedTarget(params.target)} · ${modes} · ${scope}`;
+  const slots = isRecord(params.secondOpinions) ? params.secondOpinions.slots : undefined;
+  const opinions = Array.isArray(slots) ? countLabel(slots.length, "second opinion") : "";
+  return renderReviewToolCall(REVIEW_RUN_TOOL_NAME, "review", theme, detail + opinions);
 }
-
-type PartialReviewDetails = ReviewExecutionProgressDetails;
 
 function formatProgress(progress: ReviewProgress): string {
   const parts = [`${progress.turns} turns`, `${progress.toolUses} tool uses`];
@@ -170,24 +169,13 @@ function addPartialPreamble(
   details: PartialReviewDetails,
   theme: Theme,
 ): void {
-  if (details.targetTitle) {
-    container.addChild(new Text(theme.fg("dim", `target: ${details.targetTitle}`), 1, 0));
-  }
-  container.addChild(
-    new Text(
-      theme.fg("dim", `workspace: ${details.workspacePath ?? "preparing frozen workspace…"}`),
-      1,
-      0,
-    ),
-  );
+  const add = (line: string) => container.addChild(new Text(theme.fg("dim", line), 1, 0));
+  if (details.targetTitle) add(`target: ${details.targetTitle}`);
+  add(`workspace: ${details.workspacePath ?? "preparing frozen workspace…"}`);
   const reviewer = reviewerLabel(details);
-  if (reviewer) {
-    container.addChild(new Text(theme.fg("dim", `assigned: ${reviewer}`), 1, 0));
-  }
-  if (details.sharedContext) {
-    container.addChild(new Text(theme.fg("dim", `context: ${details.sharedContext}`), 1, 0));
-  }
-  container.addChild(new Text(theme.fg("dim", `focus: ${formatScopeCount(details.scope)}`), 1, 0));
+  if (reviewer) add(`assigned: ${reviewer}`);
+  if (details.sharedContext) add(`context: ${details.sharedContext}`);
+  add(`focus: ${formatScopeCount(details.scope)}`);
 }
 
 function formatPartialTask(
@@ -291,17 +279,29 @@ function renderBackgroundStart(
     .join(` ${theme.fg("dim", "·")} `);
   const lines = [`${theme.fg("warning", "● Background Review started")} ${tasks}`];
   const reviewer = reviewerLabel(details);
-  if (reviewer) lines.push(theme.fg("dim", `assigned: ${reviewer}`));
+  const { secondOpinions: opinions, workspaceReceipt } = details;
+  const reasonWidth = expanded ? 512 : 80;
+  const grouped = Array.isArray(opinions) && opinions.length > 0;
+  if (grouped) {
+    const primary = { ...details, model: reviewer, status: "started", reason: "", slot: null };
+    const rows = [primary, ...opinions].filter(Boolean).map((run) => {
+      const label = run.slot === null ? "Primary" : `Slot ${run.slot}`;
+      const color = run.status === "started" ? "success" : "error";
+      const cause = sanitizeReviewFailureText(String(run.reason ?? ""));
+      const reason = truncateToWidth(cause.replace(/\s+/g, " "), reasonWidth);
+      const row = [label, run.status, run.model, reason].filter(Boolean).join(" · ");
+      const batch = run.batchId && `Batch ${run.batchId}`;
+      const id = run.executionId && `Review ID: ${run.executionId}`;
+      const ids = [batch, id].filter(Boolean).join(" · ");
+      return theme.fg(color, row) + (expanded && ids ? theme.fg("dim", `\n  ${ids}`) : "");
+    });
+    lines.push(...rows);
+  } else if (reviewer) lines.push(theme.fg("dim", `assigned: ${reviewer}`));
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
-  if (details.workspaceReceipt)
-    lines.push(theme.fg("dim", workspaceEndpoints(details.workspaceReceipt)));
+  if (workspaceReceipt) lines.push(theme.fg("dim", workspaceEndpoints(workspaceReceipt)));
+  const batch = grouped ? "" : `Batch ${details.batchId} · `;
   if (expanded)
-    lines.push(
-      theme.fg(
-        "dim",
-        `Batch ${details.batchId} · results collected with ${AGENT_RESULT_TOOL_NAME}`,
-      ),
-    );
+    lines.push(theme.fg("dim", `${batch}results collected with ${AGENT_RESULT_TOOL_NAME}`));
   return new Text(lines.join("\n"), 0, 0);
 }
 

@@ -8,6 +8,7 @@ import {
   resolveReviewThinkingLevel,
 } from "../../thinking.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
+import type { SecondOpinionStart } from "./result.ts";
 
 const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
@@ -78,6 +79,72 @@ function validatePrimaryLink(parsed: ParsedRunReviewInput, config: ReviewConfig)
     throw new Error("A primary Review link requires additionalReviewer.");
   if (!config.pilotEnabled)
     throw new Error("Linking to a primary Review requires the Review Pilot.");
+}
+
+/** Validate every slot before committing to a primary launch. Provider health can still change. */
+export function planSecondOpinions(
+  parsed: ParsedRunReviewInput,
+  config: ReviewConfig,
+  ctx: ExtensionContext,
+) {
+  const group = parsed.secondOpinions;
+  if (!group) return;
+  if (!config.pilotEnabled) throw new Error("secondOpinions requires the Review Pilot.");
+  return group.slots.map((slot) => {
+    const request: ParsedRunReviewInput = {
+      target: parsed.target,
+      scope: parsed.scope,
+      scopeProvided: parsed.scopeProvided,
+      sharedContextProvided: false,
+      mode: "background",
+      additionalReviewer: slot,
+      tasks: [{ kind: "fresh", task: group.task }],
+    };
+    const plan = additionalReview(request, config);
+    if (!plan || plan.policy.error) throw plan?.policy.error ?? new Error("Invalid reviewer slot.");
+    const model = plan.config.agentModel;
+    if (!resolveAgentReviewModel(ctx, model))
+      throw new Error(`Reviewer slot ${slot} is unavailable locally.`);
+    return { ...plan, parsed: request, model, slot };
+  });
+}
+
+type SlotPlan = NonNullable<ReturnType<typeof planSecondOpinions>>[number];
+
+/** Once the primary is owned, report each launch independently. Never expose raw provider errors. */
+export function startSecondOpinions(
+  plans: SlotPlan[],
+  primaryExecutionId: string | undefined,
+  signal: AbortSignal | undefined,
+  start: (
+    input: Pick<SlotPlan, "parsed" | "config"> & { secondOpinion: SlotPlan["policy"] },
+  ) => Promise<{ handle: { batchId: string }; review: { pilot?: { executionId: string } } }>,
+) {
+  return Promise.all(
+    plans.map(async ({ slot, model, parsed, config, policy }): Promise<SecondOpinionStart> => {
+      try {
+        signal?.throwIfAborted();
+        if (!primaryExecutionId)
+          return { slot, model, status: "failed", reason: "Primary measurement unavailable." };
+        const { handle, review } = await start({
+          parsed,
+          config,
+          secondOpinion: { ...policy, primaryExecutionId },
+        });
+        return {
+          slot,
+          model,
+          status: "started",
+          batchId: handle.batchId,
+          executionId: review.pilot?.executionId,
+        };
+      } catch {
+        return signal?.aborted
+          ? { slot, model, status: "aborted", reason: "Start canceled." }
+          : { slot, model, status: "failed", reason: "Review preparation failed." };
+      }
+    }),
+  );
 }
 
 /** A second opinion is an independent background batch, not another gate on the primary report. */

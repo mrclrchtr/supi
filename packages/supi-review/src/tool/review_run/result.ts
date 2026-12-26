@@ -279,8 +279,19 @@ export function buildRunResult(
   };
 }
 
+/** Per-slot launch receipt. Only registered batches can be collected. */
+export interface SecondOpinionStart {
+  slot: number;
+  model: string;
+  status: "started" | "failed" | "aborted";
+  batchId?: string;
+  executionId?: string;
+  reason?: string;
+}
+
 /** Details of a Background Review start result; the renderer reads them back. */
 export interface BackgroundStartDetails extends ReviewerModels {
+  secondOpinions?: readonly SecondOpinionStart[];
   mode: "background";
   batchId: string;
   /** Stable execution identity of an opted-in measured Review; absent when unmeasured. */
@@ -304,6 +315,7 @@ export function isBackgroundStart(details: unknown): details is BackgroundStartD
 export function buildBackgroundStartResult(
   handle: ReviewBatchHandle,
   prepared: PreparedReview,
+  secondOpinions?: SecondOpinionStart[],
 ): AgentToolResult<BackgroundStartDetails> {
   const tasks = handle.tasks.map((task) => ({ ...task, status: "running" as const }));
   const text = [
@@ -312,14 +324,26 @@ export function buildBackgroundStartResult(
     `Target: ${prepared.snapshot.title}`,
     formatWorkspaceReceipt(prepared.workspace.receipt),
     `Tasks: ${tasks.map((task) => `${task.taskId} (${task.mode}, running)`).join(", ")}`,
-    `One Completion Notice follows when every Review Task is terminal. Then collect the report with ${AGENT_RESULT_TOOL_NAME} ${JSON.stringify({ batchId: handle.batchId })}; do not poll.`,
+    ...(secondOpinions?.map(
+      (s) =>
+        `Slot ${s.slot}: ${s.status}${s.batchId ? ` batch ${s.batchId}` : ""}${s.executionId ? `, Review ID: ${s.executionId}` : ""}${s.reason ? ` — ${s.reason}` : ""}`,
+    ) ?? []),
+    secondOpinions
+      ? `Each started batch sends its own Completion Notice. Collect separately with ${AGENT_RESULT_TOOL_NAME} using its batchId; do not wait for slots before acting on the primary.`
+      : `One Completion Notice follows when every Review Task is terminal. Then collect the report with ${AGENT_RESULT_TOOL_NAME} ${JSON.stringify({ batchId: handle.batchId })}; do not poll.`,
   ].join("\n");
   return {
     content: [{ type: "text", text }],
-    structuredContent: reviewStartOutput(handle.batchId, prepared.workspace.receipt, tasks),
+    structuredContent: reviewStartOutput(
+      handle.batchId,
+      prepared.workspace.receipt,
+      tasks,
+      secondOpinions,
+    ),
     details: {
       mode: "background",
       batchId: handle.batchId,
+      ...(secondOpinions && { secondOpinions }),
       ...(prepared.pilot ? { executionId: prepared.pilot.executionId } : {}),
       targetTitle: prepared.snapshot.title,
       ...reviewerModels(prepared.request.reviewerModel, prepared.request.taskModels),
