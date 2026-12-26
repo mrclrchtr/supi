@@ -47,7 +47,7 @@ describe("Review Follow-ups through default production tooling", () => {
         target: {},
         tasks: [stateTask("fresh"), { id: "profiled", mode: "change", profile: "states" }],
       }),
-    ).rejects.toThrow(/thinking level.*unknown/i);
+    ).rejects.toThrow(/thinking level.*unknown.*profileModels\.states\.thinkingLevel/i);
     expect(harness.children).toHaveLength(0);
   });
 

@@ -1,14 +1,9 @@
 import type { ScopedFieldValue, SettingsAction, ValueSource } from "@mrclrchtr/supi-core/settings";
+import { SLOT_TIMEOUT, record as slotRecord, validSlotTimeout } from "./reviewer-values.ts";
 import { REVIEW_THINKING_LEVELS, resolveReviewThinkingLevel } from "./thinking.ts";
 
 type AdditionalRow = ScopedFieldValue & { subsection: string };
 const addKey = "additionalReviewers.add";
-
-function slotRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
 
 function slotString(value: unknown) {
   return typeof value === "string" ? value.trim() : undefined;
@@ -46,7 +41,7 @@ export function additionalRows(
     if (model === "disabled") continue;
     const level =
       slot.thinkingLevel === undefined ? undefined : (slotString(slot.thinkingLevel) ?? "invalid");
-    const timeout = String(slot.timeoutSeconds ?? 600);
+    const timeout = String(slot.timeoutSeconds ?? SLOT_TIMEOUT.default);
     rows.push(
       {
         subsection,
@@ -66,7 +61,7 @@ export function additionalRows(
           key: `${prefix}.timeoutSeconds`,
           kind: "number",
           label: "Timeout (seconds)",
-          description: "1 to 3600 seconds. Default: 600.",
+          description: `${SLOT_TIMEOUT.min} to ${SLOT_TIMEOUT.max} seconds. Default: ${SLOT_TIMEOUT.default}.`,
         },
         source: slot.timeoutSeconds === undefined ? "default" : source,
         displayValue: timeout,
@@ -99,8 +94,10 @@ function editOverride(slot: Record<string, unknown>, key: string, action: Settin
     slot.thinkingLevel = resolveReviewThinkingLevel(action.value);
   } else {
     const seconds = Number(action.value);
-    if (!/^\d+$/.test(action.value.trim()) || seconds < 1 || seconds > 3600) {
-      throw new Error("Additional reviewer timeout must be an integer from 1 to 3600 seconds.");
+    if (!/^\d+$/.test(action.value.trim()) || !validSlotTimeout(seconds)) {
+      throw new Error(
+        `Additional reviewer timeout must be an integer from ${SLOT_TIMEOUT.min} to ${SLOT_TIMEOUT.max} seconds.`,
+      );
     }
     slot.timeoutSeconds = seconds;
   }

@@ -56,9 +56,9 @@ export interface ReviewConfig extends Record<string, unknown> {
   /** Default containing-Agent behavior after a review returns findings. */
   postReviewPolicy: PostReviewPolicy;
   /**
-   * Measure Reviews locally and enable review_feedback. The agent uses all available
-   * reviewer slots for committed changes and send private evidence to providers without
-   * another prompt. Retries and repeated Reviews can add billed calls.
+   * Measure Reviews locally and enable review_feedback. Unless directed otherwise, the agent launches
+   * every available authorized slot for fresh committed changes. Providers can receive
+   * private evidence without another prompt. Retries and repeated Reviews can add billed calls.
    * Local reviewer replay is a separate opt-in.
    */
   pilotEnabled: boolean;
@@ -282,7 +282,8 @@ export function registerReviewSettings(
         kind: "enum",
         key: "reviewerThinkingLevel",
         label: "Reviewer thinking level",
-        description: "Pi reasoning level for Reviewer Sessions.",
+        description:
+          "Default thinking level for primary tasks without a profile override. Additional reviewers have a separate default.",
         values: [...REVIEW_THINKING_LEVELS],
       },
       {
@@ -312,7 +313,7 @@ export function registerReviewSettings(
         key: "pilotEnabled",
         label: "Review pilot",
         description:
-          "Measure Reviews locally and enable review_feedback (needs Agent tools). The agent uses all available reviewer slots for fresh committed changes and send private evidence to providers without another prompt. Retries and repeated Reviews can add billed calls. Local replay is separate.",
+          "Measure Reviews locally and enable review_feedback (needs Agent tools). Unless you direct otherwise, the agent launches every available authorized slot for fresh committed changes. Providers can receive private evidence without another prompt. Retries and repeated Reviews can add billed calls. Local replay is separate.",
       },
       {
         kind: "boolean" as const,

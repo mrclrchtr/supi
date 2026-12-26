@@ -1,6 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
+import { SLOT_TIMEOUT, validSlotTimeout } from "../../reviewer-values.ts";
 import {
   REVIEWER_DEFAULT_THINKING_LEVEL,
   type ReviewThinkingLevel,
@@ -20,7 +21,7 @@ function configuredSlot(config: ReviewConfig, slot: number) {
   const reviewers = config.additionalReviewers;
   const entry = Array.isArray(reviewers) ? reviewers[slot - 1] : undefined;
   if (typeof entry?.model !== "string" || !/^\S+\/\S+$/.test(entry.model.trim())) return;
-  const seconds = entry.timeoutSeconds === undefined ? 600 : entry.timeoutSeconds;
+  const seconds = entry.timeoutSeconds === undefined ? SLOT_TIMEOUT.default : entry.timeoutSeconds;
   const model = entry.model.trim();
   let thinkingLevel: ReviewThinkingLevel;
   try {
@@ -28,6 +29,9 @@ function configuredSlot(config: ReviewConfig, slot: number) {
       entry.thinkingLevel === undefined
         ? config.additionalReviewerThinkingLevel
         : entry.thinkingLevel,
+      entry.thinkingLevel === undefined
+        ? "review.additionalReviewerThinkingLevel"
+        : `review.additionalReviewers[${slot - 1}].thinkingLevel (slot ${slot})`,
     );
   } catch (error) {
     // Failed attempts need a valid pilot level; never launch with a fallback.
@@ -38,11 +42,13 @@ function configuredSlot(config: ReviewConfig, slot: number) {
         error instanceof Error ? error : new Error("Invalid additional reviewer thinking level."),
     };
   }
-  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
+  if (!validSlotTimeout(seconds))
     return {
       model,
       thinkingLevel,
-      error: new Error("Additional reviewer timeoutSeconds must be an integer from 1 to 3600."),
+      error: new Error(
+        `Additional reviewer timeoutSeconds must be an integer from ${SLOT_TIMEOUT.min} to ${SLOT_TIMEOUT.max}.`,
+      ),
     };
   return { model, thinkingLevel, timeoutMs: seconds * 1000 };
 }
@@ -57,8 +63,9 @@ export function additionalSlotSnapshot(ctx?: ExtensionContext) {
     const entry = configuredSlot(config, slot);
     if (!entry) return [];
     const { model, error } = entry;
+    if (error) return [{ slot, model, available: false, invalid: true }];
     try {
-      return [{ slot, model, available: !error && !!resolveAgentReviewModel(ctx, model) }];
+      return [{ slot, model, available: !!resolveAgentReviewModel(ctx, model) }];
     } catch {
       return [{ slot, model, available: false }];
     }

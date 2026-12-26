@@ -82,7 +82,15 @@ function reviewerSettings(config: ReviewConfig, { id, profile }: ReviewInput["ta
     override ?? {};
   if (typeof model !== "string" || !model.trim())
     throw new Error(`Invalid model for Review Task "${id}".`);
-  return { model, thinkingLevel: resolveReviewThinkingLevel(thinkingLevel) };
+  return {
+    model,
+    thinkingLevel: resolveReviewThinkingLevel(
+      thinkingLevel,
+      override?.thinkingLevel !== undefined
+        ? `review.profileModels.${profile}.thinkingLevel`
+        : undefined,
+    ),
+  };
 }
 
 /** Resolve all selected models and levels before starting any sibling, including restored assignments. */

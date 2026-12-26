@@ -11,7 +11,7 @@ import { collectReviewUsage, type ReviewUsageIndex } from "./report-usage.ts";
 export const REVIEW_PILOT_REPORT_LIMITS = [
   "No recall: defects the Reviewers did not report are not observed.",
   "No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth. The Agent may have written the code and may be biased.",
-  "No controlled comparison: the agent chooses extras by risk and uncertainty. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.",
+  "No controlled comparison: user instructions, provider permissions and local model availability can change which slots run. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.",
   "Divergent feedback histories are never merged: the longest history with a valid assessment applies (ties: latest tip recordedAt, then canonical key), and divergentFeedbackHistories counts each affected group of cross-linked Reviews or isolated Review once.",
 ] as const;
 

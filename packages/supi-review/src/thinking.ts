@@ -20,14 +20,17 @@ export const REVIEWER_DEFAULT_THINKING_LEVEL: ReviewThinkingLevel = "max";
  * Validate the configured Reviewer value at the point where it is needed.
  * A missing value uses the package default; invalid values fail closed.
  */
-export function resolveReviewThinkingLevel(value: unknown): ReviewThinkingLevel {
+export function resolveReviewThinkingLevel(
+  value: unknown,
+  setting = "review.reviewerThinkingLevel",
+): ReviewThinkingLevel {
   if (value === undefined) return REVIEWER_DEFAULT_THINKING_LEVEL;
   const normalized = typeof value === "string" ? value.trim() : undefined;
   if (normalized && REVIEW_THINKING_LEVELS.includes(normalized as ReviewThinkingLevel)) {
     return normalized as ReviewThinkingLevel;
   }
   throw new Error(
-    `Invalid Reviewer thinking level ${describeValue(value)}. Supported values: ${REVIEW_THINKING_LEVELS.join(", ")}.`,
+    `Invalid Reviewer thinking level ${describeValue(value)} in ${setting}. Supported values: ${REVIEW_THINKING_LEVELS.join(", ")}.`,
   );
 }
 

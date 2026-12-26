@@ -114,7 +114,7 @@ describe("opt-in Review pilot activation", () => {
       getTools(pi)
         .filter((tool) => tool.name === "review_run")
         .at(-1)?.description;
-    expect(description()).toMatch(/test\/free\W+unavailable locally/);
+    expect(description()).toMatch(/test\/free\W+unavailable locally: invalid settings/);
     await reviewSettings(harness).apply({
       scope: "project",
       cwd: ctx.cwd,

@@ -16,6 +16,7 @@ import type {
 import { additionalRows, editAdditional } from "./additional-settings.ts";
 import { packageProfiles } from "./package-profiles.ts";
 import { discoverReviewProfiles } from "./profile-catalogue.ts";
+import { record, SLOT_TIMEOUT } from "./reviewer-values.ts";
 import { REVIEW_THINKING_LEVELS, resolveReviewThinkingLevel } from "./thinking.ts";
 
 type Collection = "profileModels" | "additionalReviewers";
@@ -37,12 +38,6 @@ function stored(section: string, { cwd, scope, ctx }: SettingsContext) {
           : "default";
     },
   };
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
 }
 
 function profileEntry(value: unknown) {
@@ -146,7 +141,8 @@ function collectionRows(
   return [summary, ...rows].map((row) => ({
     ...row,
     unsetLabel:
-      row.unsetLabel ?? (row.field.kind === "number" ? "Use default (600 seconds)" : false),
+      row.unsetLabel ??
+      (row.field.kind === "number" ? `Use default (${SLOT_TIMEOUT.default} seconds)` : false),
     ignoredUntrusted: ignored,
     displayValue: ignored
       ? `${row.displayValue} (project, ignored: not trusted)`
