@@ -179,6 +179,9 @@ export async function vitestInvocation(profile, args, env) {
     delete env.SUPI_LAND_EXCLUDE;
   }
   if (profile === "test:ai" && !args.length) {
+    if (!env.CI && env.DEVKIT_LAND_FAILURE_REPORT) {
+      run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
+    }
     const exclusions = landExclusions(env);
     if (exclusions.length) env = { ...env, SUPI_LAND_EXCLUDE: exclusions.join(":") };
   }
