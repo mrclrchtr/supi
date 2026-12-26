@@ -57,6 +57,45 @@ it("limits slow test exclusions to unrelated changes in the final local Land che
   expect(await exclusions()).toBeUndefined();
 });
 
+it("partitions only the final hk run, keeping one reservation and all remaining tests", async () => {
+  const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
+  using git = vi.spyOn(childProcess, "execFileSync").mockReturnValue("docs/guide.md\0");
+  const full = await vitestInvocation("test:ai", [], land);
+  const split = await vitestInvocation("land", [], land);
+  expect(await vitestCommand("land", [], {})).toEqual(await vitestCommand("test:ai", [], {}));
+  expect(await vitestCommand("land", [], { ...land, CI: "true" })).toEqual(full.command);
+  expect(await vitestCommand("land", [], { ...land, ...pilot })).toEqual([
+    "node_modules/@mrclrchtr/devkit/bin/devkit.mjs",
+    "capacity",
+    "run",
+    "vitest",
+    "--",
+    process.execPath,
+    ...split.command,
+  ]);
+  const list = (env, ...args) => {
+    const result = spawnSync(
+      process.execPath,
+      ["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--project=!servers", ...args],
+      { env: { ...process.env, ...env, CI: "" }, encoding: "utf8" },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout.trim().split("\n");
+  };
+  const group = list(land, "packages/supi-tree-sitter/");
+  expect(group.some((file) => file.includes("supi-tree-sitter"))).toBe(true);
+  const remainder = list(split.env);
+  expect(remainder.some((file) => file.includes("pi-runtime"))).toBe(true);
+  const compare = (a, b) => a.localeCompare(b);
+  expect([...group, ...remainder].sort(compare)).toEqual(list(full.env).sort(compare));
+
+  git.mockReturnValue("pnpm-lock.yaml\0");
+  const unrestricted = await vitestInvocation("land", [], land);
+  const all = list(land);
+  expect(all.some((file) => file.endsWith("/review-workflow.test.ts"))).toBe(true);
+  expect([...group, ...list(unrestricted.env)].sort(compare)).toEqual(all.sort(compare));
+}, 15000);
+
 it("skips Terraform only for independent changes during the final local Land check", () => {
   const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
   const unrelated = "packages/supi-web/src/web.ts\0docs/guide.md\0scripts/test-profile.mjs\0";

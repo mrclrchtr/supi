@@ -119,9 +119,14 @@ function affected(pkg, changed, seen = new Set()) {
   );
 }
 
-/** Only Land's final check has a rebased, committed range. Keep both sides of renames. */
+/** Only Land's final check has a rebased, committed range. */
+function finalLand(env) {
+  return !env.CI && env.DEVKIT_LAND_ACTIVE === "1" && !!env.DEVKIT_LAND_METRICS_FILE;
+}
+
+/** Keep both sides of renames when determining affected packages. */
 function landChanges(env) {
-  if (env.CI || env.DEVKIT_LAND_ACTIVE !== "1" || !env.DEVKIT_LAND_METRICS_FILE) return null;
+  if (!finalLand(env)) return null;
   try {
     const diff = childProcess.execFileSync(
       "git",
@@ -172,6 +177,8 @@ function landExclusions(env) {
 
 /** Command and environment for a single suite, including both worker groups for test:all. */
 export async function vitestInvocation(profile, args, env) {
+  const split = profile === "land" && finalLand(env) && !args.length;
+  if (profile === "land") profile = "test:ai";
   const run = ["node_modules/vitest/vitest.mjs", "run", ...profiles[profile], ...args];
   // The selection belongs to this invocation only, never to a parent shell or check.
   if (env.SUPI_LAND_EXCLUDE !== undefined) {
@@ -183,6 +190,11 @@ export async function vitestInvocation(profile, args, env) {
       run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
     }
     const exclusions = landExclusions(env);
+    if (split) {
+      // Wrap both executions in the same capacity reservation, even on a cache hit.
+      run.unshift("scripts/local-check.mjs", "land-groups");
+      exclusions.push("packages/supi-tree-sitter/**");
+    }
     if (exclusions.length) env = { ...env, SUPI_LAND_EXCLUDE: exclusions.join(":") };
   }
   if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
@@ -266,7 +278,14 @@ async function launch(program, args, env) {
 
 if (import.meta.main) {
   const [profile, ...args] = process.argv.slice(2);
-  if (profile === "terraform") {
+  if (profile === "land-groups") {
+    // Only the remainder may inherit the diff-dependent exclusions. Stop on failure
+    // so the second reporter never overwrites the first group's diagnostics.
+    const { SUPI_LAND_EXCLUDE, ...env } = process.env;
+    process.exitCode =
+      (await launch("hk", ["run", "land-tree-sitter", "--all"], env)) ||
+      (await launch(process.execPath, args, process.env));
+  } else if (profile === "terraform") {
     if (needsTerraform(process.env)) {
       process.exitCode = await launch("pnpm", ["-s", "terraform:check"], process.env);
     }

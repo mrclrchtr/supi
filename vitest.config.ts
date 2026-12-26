@@ -145,6 +145,7 @@ export default defineConfig({
         test: {
           name: "pi-runtime",
           include: piRuntimeTests,
+          exclude: landExclusions,
           pool: unitPool,
           sequence: { groupOrder: 0 },
         },

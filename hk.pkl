@@ -131,7 +131,24 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
         // The CI job collects timings from this same run, alongside the agent reporter.
         check = if (read?("env:SUPI_VITEST_REPORT") != null)
           #"pnpm -s test:ai --reporter=json --outputFile.json="$SUPI_VITEST_REPORT""#
-        else "pnpm -s test:ai"
+        else "pnpm exec node scripts/local-check.mjs land"
+      }
+    }
+  }
+
+  // Fixed scope only. The rest of Land's suite depends on the diff against main.
+  ["land-tree-sitter"] {
+    steps {
+      ["tree-sitter"] {
+        cache = true
+        cache_inputs = List(
+          "packages/supi-tree-sitter/**", "packages/supi-core/**",
+          "packages/supi-code-runtime/**", "packages/supi-test-utils/**",
+          "scripts/local-check.mjs", "scripts/vitest-agent-dir.mjs", "scripts/pi-runtime-tests.mjs",
+          "vitest.config.ts", "tsconfig*.json", "package.json", "pnpm-lock.yaml",
+          "pnpm-workspace.yaml", ".npmrc", ".mise.toml", "mise.lock", "hk.pkl"
+        )
+        check = "node node_modules/vitest/vitest.mjs run --project=!servers --reporter=agent --includeTaskLocation --reporter=@mrclrchtr/devkit/vitest packages/supi-tree-sitter/"
       }
     }
   }

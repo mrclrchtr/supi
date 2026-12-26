@@ -50,7 +50,7 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 
 ## Local verification
 
-Land and `pnpm verify:ai` both run `hk check --all`, including typechecks and `pnpm test:ai` (policy tests included, `servers` excluded). See [Commands](../../CLAUDE.md#commands) for when to run the full suite and which checks precede Land.
+Land and `pnpm verify:ai` both run `hk check --all`, including typechecks and the regular Vitest suite (policy tests included, `servers` excluded). See [Commands](../../CLAUDE.md#commands) for when to run the full suite and which checks precede Land.
 
 - **Order with Land.** Run focused checks before review. After review fixes or a manual rebase, check the combined diff, including conflict resolutions. Run Biome on changed supported files and `node scripts/check-changelog-history.mjs` for package changelog changes before expensive verification. Keep the final checks inside Land: its rebase can change the candidate.
 - **Reuse with Land.** For full verification, record the passing revision of each server and packaging check separately. Within this task, reuse a pass only when comparing that exact tested tree with the current candidate proves its inputs and environment unchanged. Include staged, unstaged and untracked files, and both sides of any rebase. Never reuse failed, incomplete, explicitly requested fresh or uncertain results.
@@ -82,6 +82,14 @@ Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm
 Only the final local Land check may omit individual slow Agent and Review integration files listed in `scripts/local-check.mjs`. It compares local main to HEAD, including both sides of renames. Root and docs Markdown are independent; package changes run the slow files for each affected package and its consumers, including transitive development dependencies. Keep subprocess and fixture dependencies declared. Manifest changes, unknown paths and failed selection run the full landing suite.
 
 Use `pnpm test:ai` directly for the full landing suite. CI, explicit filters, profiling, server checks and capacity admission are unchanged.
+
+### Local test reuse
+
+Only the final local Land check splits out the fixed `supi-tree-sitter` group. Inside the same capacity reservation, hk runs that group first on a miss, then Vitest runs the uncached remainder with the usual Land exclusions. A failure stops the sequence. A hit skips only the group, not policies or other packages. Do not rely on hits between worktrees.
+
+- Update `land-tree-sitter` cache inputs in `hk.pkl` alongside new readers, including transitive dependencies, fixtures, subprocess inputs, WASM and shared setup. Keep diff-dependent selection out of the cached group. Caller environment alone does not distinguish scopes.
+- Use `HK_CACHE=0` for fresh verification, including after changing local tools or environment outside the tracked inputs. This disables reuse, not Land's slow-file selection. CI disables caching and runs the regular suite once.
+- A missed input can leave a stale pass on local main ([ADR 0036](../adr/0036-local-test-reuse.md)). Disable caching for the group on a known gap until the declaration and regression coverage are fixed.
 
 ## Profiling test cost
 

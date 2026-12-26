@@ -54,6 +54,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [ADR 0033: Shared input owner](adr/0033-shared-input-owner.md) — one Pi editor for the optional frame and prompt suggestions.
 - [ADR 0034: Global SuPi config follows Pi's active agent directory](adr/0034-global-config-follows-pi-agent-directory.md) — global config uses `<agent-dir>/supi/config.json`; no fallback to or copy from `~/.pi/agent/supi/config.json`.
 - [ADR 0035: Codemode as a separate package](adr/0035-codemode-as-separate-package.md) — optional script helpers independent of Pi patches.
+- [ADR 0036: Reuse local Tree-sitter test results](adr/0036-local-test-reuse.md) — one fixed hk group in Land, independent verification in CI.
 - [Code Intelligence: bounded workspace observations](../packages/supi-code-intelligence/docs/adr/0003-bounded-workspace-orientation.md) — generic inventories, native declarations, output budgets, captured results, and instruction delivery.
 - `agents/` — issue tracker and triage workflow for agent work in this repo.
 
