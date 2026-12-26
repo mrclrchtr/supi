@@ -71,7 +71,7 @@ One independent, caller-defined objective with a stable id and a required **Revi
 _Avoid_: Reviewer Assignment, Review Track, instruction block
 
 **Review Conversation**:
-The retained Reviewer Session context for one completed **Review Task**, addressed by a stable `review-` reference on the active parent session branch when its checkpoint captured usable context. It is specific to Review and distinct from a Delegation Conversation.
+The Run Conversation that retains Reviewer Session context for one completed **Review Task**, addressed by a stable `review-` reference on the active parent session branch when its checkpoint captured usable context. It is specific to Review and distinct from a Delegation Conversation.
 _Avoid_: Delegation Conversation, reviewer fork, audit replay
 
 **Review Resume**:
@@ -100,7 +100,7 @@ Distinct commits with the same sole parent, such as a reviewed tip and its amend
 The partial result of **Fix Verification**, never a **Task Verdict**. In priority order: `full_review_required` for unbounded impact or an unrelated or unattributable change between **Sibling Commits**, `issues` for a current blocker, `incomplete` for missing focused coverage or unresolved evidence gaps, otherwise `verified`.
 
 **Review Checkpoint**:
-The durable state of one completed **Review Task** saved with a delivered foreground result or a stored background collection: saved Reviewer Session context, original assignment, resolved **Review Criteria** identity, result, finding references and obligations. Only the latest successfully delivered or collected checkpoint on the active session branch can continue; it follows parent-session retention and is not a Local Reviewer Replay. A completed full assessment that captured no usable new context keeps its report and verdict without a checkpoint or continuation reference, releasing its predecessor for retry. A **Fix Verification** that requires full reassessment must prevent another partial round.
+The Run Checkpoint of one completed **Review Task** saved with a delivered foreground result or a stored background collection: saved Reviewer Session context, original assignment, resolved **Review Criteria** identity, result, finding references and obligations. Only the latest successfully delivered or collected checkpoint on the active session branch can continue; it follows parent-session retention and is not a Local Reviewer Replay. A completed full assessment that captured no usable new context keeps its report and verdict without a checkpoint or continuation reference, releasing its predecessor for retry. A **Fix Verification** that requires full reassessment must prevent another partial round.
 _Avoid_: Local Reviewer Replay, review audit, transcript, cached verdict
 
 **Predecessor Reconciliation**:

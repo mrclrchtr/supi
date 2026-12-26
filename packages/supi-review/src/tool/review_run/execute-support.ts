@@ -28,7 +28,6 @@ import { captureReviewerWebTools } from "../../web-access.ts";
 import type { ReviewWorkspaceCleanupWarning } from "../../workspace/review-workspace.ts";
 import { withReleaseWarning } from "../../workspace/review-workspace-owner.ts";
 import type { ReviewRunCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
-import type { ReviewFollowUpClaims } from "./follow-up.ts";
 import type { ReviewRunMode, runReviewSchema } from "./input-schema.ts";
 import type { RunReviewInput } from "./workflow.ts";
 
@@ -39,13 +38,11 @@ export type ToolContext = Parameters<ToolExecute>[4];
 export interface RunReviewExecuteOptions {
   /** Validate direct calls against the same profile enum exposed to the provider. */
   parameters?: typeof runReviewSchema;
-  /** Per-Pi follow-up claims shared with the extension's session hooks. */
-  followUpClaims?: ReviewFollowUpClaims;
   /** IDs admitted from the project, including overrides of packaged methods. */
   projectProfileIds?: readonly string[];
   localAuditStore?: LocalReviewAuditStore;
   registry?: AgentRunRegistry;
-  /** Current Background Review owner; absent outside a session or without background support. */
+  /** Current Review owner; absent outside a session. */
   batchOwner?: () => ReviewBatchOwner | undefined;
   /** Footer Review Indicator of the session. */
   indicator?: ReviewIndicator;

@@ -1,10 +1,10 @@
-import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { reportUncollectedWarning } from "../../background/batch.ts";
 import { type ReviewBatchHandle, startReviewBatch } from "../../background/handle.ts";
 import type { ReviewBatchOwner } from "../../background/owner.ts";
-import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from "../../config.ts";
+import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
-import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
+import type { ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import type { ReviewBatchDetails, ReviewInput, ReviewScope } from "../../types.ts";
 import {
   UnreleasedReviewWorkspaceError,
@@ -18,7 +18,7 @@ import {
   startSecondOpinions,
   supportsBackgroundReview,
 } from "./additional.ts";
-import { readSavedReviewConversations } from "./checkpoint-record.ts";
+import { newReviewConversationId } from "./checkpoint.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
 import {
   type RunReviewExecuteOptions,
@@ -29,117 +29,140 @@ import {
   withSelection,
 } from "./execute-support.ts";
 import type { ReviewExecutionUpdate } from "./execution.ts";
-import { assertFollowUpParentsOnBranch, ReviewFollowUpClaims } from "./follow-up.ts";
-import { prepareBackgroundCollection } from "./follow-up-collection.ts";
+import { deliverReviewResults, reviewBatchCheckpoints } from "./follow-up-collection.ts";
 import {
   type ParsedRunReviewInput,
   parseRunReviewToolInput,
   type ReviewRunMode,
 } from "./input-schema.ts";
-import {
-  buildBackgroundStartResult,
-  buildRunResult,
-  type ReviewCheckpointAssembly,
-} from "./result.ts";
+import { buildBackgroundStartResult, buildRunResult } from "./result.ts";
 import { resumeInfo } from "./resume-info.ts";
 import { reviewProgressOutput } from "./structured.ts";
 import {
-  type AcquiredFollowUpClaim,
-  acquireFollowUpClaims,
-  resolveSelectionWithPendingClaims,
+  type ResolvedReviewSelection,
+  reviewStartError,
+  selectReviewTasks,
 } from "./task-selection.ts";
-import {
-  discardPreparedReview,
-  prepareReview,
-  type RunReviewInput,
-  runReview,
-} from "./workflow.ts";
+import { discardPreparedReview, prepareReview, type RunReviewInput } from "./workflow.ts";
 
 export type { RunReviewExecuteOptions } from "./execute-support.ts";
 
-/** Raw inputs of one Background Review start. */
-interface BackgroundReviewStart {
+interface ReviewStart {
   readonly launchGroup?: { pending: boolean };
+  readonly parsed: ParsedRunReviewInput;
   readonly callId: string;
-  readonly preparing: () => void;
-  readonly owner: ReviewBatchOwner | undefined;
-  readonly request: RunReviewInput;
-  readonly claims: readonly AcquiredFollowUpClaim[];
-  readonly followUpClaims: ReviewFollowUpClaims;
-  readonly postReviewPolicy: PostReviewPolicy;
+  readonly options: RunReviewExecuteOptions;
+  readonly secondOpinion?: NonNullable<ReturnType<typeof additionalReview>>["policy"];
+  readonly config: ReviewConfig;
+  readonly signal?: AbortSignal;
   readonly ctx: ToolContext;
-  readonly indicator?: ReviewIndicator;
+  readonly mode: ReviewRunMode;
+  readonly owner: ReviewBatchOwner;
+  readonly foregroundUpdate?: (
+    selection: ResolvedReviewSelection,
+    request: RunReviewInput,
+  ) => ReviewExecutionUpdate;
 }
 
-/**
- * Start a Background Review: run the start boundary in the call, then hand the Reviewer Sessions
- * to the session as one Run Batch and return its handle. Setup failures reject the call and
- * include a recovery command if the workspace could not be released.
- */
-async function startBackgroundReview(start: BackgroundReviewStart) {
-  const { callId, owner, ctx } = start;
-  if (!supportsBackgroundReview(ctx))
-    throw new Error("Background Review requires TUI or RPC mode.");
-  if (!owner?.open(ctx)) throw new Error("The Review session is closed.");
-  const launchId = owner.findLaunch(callId, ctx);
-  if (!launchId) throw new Error("The background launch is not on the active branch.");
-  const claimsByTask = new Map(start.claims.map(({ taskId, claim }) => [taskId, claim] as const));
-  const capture = start.request.capture;
-  if (!capture) throw new Error("Missing Review capture for background checkpoint assembly.");
-  const assembly: ReviewCheckpointAssembly = {
-    capture,
-    ...(start.request.continuation ? { continuation: start.request.continuation } : {}),
-  };
-  start.preparing();
-  const prepared = await prepareReview(start.request);
-  if (prepared.kind !== "prepared") throw reviewFailureError(prepared);
-  let handle: ReviewBatchHandle | undefined;
+/** Record rejected Second Opinions only until preparation takes over the pilot. */
+function admitReview(input: ReviewStart, selection: ResolvedReviewSelection) {
+  const { owner, mode, options, config, signal, ctx, callId } = input;
+  const capture: ReviewRunCapture = {};
   try {
-    await owner.start({
-      launchGroup: start.launchGroup,
-      callId,
-      mode: "background",
-      launchId,
-      data: {
-        postReviewPolicy: start.postReviewPolicy,
-        prepareCollection: prepareBackgroundCollection({
-          assembly,
-          followUpClaims: start.followUpClaims,
-          claimsByTask,
-          launchCallId: callId,
-        }),
-      },
-      begin: (control) => {
-        handle = startReviewBatch(prepared.review, {
-          signal: control.signal,
-          onTaskResult: (batchId, taskResult) => {
-            control.taskSettled(batchId);
-            start.indicator?.refresh();
-            const renewing =
-              assembly.continuation?.resume && capture.interruptions?.has(taskResult.taskId);
-            claimsByTask.get(taskResult.taskId)?.taskSettled(taskResult.status, Boolean(renewing));
+    if (input.secondOpinion?.error) throw input.secondOpinion.error;
+    const request = selectedRequest(
+      ctx,
+      { ...selection, capture, fresh: input.secondOpinion },
+      config,
+      { ...options, mode, ...(signal ? { signal } : {}) },
+    );
+    if (mode === "background" && !supportsBackgroundReview(ctx))
+      throw new Error("Background Review requires TUI or RPC mode.");
+    if (!owner.open(ctx)) throw new Error("The Review session is closed.");
+    const launchId = owner.findLaunch(callId, ctx);
+    if (mode === "background" && !launchId)
+      throw new Error("The background launch is not on the active branch.");
+    const onUpdate = input.foregroundUpdate?.(selection, request);
+    if (mode === "background" && request.secondOpinion) signal?.throwIfAborted();
+    return { request, capture, launchId, onUpdate };
+  } catch (error) {
+    recordRejectedOpinion(ctx, selection, config, {
+      pilot: options.pilot,
+      mode,
+      signal,
+      fresh: input.secondOpinion,
+    });
+    throw error;
+  }
+}
+
+/** Reserve continued conversations until the session lists the batch, never until its result. */
+async function startReview(input: ReviewStart) {
+  const { parsed, owner, mode, options, config, signal, ctx, callId } = input;
+  const branch = ctx.sessionManager.getBranch();
+  const selection = selectReviewTasks(parsed, branch, owner.conversations);
+  const { continuation } = selection;
+  const targets = continuation?.resume
+    ? [continuation.resume]
+    : [...(continuation?.tasks.values() ?? [])];
+  try {
+    return await owner.conversations.startReserved({ branch, targets }, async (assertCurrent) => {
+      const { request, capture, launchId, onUpdate } = admitReview(input, selection);
+      const conversationIds = new Map(
+        selection.review.tasks.map(({ id }) => [
+          id,
+          continuation?.tasks.get(id)?.conversationId ??
+            continuation?.resume?.conversationId ??
+            newReviewConversationId(),
+        ]),
+      );
+      const checkpoints = reviewBatchCheckpoints({ capture, continuation, conversationIds });
+      const prepared = await prepareReview({ ...request, onUpdate });
+      if (prepared.kind !== "prepared") throw reviewFailureError(prepared);
+      const review = prepared.review;
+      let handle: ReviewBatchHandle | undefined;
+      try {
+        assertCurrent(ctx.sessionManager.getBranch());
+        const batch = await owner.start({
+          launchGroup: input.launchGroup,
+          callId,
+          mode,
+          launchId,
+          ...(mode === "foreground" && { signal }),
+          data: { postReviewPolicy: config.postReviewPolicy, checkpoints },
+          begin: (control) => {
+            handle = startReviewBatch(review, {
+              signal: control.signal,
+              onUpdate,
+              onTaskResult: (batchId) => {
+                control.taskSettled(batchId);
+                if (mode === "background") options.indicator?.refresh();
+              },
+            });
+            if (mode === "background") {
+              // Branch changes and cancellation can prevent collection and completion notices.
+              const started = handle;
+              void started.result.then(() => {
+                const warning = batchWarning(started);
+                if (warning)
+                  reportUncollectedWarning(ctx, control.signal, started.batchId, warning);
+              });
+            }
+            return { result: Promise.resolve(handle) };
           },
         });
-        // A broken-off batch cannot deliver checkpoints, even for already finished tasks.
-        const started = handle;
-        void started.result.then((completed) => {
-          if (!completed) for (const claim of claimsByTask.values()) claim.release();
-          // Branch changes and cancellation can prevent collection and completion notices.
-          const warning = batchWarning(started);
-          if (warning) reportUncollectedWarning(ctx, control.signal, started.batchId, warning);
-        });
-        return { result: Promise.resolve(handle) };
-      },
+        if (mode === "background") options.indicator?.trackBackground(batch.handle, ctx);
+        return { batch, handle: batch.handle, review };
+      } catch (error) {
+        if (!handle) throw await discardPreparedReview(review, error);
+        // The started Review releases its workspace itself.
+        await handle.stop();
+        throw withReleaseWarning(error, batchWarning(handle));
+      }
     });
   } catch (error) {
-    if (!handle) throw await discardPreparedReview(prepared.review, error);
-    // The started Review releases its workspace itself.
-    await handle.stop();
-    throw withReleaseWarning(error, batchWarning(handle));
+    throw reviewStartError(error, Boolean(continuation?.resume));
   }
-  if (!handle) throw new Error("The Background Review did not start.");
-  start.indicator?.trackBackground(handle, ctx);
-  return { handle, review: prepared.review };
 }
 
 function batchWarning(handle: ReviewBatchHandle) {
@@ -194,161 +217,46 @@ function makeForegroundUpdate(
   return wrapped;
 }
 
-async function runForegroundReview(input: {
-  readonly parsed: ParsedRunReviewInput;
-  readonly callId: string;
-  readonly followUpClaims: ReviewFollowUpClaims;
-  readonly executeOptions: RunReviewExecuteOptions;
-  readonly config: ReviewConfig;
-  readonly ignoredProjectKeys: readonly string[];
-  readonly signal?: AbortSignal;
-  readonly onUpdate?: (result: Parameters<ReviewExecutionUpdate>[0]) => void;
-  readonly ctx: ToolContext;
-}): Promise<AgentToolResult<unknown>> {
-  const {
-    parsed,
-    callId,
-    followUpClaims,
-    executeOptions,
-    config,
-    ignoredProjectKeys,
-    signal,
-    onUpdate,
-    ctx,
-  } = input;
-  const branch = ctx.sessionManager.getBranch();
-  const selection = resolveSelectionWithPendingClaims(parsed, branch, followUpClaims);
-  const claims = acquireFollowUpClaims({ followUpClaims, selection, callId, branch });
-  const capture: ReviewRunCapture = {};
-  let preparing = false;
+async function runForegroundReview(
+  input: ReviewStart & {
+    readonly ignoredProjectKeys: readonly string[];
+    readonly onUpdate?: (result: Parameters<ReviewExecutionUpdate>[0]) => void;
+  },
+): Promise<AgentToolResult<unknown>> {
+  const { owner, callId, options, config, ctx, ignoredProjectKeys, onUpdate } = input;
   let run: ReviewIndicatorRun | undefined;
   let cleanupWarning: ReviewBatchDetails["cleanupWarning"];
   try {
-    const request = selectedRequest(ctx, { ...selection, capture }, config, {
-      ...executeOptions,
-      mode: "foreground",
-      ...(signal ? { signal } : {}),
-    });
-    run = ctx.hasUI
-      ? executeOptions.indicator?.startForeground(ctx, selection.review.tasks.length)
-      : undefined;
-    const wrappedUpdate = makeForegroundUpdate(selection, request, run, onUpdate);
-    preparing = true;
-    const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
-    if (outcome.kind !== "completed") throw reviewFailureError(outcome);
-    cleanupWarning = outcome.details.cleanupWarning;
-    if (parsed.resumeId) assertResumeDelivery(parsed.resumeId, ctx.sessionManager.getBranch());
-    if (selection.continuation && selection.continuation.tasks.size > 0) {
-      assertFollowUpParentsOnBranch(
-        ctx.sessionManager.getBranch(),
-        [...selection.continuation.tasks.values()].map((followUp) => ({
-          conversationId: followUp.conversationId,
-          parentCheckpointId: followUp.parentCheckpointId,
-        })),
-      );
-    }
-    const executionId = outcome.details.executionId;
-    const feedbackAvailable = reviewFeedbackAvailable(ctx, executionId);
-    const built = buildRunResult(outcome, config.postReviewPolicy, ctx.cwd, {
-      feedbackAvailable,
-      checkpoints: {
-        capture,
-        ...(selection.continuation ? { continuation: selection.continuation } : {}),
+    const { batch, handle } = await startReview({
+      ...input,
+      foregroundUpdate(selection, request) {
+        if (ctx.hasUI) run = options.indicator?.startForeground(ctx, selection.review.tasks.length);
+        return makeForegroundUpdate(selection, request, run, onUpdate);
       },
     });
-    const result = withIgnoredSettingsNote(built, ignoredProjectKeys);
-    for (const { taskId, claim } of claims) {
-      const taskResult = built.details.results.find((candidate) => candidate.taskId === taskId);
-      claim.delivered(Boolean(taskResult?.checkpoint || taskResult?.resumedFrom));
-    }
-    return result;
+    const outcome = await handle.result;
+    if (!outcome) throw handle.failure();
+    cleanupWarning = outcome.details.cleanupWarning;
+    const storedResults = deliverReviewResults(
+      owner.conversations,
+      batch,
+      callId,
+      ctx.sessionManager.getBranch(),
+    );
+    const built = buildRunResult(outcome, config.postReviewPolicy, ctx.cwd, {
+      feedbackAvailable: reviewFeedbackAvailable(ctx, outcome.details.executionId),
+      storedResults,
+    });
+    return withIgnoredSettingsNote(built, ignoredProjectKeys);
   } catch (error) {
-    for (const { claim } of claims) claim.release();
-    if (!preparing)
-      recordRejectedOpinion(ctx, selection, config, {
-        pilot: executeOptions.pilot,
-        mode: "foreground",
-        signal,
-      });
     throw withReleaseWarning(error, cleanupWarning);
   } finally {
     run?.end();
   }
 }
 
-async function runBackgroundReviewCall(input: {
-  readonly launchGroup?: { pending: boolean };
-  readonly parsed: ParsedRunReviewInput;
-  readonly followUpClaims: ReviewFollowUpClaims;
-  readonly callId: string;
-  readonly options: RunReviewExecuteOptions;
-  readonly secondOpinion?: NonNullable<ReturnType<typeof additionalReview>>["policy"];
-  readonly config: ReviewConfig;
-  readonly signal?: AbortSignal;
-  readonly ctx: ToolContext;
-}) {
-  const { parsed, followUpClaims, callId, options, config, signal, ctx } = input;
-  const branch = ctx.sessionManager.getBranch();
-  const selection = resolveSelectionWithPendingClaims(parsed, branch, followUpClaims);
-  const claims = acquireFollowUpClaims({
-    followUpClaims,
-    selection,
-    callId,
-    branch,
-    mode: "background",
-  });
-  const capture: ReviewRunCapture = {};
-  let preparing = false;
-  try {
-    if (input.secondOpinion?.error) throw input.secondOpinion.error;
-    const request = selectedRequest(
-      ctx,
-      { ...selection, capture, fresh: input.secondOpinion },
-      config,
-      {
-        ...options,
-        mode: "background",
-        ...(signal ? { signal } : {}),
-      },
-    );
-    const started = await startBackgroundReview({
-      launchGroup: input.launchGroup,
-      preparing: () => {
-        if (request.secondOpinion) signal?.throwIfAborted();
-        preparing = true;
-      },
-      callId,
-      owner: options.batchOwner?.(),
-      request,
-      claims,
-      followUpClaims,
-      postReviewPolicy: config.postReviewPolicy,
-      ctx,
-      ...(options.indicator ? { indicator: options.indicator } : {}),
-    });
-    return started;
-  } catch (error) {
-    for (const { claim } of claims) claim.release();
-    if (!preparing)
-      recordRejectedOpinion(ctx, selection, config, {
-        pilot: options.pilot,
-        mode: "background",
-        signal,
-        fresh: input.secondOpinion,
-      });
-    throw error;
-  }
-}
-
-function assertResumeDelivery(id: string, branch: readonly SessionEntry[]) {
-  const saved = readSavedReviewConversations(branch);
-  if (!saved.interruptions.has(id) || saved.consumed.has(id))
-    throw new Error("Resume reference is stale or no longer on the active branch.");
-}
-
 /** Factory for the review_run execute function; Reviews appear in the Review Indicator. */
 export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): ToolExecute {
-  const followUpClaims = options.followUpClaims ?? new ReviewFollowUpClaims();
   // biome-ignore lint/complexity/useMaxParams: Pi ToolDefinition execute signature
   return async (callId, params, signal, onUpdate, ctx) => {
     const parsed = parseRunReviewToolInput(params, options.parameters);
@@ -358,10 +266,13 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
     const plans = planSecondOpinions(parsed, config, ctx);
     const additional = additionalReview(parsed, config);
     const executeOptions = withSelection(options, parsed.selectedSlots);
-    const common = { parsed, callId, followUpClaims, config, ignoredProjectKeys, signal, ctx };
+    const owner = options.batchOwner?.();
+    if (!owner) throw new Error("The Review session is closed.");
+    const common = { parsed, callId, owner, config, ignoredProjectKeys, signal, ctx };
     if (plans || additional || (parsed.mode ?? defaultReviewRunMode(ctx)) === "background") {
       const launchGroup = plans && { pending: true };
-      const primary = await runBackgroundReviewCall({
+      const primary = await startReview({
+        mode: "background",
         ...common,
         launchGroup,
         options: executeOptions,
@@ -371,7 +282,7 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
       const extras =
         plans &&
         (await startSecondOpinions(plans, primary.review.pilot?.executionId, signal, (slot) =>
-          runBackgroundReviewCall({ ...common, ...slot, options, launchGroup }),
+          startReview({ ...common, ...slot, options, launchGroup, mode: "background" }),
         ));
       if (launchGroup) launchGroup.pending = false;
       return withIgnoredSettingsNote(
@@ -380,6 +291,11 @@ export function makeRunReviewExecute(options: RunReviewExecuteOptions = {}): Too
       );
     }
     const update = onUpdate as Parameters<typeof runForegroundReview>[0]["onUpdate"];
-    return runForegroundReview({ ...common, executeOptions, onUpdate: update });
+    return runForegroundReview({
+      ...common,
+      options: executeOptions,
+      mode: "foreground",
+      onUpdate: update,
+    });
   };
 }

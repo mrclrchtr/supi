@@ -2,6 +2,12 @@
 
 ## [23.0.0]
 
+- If you return to a point between a background review's launch and collection, collect it again with `agent_result` before continuing the conversation. A running follow-up blocks another follow-up on every branch until it stops.
+
+- If the previous checkpoint changes during a foreground review, you now get the report without a new checkpoint instead of an error.
+
+- A resumed review that times out now releases its conversation immediately, even if it saved another interruption. Collect the background result before retrying to avoid repeating the same work.
+
 - If a review fails or is canceled and its temporary worktree cannot be removed, the error now names the leftover worktree and a recovery command. The command also works when Git has already deregistered the worktree. Background reviews also show a warning immediately if removal fails, even when nobody collects the result. If a background review breaks off unexpectedly, `agent_result` returns an error with the finished task reports and usage instead of showing the review as still running.
 
 - Resumed reviews show the assigned model, thinking level and any time limit. Expand the result to see the original and linked primary Review IDs when available. If a resume is active or already used, the error points you to the result instead of a fresh review.

@@ -1,5 +1,9 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { type AgentRunContext, extendContext } from "@mrclrchtr/supi-agent-runtime/api";
+import {
+  type AgentRunContext,
+  type RunConversationFormat,
+  readRunCheckpoints,
+} from "@mrclrchtr/supi-agent-runtime/api";
 import { formatFindingReference } from "../../reconciliation-types.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import { normalizeReviewScope } from "../../review-scope.ts";
@@ -31,25 +35,86 @@ export interface SavedReviewConversation {
   readonly unavailableReason?: string;
 }
 
-interface MutableReviewConversation {
-  conversationId: string;
-  latest?: ReviewCheckpoint;
-  context?: AgentRunContext;
-  unavailableReason?: string;
+/** A raw task result together with its enclosing Review snapshot. */
+export interface StoredReviewRecord {
+  readonly result: Record<string, unknown>;
+  readonly snapshot: unknown;
 }
 
-interface StoredReviewCheckpoint {
-  readonly record: ReviewCheckpoint;
-  readonly context: AgentRunContext;
+function readReviewEntry(entry: SessionEntry) {
+  if (entry.type !== "message" || entry.message.role !== "toolResult") return;
+  if (entry.message.isError || !CHECKPOINT_TOOL_NAMES.has(entry.message.toolName)) return;
+  const details = entry.message.details;
+  if (!isRecord(details) || !Array.isArray(details.results)) return;
+  return {
+    results: details.results.filter(isRecord),
+    snapshot: details.snapshot,
+    executionId: details.executionId,
+  };
 }
 
-interface ReviewCheckpointIndex {
-  readonly conversations: Map<string, MutableReviewConversation>;
-  readonly checkpoints: Map<string, StoredReviewCheckpoint>;
-  readonly checkpointIds: Set<string>;
-  readonly interruptions: Map<string, Record<string, unknown>>;
-  readonly consumed: Set<string>;
+function deliveredResumeId(result: Record<string, unknown>) {
+  if (
+    (result.status === "failed" || result.status === "timeout") &&
+    typeof result.resumeId === "string" &&
+    isRecord(result.interruption)
+  )
+    return result.resumeId;
 }
+
+/** Review records include the enclosing result and snapshot needed to validate a checkpoint. */
+export const reviewConversationFormat: RunConversationFormat<ReviewCheckpoint, StoredReviewRecord> =
+  {
+    read(entry) {
+      const details = readReviewEntry(entry);
+      if (!details) return { records: [] };
+      const records: StoredReviewRecord[] = [];
+      const delivered: string[] = [];
+      const consumed: string[] = [];
+      for (const result of details.results) {
+        if ("checkpoint" in result) records.push({ result, snapshot: details.snapshot });
+        const resumeId = deliveredResumeId(result);
+        if (resumeId !== undefined) delivered.push(resumeId);
+        if (typeof result.resumedFrom === "string") consumed.push(result.resumedFrom);
+      }
+      return { records, payloads: { delivered, consumed } };
+    },
+    identify({ result }) {
+      const raw = isRecord(result.checkpoint) ? result.checkpoint : undefined;
+      const conversationId =
+        typeof raw?.conversationId === "string" ? raw.conversationId : result.conversationId;
+      return {
+        conversationId: typeof conversationId === "string" ? conversationId : undefined,
+        checkpointId: typeof raw?.checkpointId === "string" ? raw.checkpointId : undefined,
+        parentCheckpointId:
+          raw && validParentCheckpointId(raw.parentCheckpointId)
+            ? raw.parentCheckpointId
+            : undefined,
+      };
+    },
+    parse({ result, snapshot }, predecessor) {
+      if (typeof result.conversationId !== "string")
+        return { error: "Saved Review context record is invalid." };
+      return validateCheckpointShape(result, result.conversationId, snapshot, predecessor);
+    },
+    transitionError(checkpoint, parent) {
+      if (parent && stableJson(parent.assignment) !== stableJson(checkpoint.assignment))
+        return "Saved Review context changes its original assignment.";
+      return (
+        validateStoredPredecessorReconciliation(parent, checkpoint) ??
+        validateFindingNumbering(parent, checkpoint)
+      );
+    },
+    describe(damage) {
+      return {
+        "conflicting-record": "Saved Review context contains a conflicting checkpoint record.",
+        "incomplete-ancestry": "Saved Review context has an incomplete checkpoint ancestry.",
+        "missing-parent":
+          "Saved Review context refers to a missing, stale, or off-branch checkpoint.",
+        "invalid-entries": "Saved Review context entries are invalid or incomplete.",
+      }[damage];
+    },
+  };
 
 /** Read and validate Review checkpoint ancestry from one raw active parent branch. */
 export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
@@ -58,147 +123,34 @@ export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
   interruptions: ReadonlyMap<string, Record<string, unknown>>;
   consumed: ReadonlySet<string>;
 } {
-  const index: ReviewCheckpointIndex = {
-    conversations: new Map(),
-    checkpoints: new Map(),
-    checkpointIds: new Set(),
-    interruptions: new Map(),
-    consumed: new Set(),
-  };
+  const { conversations, checkpointIds } = readRunCheckpoints(branch, reviewConversationFormat);
+  const interruptions = new Map<string, Record<string, unknown>>();
+  const consumed = new Set<string>();
   for (const entry of branch) {
-    processEntry(index, entry);
-  }
-  return {
-    conversations: [...index.conversations.values()],
-    checkpointIds: index.checkpointIds,
-    interruptions: index.interruptions,
-    consumed: index.consumed,
-  };
-}
-
-function processEntry(index: ReviewCheckpointIndex, entry: SessionEntry): void {
-  if (entry.type !== "message" || entry.message.role !== "toolResult") return;
-  if (entry.message.isError || !CHECKPOINT_TOOL_NAMES.has(entry.message.toolName)) return;
-  const details = entry.message.details;
-  if (!isRecord(details) || !Array.isArray(details.results)) return;
-  for (const result of details.results) {
-    if (!isRecord(result)) continue;
-    indexInterruption(index, result, details.executionId);
-    if ("checkpoint" in result) {
-      processStoredResult(index, result, details.snapshot);
+    const details = readReviewEntry(entry);
+    if (!details) continue;
+    for (const result of details.results) {
+      if (typeof result.resumedFrom === "string") consumed.add(result.resumedFrom);
+      const resumeId = deliveredResumeId(result);
+      if (resumeId === undefined) continue;
+      // Follow the active delivery chain across repeated interruptions, including older sessions.
+      const originalExecutionId =
+        typeof result.resumedFrom === "string"
+          ? interruptions.get(result.resumedFrom)?.originalExecutionId
+          : details.executionId;
+      interruptions.set(resumeId, { ...result, originalExecutionId });
     }
   }
-}
-
-function indexInterruption(
-  index: ReviewCheckpointIndex,
-  result: Record<string, unknown>,
-  executionId: unknown,
-) {
-  if (typeof result.resumedFrom === "string") index.consumed.add(result.resumedFrom);
-  if (
-    (result.status === "failed" || result.status === "timeout") &&
-    typeof result.resumeId === "string" &&
-    isRecord(result.interruption)
-  ) {
-    // Follow the active delivery chain across repeated interruptions, including older sessions.
-    const originalExecutionId =
-      typeof result.resumedFrom === "string"
-        ? index.interruptions.get(result.resumedFrom)?.originalExecutionId
-        : executionId;
-    index.interruptions.set(result.resumeId, { ...result, originalExecutionId });
-  }
-}
-
-function processStoredResult(
-  index: ReviewCheckpointIndex,
-  result: Record<string, unknown>,
-  snapshot: unknown,
-): void {
-  const raw = isRecord(result.checkpoint) ? result.checkpoint : undefined;
-  const conversationId =
-    typeof raw?.conversationId === "string"
-      ? raw.conversationId
-      : typeof result.conversationId === "string"
-        ? result.conversationId
-        : undefined;
-  if (!conversationId) return;
-  const conversation = getConversation(index, conversationId);
-  const predecessor =
-    typeof raw?.parentCheckpointId === "string"
-      ? index.checkpoints.get(raw.parentCheckpointId)?.record
-      : undefined;
-  const shape = validateCheckpointShape(result, conversationId, snapshot, predecessor);
-  if (typeof raw?.checkpointId === "string") index.checkpointIds.add(raw.checkpointId);
-  if ("error" in shape) {
-    invalidate(conversation, shape.error);
-    return;
-  }
-  const checkpoint = shape.record;
-  if (skipRepeatedCheckpoint(index, conversation, checkpoint)) return;
-  if (conversation.unavailableReason) return;
-  const parent = resolveParentContext(index, conversation, checkpoint);
-  if ("error" in parent) {
-    invalidate(conversation, parent.error);
-    return;
-  }
-  saveCheckpoint(index, conversation, checkpoint, parent.context);
-}
-
-function getConversation(
-  index: ReviewCheckpointIndex,
-  conversationId: string,
-): MutableReviewConversation {
-  let conversation = index.conversations.get(conversationId);
-  if (!conversation) {
-    conversation = { conversationId };
-    index.conversations.set(conversationId, conversation);
-  }
-  return conversation;
-}
-
-function skipRepeatedCheckpoint(
-  index: ReviewCheckpointIndex,
-  conversation: MutableReviewConversation,
-  checkpoint: ReviewCheckpoint,
-): boolean {
-  const repeated = index.checkpoints.get(checkpoint.checkpointId);
-  if (!repeated) return false;
-  if (stableJson(repeated.record) !== stableJson(checkpoint)) {
-    invalidate(conversation, "Saved Review context contains a conflicting checkpoint record.");
-  }
-  return true;
-}
-
-function resolveParentContext(
-  index: ReviewCheckpointIndex,
-  conversation: MutableReviewConversation,
-  checkpoint: ReviewCheckpoint,
-): { context?: AgentRunContext } | { error: string } {
-  const prior = conversation.latest;
-  if (checkpoint.parentCheckpointId === null) {
-    if (prior) return { error: "Saved Review context has an incomplete checkpoint ancestry." };
-    const reconciliationError = validateStoredPredecessorReconciliation(undefined, checkpoint);
-    if (reconciliationError) return { error: reconciliationError };
-    const numberingError = validateFindingNumbering(undefined, checkpoint);
-    return numberingError ? { error: numberingError } : {};
-  }
-  const parent = index.checkpoints.get(checkpoint.parentCheckpointId);
-  if (
-    !parent ||
-    parent.record.conversationId !== checkpoint.conversationId ||
-    prior?.checkpointId !== checkpoint.parentCheckpointId
-  ) {
-    return { error: "Saved Review context refers to a missing, stale, or off-branch checkpoint." };
-  }
-  if (stableJson(parent.record.assignment) !== stableJson(checkpoint.assignment)) {
-    return { error: "Saved Review context changes its original assignment." };
-  }
-  const reconciliationError = validateStoredPredecessorReconciliation(parent.record, checkpoint);
-  if (reconciliationError) return { error: reconciliationError };
-  const numberingError = validateFindingNumbering(parent.record, checkpoint);
-  if (numberingError) return { error: numberingError };
-  return { context: parent.context };
+  return {
+    conversations: Array.from(conversations, ([conversationId, saved]) =>
+      saved.state === "available"
+        ? { conversationId, latest: saved.latest, context: saved.context }
+        : { conversationId, unavailableReason: saved.reason },
+    ),
+    checkpointIds,
+    interruptions,
+    consumed,
+  };
 }
 
 function validateFindingNumbering(
@@ -216,26 +168,6 @@ function validateFindingNumbering(
     return "Saved Review context has inconsistent finding references or numbering.";
   }
   return undefined;
-}
-
-function saveCheckpoint(
-  index: ReviewCheckpointIndex,
-  conversation: MutableReviewConversation,
-  checkpoint: ReviewCheckpoint,
-  parentContext: AgentRunContext | undefined,
-): void {
-  try {
-    const context = extendContext(parentContext, checkpoint);
-    index.checkpoints.set(checkpoint.checkpointId, { record: checkpoint, context });
-    conversation.latest = checkpoint;
-    conversation.context = context;
-  } catch {
-    invalidate(conversation, "Saved Review context entries are invalid or incomplete.");
-  }
-}
-
-function invalidate(conversation: MutableReviewConversation, reason: string): void {
-  conversation.unavailableReason = reason;
 }
 
 function validateCheckpointShape(
@@ -311,7 +243,7 @@ function validCheckpointHeader(
   );
 }
 
-function validParentCheckpointId(value: unknown): boolean {
+function validParentCheckpointId(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && value.length > 0 && value.length <= 128);
 }
 

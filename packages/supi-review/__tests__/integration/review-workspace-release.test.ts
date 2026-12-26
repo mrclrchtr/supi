@@ -23,6 +23,7 @@ import {
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 
+import { createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -42,6 +43,7 @@ vi.mock("../../src/target/packet.ts", async (importOriginal) => {
   };
 });
 
+import * as workflow from "../../src/tool/review_run/workflow.ts";
 import { executePreparedReview, prepareReview } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection, ReviewTask } from "../../src/types.ts";
 import type { ReviewWorkspaceCleanupWarning } from "../../src/workspace/review-workspace.ts";
@@ -410,6 +412,52 @@ describe("Review Workspace Release after preparation", () => {
       delivery: [{ taskId: "alpha", status: "repeat" }],
     });
     expectRecoverable(visibleWarning(String(result.details.error)), current.ctx.cwd);
+  });
+
+  it("releases a completed follow-up before collection if its batch breaks off", async () => {
+    harness = await reviewHarness(sdk);
+    const current = harness;
+    const initial = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [task("alpha")],
+    });
+    await waitForReviewers(current, 1);
+    await submitReview(sdk, current, "alpha");
+    const saved = await current.invoke("agent_result", {
+      batchId: initial.details.batchId,
+      wait: true,
+    });
+    const { resultsOf, inspectTarget, submitSuccess } = createReviewFollowUpHelpers(sdk);
+    const conversationId = resultsOf(saved)[0]?.conversationId;
+    expect(conversationId).toBeTypeOf("string");
+    const request = { mode: "background", tasks: [{ continue: { conversationId } }] };
+    const execute = workflow.executePreparedReview;
+    const failure = vi
+      .spyOn(workflow, "executePreparedReview")
+      .mockImplementationOnce(async (...args) => {
+        await execute(...args);
+        throw new Error("Review failed after task completion.");
+      });
+    try {
+      const started = await current.invoke("review_run", request);
+      await waitForReviewers(current, 1);
+      const child = current.children[1];
+      if (!child) throw new Error("Missing follow-up reviewer");
+      inspectTarget(child);
+      await submitSuccess(child, "Completed before break-off", [], []);
+      await expect(failure.mock.results[0]?.value).rejects.toThrow(/after task completion/);
+      await current.invoke("review_run", request);
+      const report = await current.invoke("agent_result", {
+        batchId: started.details.batchId,
+        wait: true,
+      });
+      expect(report.details).toMatchObject({
+        terminalFailure: true,
+        results: [{ status: "completed" }],
+      });
+    } finally {
+      failure.mockRestore();
+    }
   });
 
   it("stops running siblings and lets a follow-up retry after a break-off", async () => {

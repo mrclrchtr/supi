@@ -51,6 +51,8 @@ export type ReviewRunResultDetails = Omit<ReviewBatchDetails, "results"> & {
 /** Stored checkpoints for one completed Review result. */
 export interface ReviewCheckpointAssembly {
   readonly capture: ReviewRunCapture;
+  /** Stable task identities allocated when a session-owned batch starts. */
+  readonly conversationIds?: ReadonlyMap<string, string>;
   /** Continued task plans; fresh tasks in the same batch allocate new conversations. */
   readonly continuation?: ReviewRunContinuation;
 }
@@ -66,8 +68,7 @@ export interface BuildRunResultOptions extends ReviewRunResultOptions {
 
 function checkpointPlans(
   outcome: CompletedReviewOutcome,
-  capture: ReviewRunCapture,
-  continuation: ReviewRunContinuation | undefined,
+  { capture, continuation, conversationIds }: ReviewCheckpointAssembly,
 ): Map<string, ReviewCheckpointPlan> {
   const prepared = capture.prepared;
   if (!prepared) {
@@ -104,7 +105,10 @@ function checkpointPlans(
     };
     plans.set(task.id, {
       taskId: task.id,
-      conversationId: continuation?.resume?.conversationId ?? newReviewConversationId(),
+      conversationId:
+        conversationIds?.get(task.id) ??
+        continuation?.resume?.conversationId ??
+        newReviewConversationId(),
       parentCheckpointId: null,
       assignment,
       nextFindingNumber: 1,
@@ -176,7 +180,7 @@ export function assembleReviewStoredResults(
   outcome: CompletedReviewOutcome,
   checkpoints: ReviewCheckpointAssembly,
 ): readonly ReviewStoredTaskResult[] {
-  const plans = checkpointPlans(outcome, checkpoints.capture, checkpoints.continuation);
+  const plans = checkpointPlans(outcome, checkpoints);
   return outcome.details.results.map((result) => {
     const plan = plans.get(result.taskId);
     if (!plan) {

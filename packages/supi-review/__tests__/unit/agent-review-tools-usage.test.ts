@@ -39,9 +39,24 @@ vi.mock("../../src/model.ts", () => ({
   resolveAgentReviewModel: mocks.resolveAgentReviewModel,
   resolveRecoveryReviewModel: mocks.resolveRecoveryReviewModel,
 }));
-vi.mock("../../src/tool/review_run/workflow.ts", () => ({ runReview: mocks.runReview }));
+vi.mock("../../src/tool/review_run/workflow.ts", () => ({
+  prepareReview: async (request: RunReviewInput) => {
+    const outcome = await mocks.runReview(request);
+    if (outcome.kind !== "completed") return outcome;
+    return { kind: "prepared", review: { request, review: request.review, outcome } };
+  },
+  reviewBatchDetails: () => details,
+  executePreparedReview: async (
+    { outcome }: { outcome: { details: ReviewBatchDetails } },
+    control: { batch: { onTaskResult: (task: ReviewBatchDetails["results"][number]) => void } },
+  ) => {
+    for (const result of outcome.details.results) control.batch.onTaskResult(result);
+    return outcome;
+  },
+}));
 
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
+import { registerReviewBatchOwner } from "../../src/background/owner.ts";
 import { registerReviewRunTool } from "../../src/tool/review_run/register.ts";
 import type { RunReviewInput } from "../../src/tool/review_run/workflow.ts";
 import type {
@@ -52,6 +67,14 @@ import type {
 
 function reviewContext() {
   return { ...makeCtx(), modelRegistry: {} as never };
+}
+
+async function reviewPi() {
+  const pi = createPiMock();
+  const batchOwner = registerReviewBatchOwner(pi);
+  await pi.emit("session_start", { type: "session_start", reason: "startup" }, reviewContext());
+  registerReviewRunTool(pi, { batchOwner });
+  return pi;
 }
 
 const details: ReviewBatchDetails = {
@@ -172,8 +195,7 @@ describe("agent review tool usage", () => {
       reason: "Could not create the Review Workspace.",
       cause: startupError,
     });
-    const pi = createPiMock();
-    registerReviewRunTool(pi);
+    const pi = await reviewPi();
 
     const error = await getTool(pi, "review_run")
       .execute(
@@ -194,8 +216,7 @@ describe("agent review tool usage", () => {
   });
 
   it("does not start status UI when the execution context has no UI", async () => {
-    const pi = createPiMock();
-    registerReviewRunTool(pi);
+    const pi = await reviewPi();
     const ctx = { ...reviewContext(), hasUI: false };
 
     await getTool(pi, "review_run").execute(
@@ -219,8 +240,7 @@ describe("agent review tool usage", () => {
       bootstrapCommand: "",
       postReviewPolicy: "ask",
     });
-    const pi = createPiMock();
-    registerReviewRunTool(pi);
+    const pi = await reviewPi();
 
     await getTool(pi, "review_run").execute(
       "call",
@@ -237,8 +257,7 @@ describe("agent review tool usage", () => {
 
   it("tells the Agent which project settings an untrusted project could not set", async () => {
     mocks.ignoredProjectKeys = ["bootstrapCommand", "reviewerWebEnabled"];
-    const pi = createPiMock();
-    registerReviewRunTool(pi);
+    const pi = await reviewPi();
 
     const output = (await getTool(pi, "review_run").execute(
       "call",
@@ -254,8 +273,7 @@ describe("agent review tool usage", () => {
   });
 
   it("passes the flat target and task mode into the Review workflow", async () => {
-    const pi = createPiMock();
-    registerReviewRunTool(pi);
+    const pi = await reviewPi();
     await getTool(pi, "review_run").execute(
       "call",
       {
@@ -311,8 +329,7 @@ describe("agent review tool usage", () => {
         },
       }),
     );
-    const pi = createPiMock();
-    registerReviewRunTool(pi);
+    const pi = await reviewPi();
 
     const output = (await getTool(pi, "review_run").execute(
       "call",

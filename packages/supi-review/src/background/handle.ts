@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { RunBatchHandle } from "@mrclrchtr/supi-agent-runtime/api";
 import { reviewerModels } from "../reviewer-models.ts";
 import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../thinking.ts";
+import type { ReviewExecutionUpdate } from "../tool/review_run/execution.ts";
 import type { CompletedReviewOutcome } from "../tool/review_run/result.ts";
 import { unexpectedTaskResult } from "../tool/review_run/task-result.ts";
 import {
@@ -11,13 +12,13 @@ import {
 } from "../tool/review_run/workflow.ts";
 import type { ReviewBatchDetails, ReviewMode, ReviewTaskResult } from "../types.ts";
 
-/** Identity of one Review Task in a Background Review. */
+/** Identity of one Review Task in a Review batch. */
 export interface ReviewBatchTask {
   readonly taskId: string;
   readonly mode: ReviewMode;
 }
 
-/** Runtime handle of one Background Review: its Reviewer Runs and their results. */
+/** Runtime handle of one Review batch: its Reviewer Runs and their results. */
 export interface ReviewBatchHandle extends RunBatchHandle<ReviewTaskResult> {
   readonly tasks: readonly ReviewBatchTask[];
   /** Waiters collect either the complete Review or a terminal failure with finished reports. */
@@ -30,10 +31,12 @@ export interface ReviewBatchHandle extends RunBatchHandle<ReviewTaskResult> {
   partialDetails(): ReviewBatchDetails;
 }
 
-/** Session controls for one started Background Review. */
+/** Session controls for one started Review batch. */
 export interface StartReviewBatchOptions {
   /** Stops the Reviewer Sessions, like {@link ReviewBatchHandle.stop}; the session close signal. */
   readonly signal?: AbortSignal;
+  /** Foreground progress updates; Background Reviews use collection instead. */
+  readonly onUpdate?: ReviewExecutionUpdate;
   /** Called with the batch ID each time a Review Task reaches its result. */
   onTaskResult(batchId: string, taskResult: ReviewTaskResult): void;
 }
@@ -58,6 +61,7 @@ export function startReviewBatch(
   let failure: Error | undefined;
   const result = executePreparedReview(prepared, {
     signal: stopSignal,
+    onUpdate: options.onUpdate,
     batch: {
       batchId,
       runKeys,
@@ -77,7 +81,7 @@ export function startReviewBatch(
       return undefined;
     },
   );
-  /** Close open tasks after a break-off, so the notice, claims and collection do not wait on them. */
+  /** Close open tasks after a break-off, so the notice and collection do not wait on them. */
   function settleUnfinished(): void {
     const { reviewerModel, taskModels, taskThinkingLevels, reviewerThinkingLevel } =
       prepared.request;

@@ -1,10 +1,8 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { DeliveryDecision, RunConversationTask } from "@mrclrchtr/supi-agent-runtime/api";
+import type { ReviewRunBatch } from "../../background/batch.ts";
+import type { ReviewBatchOwner } from "../../background/owner.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
-import {
-  consumptionId,
-  type ReviewAdvanceClaim,
-  type ReviewFollowUpClaims,
-} from "./follow-up-claims.ts";
 import {
   assembleReviewStoredResults,
   type CompletedReviewOutcome,
@@ -12,167 +10,104 @@ import {
   withoutReviewCheckpoint,
 } from "./result.ts";
 
-function repeatedResult(
-  result: ReviewStoredTaskResult,
-  checkpointId: string,
-  target: { reusable: ReadonlySet<string>; superseded: ReadonlySet<string> },
-): ReviewStoredTaskResult {
-  const repeat = withoutReviewCheckpoint(result);
-  if (target.superseded.has(checkpointId)) return { ...repeat, superseded: true };
-  return target.reusable.has(checkpointId)
-    ? { ...repeat, repeatedCheckpointId: checkpointId }
-    : repeat;
+/** Allocate identities before execution and share one immutable assembly across reads and deliveries. */
+export function reviewBatchCheckpoints(
+  assembly: ReviewCheckpointAssembly & {
+    readonly conversationIds: ReadonlyMap<string, string>;
+  },
+) {
+  let results: readonly ReviewStoredTaskResult[] | undefined;
+  return {
+    assembly,
+    stored(outcome: CompletedReviewOutcome) {
+      results ??= assembleReviewStoredResults(outcome, assembly);
+      return results;
+    },
+  };
 }
 
-function repeatedInterruption(
-  result: ReviewStoredTaskResult,
-  reusable: boolean,
-): ReviewStoredTaskResult {
-  const repeat = withoutReviewCheckpoint(result);
-  if (reusable || (repeat.status !== "failed" && repeat.status !== "timeout")) return repeat;
-  const { resumeId: _id, ...unavailable } = repeat;
-  return {
-    ...unavailable,
-    resumeUnavailable:
-      "This inspection is superseded or reserved by another call. Check pending and newer results before starting a fresh review.",
-  };
+function payloadId(result: ReviewStoredTaskResult) {
+  return result.checkpoint?.checkpointId ?? result.interruption?.resumeId ?? null;
+}
+
+/** Only a completed task or a failed resume with a replacement inspection holds a settled lock. */
+export function reviewConversationTasks({ handle, data }: ReviewRunBatch): RunConversationTask[] {
+  const checkpoints = data.checkpoints;
+  if (!checkpoints) return [];
+  const { conversationIds, capture, continuation } = checkpoints.assembly;
+  const outcome = handle.outcome();
+  const stored = outcome && checkpoints.stored(outcome);
+  const results = handle.snapshot().results;
+  return Array.from(conversationIds, ([taskId, conversationId]): RunConversationTask => {
+    const task = { taskId, conversationId };
+    if (handle.failure()) return { ...task, state: { kind: "free" } };
+    const result = results.find((item) => item.taskId === taskId);
+    if (!result) return { ...task, state: { kind: "running" } };
+    const assembled = stored?.find((item) => item.taskId === taskId);
+    const renewing =
+      result.status === "failed" &&
+      continuation?.resume &&
+      (assembled ? assembled.interruption : capture.interruptions?.has(taskId));
+    if (result.status !== "completed" && !renewing) return { ...task, state: { kind: "free" } };
+    return {
+      ...task,
+      state: assembled
+        ? { kind: "assembled", payloadId: payloadId(assembled) }
+        : { kind: "unassembled" },
+    };
+  });
 }
 
 function deliveryResult(
-  input: {
-    readonly followUpClaims: ReviewFollowUpClaims;
-    readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
-  },
-  target: {
-    readonly collectionCallId: string;
-    readonly branch: readonly SessionEntry[];
-    readonly included: ReadonlySet<string>;
-    readonly reusable: ReadonlySet<string>;
-    readonly superseded: ReadonlySet<string>;
-  },
   result: ReviewStoredTaskResult,
+  decision: DeliveryDecision,
 ): ReviewStoredTaskResult {
-  if (result.resumedFrom && !result.checkpoint && !result.interruption) {
-    const id = consumptionId(result.resumedFrom);
-    if (!target.included.has(id)) return withoutReviewCheckpoint(result);
-    input.claimsByTask.get(result.taskId)?.checkpointDelivered(id);
-    return result;
-  }
+  if (decision === "include") return result;
+  const repeat = withoutReviewCheckpoint(result);
   if (result.interruption) {
-    const { resumeId } = result.interruption;
-    if (!target.included.has(resumeId))
-      return repeatedInterruption(result, target.reusable.has(resumeId));
-    if (result.resumedFrom) input.claimsByTask.get(result.taskId)?.checkpointDelivered(resumeId);
-    return result;
+    if (decision === "repeat" || (repeat.status !== "failed" && repeat.status !== "timeout"))
+      return repeat;
+    const { resumeId: _id, ...unavailable } = repeat;
+    return {
+      ...unavailable,
+      resumeUnavailable:
+        "This inspection is superseded or reserved by another call. Check pending and newer results before starting a fresh review.",
+    };
   }
-  const checkpoint = result.checkpoint;
-  if (!checkpoint) {
-    input.claimsByTask.get(result.taskId)?.release();
-    input.claimsByTask.delete(result.taskId);
-    return result;
-  }
-  if (!target.included.has(checkpoint.checkpointId)) {
-    return repeatedResult(result, checkpoint.checkpointId, target);
-  }
-  deliverBackgroundCheckpoint(
-    input,
-    {
-      taskId: result.taskId,
-      ...(result.conversationId ? { conversationId: result.conversationId } : {}),
-      checkpointId: checkpoint.checkpointId,
-    },
-    target.collectionCallId,
-    target.branch,
-  );
-  return result;
+  if (decision === "superseded") return { ...repeat, superseded: true };
+  if (decision === "repeat" && result.checkpoint)
+    return { ...repeat, repeatedCheckpointId: result.checkpoint.checkpointId };
+  return repeat;
 }
 
-/** Prepare one background collection's stable results and checkpoint payload selections. */
-export function prepareBackgroundCollection(input: {
-  readonly assembly: ReviewCheckpointAssembly;
-  readonly followUpClaims: ReviewFollowUpClaims;
-  readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
-  readonly launchCallId: string;
-}) {
-  /** Per-batch cache keeps repeated collections on the same records without module state. */
-  let cached:
-    | {
-        readonly outcome: CompletedReviewOutcome;
-        readonly results: readonly ReviewStoredTaskResult[];
-      }
-    | undefined;
-  return (
-    collectionCallId: string,
-    completed: CompletedReviewOutcome,
-    branch: readonly SessionEntry[],
-  ): readonly ReviewStoredTaskResult[] => {
-    let results: readonly ReviewStoredTaskResult[];
-    if (cached?.outcome === completed) {
-      results = cached.results;
-    } else {
-      results = assembleReviewStoredResults(completed, input.assembly);
-      cached = { outcome: completed, results };
-    }
-    const delivery = input.followUpClaims.prepareCheckpointDeliveries({
-      callId: collectionCallId,
-      launchCallId: input.launchCallId,
-      checkpoints: results.flatMap((result) => {
-        const { resumedFrom, interruption, checkpoint } = result;
-        const resume = resumedFrom && input.assembly.continuation?.resume;
-        const source = interruption ?? checkpoint ?? resume;
-        if (!source) return [];
-        const checkpointId =
-          "checkpointId" in source
-            ? source.checkpointId
-            : interruption
-              ? source.resumeId
-              : consumptionId(source.resumeId);
-        return [
-          {
-            checkpointId,
-            conversationId: source.conversationId,
-            parentCheckpointId: source.parentCheckpointId,
-            resumedFrom,
-          },
-        ];
-      }),
-      branch,
-    });
-    const target = { collectionCallId, branch, ...delivery };
-    return results.map((result) => deliveryResult(input, target, result));
-  };
-}
-
-function deliverBackgroundCheckpoint(
-  input: {
-    readonly followUpClaims: ReviewFollowUpClaims;
-    readonly claimsByTask: Map<string, ReviewAdvanceClaim>;
-  },
-  target: {
-    readonly taskId: string;
-    readonly conversationId?: string;
-    readonly checkpointId: string;
-  },
-  collectionCallId: string,
+/** Select checkpoint and interruption payloads for a foreground report or background collection. */
+export function deliverReviewResults(
+  conversations: ReviewBatchOwner["conversations"],
+  batch: ReviewRunBatch,
+  callId: string,
   branch: readonly SessionEntry[],
-): void {
-  const existing = input.claimsByTask.get(target.taskId);
-  if (existing) {
-    existing.checkpointDelivered(target.checkpointId);
-    return;
-  }
-  if (!target.conversationId) return;
-  try {
-    const created = input.followUpClaims.begin({
-      conversationId: target.conversationId,
-      callId: collectionCallId,
-      branch,
-      mode: "background",
-    });
-    created.taskSettled("completed");
-    created.checkpointDelivered(target.checkpointId);
-    input.claimsByTask.set(target.taskId, created);
-  } catch {
-    // Existing claims from an earlier collection of this task keep their own state.
-  }
+): readonly ReviewStoredTaskResult[] {
+  const outcome = batch.handle.outcome();
+  if (!outcome || !batch.data.checkpoints) throw new Error("Missing Review checkpoint assembly.");
+  const results = batch.data.checkpoints.stored(outcome);
+  const decisions = conversations.deliver({
+    batch,
+    callId,
+    branch,
+    payloads: results.flatMap((result) => {
+      const source = result.checkpoint ?? result.interruption;
+      if (!source) return [];
+      return [
+        {
+          payloadId: "checkpointId" in source ? source.checkpointId : source.resumeId,
+          conversationId: source.conversationId,
+          parentCheckpointId: source.parentCheckpointId,
+        },
+      ];
+    }),
+  });
+  return results.map((result) => {
+    const id = payloadId(result);
+    return id === null ? result : deliveryResult(result, decisions.get(id) ?? "omit");
+  });
 }

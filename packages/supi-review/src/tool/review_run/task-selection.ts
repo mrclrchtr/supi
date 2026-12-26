@@ -1,16 +1,15 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import { type Activity, RunConversationConflict } from "@mrclrchtr/supi-agent-runtime/api";
+import type { ReviewRunBatch } from "../../background/batch.ts";
+import type { ReviewBatchOwner } from "../../background/owner.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewInput, ReviewScope, ReviewTargetSpec, ReviewTask } from "../../types.ts";
+import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { expandVerification, FIX_CHECK_PREFIX } from "./batch-verification.ts";
 import { stableJson } from "./checkpoint.ts";
 import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation, ReviewTaskContinuation } from "./checkpoint-types.ts";
-import {
-  type ResolvedReviewFollowUp,
-  type ReviewAdvanceClaim,
-  type ReviewFollowUpClaims,
-  resolveReviewFollowUp,
-} from "./follow-up.ts";
+import { type ResolvedReviewFollowUp, resolveReviewFollowUp } from "./follow-up.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 import { ConsumedResumeError, resolveResume } from "./resume.ts";
 
@@ -186,58 +185,67 @@ function resolveReviewSelection(
   };
 }
 
-/**
- * Resolve one parsed request, preferring a pending follow-up claim when its collection has not
- * saved a checkpoint yet so a stripped or concurrent read reports the blocking claim.
- */
-export function resolveSelectionWithPendingClaims(
+/** Prefer actionable collection guidance when a stripped checkpoint cannot be selected. */
+export function selectReviewTasks(
   parsed: ParsedRunReviewInput,
   branch: readonly SessionEntry[],
-  followUpClaims: ReviewFollowUpClaims,
+  conversations: ReviewBatchOwner["conversations"],
 ): ResolvedReviewSelection {
   const expanded = expandVerification(parsed, branch);
   try {
     return resolveReviewSelection(expanded, branch);
   } catch (error) {
-    for (const conversationId of followUpConversationIds(expanded)) {
-      const reason = followUpClaims.pendingReason(conversationId, branch);
-      if (reason) throw new Error(reason, { cause: error });
+    const ids = followUpConversationIds(expanded);
+    if (!ids.length) throw error;
+    const inspected = conversations.inspect(branch);
+    for (const id of ids) {
+      const current = inspected.get(id);
+      if (current?.activity)
+        throw new Error(conflictMessage(id, current.activity, current.batch), { cause: error });
     }
     throw error;
   }
 }
 
-/** One saved conversation reserved for a task of this run. */
-export interface AcquiredFollowUpClaim {
-  readonly taskId: string;
-  readonly claim: ReviewAdvanceClaim;
+/** Translate shared admission failures, preserving the active inspection's resume guidance. */
+export function reviewStartError(error: unknown, resuming: boolean) {
+  if (!(error instanceof RunConversationConflict)) return error;
+  const { conversationId, reason } = error;
+  if (reason === "changed-parent")
+    return new Error(
+      `Review Follow-up for "${conversationId}" lost its preceding checkpoint on the active branch.`,
+      { cause: error },
+    );
+  if (reason === "duplicate-target")
+    return new Error(
+      `Review conversation "${conversationId}" cannot be continued twice in one Review.`,
+      { cause: error },
+    );
+  // Only this owner's reservations throw here. During preparation no batch exists yet.
+  const batch = error.batch as ReviewRunBatch | undefined;
+  return new Error(conflictMessage(conversationId, reason, batch, resuming), { cause: error });
 }
 
-/** Reserve every conversation that the selection continues or resumes. */
-export function acquireFollowUpClaims(input: {
-  readonly followUpClaims: ReviewFollowUpClaims;
-  readonly selection: ResolvedReviewSelection;
-  readonly callId: string;
-  readonly branch: readonly SessionEntry[];
-  readonly mode?: "foreground" | "background";
-}): AcquiredFollowUpClaim[] {
-  const continuation = input.selection.continuation;
-  const followUps: [string, { conversationId: string }][] = continuation?.resume
-    ? [[continuation.resume.assignment.task.id, continuation.resume]]
-    : [...(continuation?.tasks.entries() ?? [])];
-  if (followUps.length === 0) return [];
-  const claimed = input.followUpClaims.beginMany({
-    resume: Boolean(continuation?.resume),
-    conversationIds: followUps.map(([, followUp]) => followUp.conversationId),
-    callId: input.callId,
-    branch: input.branch,
-    ...(input.mode ? { mode: input.mode } : {}),
-  });
-  const acquired: AcquiredFollowUpClaim[] = [];
-  for (const [taskId, followUp] of followUps) {
-    const claim = claimed.get(followUp.conversationId);
-    if (!claim) throw new Error("Review Follow-up claims could not be acquired.");
-    acquired.push({ taskId, claim });
+function conflictMessage(
+  conversationId: string,
+  reason: Activity | "starting",
+  batch?: ReviewRunBatch,
+  resuming = false,
+): string {
+  const busy = reason === "busy" || reason === "starting";
+  if (batch ? batch.data.checkpoints?.assembly.continuation?.resume : resuming) {
+    if (busy) return "A resume is already active for this inspection. Wait for its result.";
+    if (reason === "pending-collection")
+      return `The resume finished in the background. Collect its result with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
+    return batch?.mode === "background"
+      ? `The resume result is not stored yet. Collect it again with ${AGENT_RESULT_TOOL_NAME} before continuing.`
+      : "The resume result is being delivered. Wait for it to be stored before continuing.";
   }
-  return acquired;
+  if (busy)
+    return `Review conversation "${conversationId}" already has an active Review Follow-up.`;
+  if (reason === "pending-collection")
+    return `Review conversation "${conversationId}" has completed background work. Collect it with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
+  return batch?.mode === "foreground"
+    ? `Review conversation "${conversationId}" has a Review Follow-up result that is not stored yet. Wait for it to be stored before continuing.`
+    : `Review conversation "${conversationId}" has a Review Follow-up result that is not stored yet. Collect it with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
 }

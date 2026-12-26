@@ -10,8 +10,6 @@ import { REVIEW_CONVERSATION_PREFIX, stableJson } from "./checkpoint.ts";
 import { readSavedReviewConversations } from "./checkpoint-record.ts";
 import type { ReviewCheckpoint, ReviewTaskAssignment } from "./checkpoint-types.ts";
 
-export { type ReviewAdvanceClaim, ReviewFollowUpClaims } from "./follow-up-claims.ts";
-
 /** A valid Review Follow-up target resolved from the active parent branch. */
 export interface ResolvedReviewFollowUp {
   readonly kind: "resolved";
@@ -154,32 +152,6 @@ function mergeSharedContext(
     return { error: "Review Follow-up must preserve the original shared context." };
   }
   return { sharedContext: assignment.sharedContext };
-}
-
-/** Verify every preceded checkpoint is still the latest one on the active branch. */
-export function assertFollowUpParentsOnBranch(
-  branch: readonly SessionEntry[],
-  parents: readonly { readonly conversationId: string; readonly parentCheckpointId: string }[],
-): void {
-  for (const parent of parents) {
-    assertFollowUpParentOnBranch(branch, parent.conversationId, parent.parentCheckpointId);
-  }
-}
-
-/** Verify the preceding checkpoint is still the latest one on the active branch before returning. */
-export function assertFollowUpParentOnBranch(
-  branch: readonly SessionEntry[],
-  conversationId: string,
-  parentCheckpointId: string,
-): void {
-  const saved = readSavedReviewConversations(branch).conversations.find(
-    (entry) => entry.conversationId === conversationId,
-  );
-  if (saved?.unavailableReason || saved?.latest?.checkpointId !== parentCheckpointId) {
-    throw new Error(
-      `Review Follow-up for "${conversationId}" lost its preceding checkpoint on the active branch.`,
-    );
-  }
 }
 
 function errorMessage(error: unknown): string {

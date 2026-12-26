@@ -562,8 +562,8 @@ describe("background Review Follow-up collection", () => {
       throw new Error("Missing stored background collection.");
     }
 
-    // Off-branch references cannot continue.
-    current.manager.branch(collectionEntry.parentId ?? "");
+    // Rewinding before the launch leaves no conversation on this branch.
+    current.manager.resetLeaf();
     await expect(
       current.invoke("review_run", {
         mode: "foreground",
@@ -794,7 +794,26 @@ describe("background Review Follow-up collection", () => {
     });
   });
 
-  it("keeps a rewound and re-collected background batch from attaching its stale successor", async () => {
+  it("delivers a foreground report without a checkpoint when its parent leaves the branch", async () => {
+    const current = await startHarness();
+    const saved = await collectSavedBackground(current);
+    const followUp = await startForegroundFollowUp(current, saved.conversationId);
+    current.manager.resetLeaf();
+    await current.pi.emit("session_tree", { type: "session_tree" }, current.ctx);
+    await expect(
+      current.invoke("review_run", {
+        mode: "foreground",
+        tasks: [{ continue: { conversationId: saved.conversationId } }],
+      }),
+    ).rejects.toThrow(/active Review Follow-up/i);
+    inspectTarget(followUp.child);
+    await submitSuccess(followUp.child, "OFF BRANCH", [], []);
+    const result = resultsOf(await followUp.pending)[0];
+    expect(result).toMatchObject({ status: "completed", summary: "OFF BRANCH" });
+    expect(result).not.toHaveProperty("checkpoint");
+  });
+
+  it("requires collection after rewinding to the launch and continues the collected successor", async () => {
     const current = await startHarness();
     const cwd = current.ctx.cwd;
     const saved = await collectSavedBackground(current, "REWIND BASE");
@@ -839,15 +858,24 @@ describe("background Review Follow-up collection", () => {
       parentCheckpointId: string | null;
     };
     expect(freshCheckpoint).toMatchObject({ parentCheckpointId: null });
-    const mainReport = text(mainCollected);
 
-    // Rewind to the launch entry, after the collection stored its result, and advance on the fork.
     current.manager.branch(launchId);
     await current.pi.emit("session_tree", { type: "session_tree" }, current.ctx);
+    await expect(
+      current.invoke("review_run", {
+        mode: "foreground",
+        tasks: [{ continue: { conversationId: saved.conversationId } }],
+      }),
+    ).rejects.toThrow(/completed background work.*agent_result/i);
+    const restored = await current.invoke("agent_result", { batchId: successor.batchId });
+    const successorId = (mainResults[0]?.checkpoint as { checkpointId: string } | undefined)
+      ?.checkpointId;
+    expect(successorId).toBeTypeOf("string");
+    expect(resultsOf(restored)[0]?.checkpoint).toMatchObject({ checkpointId: successorId });
     const fork = await startForegroundFollowUp(current, saved.conversationId);
     const forkEntries = JSON.stringify(fork.child.session.sessionManager.getEntries());
     expect(forkEntries).toContain("REWIND BASE");
-    expect(forkEntries).not.toContain("SUCCESSOR REVIEW");
+    expect(forkEntries).toContain("SUCCESSOR REVIEW");
     inspectTarget(fork.child, "tracked.txt", "REVISED EVIDENCE\n");
     await submitSuccess(fork.child, "FORK ADVANCE", [], []);
     const forkResult = (await fork.pending) as { details?: unknown };
@@ -855,28 +883,30 @@ describe("background Review Follow-up collection", () => {
       checkpointId: string;
       parentCheckpointId: string | null;
     };
-    expect(forkCheckpoint).toMatchObject({ parentCheckpointId: saved.checkpoint.checkpointId });
+    expect(forkCheckpoint).toMatchObject({ parentCheckpointId: successorId });
 
     // Re-reading the old batch keeps its report stable and omits only the stale predecessor task.
     const recollected = await current.invoke("agent_result", {
       batchId: successor.batchId,
       wait: true,
     });
-    expect(text(recollected)).toBe(mainReport);
+    const repeatedReport = fullReport(recollected);
+    expect(repeatedReport).toContain("SUCCESSOR REVIEW");
+    expect(repeatedReport).toContain("FRESH SIBLING");
     const recollectedResults = resultsOf(recollected);
     expect(recollectedResults.map((result) => result.taskId)).toEqual(["state", "fresh"]);
     expect(recollectedResults[0]?.conversationId).toBe(saved.conversationId);
     expect(recollectedResults[0]?.checkpoint).toBeUndefined();
     expect(recollectedResults[1]).toMatchObject({
       conversationId: freshConversation,
-      checkpoint: { checkpointId: freshCheckpoint.checkpointId, parentCheckpointId: null },
+      repeatedCheckpointId: freshCheckpoint.checkpointId,
     });
 
     // Continuing uses the fork's own advance, while the fresh sibling continues independently.
     const continued = await startForegroundFollowUp(current, saved.conversationId);
     const continuedEntries = JSON.stringify(continued.child.session.sessionManager.getEntries());
     expect(continuedEntries).toContain("FORK ADVANCE");
-    expect(continuedEntries).not.toContain("SUCCESSOR REVIEW");
+    expect(continuedEntries).toContain("SUCCESSOR REVIEW");
     inspectTarget(continued.child, "tracked.txt", "REVISED EVIDENCE\n");
     await submitSuccess(continued.child, "FORK CONTINUED", [], []);
     const continuedResult = (await continued.pending) as { details?: unknown };
@@ -1010,7 +1040,7 @@ describe("background Review Follow-up collection", () => {
         target: {},
         tasks: [{ continue: { conversationId: saved.conversationId } }],
       }),
-    ).rejects.toThrow(/not stored yet/i);
+    ).rejects.toThrow(/completed background work.*agent_result/i);
     const retried = await current.invoke("agent_result", { batchId: successor.batchId });
     expect(resultsOf(retried)[0]).toMatchObject({
       status: "completed",

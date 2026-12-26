@@ -165,6 +165,30 @@ describe("Interrupted Review Tasks", () => {
     );
   });
 
+  it("consumes a background second opinion resume even without a checkpoint", async () => {
+    const { current, child, batchId } = await startSecondOpinion();
+    inspectTarget(child);
+    const first = await current.invoke("agent_result", { batchId, wait: true });
+    const params = resume(resultsOf(first)[0], "timeout");
+    const started = await current.invoke("review_run", { mode: "background", ...params });
+    await waitForReviewers(current, 1);
+    const next = current.children[1];
+    if (!next) throw new Error("Missing resumed reviewer");
+    restoreMessages(next);
+    await submitSuccess(next);
+    const report = await current.invoke("agent_result", {
+      batchId: started.details.batchId,
+      wait: true,
+    });
+    const result = resultsOf(report)[0];
+    expect(result).toMatchObject({
+      status: "completed",
+      resumedFrom: params.tasks[0].resume.resumeId,
+    });
+    expect(result).not.toHaveProperty("checkpoint");
+    await expect(current.invoke("review_run", params)).rejects.toThrow(/already.*latest/i);
+  });
+
   it("keeps the handle when the repository is unavailable and renews it once without a slot", async () => {
     const { current, child, batchId } = await startSecondOpinion();
     inspectTarget(child);
@@ -203,6 +227,9 @@ describe("Interrupted Review Tasks", () => {
     const params = resume(resultsOf(await first.pending)[0]);
     const started = await harness.invoke("review_run", { ...params, mode: "background" });
     await waitForReviewers(harness, 1);
+    await expect(harness.invoke("review_run", { ...params, mode: "foreground" })).rejects.toThrow(
+      /resume.*active/i,
+    );
     const next = harness.children[1];
     if (!next) throw new Error("Missing resumed reviewer");
     restoreMessages(next);
@@ -525,6 +552,12 @@ describe("Interrupted Review Tasks", () => {
     const cwd = harness.ctx.cwd;
     await vi.waitFor(() => expect(reviewWorktrees(cwd)).toHaveLength(0));
     const newer = await startReview(harness, followUp, 2);
+    const concurrent = await harness.invoke("agent_result", {
+      batchId: (batch.details as { batchId: string }).batchId,
+      wait: true,
+    });
+    expect(resultsOf(concurrent)[0]).toMatchObject({ resumeUnavailable: expect.any(String) });
+    expect(resultsOf(concurrent)[0]).not.toHaveProperty("resumeId");
     inspectTarget(newer.child);
     await submitSuccess(newer.child, "Later review", [], []);
     expect(resultsOf(await newer.pending)[0]?.status).toBe("completed");

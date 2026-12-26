@@ -2,6 +2,7 @@ import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-ag
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
+import type { ReviewBatchOwner } from "../../background/owner.ts";
 import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
@@ -11,6 +12,7 @@ import {
   UnreleasedReviewWorkspaceError,
 } from "../../workspace/review-workspace-owner.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
+import { deliverReviewResults } from "../review_run/follow-up-collection.ts";
 import { buildRunResult, REVIEWED_STATE_NOTE } from "../review_run/result.ts";
 import { reviewReportOutput } from "../review_run/structured.ts";
 import { createReviewReport } from "../review-report.ts";
@@ -124,6 +126,8 @@ export interface ReviewCollectionContext {
 
 /** Collection options for prepared background checkpoints and branch-dependent feedback. */
 export interface CollectReviewBatchOptions extends Partial<ReviewCollectionContext> {
+  /** Select payloads against the active branch for session-owned batches. */
+  readonly conversations?: ReviewBatchOwner["conversations"];
   /** Whether the active branch owns the measured Review for feedback; defaults to available. */
   readonly feedbackAvailable?: boolean;
 }
@@ -191,8 +195,8 @@ export function collectReviewBatch(
   const outcome = handle.outcome();
   if (outcome) {
     const prepared =
-      options.callId !== undefined && options.branch !== undefined
-        ? batch.data.prepareCollection?.(options.callId, outcome, options.branch)
+      options.conversations && options.callId !== undefined && options.branch !== undefined
+        ? deliverReviewResults(options.conversations, batch, options.callId, options.branch)
         : undefined;
     const { delivery, previouslyComplete } = deliveryFor(
       handle.batchId,

@@ -26,7 +26,6 @@ import { discoverReviewProfiles } from "./profile-catalogue.ts";
 import { createPiSessionBoundary } from "./session-boundary.ts";
 import { registerReviewAuditTool } from "./tool/review_audit/register.ts";
 import { registerReviewFeedbackTool } from "./tool/review_feedback/register.ts";
-import { ReviewFollowUpClaims } from "./tool/review_run/follow-up.ts";
 import { registerReviewRunTool } from "./tool/review_run/register.ts";
 
 /** Internal testable options of the Review extension; omitted in ordinary registration. */
@@ -48,21 +47,13 @@ export default function reviewExtension(
     activeContext = ctx;
   });
   const pilotSession = createPiSessionBoundary(pi, () => activeContext);
-  const followUpClaims = new ReviewFollowUpClaims();
-  pi.on("turn_end", (_event, ctx) =>
-    followUpClaims.reconcile(ctx.sessionManager.getBranch(), true),
-  );
-  pi.on("session_tree", (_event, ctx) =>
-    followUpClaims.reconcile(ctx.sessionManager.getBranch(), true),
-  );
   let refreshPilotGuidance: ((enabled: boolean) => void) | undefined;
   pi.on("session_shutdown", () => {
     refreshPilotGuidance = undefined;
     activeContext = undefined;
-    followUpClaims.clear();
   });
   const registry = registerAgentsCommand(pi);
-  // Background Reviews are owned by the containing session; collection uses agent_result.
+  // Both delivery modes use session-owned Review batches.
   const batchOwner = registerReviewBatchOwner(pi);
   // agent_result and agent_cancel follow the Agent tools setting; another owner, such as Agent,
   // keeps them active when it needs them.
@@ -105,7 +96,6 @@ export default function reviewExtension(
             session: pilotSession,
             ...(options.pilotClock ? { now: options.pilotClock } : {}),
           },
-          followUpClaims,
         },
         profiles,
         ctx,
