@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- If a review fails or is canceled and its temporary worktree cannot be removed, the error now names the leftover worktree and a recovery command. The command also works when Git has already deregistered the worktree. `agent_result` now reports a background review that broke off unexpectedly instead of showing it as still running.
+
 - With Review pilot on, the agent can now start a background review and all selected second opinions in one call. Each extra gets the same assignment and a separate report. Expand the compact start summary for full commit hashes, provider names and batch IDs. If one slot fails to start, you can still collect reviews that started.
 
 - Review results highlight verdicts and models alongside change counts. Expand for the frozen target, full revisions and delivery details.

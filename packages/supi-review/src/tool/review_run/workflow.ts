@@ -17,6 +17,7 @@ import {
   type ReviewPilotOptions,
   type ReviewPilotRun,
 } from "../../pilot/measure.ts";
+import { validateReviewScope } from "../../review-scope.ts";
 import { reviewerModels } from "../../reviewer-models.ts";
 import type { resolveReviewCriteria } from "../../target/criteria.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
@@ -32,6 +33,10 @@ import type {
   ReviewTaskResult,
 } from "../../types.ts";
 import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
+import {
+  prepareInReviewWorkspace,
+  withReleaseWarning,
+} from "../../workspace/review-workspace-owner.ts";
 import type { ReviewRunCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
 import {
   executeReviewTasks,
@@ -42,10 +47,8 @@ import { prepareVerifications, resolvePreparedCriteria } from "./workflow-contin
 import {
   bootstrapReviewWorkspace,
   captureReviewerAuxiliaryModels,
-  materializeReviewWorkspaceWithScope,
   resolveReviewInput,
   reviewModeSnapshot,
-  reviewWorkspaceCleanupReason,
   targetRuleError,
 } from "./workflow-target.ts";
 
@@ -103,8 +106,9 @@ export interface RunReviewInput {
 
 /**
  * A Review that passed the start boundary: its target is frozen in a verified Review Workspace,
- * any configured Dependency Bootstrap has run, and its tasks are resolved. The owner must pass it
- * to {@link executePreparedReview}, which removes the workspace once every task is terminal.
+ * any configured Dependency Bootstrap has run, and its tasks are resolved. It owns the workspace:
+ * pass it to exactly one of {@link executePreparedReview} or {@link discardPreparedReview}, which
+ * both release it.
  */
 export interface PreparedReview {
   /** Execution settings without the original signal, progress callback, and pilot options. */
@@ -215,97 +219,77 @@ async function prepareReviewCore(
     content: [{ type: "text", text: "Freezing Review Workspace…" }],
     details: presentation,
   });
-  const materializedWorkspace = await materializeReviewWorkspaceWithScope(
-    snapshot,
-    scope,
-    input.signal,
-  );
-  if (materializedWorkspace.kind === "invalid") return materializedWorkspace;
-  const { workspace } = materializedWorkspace;
-
-  const trust = supiProjectTrustFor(input.cwd, input.projectTrusted ?? false);
-  const preparedCriteria = await resolvePreparedCriteria({
-    workspace,
-    cwd: input.cwd,
-    review,
-    scope,
-    trust,
-    projectProfileIds: input.projectProfileIds,
-    snapshot,
-    continuation: input.continuation,
-    capture: Boolean(input.capture),
-    signal: input.signal,
-  });
-  if (preparedCriteria.kind === "invalid") return preparedCriteria;
-  const { selection, criteriaDigests, criteriaIdentities, criteriaChanges } = preparedCriteria;
-
-  let verifications: Awaited<ReturnType<typeof prepareVerifications>>;
-  try {
-    verifications = await prepareVerifications(input, snapshot, workspace, preparedCriteria);
+  const { signal: _signal, onUpdate: _onUpdate, pilot: _pilot, ...request } = input;
+  return prepareInReviewWorkspace(snapshot, input.signal, async (workspace) => {
+    await validateReviewScope(snapshot, workspace.cwd, scope, input.signal);
+    const criteria = await resolvePreparedCriteria({
+      root: workspace.cwd,
+      cwd: input.cwd,
+      review,
+      scope,
+      trust: supiProjectTrustFor(input.cwd, input.projectTrusted ?? false),
+      projectProfileIds: input.projectProfileIds,
+      snapshot,
+      continuation: input.continuation,
+      capture: Boolean(input.capture),
+      signal: input.signal,
+    });
+    const verifications = await prepareVerifications(input, snapshot, workspace, criteria);
     input.signal?.throwIfAborted();
-  } catch (error) {
-    const warning = await workspace.cleanup();
-    input.signal?.throwIfAborted();
-    const reason = error instanceof Error ? error.message : "Could not prepare Fix Verification.";
-    return { kind: "invalid", reason: reviewWorkspaceCleanupReason(reason, warning) };
-  }
-
-  let dependencyBootstrapConfigured: boolean;
-  try {
-    dependencyBootstrapConfigured = await bootstrapReviewWorkspace({
+    const dependencyBootstrapConfigured = await bootstrapReviewWorkspace({
       cwd: workspace.cwd,
       command: input.bootstrapCommand,
       presentation,
       signal: input.signal,
       onUpdate: input.onUpdate,
     });
-  } catch {
-    await workspace.cleanup();
-    input.signal?.throwIfAborted();
-    return { kind: "invalid" as const, reason: "Configured Dependency Bootstrap failed." };
-  }
-
-  const measured = frozenPilot(input, snapshot, pilot);
-  if (measured.reason) {
-    const warning = await workspace.cleanup();
-    return { kind: "invalid", reason: reviewWorkspaceCleanupReason(measured.reason, warning) };
-  }
-  if (input.capture) {
-    input.capture.prepared = {
-      repositoryRoot: snapshot.repositoryRoot,
-      requestedTarget: snapshot.requestedTarget,
-      snapshot: {
-        target: snapshot.target,
-        diffHash: snapshot.diffHash,
-        matchesCommit: workspace.matchesCommit,
-      },
-      criteriaDigests,
-      criteriaIdentities,
-    };
-  }
-
-  const { signal: _signal, onUpdate: _onUpdate, pilot: _pilot, ...request } = input;
-  return {
-    kind: "prepared",
-    review: {
+    const measured = frozenPilot(input, snapshot, pilot);
+    if (measured.reason) throw new Error(measured.reason);
+    if (input.capture) {
+      input.capture.prepared = {
+        repositoryRoot: snapshot.repositoryRoot,
+        requestedTarget: snapshot.requestedTarget,
+        snapshot: {
+          target: snapshot.target,
+          diffHash: snapshot.diffHash,
+          matchesCommit: workspace.matchesCommit,
+        },
+        criteriaDigests: criteria.criteriaDigests,
+        criteriaIdentities: criteria.criteriaIdentities,
+      };
+    }
+    return {
       request,
       snapshot,
       review,
       scope,
       workspace,
       dependencyBootstrapConfigured,
-      ...selection,
+      ...criteria.selection,
       verifications,
-      criteriaChanges,
+      criteriaChanges: criteria.criteriaChanges,
       ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
       pilot: measured.pilot,
-    },
-  };
+    };
+  });
 }
 
 /**
- * Run the Reviewer Sessions of a prepared Review in its frozen workspace, then remove the workspace
- * once every Review Task is terminal. A cleanup failure becomes the result's cleanup warning.
+ * Give up a prepared Review that never started its Reviewer Sessions: settle its measurement and
+ * release the workspace. Returns the error to throw, with a warning if the release failed.
+ */
+export async function discardPreparedReview(
+  prepared: PreparedReview,
+  error: unknown,
+): Promise<unknown> {
+  prepared.pilot?.settleBeforeTaskExecution("failed");
+  return withReleaseWarning(error, await prepared.workspace.release());
+}
+
+/**
+ * Run the Reviewer Sessions of a prepared Review in its frozen workspace, then release the workspace
+ * once every Review Task is terminal. A failed release becomes the result's cleanup warning, or part
+ * of the error when execution itself failed.
  */
 export async function executePreparedReview(
   prepared: PreparedReview,
@@ -313,7 +297,6 @@ export async function executePreparedReview(
 ) {
   const { request, snapshot, review, scope, workspace, pilot } = prepared;
   let results: ReviewTaskResult[];
-  let cleanupWarning: Awaited<ReturnType<typeof workspace.cleanup>>;
   try {
     results = await executeMeasuredReviewTasks(pilot, () =>
       executeReviewTasks({
@@ -368,9 +351,10 @@ export async function executePreparedReview(
           : {}),
       }),
     );
-  } finally {
-    cleanupWarning = await workspace.cleanup();
+  } catch (error) {
+    throw withReleaseWarning(error, await workspace.release());
   }
+  const cleanupWarning = await workspace.release();
   const details = reviewBatchDetails(prepared, results, cleanupWarning);
   const usage = combineAgentRunUsage(results.map((result) => result.usage));
   pilot?.settleReview({ snapshot, results });

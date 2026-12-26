@@ -17,7 +17,7 @@ Apply [exact targets and modes](../../packages/supi-review/docs/adr/0014-use-exa
 - Committed change: require explicit `from` and check out exact `to`. Accept a root `from`, reject a root `to`. All-state batches reject explicit `from` and allow a root `to`.
 - Recompile the linked workspace through the canonical patch compiler. Record endpoints, uncommitted-change inclusion, expected and observed checkout, patch hashes and changed-path count in the receipt. Later caller edits cannot change Target Evidence.
 - With a before commit and changes, write a text diff beside the workspace and index each path's start line. Use a fixed relative path to `target.diff` in the packet for reproducible hashes. Hash the canonical `--binary` patch, not the reading aid.
-- Use disposable `@mrclrchtr/supi-agent-runtime/workspace` workspaces locked with `supi-agent:review:`. Review owns the compiler, diff and receipt mapping. Clean up best-effort; register `registerAgentCleanupCommand()` for manual `/supi-agent-cleanup` recovery rather than auto-pruning.
+- Use disposable `@mrclrchtr/supi-agent-runtime/workspace` workspaces locked with `supi-agent:review:`. Review owns the compiler, diff and receipt mapping. `src/workspace/review-workspace-owner.ts` owns the workspace during preparation: steps only throw their reason and never release it. Afterwards pass the prepared Review to exactly one of `executePreparedReview` or `discardPreparedReview`. Report every failed release with its recovery command. Register `registerAgentCleanupCommand()` for manual `/supi-agent-cleanup` recovery rather than auto-pruning.
 
 ## Submission grammar
 

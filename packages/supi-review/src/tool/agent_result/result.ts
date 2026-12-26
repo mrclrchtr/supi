@@ -130,6 +130,9 @@ export function collectReviewBatch(
   options: CollectReviewBatchOptions = {},
 ): AgentToolResult<Record<string, unknown>> {
   const { handle } = batch;
+  // An execution that broke off never completes; do not report it as still running.
+  const failure = handle.failure();
+  if (failure) throw failure;
   const outcome = handle.outcome();
   if (outcome) {
     const prepared =

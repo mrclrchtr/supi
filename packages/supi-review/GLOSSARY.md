@@ -30,8 +30,12 @@ _Avoid_: live worktree, per-reviewer checkout, child sandbox
 The compact post-materialization proof attached to every Review. It records the resolved states, uncommitted-change inclusion, expected and observed checkout, canonical patch hashes, and changed-path count after the linked worktree is reconstructed; it is evidence that children began from the selected target, not a post-review mutation audit.
 _Avoid_: workspace path, cleanup receipt, reviewer activity log
 
+**Review Workspace Release**:
+The automatic, one-time removal of a **Review Workspace** as soon as its **Review** no longer needs it, whether the **Review** finished, failed or was canceled. A failed release leaves the **Review Workspace** in place and is always reported with a recovery command.
+_Avoid_: cleanup, disposal, teardown
+
 **Review Workspace Cleanup**:
-The explicit recovery operation, shared with other Agent Workspace owners, that removes Review Workspaces left by interrupted or failed cleanup once their owning process has exited. Workspaces of an active or undeterminable owner are left alone, liveness is advisory, and each removal reports its own outcome.
+The explicit recovery operation, shared with other Agent Workspace owners, that removes Review Workspaces left by an interrupted process or a failed **Review Workspace Release** once their owning process has exited. Workspaces of an active or undeterminable owner are left alone, liveness is advisory, and each removal reports its own outcome.
 _Avoid_: automatic pruning, age-based cleanup, transactional cleanup
 
 **Dependency Bootstrap**:

@@ -112,7 +112,7 @@ beforeAll(async () => {
   const cwd = mkdtempSync(join(tmpdir(), "verification-protocol-"));
   fixture = await freeze(cwd);
   return async () => {
-    await fixture.workspace.cleanup();
+    await fixture.workspace.release();
     rmSync(cwd, { recursive: true, force: true });
   };
 });

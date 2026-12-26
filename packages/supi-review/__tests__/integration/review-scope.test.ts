@@ -159,7 +159,7 @@ describe("runReview batch Review Scope", () => {
         "visible recreation\n",
       );
     } finally {
-      await workspace.cleanup();
+      await workspace.release();
     }
 
     const outcome = await runReview({

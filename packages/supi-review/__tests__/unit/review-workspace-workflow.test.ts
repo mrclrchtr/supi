@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  cleanup: vi.fn(),
   materialize: vi.fn(),
+  release: vi.fn(),
   resolveReviewSnapshot: vi.fn(),
   runReviewer: vi.fn(),
 }));
@@ -31,11 +31,11 @@ const snapshot: ReviewSnapshot = {
 const model = { canonicalId: "provider/model", model: {} } as ReviewModelSelection;
 
 describe("runReview Review Workspace boundary", () => {
-  it("shares one frozen workspace across concurrent tasks and cleans it after child completion", async () => {
+  it("shares one frozen workspace across concurrent tasks and releases it after child completion", async () => {
     mocks.resolveReviewSnapshot.mockResolvedValue(snapshot);
     mocks.materialize.mockResolvedValue({
       cwd: "/frozen",
-      cleanup: mocks.cleanup,
+      release: mocks.release,
       receipt: {
         status: "verified",
         fromCommit: "a".repeat(40),
@@ -70,7 +70,7 @@ describe("runReview Review Workspace boundary", () => {
     expect(mocks.materialize).toHaveBeenCalledOnce();
     expect(mocks.runReviewer).toHaveBeenCalledTimes(2);
     expect(mocks.runReviewer).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/frozen" }));
-    expect(mocks.cleanup).toHaveBeenCalledOnce();
+    expect(mocks.release).toHaveBeenCalledOnce();
   });
 
   it("sanitizes the workspace startup reason while retaining the original error as cause", async () => {

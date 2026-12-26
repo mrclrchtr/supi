@@ -7,7 +7,7 @@ import { runDependencyBootstrap } from "@mrclrchtr/supi-agent-runtime/workspace"
 import { isRootCommit, resolveReviewSnapshot } from "../../git.ts";
 import { resolveGitRepositoryRoot } from "../../git-command.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
-import { normalizeReviewScope, validateReviewScope } from "../../review-scope.ts";
+import { normalizeReviewScope } from "../../review-scope.ts";
 import { normalizeReviewTarget, reviewTargetEndpoints } from "../../target/input.ts";
 import { resolveReviewTargetEndpoint } from "../../target/resolve.ts";
 import type {
@@ -17,62 +17,12 @@ import type {
   ReviewTargetSpec,
   ReviewTask,
 } from "../../types.ts";
-import {
-  materializeReviewWorkspace,
-  type ReviewWorkspace,
-  type ReviewWorkspaceCleanupWarning,
-} from "../../workspace/review-workspace.ts";
 import type { ReviewedSnapshot, ReviewRunContinuation } from "./checkpoint-types.ts";
 import type { ReviewExecutionProgressDetails, ReviewExecutionUpdate } from "./execution.ts";
 
 function snapshotErrorReason(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "Could not resolve the Review Target.";
-}
-
-function workspaceFailureReason(error: unknown): string {
-  if (error instanceof Error && error.message.startsWith("Review Workspace ")) {
-    return error.message;
-  }
-  return "Could not create the Review Workspace.";
-}
-
-/** Keep the cleanup warning and recovery command on an invalid Review reason. */
-export function reviewWorkspaceCleanupReason(
-  reason: string,
-  cleanupWarning?: ReviewWorkspaceCleanupWarning,
-): string {
-  return cleanupWarning
-    ? `${reason} Review Workspace cleanup warning: ${cleanupWarning.message} Recovery: ${cleanupWarning.recoveryCommand}`
-    : reason;
-}
-
-type MaterializedReviewWorkspace =
-  | { kind: "ready"; workspace: ReviewWorkspace }
-  | { kind: "invalid"; reason: string; cause?: unknown };
-
-/** Materialize the frozen after state and validate its batch Review Scope before fan-out. */
-export async function materializeReviewWorkspaceWithScope(
-  snapshot: ReviewSnapshot,
-  scope: ReviewScope,
-  signal?: AbortSignal,
-): Promise<MaterializedReviewWorkspace> {
-  let workspace: ReviewWorkspace;
-  try {
-    workspace = await materializeReviewWorkspace(snapshot, signal);
-  } catch (error) {
-    signal?.throwIfAborted();
-    return { kind: "invalid", reason: workspaceFailureReason(error), cause: error };
-  }
-  try {
-    await validateReviewScope(snapshot, workspace.cwd, scope, signal);
-  } catch (error) {
-    const cleanupWarning = await workspace.cleanup();
-    signal?.throwIfAborted();
-    const reason = error instanceof Error ? error.message : "Could not validate the Review Scope.";
-    return { kind: "invalid", reason: reviewWorkspaceCleanupReason(reason, cleanupWarning) };
-  }
-  return { kind: "ready", workspace };
 }
 
 /** Run the configured command once before reviewers share the workspace. */
@@ -89,7 +39,11 @@ export async function bootstrapReviewWorkspace(input: {
     content: [{ type: "text", text: "Bootstrapping dependencies…" }],
     details: input.presentation,
   });
-  await runDependencyBootstrap(input.cwd, command, input.signal);
+  try {
+    await runDependencyBootstrap(input.cwd, command, input.signal);
+  } catch (error) {
+    throw new Error("Configured Dependency Bootstrap failed.", { cause: error });
+  }
   return true;
 }
 

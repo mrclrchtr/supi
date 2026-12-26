@@ -66,7 +66,7 @@ describe("Review Workspace cleanup", () => {
     // A read-only workspace directory makes `git worktree remove` fail.
     chmodSync(workspace.cwd, 0o555);
     try {
-      const warning = await workspace.cleanup();
+      const warning = await workspace.release();
       expect(warning?.workspacePath).toBe(workspace.cwd);
       expect(warning?.message).toContain("/supi-agent-cleanup");
       expect(warning?.recoveryCommand).toContain("git worktree remove --force");
@@ -83,7 +83,7 @@ describe("Review Workspace cleanup", () => {
     try {
       expect(git(cwd, "worktree", "list", "--porcelain")).toContain(`locked supi-agent:review:`);
     } finally {
-      await workspace.cleanup();
+      await workspace.release();
     }
   });
 });

@@ -22,6 +22,8 @@ export interface ReviewBatchHandle extends RunBatchHandle<ReviewTaskResult> {
   readonly result: Promise<CompletedReviewOutcome>;
   /** The complete Review, once {@link result} resolved. */
   outcome(): CompletedReviewOutcome | undefined;
+  /** Why the Review ended without an outcome, once {@link result} rejected. */
+  failure(): Error | undefined;
   /** Review details with the finished task results only, for a collection before completion. */
   partialDetails(): ReviewBatchDetails;
 }
@@ -51,6 +53,7 @@ export function startReviewBatch(
     ? AbortSignal.any([abort.signal, options.signal])
     : abort.signal;
   let outcome: CompletedReviewOutcome | undefined;
+  let failure: Error | undefined;
   const result = executePreparedReview(prepared, {
     signal: stopSignal,
     batch: {
@@ -61,10 +64,16 @@ export function startReviewBatch(
         options.onTaskResult(batchId, taskResult);
       },
     },
-  }).then((completed) => {
-    outcome = completed;
-    return completed;
-  });
+  }).then(
+    (completed) => {
+      outcome = completed;
+      return completed;
+    },
+    (error: unknown) => {
+      failure = error instanceof Error ? error : new Error(String(error));
+      throw failure;
+    },
+  );
   let stopping: Promise<void> | undefined;
   const results = () => tasks.flatMap((task) => finished.get(task.taskId) ?? []);
   const partialBase = {
@@ -77,6 +86,7 @@ export function startReviewBatch(
     tasks,
     result,
     outcome: () => outcome,
+    failure: () => failure,
     partialDetails: () => ({ ...partialBase, results: results() }),
     snapshot: () => ({ results: results() }),
     stop: () => {

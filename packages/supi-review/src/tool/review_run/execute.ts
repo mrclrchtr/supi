@@ -6,6 +6,7 @@ import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
 import { beginReviewPilot } from "../../pilot/measure.ts";
 import type { ReviewInput, ReviewScope } from "../../types.ts";
+import { withReleaseWarning } from "../../workspace/review-workspace-owner.ts";
 import {
   additionalReview,
   planSecondOpinions,
@@ -46,7 +47,12 @@ import {
   type ResolvedReviewSelection,
   resolveSelectionWithPendingClaims,
 } from "./task-selection.ts";
-import { prepareReview, type RunReviewInput, runReview } from "./workflow.ts";
+import {
+  discardPreparedReview,
+  prepareReview,
+  type RunReviewInput,
+  runReview,
+} from "./workflow.ts";
 
 export type { RunReviewExecuteOptions } from "./execute-support.ts";
 
@@ -124,12 +130,10 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
       },
     });
   } catch (error) {
-    if (handle) await handle.stop();
-    else {
-      prepared.review.pilot?.settleBeforeTaskExecution("failed");
-      await prepared.review.workspace.cleanup();
-    }
-    throw error;
+    if (!handle) throw await discardPreparedReview(prepared.review, error);
+    // The started Review releases its workspace itself.
+    await handle.stop();
+    throw withReleaseWarning(error, handle.outcome()?.details.cleanupWarning);
   }
   if (!handle) throw new Error("The Background Review did not start.");
   start.indicator?.trackBackground(handle, ctx);

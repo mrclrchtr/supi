@@ -69,7 +69,7 @@ describe("Review Workspace materialization", () => {
       "untracked.txt",
     ]);
     expect(readFileSync(join(workspace.cwd, "untracked.txt"), "utf8")).toBe("also reviewed\n");
-    await workspace.cleanup();
+    await workspace.release();
   });
 
   it("preserves invalid UTF-8 bytes in a text patch", async () => {
@@ -84,7 +84,7 @@ describe("Review Workspace materialization", () => {
       expect(readFileSync(join(workspace.cwd, "tracked.txt"))).toEqual(expected);
       expect(workspace.receipt.observedDiffHash).toBe(snapshot.diffHash);
     } finally {
-      await workspace.cleanup();
+      await workspace.release();
     }
   });
 
@@ -106,7 +106,7 @@ describe("Review Workspace materialization", () => {
     });
     expect(git(workspace.cwd, "status", "--porcelain")).toBe("");
     expect(readFileSync(join(workspace.cwd, "tracked.txt"), "utf8")).toBe("committed\n");
-    await workspace.cleanup();
+    await workspace.release();
   });
 
   it.each([
@@ -151,7 +151,7 @@ describe("Review Workspace materialization", () => {
           "target.diff",
         );
       } finally {
-        await workspace.cleanup();
+        await workspace.release();
       }
     },
   );

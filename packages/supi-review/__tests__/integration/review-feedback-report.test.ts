@@ -237,6 +237,7 @@ function partialBatch(details: ReviewBatchDetails, batchId = "partial-batch"): R
     result: new Promise<never>(() => undefined),
     tasks: details.review.tasks.map((entry) => ({ taskId: entry.id, mode: entry.mode })),
     outcome: () => undefined,
+    failure: () => undefined,
     partialDetails: () => details,
     snapshot: () => ({ results: details.results }),
     stop: async () => undefined,

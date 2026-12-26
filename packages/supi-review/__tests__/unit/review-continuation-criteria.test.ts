@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { TaskCriteria } from "../../src/target/criteria.ts";
 import {
   buildReviewCriteriaIdentity,
@@ -17,12 +17,6 @@ import {
   resolvePreparedCriteria,
 } from "../../src/tool/review_run/workflow-continuation.ts";
 import type { ReviewSnapshot, ReviewTask } from "../../src/types.ts";
-
-const cleanupWarning = {
-  workspacePath: "/tmp/review-workspace",
-  message: "Review Workspace cleanup failed; completed review findings remain valid.",
-  recoveryCommand: "git worktree remove --force '/tmp/review-workspace'",
-};
 
 const stateTask: ReviewTask = {
   id: "state",
@@ -203,21 +197,16 @@ describe("Review Criteria follow-up changes", () => {
         },
       ],
     };
-    const cleanup = vi.fn().mockResolvedValue(undefined);
-    const outcome = await resolveContinuationCriteria({
+    const outcome = resolveContinuationCriteria({
       continuation: continuationFor(stateTask, criteria, baseFiles),
       review: { tasks: [stateTask] },
       selection: {
         criteria: new Map([["state", changedCriteria]]),
         instructionFiles: baseFiles,
       },
-      workspace: { cleanup },
       computeDigests: true,
     });
 
-    expect(cleanup).not.toHaveBeenCalled();
-    expect(outcome).toMatchObject({ kind: "ready" });
-    if (outcome.kind !== "ready") return;
     expect(outcome.criteriaChanges?.get("state")).toEqual([
       expect.objectContaining({
         kind: "criteria-file",
@@ -395,22 +384,15 @@ describe("Review Criteria follow-up changes", () => {
     ]);
   });
 
-  it("fails explicitly and cleans up when the saved criteria identity is missing", async () => {
-    const cleanup = vi.fn().mockResolvedValue(cleanupWarning);
-    const outcome = await resolveContinuationCriteria({
-      continuation: { repositoryRoot: "/repo", tasks: new Map() },
-      review: { tasks: [stateTask] },
-      selection: { criteria: new Map(), instructionFiles: { indexed: [], deleted: [] } },
-      workspace: { cleanup },
-      computeDigests: true,
-    });
-
-    expect(cleanup).toHaveBeenCalledOnce();
-    expect(outcome).toMatchObject({ kind: "invalid" });
-    if (outcome.kind !== "invalid") return;
-    expect(outcome.reason).toContain("saved Review Criteria identity");
-    expect(outcome.reason).toContain(`cleanup warning: ${cleanupWarning.message}`);
-    expect(outcome.reason).toContain(`Recovery: ${cleanupWarning.recoveryCommand}`);
+  it("fails explicitly when the saved criteria identity is missing", () => {
+    expect(() =>
+      resolveContinuationCriteria({
+        continuation: { repositoryRoot: "/repo", tasks: new Map() },
+        review: { tasks: [stateTask] },
+        selection: { criteria: new Map(), instructionFiles: { indexed: [], deleted: [] } },
+        computeDigests: true,
+      }),
+    ).toThrow(/saved Review Criteria identity/);
   });
 
   it("requires an admitted project override instead of substituting packaged defaults", async () => {
@@ -459,9 +441,8 @@ describe("Review Criteria follow-up changes", () => {
         ],
       ]),
     };
-    const cleanup = vi.fn().mockResolvedValue(undefined);
     const base = {
-      workspace: { cwd: temp, cleanup },
+      root: temp,
       cwd: temp,
       review: { tasks: [projectTask] },
       scope: {},
@@ -470,20 +451,15 @@ describe("Review Criteria follow-up changes", () => {
       continuation,
     };
 
-    const rejected = await resolvePreparedCriteria({ ...base, projectProfileIds: [] });
-    expect(rejected).toMatchObject({
-      kind: "invalid",
-      reason: expect.stringMatching(/project profile override.*packaged defaults/i),
-    });
-    expect(cleanup).toHaveBeenCalledOnce();
+    await expect(resolvePreparedCriteria({ ...base, projectProfileIds: [] })).rejects.toThrow(
+      /project profile override.*packaged defaults/i,
+    );
 
     const ready = await resolvePreparedCriteria({
       ...base,
       projectProfileIds: ["standards"],
       capture: true,
     });
-    expect(ready.kind).toBe("ready");
-    if (ready.kind !== "ready") return;
     expect(ready.criteriaIdentities.get("change")?.profile).toMatchObject({
       id: "standards",
       origin: "project",
@@ -491,40 +467,10 @@ describe("Review Criteria follow-up changes", () => {
     });
   });
 
-  it("propagates the cleanup warning when criteria resolution fails", async () => {
-    temp = mkdtempSync(join(tmpdir(), "supi-review-criteria-"));
-    const cleanup = vi.fn().mockResolvedValue(cleanupWarning);
-    const outcome = await resolvePreparedCriteria({
-      workspace: { cwd: temp, cleanup },
-      cwd: temp,
-      review: {
-        tasks: [
-          {
-            id: "state",
-            mode: "state",
-            instructions: "Review.",
-            sources: [{ path: "missing.md" }],
-          },
-        ],
-      },
-      scope: {},
-      trust: supiProjectTrustFor(temp, false),
-      snapshot: { ...snapshot, repositoryRoot: temp },
-    });
-
-    expect(cleanup).toHaveBeenCalledOnce();
-    expect(outcome).toMatchObject({ kind: "invalid" });
-    if (outcome.kind !== "invalid") return;
-    expect(outcome.reason).toContain("Missing review file");
-    expect(outcome.reason).toContain(`cleanup warning: ${cleanupWarning.message}`);
-    expect(outcome.reason).toContain(`Recovery: ${cleanupWarning.recoveryCommand}`);
-  });
-
   it("computes criteria identity and digest only when a consumer requested it", async () => {
     temp = mkdtempSync(join(tmpdir(), "supi-review-criteria-"));
-    const cleanup = vi.fn().mockResolvedValue(undefined);
     const options = {
-      workspace: { cwd: temp, cleanup },
+      root: temp,
       cwd: temp,
       review: { tasks: [{ id: "state", mode: "state" as const, instructions: "Review." }] },
       scope: {},
@@ -533,15 +479,11 @@ describe("Review Criteria follow-up changes", () => {
     };
 
     const unrequested = await resolvePreparedCriteria(options);
-    expect(unrequested.kind).toBe("ready");
-    if (unrequested.kind !== "ready") return;
     expect(unrequested.criteriaDigests.size).toBe(0);
     expect(unrequested.criteriaIdentities.size).toBe(0);
     expect(unrequested.criteriaChanges).toBeUndefined();
 
     const requested = await resolvePreparedCriteria({ ...options, capture: true });
-    expect(requested.kind).toBe("ready");
-    if (requested.kind !== "ready") return;
     expect(requested.criteriaDigests.get("state")).toMatch(/^[0-9a-f]{64}$/);
     expect(requested.criteriaIdentities.get("state")).toEqual({
       packaged: [],

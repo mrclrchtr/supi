@@ -97,7 +97,7 @@ it("keeps the integration change and criteria visible while focusing on the froz
       { kind: "packaged-criteria", path: "spec.md", status: "added" },
     ]);
   } finally {
-    await workspace.cleanup();
+    await workspace.release();
   }
 });
 
@@ -137,7 +137,7 @@ it("uses the direct predecessor, not the original after commit, and rejects unve
       });
     }
   } finally {
-    await workspace.cleanup();
+    await workspace.release();
   }
 });
 
@@ -173,7 +173,7 @@ it("focuses a clean same-parent amendment on the correction, not the integration
       expect((await buildVerificationDelta(candidate)).kind).toBe("full_review_required");
     }
   } finally {
-    await workspace.cleanup();
+    await workspace.release();
   }
 });
 
@@ -206,7 +206,7 @@ it.each(["message only", "rebase", "merge"])("does not verify a %s rewrite", asy
         reason: expect.stringMatching(/no code changes.*verdict.*not/i),
       });
   } finally {
-    await workspace.cleanup();
+    await workspace.release();
   }
 });
 
@@ -227,7 +227,7 @@ it("requires full review when a rewrite drops the predecessor even if its patch 
     });
     expect(result.kind).toBe("full_review_required");
   } finally {
-    await workspace.cleanup();
+    await workspace.release();
   }
 });
 
@@ -257,7 +257,7 @@ it("does not narrow a different assignment, repository, base, mode or mismatched
       expect((await buildVerificationDelta(candidate)).kind).toBe("full_review_required");
     }
   } finally {
-    await workspace.cleanup();
+    await workspace.release();
   }
 });
 
@@ -279,7 +279,7 @@ it("does not turn a lost workspace into an assessment decision", async () => {
     await expect(build()).rejects.toMatchObject({ code: 128 });
   } finally {
     renameSync(`${link}.hidden`, link);
-    await workspace.cleanup();
+    await workspace.release();
   }
   await expect(build()).rejects.toMatchObject({ code: "ENOENT" });
 });

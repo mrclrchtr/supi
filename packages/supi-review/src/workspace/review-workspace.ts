@@ -4,6 +4,8 @@ import {
   AgentWorkspaceError,
   type AgentWorkspaceErrorCode,
   type AgentWorkspaceReceipt,
+  AgentWorkspaceReleaseError,
+  type AgentWorkspaceReleaseFailure,
   createDisposableWorkspace,
   type DisposableAgentWorkspace,
 } from "@mrclrchtr/supi-agent-runtime/workspace";
@@ -29,7 +31,22 @@ export interface ReviewWorkspace {
   matchesCommit: boolean;
   /** Present when the target has a before commit and at least one changed path. */
   targetDiff?: ReviewTargetDiffFile;
-  cleanup(): Promise<ReviewWorkspaceCleanupWarning | undefined>;
+  /** Remove the workspace once; a failure is reported only by the first call. */
+  release(): Promise<ReviewWorkspaceCleanupWarning | undefined>;
+}
+
+/** Parent-facing warning for a Review Workspace that could not be released. */
+export function reviewWorkspaceCleanupWarning(
+  failure: AgentWorkspaceReleaseFailure,
+): ReviewWorkspaceCleanupWarning {
+  return {
+    workspacePath: failure.workspacePath,
+    // /supi-agent-cleanup leaves workspaces of a running owner alone, so it applies only
+    // after this Pi session ends; the recovery command works immediately.
+    message:
+      "Review Workspace cleanup failed; completed review findings remain valid. Run the recovery command now, or /supi-agent-cleanup after this Pi session ends.",
+    recoveryCommand: failure.recoveryCommand,
+  };
 }
 
 function workspaceHead(snapshot: ReviewSnapshot): string {
@@ -54,6 +71,8 @@ const FREEZE_FAILURES: Partial<Record<AgentWorkspaceErrorCode, string>> = {
 };
 
 function reviewFreezeError(error: unknown): unknown {
+  if (error instanceof AgentWorkspaceReleaseError)
+    return new AgentWorkspaceReleaseError(reviewFreezeError(error.cause), error.failure);
   if (!(error instanceof AgentWorkspaceError)) return error;
   const message = FREEZE_FAILURES[error.code];
   return message ? new Error(message) : error;
@@ -140,6 +159,8 @@ async function matchesReviewedCommit(
  * Filesystem targets replay one already-hashed canonical patch over the exact
  * freeze base and stage it so each Reviewer Session sees the frozen after state.
  * Verification re-reads the workspace through the canonical patch compiler.
+ * A failure releases the workspace; if that fails too, it rejects with an
+ * {@link AgentWorkspaceReleaseError} around the original error.
  */
 export async function materializeReviewWorkspace(
   snapshot: ReviewSnapshot,
@@ -176,8 +197,8 @@ export async function materializeReviewWorkspace(
     matchesCommit = await matchesReviewedCommit(cwd, snapshot, signal);
     targetDiff = await writeTargetDiff(snapshot, workspace.parentDirectory, cwd, signal);
   } catch (error) {
-    await workspace.release();
-    throw error;
+    const failure = await workspace.release();
+    throw failure ? new AgentWorkspaceReleaseError(error, failure) : error;
   }
 
   return {
@@ -185,17 +206,9 @@ export async function materializeReviewWorkspace(
     receipt: reviewReceipt(snapshot, workspace.receipt),
     matchesCommit,
     ...(targetDiff ? { targetDiff } : {}),
-    async cleanup() {
+    async release() {
       const failure = await workspace.release();
-      if (!failure) return undefined;
-      return {
-        workspacePath: failure.workspacePath,
-        // /supi-agent-cleanup leaves workspaces of a running owner alone, so it applies only
-        // after this Pi session ends; the recovery command works immediately.
-        message:
-          "Review Workspace cleanup failed; completed review findings remain valid. Run the recovery command now, or /supi-agent-cleanup after this Pi session ends.",
-        recoveryCommand: failure.recoveryCommand,
-      };
+      return failure && reviewWorkspaceCleanupWarning(failure);
     },
   };
 }
