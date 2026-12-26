@@ -8,6 +8,8 @@
 
 - The `general` and `full` agents now check uncertain scope before editing and report a smaller alternative when the work exceeds the assignment.
 
+- Returning to a point before collection keeps background results available through `agent_result`. Collect them before continuing the conversation.
+
 - Agent calls and completion notices show short batch IDs. Task rows highlight the model.
 
 - `agent_result` no longer queues redundant completion notices while waiting for the whole batch or storing its results.

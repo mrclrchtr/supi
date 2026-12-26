@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-processes",
-  "version": "22.0.0",
+  "version": "23.0.0",
   "description": "Run background Bash commands in Pi, follow live logs, and collect results after a notice",
   "license": "MIT",
   "repository": {

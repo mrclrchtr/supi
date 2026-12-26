@@ -4,6 +4,8 @@
 
 - Running previews now show elapsed time. Compact rows keep file paths readable when arguments are clipped and prioritize Bash batch failure counts in narrow terminals.
 
+- Clipped batches retain command outcomes, and exported results keep their status. Command history stays separate between sessions.
+
 - Compact Codemode rows now show the script's opening comment and status instead of source code, shorten file paths, and highlight individual Bash command failures for recent batches.
 
 ## [22.0.0]

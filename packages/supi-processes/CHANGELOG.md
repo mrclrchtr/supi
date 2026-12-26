@@ -4,7 +4,7 @@
 
 - Providers that match the entire command against its schema can now generate multi-character background commands.
 
-- Follow background commands by label and short ID. Results show elapsed time and a brief failure preview; expand for the available output.
+- Follow background commands by label and short ID. Expand a launch to see the Bash command. Results show elapsed time and a brief failure preview; expand for the available output.
 
 ## [22.0.0]
 

@@ -18,7 +18,7 @@
 
 - Canceling a review now stops the dependency bootstrap process tree before releasing the worktree. If a background review leaves a worktree behind and you quit before collecting the recovery command, Pi prints it to the terminal.
 
-- You can now resume a timed-out review or a second opinion interrupted by a temporary provider outage. Only the interrupted reviewer runs again. A second opinion keeps its original model even if you change or remove its slot.
+- After a timeout or temporary provider outage, resume just the interrupted reviewer on the original snapshot. Collect background results first. Resuming a primary review sends saved inspection history to the currently configured reviewer provider, even if it changed. A second opinion keeps its original model even if you change or remove its slot ([#878](https://github.com/mrclrchtr/supi/issues/878), [#938](https://github.com/mrclrchtr/supi/issues/938)).
 
 - With Review pilot on, the agent can now start a background review and all selected second opinions in one call. Each extra gets the same assignment and a separate report. Expand the compact start summary for full commit hashes, provider names and batch IDs. If one slot fails to start, you can still collect reviews that started.
 
@@ -31,7 +31,6 @@
 
 - The built-in `standards` reviewer now checks whether existing documentation, tool descriptions or skills contradict a new or changed workflow.
 
-- Fix Verification shows the full escalation reason in the overview and explains why a message-only amend cannot inherit a verdict.
 - Fix Verification shows the full escalation reason in the overview. A message-only amend now shows a warning explaining why the verdict cannot carry over, even when collapsed.
 
 - Fix Verification can now check an amended commit against the previously reviewed tip when both share the same sole parent. It requires a review checkpoint and unchanged criteria. Unrelated edits require full review; verification remains partial.
@@ -40,7 +39,6 @@
 - **Breaking:** Review scope, finding locations and reviewer reads now treat a leading `@` as part of the path. Replace `@src/file.ts` with `src/file.ts` in saved requests and instructions unless the directory is named `@src`.
 
 - `review_run` can now use GitHub.com issue bodies or sections alongside repository files. It fetches each issue once per review with your `gh` credentials and refreshes it on follow-up. Selected text goes to reviewer providers and can be saved in your Pi session.
-- After a temporary provider outage, ask the agent to resume one interrupted reviewer on the same snapshot without repeating successful tasks. Collect background results first. Resuming sends saved inspection history to the currently configured reviewer provider, even if it changed ([#878](https://github.com/mrclrchtr/supi/issues/878)).
 - Reviewers with Codemode enabled now get a hint to locate relevant symbols or headings and return only the excerpts needed.
 
 - Review reports now explain recognized provider errors such as `ModelDeprecated` without quoting private error text. Second opinion slots show local availability, not provider health.

@@ -1,5 +1,41 @@
 # Changelog
 
+## [23.0.0](https://github.com/mrclrchtr/supi/compare/v22.0.0...v23.0.0) (2026-12-26)
+
+SuPi 23 adds resumable reviews and independent second opinions, makes command results easier to scan, and lets you reproduce retrospective reports.
+
+### ⚠ BREAKING CHANGES
+
+- **Review reports:** `review_run` and `agent_result` now return a compact index instead of inline summaries and finding descriptions. Update prompts and scripts to read the indicated report ranges for findings or the full report for summaries. Consumers of `structuredContent` need no changes. ([#898](https://github.com/mrclrchtr/supi/issues/898))
+- **Tool paths:** A leading `@` is now part of the name in tool paths and `resolveToolPath`. Replace `@src/file.ts` with `src/file.ts` unless the directory is named `@src`. For ambiguous recorded paths, Preview shows the stored image. Use `./@pics/photo.png` to open the current file.
+
+### Review
+
+- Choose a model and thinking level per review profile. Configure additional reviewers with their own time limits, or clear inherited settings for one project.
+- Request a standalone second opinion or enable the **Review pilot** to launch authorized reviewers alongside a committed change review. The pilot is off by default. When enabled, locally available slots can incur charges and send private evidence to their providers without another prompt. Compare findings, coverage and costs in the local report. ([#923](https://github.com/mrclrchtr/supi/issues/923), [#930](https://github.com/mrclrchtr/supi/issues/930))
+- Resume an interrupted reviewer on the original snapshot after a timeout or temporary provider outage without rerunning completed tasks. Second opinions keep their original model and get a submission reminder at 80% of their time limit. ([#878](https://github.com/mrclrchtr/supi/issues/878), [#938](https://github.com/mrclrchtr/supi/issues/938), [#937](https://github.com/mrclrchtr/supi/issues/937))
+- Verify fixes across all change tasks with one reference, including after an amend that keeps the same sole parent and review criteria. Results distinguish partial verification from a full review and explain when a new review is required. ([#912](https://github.com/mrclrchtr/supi/issues/912), [#922](https://github.com/mrclrchtr/supi/issues/922), [#906](https://github.com/mrclrchtr/supi/issues/906))
+- Use GitHub issue bodies or selected sections as review criteria. SuPi fetches each issue once per review with your `gh` credentials and refreshes it on follow-up. Selected text goes to reviewer providers and may be saved in your session. ([#877](https://github.com/mrclrchtr/supi/issues/877))
+- The standards reviewer checks workflow changes against existing guidance. Supported models use stricter submission formats, and provider errors explain model failures without quoting private messages.
+
+### Agents & terminal
+
+- Agents check unclear scope before editing and suggest a smaller assignment when needed. Returning to an earlier session branch preserves pending results for collection. ([#883](https://github.com/mrclrchtr/supi/issues/883))
+- Failed review batches return finished reports and usage. If cleanup fails, SuPi identifies leftover worktrees and gives recovery commands. Canceling setup stops child processes too.
+- Compact rows show process outcomes and the models behind agent, review and consultation results. Expand a process to see the command. Codemode highlights failed Bash commands even in clipped batches and preserves status in exports.
+- Background commands and review text no longer get restricted to one character on providers that match entire fields against their schemas. Land progress stays visible with `--timeout` and `--retries`.
+
+### Code Intelligence & retrospectives
+
+- `code_health` detects eligible files added between startup and the first directory refresh. It warns when the initial inventory was unavailable. Check changed files individually for fresh diagnostics. ([#913](https://github.com/mrclrchtr/supi/issues/913), [#931](https://github.com/mrclrchtr/supi/issues/931))
+- `gather-retrospectives` computes metrics from a fixed selection, checks sampled findings against report text and replays counts and citations locally without another model call. On request, it compares recurring findings with issues and commits. ([#918](https://github.com/mrclrchtr/supi/issues/918), [#919](https://github.com/mrclrchtr/supi/issues/919), [#920](https://github.com/mrclrchtr/supi/issues/920), [#921](https://github.com/mrclrchtr/supi/issues/921))
+
+### Skills & runtime
+
+- The commit skill reuses verified edits and retrieves missing staged diff content. The code review skill loads follow-up guidance only for repeated reviews. ([#846](https://github.com/mrclrchtr/supi/issues/846), [#934](https://github.com/mrclrchtr/supi/issues/934), [#935](https://github.com/mrclrchtr/supi/issues/935))
+- With Codemode active, agents look up symbols or headings before returning source excerpts. Suggestions for English messages stay in English. ([#848](https://github.com/mrclrchtr/supi/issues/848))
+- Updated Pi to 1.12.0.
+
 ## [22.0.0](https://github.com/mrclrchtr/supi/compare/v21.1.0...v22.0.0) (2026-12-21)
 
 SuPi 22 adds background Bash commands, lets reviewers verify specific fixes, and moves compact Codemode rows from Extras to Codemode.

@@ -4,6 +4,7 @@
 
 - **Breaking:** The `debug` tool and `/supi-debug` command treat a leading `@` in `sessionFile` literally. Use `logs/session.jsonl` instead of `@logs/session.jsonl` for a file under `logs`.
 
+- `gather-retrospectives` computes metrics from a fixed selection and counts each run only once across tool families ([#919](https://github.com/mrclrchtr/supi/issues/919)).
 - Replay `gather-retrospectives` theme counts and citations from local evidence and analysis files without rescanning sessions or calling a model ([#920](https://github.com/mrclrchtr/supi/issues/920)).
 - Ask `gather-retrospectives` to check recurring findings against issues and commits in a separate read-only report ([#921](https://github.com/mrclrchtr/supi/issues/921)).
 - `gather-retrospectives` checks sampled hits against report text and qualifies or withholds unreliable theme counts ([#918](https://github.com/mrclrchtr/supi/issues/918)).

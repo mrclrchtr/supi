@@ -1,6 +1,6 @@
 {
   "name": "@mrclrchtr/supi-extras",
-  "version": "22.0.0",
+  "version": "23.0.0",
   "description": "Quality-of-life extras for the Pi coding agent: session capability controls, prompt stash, shortcuts, and activity indicators",
   "license": "MIT",
   "repository": {

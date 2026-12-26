@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.0.0]
+
+- Suggestions for English messages now stay in English instead of switching to German.
+
 ## [21.0.0]
 
 - **Breaking:** The global **Prompt suggestions** model setting now follows Pi's agent directory. **Migration:** If you use `--agent-dir` or `PI_CODING_AGENT_DIR`, copy the settings you want from `~/.pi/agent/supi/config.json` into `<agent-dir>/supi/config.json` and run `/reload`. The default path is unchanged.
