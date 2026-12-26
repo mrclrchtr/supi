@@ -20,8 +20,9 @@ export function renderOwnedResult(pi: ExtensionAPI, renderer: "renderResult" | "
     theme: Theme,
     context: { isError?: boolean } = {},
   ): Component => {
-    if (context.isError) return renderBatchError(result, theme);
     const details = result.details as Record<string, unknown> | undefined;
+    if (context.isError && details?.terminalFailure !== true)
+      return renderBatchError(result, theme);
     const collection = currentRunBatches(pi)?.collectionFor(
       details?.[RUN_BATCH_OWNER_KEY],
       details?.batchId,

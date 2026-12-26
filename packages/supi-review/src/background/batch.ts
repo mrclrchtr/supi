@@ -27,8 +27,8 @@ export interface ReviewBatchData {
 export type ReviewRunBatch = RunBatch<ReviewBatchHandle, ReviewBatchData>;
 
 /**
- * Whether a Background Review still has results or Usage to collect: it is incomplete, or a
- * successful stored collection on the active branch is missing a task or its Usage receipt.
+ * A running Review needs collection. After success or terminal failure, every task and its
+ * Usage must have been delivered on the active branch.
  */
 export function reviewNeedsCollection(
   batch: ReviewRunBatch,

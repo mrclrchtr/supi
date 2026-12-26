@@ -7,6 +7,7 @@ import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review
 import { beginReviewPilot } from "../../pilot/measure.ts";
 import type { ReviewBatchDetails, ReviewInput, ReviewScope } from "../../types.ts";
 import {
+  releaseWarningText,
   UnreleasedReviewWorkspaceError,
   withReleaseWarning,
 } from "../../workspace/review-workspace-owner.ts";
@@ -123,8 +124,13 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
           },
         });
         // A broken-off batch cannot deliver checkpoints, even for already finished tasks.
-        void handle.result.then((completed) => {
+        const started = handle;
+        void started.result.then((completed) => {
           if (!completed) for (const claim of claimsByTask.values()) claim.release();
+          // Session shutdown drops the batch before a caller can collect its warning.
+          if (!control.signal?.aborted) return;
+          const warning = batchWarning(started);
+          if (warning) ctx.ui.notify(releaseWarningText(warning), "warning");
         });
         return { result: Promise.resolve(handle) };
       },
@@ -133,17 +139,18 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
     if (!handle) throw await discardPreparedReview(prepared.review, error);
     // The started Review releases its workspace itself.
     await handle.stop();
-    const failure = handle.failure();
-    throw withReleaseWarning(
-      error,
-      failure instanceof UnreleasedReviewWorkspaceError
-        ? failure.cleanupWarning
-        : handle.outcome()?.details.cleanupWarning,
-    );
+    throw withReleaseWarning(error, batchWarning(handle));
   }
   if (!handle) throw new Error("The Background Review did not start.");
   start.indicator?.trackBackground(handle, ctx);
   return { handle, review: prepared.review };
+}
+
+function batchWarning(handle: ReviewBatchHandle) {
+  const failure = handle.failure();
+  return failure instanceof UnreleasedReviewWorkspaceError
+    ? failure.cleanupWarning
+    : handle.outcome()?.details.cleanupWarning;
 }
 
 /**

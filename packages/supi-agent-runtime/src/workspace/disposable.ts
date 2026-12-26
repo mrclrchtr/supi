@@ -139,16 +139,16 @@ async function removeWorktree(repositoryRoot: string, cwd: string): Promise<void
 }
 
 /**
- * Remove a disposable worktree and its parent, or leave both in place with recovery facts. Without
- * `repositoryRoot` Git holds no worktree to remove.
+ * Remove the registration (if any) and the parent, or return recovery facts for what remains.
  */
 async function releaseWorkspace(
-  repositoryRoot: string | undefined,
+  repositoryRoot: string,
   cwd: string,
   parentDirectory: string,
+  registered = true,
 ): Promise<AgentWorkspaceReleaseFailure | undefined> {
   try {
-    if (repositoryRoot) await removeWorktree(repositoryRoot, cwd);
+    if (registered) await removeWorktree(repositoryRoot, cwd);
     await rm(parentDirectory, { recursive: true, force: true });
     return undefined;
   } catch {
@@ -156,7 +156,7 @@ async function releaseWorkspace(
       workspacePath: cwd,
       // Git can deregister the worktree and still fail to delete its files, so `rm` must run anyway.
       // A failed unlock leaves a locked registration, which requires a second --force.
-      recoveryCommand: `git worktree remove --force --force ${shellQuote(cwd)}; rm -rf ${shellQuote(parentDirectory)}`,
+      recoveryCommand: `git -C ${shellQuote(repositoryRoot)} worktree remove --force --force ${shellQuote(cwd)}; rm -rf ${shellQuote(parentDirectory)}`,
     };
   }
 }
@@ -218,11 +218,7 @@ export async function createDisposableWorkspace(
       ]).catch(() => undefined);
       created = list === undefined || list.split("\0").includes(`worktree ${cwd}`);
     }
-    const failure = await releaseWorkspace(
-      created ? state.repositoryRoot : undefined,
-      cwd,
-      parentDirectory,
-    );
+    const failure = await releaseWorkspace(state.repositoryRoot, cwd, parentDirectory, created);
     throw failure ? new AgentWorkspaceReleaseError(error, failure) : error;
   }
 

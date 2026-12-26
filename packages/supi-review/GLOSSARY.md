@@ -35,7 +35,7 @@ The automatic, one-time removal of a **Review Workspace** as soon as its **Revie
 _Avoid_: cleanup, disposal, teardown
 
 **Review Workspace Cleanup**:
-The explicit recovery operation, shared with other Agent Workspace owners, that removes Review Workspaces left by an interrupted process or a failed **Review Workspace Release** once their owning process has exited. Workspaces of an active or undeterminable owner are left alone, liveness is advisory, and each removal reports its own outcome.
+The explicit recovery operation, shared with other Agent Workspace owners, that removes registered, marked Review Workspaces once their owning process has exited. For files left without a registration or marker, use the recovery command from the failed **Review Workspace Release**. Workspaces of an active or undeterminable owner are left alone, liveness is advisory, and each removal reports its own outcome.
 _Avoid_: automatic pruning, age-based cleanup, transactional cleanup
 
 **Dependency Bootstrap**:

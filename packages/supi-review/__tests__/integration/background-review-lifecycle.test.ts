@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
@@ -222,7 +222,7 @@ describe("stopping a Background Review", () => {
     const collected = await current.invoke("agent_result", { batchId, wait: true });
     expect(text(collected)).toContain("Review Workspace cleanup warning:");
     expect(text(collected)).toContain(
-      `Recovery: git worktree remove --force --force '${inputs.cwd}'`,
+      `Recovery: git -C '${realpathSync(current.ctx.cwd)}' worktree remove --force --force '${inputs.cwd}'`,
     );
     expect(collected.details).toMatchObject({
       cleanupWarning: { workspacePath: inputs.cwd },

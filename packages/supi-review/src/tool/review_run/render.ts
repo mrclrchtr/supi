@@ -285,6 +285,7 @@ export function renderRunResult(
 
 /** A Background Review start: tasks run on; the report arrives through agent_result. */
 function runningLabel(details: ReviewBatchDetails): string | undefined {
+  if ("terminalFailure" in details && details.terminalFailure === true) return "Review Failed";
   if (!("complete" in details) || details.complete !== false) return undefined;
   const pending = pendingReviewTasks(details);
   if (!pending.length) return "Finalizing Review";
@@ -342,6 +343,8 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   for (const { kind, text } of formatChangedCriteria(details.results, "overview")) {
     container.addChild(new Text(theme.fg(kind === "source" ? "dim" : "warning", text), 1, 0));
   }
+  if ("failureReason" in details && typeof details.failureReason === "string")
+    container.addChild(new Text(theme.fg("error", details.failureReason), 1, 0));
   if (details.cleanupWarning) {
     container.addChild(new Spacer(1));
     container.addChild(

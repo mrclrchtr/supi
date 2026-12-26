@@ -41,8 +41,7 @@ export function reviewWorkspaceCleanupWarning(
 ): ReviewWorkspaceCleanupWarning {
   return {
     workspacePath: failure.workspacePath,
-    message:
-      "Review Workspace cleanup failed; completed review findings remain valid. Run the recovery command now.",
+    message: "Review Workspace cleanup failed. Run the recovery command now.",
     recoveryCommand: failure.recoveryCommand,
   };
 }

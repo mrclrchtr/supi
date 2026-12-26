@@ -5,6 +5,7 @@ import type { ReviewBatchHandle } from "../../background/handle.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
+import { UnreleasedReviewWorkspaceError } from "../../workspace/review-workspace-owner.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { buildRunResult, REVIEWED_STATE_NOTE } from "../review_run/result.ts";
 import { reviewReportOutput } from "../review_run/structured.ts";
@@ -17,7 +18,7 @@ import { createReviewReport } from "../review-report.ts";
 
 /**
  * Early reports deliver results but intentionally leave tasks[] empty for Completion Notices.
- * Only successful stored reads on this branch count, even for tasks without Usage or a checkpoint.
+ * Stored deliveries include terminal failures, even for tasks without Usage or a checkpoint.
  */
 function deliveryFor(
   batchId: string,
@@ -134,17 +135,26 @@ export function collectReviewBatch(
   const failure = handle.failure();
   if (failure) {
     const partial = handle.partialDetails();
+    const unreleased = failure instanceof UnreleasedReviewWorkspaceError ? failure : undefined;
     const details = {
       ...partial,
+      ...(unreleased ? { cleanupWarning: unreleased.cleanupWarning } : {}),
       delivery: deliveryFor(handle.batchId, partial.results, options.branch).delivery,
     };
     const tasks = details.results.map(({ taskId, status }) => ({ taskId, status }));
     const { batchId } = handle;
-    const output = createReviewReport(details, { reviewedStateNote: REVIEWED_STATE_NOTE }, cwd);
-    const message = `Background Review ${batchId} failed: ${failure.message}`;
+    const reason = unreleased?.cause instanceof Error ? unreleased.cause.message : failure.message;
+    const output = createReviewReport(
+      details,
+      {
+        reviewedStateNote: REVIEWED_STATE_NOTE,
+        failure: `Background Review ${batchId} failed: ${reason}`,
+      },
+      cwd,
+    );
     return {
       isError: true,
-      content: [{ type: "text", text: `${message}\n\n${output.text}` }],
+      content: [{ type: "text", text: output.text }],
       structuredContent: {
         ...reviewReportOutput(details, { batchId, complete: false }),
         phase: "failed",
@@ -156,6 +166,7 @@ export function collectReviewBatch(
         tasks,
         complete: false,
         terminalFailure: true,
+        failureReason: reason,
         error: failure.message,
         output: output.reference,
       },

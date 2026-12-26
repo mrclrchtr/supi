@@ -96,7 +96,7 @@ function expectRecoverable(
 /** The warning a user or agent can read at the end of an error message or launch reason. */
 function visibleWarning(message: string) {
   const [, recoveryCommand, workspacePath] =
-    /Review Workspace cleanup warning: .* Recovery: (git worktree remove --force --force '([^']+)'; rm -rf '[^']+')/s.exec(
+    /Review Workspace cleanup warning: .* Recovery: (git -C '[^']+' worktree remove --force --force '([^']+)'; rm -rf '[^']+')/s.exec(
       message,
     ) ?? [];
   if (!recoveryCommand || !workspacePath)
@@ -192,7 +192,7 @@ describe("Review Workspace Release during preparation", () => {
     if (!warning) throw new Error("Missing recovery command.");
     unreleased.push(warning.workspacePath);
     expect(existsSync(warning.workspacePath)).toBe(true);
-    execFileSync("sh", ["-c", warning.recoveryCommand], { cwd: repo });
+    execFileSync("sh", ["-c", warning.recoveryCommand], { cwd: scratch });
     expect(reviewWorktrees(repo)).toEqual([]);
     expect(existsSync(dirname(warning.workspacePath))).toBe(false);
   });
@@ -293,6 +293,17 @@ describe("Review Workspace Release after preparation", () => {
     expectRecoverable(visibleWarning(error.message), current.ctx.cwd);
   });
 
+  it("reports a failed release during shutdown before the batch is discarded", async () => {
+    harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
+    const current = harness;
+    const notify = vi.spyOn(current.ctx.ui, "notify");
+    await current.invoke("review_run", { mode: "background", tasks: [task("alpha")] });
+    await waitForReviewers(current, 1);
+    await current.pi.emit("session_shutdown", { type: "session_shutdown" }, current.ctx);
+    const warning = notify.mock.calls.find(([message]) => message.includes("Recovery:"));
+    expectRecoverable(visibleWarning(warning?.[0] ?? ""), current.ctx.cwd);
+  });
+
   it("announces a Background Review that broke off and fails its collection", async () => {
     harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
     const current = harness;
@@ -312,6 +323,10 @@ describe("Review Workspace Release after preparation", () => {
       phase: "failed",
       error: expect.stringMatching(/^Packet failed\./),
     });
+    expect(result.details.cleanupWarning).toMatchObject(
+      visibleWarning(String(result.details.error)),
+    );
+    expect(result.content[0]).toMatchObject({ text: expect.stringContaining("# Review Failed") });
     const repeat = await current.invoke("agent_result", { batchId, wait: true });
     expect(repeat.structuredContent).toMatchObject({
       delivery: [{ taskId: "alpha", status: "repeat" }],

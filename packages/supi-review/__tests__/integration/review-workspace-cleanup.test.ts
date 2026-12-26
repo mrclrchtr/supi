@@ -69,7 +69,7 @@ describe("Review Workspace cleanup", () => {
       const warning = await workspace.release();
       expect(warning?.workspacePath).toBe(workspace.cwd);
       expect(warning?.message).toContain("Run the recovery command now.");
-      expect(warning?.recoveryCommand).toContain("git worktree remove --force");
+      expect(warning?.recoveryCommand).toContain("worktree remove --force");
     } finally {
       chmodSync(workspace.cwd, 0o755);
       rmSync(dirname(workspace.cwd), { recursive: true, force: true });

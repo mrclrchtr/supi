@@ -329,6 +329,8 @@ export interface ReviewBatchFormatOptions {
    * result appears in task order with `Status: running`.
    */
   readonly running?: boolean;
+  /** Reason the batch ended without a complete Review. */
+  readonly failure?: string;
 }
 
 /** Assemble the full report and its location-sorted index from the same finding blocks. */
@@ -337,12 +339,13 @@ export function formatReviewDelivery(
   options: ReviewBatchFormatOptions,
 ) {
   const executionId = details.executionId;
+  const terminal = options.failure ? `# Review Failed\n\n${options.failure}` : "# Review Finished";
   const lines = [
     options.running
       ? pendingReviewTasks(details).length
         ? "# Review Still Running"
         : "# Finalizing Review"
-      : "# Review Finished",
+      : terminal,
     "",
     ...(executionId ? [`Review ID: ${executionId}`] : []),
     ...verificationLines(details),
