@@ -9,7 +9,7 @@ project = "supi"
 cpu = 6
 
 [land]
-check = "mise exec -- hk check --all --quiet"
+check = "mise exec -- hk check --all --quiet --format jsonl"
 # The claim label of an issue goes once its closing commits land (docs/agents/triage-labels.md).
 remove-labels = ["claimed"]
 
