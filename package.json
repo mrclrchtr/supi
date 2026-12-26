@@ -35,7 +35,7 @@
     "lint": "biome lint .",
     "terraform:check": "mise run terraform-check",
     "terraform:lock": "mise exec -- tofu -chdir=infra/env/prod init -backend=false -upgrade -input=false && mise exec -- tofu -chdir=infra/env/prod providers lock -platform=linux_amd64 -platform=darwin_arm64",
-    "workflow:lint": "mise exec -- jactionlint",
+    "workflow:lint": "mise exec -- arbitre",
     "lint:fix": "biome lint --write .",
     "format": "biome format --write .",
     "format:check": "biome format .",

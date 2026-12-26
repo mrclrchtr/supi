@@ -76,7 +76,7 @@ jobs:
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.10
-          install_args: node pnpm hk gitleaks jactionlint shellcheck opentofu
+          install_args: node pnpm hk gitleaks arbitre shellcheck opentofu
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
       # The Hook Baseline's commitlint step runs node_modules/.bin/devkit commit-msg.

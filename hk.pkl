@@ -47,11 +47,11 @@ steps = (devkit.steps) {
     check = "node scripts/check-tool-result-placement.mjs {{files}}"
   }
 
-  // Configured in .github/jactionlint.yaml; runs ShellCheck on the run steps.
-  ["jactionlint"] {
+  // Configured in .github/arbitre.yaml; runs ShellCheck on the run steps.
+  ["arbitre"] {
     glob = List(".github/**/*.{yml,yaml}")
-    check = "jactionlint"
-    // jactionlint scans all workflows and local actions, not just the changed files.
+    check = "arbitre"
+    // arbitre scans all workflows and local actions, not just the changed files.
     cache = true
     cache_inputs = List(".github/**", ".mise.toml", "mise.lock", "hk.pkl")
   }
