@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- Canceling setup for a new agent worktree now stops the dependency bootstrap process tree instead of just its shell.
+
 - The `general` and `full` agents now check uncertain scope before editing and report a smaller alternative when the work exceeds the assignment.
 
 - Agent calls and completion notices show short batch IDs. Task rows highlight the model.

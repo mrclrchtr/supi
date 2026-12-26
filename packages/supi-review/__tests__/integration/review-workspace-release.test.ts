@@ -294,9 +294,49 @@ describe("Review Workspace Release after preparation", () => {
     expectRecoverable(visibleWarning(error.message), current.ctx.cwd);
   });
 
-  it("reports a failed release during shutdown before the batch is discarded", async () => {
+  it("writes recovery to the terminal when the TUI has stopped", async () => {
     harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
     const current = harness;
+    await current.invoke("review_run", { mode: "background", tasks: [task("alpha")] });
+    await waitForReviewers(current, 1);
+    using stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    await current.pi.emit("session_shutdown", { type: "session_shutdown" }, current.ctx);
+    const output = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expectRecoverable(visibleWarning(output), current.ctx.cwd);
+  });
+
+  it.each([false, true])(
+    "reports a finished batch's recovery at shutdown only if undelivered (collected: %s)",
+    async (collected) => {
+      harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
+      const current = harness;
+      const started = await current.invoke("review_run", {
+        mode: "background",
+        tasks: [task("alpha")],
+      });
+      const { batchId } = started.details;
+      await waitForReviewers(current, 1);
+      await submitReview(sdk, current, "alpha");
+      await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1), { timeout: 5_000 });
+      if (collected) {
+        const result = await current.invoke("agent_result", { batchId });
+        expectRecoverable(
+          result.details.cleanupWarning as ReviewWorkspaceCleanupWarning,
+          current.ctx.cwd,
+        );
+      }
+      using stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      await current.pi.emit("session_shutdown", { type: "session_shutdown" }, current.ctx);
+      const output = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");
+      if (collected) expect(output).not.toContain("Recovery:");
+      else expectRecoverable(visibleWarning(output), current.ctx.cwd);
+    },
+  );
+
+  it("notifies RPC about a failed release during shutdown", async () => {
+    harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
+    const current = harness;
+    Object.assign(current.ctx, { mode: "rpc" });
     const notify = vi.spyOn(current.ctx.ui, "notify");
     await current.invoke("review_run", { mode: "background", tasks: [task("alpha")] });
     await waitForReviewers(current, 1);

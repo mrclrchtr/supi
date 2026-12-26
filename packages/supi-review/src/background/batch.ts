@@ -1,9 +1,36 @@
-import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { type RunBatch, readResultCollection } from "@mrclrchtr/supi-agent-runtime/api";
 import type { PostReviewPolicy } from "../config.ts";
 import type { ReviewStoredTaskResult } from "../tool/review_run/checkpoint-types.ts";
 import type { CompletedReviewOutcome } from "../tool/review_run/result.ts";
+import type { ReviewWorkspaceCleanupWarning } from "../workspace/review-workspace.ts";
+import { releaseWarningText } from "../workspace/review-workspace-owner.ts";
 import type { ReviewBatchHandle } from "./handle.ts";
+
+/**
+ * Notify immediately, even when a branch change prevents collection. Pi stops rendering
+ * before shutdown, so print uncollected commands to the terminal when the TUI exits.
+ */
+export function reportUncollectedWarning(
+  ctx: ExtensionContext,
+  shutdown: AbortSignal,
+  batchId: string,
+  warning: ReviewWorkspaceCleanupWarning,
+): void {
+  const message = releaseWarningText(warning);
+  if (!shutdown.aborted || ctx.mode !== "tui") ctx.ui.notify(message, "warning");
+  if (ctx.mode !== "tui") return;
+
+  const report = () => {
+    const delivered = ctx.sessionManager.getEntries().some((entry) => {
+      const result = readResultCollection(entry);
+      return result?.batchId === batchId && result.taskIds.length > 0;
+    });
+    if (!delivered) process.stderr.write(`${message}\n`);
+  };
+  if (shutdown.aborted) report();
+  else shutdown.addEventListener("abort", report, { once: true });
+}
 
 /** Custom message type of Background Review Completion Notices. */
 export const REVIEW_COMPLETION_MESSAGE_TYPE = "supi-review-completion";

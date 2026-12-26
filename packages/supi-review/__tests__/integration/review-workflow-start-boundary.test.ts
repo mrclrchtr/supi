@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as packets from "../../src/target/packet.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
@@ -38,6 +39,48 @@ describe("Review start boundary", () => {
 
   afterEach(() => {
     rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it("drains the aborted sibling before releasing the shared workspace on packet failure", async () => {
+    writeFileSync(join(cwd, "tracked.txt"), "changed\n");
+    const prepared = await prepareReview({
+      cwd,
+      target: {},
+      review: { tasks: [changeTask, { ...changeTask, id: "sibling" }] },
+      reviewerModel: model,
+    });
+    if (prepared.kind !== "prepared") throw new Error("Expected a prepared Review.");
+
+    const release = vi.spyOn(prepared.review.workspace, "release");
+    const packet = vi.spyOn(packets, "buildReviewPacket").mockImplementationOnce(() => {
+      throw new Error("Packet failed.");
+    });
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let signal: AbortSignal | undefined;
+    mocks.runReviewer.mockImplementation(async (invocation) => {
+      signal = invocation.signal;
+      await gate;
+      return { kind: "canceled", modelId: model.canonicalId, diagnostics: invocation.diagnostics };
+    });
+
+    const execution = executePreparedReview(prepared.review).catch((error: unknown) => error);
+    try {
+      await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+      // Let the failure propagate while the canceled Reviewer is still unwinding.
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(release).not.toHaveBeenCalled();
+      expect(existsSync(prepared.review.workspace.cwd)).toBe(true);
+    } finally {
+      finish();
+      packet.mockRestore();
+      await execution;
+    }
+    expect(await execution).toMatchObject({ message: "Packet failed." });
+    expect(release).toHaveBeenCalledOnce();
+    expect(reviewWorktrees(cwd)).toEqual([]);
   });
 
   it("freezes the target before execution, so later edits stay out of the reviewed state", async () => {

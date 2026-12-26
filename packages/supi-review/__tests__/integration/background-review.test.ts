@@ -14,6 +14,7 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { reviewWorktrees } from "../helpers/git.ts";
+import { stateReview } from "../helpers/review-fixtures.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -35,6 +36,7 @@ interface RegisteredRenderer {
     result: unknown,
     options: { expanded: boolean; isPartial: boolean },
     theme: Theme,
+    context?: { isError: boolean },
   ): { render(width: number): string[] };
 }
 
@@ -133,6 +135,45 @@ describe("Background Review through registered tools", () => {
     expect(repeated.usage).toBeUndefined();
     expect(text(repeated)).toContain("## alpha");
     await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1));
+  });
+
+  it("renders a terminal agent_result error as a failed Review with expanded recovery details", async () => {
+    const current = await startHarness();
+    const agentResult = getTool(current.pi, "agent_result") as unknown as RegisteredRenderer;
+    const cleanupWarning = {
+      message: "Worktree is locked.",
+      workspacePath: "/tmp/frozen-review",
+      recoveryCommand: "git worktree remove /tmp/frozen-review",
+    };
+    const result = {
+      isError: true,
+      content: [{ type: "text", text: "Background Review failed." }],
+      details: {
+        ...stateReview,
+        runBatchOwner: "supi-review-completion",
+        batchId: "failed-batch",
+        complete: false,
+        terminalFailure: true,
+        failureReason: "Packet failed.",
+        cleanupWarning,
+        results: [],
+      },
+    };
+    const render = (expanded: boolean) =>
+      agentResult
+        .renderResult(result, { expanded, isPartial: false }, theme, { isError: result.isError })
+        .render(120)
+        .join("\n");
+
+    const collapsed = render(false);
+    expect(collapsed).toContain("Review Failed");
+    expect(collapsed).toContain("Workspace release failed");
+    expect(collapsed).not.toContain(cleanupWarning.workspacePath);
+    const expanded = render(true);
+    expect(expanded).toContain("Review Failed");
+    expect(expanded).toContain(result.details.failureReason);
+    expect(expanded).toContain(cleanupWarning.message);
+    expect(expanded).toContain(cleanupWarning.recoveryCommand);
   });
 
   it("keeps a Foreground Review awaited when mode is foreground", async () => {

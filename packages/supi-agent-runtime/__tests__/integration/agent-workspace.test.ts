@@ -547,16 +547,53 @@ describe("Agent Workspaces", () => {
       ).rejects.toThrow("Dependency Bootstrap failed.");
     });
 
-    it("rejects when it is aborted while running", async () => {
+    it("reports a spawn failure when the working directory is missing", async () => {
+      await expect(runDependencyBootstrap(join(scratch, "missing"), "exit 0")).rejects.toThrow(
+        "Dependency Bootstrap failed.",
+      );
+    });
+
+    it("stops a running descendant before rejecting cancellation", async () => {
+      writeFileSync(
+        join(scratch, "parent.cjs"),
+        `require('node:child_process').spawn(process.execPath, ['worker.cjs'], { stdio: 'ignore' });`,
+      );
+      writeFileSync(
+        join(scratch, "worker.cjs"),
+        `process.on('SIGTERM', () => {});
+         setTimeout(() => {}, 10000);
+         require('node:fs').writeFileSync('ready', String(process.pid));`,
+      );
       const controller = new AbortController();
       const run = runDependencyBootstrap(
         scratch,
-        `"${process.execPath}" -e "setTimeout(() => {}, 60000)"`,
+        `"${process.execPath}" parent.cjs`,
         controller.signal,
       );
-      setTimeout(() => controller.abort(), 50);
+      const ready = join(scratch, "ready");
+      try {
+        await vi.waitFor(() => expect(readFileSync(ready, "utf8")).toMatch(/^\d+$/), {
+          timeout: 5000,
+        });
+        const pid = Number(readFileSync(ready, "utf8"));
+        process.kill(pid, 0);
+        controller.abort();
+        await expect(run).rejects.toThrow("Dependency Bootstrap failed.");
 
-      await expect(run).rejects.toThrow("Dependency Bootstrap failed.");
+        if (process.platform === "linux") {
+          // A container's PID 1 may not have reaped the orphan yet.
+          try {
+            expect(readFileSync(`/proc/${pid}/status`, "utf8")).toMatch(/^State:\s+Z/m);
+          } catch (error) {
+            expect(error).toMatchObject({ code: "ENOENT" });
+          }
+        } else {
+          expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+        }
+      } finally {
+        controller.abort();
+        await run.catch(() => {});
+      }
     });
   });
 });

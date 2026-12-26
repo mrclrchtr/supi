@@ -1,4 +1,5 @@
 import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { reportUncollectedWarning } from "../../background/batch.ts";
 import { type ReviewBatchHandle, startReviewBatch } from "../../background/handle.ts";
 import type { ReviewBatchOwner } from "../../background/owner.ts";
 import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from "../../config.ts";
@@ -7,7 +8,6 @@ import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review
 import { beginReviewPilot } from "../../pilot/measure.ts";
 import type { ReviewBatchDetails, ReviewInput, ReviewScope } from "../../types.ts";
 import {
-  releaseWarningText,
   UnreleasedReviewWorkspaceError,
   withReleaseWarning,
 } from "../../workspace/review-workspace-owner.ts";
@@ -74,8 +74,8 @@ interface BackgroundReviewStart {
 
 /**
  * Start a Background Review: run the start boundary in the call, then hand the Reviewer Sessions
- * to the session as one Run Batch and return its handle. Setup failures fail the call and leave
- * no batch and no Review Workspace.
+ * to the session as one Run Batch and return its handle. Setup failures reject the call and
+ * include a recovery command if the workspace could not be released.
  */
 async function startBackgroundReview(start: BackgroundReviewStart) {
   const { callId, owner, ctx } = start;
@@ -129,7 +129,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
           if (!completed) for (const claim of claimsByTask.values()) claim.release();
           // Branch changes and cancellation can prevent collection and completion notices.
           const warning = batchWarning(started);
-          if (warning) ctx.ui.notify(releaseWarningText(warning), "warning");
+          if (warning) reportUncollectedWarning(ctx, control.signal, started.batchId, warning);
         });
         return { result: Promise.resolve(handle) };
       },

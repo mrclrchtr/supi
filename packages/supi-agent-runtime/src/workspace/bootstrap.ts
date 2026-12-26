@@ -1,22 +1,79 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+
+/** Only target a process group created by our detached POSIX spawn. */
+async function stopBootstrap(child: ChildProcess): Promise<void> {
+  const pid = child.pid;
+  if (!pid || child.exitCode !== null || child.signalCode !== null) return;
+
+  try {
+    if (process.platform === "win32") {
+      const taskkill = join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
+      await promisify(execFile)(taskkill, ["/T", "/F", "/PID", String(pid)], { windowsHide: true });
+      return;
+    }
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+    return;
+  }
+
+  // Shell close alone does not establish that descendants have exited. Bound the
+  // wait because unreaped zombies can keep the group visible in containers.
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return;
+    }
+    await delay(10);
+  }
+}
 
 /**
  * Run a Dependency Bootstrap shell command once in `cwd` without retaining its output.
  * Rejects with `Dependency Bootstrap failed.` for an empty command, a non-zero exit, a spawn
- * error, or an abort (which kills the command).
+ * error, or an abort (after stopping the command tree and awaiting shell close).
  */
 export async function runDependencyBootstrap(
   cwd: string,
   command: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (!command.trim() || signal?.aborted) throw new Error("Dependency Bootstrap failed.");
+  const failure = new Error("Dependency Bootstrap failed.");
+  if (!command.trim() || signal?.aborted) throw failure;
 
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, { cwd, signal, shell: true, stdio: "ignore" });
-    child.once("error", () => reject(new Error("Dependency Bootstrap failed.")));
-    child.once("close", (code) =>
-      code === 0 ? resolve() : reject(new Error("Dependency Bootstrap failed.")),
-    );
+  let child: ChildProcess;
+  try {
+    // Native signal handling kills only the shell and emits an error before close.
+    child = spawn(command, {
+      cwd,
+      detached: process.platform !== "win32",
+      shell: true,
+      stdio: "ignore",
+    });
+  } catch {
+    // biome-ignore lint/style/useErrorCause: spawn errors can include the private command.
+    throw failure;
+  }
+
+  let stopping: Promise<void> | undefined;
+  const abort = () => {
+    stopping ??= stopBootstrap(child);
+  };
+  const closed = new Promise<boolean>((resolve) => {
+    let failed = false;
+    child.once("error", () => {
+      failed = true;
+    });
+    child.once("close", (code) => resolve(!failed && code === 0));
   });
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
+  const succeeded = await closed;
+  signal?.removeEventListener("abort", abort);
+  await stopping;
+  if (stopping || !succeeded) throw failure;
 }
