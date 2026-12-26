@@ -56,6 +56,14 @@ _Avoid_: Result payload, progress update, task result
 The caller's retrieval of available results from a Background Run Batch, in the owner's result format. It is repeatable, does not remove results, and is the only point at which the batch's Usage is reported to the parent.
 _Avoid_: Completion notification, result consumption, polling
 
+**Run Conversation**:
+The retained context that successive **Agent Runs** of one owner package continue, one run at a time. It belongs to one containing session and follows that session's branches.
+_Avoid_: Thread, persistent worker, shared agent memory
+
+**Run Checkpoint**:
+The state of a **Run Conversation** stored with a delivered result, from which a later **Agent Run** can continue. Only the latest one on the active session branch can be continued.
+_Avoid_: Agent Run Transcript, snapshot, cached result
+
 **Agent Run Transcript**:
 The human-only record of finalized child-session messages, effective system prompts, and allowlisted lifecycle fields. It stays outside tool results and normal diagnostics.
 _Avoid_: conversation summary, audit replay, model output
