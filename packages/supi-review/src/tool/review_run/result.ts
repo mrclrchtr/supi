@@ -128,7 +128,7 @@ function storedTaskResult(
   plan: ReviewCheckpointPlan,
   capture: ReviewRunCapture,
 ): ReviewStoredTaskResult {
-  if (result.status !== "completed") return result;
+  if (result.status !== "completed" || capture.secondOpinion) return result;
   const findingReferences = result.findings.map((_, index) =>
     formatFindingReference(plan.nextFindingNumber + index),
   );
@@ -184,7 +184,7 @@ export function assembleReviewStoredResults(
       );
     }
     const stored =
-      result.status === "failed"
+      result.status === "failed" || result.status === "timeout"
         ? interruptedResult(result, plan, checkpoints)
         : storedTaskResult(result, plan, checkpoints.capture);
     const resumedFrom = checkpoints.continuation?.resume?.resumeId;
@@ -195,14 +195,18 @@ export function assembleReviewStoredResults(
 }
 
 function interruptedResult(
-  result: Extract<ReviewTaskResult, { status: "failed" }>,
+  result: Extract<ReviewTaskResult, { status: "failed" | "timeout" }>,
   plan: ReviewCheckpointPlan,
   assembly: ReviewCheckpointAssembly,
 ): ReviewStoredTaskResult {
   const { capture, continuation } = assembly;
   const { taskId } = result;
   const inspection = capture.interruptions?.get(taskId);
-  if (!inspection) return result;
+  if (!inspection) {
+    return result.status === "timeout" && !result.resumeUnavailable
+      ? { ...result, resumeUnavailable: "No usable inspection context. Start a fresh review." }
+      : result;
+  }
   const context = contextDelta(inspection.context, plan.baseContext);
   const criteriaDigest = capture.prepared?.criteriaDigests.get(taskId);
   if (!context || !capture.prepared || !criteriaDigest)
@@ -213,18 +217,28 @@ function interruptedResult(
     parentCheckpointId: plan.parentCheckpointId,
     assignment: plan.assignment,
     verification: continuation?.tasks.get(taskId)?.verification,
+    ...(capture.secondOpinion && { secondOpinion: capture.secondOpinion }),
     snapshot: capture.prepared.snapshot,
     criteriaDigest,
     inspection: { ...inspection, context },
   };
   const resumeId = interruptionId(data);
+  if (resumeId === continuation?.resume?.resumeId)
+    return {
+      ...result,
+      resumeUnavailable: "No new inspection context. Retry the original resume.",
+    };
   return { ...result, resumeId, interruption: { ...data, resumeId } };
 }
 
 /** Remove a stored checkpoint payload while keeping the task's conversation reference. */
 export function withoutReviewCheckpoint(result: ReviewStoredTaskResult): ReviewStoredTaskResult {
-  if (!result.checkpoint && !result.interruption) return result;
-  const { checkpoint: _checkpoint, interruption: _interruption, ...withoutCheckpoint } = result;
+  const {
+    checkpoint: _checkpoint,
+    interruption: _interruption,
+    resumedFrom: _resumedFrom,
+    ...withoutCheckpoint
+  } = result;
   return withoutCheckpoint;
 }
 

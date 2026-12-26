@@ -37,8 +37,9 @@ Use [Review follow-ups](../../packages/supi-review/README.md#review-follow-ups) 
 
 Follow [Review ADR 0029](../../packages/supi-review/docs/adr/0029-resume-interrupted-inspections.md). Keep automatic recovery limits unchanged.
 
-- After a transient provider outage, expose only an opaque `resumeId` or a safe `resumeUnavailable` reason on the failed task. Store private `interruption` data separately from a completed checkpoint in parent tool-result `details`. Apply checkpoint delivery, branch and retention rules, including collection with `agent_result`.
+- After a timeout or transient provider outage, expose only an opaque `resumeId` or a safe `resumeUnavailable` reason on the interrupted task. Preserve the status, diagnostics and usage. Store private `interruption` data separately from a completed checkpoint in parent tool-result `details`. Apply checkpoint delivery, branch and retention rules, including collection with `agent_result`.
 - Accept `review_run` with `tasks: [{ resume: { resumeId } }]` alone, in foreground or background. Reject overrides, parallel claims and superseded handles. Restore the original assignment and obligations only after reconstructing the identical snapshot. Never persist a patch for reconstruction or silently start a fresh review.
+- Apply [Review ADR 0030](../../packages/supi-review/docs/adr/0030-resume-second-opinions.md) to Second Opinions in either delivery mode. Consume the interruption on successful delivery without creating a follow-up checkpoint.
 - Keep the evidence boundary at the interrupted attempt's packet. Earlier reads delivered during that inspection count; requests without results and predecessor history do not. Validate the original assessment type, including reconciliation and Fix Verification limits. Failure never advances the completed checkpoint.
 
 ## Private data boundaries

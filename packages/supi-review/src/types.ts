@@ -284,7 +284,7 @@ export interface ReviewInspectionResume {
 export interface ReviewerInvocation {
   /** Continue inspection of this same frozen assignment, not a new follow-up. */
   resume?: ReviewInspectionResume;
-  /** A separate second opinion has a bounded session and no recovery continuation. */
+  /** A second opinion has a bounded session and no automatic Submission Recovery. */
   secondOpinion?: { readonly timeoutMs: number };
   prompt: string;
   /** Optional restored reviewer context for a follow-up or interrupted inspection. */
@@ -347,7 +347,7 @@ export type ReviewerSubmission =
   | VerificationSubmission;
 
 export type ReviewerRunResult = ChildRunOutcome<ReviewerSubmission> & {
-  /** Private inspection state available only after a transient inspection failure. */
+  /** Private inspection state retained after a provider outage or timeout. */
   interruption?: ReviewInspectionResume;
   /** Safe reason why an interrupted inspection could not be retained. */
   resumeUnavailable?: string;
@@ -395,6 +395,13 @@ interface ReviewTaskResultIdentity {
   audit?: ReviewAuditReference;
 }
 
+interface ReviewResumeAvailability {
+  /** Opaque handle for continuing this interrupted inspection. */
+  resumeId?: string;
+  /** Safe reason why inspection cannot continue. */
+  resumeUnavailable?: string;
+}
+
 export type ReviewTaskResult = ReviewTaskResultIdentity &
   (
     | ({
@@ -402,26 +409,22 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
         /** Stable per-task finding references parallel to findings, assigned at result assembly. */
         findingReferences?: string[];
       } & ((NormalizedReviewSubmission & { assessment?: "full" }) | VerificationSubmission))
-    | {
+    | (ReviewResumeAvailability & {
         status: "failed";
-        /** Opaque handle for continuing this interrupted inspection. */
-        resumeId?: string;
-        /** Safe reason why inspection cannot continue. */
-        resumeUnavailable?: string;
         failureCode: ChildFailureCode;
         diagnostics?: ChildFailureDiagnostics;
         /** Safe, actionable reason for a terminal failure, such as missing Target Evidence. */
         failureReason?: string;
-      }
+      })
     | {
         status: "canceled";
         diagnostics: ChildFailureDiagnostics;
       }
-    | {
+    | (ReviewResumeAvailability & {
         status: "timeout";
         timeoutMs: number;
         diagnostics: ChildFailureDiagnostics;
-      }
+      })
   );
 
 /** Retrieval metadata for one bounded page of paged Review tool output, such as `review_audit`. */

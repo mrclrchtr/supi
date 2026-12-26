@@ -71,7 +71,7 @@ The retained Reviewer Session context for one completed **Review Task**, address
 _Avoid_: Delegation Conversation, reviewer fork, audit replay
 
 **Review Resume**:
-An explicit continuation of an interrupted **Review Task** on the identical frozen **Review Target** after a transient provider outage. It preserves the same inspection, **Target Evidence** already received and outstanding obligations without turning a failed attempt into a **Review Checkpoint**.
+An explicit continuation of an interrupted **Review Task** on the identical frozen **Review Target** after a timeout or transient provider outage. It preserves the same inspection, **Target Evidence** already received and outstanding obligations without turning a failed attempt into a **Review Checkpoint**.
 _Avoid_: **Review Follow-up**, **Submission Recovery Turn**, fresh review
 
 **Review Follow-up**:

@@ -14,14 +14,13 @@ import {
 import {
   additionalReview,
   planSecondOpinions,
+  selectedRequest,
   startSecondOpinions,
   supportsBackgroundReview,
 } from "./additional.ts";
 import { readSavedReviewConversations } from "./checkpoint-record.ts";
 import type { ReviewRunCapture } from "./checkpoint-types.ts";
 import {
-  buildReviewRequest,
-  type ReviewRequestInput,
   type RunReviewExecuteOptions,
   reviewFailureError,
   type ToolContext,
@@ -46,7 +45,6 @@ import { reviewProgressOutput } from "./structured.ts";
 import {
   type AcquiredFollowUpClaim,
   acquireFollowUpClaims,
-  type ResolvedReviewSelection,
   resolveSelectionWithPendingClaims,
 } from "./task-selection.ts";
 import {
@@ -103,14 +101,12 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
       launchId,
       data: {
         postReviewPolicy: start.postReviewPolicy,
-        prepareCollection: start.request.secondOpinion
-          ? undefined
-          : prepareBackgroundCollection({
-              assembly,
-              followUpClaims: start.followUpClaims,
-              claimsByTask,
-              launchCallId: callId,
-            }),
+        prepareCollection: prepareBackgroundCollection({
+          assembly,
+          followUpClaims: start.followUpClaims,
+          claimsByTask,
+          launchCallId: callId,
+        }),
       },
       begin: (control) => {
         handle = startReviewBatch(prepared.review, {
@@ -194,19 +190,6 @@ function makeForegroundUpdate(
   return wrapped;
 }
 
-function requestInput(
-  selection: ResolvedReviewSelection,
-  capture: ReviewRunCapture,
-): ReviewRequestInput {
-  return {
-    target: selection.target,
-    review: selection.review,
-    scope: selection.scope,
-    ...(selection.continuation ? { continuation: selection.continuation } : {}),
-    capture,
-  };
-}
-
 async function runForegroundReview(input: {
   readonly parsed: ParsedRunReviewInput;
   readonly callId: string;
@@ -236,7 +219,7 @@ async function runForegroundReview(input: {
   let run: ReviewIndicatorRun | undefined;
   let cleanupWarning: ReviewBatchDetails["cleanupWarning"];
   try {
-    const request = buildReviewRequest(ctx, requestInput(selection, capture), config, {
+    const request = selectedRequest(ctx, { ...selection, capture }, config, {
       ...executeOptions,
       mode: "foreground",
       ...(signal ? { signal } : {}),
@@ -306,20 +289,25 @@ async function runBackgroundReviewCall(input: {
   let preparing = false;
   try {
     if (input.secondOpinion?.error) throw input.secondOpinion.error;
-    const request = buildReviewRequest(ctx, requestInput(selection, capture), config, {
-      ...options,
-      mode: "background",
-      ...(signal ? { signal } : {}),
-    });
+    const request = selectedRequest(
+      ctx,
+      { ...selection, capture, fresh: input.secondOpinion },
+      config,
+      {
+        ...options,
+        mode: "background",
+        ...(signal ? { signal } : {}),
+      },
+    );
     const started = await startBackgroundReview({
       launchGroup: input.launchGroup,
       preparing: () => {
-        if (input.secondOpinion) signal?.throwIfAborted();
+        if (request.secondOpinion) signal?.throwIfAborted();
         preparing = true;
       },
       callId,
       owner: options.batchOwner?.(),
-      request: { ...request, secondOpinion: input.secondOpinion },
+      request,
       claims,
       followUpClaims,
       postReviewPolicy: config.postReviewPolicy,

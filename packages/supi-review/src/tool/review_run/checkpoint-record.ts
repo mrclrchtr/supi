@@ -93,7 +93,7 @@ function processEntry(index: ReviewCheckpointIndex, entry: SessionEntry): void {
 function indexInterruption(index: ReviewCheckpointIndex, result: Record<string, unknown>) {
   if (typeof result.resumedFrom === "string") index.consumed.add(result.resumedFrom);
   if (
-    result.status === "failed" &&
+    (result.status === "failed" || result.status === "timeout") &&
     typeof result.resumeId === "string" &&
     isRecord(result.interruption)
   ) {

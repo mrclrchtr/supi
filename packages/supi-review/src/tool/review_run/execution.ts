@@ -357,7 +357,11 @@ export async function executeReviewTasks(
         const result = await measurePilotTask(execution.pilot, task.id, () =>
           pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation),
         );
-        execution.onTaskContext?.(task.id, result.context, result.interruption);
+        execution.onTaskContext?.(
+          task.id,
+          result.kind === "success" && !execution.secondOpinion ? result.context : undefined,
+          result.interruption,
+        );
         const taskResult = toTaskResult(task, packet.packetHash, result, reconciliation);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         taskStates[task.id] = { status: taskResult.status };

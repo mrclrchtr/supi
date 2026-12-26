@@ -1,15 +1,52 @@
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { type AgentRunContextDelta, extendContext } from "@mrclrchtr/supi-agent-runtime/api";
 import { Value } from "typebox/value";
+import { validSlotTimeout } from "../../reviewer-values.ts";
+import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import { interruptionId, REVIEW_CONVERSATION_PREFIX, stableJson } from "./checkpoint.ts";
 import { readSavedReviewConversations, validateAssignment } from "./checkpoint-record.ts";
 import { normalizeResolvedTarget, validEndpoints } from "./checkpoint-round.ts";
-import type { ReviewInterruption, ReviewTaskContinuation } from "./checkpoint-types.ts";
+import type {
+  ReviewInterruption,
+  ReviewTaskContinuation,
+  SavedSecondOpinion,
+} from "./checkpoint-types.ts";
 import { resolveReviewFollowUp } from "./follow-up.ts";
 import { verifyTaskSchema } from "./follow-up-selector.ts";
 import { parseInspectionResume } from "./inspection-resume.ts";
 import { isRecord } from "./submission-fields.ts";
 import type { ResolvedReviewSelection } from "./task-selection.ts";
+
+function savedSecondOpinion(
+  value: unknown,
+  assignment: ReviewInterruption["assignment"],
+  parent: string | null,
+): SavedSecondOpinion | undefined {
+  if (value === undefined) return;
+  assertSecondOpinionAssignment(assignment, parent);
+  if (
+    !isRecord(value) ||
+    typeof value.slot !== "number" ||
+    !Number.isSafeInteger(value.slot) ||
+    value.slot < 1 ||
+    typeof value.model !== "string" ||
+    !/^\S+\/\S+$/.test(value.model) ||
+    typeof value.timeoutMs !== "number" ||
+    !validSlotTimeout(value.timeoutMs / 1000) ||
+    typeof value.thinkingLevel !== "string" ||
+    typeof value.effectiveThinkingLevel !== "string" ||
+    (value.primaryExecutionId !== undefined && typeof value.primaryExecutionId !== "string")
+  )
+    throw new Error("Invalid saved second opinion.");
+  return {
+    slot: value.slot,
+    primaryExecutionId: value.primaryExecutionId,
+    model: value.model,
+    thinkingLevel: resolveReviewThinkingLevel(value.thinkingLevel),
+    effectiveThinkingLevel: resolveReviewThinkingLevel(value.effectiveThinkingLevel),
+    timeoutMs: value.timeoutMs,
+  };
+}
 
 function savedResume(resumeId: string, branch: readonly SessionEntry[]) {
   const saved = readSavedReviewConversations(branch);
@@ -92,7 +129,9 @@ export function resolveResume(
   )
     throw new Error("The interrupted review is stale.");
   const inspection = restoreInspection(data.inspection, tasks.get(taskId));
+  const secondOpinion = savedSecondOpinion(data.secondOpinion, assignment, parentCheckpointId);
   const resume: ReviewInterruption = {
+    secondOpinion,
     version: 1,
     resumeId,
     conversationId,
@@ -112,6 +151,21 @@ export function resolveResume(
     scope: assignment.scope,
     continuation: { tasks, repositoryRoot: assignment.repositoryRoot, resume },
   };
+}
+
+function assertSecondOpinionAssignment(
+  assignment: ReviewInterruption["assignment"],
+  parent: string | null,
+) {
+  const { task, resolvedTarget } = assignment;
+  if (
+    parent !== null ||
+    resolvedTarget.includeUncommittedChanges ||
+    !resolvedTarget.fromCommit ||
+    task.mode !== "change" ||
+    task.profile
+  )
+    throw new Error("Invalid second opinion assignment.");
 }
 
 function restoreInspection(value: unknown, parent?: ReviewTaskContinuation) {

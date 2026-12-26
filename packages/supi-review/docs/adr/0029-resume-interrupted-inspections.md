@@ -4,6 +4,8 @@ status: accepted
 
 # Resume interrupted inspections on the identical snapshot
 
+> **Partially superseded by [ADR 0030](0030-resume-second-opinions.md).** Timeouts also qualify. Second Opinions retain their original model and thinking level instead of using current model settings.
+
 A provider outage can leave a reviewer with substantial inspection work but no valid submission ([#878](https://github.com/mrclrchtr/supi/issues/878)). A Review Resume continues that one inspection explicitly, without adding automatic retries or treating partial work as a completed Review Checkpoint.
 
 This supplements [ADR 0024](0024-require-target-evidence-before-submission-recovery.md). Submission Recovery can only submit or decline from existing evidence. A resume can inspect further: results already delivered since the interrupted attempt's Reviewer Packet remain current, but unanswered requests and evidence from a predecessor do not. A Review Follow-up instead starts a new inspection on a newly frozen target.

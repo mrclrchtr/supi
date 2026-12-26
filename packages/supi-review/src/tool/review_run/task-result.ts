@@ -59,6 +59,7 @@ export function toTaskResult(
     status: "timeout",
     ...identity,
     timeoutMs: result.timeoutMs,
+    ...(result.resumeUnavailable && { resumeUnavailable: result.resumeUnavailable }),
     diagnostics: result.diagnostics,
   };
 }

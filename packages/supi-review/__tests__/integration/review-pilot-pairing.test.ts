@@ -16,6 +16,7 @@ import {
 } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { expectStructuredOutput, numberedFinding } from "../helpers/review-feedback.ts";
+import { createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
 import { pilotRecords } from "../helpers/review-pilot.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
 
@@ -685,6 +686,75 @@ it("exposes the measured execution before collection, even for repeated identica
     ]),
   );
 });
+
+it.each(["foreground", "background"])(
+  "counts a linked second opinion resumed in %s as a new attempt on the same change",
+  async (mode) => {
+    const { current, target } = await setup(true, ["free", "second"]);
+    const { inspectTarget, resultsOf, submitSuccess, waitForChild } =
+      createReviewFollowUpHelpers(sdk);
+    const primary = await current.invoke("review_run", { target, tasks: [task("primary")] });
+    const primaryExecutionId = primary.details.executionId;
+    await submitSuccess(await waitForChild(current, 0));
+    await current.invoke("agent_result", { batchId: primary.details.batchId, wait: true });
+
+    const extra = await current.invoke("review_run", {
+      target,
+      additionalReviewer: 4,
+      primaryExecutionId,
+      tasks: [task("extra")],
+    });
+    const child = await waitForChild(current, 1);
+    inspectTarget(child);
+    child.failProvider("503 Service Unavailable");
+    const failed = await current.invoke("agent_result", {
+      batchId: extra.details.batchId,
+      wait: true,
+    });
+    const [result] = resultsOf(failed);
+    expect(result).toMatchObject({ status: "failed", resumeId: expect.any(String) });
+
+    const request = { mode, tasks: [{ resume: { resumeId: result?.resumeId } }] };
+    const settings = join(current.ctx.cwd, ".pi/supi/config.json");
+    writeFileSync(settings, JSON.stringify({ review: { pilotEnabled: false } }));
+    await expect(current.invoke("review_run", request)).rejects.toThrow(/pilot/i);
+    writeFileSync(settings, JSON.stringify({ review: { pilotEnabled: true } }));
+    const pending = current.invoke("review_run", request);
+    const resumed = await waitForChild(current, 2, mode === "foreground" ? pending : undefined);
+    resumed.session.messages = resumed.session.sessionManager.buildSessionContext().messages;
+    await submitSuccess(resumed);
+    const response = await pending;
+    const completed =
+      mode === "foreground"
+        ? response
+        : await current.invoke("agent_result", { batchId: response.details.batchId, wait: true });
+    expect(resultsOf(completed)[0]).toMatchObject({ status: "completed", modelId: "test/second" });
+    await expect(current.invoke("review_run", request)).rejects.toThrow(/already|stale/i);
+
+    const attempts = pilotRecords(current.manager.getBranch()).filter(
+      (record) => record.kind === "review-completion" && record.role === "additional",
+    );
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toMatchObject({
+      delivery: mode,
+      slot: 4,
+      primaryExecutionId,
+      linkStatus: "ok",
+      evidence: {
+        fromCommit: target.committed.from,
+        toCommit: target.committed.to,
+        diffHash: (primary.details.workspaceReceipt as { observedDiffHash: string })
+          .observedDiffHash,
+      },
+    });
+    const sessionsDir = join(current.ctx.cwd, "sessions");
+    expect(readReviewPilotReport({ sessionsDir }).selection).toMatchObject({
+      changes: { eligible: 1, completed: 1 },
+      additional: { attempts: 2, failed: 1, completed: 1 },
+      excluded: { unpaired: 0 },
+    });
+  },
+);
 
 it("rejects a matching patch on different commits and an anchor outside the active branch", async () => {
   const { current, target } = await setup();

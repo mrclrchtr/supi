@@ -93,6 +93,11 @@ const completed = {
 };
 
 const scope = { checked: Type.String(), excluded: Type.String() };
+const interrupted = {
+  ...settled,
+  resumeId: Type.Optional(Type.String()),
+  resumeUnavailable: Type.Optional(Type.String()),
+};
 const result = Type.Union([
   Type.Object(
     {
@@ -130,16 +135,10 @@ const result = Type.Union([
     closed,
   ),
   Type.Object(
-    {
-      ...settled,
-      status: Type.Literal("failed"),
-      failureCode: Type.String(),
-      resumeId: Type.Optional(Type.String()),
-      resumeUnavailable: Type.Optional(Type.String()),
-    },
+    { ...interrupted, status: Type.Literal("failed"), failureCode: Type.String() },
     closed,
   ),
-  Type.Object({ ...settled, status: Type.Literal("timeout"), timeoutMs: count }, closed),
+  Type.Object({ ...interrupted, status: Type.Literal("timeout"), timeoutMs: count }, closed),
   Type.Object({ ...settled, status: Type.Literal("canceled") }, closed),
 ]);
 

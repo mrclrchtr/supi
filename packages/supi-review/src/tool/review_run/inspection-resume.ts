@@ -16,6 +16,26 @@ function branch(context: AgentRunContext): SessionEntry[] {
   return entries.reverse();
 }
 
+type Message = Extract<SessionEntry, { type: "message" }>["message"];
+
+/** Validate the provider-visible groups too: compaction and context edits can omit messages. */
+function completeToolGroups(messages: readonly Message[]): boolean {
+  const pending = new Map<string, string>();
+  for (const message of messages) {
+    if (message.role === "toolResult") {
+      if (pending.get(message.toolCallId) !== message.toolName) return false;
+      pending.delete(message.toolCallId);
+      continue;
+    }
+    if (pending.size) return false;
+    if (message.role !== "assistant") continue;
+    const calls = message.content.filter((block) => block.type === "toolCall");
+    for (const call of calls) pending.set(call.id, call.name);
+    if (pending.size !== calls.length) return false;
+  }
+  return pending.size === 0;
+}
+
 /** Check both native ancestry and that inspection work survives Pi's compaction projection. */
 export function parseInspectionResume(value: unknown): ReviewInspectionResume | undefined {
   if (
@@ -47,7 +67,8 @@ export function parseInspectionResume(value: unknown): ReviewInspectionResume | 
             message.role === "toolResult" && !message.isError && message.content.length > 0,
         ),
     );
-    if (!usable) return undefined;
+    if (!usable || !completeToolGroups(projection.entries.flatMap((entry) => entry.messages)))
+      return undefined;
     return { context, packetEntryId: value.packetEntryId, followUp: value.followUp };
   } catch {
     return undefined;
@@ -68,34 +89,36 @@ function portablePaths(entry: SessionEntry, invocation: ReviewerInvocation): voi
   }
 }
 
-/** Drop only the trailing failed turn and Pi's retry omissions, not edits to earlier evidence. */
-function trimRetryTail(entries: SessionEntry[], start: number) {
-  let i = entries.length - 1;
-  while (i >= start) {
+function retryMetadata(entry: SessionEntry, previous?: SessionEntry): boolean {
+  return (
+    entry.type === "usage" ||
+    entry.type === "thinking_level_change" ||
+    entry.type === "model_change" ||
+    (entry.type === "message" && entry.message.role === "system") ||
+    (entry.type === "context_edit" && entry.replacement === null && entry.targetId === previous?.id)
+  );
+}
+
+/** Drop interrupted turns atomically, never synthesizing results or undoing earlier evidence edits. */
+function trimInterruptedTail(entries: SessionEntry[], start: number) {
+  const results: Message[] = [];
+  for (let i = entries.length - 1; i >= start; i--) {
     const entry = entries[i];
-    if (
-      entry.type === "thinking_level_change" ||
-      entry.type === "model_change" ||
-      (entry.type === "message" && entry.message.role === "system")
-    ) {
-      i--;
+    if (retryMetadata(entry, entries[i - 1])) continue;
+    if (entry.type !== "message") break;
+    const message = entry.message;
+    if (message.role === "toolResult") {
+      results.push(message);
       continue;
     }
+    if (message.role !== "assistant") break;
     if (
-      entry.type === "context_edit" &&
-      entry.replacement === null &&
-      entry.targetId === entries[i - 1]?.id
-    ) {
-      i--;
-      continue;
-    }
-    if (
-      entry.type !== "message" ||
-      entry.message.role !== "assistant" ||
-      entry.message.stopReason !== "error"
+      !["error", "aborted", "pending", "deferred"].includes(message.stopReason) &&
+      completeToolGroups([message, ...results])
     )
       break;
-    entries.length = i--;
+    entries.length = i;
+    results.length = 0;
   }
 }
 
@@ -116,7 +139,7 @@ export function captureInspectionResume(
   const packetEntryId =
     invocation.resume?.packetEntryId ??
     entries.find((entry, index) => index >= start && userPrompt(entry) === invocation.prompt)?.id;
-  trimRetryTail(entries, start);
+  trimInterruptedTail(entries, start);
   const resume = parseInspectionResume({
     context: { entries, leafId: entries.at(-1)?.id },
     packetEntryId,

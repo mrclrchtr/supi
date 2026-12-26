@@ -44,6 +44,7 @@ export interface ReviewPilotInput {
   readonly cwd: string;
   readonly target?: ReviewTargetSpec;
   readonly continuation?: {
+    readonly resume?: unknown;
     readonly tasks: ReadonlyMap<string, { readonly verification?: unknown }>;
   };
   readonly secondOpinion?: { readonly slot: number; readonly primaryExecutionId?: string };
@@ -229,7 +230,7 @@ function pilotStart(
       if (
         !startRecord.role ||
         !input.target?.committed ||
-        input.continuation ||
+        (input.continuation && !(input.continuation.resume && input.secondOpinion)) ||
         !startRecord.tasks.some((task) => task.mode === "change")
       )
         return "ok";

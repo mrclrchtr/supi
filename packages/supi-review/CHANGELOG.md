@@ -6,6 +6,8 @@
 
 - Canceling a review now stops the dependency bootstrap process tree before releasing the worktree. If a background review leaves a worktree behind and you quit before collecting the recovery command, Pi prints it to the terminal.
 
+- You can now resume a timed-out review or a second opinion interrupted by a temporary provider outage. Only the interrupted reviewer runs again. A second opinion keeps its original model even if you change or remove its slot.
+
 - With Review pilot on, the agent can now start a background review and all selected second opinions in one call. Each extra gets the same assignment and a separate report. Expand the compact start summary for full commit hashes, provider names and batch IDs. If one slot fails to start, you can still collect reviews that started.
 
 - Review results highlight verdicts and models alongside change counts. Expand for the frozen target, full revisions and delivery details.

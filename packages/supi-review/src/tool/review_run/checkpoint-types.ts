@@ -7,6 +7,7 @@ import type {
   ReviewObligation,
   ReviewPredecessorFinding,
 } from "../../reconciliation-types.ts";
+import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   CriteriaCoverage,
   ResolvedReviewTarget,
@@ -109,8 +110,19 @@ export interface ReviewTaskContinuation {
   readonly nextFindingNumber: number;
 }
 
+/** Pinned reviewer and comparison identity. Only the time budget can follow current settings. */
+export interface SavedSecondOpinion {
+  readonly slot: number;
+  readonly primaryExecutionId?: string;
+  readonly model: string;
+  readonly thinkingLevel: ReviewThinkingLevel;
+  readonly effectiveThinkingLevel: ReviewTaskResult["effectiveThinkingLevel"];
+  readonly timeoutMs: number;
+}
+
 /** Private inspection delta over the last completed round, never itself a checkpoint. */
 export interface ReviewInterruption {
+  readonly secondOpinion?: SavedSecondOpinion;
   readonly version: 1;
   readonly resumeId: string;
   readonly conversationId: string;
@@ -147,6 +159,7 @@ export type ReviewContextCapture = (
 
 /** Private capture sink; never part of model-facing data or stored result details. */
 export interface ReviewRunCapture {
+  secondOpinion?: SavedSecondOpinion;
   prepared?: ReviewPreparedCapture;
   interruptions?: Map<string, ReviewInspectionResume>;
   taskContexts?: Map<string, AgentRunContext | undefined>;

@@ -46,6 +46,13 @@ function publicFinding({
   };
 }
 
+function publicResume(task: Extract<ReviewTaskResult, { status: "failed" | "timeout" }>) {
+  return {
+    ...(task.resumeId && { resumeId: task.resumeId }),
+    ...(task.resumeUnavailable && { resumeUnavailable: task.resumeUnavailable }),
+  };
+}
+
 /** Project both live and checkpoint-bearing results without spreading session or evidence data. */
 function publicTask(task: ReviewTaskResult) {
   const identity = {
@@ -59,15 +66,12 @@ function publicTask(task: ReviewTaskResult) {
     }),
   };
   const { status } = task;
-  if (status === "failed")
-    return {
-      ...identity,
-      status,
-      failureCode: task.failureCode,
-      ...(task.resumeId && { resumeId: task.resumeId }),
-      ...(task.resumeUnavailable && { resumeUnavailable: task.resumeUnavailable }),
-    };
-  if (status === "timeout") return { ...identity, status, timeoutMs: task.timeoutMs };
+  if (status === "failed" || status === "timeout") {
+    const resume = publicResume(task);
+    return status === "timeout"
+      ? { ...identity, status, timeoutMs: task.timeoutMs, ...resume }
+      : { ...identity, status, failureCode: task.failureCode, ...resume };
+  }
   if (status === "canceled") return { ...identity, status };
   const { criteriaCoverage, conversationId, checkpointUnavailable, findingReferences } = task;
   const completed = {

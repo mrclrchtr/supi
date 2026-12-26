@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,7 +12,9 @@ import {
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 import { fakeIssue } from "../helpers/github-issue.ts";
-import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
+import { changeTask, createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
+
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -49,8 +52,11 @@ async function interrupt(child: ControlledChild, error = outage) {
   child.failProvider(error);
 }
 
-function resume(result: Record<string, unknown> | undefined) {
-  expect(result).toMatchObject({ status: "failed", resumeId: expect.any(String) });
+function resume(
+  result: Record<string, unknown> | undefined,
+  status: "failed" | "timeout" = "failed",
+) {
+  expect(result).toMatchObject({ status, resumeId: expect.any(String) });
   expect(result).not.toHaveProperty("verdict");
   return { tasks: [{ resume: { resumeId: result?.resumeId as string } }] };
 }
@@ -61,7 +67,154 @@ function restoreMessages(child: ControlledChild) {
   return JSON.stringify(child.session.messages);
 }
 
+async function startSecondOpinion() {
+  harness = await reviewHarness(sdk, {
+    additionalReviewers: [{ model: "test/free", thinkingLevel: "low", timeoutSeconds: 1 }],
+  });
+  const current = harness;
+  const { cwd, model, modelRegistry } = current.ctx;
+  if (!model) throw new Error("Missing test model");
+  modelRegistry.getAvailable = () =>
+    ["free", "other"].map((id) => ({ ...model, id, reasoning: true }));
+  writeFileSync(
+    join(cwd, ".pi/settings.json"),
+    JSON.stringify({ enabledModels: ["test/free", "test/other"] }),
+  );
+  const from = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "commit", "-am", "change");
+  const started = await current.invoke("review_run", {
+    mode: "background",
+    target: { committed: { from, to: git(cwd, "rev-parse", "HEAD") } },
+    additionalReviewer: 1,
+    tasks: [changeTask("extra")],
+  });
+  const { batchId } = started.details as { batchId: string };
+  await waitForReviewers(current, 1);
+  return { current, child: current.child("extra"), batchId };
+}
+
 describe("Interrupted Review Tasks", () => {
+  it("resumes a collected second opinion twice with fresh budgets but the original reviewer and evidence", async () => {
+    const { current, child, batchId } = await startSecondOpinion();
+    inspectTarget(child, "tracked.txt", "FIRST PRIVATE READ");
+    const partial = reviewRead("partial", "tracked.txt");
+    child.toolCalls(partial, reviewRead("unanswered", "tracked.txt"));
+    child.toolResult(partial, [{ type: "text", text: "PARTIAL GROUP" }]);
+    const collected = await current.invoke("agent_result", { batchId, wait: true });
+    const reviewer = { taskId: "extra", modelId: "test/free", effectiveThinkingLevel: "low" };
+    const first = resultsOf(collected)[0];
+    expect(first).toMatchObject({ ...reviewer, timeoutMs: 1000, diagnostics: expect.any(Object) });
+    const initial = resume(first, "timeout");
+    expect(text(collected)).toContain(first?.resumeId as string);
+    expect(expectStructuredContent(getTool(current.pi, "agent_result"), collected)).toMatchObject({
+      results: [{ status: "timeout", resumeId: first?.resumeId }],
+    });
+    expect(JSON.stringify([collected.content, collected.structuredContent])).not.toContain(
+      "FIRST PRIVATE READ",
+    );
+    expect(collected.usage?.totalTokens).toBe(15);
+    expect((await current.invoke("agent_result", { batchId })).usage).toBeUndefined();
+
+    const path = join(current.ctx.cwd, ".pi/supi/config.json");
+    const config = JSON.parse(readFileSync(path, "utf8"));
+    config.review.additionalReviewers = [
+      { model: "test/other", thinkingLevel: "high", timeoutSeconds: 2 },
+    ];
+    writeFileSync(path, JSON.stringify(config));
+    const registry = current.ctx.modelRegistry;
+    const available = registry.getAvailable;
+    registry.getAvailable = () => available().filter((model) => model.id !== "free");
+    await expect(current.invoke("review_run", { mode: "foreground", ...initial })).rejects.toThrow(
+      /unavailable/i,
+    );
+    registry.getAvailable = available;
+    const second = await startReview(current, initial, 1);
+    expect(restoreMessages(second.child)).toContain("FIRST PRIVATE READ");
+    expect(JSON.stringify(second.child.session.messages)).not.toMatch(/unanswered|PARTIAL GROUP/);
+    inspectTarget(second.child, "tracked.txt", "SECOND PRIVATE READ");
+    const timedOut = await second.pending;
+    const next = resultsOf(timedOut)[0];
+    expect(next).toMatchObject({ ...reviewer, timeoutMs: 2000 });
+    const retry = resume(next, "timeout");
+    expect(expectStructuredContent(getTool(current.pi, "review_run"), timedOut)).toMatchObject({
+      results: [{ status: "timeout", resumeId: next?.resumeId }],
+    });
+    expect(next?.resumeId).not.toBe(first?.resumeId);
+    expect(timedOut.usage?.totalTokens).toBe(15);
+    await expect(current.invoke("review_run", { mode: "foreground", ...initial })).rejects.toThrow(
+      /already|stale/i,
+    );
+
+    const final = await startReview(current, retry, 2);
+    const history = restoreMessages(final.child);
+    expect(history).toContain("FIRST PRIVATE READ");
+    expect(history).toContain("SECOND PRIVATE READ");
+    await submitSuccess(final.child);
+    const completed = await final.pending;
+    expect(completed.usage?.totalTokens).toBe(15);
+    expect(completed.details).toMatchObject({
+      secondOpinion: true,
+      verificationUnavailable: expect.stringMatching(/second opinions/i),
+    });
+    const result = resultsOf(completed)[0];
+    expect(result).toMatchObject({ ...reviewer, status: "completed", verdict: "pass" });
+    expect(result).not.toHaveProperty("checkpoint");
+    expect(result).not.toHaveProperty("conversationId");
+    await expect(current.invoke("review_run", { mode: "foreground", ...retry })).rejects.toThrow(
+      /already|stale/i,
+    );
+  });
+
+  it("keeps the handle when the repository is unavailable and renews it once without a slot", async () => {
+    const { current, child, batchId } = await startSecondOpinion();
+    inspectTarget(child);
+    const report = await current.invoke("agent_result", { batchId, wait: true });
+    const first = resume(resultsOf(report)[0], "timeout");
+    const dir = join(current.ctx.cwd, ".git");
+    renameSync(dir, `${dir}-offline`);
+    try {
+      await expect(current.invoke("review_run", first)).rejects.toThrow(/repository|snapshot/i);
+    } finally {
+      renameSync(`${dir}-offline`, dir);
+    }
+    writeFileSync(join(current.ctx.cwd, ".pi/supi/config.json"), "{}");
+    const started = await current.invoke("review_run", { ...first, mode: "background" });
+    const collect = () =>
+      current.invoke("agent_result", { batchId: started.details.batchId, wait: true });
+    const reports = await Promise.all([collect(), collect()]);
+    const results = reports.map((response) => resultsOf(response)[0]);
+    const delivered = results.filter((result) => result?.interruption);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({
+      status: "timeout",
+      timeoutMs: 1000,
+      resumeId: expect.any(String),
+    });
+    expect(resultsOf(await current.invoke("agent_result", { batchId }))[0]).not.toHaveProperty(
+      "resumeId",
+    );
+    await expect(current.invoke("review_run", first)).rejects.toThrow(/already|stale/i);
+  });
+
+  it("does not offer a timeout resume for an unanswered read alone", async () => {
+    const { current, child, batchId } = await startSecondOpinion();
+    child.toolCalls(reviewRead("unanswered", "tracked.txt"));
+    const result = resultsOf(await current.invoke("agent_result", { batchId, wait: true }))[0];
+    expect(result).toMatchObject({ status: "timeout", resumeUnavailable: expect.any(String) });
+    expect(result).not.toHaveProperty("resumeId");
+    expect(result).not.toHaveProperty("interruption");
+  });
+
+  it("does not save a deliberately canceled second opinion even with delivered evidence", async () => {
+    const { current, child, batchId } = await startSecondOpinion();
+    inspectTarget(child);
+    await current.invoke("agent_cancel", { batchId });
+    const result = resultsOf(await current.invoke("agent_result", { batchId, wait: true }))[0];
+    expect(result).toMatchObject({ status: "canceled" });
+    expect(result).not.toHaveProperty("resumeId");
+    expect(result).not.toHaveProperty("interruption");
+  });
+
   it("restores delivered absolute-path evidence in a new workspace without a second read", async () => {
     harness = await reviewHarness(sdk, {}, { persistentParent: true });
     const first = await startReview(harness, { tasks: [stateTask()] }, 0);

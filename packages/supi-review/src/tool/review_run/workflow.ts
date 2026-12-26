@@ -332,7 +332,7 @@ export async function executePreparedReview(
         pilot,
         continuation: request.continuation,
         verifications: prepared.verifications,
-        ...(request.capture && !request.secondOpinion
+        ...(request.capture && (!request.secondOpinion || request.projectTrusted)
           ? {
               onTaskContext: (
                 taskId: string,

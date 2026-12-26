@@ -426,6 +426,7 @@ describe("runReviewer", () => {
     await expect(runReviewer(invocation)).resolves.toEqual({
       kind: "timeout",
       timeoutMs: 1234,
+      resumeUnavailable: expect.stringMatching(/trusted project/i),
       diagnostics,
       modelId: model.canonicalId,
       requestedThinkingLevel: "max",

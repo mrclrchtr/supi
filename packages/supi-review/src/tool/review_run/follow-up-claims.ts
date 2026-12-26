@@ -3,6 +3,11 @@ import type { ReviewTaskResult } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { readSavedReviewConversations, type SavedReviewConversation } from "./checkpoint-record.ts";
 
+/** A completed resume can consume its handle without creating a follow-up checkpoint. */
+export function consumptionId(resumeId: string): string {
+  return `consumed:${resumeId}`;
+}
+
 type ReviewAdvanceStatus = "running" | "awaiting-collection" | "awaiting-delivery";
 type ReviewAdvanceMode = "foreground" | "background";
 
@@ -141,6 +146,7 @@ export class ReviewFollowUpClaims {
       readonly checkpointId: string;
       readonly conversationId: string;
       readonly parentCheckpointId: string | null;
+      readonly resumedFrom?: string;
     }[];
     readonly branch: readonly SessionEntry[];
   }): {
@@ -183,6 +189,12 @@ export class ReviewFollowUpClaims {
         reusable.add(checkpoint.checkpointId);
         continue;
       }
+      if (
+        checkpoint.resumedFrom &&
+        (!saved.interruptions.has(checkpoint.resumedFrom) ||
+          saved.consumed.has(checkpoint.resumedFrom))
+      )
+        continue;
       this.#checkpointPayloadClaims.set(checkpoint.checkpointId, input.callId);
       included.add(checkpoint.checkpointId);
     }
@@ -195,7 +207,11 @@ export class ReviewFollowUpClaims {
     const storedCheckpointIds = () => {
       if (!stored) {
         const saved = readSavedReviewConversations(branch);
-        stored = new Set([...saved.checkpointIds, ...saved.interruptions.keys()]);
+        stored = new Set([
+          ...saved.checkpointIds,
+          ...saved.interruptions.keys(),
+          ...Array.from(saved.consumed, consumptionId),
+        ]);
       }
       return stored;
     };

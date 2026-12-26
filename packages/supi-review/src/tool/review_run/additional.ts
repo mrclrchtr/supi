@@ -4,6 +4,7 @@ import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
 import { SLOT_TIMEOUT, validSlotTimeout } from "../../reviewer-values.ts";
 import {
+  clampReviewThinkingLevel,
   REVIEWER_DEFAULT_THINKING_LEVEL,
   type ReviewThinkingLevel,
   resolveReviewThinkingLevel,
@@ -12,9 +13,16 @@ import {
   releaseWarningText,
   UnreleasedReviewWorkspaceError,
 } from "../../workspace/review-workspace-owner.ts";
-import { ReviewStartError } from "./execute-support.ts";
+import type { ReviewRunCapture, SavedSecondOpinion } from "./checkpoint-types.ts";
+import {
+  buildReviewRequest,
+  type ReviewRequestInput,
+  ReviewStartError,
+  type ToolContext,
+} from "./execute-support.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 import type { SecondOpinionStart } from "./result.ts";
+import type { RunReviewInput } from "./workflow.ts";
 
 const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
@@ -200,14 +208,72 @@ export function additionalReview(parsed: ParsedRunReviewInput, config: ReviewCon
   const { model, ...policy } = entry;
   return {
     policy: { ...policy, slot, primaryExecutionId: parsed.primaryExecutionId },
-    config: {
-      ...config,
-      agentModel: model,
-      reviewerThinkingLevel: entry.thinkingLevel,
-      profileModels: {},
-      recoveryModel: "disabled",
-      reviewerCodemodeEnabled: false,
-      reviewerWebEnabled: false,
-    } satisfies ReviewConfig,
+    config: additionalConfig(config, model, entry.thinkingLevel),
   };
+}
+
+function additionalConfig(
+  config: ReviewConfig,
+  model: string,
+  thinkingLevel: ReviewThinkingLevel,
+): ReviewConfig {
+  return {
+    ...config,
+    agentModel: model,
+    reviewerThinkingLevel: thinkingLevel,
+    profileModels: {},
+    recoveryModel: "disabled",
+    reviewerCodemodeEnabled: false,
+    reviewerWebEnabled: false,
+  };
+}
+
+/** A slot may be reassigned or removed; never redirect saved evidence to its new model. */
+function resumeAdditionalReview(saved: SavedSecondOpinion, config: ReviewConfig) {
+  const { slot, primaryExecutionId, model, thinkingLevel } = saved;
+  const current = configuredSlot(config, slot);
+  return {
+    policy: { slot, primaryExecutionId, timeoutMs: current?.timeoutMs ?? saved.timeoutMs },
+    config: additionalConfig(config, model, thinkingLevel),
+  };
+}
+
+/** Resolve capabilities before launch and pin the effective reviewer in either delivery mode. */
+export function selectedRequest(
+  ctx: ToolContext,
+  selection: ReviewRequestInput & {
+    capture: ReviewRunCapture;
+    fresh?: RunReviewInput["secondOpinion"];
+  },
+  config: ReviewConfig,
+  options: Parameters<typeof buildReviewRequest>[3],
+): RunReviewInput {
+  const { capture, fresh } = selection;
+  const saved = selection.continuation?.resume?.secondOpinion;
+  const restored = saved && resumeAdditionalReview(saved, config);
+  const secondOpinion = restored?.policy ?? fresh;
+  const request = buildReviewRequest(ctx, selection, restored?.config ?? config, options);
+  if (!secondOpinion) return request;
+  const { slot, primaryExecutionId, timeoutMs } = secondOpinion;
+  const { reviewerModel, reviewerThinkingLevel } = request;
+  if (!reviewerThinkingLevel) throw new Error("Missing second opinion thinking level.");
+  const effectiveThinkingLevel = clampReviewThinkingLevel(
+    reviewerModel.model,
+    reviewerThinkingLevel,
+  );
+  if (
+    saved &&
+    (saved.model !== reviewerModel.canonicalId ||
+      saved.effectiveThinkingLevel !== effectiveThinkingLevel)
+  )
+    throw new Error("The original reviewer model or thinking level is no longer available.");
+  capture.secondOpinion = {
+    slot,
+    primaryExecutionId,
+    timeoutMs,
+    model: reviewerModel.canonicalId,
+    thinkingLevel: reviewerThinkingLevel,
+    effectiveThinkingLevel,
+  };
+  return { ...request, secondOpinion };
 }

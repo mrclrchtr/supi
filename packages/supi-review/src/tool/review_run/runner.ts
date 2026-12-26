@@ -370,7 +370,10 @@ export async function runReviewer(
     ...observedResultFields(observation),
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };
-  if (outcome.kind === "failed" && recovery.interrupted && !invocation.secondOpinion) {
+  if (
+    !invocation.signal?.aborted &&
+    (outcome.kind === "timeout" || (outcome.kind === "failed" && recovery.interrupted))
+  ) {
     const interruption = invocation.projectTrusted
       ? captureInspectionResume(invocation, outcome.context)
       : undefined;

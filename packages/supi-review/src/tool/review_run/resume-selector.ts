@@ -12,7 +12,7 @@ export const resumeTaskSchema = Type.Object(
           maxLength: 128,
           pattern: "\\S",
           description:
-            "Resume reference from a failed review task. Use alone with optional mode, no target or overrides.",
+            "Resume reference from a failed or timed-out review task. Use alone with optional mode, no target or overrides.",
         }),
       },
       { additionalProperties: false },
@@ -39,7 +39,7 @@ export function selectedResume(
 
 /** Only expose the opaque handle or a safe reason, never the saved inspection. */
 export function resumeHint(result: ReviewTaskResult): string | undefined {
-  if (result.status !== "failed") return undefined;
+  if (result.status !== "failed" && result.status !== "timeout") return undefined;
   if (result.resumeId)
     return `Resume with review_run: ${JSON.stringify({ tasks: [{ resume: { resumeId: result.resumeId } }] })}`;
   if (result.resumeUnavailable) return `Resume unavailable: ${result.resumeUnavailable}`;
