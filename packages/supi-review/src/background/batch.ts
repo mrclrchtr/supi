@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type RunBatch, readResultCollection } from "@mrclrchtr/supi-agent-runtime/api";
 import type { PostReviewPolicy } from "../config.ts";
-import type { reviewBatchCheckpoints } from "../tool/review_run/follow-up-collection.ts";
+import type { ReviewBatchCheckpoints } from "../tool/review_run/continuation.ts";
 import type { ReviewWorkspaceCleanupWarning } from "../workspace/review-workspace.ts";
 import { releaseWarningText } from "../workspace/review-workspace-owner.ts";
 import type { ReviewBatchHandle } from "./handle.ts";
@@ -39,7 +39,7 @@ export interface ReviewBatchData {
   /** Post-Review Policy configured when the Review started; applied to the complete report. */
   readonly postReviewPolicy: PostReviewPolicy;
   /** Stable checkpoint identities and results; absent on synthetic batches. */
-  readonly checkpoints?: ReturnType<typeof reviewBatchCheckpoints>;
+  readonly checkpoints?: ReviewBatchCheckpoints;
 }
 
 /** One session-owned Review. */

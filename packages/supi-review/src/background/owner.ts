@@ -18,7 +18,7 @@ import {
   type StoredReviewRecord,
 } from "../tool/review_run/checkpoint-record.ts";
 import type { ReviewCheckpoint } from "../tool/review_run/checkpoint-types.ts";
-import { reviewConversationTasks } from "../tool/review_run/follow-up-collection.ts";
+import { reviewConversationTasks } from "../tool/review_run/continuation.ts";
 import {
   REVIEW_COMPLETION_MESSAGE_TYPE,
   type ReviewBatchData,
