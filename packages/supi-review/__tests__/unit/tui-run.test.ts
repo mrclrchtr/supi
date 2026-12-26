@@ -12,6 +12,7 @@ import type { ReviewBatchDetails, ReviewTaskResult } from "../../src/types.ts";
 import {
   completedResult,
   containingLine,
+  stateReview as details,
   finding,
   followUpReconciliation,
 } from "../helpers/review-fixtures.ts";
@@ -21,56 +22,47 @@ const theme = {
   bold: (text: string) => text,
 } as unknown as Theme;
 
-const details: ReviewBatchDetails = {
-  kind: "review-batch",
-  snapshot: {
-    requestedTarget: {},
-    target: {
-      fromCommit: "a".repeat(40),
-      toCommit: "a".repeat(40),
-      includeUncommittedChanges: true,
-    },
-    title: "Current filesystem",
-    changes: [{ status: "M", path: "a.ts", additions: 2, deletions: 1 }],
-    diffHash: "b".repeat(64),
-    stats: { files: 1, additions: 2, deletions: 1 },
-  },
-  review: { tasks: [{ id: "state", instructions: "Check state.", mode: "state" }] },
-  workspaceReceipt: {
-    status: "verified",
-    fromCommit: "a".repeat(40),
-    toCommit: "a".repeat(40),
-    includeUncommittedChanges: true,
-    expectedWorkspaceHead: "a".repeat(40),
-    observedWorkspaceHead: "a".repeat(40),
-    expectedDiffHash: "b".repeat(64),
-    observedDiffHash: "b".repeat(64),
-    changedPathCount: 1,
-  },
-  results: [
-    {
-      status: "completed",
-      taskId: "state",
-      mode: "state",
-      modelId: "provider/reviewer",
-      requestedThinkingLevel: "max",
-      effectiveThinkingLevel: "max",
-      packetHash: "c".repeat(64),
-      verdict: "pass",
-      findingCounts: {
-        total: 0,
-        blocking: 0,
-        nonBlocking: 0,
-        byImpact: { low: 0, medium: 0, high: 0 },
-      },
-      summary: "Clean.",
-      findings: [],
-      criteriaCoverage: { status: "complete" },
-    },
-  ],
-};
-
 describe("review_run TUI", () => {
+  it("explains incomplete criteria even when the verification scope is complete", () => {
+    const { verdict: _verdict, ...base } = completedResult(details.results[0]);
+    const task = {
+      ...base,
+      mode: "change",
+      assessment: "verification",
+      outcome: "incomplete",
+      coverage: { status: "complete", checked: "Parser", excluded: "Consumers" },
+      criteriaCoverage: { status: "incomplete", reason: "Missing API contract" },
+      reconciliation: [],
+      obligations: [],
+      accepted: [],
+      reopened: [],
+    } satisfies ReviewTaskResult;
+    const render = (result: ReviewTaskResult, expanded: boolean) =>
+      renderRunResult(
+        { details: { ...details, results: [result] } },
+        { expanded, isPartial: false },
+        createMarkedTheme() as unknown as Theme,
+      )
+        .render(240)
+        .join("\n");
+    const compact = render(task, false);
+    expect(compact).toContain("[warning]Partial · Incomplete");
+    expect(compact).toContain("Missing API contract");
+    const long = {
+      ...task,
+      coverage: {
+        ...task.coverage,
+        status: "incomplete" as const,
+        reason: `Missing callers: ${"unknown, ".repeat(30)}last caller`,
+      },
+    };
+    expect(render(long, false)).not.toContain("last caller");
+    const expanded = render(long, true);
+    expect(expanded.match(/Missing callers/g)).toHaveLength(1);
+    expect(expanded).toContain("last caller");
+    expect(expanded.match(/Missing API contract/g)).toHaveLength(1);
+  });
+
   it("keeps partial escalation and delivery visible before long sibling reports", () => {
     const { verdict: _verdict, ...base } = completedResult(details.results[0]);
     const partial: ReviewTaskResult = {
@@ -163,14 +155,16 @@ describe("review_run TUI", () => {
       expect(background).toContain("state");
       expect(background).not.toContain("Review Finished");
       expect(foreground).not.toContain("repeat");
-      for (const output of [foreground, background, formatReviewBatch(batch)]) {
-        expect(output).toMatch(/partial verification/i);
-        expect(output).toContain("full_review_required");
+      for (const output of [foreground, background]) {
+        expect(output).toContain("Partial · Full review required");
+        expect(output).toContain("Reassess prior blocker F2: Old blocker");
         expect(output).not.toContain("PASS");
         expect(output).toContain("Parser regression");
         expect(output).toContain("Unknown callers");
-        expect(output.match(/including plugin exports\./g)).toHaveLength(1);
-        expect(output).toContain("Consumers");
+        const occurrences = Number(expanded);
+        expect(output.match(/including plugin exports\./g) ?? []).toHaveLength(occurrences);
+        expect(output.match(/Checked: Parser/g) ?? []).toHaveLength(occurrences);
+        expect(output.match(/Excluded: Consumers/g) ?? []).toHaveLength(occurrences);
         expect(output).toContain("1 accepted");
         expect(output).toContain("b".repeat(40));
         expect(output).toContain("committed state only");
@@ -178,6 +172,31 @@ describe("review_run TUI", () => {
       }
       expect(background.includes("Legacy support waived")).toBe(expanded);
     }
+    const marked = createMarkedTheme() as unknown as Theme;
+    for (const expanded of [false, true]) {
+      const render = (task: ReviewTaskResult) =>
+        renderRunResult(
+          { details: { ...batch, results: [task] } },
+          { expanded, isPartial: false },
+          marked,
+        )
+          .render(240)
+          .join("\n");
+      expect(render(partial)).toContain("[warning]Partial · Full review required");
+      const issues = render({
+        ...partial,
+        outcome: "issues",
+        coverage: { ...partial.coverage, status: "complete" },
+      });
+      expect(issues).toContain("[error]Partial · Issues");
+      expect(issues).toContain("[error]Blocking: Parser regression");
+      expect(issues).toContain("[muted]1 accepted (not fixed)");
+    }
+    const report = formatReviewBatch(batch);
+    expect(report).toContain("Partial verification: full_review_required");
+    expect(report.match(/including plugin exports\./g)).toHaveLength(1);
+    expect(report).toContain("Consumers");
+    expect(report).not.toContain("private quote");
   });
 
   it.each([
@@ -453,8 +472,10 @@ describe("review_run TUI", () => {
       .join("\n");
 
     expect(expanded).toContain("state (state)");
-    const conversationLine = containingLine(expanded, "review-abc", "review_run");
-    expect(conversationLine).toMatch(/continue/i);
+    expect(expanded).toMatch(
+      /conversation: review-abc *\n +If latest on this branch: continue \(full\)/,
+    );
+    expect(expanded).not.toContain("verify (partial)");
   });
 
   it("shows when the effective thinking level was clamped", () => {

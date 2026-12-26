@@ -8,10 +8,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatEvidenceBadge } from "@mrclrchtr/supi-core/evidence-badge";
-import { assessmentDetails, assessmentHighlights } from "../tool/review_run/assessment-format.ts";
+import { assessmentHistory } from "../tool/review_run/assessment-format.ts";
+import { verificationBarrier } from "../tool/review_run/batch-verification.ts";
 import { getChildDiagnosticErrorRows } from "../tool/review_run/child-failures.ts";
 import {
-  continuationHint,
   findingReferences,
   formatCheckpointUnavailable,
   type ReconciliationEntryFacts,
@@ -25,8 +25,8 @@ import type {
   FindingImpact,
   ReviewFinding,
   ReviewTaskResult,
-  TaskVerdict,
 } from "../types.ts";
+import { assessmentLines, formatAssessmentBadge } from "./assessment.ts";
 
 // ── Spinner state ────────────────────────────────────────────────
 
@@ -41,26 +41,6 @@ export function renderError(label: string, theme: Theme): Text {
 }
 
 // ── Verdict / status badges ──────────────────────────────────────
-
-/** Colored verdict label that distinguishes acceptance with advisory findings. */
-export function formatVerdictBadge(verdict: TaskVerdict, theme: Theme): string {
-  if (verdict === "pass") return theme.fg("success", theme.bold("PASS"));
-  if (verdict === "pass_with_findings") {
-    return theme.fg("warning", theme.bold("PASS WITH FINDINGS"));
-  }
-  if (verdict === "incomplete") return theme.fg("warning", theme.bold("INCOMPLETE"));
-  return theme.fg("error", theme.bold("ISSUES"));
-}
-
-/** Partial assessments have no verdict and must never render as a full pass. */
-export function formatAssessmentBadge(
-  result: Extract<ReviewTaskResult, { status: "completed" }>,
-  theme: Theme,
-): string {
-  return result.assessment === "verification"
-    ? theme.fg("warning", `Partial verification: ${result.outcome}`)
-    : formatVerdictBadge(result.verdict, theme);
-}
 
 /** Colored status label for non-completed task results. */
 export function formatStatusLabel(
@@ -328,8 +308,8 @@ function appendTaskHeader(container: Container, result: ReviewTaskResult, theme:
   container.addChild(new Text(headerParts.join("  "), 1, 0));
 
   if (result.status === "completed") {
-    for (const line of assessmentHighlights(result)) {
-      container.addChild(new Text(theme.fg("warning", line), 1, 0));
+    for (const line of assessmentLines(result, theme, true)) {
+      container.addChild(new Text(line, 1, 0));
     }
   }
 }
@@ -352,9 +332,13 @@ export function buildTaskSection(
     container.addChild(new Text(theme.fg("dim", `local replay: ${result.audit.artifactId}`), 1, 0));
   }
   if (result.conversationId) {
+    const verify = verificationBarrier(result) ? "" : " · verify (partial)";
     container.addChild(
       new Text(
-        theme.fg("dim", `conversation: ${result.conversationId} · ${continuationHint(result)}`),
+        theme.fg(
+          "dim",
+          `conversation: ${result.conversationId}\nIf latest on this branch: continue (full)${verify}`,
+        ),
         1,
         0,
       ),
@@ -392,7 +376,11 @@ export function buildTaskSection(
   }
 
   appendFindings(container, result, theme, stableReferences);
-  for (const line of assessmentDetails(result)) {
+  if (result.assessment === "verification") {
+    container.addChild(new Text(theme.fg("muted", `Checked: ${result.coverage.checked}`), 1, 0));
+    container.addChild(new Text(theme.fg("muted", `Excluded: ${result.coverage.excluded}`), 1, 0));
+  }
+  for (const line of assessmentHistory(result)) {
     container.addChild(new Text(theme.fg("muted", line), 1, 0));
   }
   appendReconciliation(container, result, theme, stableReferences);

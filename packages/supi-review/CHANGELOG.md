@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- Partial review results now distinguish verified fixes from issues, incomplete checks and required full reviews. Expand a result for the full scope and compact continuation hints.
+
 - Reviewer provider failures now report `provider-error` rather than `unexpected-runner-failure`. Resuming skips trailing failed retries. Collecting a result no longer queues a redundant completion notice while Pi stores it.
 - The agent can now verify fixes with all reviewers from one completed change review using a single reference. Each reviewer reports a separate partial result. If any checkpoint is no longer available or current, verification stops before any reviewer starts.
 

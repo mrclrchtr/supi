@@ -4,9 +4,9 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatChangedCriteria } from "../../criteria-change-format.ts";
 import { recoveryModels, resultModelLabel, reviewerLabel } from "../../reviewer-models.ts";
+import { assessmentLines, formatAssessmentBadge } from "../../tui/assessment.ts";
 import {
   buildTaskSection,
-  formatAssessmentBadge,
   formatStatusLabel,
   renderError,
   renderPartial,
@@ -20,7 +20,7 @@ import type {
   ReviewTaskResult,
 } from "../../types.ts";
 import { AGENT_RESULT_TOOL_NAME, REVIEW_RUN_TOOL_NAME } from "../names.ts";
-import { assessmentHighlights, deliveryLabel } from "./assessment-format.ts";
+import { deliveryLabel } from "./assessment-format.ts";
 import type {
   ReviewExecutionPartialTaskState,
   ReviewExecutionProgressDetails,
@@ -49,7 +49,7 @@ function formatTaskCollapsed(
     const findingLabel = countLabel(result.findings.length, "finding");
     return [
       `${result.taskId}: ${formatAssessmentBadge(result, theme)}${delivery}${theme.fg("dim", ` · ${result.mode}${model}${criteriaLabel}${findingLabel}${warningLabel}`)}`,
-      ...assessmentHighlights(result).map((line) => theme.fg("warning", `  ${line}`)),
+      ...assessmentLines(result, theme, false).map((line) => `  ${line}`),
     ].join("\n");
   }
   const label = formatStatusLabel(

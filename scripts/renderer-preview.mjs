@@ -13,13 +13,16 @@ import {
 import { codemodeFixtures } from "../packages/supi-codemode/__tests__/helpers/renderer-fixtures.ts";
 import { consultingRunFixtures } from "../packages/supi-consulting/__tests__/helpers/renderer-fixtures.ts";
 import { bashFixtures } from "../packages/supi-extras/__tests__/helpers/renderer-fixtures.ts";
-import { reviewRunFixtures } from "../packages/supi-review/__tests__/helpers/renderer-fixtures.ts";
+import {
+  reviewCollectionFixtures,
+  reviewRunFixtures,
+} from "../packages/supi-review/__tests__/helpers/renderer-fixtures.ts";
 
 const registry = new Map([
   ["codemode", codemodeFixtures],
   ["bash", bashFixtures],
   ["agent_run", agentRunFixtures],
-  ["agent_result", agentResultFixtures],
+  ["agent_result", { ...agentResultFixtures, ...reviewCollectionFixtures }],
   ["review_run", reviewRunFixtures],
   ["consulting_run", consultingRunFixtures],
 ]);

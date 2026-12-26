@@ -9,6 +9,56 @@ import type {
   ReviewFinding,
 } from "../../src/types.ts";
 
+/** Completed state review shared by the renderer tests and offline previews. */
+export const stateReview: ReviewBatchDetails = {
+  kind: "review-batch",
+  snapshot: {
+    requestedTarget: {},
+    target: {
+      fromCommit: "a".repeat(40),
+      toCommit: "a".repeat(40),
+      includeUncommittedChanges: true,
+    },
+    title: "Current filesystem",
+    changes: [{ status: "M", path: "a.ts", additions: 2, deletions: 1 }],
+    diffHash: "b".repeat(64),
+    stats: { files: 1, additions: 2, deletions: 1 },
+  },
+  review: { tasks: [{ id: "state", instructions: "Check state.", mode: "state" }] },
+  workspaceReceipt: {
+    status: "verified",
+    fromCommit: "a".repeat(40),
+    toCommit: "a".repeat(40),
+    includeUncommittedChanges: true,
+    expectedWorkspaceHead: "a".repeat(40),
+    observedWorkspaceHead: "a".repeat(40),
+    expectedDiffHash: "b".repeat(64),
+    observedDiffHash: "b".repeat(64),
+    changedPathCount: 1,
+  },
+  results: [
+    {
+      status: "completed",
+      taskId: "state",
+      mode: "state",
+      modelId: "provider/reviewer",
+      requestedThinkingLevel: "max",
+      effectiveThinkingLevel: "max",
+      packetHash: "c".repeat(64),
+      verdict: "pass",
+      findingCounts: {
+        total: 0,
+        blocking: 0,
+        nonBlocking: 0,
+        byImpact: { low: 0, medium: 0, high: 0 },
+      },
+      summary: "Clean.",
+      findings: [],
+      criteriaCoverage: { status: "complete" },
+    },
+  ],
+};
+
 /** Overrides accepted by the shared finding fixture. */
 export interface FindingOverrides {
   description?: string;

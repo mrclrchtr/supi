@@ -21,7 +21,12 @@ export function deliveryLabel(details: ReviewBatchDetails, taskId: string): stri
   return delivery ? ` · delivery: ${delivery.status}` : "";
 }
 
-function priorityFindings(result: CompletedTask): string[] {
+interface Highlight {
+  kind: "blocker" | "attention" | "information";
+  text: string;
+}
+
+function priorityFindings(result: CompletedTask): Highlight[] {
   const linked = new Set<number>();
   for (const row of result.reconciliation ?? []) {
     if (row.disposition === "open" && row.currentFinding !== undefined)
@@ -31,12 +36,15 @@ function priorityFindings(result: CompletedTask): string[] {
     (finding, i) => finding.blocksAcceptance || !linked.has(i + 1),
   );
   priorities.sort((a, b) => Number(b.blocksAcceptance) - Number(a.blocksAcceptance));
-  const lines = priorities
-    .slice(0, 3)
-    .map(
-      (finding) => `${finding.blocksAcceptance ? "Blocking" : "New"}: ${preview(finding.title)}`,
-    );
-  if (priorities.length > 3) lines.push(`+${priorities.length - 3} more blocking or new findings`);
+  const lines = priorities.slice(0, 3).map<Highlight>((finding) => ({
+    kind: finding.blocksAcceptance ? "blocker" : "information",
+    text: `${finding.blocksAcceptance ? "Blocking" : "New"}: ${preview(finding.title)}`,
+  }));
+  if (priorities.length > 3)
+    lines.push({
+      kind: priorities[3]?.blocksAcceptance ? "blocker" : "information",
+      text: `+${priorities.length - 3} more blocking or new findings`,
+    });
   return lines;
 }
 
@@ -54,24 +62,34 @@ function escalationHighlights(result: CompletedTask): string[] {
   return lines;
 }
 
-/** Show blockers and new findings before reconciliation without renumbering the evidence. */
-export function assessmentHighlights(result: CompletedTask, listPriority = true): string[] {
-  const lines: string[] = [];
+/** Keep the same counts and prioritized findings in the report and terminal. */
+export function assessmentSummary(result: CompletedTask, listPriority = true) {
+  const counts: Highlight[] = [];
+  const blocking = result.findingCounts.blocking;
+  const open = result.reconciliation?.filter((entry) => entry.disposition === "open").length;
+  const carried = result.obligations?.length;
+  const accepted = result.assessment === "verification" && result.accepted.length;
+  const reopened = result.reopened?.length;
+  if (blocking) counts.push({ kind: "blocker", text: `${blocking} blocking` });
+  if (open) counts.push({ kind: "attention", text: `${open} open` });
+  if (carried) counts.push({ kind: "attention", text: `${carried} unverified` });
+  if (accepted) counts.push({ kind: "information", text: `${accepted} accepted (not fixed)` });
+  if (reopened) counts.push({ kind: "attention", text: `${reopened} reopened` });
   const partial = result.assessment === "verification";
-  const open = result.reconciliation?.filter((entry) => entry.disposition === "open") ?? [];
-  const carried = result.obligations?.length ?? 0;
-  const accepted = partial ? result.accepted.length : 0;
-  const counts = [
-    result.findingCounts.blocking && `${result.findingCounts.blocking} blocking`,
-    open.length && `${open.length} open`,
-    carried && `${carried} unverified`,
-    accepted && `${accepted} accepted (not fixed)`,
-    result.reopened?.length && `${result.reopened.length} reopened`,
-  ].filter(Boolean);
-  if (counts.length) lines.push(counts.join(" · "));
-  if (!partial) return lines;
-  if (listPriority) lines.push(...priorityFindings(result));
-  lines.push(...escalationHighlights(result));
+  return {
+    counts,
+    findings: partial && listPriority ? priorityFindings(result) : [],
+    escalation: partial ? escalationHighlights(result) : [],
+  };
+}
+
+/** Show blockers and new findings before reconciliation without renumbering the evidence. */
+function assessmentHighlights(result: CompletedTask, listPriority = true): string[] {
+  const { counts, findings, escalation } = assessmentSummary(result, listPriority);
+  const lines: string[] = [];
+  if (counts.length) lines.push(counts.map((item) => item.text).join(" · "));
+  if (result.assessment !== "verification") return lines;
+  lines.push(...findings.map((item) => item.text), ...escalation);
   const scope = result.coverage;
   if (scope.status !== "complete") {
     const format = scope.status === "unbounded" ? singleLine : preview;
@@ -98,8 +116,18 @@ export function assessmentDetails(
   view: "full" | "index" = "full",
 ): string[] {
   const lines: string[] = [];
+  if (result.assessment === "verification" && view === "full")
+    appendFullScope(lines, result.coverage);
+  return [...lines, ...assessmentHistory(result, view)];
+}
+
+/** Acceptance and reopening history independent of the report's scope previews. */
+export function assessmentHistory(
+  result: CompletedTask,
+  view: "full" | "index" = "full",
+): string[] {
+  const lines: string[] = [];
   if (result.assessment === "verification") {
-    if (view === "full") appendFullScope(lines, result.coverage);
     for (const entry of result.accepted) {
       if (result.reconciliation.some((row) => row.reference === entry.reference)) continue;
       lines.push(
