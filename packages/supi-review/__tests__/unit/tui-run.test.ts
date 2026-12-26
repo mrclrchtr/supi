@@ -319,6 +319,46 @@ describe("review_run TUI", () => {
     expect(collected.render(80).join("\n")).toContain("provider/reviewer");
   });
 
+  it("fits a successful group on narrow screens and keeps exact identities in the expanded receipt", () => {
+    const from = "a".repeat(40);
+    const to = "b".repeat(64);
+    const call = renderRunCall(
+      { target: { committed: { from, to } }, secondOpinions: { slots: [1] } },
+      theme,
+    )
+      .render(92)
+      .join("\n");
+    expect(call).toContain("aaaaaaa..bbbbbbb");
+    expect(call).not.toContain(from);
+    const start = {
+      mode: "background",
+      batchId: "primary-id",
+      reviewerModelId: "claude-code/claude-opus-5-6",
+      targetTitle: "Changes aaaaaaa..bbbbbbb",
+      workspaceReceipt: { fromCommit: from, toCommit: to, includeUncommittedChanges: false },
+      secondOpinions: [
+        {
+          slot: 1,
+          status: "started",
+          model: "opencode-go/deepseek-v4.1-flash",
+          batchId: "other-id",
+        },
+      ],
+    };
+    const render = (expanded: boolean, width: number) =>
+      renderRunResult({ details: start }, { expanded, isPartial: false }, theme)
+        .render(width)
+        .join("\n");
+    const compact = render(false, 48);
+    expect(compact).toContain("Background Reviews started");
+    expect(compact.match(/started/g)).toHaveLength(1);
+    expect(containingLine(compact, "Slot 1")).toContain("deepseek-v4.1-flash");
+    expect(compact).not.toContain(to);
+    const expanded = render(true, 120);
+    for (const detail of [from, to, "opencode-go/deepseek-v4.1-flash", "other-id"])
+      expect(expanded).toContain(detail);
+  });
+
   it("keeps grouped starts and failures distinct without repeating the shared scope", () => {
     const call = renderRunCall(
       {
