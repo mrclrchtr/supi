@@ -34,6 +34,7 @@ export interface IsolatedRunConfig<T> {
   // biome-ignore lint/suspicious/noExplicitAny: Model<any> is Pi's canonical type
   model: Model<any>;
   thinkingLevel: ReturnType<typeof clampThinkingLevel>;
+  /** Only second opinions have a deadline and a submission reminder. */
   timeoutMs?: number;
   prompt: string;
   signal?: AbortSignal;
@@ -129,6 +130,22 @@ function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
   return { ...outcome, failureCode: outcome.failureCode };
 }
 
+/** Decide after the tools settle: even a terminating submission cannot suppress queued steering. */
+function secondOpinionReminder<T>(
+  config: IsolatedRunConfig<T>,
+): StartAgentRunOptions<T>["turnEndSteering"] {
+  const { timeoutMs } = config;
+  if (timeoutMs === undefined) return;
+  let attempted = false;
+  return (elapsedMs) => {
+    if (attempted || elapsedMs < timeoutMs * 0.8) return;
+    attempted = true;
+    if (config.signal?.aborted || config.holder.value !== undefined || config.declineHolder?.choice)
+      return;
+    return "You have reached 80% of your review time budget. Stop exploring and submit your review now using the evidence already collected. Report any remaining coverage gaps explicitly. Do not start new investigations.";
+  };
+}
+
 /** Run one review child through the shared Agent Run lifecycle. */
 export async function runIsolatedChild<T>(
   config: IsolatedRunConfig<T>,
@@ -172,6 +189,7 @@ export async function runIsolatedChild<T>(
     },
     prompt: config.prompt,
     timeoutMs: config.timeoutMs,
+    turnEndSteering: secondOpinionReminder(config),
     signal: config.signal,
     completionResolver: (_session) =>
       config.declineHolder?.choice === "declined" || config.declineHolder?.choice === "conflict"

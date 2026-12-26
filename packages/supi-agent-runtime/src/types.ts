@@ -376,6 +376,8 @@ export interface StartAgentRunOptions<T> {
   continuation?: AgentRunContinuation;
   /** Optional post-result assessment; the runtime retains lifecycle ownership. */
   retrospective?: AgentRunRetrospective;
+  /** Optional synchronous direction after initial-prompt tool turns. Time starts with the prompt deadline. */
+  turnEndSteering?: (elapsedMs: number) => string | undefined;
   /** Optional task timeout, measured before prompting and cleared at result readiness. */
   timeoutMs?: number;
   /** Optional containing-session cancellation signal. */

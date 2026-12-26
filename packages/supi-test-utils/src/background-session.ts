@@ -15,6 +15,17 @@ const noUsage: Usage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
+/** Scripted sessions record messages without running Pi's low-level turn loop. */
+function controlledAgent() {
+  return {
+    waitForIdle: vi.fn(async () => undefined),
+    state: {},
+    subscribe: vi.fn<AgentSession["agent"]["subscribe"]>(() => vi.fn()),
+    hasQueuedMessages: vi.fn(() => false),
+    steer: vi.fn<AgentSession["agent"]["steer"]>(),
+  };
+}
+
 /** A controlled Pi SDK session, without dependencies on private SuPi test helpers. */
 export function controlledSession(
   tools: string[],
@@ -47,7 +58,7 @@ export function controlledSession(
     get isIdle() {
       return !session.isStreaming;
     },
-    agent: { waitForIdle: vi.fn(async () => undefined), state: {} },
+    agent: controlledAgent(),
     extensionRunner: { invalidate: () => extensionRuntime.invalidate() },
     messages: [] as readonly unknown[],
     sessionManager: manager,

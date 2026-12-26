@@ -83,6 +83,36 @@ export const AGENT_RUN_SHUTDOWN_GRACE_MS = 2_000;
 /** Maximum turns accepted from one finite continuation policy. */
 export const AGENT_RUN_MAX_CONTINUATION_TURNS = 8;
 
+/**
+ * Pi drains steering immediately after the low-level turn_end. Queue trusted caller
+ * text synchronously so async input processing cannot spill into a terminating turn.
+ * Never displace queued user input or start another turn after a plain response.
+ */
+function observeTurnSteering(
+  { agent }: AgentSession,
+  handle: Pick<AgentRunHandle<unknown>, "steeringAvailable">,
+  direction: (elapsedMs: number) => string | undefined,
+  timeoutMs?: number,
+): () => void {
+  const started = performance.now();
+  return agent.subscribe((event) => {
+    if (event.type !== "turn_end" || !event.toolResults.length || !handle.steeringAvailable) return;
+    const elapsed = performance.now() - started;
+    if (timeoutMs !== undefined && elapsed >= timeoutMs) return;
+    try {
+      const text = direction(elapsed);
+      if (!text || agent.hasQueuedMessages()) return;
+      agent.steer({
+        role: "user",
+        content: [{ type: "text", text }],
+        timestamp: Date.now(),
+      });
+    } catch {
+      // Advisory steering must not fail the turn.
+    }
+  });
+}
+
 /** Start one foreground Agent Run and return its control handle immediately. */
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: lifecycle state and teardown stay in one audited closure.
 export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHandle<T> {
@@ -111,6 +141,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
   let usageBaseline: AgentRunUsageBaseline | undefined;
   let view: AgentRunSessionView | undefined;
   let unsubscribe: (() => void) | undefined;
+  let unsubscribeSteering: (() => void) | undefined;
   let observerCleanup: (() => void) | undefined;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   let promptStarted = false;
@@ -359,6 +390,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
     finalization = (async () => {
       if (timeoutId) clearTimeout(timeoutId);
       timeoutId = undefined;
+      unsubscribeSteering?.();
       unsubscribe?.();
       unsubscribe = undefined;
       try {
@@ -989,6 +1021,14 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       promptPreflightSettled = true;
       resolvePromptPreflight();
     };
+    if (options.turnEndSteering) {
+      unsubscribeSteering = observeTurnSteering(
+        session,
+        handle,
+        options.turnEndSteering,
+        options.timeoutMs,
+      );
+    }
     if (options.timeoutMs !== undefined) {
       timeoutId = setTimeout(requestTimeout, options.timeoutMs);
       timeoutId.unref?.();

@@ -114,6 +114,42 @@ it("clears queued messages and rejects extension sends at the cancellation fence
   await expect(run.result).resolves.toMatchObject({ kind: "canceled" });
 });
 
+it("skips unavailable turn steering, tolerates rejection and stops steering on cancellation", async () => {
+  const { session } = createHarness(mocks);
+  const controller = new AbortController();
+  const steer = vi.fn(() => {
+    throw new Error("unavailable");
+  });
+  let endTurn!: () => void;
+  Object.assign(session.agent, {
+    subscribe(listener: (event: unknown) => void) {
+      endTurn = () => listener({ type: "turn_end", toolResults: [{}] });
+      return () => {};
+    },
+    hasQueuedMessages: () => false,
+    steer,
+  });
+  const direction = vi.fn(() => "finish now");
+  session.prompt.mockImplementationOnce(async (_prompt, options) => {
+    options?.preflightResult?.("started");
+    endTurn();
+    session.isStreaming = true;
+    endTurn();
+    controller.abort();
+    endTurn();
+  });
+  const run = startAgentRun({
+    inputs: inputs(),
+    prompt: "inspect",
+    signal: controller.signal,
+    turnEndSteering: direction,
+    completionResolver: () => "done",
+  });
+  await expect(run.result).resolves.toMatchObject({ kind: "canceled" });
+  expect(direction).toHaveBeenCalledOnce();
+  expect(steer).toHaveBeenCalledOnce();
+});
+
 it("allows active steering, makes stop idempotent, and settles after disposal", async () => {
   const harness = createHarness(mocks);
   let finishPrompt!: () => void;

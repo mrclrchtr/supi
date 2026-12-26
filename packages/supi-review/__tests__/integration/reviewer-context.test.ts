@@ -141,6 +141,64 @@ function providerFor(streamSimple: Provider["streamSimple"]): {
   };
 }
 
+it.each([
+  { scenario: "still inspecting", submitAt: 4, timeoutMs: 10_000, nudges: 1 },
+  { scenario: "submitting at the threshold", submitAt: 2, timeoutMs: 10_000, nudges: 0 },
+  { scenario: "submitting early", submitAt: 1, timeoutMs: 10_000, nudges: 0 },
+  { scenario: "primary review", submitAt: 4, timeoutMs: undefined, nudges: 0 },
+])("delivers $nudges reminders when $scenario", async ({ submitAt, timeoutMs, nudges }) => {
+  const root = await repository();
+  const requests: string[] = [];
+  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+  try {
+    const providerAuthority = providerFor((_model, context) => {
+      requests.push(JSON.stringify(context.messages));
+      const stream = createAssistantMessageEventStream();
+      const turn = requests.length;
+      if (turn === 1) vi.advanceTimersByTime(7999);
+      if (turn === 2) vi.advanceTimersByTime(1);
+      if (turn > submitAt) {
+        const done = message([{ type: "text", text: "Unexpected request" }], "stop");
+        queueMicrotask(() => stream.push({ type: "done", reason: "stop", message: done }));
+        return stream;
+      }
+      const inspect = turn < submitAt;
+      const done = inspect
+        ? message(
+            [
+              {
+                type: "toolCall",
+                id: `read-${turn}`,
+                name: "read",
+                arguments: { path: "source.ts" },
+              },
+            ],
+            "toolUse",
+          )
+        : submission(`submit-${turn}`, "Finished inspection");
+      queueMicrotask(() => stream.push({ type: "done", reason: "toolUse", message: done }));
+      return stream;
+    });
+    const result = await runReviewer({
+      cwd: root,
+      snapshot: snapshot(root),
+      task: { id: "state", mode: "state", instructions: "Inspect the source." },
+      packetHash: "c".repeat(64),
+      prompt: "Inspect the source.",
+      model: reviewerModel,
+      providerAuthority,
+      secondOpinion: timeoutMs ? { timeoutMs } : undefined,
+    });
+    expect(result.kind).toBe("success");
+    expect(requests).toHaveLength(submitAt);
+    expect(requests.slice(0, 2).join("")).not.toContain("80%");
+    if (nudges) expect(requests[2]).toContain("80%");
+    expect(requests.at(-1)?.match(/80%/g) ?? []).toHaveLength(nudges);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("restores a captured reviewer context before the optional retrospective", async () => {
   const root = await repository();
   registry.openSession();

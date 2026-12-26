@@ -259,7 +259,7 @@ The tool checks all selected slots before starting the primary review. After it 
 
 Each slot runs a separate background review of the same exact commits. The agent writes one inline assignment for all slots, with the same optional sources and no profile. The primary tasks stay unchanged. Working-tree changes, follow-ups and fix checks cannot be paired. The agent presents the primary result without waiting for extras. It verifies each extra finding against the frozen change, then checks whether it still applies. Your instructions and **After review** govern edits. A duplicate or an already fixed issue needs no second fix. Extras never change the primary verdict.
 
-Extra sessions have no follow-up checkpoint, automatic submission recovery, codemode or web tools. You can [resume an interrupted second opinion](#resume-an-interrupted-review). Their timeout is 1–3600 seconds (default 600), excluding workspace preparation. Normal Bash and bootstrap permissions still apply.
+Extra sessions have no follow-up checkpoint, automatic submission recovery, codemode or web tools. You can [resume an interrupted second opinion](#resume-an-interrupted-review). Their timeout is 1–3600 seconds (default 600), excluding workspace preparation. At 80% of that time, SuPi tries once to remind the reviewer to submit what it has found. The reminder can only arrive after the current turn and its tools finish and does not extend the deadline. Normal Bash and bootstrap permissions still apply.
 
 ## Context cost
 
