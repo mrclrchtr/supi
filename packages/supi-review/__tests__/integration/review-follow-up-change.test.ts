@@ -317,6 +317,30 @@ describe("Change Review Follow-ups", () => {
     expect(reviewWorktrees(cwd)).toHaveLength(0);
   });
 
+  it("reports a missing checkpoint rather than an inexact commit after losing the parent", async () => {
+    const current = await startHarness();
+    const cwd = current.ctx.cwd;
+    const from = git(cwd, "rev-parse", "HEAD");
+    git(cwd, "commit", "-am", "review target");
+    const target = { committed: { from } };
+    const first = await startReview(current, { target, tasks: [changeTask()] }, 0);
+    inspectTarget(first.child, "tracked.txt", "frozen\n");
+    await submitSuccess(first.child, "FIRST REVIEW");
+    const conversationId = resultsOf(await first.pending)[0]?.conversationId;
+    const next = await startReview(
+      current,
+      { target, tasks: [{ continue: { conversationId } }] },
+      1,
+    );
+    current.manager.resetLeaf();
+    await current.pi.emit("session_tree", { type: "session_tree" }, current.ctx);
+    inspectTarget(next.child, "tracked.txt", "frozen\n");
+    await submitSuccess(next.child, "SECOND REVIEW");
+    expect((await next.pending).details).toMatchObject({
+      verificationUnavailable: expect.stringMatching(/checkpoint unavailable/i),
+    });
+  });
+
   it("rejects an unavailable original before commit explicitly", async () => {
     const current = await startHarness();
     const first = await startReview(current, { target: {}, tasks: [changeTask()] }, 0);

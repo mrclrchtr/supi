@@ -115,8 +115,11 @@ export function createRunConversations<
     if (turnEnded === false) return;
     for (const batch of batches.batches()) {
       if (batch.mode !== "foreground" || ended.has(batch)) continue;
-      // Older bundled runtimes also release claims on navigation, even mid-run.
-      if (turnEnded || !tasks(batch).some((task) => task.state.kind === "running")) {
+      // Legacy navigation can arrive during execution or while the owner finalizes its result.
+      if (
+        turnEnded ||
+        tasks(batch).every(({ state }) => state.kind === "free" || state.kind === "assembled")
+      ) {
         ended.add(batch);
       }
     }

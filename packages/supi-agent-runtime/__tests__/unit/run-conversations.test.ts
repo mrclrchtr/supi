@@ -229,15 +229,19 @@ describe("Run Conversation locks", () => {
     expect(activity()).toBeUndefined();
   });
 
-  it("does not end a running foreground batch on a legacy runtime refresh", () => {
-    const { branch, owner, activity, conversations } = setup();
-    const batch = owner.add("work", [task({ kind: "running" })], "foreground");
-    conversations.reconcile(branch, true);
-    batch.data[0] = task(assembled);
-    expect(activity()).toBe("pending-storage");
-    conversations.reconcile(branch, true);
-    expect(activity()).toBeUndefined();
-  });
+  it.each(["running", "unassembled"] as const)(
+    "keeps %s foreground work locked across legacy runtime navigation",
+    async (kind) => {
+      const { branch, owner, activity, conversations, reserve } = setup();
+      const batch = owner.add("work", [task({ kind })], "foreground");
+      conversations.reconcile(branch, true);
+      batch.data[0] = task(assembled);
+      expect(activity()).toBe("pending-storage");
+      await expect(reserve([target])).rejects.toMatchObject({ reason: "pending-storage" });
+      conversations.reconcile(branch, true);
+      expect(activity()).toBeUndefined();
+    },
+  );
 
   it("releases foreground work on storage or turn end, including nested launches without an ID", () => {
     const { branch, owner, activity, conversations } = setup();

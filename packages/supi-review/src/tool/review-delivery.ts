@@ -58,7 +58,7 @@ function deliveryResult(
   if (decision === "repeat" && result.checkpoint)
     return { ...repeat, repeatedCheckpointId: result.checkpoint.checkpointId };
   if (mode === "foreground" && decision === "omit") {
-    const { conversationId: _conversation, matchesCommit: _matches, ...report } = repeat;
+    const { conversationId: _conversation, ...report } = repeat;
     return report;
   }
   return repeat;
