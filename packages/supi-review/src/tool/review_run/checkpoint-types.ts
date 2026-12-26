@@ -122,6 +122,8 @@ export interface SavedSecondOpinion {
 
 /** Private inspection delta over the last completed round, never itself a checkpoint. */
 export interface ReviewInterruption {
+  /** Derived from the original delivery on the active branch, not part of the hashed record. */
+  readonly originalExecutionId?: string;
   readonly secondOpinion?: SavedSecondOpinion;
   readonly version: 1;
   readonly resumeId: string;

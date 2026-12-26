@@ -21,6 +21,7 @@ import { verificationBarrier } from "./batch-verification.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
+import { resumeLines } from "./resume-info.ts";
 import { resumeHint } from "./resume-selector.ts";
 import { pendingReviewTasks } from "./structured.ts";
 
@@ -338,7 +339,6 @@ export function formatReviewDelivery(
   details: ReviewBatchDetails,
   options: ReviewBatchFormatOptions,
 ) {
-  const executionId = details.executionId;
   const terminal = options.failure ? `# Review Failed\n\n${options.failure}` : "# Review Finished";
   const lines = [
     options.running
@@ -347,7 +347,8 @@ export function formatReviewDelivery(
         : "# Finalizing Review"
       : terminal,
     "",
-    ...(executionId ? [`Review ID: ${executionId}`] : []),
+    ...(details.executionId ? [`Review ID: ${details.executionId}`] : []),
+    ...resumeLines(details.resumeInfo),
     ...verificationLines(details),
     formatWorkspaceReceipt(details.workspaceReceipt),
   ];

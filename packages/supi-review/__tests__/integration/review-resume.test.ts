@@ -196,6 +196,28 @@ describe("Interrupted Review Tasks", () => {
     await expect(current.invoke("review_run", first)).rejects.toThrow(/already|stale/i);
   });
 
+  it("directs callers to collect a background resume again after delivery was lost", async () => {
+    harness = await reviewHarness(sdk);
+    const first = await startReview(harness, { tasks: [stateTask()] }, 0);
+    await interrupt(first.child);
+    const params = resume(resultsOf(await first.pending)[0]);
+    const started = await harness.invoke("review_run", { ...params, mode: "background" });
+    await waitForReviewers(harness, 1);
+    const next = harness.children[1];
+    if (!next) throw new Error("Missing resumed reviewer");
+    restoreMessages(next);
+    await submitSuccess(next);
+    const collect = { batchId: started.details.batchId, wait: true };
+    await harness.invoke("agent_result", collect, { resultHook: () => ({ details: {} }) });
+    await expect(harness.invoke("review_run", params)).rejects.toThrow(/resume.*agent_result/i);
+    const saved = await harness.invoke("agent_result", collect);
+    expect(resultsOf(saved)[0]).toMatchObject({
+      status: "completed",
+      resumedFrom: params.tasks[0].resume.resumeId,
+    });
+    await expect(harness.invoke("review_run", params)).rejects.toThrow(/already.*latest/i);
+  });
+
   it("does not offer a timeout resume for an unanswered read alone", async () => {
     const { current, child, batchId } = await startSecondOpinion();
     child.toolCalls(reviewRead("unanswered", "tracked.txt"));
@@ -369,13 +391,13 @@ describe("Interrupted Review Tasks", () => {
     const params = resume(resultsOf(await interrupted.pending)[0]);
     const next = await startReview(harness, params, 2);
     const concurrent = harness.invoke("review_run", { mode: "foreground", ...params });
-    await expect(concurrent).rejects.toThrow(/active/i);
+    await expect(concurrent).rejects.toThrow(/active.*resume|resume.*active/i);
     await expect(concurrent).rejects.not.toThrow(/fresh review/i);
     await interrupt(next.child);
     const replacement = resume(resultsOf(await next.pending)[0]);
-    await expect(harness.invoke("review_run", { mode: "foreground", ...params })).rejects.toThrow(
-      /already|stale/i,
-    );
+    const consumed = harness.invoke("review_run", { mode: "foreground", ...params });
+    await expect(consumed).rejects.toThrow(/already.*latest/i);
+    await expect(consumed).rejects.not.toThrow(/fresh review/i);
     const retry = await startReview(harness, followUp, 3);
     const history = restoreMessages(retry.child);
     expect(history).toContain("LAST GOOD REVIEW");

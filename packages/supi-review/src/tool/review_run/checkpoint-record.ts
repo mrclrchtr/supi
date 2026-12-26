@@ -83,21 +83,30 @@ function processEntry(index: ReviewCheckpointIndex, entry: SessionEntry): void {
   if (!isRecord(details) || !Array.isArray(details.results)) return;
   for (const result of details.results) {
     if (!isRecord(result)) continue;
-    indexInterruption(index, result);
+    indexInterruption(index, result, details.executionId);
     if ("checkpoint" in result) {
       processStoredResult(index, result, details.snapshot);
     }
   }
 }
 
-function indexInterruption(index: ReviewCheckpointIndex, result: Record<string, unknown>) {
+function indexInterruption(
+  index: ReviewCheckpointIndex,
+  result: Record<string, unknown>,
+  executionId: unknown,
+) {
   if (typeof result.resumedFrom === "string") index.consumed.add(result.resumedFrom);
   if (
     (result.status === "failed" || result.status === "timeout") &&
     typeof result.resumeId === "string" &&
     isRecord(result.interruption)
   ) {
-    index.interruptions.set(result.resumeId, result);
+    // Follow the active delivery chain across repeated interruptions, including older sessions.
+    const originalExecutionId =
+      typeof result.resumedFrom === "string"
+        ? index.interruptions.get(result.resumedFrom)?.originalExecutionId
+        : executionId;
+    index.interruptions.set(result.resumeId, { ...result, originalExecutionId });
   }
 }
 

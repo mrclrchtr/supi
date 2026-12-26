@@ -44,6 +44,7 @@ import {
   type ReviewExecutionBatch,
   type ReviewExecutionUpdate,
 } from "./execution.ts";
+import { resumeInfo } from "./resume-info.ts";
 import { prepareVerifications, resolvePreparedCriteria } from "./workflow-continuation.ts";
 import {
   bootstrapReviewWorkspace,
@@ -373,6 +374,7 @@ export function reviewBatchDetails(
   const { snapshot, review, scope, workspace, pilot } = prepared;
   return {
     kind: "review-batch",
+    ...resumeInfo(prepared.request),
     ...(prepared.request.secondOpinion ? { secondOpinion: true as const } : {}),
     ...(pilot ? { executionId: pilot.executionId } : {}),
     snapshot: summarizeReviewSnapshot(snapshot),

@@ -436,6 +436,15 @@ export interface TextPageReference {
 }
 
 export interface ReviewBatchDetails extends ReviewerModels {
+  /** Assignment at resume launch; never includes saved messages or a reusable handle. */
+  resumeInfo?: {
+    model: string;
+    thinkingLevel: ModelThinkingLevel;
+    originalExecutionId?: string;
+    primaryExecutionId?: string;
+    slot?: number;
+    timeoutMs?: number;
+  };
   /** Optional reports never replace the primary verdict or prescribe primary actions. */
   secondOpinion?: true;
   kind: "review-batch";

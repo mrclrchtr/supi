@@ -23,6 +23,7 @@ import {
   type ReviewThinkingLevel,
 } from "../../thinking.ts";
 import type {
+  ReviewBatchDetails,
   ReviewerAuditRequest,
   ReviewerExtensionSetStatus,
   ReviewerInvocation,
@@ -50,7 +51,10 @@ export interface ReviewExecutionPartialTaskState {
 }
 
 /** Compact progress details shared by review execution and its TUI renderer. */
-export interface ReviewExecutionProgressDetails extends Record<string, unknown>, ReviewerModels {
+export interface ReviewExecutionProgressDetails
+  extends Record<string, unknown>,
+    ReviewerModels,
+    Pick<ReviewBatchDetails, "resumeInfo"> {
   completedCount?: number;
   totalCount?: number;
   targetTitle?: string;

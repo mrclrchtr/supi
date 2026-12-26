@@ -23,6 +23,34 @@ const theme = {
 } as unknown as Theme;
 
 describe("review_run TUI", () => {
+  it("shows resume budgets at launch, during inspection and on delivery, with IDs on expansion", () => {
+    const resumeInfo = {
+      model: "test/pinned",
+      thinkingLevel: "low" as const,
+      timeoutMs: 120000,
+      slot: 2,
+      originalExecutionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      primaryExecutionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    };
+    for (const expanded of [false, true]) {
+      const options = { expanded, isPartial: false };
+      const batch = { ...details, resumeInfo };
+      const start = { mode: "background", batchId: "batch", resumeInfo };
+      const progress = { taskIds: ["review"], resumeInfo };
+      for (const view of [
+        renderRunResult({ details: start }, options, theme),
+        renderRunResult({ details: progress }, { expanded, isPartial: true }, theme),
+        renderReviewCollection({ content: [], details: batch }, options, theme),
+      ]) {
+        const output = view.render(96).join("\n");
+        expect(output).toContain("test/pinned");
+        expect(output).toContain("120 s");
+        expect(output.includes(resumeInfo.originalExecutionId)).toBe(expanded);
+        expect(output.includes(resumeInfo.primaryExecutionId)).toBe(expanded);
+      }
+    }
+  });
+
   it("explains incomplete criteria even when the verification scope is complete", () => {
     const { verdict: _verdict, ...base } = completedResult(details.results[0]);
     const task = {

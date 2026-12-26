@@ -29,6 +29,7 @@ import type {
 } from "./checkpoint-types.ts";
 import { formatWorkspaceReceipt, type ReviewBatchFormatOptions } from "./format.ts";
 import { withPostReviewInstruction } from "./post-policy.ts";
+import { resumeInfo, resumeLines } from "./resume-info.ts";
 import { reviewReportOutput, reviewStartOutput } from "./structured.ts";
 import type { PreparedReview, runReview } from "./workflow.ts";
 
@@ -304,7 +305,9 @@ export interface SecondOpinionStart {
 }
 
 /** Details of a Background Review start result; the renderer reads them back. */
-export interface BackgroundStartDetails extends ReviewerModels {
+export interface BackgroundStartDetails
+  extends ReviewerModels,
+    Pick<ReviewBatchDetails, "resumeInfo"> {
   secondOpinions?: readonly SecondOpinionStart[];
   mode: "background";
   batchId: string;
@@ -331,10 +334,12 @@ export function buildBackgroundStartResult(
   prepared: PreparedReview,
   secondOpinions?: SecondOpinionStart[],
 ): AgentToolResult<BackgroundStartDetails> {
+  const receipt = resumeInfo(prepared.request);
   const tasks = handle.tasks.map((task) => ({ ...task, status: "running" as const }));
   const text = [
     `Background Review started: batch ${handle.batchId}.`,
     ...(prepared.pilot ? [`Review ID: ${prepared.pilot.executionId}`] : []),
+    ...resumeLines(receipt.resumeInfo),
     `Target: ${prepared.snapshot.title}`,
     formatWorkspaceReceipt(prepared.workspace.receipt),
     `Tasks: ${tasks.map((task) => `${task.taskId} (${task.mode}, running)`).join(", ")}`,
@@ -356,6 +361,7 @@ export function buildBackgroundStartResult(
     ),
     details: {
       mode: "background",
+      ...receipt,
       batchId: handle.batchId,
       ...(secondOpinions && { secondOpinions }),
       ...(prepared.pilot ? { executionId: prepared.pilot.executionId } : {}),

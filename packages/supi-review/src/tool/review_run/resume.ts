@@ -48,9 +48,15 @@ function savedSecondOpinion(
   };
 }
 
+/** The latest result, not a fresh review, is the next step for a consumed handle. */
+export class ConsumedResumeError extends Error {}
+
 function savedResume(resumeId: string, branch: readonly SessionEntry[]) {
   const saved = readSavedReviewConversations(branch);
-  if (saved.consumed.has(resumeId)) throw new Error("This resume reference has already been used.");
+  if (saved.consumed.has(resumeId))
+    throw new ConsumedResumeError(
+      "This resume reference has already been used. Check the latest result for a verdict or a replacement resumeId.",
+    );
   const result = saved.interruptions.get(resumeId);
   if (!result || !isRecord(result.interruption))
     throw new Error("Unknown or off-branch resume reference.");
@@ -80,6 +86,8 @@ function savedResume(resumeId: string, branch: readonly SessionEntry[]) {
   return {
     saved,
     taskId: result.taskId,
+    originalExecutionId:
+      typeof result.originalExecutionId === "string" ? result.originalExecutionId : undefined,
     data,
     assignment,
     conversationId,
@@ -96,6 +104,7 @@ export function resolveResume(
 ): ResolvedReviewSelection {
   const {
     saved,
+    originalExecutionId,
     taskId,
     data,
     assignment,
@@ -131,6 +140,7 @@ export function resolveResume(
   const inspection = restoreInspection(data.inspection, tasks.get(taskId));
   const secondOpinion = savedSecondOpinion(data.secondOpinion, assignment, parentCheckpointId);
   const resume: ReviewInterruption = {
+    originalExecutionId,
     secondOpinion,
     version: 1,
     resumeId,

@@ -12,7 +12,7 @@ import {
   resolveReviewFollowUp,
 } from "./follow-up.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
-import { resolveResume } from "./resume.ts";
+import { ConsumedResumeError, resolveResume } from "./resume.ts";
 
 /** Fresh and continued Review Tasks resolved together for one Review run. */
 export interface ResolvedReviewSelection {
@@ -168,6 +168,7 @@ function resolveReviewSelection(
     try {
       return resolveResume(parsed.resumeId, branch);
     } catch (error) {
+      if (error instanceof ConsumedResumeError) throw error;
       throw new Error(`Resume unavailable: ${errorMessage(error)} Start a fresh review.`, {
         cause: error,
       });
@@ -226,6 +227,7 @@ export function acquireFollowUpClaims(input: {
     : [...(continuation?.tasks.entries() ?? [])];
   if (followUps.length === 0) return [];
   const claimed = input.followUpClaims.beginMany({
+    resume: Boolean(continuation?.resume),
     conversationIds: followUps.map(([, followUp]) => followUp.conversationId),
     callId: input.callId,
     branch: input.branch,

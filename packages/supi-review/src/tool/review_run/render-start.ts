@@ -5,6 +5,7 @@ import { reviewerLabel } from "../../reviewer-models.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { workspaceEndpoints } from "./format.ts";
 import type { BackgroundStartDetails } from "./result.ts";
+import { resumeLines } from "./resume-info.ts";
 
 function modelLabel(model: unknown, compact: boolean) {
   if (typeof model !== "string") return "";
@@ -52,7 +53,11 @@ export function renderBackgroundStart(
       return theme.fg(color, row) + (ids ? theme.fg("dim", `\n  ${ids}`) : "");
     });
     lines.push(...rows);
-  } else if (reviewer) lines.push(theme.fg("accent", `assigned: ${reviewer}`));
+  } else if (details.resumeInfo)
+    lines.push(
+      ...resumeLines(details.resumeInfo, expanded).map((line) => theme.fg("accent", line)),
+    );
+  else if (reviewer) lines.push(theme.fg("accent", `assigned: ${reviewer}`));
   if (!expanded && !grouped && typeof details.batchId === "string")
     lines[0] += theme.fg("dim", ` · ${details.batchId.slice(0, 8)}`);
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));

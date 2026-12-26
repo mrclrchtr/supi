@@ -41,6 +41,7 @@ import {
   buildRunResult,
   type ReviewCheckpointAssembly,
 } from "./result.ts";
+import { resumeInfo } from "./resume-info.ts";
 import { reviewProgressOutput } from "./structured.ts";
 import {
   type AcquiredFollowUpClaim,
@@ -170,14 +171,17 @@ function reviewProgress(input: { review: ReviewInput; scope: ReviewScope }) {
 
 function makeForegroundUpdate(
   input: { review: ReviewInput; scope: ReviewScope },
+  request: RunReviewInput,
   run: ReviewIndicatorRun | undefined,
   onUpdate: ((result: Parameters<ReviewExecutionUpdate>[0]) => void) | undefined,
 ): ReviewExecutionUpdate {
+  const receipt = resumeInfo(request);
   const wrapped: ReviewExecutionUpdate = (result) => {
     run?.update(result.details);
     if (onUpdate) {
       const update = {
         ...result,
+        details: { ...result.details, ...receipt },
         structuredContent: reviewProgressOutput(input.review.tasks, result.details),
       };
       onUpdate(update);
@@ -228,7 +232,7 @@ async function runForegroundReview(input: {
     run = ctx.hasUI
       ? executeOptions.indicator?.startForeground(ctx, selection.review.tasks.length)
       : undefined;
-    const wrappedUpdate = makeForegroundUpdate(selection, run, onUpdate);
+    const wrappedUpdate = makeForegroundUpdate(selection, request, run, onUpdate);
     preparing = true;
     const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
     if (outcome.kind !== "completed") throw reviewFailureError(outcome);

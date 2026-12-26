@@ -29,6 +29,7 @@ import { isBatchVerification, isFollowUpTask, isVerificationTask } from "./follo
 import { formatTargetDivergence, verificationLines, workspaceEndpoints } from "./format.ts";
 import { renderBackgroundStart } from "./render-start.ts";
 import { isBackgroundStart } from "./result.ts";
+import { resumeLines } from "./resume-info.ts";
 import { pendingReviewTasks } from "./structured.ts";
 import { isRecord } from "./submission-fields.ts";
 
@@ -188,7 +189,8 @@ function addPartialPreamble(
   if (details.targetTitle) add(`target: ${details.targetTitle}`);
   add(`workspace: ${details.workspacePath ?? "preparing frozen workspace…"}`);
   const reviewer = reviewerLabel(details);
-  if (reviewer) add(`assigned: ${reviewer}`);
+  if (details.resumeInfo) resumeLines(details.resumeInfo).forEach(add);
+  else if (reviewer) add(`assigned: ${reviewer}`);
   if (details.sharedContext) add(`context: ${details.sharedContext}`);
   add(`focus: ${formatScopeCount(details.scope)}`);
 }
@@ -268,9 +270,10 @@ export function renderRunResult(
     const details = result.details as PartialReviewDetails | undefined;
     if (options.expanded) return buildExpandedPartial(details ?? {}, theme);
     const reviewer = reviewerLabel(details);
+    const [resume] = resumeLines(details?.resumeInfo, false);
     return renderPartial(
       partialLabel(details?.completedCount ?? 0, details?.totalCount ?? 0) +
-        (reviewer ? ` · assigned: ${reviewer}` : ""),
+        (resume ? ` · ${resume}` : reviewer ? ` · assigned: ${reviewer}` : ""),
       theme,
     );
   }
@@ -303,6 +306,8 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
   const targetDetail = anyChange
     ? `${files} file${files !== 1 ? "s" : ""} · +${additions.toLocaleString("en-US")} / -${deletions.toLocaleString("en-US")}`
     : "frozen after state";
+  for (const line of resumeLines(details.resumeInfo, false))
+    lines.unshift(theme.fg("accent", line));
   if (running) lines.unshift(theme.fg("warning", running));
   const scope = details.scope?.paths?.length ? ` · ${formatScopeCount(details.scope)}` : "";
   lines.push(theme.fg("dim", targetDetail + scope));
@@ -336,6 +341,8 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   const receipt = details.workspaceReceipt;
   const workspace = `Frozen workspace: ${receipt.status} · ${workspaceEndpoints(receipt)} · live checkout may differ`;
   container.addChild(new Text(theme.fg("dim", workspace), 1, 0));
+  for (const line of resumeLines(details.resumeInfo))
+    container.addChild(new Text(theme.fg("accent", line), 1, 0));
   for (const line of verificationLines(details)) container.addChild(new Text(line, 1, 0));
   appendReportPath(container, details.output, theme);
   const divergence = formatTargetDivergence(details.snapshot);

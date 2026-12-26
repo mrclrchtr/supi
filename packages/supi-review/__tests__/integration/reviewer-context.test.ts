@@ -8,6 +8,7 @@ import {
   type Model,
   type Provider,
 } from "@earendil-works/pi-ai";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { AgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import {
   configureDebugRegistry,
@@ -142,13 +143,21 @@ function providerFor(streamSimple: Provider["streamSimple"]): {
 }
 
 it.each([
+  { scenario: "resuming", resume: true, submitAt: 4, timeoutMs: 10_000, nudges: 1 },
   { scenario: "still inspecting", submitAt: 4, timeoutMs: 10_000, nudges: 1 },
   { scenario: "submitting at the threshold", submitAt: 2, timeoutMs: 10_000, nudges: 0 },
   { scenario: "submitting early", submitAt: 1, timeoutMs: 10_000, nudges: 0 },
   { scenario: "primary review", submitAt: 4, timeoutMs: undefined, nudges: 0 },
-])("delivers $nudges reminders when $scenario", async ({ submitAt, timeoutMs, nudges }) => {
+])("delivers $nudges reminders when $scenario", async ({ submitAt, timeoutMs, nudges, resume }) => {
   const root = await repository();
   const userMessagesPerRequest: number[] = [];
+  const manager = SessionManager.inMemory(root);
+  const packetEntryId = manager.appendMessage({
+    role: "user",
+    content: "Inspect the source.",
+    timestamp: 1,
+  });
+  const context = { entries: manager.getEntries(), leafId: packetEntryId };
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   try {
     const providerAuthority = providerFor((_model, context) => {
@@ -189,10 +198,14 @@ it.each([
       model: reviewerModel,
       providerAuthority,
       secondOpinion: timeoutMs ? { timeoutMs } : undefined,
+      ...(resume && { context, resume: { context, packetEntryId, followUp: false } }),
     });
     expect(result.kind).toBe("success");
-    // The packet is the only user message before the threshold.
-    expect(userMessagesPerRequest).toEqual([1, 1, 1 + nudges, 1 + nudges].slice(0, submitAt));
+    // A resumed inspection has the original packet and a new resume instruction.
+    const before = resume ? 2 : 1;
+    expect(userMessagesPerRequest).toEqual(
+      [before, before, before + nudges, before + nudges].slice(0, submitAt),
+    );
   } finally {
     vi.useRealTimers();
   }

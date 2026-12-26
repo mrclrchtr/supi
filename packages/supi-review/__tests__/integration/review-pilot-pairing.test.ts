@@ -735,7 +735,18 @@ it.each(["foreground", "background"])(
       mode === "foreground"
         ? response
         : await current.invoke("agent_result", { batchId: response.details.batchId, wait: true });
-    expect(resultsOf(completed)[0]).toMatchObject({ status: "completed", modelId: "test/second" });
+    const [reviewer] = resultsOf(completed);
+    expect(reviewer).toMatchObject({ status: "completed", modelId: "test/second" });
+    for (const receipt of new Set([response, completed])) {
+      const summary = text(receipt);
+      expect(summary).toContain(`Original Review ID: ${extra.details.executionId}`);
+      expect(summary).toContain(`Primary Review ID: ${primaryExecutionId}`);
+      expect(summary).toContain("test/second");
+      expect(summary).toContain(`thinking: ${reviewer?.effectiveThinkingLevel}`);
+      expect(summary).toContain("600 s");
+      expect(summary).toContain("slot 4");
+      expect(summary).not.toContain(result?.resumeId as string);
+    }
     await expect(current.invoke("review_run", request)).rejects.toThrow(/already|stale/i);
 
     const attempts = pilotRecords(current.manager.getBranch()).filter(

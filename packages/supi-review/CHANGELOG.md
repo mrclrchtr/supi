@@ -4,6 +4,8 @@
 
 - If a review fails or is canceled and its temporary worktree cannot be removed, the error now names the leftover worktree and a recovery command. The command also works when Git has already deregistered the worktree. Background reviews also show a warning immediately if removal fails, even when nobody collects the result. If a background review breaks off unexpectedly, `agent_result` returns an error with the finished task reports and usage instead of showing the review as still running.
 
+- Resumed reviews show the assigned model, thinking level and any time limit. Expand the result to see the original and linked primary Review IDs when available. If a resume is active or already used, the error points you to the result instead of a fresh review.
+
 - Additional reviewers now get a best-effort reminder to submit at 80% of their time limit. The deadline stays the same.
 
 - Canceling a review now stops the dependency bootstrap process tree before releasing the worktree. If a background review leaves a worktree behind and you quit before collecting the recovery command, Pi prints it to the terminal.

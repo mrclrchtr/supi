@@ -15,6 +15,7 @@ interface PendingReviewAdvance {
   readonly conversationId: string;
   readonly callId: string;
   readonly mode: ReviewAdvanceMode;
+  readonly resume?: boolean;
   /** Launching assistant entry; binds the claim to the branch that started it. */
   readonly launchId?: string;
   status: ReviewAdvanceStatus;
@@ -41,6 +42,15 @@ export class ReviewFollowUpClaims {
   readonly #checkpointPayloadClaims = new Map<string, string>();
 
   #conflictMessage(conversationId: string, existing: PendingReviewAdvance): string {
+    if (existing.resume) {
+      if (existing.status === "running")
+        return "A resume is already active for this inspection. Wait for its result.";
+      if (existing.status === "awaiting-collection")
+        return `The resume finished in the background. Collect its result with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
+      return existing.mode === "background"
+        ? `The resume result is not stored yet. Collect it again with ${AGENT_RESULT_TOOL_NAME} before continuing.`
+        : "The resume result is being delivered. Wait for it to be stored before continuing.";
+    }
     if (existing.status === "running") {
       return `Review conversation "${conversationId}" already has an active Review Follow-up.`;
     }
@@ -67,6 +77,7 @@ export class ReviewFollowUpClaims {
     readonly conversationId: string;
     readonly callId: string;
     readonly branch: readonly SessionEntry[];
+    readonly resume?: boolean;
     /** Background advances keep their lock until a collected checkpoint is stored. */
     readonly mode?: ReviewAdvanceMode;
   }): ReviewAdvanceClaim {
@@ -81,6 +92,7 @@ export class ReviewFollowUpClaims {
       conversationId: input.conversationId,
       callId: input.callId,
       mode: input.mode ?? "foreground",
+      resume: input.resume,
       ...(launchId ? { launchId } : {}),
       status: "running",
     };
@@ -111,6 +123,7 @@ export class ReviewFollowUpClaims {
   /** Claim every conversation of one run atomically, or release all newly acquired claims. */
   beginMany(input: {
     readonly conversationIds: readonly string[];
+    readonly resume?: boolean;
     readonly callId: string;
     readonly branch: readonly SessionEntry[];
     readonly mode?: ReviewAdvanceMode;
@@ -123,6 +136,7 @@ export class ReviewFollowUpClaims {
           this.begin({
             conversationId,
             callId: input.callId,
+            resume: input.resume,
             branch: input.branch,
             ...(input.mode ? { mode: input.mode } : {}),
           }),
