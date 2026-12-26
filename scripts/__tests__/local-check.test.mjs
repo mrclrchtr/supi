@@ -1,5 +1,14 @@
 import childProcess, { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,6 +66,67 @@ it("limits slow test exclusions to unrelated changes in the final local Land che
   expect(await exclusions()).toBeUndefined();
 });
 
+// Run the actual cached hook without recursively starting Vitest. Capture its
+// selector for discovery in the real checkout and trace both failure routes.
+function exerciseGroups({ command, env }) {
+  const cwd = mkdtempSync(join(tmpdir(), "supi-land-groups-"));
+  try {
+    const git = spawnSync("git", ["init", "-q"], { cwd, encoding: "utf8" });
+    expect(git.status, git.stderr).toBe(0);
+    copyFileSync("hk.pkl", join(cwd, "hk.pkl"));
+    mkdirSync(join(cwd, "node_modules/vitest"), { recursive: true });
+    mkdirSync(join(cwd, "packages/supi-tree-sitter"), { recursive: true });
+    const input = join(cwd, "packages/supi-tree-sitter/input.ts");
+    writeFileSync(input, "initial");
+    expect(spawnSync("git", ["add", "hk.pkl", "packages"], { cwd }).status).toBe(0);
+    const events = join(cwd, ".git/events");
+    writeFileSync(
+      join(cwd, "node_modules/vitest/vitest.mjs"),
+      `
+      import { appendFileSync } from "node:fs";
+      const part = process.env.SUPI_LAND_EXCLUDE ? "rest" : "pilot";
+      appendFileSync(".git/events", JSON.stringify({part, args: process.argv.slice(3),
+        output: process.env.HK_OUTPUT_DIR}) + "\\n");
+      if (process.env.FAIL === part) process.exit(17);
+    `,
+    );
+    function run(parts, fail = "", cache = "1") {
+      writeFileSync(events, "");
+      const result = spawnSync(process.execPath, [cli, ...command.slice(1)], {
+        cwd,
+        encoding: "utf8",
+        timeout: 10000,
+        env: {
+          ...process.env,
+          ...env,
+          CI: "",
+          FAIL: fail,
+          HK_CACHE: cache,
+          HK_CACHE_DIR: join(cwd, ".git/cache"),
+          HK_OUTPUT_DIR: join(cwd, ".git/outer"),
+        },
+      });
+      expect(result.status, result.stderr).toBe(fail ? 17 : 0);
+      const rows = readFileSync(events, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(rows.map((row) => row.part)).toEqual(parts);
+      return rows[0];
+    }
+    const first = run(["pilot"], "pilot");
+    expect(first.output).toBeUndefined();
+    run(["pilot", "rest"], "rest");
+    run(["rest"]);
+    writeFileSync(input, "changed");
+    run(["pilot", "rest"]);
+    run(["pilot", "rest"], "", "0");
+    return first.args;
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
 it("partitions only the final hk run, keeping one reservation and all remaining tests", async () => {
   const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
   using git = vi.spyOn(childProcess, "execFileSync").mockReturnValue("docs/guide.md\0");
@@ -76,13 +146,18 @@ it("partitions only the final hk run, keeping one reservation and all remaining 
   const list = (env, ...args) => {
     const result = spawnSync(
       process.execPath,
-      ["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--project=!servers", ...args],
+      [
+        "node_modules/vitest/vitest.mjs",
+        "list",
+        "--filesOnly",
+        ...(args.length ? args : ["--project=!servers"]),
+      ],
       { env: { ...process.env, ...env, CI: "" }, encoding: "utf8" },
     );
     expect(result.status, result.stderr).toBe(0);
     return result.stdout.trim().split("\n");
   };
-  const group = list(land, "packages/supi-tree-sitter/");
+  const group = list(land, ...exerciseGroups(split));
   expect(group.some((file) => file.includes("supi-tree-sitter"))).toBe(true);
   const remainder = list(split.env);
   expect(remainder.some((file) => file.includes("pi-runtime"))).toBe(true);

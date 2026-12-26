@@ -281,7 +281,8 @@ if (import.meta.main) {
   if (profile === "land-groups") {
     // Only the remainder may inherit the diff-dependent exclusions. Stop on failure
     // so the second reporter never overwrites the first group's diagnostics.
-    const { SUPI_LAND_EXCLUDE, ...env } = process.env;
+    // Nested hk must not replace the outer check's private step logs.
+    const { SUPI_LAND_EXCLUDE, HK_OUTPUT_DIR, ...env } = process.env;
     process.exitCode =
       (await launch("hk", ["run", "land-tree-sitter", "--all"], env)) ||
       (await launch(process.execPath, args, process.env));
