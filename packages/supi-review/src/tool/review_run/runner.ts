@@ -378,6 +378,8 @@ export async function runReviewer(
       ? captureInspectionResume(invocation, outcome.context)
       : undefined;
     if (interruption) result.interruption = interruption;
+    else if (invocation.resume)
+      result.resumeUnavailable = "No new usable inspection context. Retry the original resume.";
     else
       result.resumeUnavailable = invocation.projectTrusted
         ? "No usable inspection context survived the interruption. Start a fresh review."

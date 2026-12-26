@@ -2,6 +2,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
+import { beginReviewPilot } from "../../pilot/measure.ts";
 import { SLOT_TIMEOUT, validSlotTimeout } from "../../reviewer-values.ts";
 import {
   clampReviewThinkingLevel,
@@ -238,6 +239,33 @@ function resumeAdditionalReview(saved: SavedSecondOpinion, config: ReviewConfig)
   };
 }
 
+/** Measure a rejected launch only before preparation takes ownership of the attempt. */
+export function recordRejectedOpinion(
+  ctx: ToolContext,
+  selection: ReviewRequestInput,
+  config: ReviewConfig,
+  options: Pick<Parameters<typeof buildReviewRequest>[3], "pilot" | "mode" | "signal"> & {
+    fresh?: NonNullable<ReturnType<typeof additionalReview>>["policy"];
+  },
+) {
+  const saved = selection.continuation?.resume?.secondOpinion;
+  const secondOpinion = saved ?? options.fresh;
+  if (!secondOpinion || !config.pilotEnabled || !options.pilot) return;
+  const pilot = beginReviewPilot(
+    { ...options.pilot, delivery: options.mode },
+    {
+      cwd: ctx.cwd,
+      review: selection.review,
+      target: selection.target,
+      secondOpinion,
+      reviewerModel: { canonicalId: saved?.model ?? config.agentModel },
+      reviewerThinkingLevel: secondOpinion.thinkingLevel,
+    },
+  );
+  if (secondOpinion.primaryExecutionId) pilot?.checkPrimary();
+  pilot?.settleBeforeTaskExecution(options.signal?.aborted ? "canceled" : "failed");
+}
+
 /** Resolve capabilities before launch and pin the effective reviewer in either delivery mode. */
 export function selectedRequest(
   ctx: ToolContext,
@@ -252,7 +280,17 @@ export function selectedRequest(
   const saved = selection.continuation?.resume?.secondOpinion;
   const restored = saved && resumeAdditionalReview(saved, config);
   const secondOpinion = restored?.policy ?? fresh;
-  const request = buildReviewRequest(ctx, selection, restored?.config ?? config, options);
+  let request: RunReviewInput;
+  try {
+    request = buildReviewRequest(ctx, selection, restored?.config ?? config, options);
+  } catch (error) {
+    if (saved && error instanceof ReviewStartError)
+      throw new ReviewStartError(
+        `Original reviewer model "${saved.model}" is unavailable. Restore access or start a fresh review.`,
+        { cause: error },
+      );
+    throw error;
+  }
   if (!secondOpinion) return request;
   const { slot, primaryExecutionId, timeoutMs } = secondOpinion;
   const { reviewerModel, reviewerThinkingLevel } = request;

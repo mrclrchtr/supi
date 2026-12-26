@@ -5,7 +5,6 @@ import type { ReviewBatchOwner } from "../../background/owner.ts";
 import { type PostReviewPolicy, type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicator, ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
-import { beginReviewPilot } from "../../pilot/measure.ts";
 import type { ReviewBatchDetails, ReviewInput, ReviewScope } from "../../types.ts";
 import {
   UnreleasedReviewWorkspaceError,
@@ -14,6 +13,7 @@ import {
 import {
   additionalReview,
   planSecondOpinions,
+  recordRejectedOpinion,
   selectedRequest,
   startSecondOpinions,
   supportsBackgroundReview,
@@ -216,6 +216,7 @@ async function runForegroundReview(input: {
   const selection = resolveSelectionWithPendingClaims(parsed, branch, followUpClaims);
   const claims = acquireFollowUpClaims({ followUpClaims, selection, callId, branch });
   const capture: ReviewRunCapture = {};
+  let preparing = false;
   let run: ReviewIndicatorRun | undefined;
   let cleanupWarning: ReviewBatchDetails["cleanupWarning"];
   try {
@@ -228,6 +229,7 @@ async function runForegroundReview(input: {
       ? executeOptions.indicator?.startForeground(ctx, selection.review.tasks.length)
       : undefined;
     const wrappedUpdate = makeForegroundUpdate(selection, run, onUpdate);
+    preparing = true;
     const outcome = await runReview({ ...request, onUpdate: wrappedUpdate });
     if (outcome.kind !== "completed") throw reviewFailureError(outcome);
     cleanupWarning = outcome.details.cleanupWarning;
@@ -258,6 +260,12 @@ async function runForegroundReview(input: {
     return result;
   } catch (error) {
     for (const { claim } of claims) claim.release();
+    if (!preparing)
+      recordRejectedOpinion(ctx, selection, config, {
+        pilot: executeOptions.pilot,
+        mode: "foreground",
+        signal,
+      });
     throw withReleaseWarning(error, cleanupWarning);
   } finally {
     run?.end();
@@ -317,22 +325,13 @@ async function runBackgroundReviewCall(input: {
     return started;
   } catch (error) {
     for (const { claim } of claims) claim.release();
-    // Only preflight failures need a record here. Preparation owns all later outcomes.
-    if (!preparing && input.secondOpinion && config.pilotEnabled && options.pilot) {
-      const pilot = beginReviewPilot(
-        { ...options.pilot, delivery: "background" },
-        {
-          cwd: ctx.cwd,
-          review: selection.review,
-          target: selection.target,
-          secondOpinion: input.secondOpinion,
-          reviewerModel: { canonicalId: config.agentModel },
-          reviewerThinkingLevel: input.secondOpinion.thinkingLevel,
-        },
-      );
-      if (input.secondOpinion.primaryExecutionId) pilot?.checkPrimary();
-      pilot?.settleBeforeTaskExecution(signal?.aborted ? "canceled" : "failed");
-    }
+    if (!preparing)
+      recordRejectedOpinion(ctx, selection, config, {
+        pilot: options.pilot,
+        mode: "background",
+        signal,
+        fresh: input.secondOpinion,
+      });
     throw error;
   }
 }

@@ -9,7 +9,7 @@ const invocation = { cwd: "/repo", prompt: "Inspect the target" } as ReviewerInv
 function inspection() {
   const manager = SessionManager.inMemory(invocation.cwd);
   manager.appendMessage({ role: "user", content: invocation.prompt, timestamp: 1 });
-  function request(ids: string[], stopReason: "toolUse" | "aborted" = "toolUse") {
+  function request(ids: string[], stopReason: "toolUse" | "aborted" | "error" = "toolUse") {
     manager.appendMessage({
       role: "assistant",
       content: ids.map((id) => ({ type: "toolCall", id, name: "read", arguments: { path: id } })),
@@ -45,6 +45,14 @@ it("retains complete parallel reads but drops the entire interrupted group and a
   deliver("c");
   request([], "aborted");
   expect(captureInspectionResume(invocation, context())?.context).toEqual(complete);
+});
+
+it("ignores an earlier errored assistant turn with partial calls during provider replay", () => {
+  const { request, deliver, context } = inspection();
+  request(["unfinished"], "error");
+  request(["read"]);
+  deliver("read");
+  expect(captureInspectionResume(invocation, context())?.context).toEqual(context());
 });
 
 it("rejects a group that loses a result in the projected inspection history", () => {

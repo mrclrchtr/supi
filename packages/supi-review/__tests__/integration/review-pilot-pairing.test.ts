@@ -719,6 +719,13 @@ it.each(["foreground", "background"])(
     writeFileSync(settings, JSON.stringify({ review: { pilotEnabled: false } }));
     await expect(current.invoke("review_run", request)).rejects.toThrow(/pilot/i);
     writeFileSync(settings, JSON.stringify({ review: { pilotEnabled: true } }));
+    const registry = current.ctx.modelRegistry;
+    const available = registry.getAvailable;
+    registry.getAvailable = () => available().filter((model) => model.id !== "second");
+    await expect(current.invoke("review_run", request)).rejects.toThrow(
+      /original.*test\/second.*unavailable/i,
+    );
+    registry.getAvailable = available;
     const pending = current.invoke("review_run", request);
     const resumed = await waitForChild(current, 2, mode === "foreground" ? pending : undefined);
     resumed.session.messages = resumed.session.sessionManager.buildSessionContext().messages;
@@ -734,8 +741,9 @@ it.each(["foreground", "background"])(
     const attempts = pilotRecords(current.manager.getBranch()).filter(
       (record) => record.kind === "review-completion" && record.role === "additional",
     );
-    expect(attempts).toHaveLength(2);
-    expect(attempts[1]).toMatchObject({
+    expect(attempts).toHaveLength(3);
+    expect(attempts[1]).toMatchObject({ status: "failed", delivery: mode, slot: 4 });
+    expect(attempts[2]).toMatchObject({
       delivery: mode,
       slot: 4,
       primaryExecutionId,
@@ -750,7 +758,7 @@ it.each(["foreground", "background"])(
     const sessionsDir = join(current.ctx.cwd, "sessions");
     expect(readReviewPilotReport({ sessionsDir }).selection).toMatchObject({
       changes: { eligible: 1, completed: 1 },
-      additional: { attempts: 2, failed: 1, completed: 1 },
+      additional: { attempts: 3, failed: 2, completed: 1 },
       excluded: { unpaired: 0 },
     });
   },

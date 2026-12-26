@@ -167,7 +167,7 @@ _Avoid_: separate execution mode, review batch
 The main **Review** whose **Task Verdicts** stand independently of any **Second Opinion**.
 
 **Second Opinion**:
-An independent **Background Review** of a committed change by a configured reviewer, requested on its own or paired with a **Primary Review**.
+An independent **Review** of a committed change by a configured reviewer, requested on its own or paired with a **Primary Review**. It starts as a **Background Review** and can resume in either mode.
 _Avoid_: recovery attempt, extra primary task
 
 **Review Comparison**:

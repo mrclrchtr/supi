@@ -18,6 +18,16 @@ function branch(context: AgentRunContext): SessionEntry[] {
 
 type Message = Extract<SessionEntry, { type: "message" }>["message"];
 
+function replayedCalls(message: Message) {
+  if (
+    message.role !== "assistant" ||
+    message.stopReason === "error" ||
+    message.stopReason === "aborted"
+  )
+    return [];
+  return message.content.filter((block) => block.type === "toolCall");
+}
+
 /** Validate the provider-visible groups too: compaction and context edits can omit messages. */
 function completeToolGroups(messages: readonly Message[]): boolean {
   const pending = new Map<string, string>();
@@ -27,9 +37,10 @@ function completeToolGroups(messages: readonly Message[]): boolean {
       pending.delete(message.toolCallId);
       continue;
     }
+    // Pi holds system messages until results arrive and never replays failed assistant turns.
+    if (message.role === "system") continue;
     if (pending.size) return false;
-    if (message.role !== "assistant") continue;
-    const calls = message.content.filter((block) => block.type === "toolCall");
+    const calls = replayedCalls(message);
     for (const call of calls) pending.set(call.id, call.name);
     if (pending.size !== calls.length) return false;
   }
