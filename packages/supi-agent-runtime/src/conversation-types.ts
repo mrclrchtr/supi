@@ -125,5 +125,5 @@ export interface RunConversations<R, S, TBatch> {
   /** Every settled task of the batch is collected and its payload stored on this branch. */
   isCollected(batch: TBatch, branch: readonly SessionEntry[]): boolean;
   /** Wire to RunBatchOwnerOptions.reconcile. */
-  reconcile(branch: readonly SessionEntry[], releaseUnstored: boolean): void;
+  reconcile(branch: readonly SessionEntry[], releaseUnstored: boolean, turnEnded?: boolean): void;
 }

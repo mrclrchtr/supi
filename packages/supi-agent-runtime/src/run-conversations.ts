@@ -21,12 +21,20 @@ function isCurrent<R extends RunCheckpointRecord, S>(
   );
 }
 
-function classifyStored(
-  saved: SavedRunConversation<RunCheckpointRecord, unknown> | undefined,
+/** Repeats precede live activity checks. Off-chain references also require a current parent. */
+function historyDecision(
+  branch: RunBranch<RunCheckpointRecord, unknown>,
+  conversationId: string,
+  parentCheckpointId: string | null,
   id: string,
-): DeliveryDecision {
-  if (saved?.state !== "available") return "omit";
-  return saved.latest.checkpointId === id ? "repeat" : "superseded";
+): DeliveryDecision | undefined {
+  const saved = branch.conversations.get(conversationId);
+  if (branch.checkpointIds.has(id)) {
+    if (saved?.state !== "available") return "omit";
+    return saved.latest.checkpointId === id ? "repeat" : "superseded";
+  }
+  if (branch.consumed.has(id) || !isCurrent(saved, parentCheckpointId)) return "omit";
+  return branch.delivered.has(id) ? "repeat" : undefined;
 }
 
 function stored(branch: RunBranch<unknown, unknown>, id: string): boolean {
@@ -103,6 +111,17 @@ export function createRunConversations<
     }
   }
 
+  function endForegroundBatches(turnEnded?: boolean): void {
+    if (turnEnded === false) return;
+    for (const batch of batches.batches()) {
+      if (batch.mode !== "foreground" || ended.has(batch)) continue;
+      // Older bundled runtimes also release claims on navigation, even mid-run.
+      if (turnEnded || !tasks(batch).some((task) => task.state.kind === "running")) {
+        ended.add(batch);
+      }
+    }
+  }
+
   return {
     inspect(branch) {
       const snapshot = readRunBranch(branch, format);
@@ -158,22 +177,16 @@ export function createRunConversations<
       const active = activity(snapshot, batch);
       const decisions = new Map<string, DeliveryDecision>();
       for (const { payloadId, conversationId, parentCheckpointId } of payloads) {
-        const saved = snapshot.conversations.get(conversationId);
+        const history = historyDecision(snapshot, conversationId, parentCheckpointId, payloadId);
         const reserved = reservations.get(payloadId);
-        // A stored checkpoint remains readable during a newer advance. Off-chain payloads
-        // instead require their original parent and can become unusable through consumption.
-        if (snapshot.checkpointIds.has(payloadId)) {
-          decisions.set(payloadId, classifyStored(saved, payloadId));
+        if (history) {
+          decisions.set(payloadId, history);
         } else if (
-          snapshot.consumed.has(payloadId) ||
           (reserved !== undefined && reserved !== callId) ||
-          !isCurrent(saved, parentCheckpointId) ||
           starting.has(conversationId) ||
           active.has(conversationId)
         ) {
           decisions.set(payloadId, "omit");
-        } else if (snapshot.delivered.has(payloadId)) {
-          decisions.set(payloadId, "repeat");
         } else {
           reservations.set(payloadId, callId);
           decisions.set(payloadId, "include");
@@ -189,12 +202,10 @@ export function createRunConversations<
       return settled.every((task) => !pendingCollection(snapshot, batch.handle.batchId, task));
     },
 
-    reconcile(branch, releaseUnstored) {
+    reconcile(branch, releaseUnstored, turnEnded) {
       if (releaseUnstored) {
         reservations.clear();
-        for (const batch of batches.batches()) {
-          if (batch.mode === "foreground") ended.add(batch);
-        }
+        endForegroundBatches(turnEnded);
       } else if (reservations.size) {
         releaseStored(readRunBranch(branch, format));
       }

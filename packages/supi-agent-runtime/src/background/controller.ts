@@ -243,12 +243,12 @@ export class BackgroundRunBatches {
   }
 
   /** Confirm launch results and collections only after Pi has stored them. */
-  refresh(ctx: ExtensionContext): void {
+  refresh(ctx: ExtensionContext, turnEnded: boolean): void {
     if (this.#closed) return;
     this.#manager = ctx.sessionManager;
     const branch = ctx.sessionManager.getBranch();
     this.#receipts.reconcile(ctx.sessionManager.getEntries(), true);
-    for (const owner of this.#owners.values()) owner.options.reconcile?.(branch, true);
+    for (const owner of this.#owners.values()) owner.options.reconcile?.(branch, true, turnEnded);
     this.#markCollected(branch);
     this.#collecting.clear();
     for (const record of this.#batches.values()) {
@@ -329,7 +329,7 @@ export class BackgroundRunBatches {
     this.#removeParentAbort?.();
     this.#removeParentAbort = undefined;
     this.#parentSignal = undefined;
-    this.refresh(ctx);
+    this.refresh(ctx, true);
   }
 
   /** Resume delivery only after input from the user or an RPC client. */

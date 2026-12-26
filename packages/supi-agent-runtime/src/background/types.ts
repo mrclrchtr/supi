@@ -159,9 +159,10 @@ export interface RunBatchOwnerOptions<
   /**
    * Reconcile owner state with the raw active branch before a collection (`releaseUnstored`
    * false) and after tree navigation or a parent turn (`releaseUnstored` true), when collection
-   * claims that Pi has not stored can be released.
+   * claims that Pi has not stored can be released. `turnEnded` distinguishes a parent turn end
+   * or settlement from navigation. Older bundled runtimes omit it.
    */
-  reconcile?(branch: readonly SessionEntry[], releaseUnstored: boolean): void;
+  reconcile?(branch: readonly SessionEntry[], releaseUnstored: boolean, turnEnded?: boolean): void;
 }
 
 /** Session controls passed to an owner while it starts a batch. */

@@ -84,8 +84,8 @@ export class DelegationController {
   }
 
   /** Reconcile checkpoint claims with the raw active branch. */
-  reconcile(branch: readonly SessionEntry[], release: boolean) {
-    this.#conversationState.reconcile(branch, release);
+  reconcile(branch: readonly SessionEntry[], release: boolean, turnEnded?: boolean) {
+    this.#conversationState.reconcile(branch, release, turnEnded);
   }
 
   /** Validate all tasks before starting a session-owned batch. */
@@ -373,7 +373,9 @@ export class DelegationController {
       ),
     });
     return results.map((task) => {
-      if (!task.checkpoint || delivery.get(task.checkpoint.checkpointId) === "include") return task;
+      if (!task.checkpoint) return task;
+      // Pi tool_result handlers can edit the delivered task in place.
+      if (delivery.get(task.checkpoint.checkpointId) === "include") return structuredClone(task);
       const { checkpoint: _checkpoint, ...withoutCheckpoint } = task;
       return withoutCheckpoint;
     });

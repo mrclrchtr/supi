@@ -153,14 +153,12 @@ describe("saved Agent Conversation checkpoints through registered tools", () => 
       "agent_result",
       { batchId, wait: true },
       {
-        resultHook: (result) => ({
-          details: {
-            ...result.details,
-            tasks: (result.details.tasks as Array<Record<string, unknown>>).map(
-              ({ checkpoint: _checkpoint, ...task }) => task,
-            ),
-          },
-        }),
+        resultHook: (result) => {
+          for (const task of result.details.tasks as Array<Record<string, unknown>>) {
+            delete task.checkpoint;
+          }
+          return { details: result.details };
+        },
       },
     );
     expect(stripped.usage?.totalTokens).toBe(15);

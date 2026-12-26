@@ -282,7 +282,11 @@ export function buildRunResult(
     { reviewedStateNote: REVIEWED_STATE_NOTE, ...format },
     cwd,
   );
-  const details: ReviewRunResultDetails = { ...baseDetails, output: output.reference };
+  // Detach the snapshot and checkpoints together: a tool_result hook may edit either in place.
+  const details: ReviewRunResultDetails = {
+    ...(storedResults ? structuredClone(baseDetails) : baseDetails),
+    output: output.reference,
+  };
   const text = withPostReviewInstruction(output.text, postReviewPolicy, details, {
     output: output.reference,
     ...(feedbackAvailable === undefined ? {} : { feedbackAvailable }),

@@ -68,7 +68,7 @@ export default function agentExtension(pi: ExtensionAPI): void {
       noticeType: AGENT_COMPLETION_MESSAGE_TYPE,
       noticeGranularity: "task",
       buildNotice: buildCompletionNotice,
-      reconcile: (branch, release) => controller?.reconcile(branch, release),
+      reconcile: (...args) => controller?.reconcile(...args),
       collection: {
         collect: (callId, batch, ctx) => collectDelegationBatch(current(), callId, batch, ctx),
         cancel: (batch, { requested }, ctx) =>

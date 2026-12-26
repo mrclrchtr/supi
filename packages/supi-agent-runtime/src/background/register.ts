@@ -39,13 +39,13 @@ export function registerRunBatchOwner<THandle extends RunBatchHandle, TData = un
  * copy binds them, so a shared state created by an older runtime copy still receives them.
  */
 function bindSessionEvents(pi: ExtensionAPI, batches: BackgroundRunBatches): void {
-  pi.on("session_tree", (_event, ctx) => batches.refresh(ctx));
+  pi.on("session_tree", (_event, ctx) => batches.refresh(ctx, false));
   pi.on("context", (event, ctx) => batches.filterContext(event.messages, ctx));
   pi.on("agent_start", (_event, ctx) => batches.observeParent(ctx.signal));
   pi.on("agent_settled", (event, ctx) => batches.settleParent(event.aborted, ctx));
   pi.on("input", (event) => {
     if (event.source !== "extension") batches.resumeDelivery();
   });
-  pi.on("turn_end", (_event, ctx) => batches.refresh(ctx));
+  pi.on("turn_end", (_event, ctx) => batches.refresh(ctx, true));
   pi.on("session_shutdown", () => batches.close());
 }

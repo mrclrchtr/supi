@@ -15,16 +15,6 @@ const mocks = vi.hoisted(() => ({
   resolveRecoveryReviewModel: vi.fn(),
   loadReviewConfig: vi.fn(),
   ignoredProjectKeys: [] as string[],
-  spinnerStart: vi.fn(),
-}));
-vi.mock("@mrclrchtr/supi-core/status-spinner", () => ({
-  StatusSpinner: class {
-    start() {
-      mocks.spinnerStart();
-    }
-    update() {}
-    stop() {}
-  },
 }));
 vi.mock("../../src/config.ts", async (importOriginal) => ({
   formatIgnoredReviewSettingsNote: (await importOriginal<typeof import("../../src/config.ts")>())
@@ -57,6 +47,7 @@ vi.mock("../../src/tool/review_run/workflow.ts", () => ({
 
 import { createPiMock, getTool, makeCtx } from "@mrclrchtr/supi-test-utils";
 import { registerReviewBatchOwner } from "../../src/background/owner.ts";
+import type { ReviewIndicator } from "../../src/indicator/review-indicator.ts";
 import { registerReviewRunTool } from "../../src/tool/review_run/register.ts";
 import type { RunReviewInput } from "../../src/tool/review_run/workflow.ts";
 import type {
@@ -69,11 +60,11 @@ function reviewContext() {
   return { ...makeCtx(), modelRegistry: {} as never };
 }
 
-async function reviewPi() {
+async function reviewPi(indicator?: ReviewIndicator) {
   const pi = createPiMock();
   const batchOwner = registerReviewBatchOwner(pi);
   await pi.emit("session_start", { type: "session_start", reason: "startup" }, reviewContext());
-  registerReviewRunTool(pi, { batchOwner });
+  registerReviewRunTool(pi, { batchOwner, indicator });
   return pi;
 }
 
@@ -215,20 +206,30 @@ describe("agent review tool usage", () => {
     expect((error as Error).cause).toBe(startupError);
   });
 
-  it("does not start status UI when the execution context has no UI", async () => {
-    const pi = await reviewPi();
-    const ctx = { ...reviewContext(), hasUI: false };
+  it.each([false, true])(
+    "starts the foreground indicator only with UI (hasUI: %s)",
+    async (hasUI) => {
+      const startForeground = vi.fn(() => ({ update: vi.fn(), end: vi.fn() }));
+      const pi = await reviewPi({
+        startForeground,
+        trackBackground: vi.fn(),
+        refresh: vi.fn(),
+        setEnabled: vi.fn(),
+      });
+      const ctx = { ...reviewContext(), hasUI };
 
-    await getTool(pi, "review_run").execute(
-      "call",
-      { mode: "foreground", tasks: [{ id: "spec", instructions: "Review.", mode: "change" }] },
-      undefined,
-      undefined,
-      ctx,
-    );
+      await getTool(pi, "review_run").execute(
+        "call",
+        { mode: "foreground", tasks: [{ id: "spec", instructions: "Review.", mode: "change" }] },
+        undefined,
+        undefined,
+        ctx,
+      );
 
-    expect(mocks.spinnerStart).not.toHaveBeenCalled();
-  });
+      if (hasUI) expect(startForeground).toHaveBeenCalledWith(ctx, 1);
+      else expect(startForeground).not.toHaveBeenCalled();
+    },
+  );
 
   it("passes the configured Reviewer codemode opt-in into the Review workflow", async () => {
     mocks.loadReviewConfig.mockReturnValue({

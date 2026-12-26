@@ -208,7 +208,7 @@ export function selectReviewTasks(
 }
 
 /** Translate shared admission failures, preserving the active inspection's resume guidance. */
-export function reviewStartError(error: unknown, resuming: boolean) {
+export function reviewStartError(error: unknown) {
   if (!(error instanceof RunConversationConflict)) return error;
   const { conversationId, reason } = error;
   if (reason === "changed-parent")
@@ -223,29 +223,34 @@ export function reviewStartError(error: unknown, resuming: boolean) {
     );
   // Only this owner's reservations throw here. During preparation no batch exists yet.
   const batch = error.batch as ReviewRunBatch | undefined;
-  return new Error(conflictMessage(conversationId, reason, batch, resuming), { cause: error });
+  return new Error(conflictMessage(conversationId, reason, batch), { cause: error });
 }
 
 function conflictMessage(
   conversationId: string,
   reason: Activity | "starting",
   batch?: ReviewRunBatch,
-  resuming = false,
 ): string {
-  const busy = reason === "busy" || reason === "starting";
-  if (batch ? batch.data.checkpoints?.assembly.continuation?.resume : resuming) {
-    if (busy) return "A resume is already active for this inspection. Wait for its result.";
-    if (reason === "pending-collection")
-      return `The resume finished in the background. Collect its result with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
-    return batch?.mode === "background"
-      ? `The resume result is not stored yet. Collect it again with ${AGENT_RESULT_TOOL_NAME} before continuing.`
-      : "The resume result is being delivered. Wait for it to be stored before continuing.";
-  }
-  if (busy)
-    return `Review conversation "${conversationId}" already has an active Review Follow-up.`;
+  if (reason === "starting")
+    return "Another review is starting for this conversation. Wait for its result.";
+  const resuming = batch?.data.checkpoints?.assembly.continuation?.resume;
+  const conversation = `Review conversation "${conversationId}"`;
+  if (reason === "busy")
+    return resuming
+      ? "A resume is already active for this inspection. Wait for its result."
+      : `${conversation} already has an active Review Follow-up.`;
+  if (batch?.mode === "foreground")
+    return resuming
+      ? "The resume result is being delivered. Wait for it to be stored before continuing."
+      : `${conversation} has a Review Follow-up result that is not stored yet. Wait for it to be stored before continuing.`;
+  const collect = batch
+    ? `${AGENT_RESULT_TOOL_NAME} with batchId "${batch.handle.batchId}"`
+    : AGENT_RESULT_TOOL_NAME;
   if (reason === "pending-collection")
-    return `Review conversation "${conversationId}" has completed background work. Collect it with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
-  return batch?.mode === "foreground"
-    ? `Review conversation "${conversationId}" has a Review Follow-up result that is not stored yet. Wait for it to be stored before continuing.`
-    : `Review conversation "${conversationId}" has a Review Follow-up result that is not stored yet. Collect it with ${AGENT_RESULT_TOOL_NAME} before continuing.`;
+    return resuming
+      ? `The resume finished in the background. Collect its result with ${collect} before continuing.`
+      : `${conversation} has completed background work. Collect it with ${collect} before continuing.`;
+  return resuming
+    ? `The resume result is not stored yet. Collect it again with ${collect} before continuing.`
+    : `${conversation} has a Review Follow-up result that is not stored yet. Collect it with ${collect} before continuing.`;
 }

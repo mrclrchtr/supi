@@ -12,9 +12,9 @@ import {
   UnreleasedReviewWorkspaceError,
 } from "../../workspace/review-workspace-owner.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
-import { deliverReviewResults } from "../review_run/continuation.ts";
 import { buildRunResult, REVIEWED_STATE_NOTE } from "../review_run/result.ts";
 import { reviewReportOutput } from "../review_run/structured.ts";
+import { deliverReviewResults } from "../review-delivery.ts";
 import { createReviewReport } from "../review-report.ts";
 
 /**

@@ -18,7 +18,7 @@ import {
   type StoredReviewRecord,
 } from "../tool/review_run/checkpoint-record.ts";
 import type { ReviewCheckpoint } from "../tool/review_run/checkpoint-types.ts";
-import { reviewConversationTasks } from "../tool/review_run/continuation.ts";
+import { reviewConversationTasks } from "../tool/review-delivery.ts";
 import {
   REVIEW_COMPLETION_MESSAGE_TYPE,
   type ReviewBatchData,
@@ -48,7 +48,7 @@ export function registerReviewBatchOwner(pi: ExtensionAPI): () => ReviewBatchOwn
       noticeType: REVIEW_COMPLETION_MESSAGE_TYPE,
       noticeGranularity: "batch",
       buildNotice: buildReviewCompletionNotice,
-      reconcile: (branch, releaseUnstored) => conversations.reconcile(branch, releaseUnstored),
+      reconcile: (...args) => conversations.reconcile(...args),
       collection: {
         collect: (callId, batch, ctx) => {
           const executionId = batch.handle.outcome()?.details.executionId;

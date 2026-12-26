@@ -62,23 +62,38 @@ function deliveredResumeId(result: Record<string, unknown>) {
     return result.resumeId;
 }
 
+function readReviewRecords(
+  entry: SessionEntry,
+  interruptions?: Map<string, Record<string, unknown>>,
+) {
+  const records: StoredReviewRecord[] = [];
+  const delivered: string[] = [];
+  const consumed: string[] = [];
+  const details = readReviewEntry(entry);
+  if (!details) return { records };
+  for (const result of details.results) {
+    if ("checkpoint" in result) records.push({ result, snapshot: details.snapshot });
+    const resumedFrom = typeof result.resumedFrom === "string" ? result.resumedFrom : undefined;
+    if (resumedFrom !== undefined) consumed.push(resumedFrom);
+    const resumeId = deliveredResumeId(result);
+    if (resumeId === undefined) continue;
+    delivered.push(resumeId);
+    if (interruptions) {
+      // Follow the active delivery chain across repeated interruptions, including older sessions.
+      const originalExecutionId =
+        resumedFrom === undefined
+          ? details.executionId
+          : interruptions.get(resumedFrom)?.originalExecutionId;
+      interruptions.set(resumeId, { ...result, originalExecutionId });
+    }
+  }
+  return { records, payloads: { delivered, consumed } };
+}
+
 /** Review records include the enclosing result and snapshot needed to validate a checkpoint. */
 export const reviewConversationFormat: RunConversationFormat<ReviewCheckpoint, StoredReviewRecord> =
   {
-    read(entry) {
-      const details = readReviewEntry(entry);
-      if (!details) return { records: [] };
-      const records: StoredReviewRecord[] = [];
-      const delivered: string[] = [];
-      const consumed: string[] = [];
-      for (const result of details.results) {
-        if ("checkpoint" in result) records.push({ result, snapshot: details.snapshot });
-        const resumeId = deliveredResumeId(result);
-        if (resumeId !== undefined) delivered.push(resumeId);
-        if (typeof result.resumedFrom === "string") consumed.push(result.resumedFrom);
-      }
-      return { records, payloads: { delivered, consumed } };
-    },
+    read: readReviewRecords,
     identify({ result }) {
       const raw = isRecord(result.checkpoint) ? result.checkpoint : undefined;
       const conversationId =
@@ -123,24 +138,16 @@ export function readSavedReviewConversations(branch: readonly SessionEntry[]): {
   interruptions: ReadonlyMap<string, Record<string, unknown>>;
   consumed: ReadonlySet<string>;
 } {
-  const { conversations, checkpointIds } = readRunCheckpoints(branch, reviewConversationFormat);
   const interruptions = new Map<string, Record<string, unknown>>();
   const consumed = new Set<string>();
-  for (const entry of branch) {
-    const details = readReviewEntry(entry);
-    if (!details) continue;
-    for (const result of details.results) {
-      if (typeof result.resumedFrom === "string") consumed.add(result.resumedFrom);
-      const resumeId = deliveredResumeId(result);
-      if (resumeId === undefined) continue;
-      // Follow the active delivery chain across repeated interruptions, including older sessions.
-      const originalExecutionId =
-        typeof result.resumedFrom === "string"
-          ? interruptions.get(result.resumedFrom)?.originalExecutionId
-          : details.executionId;
-      interruptions.set(resumeId, { ...result, originalExecutionId });
-    }
-  }
+  const { conversations, checkpointIds } = readRunCheckpoints(branch, {
+    ...reviewConversationFormat,
+    read(entry) {
+      const decoded = readReviewRecords(entry, interruptions);
+      for (const id of decoded.payloads?.consumed ?? []) consumed.add(id);
+      return decoded;
+    },
+  });
   return {
     conversations: Array.from(conversations, ([conversationId, saved]) =>
       saved.state === "available"

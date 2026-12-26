@@ -217,6 +217,28 @@ describe("Run Conversation locks", () => {
     expect(conversations.isCollected(batch, branch)).toBe(false);
   });
 
+  it("keeps foreground work pending across navigation until the parent turn ends", () => {
+    const { branch, owner, activity, conversations } = setup();
+    const batch = owner.add("work", [task({ kind: "running" })], "foreground");
+    conversations.reconcile(branch, true, false);
+    batch.data[0] = task(assembled);
+    expect(activity()).toBe("pending-storage");
+    conversations.reconcile(branch, true, false);
+    expect(activity()).toBe("pending-storage");
+    conversations.reconcile(branch, true, true);
+    expect(activity()).toBeUndefined();
+  });
+
+  it("does not end a running foreground batch on a legacy runtime refresh", () => {
+    const { branch, owner, activity, conversations } = setup();
+    const batch = owner.add("work", [task({ kind: "running" })], "foreground");
+    conversations.reconcile(branch, true);
+    batch.data[0] = task(assembled);
+    expect(activity()).toBe("pending-storage");
+    conversations.reconcile(branch, true);
+    expect(activity()).toBeUndefined();
+  });
+
   it("releases foreground work on storage or turn end, including nested launches without an ID", () => {
     const { branch, owner, activity, conversations } = setup();
     const batch = owner.add("work", [task(assembled)], "foreground");
@@ -248,7 +270,7 @@ describe("Run Conversation delivery", () => {
     branch.push(result("one", [], { batchId: "work", tasks: [{ taskId: "task-a" }] }));
     conversations.reconcile(branch, false);
     expect(deliver("three")).toBe("include");
-    conversations.reconcile(branch, true);
+    conversations.reconcile(branch, true, false);
     expect(deliver("four")).toBe("include");
     branch.push(result("stored-elsewhere", [next]));
     conversations.reconcile(branch, false);
@@ -319,6 +341,8 @@ describe("Run Conversation delivery", () => {
       state: "available",
       latest: first,
     });
+    owner.add("newer", [task({ kind: "running" })]);
+    expect(deliver()).toBe("repeat");
     branch.push(result("consume", [], { payloads: { delivered: [], consumed: ["resume"] } }));
     expect(deliver()).toBe("omit");
   });

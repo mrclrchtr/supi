@@ -78,12 +78,8 @@ function childForTask(children: readonly ControlledChild[], id: string): Control
 
 function stripCheckpoints(result: { details: Record<string, unknown> }) {
   const details = result.details as { results: Array<Record<string, unknown>> };
-  return {
-    details: {
-      ...details,
-      results: details.results.map(({ checkpoint: _checkpoint, ...task }) => task),
-    },
-  };
+  for (const task of details.results) delete task.checkpoint;
+  return { details };
 }
 
 function startForegroundFollowUp(current: BackgroundHarness, conversationId: string) {
@@ -808,8 +804,11 @@ describe("background Review Follow-up collection", () => {
     ).rejects.toThrow(/active Review Follow-up/i);
     inspectTarget(followUp.child);
     await submitSuccess(followUp.child, "OFF BRANCH", [], []);
-    const result = resultsOf(await followUp.pending)[0];
+    const report = await followUp.pending;
+    const result = resultsOf(report)[0];
     expect(result).toMatchObject({ status: "completed", summary: "OFF BRANCH" });
+    expect(text(report)).not.toContain("Conversation:");
+    expect(JSON.stringify(report.structuredContent)).not.toContain(saved.conversationId);
     expect(result).not.toHaveProperty("checkpoint");
   });
 
@@ -866,7 +865,9 @@ describe("background Review Follow-up collection", () => {
         mode: "foreground",
         tasks: [{ continue: { conversationId: saved.conversationId } }],
       }),
-    ).rejects.toThrow(/completed background work.*agent_result/i);
+    ).rejects.toThrow(
+      expect.objectContaining({ message: expect.stringContaining(successor.batchId) }),
+    );
     const restored = await current.invoke("agent_result", { batchId: successor.batchId });
     const successorId = (mainResults[0]?.checkpoint as { checkpointId: string } | undefined)
       ?.checkpointId;
