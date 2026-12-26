@@ -9,7 +9,7 @@ export type {
   CreateDisposableWorkspaceOptions,
   DisposableAgentWorkspace,
 } from "./workspace/disposable.ts";
-export { createDisposableWorkspace } from "./workspace/disposable.ts";
+export { AgentWorkspaceReleaseError, createDisposableWorkspace } from "./workspace/disposable.ts";
 export type { AgentWorkspaceEntry, AgentWorkspaceRemoval } from "./workspace/inventory.ts";
 export { listAgentWorkspaces, removeAgentWorkspace } from "./workspace/inventory.ts";
 export type { AcquireWorktreeLeaseOptions, WorktreeLease } from "./workspace/lease.ts";

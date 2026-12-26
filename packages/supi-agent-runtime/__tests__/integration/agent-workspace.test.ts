@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,6 +16,7 @@ import { dirname, join } from "node:path";
 import { deadPid, git, lockReasons, repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AgentWorkspaceReleaseError,
   acquireWorktreeLease,
   createDisposableWorkspace,
   createLinkedWorktree,
@@ -164,6 +166,45 @@ describe("Agent Workspaces", () => {
         }),
       ).rejects.toMatchObject({ code: "unexpected-head" });
       expect(git(repo, "worktree", "list", "--porcelain")).toBe(before);
+    });
+  });
+
+  describe("a failed freeze whose workspace cannot be removed", () => {
+    it("keeps the workspace and reports the original refusal with recovery facts", async () => {
+      const base = git(repo, "rev-parse", "HEAD");
+      let blocked = "";
+      const failure = await createDisposableWorkspace({
+        owner: "review",
+        state: { repositoryRoot: repo, baseCommit: base, expectedHash: "0".repeat(64) },
+        readPatch: async (cwd) => {
+          // A read-only directory with content makes `git worktree remove` fail.
+          blocked = join(cwd, "blocked");
+          mkdirSync(blocked);
+          writeFileSync(join(blocked, "file.txt"), "pinned\n");
+          chmodSync(blocked, 0o555);
+          return Buffer.from("different");
+        },
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      const workspacePath = dirname(blocked);
+      try {
+        if (!(failure instanceof AgentWorkspaceReleaseError))
+          throw new Error("Expected a release failure.");
+        expect(failure.cause).toMatchObject({ code: "hash-mismatch" });
+        expect(failure.failure.workspacePath).toBe(workspacePath);
+        expect(existsSync(workspacePath)).toBe(true);
+
+        // The reported command finishes the removal once the obstacle is gone.
+        chmodSync(blocked, 0o755);
+        execFileSync("sh", ["-c", failure.failure.recoveryCommand], { cwd: repo, stdio: "pipe" });
+        expect(existsSync(dirname(workspacePath))).toBe(false);
+        expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(workspacePath);
+      } finally {
+        if (existsSync(blocked)) chmodSync(blocked, 0o755);
+        rmSync(dirname(workspacePath), { recursive: true, force: true });
+      }
     });
   });
 

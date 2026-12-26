@@ -48,6 +48,23 @@ export interface AgentWorkspaceReleaseFailure {
   recoveryCommand: string;
 }
 
+/**
+ * A disposable workspace operation failed and its workspace could not be released either.
+ * `cause` is the original error; `failure` locates the workspace that was left in place.
+ */
+export class AgentWorkspaceReleaseError extends Error {
+  readonly failure: AgentWorkspaceReleaseFailure;
+
+  constructor(cause: unknown, failure: AgentWorkspaceReleaseFailure) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`${reason} The workspace could not be removed. Recovery: ${failure.recoveryCommand}`, {
+      cause,
+    });
+    this.name = "AgentWorkspaceReleaseError";
+    this.failure = failure;
+  }
+}
+
 /** A created, locked, and verified disposable linked worktree. */
 export interface DisposableAgentWorkspace {
   /** Canonical path of the worktree. */
@@ -121,11 +138,31 @@ async function removeWorktree(repositoryRoot: string, cwd: string): Promise<void
   await runGit(repositoryRoot, ["worktree", "remove", "--force", cwd]);
 }
 
+/** Remove a disposable worktree and its parent, or leave both in place with recovery facts. */
+async function releaseWorkspace(
+  repositoryRoot: string,
+  cwd: string,
+  parentDirectory: string,
+): Promise<AgentWorkspaceReleaseFailure | undefined> {
+  try {
+    await removeWorktree(repositoryRoot, cwd);
+    await rm(parentDirectory, { recursive: true, force: true });
+    return undefined;
+  } catch {
+    return {
+      workspacePath: cwd,
+      // Git can deregister the worktree and still fail to delete its files, so `rm` must run anyway.
+      recoveryCommand: `git worktree remove --force ${shellQuote(cwd)}; rm -rf ${shellQuote(parentDirectory)}`,
+    };
+  }
+}
+
 /**
  * Create a disposable linked worktree in a fresh temporary parent, detached at
  * `state.baseCommit`, locked with a `supi-agent:<owner>:` marker, optionally with `state.patch`
- * staged, and verified against `state.expectedHash`. Any failure removes what was created and
- * rejects; refused states reject with an {@link AgentWorkspaceError}.
+ * staged, and verified against `state.expectedHash`. Any failure releases what was created and
+ * rejects; refused states reject with an {@link AgentWorkspaceError}. If the release fails too, the
+ * workspace stays in place and an {@link AgentWorkspaceReleaseError} wraps the original error.
  */
 export async function createDisposableWorkspace(
   options: CreateDisposableWorkspaceOptions,
@@ -166,9 +203,12 @@ export async function createDisposableWorkspace(
     }
     receipt = await verifyWorkspace(options, cwd);
   } catch (error) {
-    if (created) await removeWorktree(state.repositoryRoot, cwd).catch(() => undefined);
-    await rm(parentDirectory, { recursive: true, force: true });
-    throw error;
+    if (!created) {
+      await rm(parentDirectory, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+    const failure = await releaseWorkspace(state.repositoryRoot, cwd, parentDirectory);
+    throw failure ? new AgentWorkspaceReleaseError(error, failure) : error;
   }
 
   let released = false;
@@ -179,16 +219,7 @@ export async function createDisposableWorkspace(
     async release() {
       if (released) return undefined;
       released = true;
-      try {
-        await removeWorktree(state.repositoryRoot, cwd);
-        await rm(parentDirectory, { recursive: true, force: true });
-        return undefined;
-      } catch {
-        return {
-          workspacePath: cwd,
-          recoveryCommand: `git worktree remove --force ${shellQuote(cwd)} && rm -rf ${shellQuote(parentDirectory)}`,
-        };
-      }
+      return releaseWorkspace(state.repositoryRoot, cwd, parentDirectory);
     },
   };
 }
