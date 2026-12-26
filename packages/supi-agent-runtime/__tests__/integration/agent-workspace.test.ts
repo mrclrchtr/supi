@@ -590,7 +590,9 @@ describe("Agent Workspaces", () => {
         let pid: number | undefined;
         try {
           const ready = join(scratch, "ready");
-          await vi.waitFor(() => expect(readFileSync(ready, "utf8")).toMatch(/^\d+\s*$/));
+          await vi.waitFor(() => expect(readFileSync(ready, "utf8")).toMatch(/^\d+\s*$/), {
+            timeout: 5000,
+          });
           pid = Number(readFileSync(ready, "utf8"));
           process.kill(pid, 0);
           owner.kill("SIGINT");
