@@ -29,6 +29,29 @@ function editor() {
   return { settings, request };
 }
 
+it.each([
+  ["additionalReviewers", [{ model: "p/a" }], []],
+  ["profileModels", { states: "p/a" }, {}],
+] as const)(
+  "clears inherited %s only in the project until inheritance is restored",
+  async (key, initial, empty) => {
+    const { settings, request } = editor();
+    const global = { section: "review", cwd, scope: "global" as const };
+    writeSupiConfig(global, { [key]: initial });
+    const clearKey = `${key}.clear`;
+    const hasClear = async (scope: "project" | "global") =>
+      (await settings.read({ cwd, scope })).rows.some((row) => row.field.key === clearKey);
+    expect(await hasClear("global")).toBe(false);
+    expect(await hasClear("project")).toBe(true);
+    await settings.apply({ ...request, fieldKey: clearKey, action: { kind: "unset" } });
+    expect(readStoredSupiConfigSection("review", cwd, request)?.[key]).toEqual(empty);
+    expect(readStoredSupiConfigSection("review", cwd, global)?.[key]).toEqual(initial);
+    expect(await hasClear("project")).toBe(false);
+    await settings.apply({ ...request, fieldKey: key, action: { kind: "unset" } });
+    expect(await hasClear("project")).toBe(true);
+  },
+);
+
 it("copies the slot list on first project edit and resets even an empty project list", async () => {
   const { settings, request } = editor();
   const global = { section: "review", cwd, scope: "global" as const };

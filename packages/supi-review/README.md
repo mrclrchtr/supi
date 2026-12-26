@@ -218,7 +218,10 @@ Open `/supi-settings` and select **Review**. The settings are in the `review` se
 
 Changes in `/supi-settings` apply at once. Use `/reload` after editing JSON or changing model access. Thinking levels are `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. Pi limits the requested level to what the selected model supports. An invalid level stops the review with an error.
 
-Open the profile or additional reviewer subsection directly under **Review**. The first project edit copies the entire inherited profile map or reviewer list. Later global changes to that collection no longer apply. Use **Inherit global profile models** or **Inherit global list** to remove a project override. In global scope, **Reset profile models** and **Reset reviewer list** remove the corresponding global overrides. These actions appear only when the selected scope has an override.
+Open the profile or additional reviewer subsection directly under **Review**. The first project edit copies the entire inherited profile map or reviewer list. Later global changes to that collection no longer apply.
+
+- **Project:** For a nonempty collection, **Clear reviewer list** stores `[]` (no additional reviewers) and **Clear profile overrides** stores `{}` (use primary defaults). Neither changes global settings. Use **Inherit global list** or **Inherit global profile models** to remove a project override and follow global changes again.
+- **Global:** **Reset profile models** and **Reset reviewer list** remove the corresponding global overrides. Project overrides are unchanged.
 
 ### Route reviews by profile
 

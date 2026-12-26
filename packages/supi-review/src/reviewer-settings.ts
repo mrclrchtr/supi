@@ -9,6 +9,7 @@ import { getSelectableModels } from "@mrclrchtr/supi-core/model-selection";
 import type {
   ScopedFieldValue,
   SettingsAction,
+  SettingsActionRequest,
   SettingsContext,
   SettingsModule,
   ValueSource,
@@ -147,7 +148,10 @@ function collectionRows(
     displayValue: inherit ? "Inherit…" : "Reset…",
     unsetLabel: label,
   };
-  if (source === data.scope) rows.splice(profiles ? 0 : 1, 0, reset);
+  const index = profiles ? 0 : 1;
+  if (source === data.scope) rows.splice(index, 0, reset);
+  const clear = clearAction(key, data);
+  if (clear) rows.splice(index, 0, clear);
   return rows.map((row) => ({
     ...row,
     unsetLabel:
@@ -156,10 +160,63 @@ function collectionRows(
     ignoredUntrusted: ignored,
     displayValue: ignored
       ? `${row.displayValue} (project, ignored: not trusted)`
-      : row === reset || row.field.key.endsWith(".add")
+      : row === reset || row.field.key.endsWith(".add") || row === clear
         ? row.displayValue
         : `${row.displayValue} (${row.source})`,
   }));
+}
+
+function clearAction(
+  key: Collection,
+  data: ReturnType<typeof stored>,
+): ScopedFieldValue | undefined {
+  const profiles = key === "profileModels";
+  const collection = data.values[key];
+  const populated = profiles
+    ? Object.keys(record(collection)).length > 0
+    : Array.isArray(collection) && collection.length > 0;
+  if (data.scope === "project" && populated) {
+    const clearLabel = profiles ? "Clear profile overrides" : "Clear reviewer list";
+    // The action belongs to the project even when the displayed entries are inherited.
+    return {
+      field: {
+        kind: "enum",
+        key: `${key}.clear`,
+        label: clearLabel,
+        values: [],
+        description: profiles
+          ? "Use the primary defaults for all profiles in this project, ignoring global profile overrides."
+          : "Use no additional reviewers in this project, ignoring the global list.",
+      },
+      source: "project",
+      subsection: profiles ? "Profile models" : "Additional reviewers",
+      editValue: "",
+      displayValue: "Clear…",
+      unsetLabel: clearLabel,
+    };
+  }
+  return undefined;
+}
+
+function persistCollection(
+  section: string,
+  key: Collection,
+  request: SettingsActionRequest,
+  data: ReturnType<typeof stored>,
+) {
+  const { cwd, scope, fieldKey, action } = request;
+  const location = { section, cwd, scope };
+  if (fieldKey === `${key}.clear`) {
+    if (scope !== "project" || action.kind !== "unset")
+      throw new Error("Clear is a project-only action.");
+    writeSupiConfig(location, { [key]: key === "profileModels" ? {} : [] });
+  } else if (fieldKey === key) {
+    if (action.kind !== "unset") throw new Error("Only reset is supported for a collection.");
+    removeSupiConfigKey(location, key);
+  } else {
+    const edit = key === "additionalReviewers" ? editAdditional : editProfile;
+    writeSupiConfig(location, { [key]: edit(data.values[key], fieldKey, action) });
+  }
 }
 
 /** Keep one Review module so a fresh read can add or remove groups while the overlay is open. */
@@ -198,18 +255,11 @@ export function withReviewerSettings(
       };
     },
     async apply(request) {
-      const { cwd, scope, fieldKey, action } = request;
+      const { cwd, fieldKey } = request;
       const key = fieldKey.split(".")[0];
       if (key !== "additionalReviewers" && key !== "profileModels") return fixed.apply(request);
-      const location = { section: fixed.id, cwd, scope };
       const data = stored(fixed.id, request);
-      if (fieldKey === key) {
-        if (action.kind !== "unset") throw new Error("Only reset is supported for a collection.");
-        removeSupiConfigKey(location, key);
-      } else {
-        const edit = key === "additionalReviewers" ? editAdditional : editProfile;
-        writeSupiConfig(location, { [key]: edit(data.values[key], fieldKey, action) });
-      }
+      persistCollection(fixed.id, key, request, data);
       refresh(cwd, data.trust);
       return {};
     },

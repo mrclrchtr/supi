@@ -21,7 +21,7 @@
 
 - Review reports now explain recognized provider errors such as `ModelDeprecated` without quoting private error text. Second opinion slots show local availability, not provider health.
 - Reviewers now request strict schema enforcement for `submit_review` when Pi supports it. Other models keep the existing submission format.
-- In **Review** settings, override model and thinking level independently per profile. Existing model strings still work. Add any number of numbered second opinions, each with its own model, thinking level and timeout. Their default thinking level is independent of the primary.
+- In **Review** settings, override model and thinking level independently per profile. Existing model strings still work. Add any number of numbered second opinions, each with its own model, thinking level and timeout. Their default thinking level is independent of the primary. Clear the reviewer list or profile overrides for one project without changing global settings.
 - **Review pilot** is off by default. When on, the agent records and launches every locally available, authorized slot for each fresh committed change review unless you explicitly limit it. Each slot can incur charges and send private repository evidence to its provider without another prompt. You can still request a standalone second opinion with the pilot off.
 - The agent verifies second opinions separately and follows your normal edit permissions. Feedback covers one complete Review at a time, including unverified findings under report-only. The local pilot report compares additional and exclusive causes, coverage and reviewer costs ([#923](https://github.com/mrclrchtr/supi/issues/923)).
 
