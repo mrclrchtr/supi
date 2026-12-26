@@ -2,10 +2,14 @@ import type { AgentToolResult, SessionEntry } from "@earendil-works/pi-coding-ag
 import type { CompletionNotice } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
+import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
-import { UnreleasedReviewWorkspaceError } from "../../workspace/review-workspace-owner.ts";
+import {
+  releaseWarningText,
+  UnreleasedReviewWorkspaceError,
+} from "../../workspace/review-workspace-owner.ts";
 import { AGENT_RESULT_TOOL_NAME } from "../names.ts";
 import { buildRunResult, REVIEWED_STATE_NOTE } from "../review_run/result.ts";
 import { reviewReportOutput } from "../review_run/structured.ts";
@@ -124,6 +128,19 @@ export interface CollectReviewBatchOptions extends Partial<ReviewCollectionConte
   readonly feedbackAvailable?: boolean;
 }
 
+/** Bound the diagnostic, never the recovery command. */
+function terminalFailureText(failure: Error) {
+  const unreleased = failure instanceof UnreleasedReviewWorkspaceError ? failure : undefined;
+  const cause = unreleased ? unreleased.cause : failure;
+  const reason =
+    sanitizeReviewFailureText(cause instanceof Error ? cause.message : String(cause))
+      .replace(/\s+/g, " ")
+      .slice(0, 512) || "Unexpected review failure.";
+  const cleanupWarning = unreleased?.cleanupWarning;
+  const error = cleanupWarning ? `${reason} ${releaseWarningText(cleanupWarning)}` : reason;
+  return { reason, error, cleanupWarning };
+}
+
 /** Partial collections index finished tasks but leave checkpoints and policy to final delivery. */
 export function collectReviewBatch(
   batch: ReviewRunBatch,
@@ -135,15 +152,14 @@ export function collectReviewBatch(
   const failure = handle.failure();
   if (failure) {
     const partial = handle.partialDetails();
-    const unreleased = failure instanceof UnreleasedReviewWorkspaceError ? failure : undefined;
+    const { reason, error, cleanupWarning } = terminalFailureText(failure);
     const details = {
       ...partial,
-      ...(unreleased ? { cleanupWarning: unreleased.cleanupWarning } : {}),
+      ...(cleanupWarning ? { cleanupWarning } : {}),
       delivery: deliveryFor(handle.batchId, partial.results, options.branch).delivery,
     };
     const tasks = details.results.map(({ taskId, status }) => ({ taskId, status }));
     const { batchId } = handle;
-    const reason = unreleased?.cause instanceof Error ? unreleased.cause.message : failure.message;
     const output = createReviewReport(
       details,
       {
@@ -158,7 +174,7 @@ export function collectReviewBatch(
       structuredContent: {
         ...reviewReportOutput(details, { batchId, complete: false }),
         phase: "failed",
-        error: failure.message,
+        error,
       },
       details: {
         ...details,
@@ -167,7 +183,7 @@ export function collectReviewBatch(
         complete: false,
         terminalFailure: true,
         failureReason: reason,
-        error: failure.message,
+        error,
         output: output.reference,
       },
     };

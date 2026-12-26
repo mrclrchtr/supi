@@ -95,6 +95,10 @@ export interface RunBatchCollection<
    * `details` must carry `batchId` and `tasks[].taskId` (see `readResultCollection()`). Owner
    * records that Pi must store with the result, such as checkpoints, are prepared here.
    *
+   * If a terminal batch failure still delivers task results, return `isError: true` and set
+   * `details.terminalFailure: true`. The runtime counts the stored task IDs as delivered for
+   * completion notices and uses the owner's renderer. Ordinary errors deliver no tasks.
+   *
    * The runtime reserves the result's `usage` and the `details` keys `runBatchOwner` and
    * `usageReceipt`; it overwrites them after this call.
    */
@@ -115,7 +119,7 @@ export interface RunBatchCollection<
   ): AgentToolResult<unknown>;
   /** Partial result streamed while `agent_result` waits; repeated equal `details` are skipped. */
   progress?(batch: RunBatch<THandle, TData>): AgentToolResult<Record<string, unknown>>;
-  /** Render this owner's partial and final `agent_result` results. Errors are runtime-rendered. */
+  /** Render partial and final collections, including terminal failures but not ordinary errors. */
   renderResult: RunBatchResultRenderer;
   /** Render this owner's `agent_cancel` results. Errors are runtime-rendered. */
   renderCancel: RunBatchResultRenderer;

@@ -208,7 +208,7 @@ describe("stopping a Background Review", () => {
     ]);
   });
 
-  it("reports a Review Workspace cleanup warning with its recovery command", async () => {
+  it("reports a Review Workspace release warning with its recovery command", async () => {
     const { current, batchId } = await start({}, ["alpha"]);
     const { inputs } = reviewerInputs(sdk, current, "alpha");
     // A read-only directory with content makes `git worktree remove` fail.
@@ -220,7 +220,7 @@ describe("stopping a Background Review", () => {
 
     await current.invoke("agent_cancel", { batchId });
     const collected = await current.invoke("agent_result", { batchId, wait: true });
-    expect(text(collected)).toContain("Review Workspace cleanup warning:");
+    expect(text(collected)).toContain("Review Workspace release warning:");
     expect(text(collected)).toContain(
       `Recovery: git -C '${realpathSync(current.ctx.cwd)}' worktree remove --force --force '${inputs.cwd}'`,
     );

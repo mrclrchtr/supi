@@ -15,6 +15,7 @@ import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  reviewerInputs,
   reviewHarness,
   submitReview,
   task,
@@ -84,7 +85,7 @@ function expectRecoverable(
   warning: Pick<ReviewWorkspaceCleanupWarning, "workspacePath" | "recoveryCommand"> | undefined,
   cwd: string,
 ) {
-  if (!warning) throw new Error("Missing cleanup warning.");
+  if (!warning) throw new Error("Missing release warning.");
   const { workspacePath, recoveryCommand } = warning;
   unreleased.push(workspacePath);
   expect(existsSync(workspacePath)).toBe(true);
@@ -96,7 +97,7 @@ function expectRecoverable(
 /** The warning a user or agent can read at the end of an error message or launch reason. */
 function visibleWarning(message: string) {
   const [, recoveryCommand, workspacePath] =
-    /Review Workspace cleanup warning: .* Recovery: (git -C '[^']+' worktree remove --force --force '([^']+)'; rm -rf '[^']+')/s.exec(
+    /Review Workspace release warning: .* Recovery: (git -C '[^']+' worktree remove --force --force '([^']+)'; rm -rf '[^']+')/s.exec(
       message,
     ) ?? [];
   if (!recoveryCommand || !workspacePath)
@@ -304,11 +305,45 @@ describe("Review Workspace Release after preparation", () => {
     expectRecoverable(visibleWarning(warning?.[0] ?? ""), current.ctx.cwd);
   });
 
+  it.each(["branch change", "parent abort", "normal completion"])(
+    "reports a failed release without collection after %s",
+    async (scenario) => {
+      harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
+      const current = harness;
+      const notify = vi.spyOn(current.ctx.ui, "notify");
+      const parent = await current.beginParent();
+      await current.invoke("review_run", { mode: "background", tasks: [task("alpha")] });
+      await waitForReviewers(current, 1);
+      const { inputs } = reviewerInputs(sdk, current, "alpha");
+      unreleased.push(inputs.cwd);
+      if (scenario === "branch change") {
+        current.manager.resetLeaf();
+        await current.pi.emit("session_tree", { type: "session_tree" }, current.ctx);
+      } else if (scenario === "parent abort") {
+        parent.abort();
+        await current.endParent(true);
+      } else {
+        await current.endParent();
+        await submitReview(sdk, current, "alpha");
+      }
+      await vi.waitFor(
+        () =>
+          expect(notify).toHaveBeenCalledWith(
+            expect.stringContaining(
+              `Recovery: git -C '${realpathSync(current.ctx.cwd)}' worktree remove --force --force '${inputs.cwd}'`,
+            ),
+            "warning",
+          ),
+        { timeout: 5_000 },
+      );
+    },
+  );
+
   it("announces a Background Review that broke off and fails its collection", async () => {
     harness = await reviewHarness(sdk, { bootstrapCommand: BLOCK });
     const current = harness;
     packet.onBuild = () => {
-      throw new Error("Packet failed.");
+      throw new Error(`Packet failed. token=synthetic-marker ${"x".repeat(800)}`);
     };
     const started = await current.invoke("review_run", {
       mode: "background",
@@ -323,6 +358,9 @@ describe("Review Workspace Release after preparation", () => {
       phase: "failed",
       error: expect.stringMatching(/^Packet failed\./),
     });
+    expect(JSON.stringify(result)).not.toContain("synthetic-marker");
+    expect(result.details.failureReason).toMatch(/^Packet failed\. token=\[REDACTED\]/);
+    expect(String(result.details.failureReason).length).toBeLessThanOrEqual(512);
     expect(result.details.cleanupWarning).toMatchObject(
       visibleWarning(String(result.details.error)),
     );

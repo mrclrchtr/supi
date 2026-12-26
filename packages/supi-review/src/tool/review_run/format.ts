@@ -363,7 +363,7 @@ export function formatReviewDelivery(
   if (details.cleanupWarning) {
     cleanup.push(
       "",
-      `Review Workspace cleanup warning: ${details.cleanupWarning.message}`,
+      `Review Workspace release warning: ${details.cleanupWarning.message}`,
       `Workspace: ${details.cleanupWarning.workspacePath}`,
       `Recovery: ${details.cleanupWarning.recoveryCommand}`,
     );

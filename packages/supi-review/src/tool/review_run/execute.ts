@@ -127,8 +127,7 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
         const started = handle;
         void started.result.then((completed) => {
           if (!completed) for (const claim of claimsByTask.values()) claim.release();
-          // Session shutdown drops the batch before a caller can collect its warning.
-          if (!control.signal?.aborted) return;
+          // Branch changes and cancellation can prevent collection and completion notices.
           const warning = batchWarning(started);
           if (warning) ctx.ui.notify(releaseWarningText(warning), "warning");
         });

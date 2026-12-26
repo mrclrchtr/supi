@@ -36,7 +36,7 @@ export class UnreleasedReviewWorkspaceError extends Error {
 
 /** One-line warning with the recovery command. Never truncate it: a cut command is unusable. */
 export function releaseWarningText(warning: ReviewWorkspaceCleanupWarning): string {
-  return `Review Workspace cleanup warning: ${warning.message} Recovery: ${warning.recoveryCommand}`;
+  return `Review Workspace release warning: ${warning.message} Recovery: ${warning.recoveryCommand}`;
 }
 
 /** Add a failed release, if any, to the error that ended the Review. */

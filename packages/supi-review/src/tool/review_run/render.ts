@@ -307,7 +307,7 @@ function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
   const scope = details.scope?.paths?.length ? ` · ${formatScopeCount(details.scope)}` : "";
   lines.push(theme.fg("dim", targetDetail + scope));
   if (details.snapshot.divergedFrom) lines.push(theme.fg("warning", "Divergent review target"));
-  if (details.cleanupWarning) lines.push(theme.fg("warning", "Workspace cleanup failed"));
+  if (details.cleanupWarning) lines.push(theme.fg("warning", "Workspace release failed"));
   return new Text(lines.join("\n"), 0, 0);
 }
 
@@ -348,7 +348,7 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
   if (details.cleanupWarning) {
     container.addChild(new Spacer(1));
     container.addChild(
-      new Text(theme.fg("warning", `cleanup: ${details.cleanupWarning.message}`), 1, 0),
+      new Text(theme.fg("warning", `Release: ${details.cleanupWarning.message}`), 1, 0),
     );
     container.addChild(new Text(theme.fg("dim", details.cleanupWarning.workspacePath), 1, 0));
     container.addChild(
