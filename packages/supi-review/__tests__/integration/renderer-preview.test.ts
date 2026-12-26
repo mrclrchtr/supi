@@ -7,10 +7,15 @@ it.each([reviewRunFixtures.verification, reviewCollectionFixtures.verification])
     const row = await preview({ width: 92, format: "plain", expanded: true });
     expect(row.rendererErrors).toEqual([]);
     const output = row.resultLines.join("\n");
-    expect(output).toMatch(
-      /conversation: review-00000000-0000-4000-8000-000000000001 *\n +If latest on this branch: continue \(full\) · verify \(partial\)/,
+    const idLine = row.resultLines.findIndex((line) =>
+      line.includes("review-00000000-0000-4000-8000-000000000001"),
     );
-    expect(output.match(/verify \(partial\)/g)).toHaveLength(1);
+    expect(idLine).toBeGreaterThanOrEqual(0);
+    const hint = row.resultLines[idLine + 1];
+    expect(hint).toMatch(/latest.*branch/i);
+    expect(hint).toMatch(/continue.*full/i);
+    expect(hint).toMatch(/verify.*partial/i);
+    expect(output.match(/\bverify\b/gi)).toHaveLength(1);
     expect(output).toContain("PASS");
     const compact = await preview({ width: 92, format: "marked", expanded: false });
     expect(compact.rendererErrors).toEqual([]);

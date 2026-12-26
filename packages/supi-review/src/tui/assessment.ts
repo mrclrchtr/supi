@@ -1,5 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { assessmentSummary } from "../tool/review_run/assessment-format.ts";
 import type { ReviewTaskResult, TaskVerdict } from "../types.ts";
 
@@ -32,10 +32,13 @@ export function formatAssessmentBadge(
 }
 
 function limitationPreview(label: string, reason: string): string {
-  return truncateToWidth(`${label}: ${reason.replace(/\s+/gu, " ").trim()}`, 76, "…");
+  const text = `${label}: ${reason.replace(/\s+/gu, " ").trim()}`;
+  // truncateToWidth embeds ANSI resets that cancel the surrounding warning and row background.
+  const width = 76;
+  return visibleWidth(text) <= width ? text : `${sliceByColumn(text, 0, width - 1)}…`;
 }
 
-/** Scope previews belong only in the collapsed TUI, never in the model report. */
+/** Shorten limitation reasons only in collapsed rows. The model report has its own previews. */
 export function assessmentLines(
   result: Extract<ReviewTaskResult, { status: "completed" }>,
   theme: Theme,

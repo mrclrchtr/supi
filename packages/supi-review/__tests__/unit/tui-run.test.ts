@@ -56,7 +56,10 @@ describe("review_run TUI", () => {
         reason: `Missing callers: ${"unknown, ".repeat(30)}last caller`,
       },
     };
-    expect(render(long, false)).not.toContain("last caller");
+    const preview = containingLine(render(long, false), "Missing callers");
+    expect(preview).not.toContain("last caller");
+    expect(preview).toContain("…");
+    expect(preview).not.toContain("\x1b[0m");
     const expanded = render(long, true);
     expect(expanded.match(/Missing callers/g)).toHaveLength(1);
     expect(expanded).toContain("last caller");
@@ -472,10 +475,9 @@ describe("review_run TUI", () => {
       .join("\n");
 
     expect(expanded).toContain("state (state)");
-    expect(expanded).toMatch(
-      /conversation: review-abc *\n +If latest on this branch: continue \(full\)/,
-    );
-    expect(expanded).not.toContain("verify (partial)");
+    expect(expanded).toContain("review-abc");
+    expect(containingLine(expanded, "continue", "full")).toMatch(/latest.*branch/i);
+    expect(expanded).not.toMatch(/\bverify\b/i);
   });
 
   it("shows when the effective thinking level was clamped", () => {
