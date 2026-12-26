@@ -10,7 +10,7 @@ import { measurePilotTask, type ReviewPilotRun } from "../../pilot/measure.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
-import { type ReviewerModels, reviewerModels } from "../../reviewer-models.ts";
+import type { ReviewerModels } from "../../reviewer-models.ts";
 import type { ReviewTargetDiffFile } from "../../target/diff.ts";
 import {
   instructionFilesForMode,
@@ -37,6 +37,7 @@ import type {
 } from "../../types.ts";
 import type { ReviewContextCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
+import { createExecutionProgress } from "./execution-progress.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
 import { applyTaskCriteriaChanges } from "./task-criteria.ts";
@@ -82,17 +83,6 @@ export type ReviewExecutionUpdate = (result: {
   content: Array<{ type: "text"; text: string }>;
   details: ReviewExecutionProgressDetails;
 }) => void;
-
-function emitUpdate(
-  onUpdate: ReviewExecutionUpdate | undefined,
-  result: Parameters<ReviewExecutionUpdate>[0],
-): void {
-  try {
-    onUpdate?.(result);
-  } catch {
-    // Progress presentation cannot change review execution semantics.
-  }
-}
 
 /** Inputs of one Review Task fan-out against an already-frozen Review Workspace. */
 export interface ReviewTaskExecution {
@@ -263,35 +253,12 @@ function settleReviewTask(
 export async function executeReviewTasks(
   execution: ReviewTaskExecution,
 ): Promise<ReviewTaskResult[]> {
-  const { workspaceCwd, snapshot, scope, onUpdate, instructionFiles, batch } = execution;
+  const { snapshot, scope, instructionFiles, batch } = execution;
   const reviewerThinkingLevel = execution.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
   const review = normalizeReviewInput(execution.review);
-  let completedCount = 0;
-  const totalCount = review.tasks.length;
   const runGroupId = batch?.batchId ?? randomUUID();
-  // Partial tool output is replaced repeatedly; retain the review context and task state for expanded views.
-  const presentation = {
-    targetTitle: snapshot.title,
-    workspacePath: workspaceCwd,
-    ...reviewerModels(execution.model, execution.taskModels),
-    ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
-    ...(scope.paths?.length ? { scope } : {}),
-    tasks: review.tasks,
-    taskIds: review.tasks.map((task) => task.id),
-  };
-  const taskStates: Record<string, ReviewExecutionPartialTaskState> = Object.fromEntries(
-    review.tasks.map((task) => [task.id, { status: "waiting" }]),
-  );
-  const progressDetails = () => ({
-    ...presentation,
-    taskStates: { ...taskStates },
-    completedCount,
-    totalCount,
-  });
-  emitUpdate(onUpdate, {
-    content: [{ type: "text", text: "Reviewing frozen Review Workspace…" }],
-    details: progressDetails(),
-  });
+  const progress = createExecutionProgress(execution, review);
+  progress.start();
   const { signal, finish } = reviewTaskGroup(execution.signal);
   const reviewerOptions = sharedReviewerOptions({ ...execution, signal }, runGroupId);
   // Only the embedded root file is known; headless Orientation still delivers indexed files.
@@ -319,16 +286,12 @@ export async function executeReviewTasks(
           packetBytes,
           durationMs: Date.now() - startedAt,
           reviewerExtensionSetStatus,
-          progress: taskStates[task.id].progress,
+          progress: progress.latest(task.id),
           result: taskResult,
           ...(instructionFileUsage ? { instructionFileUsage } : {}),
         });
       };
-      taskStates[task.id] = { status: "running" };
-      emitUpdate(onUpdate, {
-        content: [{ type: "text", text: `Task ${task.id} started` }],
-        details: progressDetails(),
-      });
+      progress.taskStarted(task.id);
       const { reconciliationTargets: targets, accepted } = packetWorkspace;
       const reconciliation = targets && { targets, accepted };
       const pilotRecovery: ReviewerRecoveryObservation | undefined = execution.pilot
@@ -337,18 +300,6 @@ export async function executeReviewTasks(
             onReminderDelivered: execution.pilot.reminderDelivered,
           }
         : undefined;
-      const onProgress = (progress: ReviewProgress) => {
-        taskStates[task.id] = { status: "running", progress };
-        emitUpdate(onUpdate, {
-          content: [
-            {
-              type: "text",
-              text: `Task ${task.id}: ${progress.turns} turns, ${progress.toolUses} tool uses${progress.tokens ? `, ${progress.tokens.total} tokens` : ""}`,
-            },
-          ],
-          details: progressDetails(),
-        });
-      };
       const invocation = taskInvocation({
         execution,
         reviewerOptions: { ...reviewerOptions, model, requestedThinkingLevel },
@@ -358,8 +309,12 @@ export async function executeReviewTasks(
         ...(reconciliation ? { reconciliation } : {}),
         knownInstructionPaths,
         indexedInstructionPaths,
-        onProgress,
+        onProgress: (update) => progress.taskProgress(task.id, update),
       });
+      const settle = (result: ReviewTaskResult) => {
+        progress.taskSettled(result);
+        return settleReviewTask(execution, result, pilotRecovery?.recovery);
+      };
       try {
         const result = await measurePilotTask(execution.pilot, task.id, () =>
           pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation),
@@ -371,16 +326,7 @@ export async function executeReviewTasks(
         );
         const taskResult = toTaskResult(task, packet.packetHash, result, reconciliation);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
-        taskStates[task.id] = { status: taskResult.status };
-        completedCount++;
-        const verb = taskResult.status === "completed" ? "complete" : taskResult.status;
-        emitUpdate(onUpdate, {
-          content: [
-            { type: "text", text: `Task ${task.id} ${verb} (${completedCount} of ${totalCount})` },
-          ],
-          details: progressDetails(),
-        });
-        return settleReviewTask(execution, taskResult, pilotRecovery?.recovery);
+        return settle(taskResult);
       } catch {
         execution.onTaskContext?.(task.id, undefined);
         const taskResult = unexpectedTaskResult({
@@ -391,15 +337,7 @@ export async function executeReviewTasks(
           effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
         });
         debugSummary(taskResult, "unobserved");
-        taskStates[task.id] = { status: "failed" };
-        completedCount++;
-        emitUpdate(onUpdate, {
-          content: [
-            { type: "text", text: `Task ${task.id} failed (${completedCount} of ${totalCount})` },
-          ],
-          details: progressDetails(),
-        });
-        return settleReviewTask(execution, taskResult, pilotRecovery?.recovery);
+        return settle(taskResult);
       }
     }),
   );
