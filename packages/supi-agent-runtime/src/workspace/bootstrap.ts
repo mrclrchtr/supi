@@ -2,6 +2,20 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import { onExit } from "signal-exit";
+
+/** Detachment also isolates the shell from terminal Ctrl+C. A fatal signal need not abort Pi tools. */
+function guardParentExit(child: ChildProcess) {
+  const pid = child.pid;
+  if (!pid || process.platform === "win32") return;
+  return onExit(() => {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // The group may already be gone when the owner exits.
+    }
+  });
+}
 
 /** Only target a process group created by our detached POSIX spawn. */
 async function stopBootstrap(child: ChildProcess): Promise<void> {
@@ -59,6 +73,7 @@ export async function runDependencyBootstrap(
     throw failure;
   }
 
+  const removeExitGuard = guardParentExit(child);
   let stopping: Promise<void> | undefined;
   const abort = () => {
     stopping ??= stopBootstrap(child);
@@ -73,6 +88,7 @@ export async function runDependencyBootstrap(
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
   const succeeded = await closed;
+  removeExitGuard?.();
   signal?.removeEventListener("abort", abort);
   await stopping;
   if (stopping || !succeeded) throw failure;

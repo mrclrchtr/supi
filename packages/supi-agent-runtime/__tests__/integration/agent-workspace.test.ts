@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   chmodSync,
   existsSync,
@@ -538,6 +539,22 @@ describe("Agent Workspaces", () => {
   });
 
   describe("Dependency Bootstrap", () => {
+    function expectExited(pid: number) {
+      if (process.platform !== "linux") {
+        expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+        return;
+      }
+      // A container's PID 1 may not have reaped the orphan yet.
+      let status: string;
+      try {
+        status = readFileSync(`/proc/${pid}/status`, "utf8");
+      } catch (error) {
+        expect(error).toMatchObject({ code: "ENOENT" });
+        return;
+      }
+      expect(status).toMatch(/^State:\s+Z/m);
+    }
+
     it("resolves when the command succeeds and rejects when it fails", async () => {
       await expect(
         runDependencyBootstrap(scratch, `"${process.execPath}" -e "process.exit(0)"`),
@@ -552,6 +569,48 @@ describe("Agent Workspaces", () => {
         "Dependency Bootstrap failed.",
       );
     });
+
+    it.skipIf(process.platform === "win32")(
+      "stops the detached bootstrap when its owner receives Ctrl+C",
+      async () => {
+        const moduleUrl = new URL("../../src/workspace/bootstrap.ts", import.meta.url);
+        const owner = spawn(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `
+        import { runDependencyBootstrap } from ${JSON.stringify(moduleUrl.href)};
+        await runDependencyBootstrap(process.cwd(), 'echo $$ > ready; exec sleep 15');
+      `,
+          ],
+          { cwd: scratch, stdio: "ignore" },
+        );
+        const closed = once(owner, "close");
+        let pid: number | undefined;
+        try {
+          const ready = join(scratch, "ready");
+          await vi.waitFor(() => expect(readFileSync(ready, "utf8")).toMatch(/^\d+\s*$/));
+          pid = Number(readFileSync(ready, "utf8"));
+          process.kill(pid, 0);
+          owner.kill("SIGINT");
+          expect(await closed).toEqual([null, "SIGINT"]);
+          const worker = pid;
+          await vi.waitFor(() => expectExited(worker));
+          pid = undefined;
+        } finally {
+          owner.kill();
+          if (pid) {
+            try {
+              process.kill(pid, "SIGKILL");
+            } catch {
+              /* Already gone. */
+            }
+          }
+          await closed;
+        }
+      },
+    );
 
     it("stops a running descendant before rejecting cancellation", async () => {
       writeFileSync(
@@ -580,16 +639,7 @@ describe("Agent Workspaces", () => {
         controller.abort();
         await expect(run).rejects.toThrow("Dependency Bootstrap failed.");
 
-        if (process.platform === "linux") {
-          // A container's PID 1 may not have reaped the orphan yet.
-          try {
-            expect(readFileSync(`/proc/${pid}/status`, "utf8")).toMatch(/^State:\s+Z/m);
-          } catch (error) {
-            expect(error).toMatchObject({ code: "ENOENT" });
-          }
-        } else {
-          expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
-        }
+        expectExited(pid);
       } finally {
         controller.abort();
         await run.catch(() => {});

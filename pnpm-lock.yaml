@@ -308,6 +308,9 @@ importers:
       '@mrclrchtr/supi-pi-patches':
         specifier: workspace:*
         version: link:../supi-pi-patches
+      signal-exit:
+        specifier: ^4.1.0
+        version: 4.1.0
       typebox:
         specifier: '*'
         version: 1.4.7
