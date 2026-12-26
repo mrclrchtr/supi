@@ -172,7 +172,7 @@ export interface RunBatchStartControl {
 
 /** Inputs of {@link RunBatchOwner.start}. */
 export interface StartRunBatchOptions<THandle extends RunBatchHandle, TData> {
-  /** Keep registered siblings when a parent abort interrupts a multi-batch launch. */
+  /** Share one object across siblings. Clear pending after all launch attempts; until then parent abort preserves registered siblings. */
   readonly launchGroup?: { readonly pending: boolean };
   /** Launching tool call. */
   readonly callId: string;

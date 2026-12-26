@@ -16,6 +16,7 @@ import {
 import { git } from "../helpers/git.ts";
 import { expectStructuredOutput, numberedFinding } from "../helpers/review-feedback.ts";
 import { pilotRecords } from "../helpers/review-pilot.ts";
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -84,7 +85,7 @@ it("launches the same assignment in separately collectible batches linked to the
     { slot: 4, status: "started" },
     { slot: 1, status: "started" },
   ]);
-  expect(start.structuredContent).toMatchObject({
+  expect(expectStructuredContent(getTool(current.pi, "review_run"), start)).toMatchObject({
     secondOpinions: extras.map(({ slot, batchId }) => ({ slot, batchId })),
   });
   await waitForReviewers(current, 3);
@@ -139,8 +140,13 @@ it.each([true, false])(
       tasks: [task("primary")],
       secondOpinions: { slots: [4, 1], instructions: "Check edits." },
     });
-    expect(start.details.secondOpinions).toMatchObject([
-      { slot: 4, status: abort ? "aborted" : "failed" },
+    const output = expectStructuredContent(getTool(current.pi, "review_run"), start);
+    expect(output.secondOpinions).toMatchObject([
+      {
+        slot: 4,
+        status: abort ? "aborted" : "failed",
+        reason: abort ? expect.stringMatching(/canceled/) : expect.stringMatching(/unavailable/),
+      },
       { slot: 1, status: abort ? "aborted" : "started" },
     ]);
     if (abort)

@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
+import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
 import { SLOT_TIMEOUT, validSlotTimeout } from "../../reviewer-values.ts";
 import {
@@ -7,6 +8,7 @@ import {
   type ReviewThinkingLevel,
   resolveReviewThinkingLevel,
 } from "../../thinking.ts";
+import { ReviewStartError } from "./execute-support.ts";
 import type { ParsedRunReviewInput } from "./input-schema.ts";
 import type { SecondOpinionStart } from "./result.ts";
 
@@ -138,10 +140,13 @@ export function startSecondOpinions(
           batchId: handle.batchId,
           executionId: review.pilot?.executionId,
         };
-      } catch {
-        return signal?.aborted
-          ? { slot, model, status: "aborted", reason: "Start canceled." }
-          : { slot, model, status: "failed", reason: "Review preparation failed." };
+      } catch (error) {
+        if (signal?.aborted) return { slot, model, status: "aborted", reason: "Start canceled." };
+        const reason =
+          error instanceof ReviewStartError
+            ? sanitizeReviewFailureText(error.message).replace(/\s+/g, " ").slice(0, 512)
+            : "";
+        return { slot, model, status: "failed", reason: reason || "Review preparation failed." };
       }
     }),
   );

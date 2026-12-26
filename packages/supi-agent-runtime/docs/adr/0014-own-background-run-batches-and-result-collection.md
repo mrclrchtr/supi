@@ -15,7 +15,7 @@ Review needs the same background execution that Agent already has: a caller that
 
 ## Consequences
 
-- The ownership, delivery, cancellation, retention, and accounting rules of [Agent ADR 0010](../../../supi-agent/docs/adr/0010-own-background-delegation-in-the-containing-session.md) stay in force. This decision moves their neutral mechanics here; it does not change them.
+- The ownership, delivery, cancellation, retention, and accounting rules of [Agent ADR 0010](../../../supi-agent/docs/adr/0010-own-background-delegation-in-the-containing-session.md) stay in force. [ADR 0015](0015-preserve-registered-siblings.md) later introduced one exception to parent cancellation for interrupted grouped launches.
 - Agent keeps Agent Profiles, Delegation Conversations, Delegation Checkpoints, and the `maxConcurrentRuns` limit. Reviewer Runs still do not count against that limit.
 - The owner formats collected results. The runtime adds no Review policy, Review audit, or Agent Profile policy, as in [ADR 0013](0013-share-the-session-run-viewer-and-transcripts.md).
 - The owner selects Completion Notice granularity: per task for a Delegation Batch, once per batch for a Review.

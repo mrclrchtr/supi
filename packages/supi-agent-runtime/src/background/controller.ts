@@ -67,7 +67,6 @@ export class BackgroundRunBatches {
   #noticeTimer?: ReturnType<typeof setTimeout>;
   readonly #collecting = new Set<string>();
   readonly #interruptedLaunches = new Set<object>();
-
   constructor(private readonly registry: AgentRunRegistry) {}
 
   /** Register or replace one owner, keyed by its notice type. */
@@ -311,6 +310,7 @@ export class BackgroundRunBatches {
     if (signal.aborted) abort();
   }
 
+  /** Remember interrupted groups: settlement repeats the abort after the owner clears pending. */
   #abortParent(): void {
     this.#paused = true;
     clearTimeout(this.#noticeTimer);

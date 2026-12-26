@@ -63,7 +63,7 @@ export interface ReviewRequestInput {
 function resolveReviewerModel(ctx: ToolContext, configuredModelId: string) {
   const reviewer = resolveAgentReviewModel(ctx, configuredModelId);
   if (!reviewer)
-    throw new Error(`Configured reviewer model "${configuredModelId}" is unavailable.`);
+    throw new ReviewStartError(`Configured reviewer model "${configuredModelId}" is unavailable.`);
   return reviewer;
 }
 
@@ -170,11 +170,14 @@ export function buildReviewRequest(
   };
 }
 
+/** A curated preparation message safe to report separately from the underlying failure. */
+export class ReviewStartError extends Error {}
+
 /** Preserve an original startup failure as cause without changing the sanitized error message. */
 export function reviewFailureError(outcome: { reason: string; cause?: unknown }): Error {
   return outcome.cause === undefined
-    ? new Error(outcome.reason)
-    : new Error(outcome.reason, { cause: outcome.cause });
+    ? new ReviewStartError(outcome.reason)
+    : new ReviewStartError(outcome.reason, { cause: outcome.cause });
 }
 
 /** Record intended slots only on the primary, including an explicit skip. */
