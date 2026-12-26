@@ -100,8 +100,9 @@ function observeTurnSteering(
     const elapsed = performance.now() - started;
     if (timeoutMs !== undefined && elapsed >= timeoutMs) return;
     try {
+      if (agent.hasQueuedMessages()) return;
       const text = direction(elapsed);
-      if (!text || agent.hasQueuedMessages()) return;
+      if (!text) return;
       agent.steer({
         role: "user",
         content: [{ type: "text", text }],

@@ -148,13 +148,14 @@ it.each([
   { scenario: "primary review", submitAt: 4, timeoutMs: undefined, nudges: 0 },
 ])("delivers $nudges reminders when $scenario", async ({ submitAt, timeoutMs, nudges }) => {
   const root = await repository();
-  const requests: string[] = [];
+  const userMessagesPerRequest: number[] = [];
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   try {
     const providerAuthority = providerFor((_model, context) => {
-      requests.push(JSON.stringify(context.messages));
+      const turn = userMessagesPerRequest.push(
+        context.messages.filter((entry) => entry.role === "user").length,
+      );
       const stream = createAssistantMessageEventStream();
-      const turn = requests.length;
       if (turn === 1) vi.advanceTimersByTime(7999);
       if (turn === 2) vi.advanceTimersByTime(1);
       if (turn > submitAt) {
@@ -190,10 +191,8 @@ it.each([
       secondOpinion: timeoutMs ? { timeoutMs } : undefined,
     });
     expect(result.kind).toBe("success");
-    expect(requests).toHaveLength(submitAt);
-    expect(requests.slice(0, 2).join("")).not.toContain("80%");
-    if (nudges) expect(requests[2]).toContain("80%");
-    expect(requests.at(-1)?.match(/80%/g) ?? []).toHaveLength(nudges);
+    // The packet is the only user message before the threshold.
+    expect(userMessagesPerRequest).toEqual([1, 1, 1 + nudges, 1 + nudges].slice(0, submitAt));
   } finally {
     vi.useRealTimers();
   }

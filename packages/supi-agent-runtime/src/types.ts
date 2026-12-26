@@ -376,7 +376,11 @@ export interface StartAgentRunOptions<T> {
   continuation?: AgentRunContinuation;
   /** Optional post-result assessment; the runtime retains lifecycle ownership. */
   retrospective?: AgentRunRetrospective;
-  /** Optional synchronous direction after initial-prompt tool turns. Time starts with the prompt deadline. */
+  /**
+   * Offer trusted text synchronously after initial-prompt tool turns, before Pi drains steering.
+   * Elapsed time starts with the prompt deadline. Queued input takes priority: the callback
+   * is skipped until an eligible turn. Callback and enqueue failures are ignored.
+   */
   turnEndSteering?: (elapsedMs: number) => string | undefined;
   /** Optional task timeout, measured before prompting and cleared at result readiness. */
   timeoutMs?: number;

@@ -261,6 +261,8 @@ Each slot runs a separate background review of the same exact commits. The agent
 
 Extra sessions have no follow-up checkpoint, automatic submission recovery, codemode or web tools. You can [resume an interrupted second opinion](#resume-an-interrupted-review). Their timeout is 1–3600 seconds (default 600), excluding workspace preparation. At 80% of that time, SuPi tries once to remind the reviewer to submit what it has found. The reminder can only arrive after the current turn and its tools finish and does not extend the deadline. Normal Bash and bootstrap permissions still apply.
 
+Check the full report for any gaps the reviewer describes in its summary. A passing verdict in the overview does not mean the reviewer inspected every change.
+
 ## Context cost
 
 The tool declarations are in every request. Project profiles add only their IDs and descriptions, not their rules. Each review also runs reviewer sessions with their own context. The [root README](../../README.md#context-cost) explains how the estimates are made.

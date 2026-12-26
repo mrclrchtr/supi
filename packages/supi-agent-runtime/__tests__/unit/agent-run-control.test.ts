@@ -126,7 +126,7 @@ it("skips unavailable turn steering, tolerates rejection and stops steering on c
       endTurn = () => listener({ type: "turn_end", toolResults: [{}] });
       return () => {};
     },
-    hasQueuedMessages: () => false,
+    hasQueuedMessages: vi.fn(() => false).mockReturnValueOnce(true),
     steer,
   });
   const direction = vi.fn(() => "finish now");
@@ -134,6 +134,7 @@ it("skips unavailable turn steering, tolerates rejection and stops steering on c
     options?.preflightResult?.("started");
     endTurn();
     session.isStreaming = true;
+    endTurn(); // Queued user input takes priority.
     endTurn();
     controller.abort();
     endTurn();
