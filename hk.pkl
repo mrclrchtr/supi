@@ -76,7 +76,12 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
       }
       ["tool-schema-integrity"] {
         // Tool specs also import parameter schemas, selectors and shared schema modules.
-        glob = List("packages/*/src/tool/*/{spec,input,*schema,*schemas,*-selector,child-tools}.ts")
+        glob = List(
+          "packages/*/src/tool/*/{spec,input,*schema,*schemas,*-selector,child-tools}.ts",
+          "packages/supi-review/src/review-limits.ts",
+          "scripts/__tests__/tool-schema-integrity.test.mjs",
+          "scripts/__tests__/helpers/tool-audit.mjs"
+        )
         exclusive = true
         check = "pnpm exec vitest run scripts/__tests__/tool-schema-integrity.test.mjs --reporter=agent"
       }

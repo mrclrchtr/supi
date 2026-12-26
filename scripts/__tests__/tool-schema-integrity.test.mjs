@@ -33,7 +33,41 @@ async function collectTools() {
   return tools;
 }
 
+// Some decoders match the whole string. A bare nonblank search then allows only one character.
+function unsafeNonblankPatterns(node, path) {
+  if (!node || typeof node !== "object") return [];
+  if (
+    ["\\S", "[^\\s]"].includes(node.pattern) &&
+    node.maxLength !== 1 &&
+    !node.enum &&
+    !("const" in node)
+  ) {
+    return [path];
+  }
+  return Object.entries(node).flatMap(([key, child]) =>
+    unsafeNonblankPatterns(child, `${path}.${key}`),
+  );
+}
+
 describe("tool schema wire integrity", () => {
+  it("rejects bare nonblank character searches in multi-character fields", {
+    timeout: 20_000,
+  }, async () => {
+    const tools = await collectTools();
+    const schemas = await import("../../packages/supi-review/src/tool/review_run/schemas.ts");
+    for (const name of [
+      "reviewFollowUpSubmissionSchema",
+      "reassessmentSubmissionSchema",
+      "verificationSubmissionSchema",
+    ]) {
+      tools.push({ pkg: "supi-review", name, spec: { parameters: schemas[name] } });
+    }
+    const unsafe = tools.flatMap(({ pkg, name, spec }) =>
+      unsafeNonblankPatterns(JSON.parse(JSON.stringify(spec.parameters)), `${pkg}/${name}`),
+    );
+    expect(unsafe).toEqual([]);
+  });
+
   it("emits a provider-valid object schema for every registered tool", {
     timeout: 20_000,
   }, async () => {

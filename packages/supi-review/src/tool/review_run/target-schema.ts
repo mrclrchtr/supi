@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import { REVIEW_LIMITS } from "../../review-limits.ts";
+import { REVIEW_LIMITS, REVIEW_NONBLANK_PATTERN } from "../../review-limits.ts";
 
 function endpointSchema() {
   return Type.String({
@@ -12,7 +12,7 @@ function endpointSchema() {
 export const scopePathsSchema = Type.Array(
   Type.String({
     maxLength: REVIEW_LIMITS.reviewScopePathCharacters,
-    pattern: "\\S",
+    pattern: REVIEW_NONBLANK_PATTERN,
     description: "Repository-relative path in the frozen after state; a leading @ is literal.",
   }),
   {

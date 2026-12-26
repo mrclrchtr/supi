@@ -14,7 +14,7 @@
 
 - Additional reviewers now get a best-effort reminder to submit at 80% of their time limit. The deadline stays the same. The opt-in Review pilot reports delivery, time left, and how often a submission followed.
 
-- Review summaries, findings and coverage explanations can span multiple characters and lines even when a provider matches the entire field against its pattern. The Review pilot counts single-character second-opinion summaries without storing the text or rejecting short reviews.
+- Review instructions, paths, identifiers and submitted text can span multiple characters even when a provider matches the entire field against its pattern. The Review pilot counts single-character second-opinion summaries without storing the text or rejecting short reviews.
 
 - Canceling a review now stops the dependency bootstrap process tree before releasing the worktree. If a background review leaves a worktree behind and you quit before collecting the recovery command, Pi prints it to the terminal.
 

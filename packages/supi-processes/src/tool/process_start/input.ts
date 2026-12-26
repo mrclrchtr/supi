@@ -25,7 +25,7 @@ export const notifyOn = Type.Array(
 export const parameters = Type.Object(
   {
     notifyOn: Type.Optional(notifyOn),
-    command: Type.String({ pattern: "\\S" }),
+    command: Type.String({ pattern: /^\s*\S[\s\S]*$/.source }),
     label: Type.Optional(Type.String()),
     // Match Pi Bash: seconds are a duration, including fractional seconds, not a count.
     timeout: Type.Optional(

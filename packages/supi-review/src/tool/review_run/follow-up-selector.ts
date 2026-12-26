@@ -1,13 +1,13 @@
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { REVIEW_FINDING_REFERENCE_PATTERN } from "../../reconciliation-types.ts";
-import { REVIEW_LIMITS } from "../../review-limits.ts";
+import { REVIEW_LIMITS, REVIEW_NONBLANK_PATTERN } from "../../review-limits.ts";
 import { isRecord } from "./submission-fields.ts";
 
 const conversationId = Type.String({
   minLength: 1,
   maxLength: 128,
-  pattern: "\\S",
+  pattern: REVIEW_NONBLANK_PATTERN,
   description: "Conversation reference from a completed review_run task.",
 });
 
@@ -17,7 +17,7 @@ const callerDisposition = Type.Object(
     status: Type.Enum(["fixed", "accepted"], { type: "string" }),
     reason: Type.String({
       maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
-      pattern: "\\S",
+      pattern: REVIEW_NONBLANK_PATTERN,
     }),
   },
   { additionalProperties: false },
@@ -51,12 +51,15 @@ export const batchVerificationSchema = Type.Object(
   {
     verify: Type.Object(
       {
-        followUpId: Type.String({ minLength: 1, maxLength: 128, pattern: "\\S" }),
+        followUpId: Type.String({ minLength: 1, maxLength: 128, pattern: REVIEW_NONBLANK_PATTERN }),
         dispositions: Type.Optional(
           Type.Array(
             Type.Object(
               {
-                taskId: Type.String({ maxLength: REVIEW_LIMITS.taskIdCharacters, pattern: "\\S" }),
+                taskId: Type.String({
+                  maxLength: REVIEW_LIMITS.taskIdCharacters,
+                  pattern: REVIEW_NONBLANK_PATTERN,
+                }),
                 ...callerDisposition.properties,
               },
               { additionalProperties: false },

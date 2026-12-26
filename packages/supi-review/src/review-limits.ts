@@ -1,3 +1,6 @@
+/** Nonblank text for JSON Schema search and provider decoders that match the whole string. */
+export const REVIEW_NONBLANK_PATTERN = /^\s*\S[\s\S]*$/.source;
+
 /** Centralized provider and runtime bounds for persisted review input/output. */
 export const REVIEW_LIMITS = {
   taskIdCharacters: 64,

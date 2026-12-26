@@ -15,15 +15,22 @@ const noUsage: Usage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
+type ControlledAgent = Pick<
+  AgentSession["agent"],
+  "waitForIdle" | "subscribe" | "hasQueuedMessages" | "steer"
+> & {
+  state: Pick<AgentSession["agent"]["state"], "streamingMessage">;
+};
+
 /** Scripted sessions record messages without running Pi's low-level turn loop. */
 function controlledAgent() {
   return {
     waitForIdle: vi.fn(async () => undefined),
-    state: {},
+    state: { streamingMessage: undefined },
     subscribe: vi.fn<AgentSession["agent"]["subscribe"]>(() => vi.fn()),
     hasQueuedMessages: vi.fn(() => false),
     steer: vi.fn<AgentSession["agent"]["steer"]>(),
-  };
+  } satisfies ControlledAgent;
 }
 
 /** A controlled Pi SDK session, without dependencies on private SuPi test helpers. */

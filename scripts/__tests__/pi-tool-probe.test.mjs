@@ -95,6 +95,81 @@ it("alternates matched requests and distinguishes pre-validation schema failures
   });
 });
 
+function emitProbeEvents(api, observe, args, raw) {
+  if (api === "rejected") {
+    args.findings = "invalid";
+    observe({
+      type: "response.function_call_arguments.done",
+      output_index: 1,
+      arguments: JSON.stringify({ summary: "x" }),
+    });
+  } else if (api === "chat") {
+    for (const fragment of [raw.slice(0, 9), raw.slice(9)]) {
+      observe({
+        choices: [
+          {
+            index: 0,
+            delta: { tool_calls: [{ index: 0, function: { arguments: fragment } }] },
+          },
+        ],
+      });
+    }
+  } else if (api !== "unsupported") {
+    observe({ type: "response.function_call_arguments.delta", output_index: 1, delta: "{" });
+    observe({
+      type: "response.output_item.done",
+      output_index: 1,
+      item: { type: "function_call", id: "a", arguments: raw },
+    });
+    if (api !== "responses")
+      observe({
+        type: "response.function_call_arguments.done",
+        output_index: 1,
+        item_id: api === "late" ? "b" : "a",
+        arguments: api === "late" ? raw : "{}",
+      });
+  }
+}
+
+it.each(["chat", "responses", "unsupported", "conflict", "late", "rejected"])(
+  "compares %s field lengths without exposing text",
+  async (api) => {
+    const runtime = {
+      streamSimple(_, context, { onProviderStreamEvent: observe }) {
+        const args = { summary: " I ", findings: [], criteriaCoverage: { status: "complete" } };
+        const raw = JSON.stringify({ ...args, summary: "SECRET" });
+        emitProbeEvents(api, observe, args, raw);
+        return {
+          result: async () => ({
+            content: [{ type: "toolCall", id: "c", name: context.tools[0].name, arguments: args }],
+          }),
+        };
+      },
+    };
+    const { prefer } = await probe(runtime, model, 1, false);
+    if (api === "rejected") {
+      expect(prefer).toMatchObject({
+        rejected: 1,
+        summaryProviderShort: "1/1",
+        summaryParsedChanged: "1/1",
+        summaryStored: "unavailable",
+      });
+      return;
+    }
+    const available = api === "chat" || api === "responses";
+    expect(prefer).toMatchObject({
+      accepted: 1,
+      summaryProvider: available ? "6 (n=1)" : "unavailable",
+      summaryParsed: "3 (n=1)",
+      summaryValidated: "3 (n=1)",
+      summaryStored: "1 (n=1)",
+      summaryStoredShort: "1/1",
+      summaryStoredChanged: available ? "1/1" : "0/0",
+    });
+    expect(JSON.stringify(prefer)).not.toContain("SECRET");
+  },
+);
+
 it("stops on provider failure without exposing the error or sending the other arm", async () => {
   let requests = 0;
   const report = await probe(

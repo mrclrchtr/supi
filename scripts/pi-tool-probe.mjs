@@ -9,6 +9,8 @@ import { Value } from "typebox/value";
 import { completeSimpleModelRequest } from "../packages/supi-core/src/llm.ts";
 import { createReviewSubmissionTool } from "../packages/supi-review/src/tool/review_run/child-tools.ts";
 
+import { fieldMetrics, fieldSamples, providerArguments } from "./pi-tool-probe-fields.mjs";
+
 const usage = `Usage: pnpm probe:tool submit_review --model provider/id [--compare default,prefer] [--samples N]
 Sends one synthetic live request per sample and mode (default: one prefer request).
 Requests may incur charges. Output contains aggregate measurements only.`;
@@ -42,6 +44,7 @@ async function measure(runtime, model, mode, { tool, prompt }) {
   let schema;
   const signal = AbortSignal.timeout(90_000);
   const row = { strict: "unknown" };
+  const provider = providerArguments();
   let prepared = false;
   const failed = () => ({
     ...row,
@@ -70,6 +73,7 @@ async function measure(runtime, model, mode, { tool, prompt }) {
         signal,
         transport: "sse",
         maxRetries: 0,
+        onProviderStreamEvent: provider.observe,
         onPayload(payload) {
           prepared = true;
           const sent = declaration(payload, name);
@@ -90,11 +94,16 @@ async function measure(runtime, model, mode, { tool, prompt }) {
   const calls = response.content.filter((item) => item.type === "toolCall");
   if (calls.length !== 1 || calls[0].name !== name) return { ...row, result: "unexpected calls" };
   const [call] = calls;
+  const raw = provider.read(call);
+  row.Provider = fieldSamples(raw);
+  row.Parsed = fieldSamples(call.arguments, raw);
   if (schema) row.valid = Value.Check(schema, call.arguments);
   try {
     const args = validateToolArguments(tool, call);
+    row.Validated = fieldSamples(args, raw);
     const result = await tool.execute(call.id, args);
     row.result = result.isError ? "rejected" : "accepted";
+    if (!result.isError) row.Stored = fieldSamples(result.details, raw);
   } catch {
     row.result = "rejected";
   }
@@ -107,6 +116,7 @@ function summarize(rows) {
   const count = (test) => rows.filter(test).length;
   return {
     attempts: rows.length,
+    ...fieldMetrics(rows),
     strict: count((r) => r.strict === "true"),
     unknown: count((r) => r.strict === "unknown"),
     schemaValid: count((r) => r.valid),

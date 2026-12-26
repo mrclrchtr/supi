@@ -5,7 +5,7 @@ import {
   REVIEW_FINDING_DISPOSITIONS,
   REVIEW_FINDING_REFERENCE_PATTERN,
 } from "../../reconciliation-types.ts";
-import { REVIEW_LIMITS } from "../../review-limits.ts";
+import { REVIEW_LIMITS, REVIEW_NONBLANK_PATTERN } from "../../review-limits.ts";
 import { GITHUB_ISSUE_PATTERN } from "../../review-profile.ts";
 import {
   batchVerificationSchema,
@@ -15,7 +15,7 @@ import {
 import { resumeTaskSchema } from "./resume-selector.ts";
 
 const section = Type.Optional(
-  Type.Array(Type.String({ pattern: "\\S" }), {
+  Type.Array(Type.String({ pattern: REVIEW_NONBLANK_PATTERN }), {
     minItems: 1,
     description: "Markdown heading path, outermost first. Omit for the whole file or body.",
   }),
@@ -25,7 +25,7 @@ const sourceSchema = Type.Union([
     {
       path: Type.String({
         maxLength: REVIEW_LIMITS.criteriaPathCharacters,
-        pattern: "\\S",
+        pattern: REVIEW_NONBLANK_PATTERN,
         description: "Repository-relative file in the frozen after state.",
       }),
       section,
@@ -50,7 +50,7 @@ export const secondOpinionsSchema = Type.Object(
     slots: Type.Array(Type.Integer({ minimum: 1 }), { minItems: 1, uniqueItems: true }),
     instructions: Type.String({
       maxLength: REVIEW_LIMITS.taskInstructionCharacters,
-      pattern: "\\S",
+      pattern: REVIEW_NONBLANK_PATTERN,
     }),
     sources: Type.Optional(Type.Array(sourceSchema, { minItems: 1 })),
   },
@@ -71,7 +71,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
   const ids = entries.filter((profile) => !profile.unavailable).map((profile) => profile.id);
   const instructions = Type.String({
     maxLength: REVIEW_LIMITS.taskInstructionCharacters,
-    pattern: "\\S",
+    pattern: REVIEW_NONBLANK_PATTERN,
     description:
       "Review objective and criteria. Repository instruction files are supplied automatically. Use sources for repository rules and GitHub issues; quote applicable requirements from other external sources with section headings. Add known requirement-to-source/test locations as navigation hints, not proof of coverage; omit unknown mappings rather than investigating just to fill them.",
   });
@@ -79,7 +79,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
     {
       id: Type.String({
         maxLength: REVIEW_LIMITS.taskIdCharacters,
-        pattern: "\\S",
+        pattern: REVIEW_NONBLANK_PATTERN,
         description: "Task id for its result, such as standards or spec.",
       }),
       instructions: ids.length ? Type.Optional(instructions) : instructions,
@@ -138,7 +138,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
       sharedContext: Type.Optional(
         Type.String({
           maxLength: REVIEW_LIMITS.sharedContextCharacters,
-          pattern: "\\S",
+          pattern: REVIEW_NONBLANK_PATTERN,
           description:
             "Batch-wide context; exclude task-specific instructions. When known, report checks as completed, pending, or not checked and identify their revision; omit full logs.",
         }),
@@ -155,20 +155,17 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
 /** Package defaults before a trusted project catalogue is available. */
 export const reviewInputSchema = reviewInputSchemaFor([]);
 
-// A decoder that treats patterns as full matches would limit a bare \S to one character.
-const submissionTextPattern = /^\s*\S[\s\S]*$/.source;
-
 /** TypeBox schema for a single structured finding (provider-visible). */
 export const reviewFindingSchema = Type.Object(
   {
     title: Type.String({
       maxLength: REVIEW_LIMITS.findingTitleCharacters,
-      pattern: submissionTextPattern,
+      pattern: REVIEW_NONBLANK_PATTERN,
       description: "Short, specific assertion of one problem.",
     }),
     description: Type.String({
       maxLength: REVIEW_LIMITS.findingDescriptionCharacters,
-      pattern: submissionTextPattern,
+      pattern: REVIEW_NONBLANK_PATTERN,
       description: "Concrete evidence, consequence, and needed correction.",
     }),
     blocksAcceptance: Type.Boolean({
@@ -232,7 +229,7 @@ export const reviewFindingReconciliationSchema = Type.Object(
     }),
     explanation: Type.String({
       maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
-      pattern: submissionTextPattern,
+      pattern: REVIEW_NONBLANK_PATTERN,
       description:
         "Why this disposition holds, with the verification evidence, reason it no longer applies, or evidence gap.",
     }),
@@ -251,7 +248,7 @@ function reviewSubmissionFields() {
   return {
     summary: Type.String({
       maxLength: REVIEW_LIMITS.summaryCharacters,
-      pattern: submissionTextPattern,
+      pattern: REVIEW_NONBLANK_PATTERN,
       description: "Brief task conclusion, required even when findings is empty.",
     }),
     findings: Type.Array(reviewFindingSchema, {
@@ -268,7 +265,7 @@ function reviewSubmissionFields() {
         reason: Type.Optional(
           Type.String({
             maxLength: REVIEW_LIMITS.criteriaCoverageReasonCharacters,
-            pattern: submissionTextPattern,
+            pattern: REVIEW_NONBLANK_PATTERN,
             description: "Name the unavailable criteria source only when status is incomplete.",
           }),
         ),
@@ -302,7 +299,7 @@ export const reviewFollowUpSubmissionSchema = Type.Object(
 );
 
 const verificationDetail = Type.String({
-  pattern: submissionTextPattern,
+  pattern: REVIEW_NONBLANK_PATTERN,
   maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
 });
 

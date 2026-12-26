@@ -34,6 +34,10 @@ One logical model call per mode per sample, one `prefer` sample by default. The 
 
 ## Compare raw and parsed arguments
 
+For `summary`, finding `title` and `description`, the probe prints median Unicode code-point lengths and sample counts at four stages: `Provider` (reconstructed from Pi's pre-normalization events), `Parsed` (Pi's tool call), `Validated` (after argument validation) and `Stored` (accepted submission after normalization). Each finding contributes separately. The probe scores only single matching calls, never truncated responses.
+
+`Short` counts values of at most one code point per stage. `Changed` compares provider text with each later stage at matching positions, including whitespace normalization. Both show numerator/denominator; 0/0 means no comparisons. A difference is a diagnostic, not proof of truncation. OpenAI-compatible Chat Completions and Responses events are supported. Missing, ambiguous or malformed streams leave provider lengths unavailable. These events are not raw HTTP bytes.
+
 For an ambiguous streaming failure, use a synthetic request and compare the argument types in memory. On Responses, compare concatenated `response.function_call_arguments.delta` fragments with the final `response.function_call_arguments.done` and `response.output_item.done` arguments when present. Match calls by item or output index. Parse only the complete argument JSON. Compare with the corresponding Pi tool call. Pi's `after_provider_response` exposes status and headers, not the response body.
 
 If the final upstream response already contains a string instead of an array, local validation did not create it. A gateway response alone cannot distinguish the gateway from the underlying model.

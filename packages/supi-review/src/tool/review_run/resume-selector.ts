@@ -1,5 +1,6 @@
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { REVIEW_NONBLANK_PATTERN } from "../../review-limits.ts";
 import type { ReviewTaskResult } from "../../types.ts";
 
 /** Resume one interrupted inspection without changing its target or assignment. */
@@ -10,7 +11,7 @@ export const resumeTaskSchema = Type.Object(
         resumeId: Type.String({
           minLength: 1,
           maxLength: 128,
-          pattern: "\\S",
+          pattern: REVIEW_NONBLANK_PATTERN,
           description:
             "Resume reference from a failed or timed-out review task. Use alone with optional mode, no target or overrides.",
         }),

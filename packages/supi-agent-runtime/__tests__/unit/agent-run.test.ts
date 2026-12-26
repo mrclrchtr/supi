@@ -1,4 +1,5 @@
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import { controlledSession, controlledUsage } from "@mrclrchtr/supi-test-utils/background";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ vi.mock("@earendil-works/pi-coding-agent", async (original) => ({
 }));
 
 import { startAgentRun } from "../../src/api.ts";
+import { inputs } from "../helpers/agent-run-harness.ts";
 
 function createSession() {
   let listener: ((event: { type: string }) => void) | undefined;
@@ -53,6 +55,57 @@ function createSession() {
 describe("startAgentRun", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("delivers and detaches turn steering through a controlled background session", async () => {
+    const child = controlledSession(["read"], controlledUsage);
+    const { session, extensionRuntime, runtime } = child;
+    mocks.createAgentSession.mockResolvedValueOnce({
+      session,
+      extensionsResult: { runtime: extensionRuntime },
+    });
+    mocks.createAgentSessionRuntime.mockImplementationOnce(async (factory) => {
+      await factory({ cwd: "/repo", agentDir: "/agent", sessionManager: session.sessionManager });
+      return runtime;
+    });
+    type Listener = Parameters<AgentSession["agent"]["subscribe"]>[0];
+    const listeners = new Set<Listener>();
+    session.agent.subscribe.mockImplementation((listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    });
+    const signal = new AbortController().signal;
+    const emit = async (event: Parameters<Listener>[0]) => {
+      for (const listener of listeners) await listener(event, signal);
+    };
+    const delivered = vi.fn();
+    const run = startAgentRun({
+      inputs: inputs(),
+      prompt: "inspect",
+      turnEndSteering: () => "finish",
+      onTurnSteeringDelivered: delivered,
+      completionResolver: () => "done",
+    });
+    try {
+      await vi.waitFor(() => expect(run.steeringAvailable).toBe(true));
+      const call = { type: "toolCall" as const, id: "read-1", name: "read", arguments: {} };
+      child.toolCalls(call);
+      child.toolResult(call, [{ type: "text", text: "ok" }]);
+      const [, message, result] = session.sessionManager.buildSessionContext().messages;
+      if (result.role !== "toolResult") throw new Error("Missing tool result");
+      await emit({ type: "turn_end", message, toolResults: [result] });
+      expect(delivered).not.toHaveBeenCalled();
+      const [queued] = session.agent.steer.mock.calls[0];
+      await emit({ type: "message_start", message: queued });
+      expect(delivered).toHaveBeenCalledOnce();
+      child.finish();
+      await expect(run.result).resolves.toMatchObject({ kind: "success" });
+      expect(listeners.size).toBe(0);
+    } finally {
+      await run.stop();
+    }
   });
 
   it("returns a handle, resolves caller completion, and exposes active steering", async () => {
