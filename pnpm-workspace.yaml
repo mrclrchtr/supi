@@ -16,13 +16,13 @@ saveExact: true
 # Upgrade these pins together after a manual Pi review. Keep published peers at '*'.
 # These overrides prevent Pi updates during full lock-file maintenance.
 overrides:
-  '@earendil-works/pi-agent-core': 1.11.0
-  '@earendil-works/pi-ai': 1.11.0
-  '@earendil-works/pi-codemode': 1.11.0
-  '@earendil-works/pi-coding-agent': 1.11.0
-  '@earendil-works/pi-mcp': 1.11.0
-  '@earendil-works/pi-telemetry': 1.11.0
-  '@earendil-works/pi-tui': 1.11.0
+  '@earendil-works/pi-agent-core': 1.12.0
+  '@earendil-works/pi-ai': 1.12.0
+  '@earendil-works/pi-codemode': 1.12.0
+  '@earendil-works/pi-coding-agent': 1.12.0
+  '@earendil-works/pi-mcp': 1.12.0
+  '@earendil-works/pi-telemetry': 1.12.0
+  '@earendil-works/pi-tui': 1.12.0
   'tree-sitter:peer': '*'
 
 allowBuilds:
@@ -54,13 +54,13 @@ allowBuilds:
 
 # Exceptions are version-specific (except our own devkit); future Pi upgrades must be reviewed again.
 minimumReleaseAgeExclude:
-  - '@earendil-works/pi-agent-core@1.11.0'
-  - '@earendil-works/pi-ai@1.11.0'
-  - '@earendil-works/pi-codemode@1.11.0'
-  - '@earendil-works/pi-coding-agent@1.11.0'
-  - '@earendil-works/pi-mcp@1.11.0'
-  - '@earendil-works/pi-schema@1.11.0'
-  - '@earendil-works/pi-telemetry@1.11.0'
-  - '@earendil-works/pi-tui@1.11.0'
+  - '@earendil-works/pi-agent-core@1.12.0'
+  - '@earendil-works/pi-ai@1.12.0'
+  - '@earendil-works/pi-codemode@1.12.0'
+  - '@earendil-works/pi-coding-agent@1.12.0'
+  - '@earendil-works/pi-mcp@1.12.0'
+  - '@earendil-works/pi-schema@1.12.0'
+  - '@earendil-works/pi-telemetry@1.12.0'
+  - '@earendil-works/pi-tui@1.12.0'
   # Our own package is exempt in every version (CLAUDE.md, Development model).
   - '@mrclrchtr/devkit'
