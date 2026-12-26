@@ -2,6 +2,13 @@
 
 `scripts/review-pilot-report.mjs` compares reviewer models from opt-in Review pilot measurements and Finding Assessments in saved local Pi session files. It is part of the SuPi repository, not the installed package. It is read-only and aggregate, and needs neither **Debug** nor **Local reviewer replay**. Enable the pilot with **Review pilot** as described in the [supi-review README](../../packages/supi-review/README.md#review-pilot).
 
+## Benchmark and reporting helpers
+
+- [review-benchmark.mjs](../../scripts/review-benchmark.mjs) — reuse `benchmarkTask` for task metrics and `summarize` for one model, profile and thinking group.
+- [review-history.mjs](../../scripts/review-history.mjs) — inventory delivered reviews and measure a fixed cohort from saved sessions.
+- [review-pilot-report.mjs](../../scripts/review-pilot-report.mjs) — compare reviewer models using pilot measurements and Finding Assessments.
+- [fix-verification-report.mjs](../../scripts/fix-verification-report.mjs) — join defect grades with matched `verify` and `continue` runs. See the [Fix Verification benchmark](fix-verification-benchmark.md) for fixtures and grading.
+
 ## Review history without pilot data
 
 Use [review-history.mjs](../../scripts/review-history.mjs) for a read-only JSON inventory of delivered reviews. Use the [pilot report](#usage) instead for assessments, model comparisons, runtime and recovery. No pilot records does not mean no reviews.
