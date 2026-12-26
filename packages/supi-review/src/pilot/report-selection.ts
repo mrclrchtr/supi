@@ -237,25 +237,26 @@ function decisions(
 /** Delivery does not require a paired primary. Exclude old records rather than inferring a miss. */
 function summarizeReminders(completions: SelectionInput["completions"]) {
   const remaining: number[] = [];
-  let measured = 0;
+  const withoutDelivery = { completed: 0, timeout: 0, canceled: 0, failed: 0 };
   let submitted = 0;
   let summaries = 0;
   let singleCharacter = 0;
   for (const end of completions.values()) {
     const timing = end.submissionReminder;
     if (end.role !== "additional" || !timing || !end.reviewerSessionStarted) continue;
-    measured++;
+    const status = attemptStatus(end);
     if (timing.remainingMs !== null) {
       remaining.push(timing.remainingMs);
-      if (attemptStatus(end) === "completed") submitted++;
-    }
+      if (status === "completed") submitted++;
+    } else if (status) withoutDelivery[status]++;
     if (timing.singleCharacterSummary !== undefined) {
       summaries++;
-      if (timing.singleCharacterSummary) singleCharacter++;
+      singleCharacter += Number(timing.singleCharacterSummary);
     }
   }
   return {
-    delivered: rate(remaining.length, measured),
+    delivered: remaining.length,
+    withoutDelivery,
     submittedAfterDelivery: rate(submitted, remaining.length),
     remaining: timingSummary(remaining),
     singleCharacterSummaries: rate(singleCharacter, summaries),

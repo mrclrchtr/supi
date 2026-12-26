@@ -99,12 +99,14 @@ it("counts reminder delivery and subsequent submissions separately from unmeasur
     ...opinion("short", 100_000),
     ...opinion("late", 20_000, true),
     ...opinion("early", null),
+    ...opinion("stalled", null, true),
     ...opinion("invalid", 610_000),
   ]);
   const report = readReviewPilotReport({ sessionsDir });
   expect(report.coverage.invalidRecords).toBe(1);
   expect(report.selection.reminders).toMatchObject({
-    delivered: { numerator: 2, denominator: 3 },
+    delivered: 2,
+    withoutDelivery: { completed: 1, timeout: 1 },
     submittedAfterDelivery: { numerator: 1, denominator: 2 },
     remaining: { samples: 2, medianMs: 60_000 },
     singleCharacterSummaries: { numerator: 1, denominator: 2 },

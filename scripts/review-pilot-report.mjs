@@ -157,7 +157,8 @@ function printSelection({ changes, primaries, additional, excluded, comparisons,
   );
   console.log(`Second opinions: ${formatCounts(additional)}; excluded: ${formatCounts(excluded)}`);
   console.log(
-    `Second-opinion reminders (including standalone): delivered ${formatRate(reminders.delivered)}; ` +
+    `Second-opinion reminders (including standalone): delivered ${reminders.delivered}; ` +
+      `without delivery: ${formatCounts(reminders.withoutDelivery)}; ` +
       `submitted after delivery ${formatRate(reminders.submittedAfterDelivery)}; time left ${formatTiming(reminders.remaining)}; ` +
       `single-character summaries ${formatRate(reminders.singleCharacterSummaries)}`,
   );

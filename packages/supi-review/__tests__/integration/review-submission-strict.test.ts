@@ -52,16 +52,24 @@ describe.each([true, false])("Responses strict support: %s", (strict) => {
   );
 });
 
-it("allows full summaries even when a constrained decoder matches the entire string", () => {
+it("allows full review text even when a constrained decoder matches the entire string", () => {
   const [wire] = convertResponsesTools([createReviewSubmissionTool({})], {
     supportsStrictMode: true,
   });
   if (wire?.type !== "function" || !wire.parameters) throw new Error("Missing function schema");
-  const { summary } = wire.parameters.properties as Record<string, { pattern: string }>;
-  const fullMatch = new RegExp(`^(?:${summary.pattern})$`, "u");
-  expect(fullMatch.test("Checked both paths.\nNo findings.")).toBe(true);
-  expect(fullMatch.test("OK")).toBe(true);
-  expect(fullMatch.test(" \n\t")).toBe(false);
+  type TextField = { pattern: string };
+  const { summary, findings, criteriaCoverage } = wire.parameters.properties as {
+    summary: TextField;
+    findings: { items: { properties: { title: TextField; description: TextField } } };
+    criteriaCoverage: { properties: { reason: { anyOf: [TextField, { type: "null" }] } } };
+  };
+  const { title, description } = findings.items.properties;
+  for (const field of [summary, title, description, criteriaCoverage.properties.reason.anyOf[0]]) {
+    const fullMatch = new RegExp(`^(?:${field.pattern})$`, "u");
+    expect(fullMatch.test("Checked both paths.\nNo findings.")).toBe(true);
+    expect(fullMatch.test("OK")).toBe(true);
+    expect(fullMatch.test(" \n\t")).toBe(false);
+  }
 });
 
 it("rejects malformed findings and missing coverage before execution", () => {

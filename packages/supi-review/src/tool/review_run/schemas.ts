@@ -155,17 +155,20 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
 /** Package defaults before a trusted project catalogue is available. */
 export const reviewInputSchema = reviewInputSchemaFor([]);
 
+// A decoder that treats patterns as full matches would limit a bare \S to one character.
+const submissionTextPattern = /^\s*\S[\s\S]*$/.source;
+
 /** TypeBox schema for a single structured finding (provider-visible). */
 export const reviewFindingSchema = Type.Object(
   {
     title: Type.String({
       maxLength: REVIEW_LIMITS.findingTitleCharacters,
-      pattern: "\\S",
+      pattern: submissionTextPattern,
       description: "Short, specific assertion of one problem.",
     }),
     description: Type.String({
       maxLength: REVIEW_LIMITS.findingDescriptionCharacters,
-      pattern: "\\S",
+      pattern: submissionTextPattern,
       description: "Concrete evidence, consequence, and needed correction.",
     }),
     blocksAcceptance: Type.Boolean({
@@ -229,7 +232,7 @@ export const reviewFindingReconciliationSchema = Type.Object(
     }),
     explanation: Type.String({
       maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
-      pattern: "\\S",
+      pattern: submissionTextPattern,
       description:
         "Why this disposition holds, with the verification evidence, reason it no longer applies, or evidence gap.",
     }),
@@ -248,8 +251,7 @@ function reviewSubmissionFields() {
   return {
     summary: Type.String({
       maxLength: REVIEW_LIMITS.summaryCharacters,
-      // A decoder that treats patterns as full matches would limit a bare \S to one character.
-      pattern: /^\s*\S[\s\S]*$/.source,
+      pattern: submissionTextPattern,
       description: "Brief task conclusion, required even when findings is empty.",
     }),
     findings: Type.Array(reviewFindingSchema, {
@@ -266,7 +268,7 @@ function reviewSubmissionFields() {
         reason: Type.Optional(
           Type.String({
             maxLength: REVIEW_LIMITS.criteriaCoverageReasonCharacters,
-            pattern: "\\S",
+            pattern: submissionTextPattern,
             description: "Name the unavailable criteria source only when status is incomplete.",
           }),
         ),
@@ -300,7 +302,7 @@ export const reviewFollowUpSubmissionSchema = Type.Object(
 );
 
 const verificationDetail = Type.String({
-  pattern: "\\S",
+  pattern: submissionTextPattern,
   maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
 });
 
