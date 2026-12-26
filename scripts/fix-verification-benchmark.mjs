@@ -117,19 +117,44 @@ function usable(row) {
 
 /** Each arm gets its own branch of tool results, never a copy of the other arm's new result. */
 export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} }) {
-  const { SessionManager } = await import("@earendil-works/pi-coding-agent");
+  const { SessionManager, createEventBus } = await import("@earendil-works/pi-coding-agent");
+  const { registerReviewBatchOwner } = await jiti.import(
+    "../packages/supi-review/src/background/owner.ts",
+  );
   const { makeRunReviewExecute } = await jiti.import(
     "../packages/supi-review/src/tool/review_run/execute.ts",
   );
   const histories = new Map();
   const prefix = `${metadata.batchId ?? randomUUID()}:${repeat}`;
+  // Each fork has its own in-memory session. Only stored history crosses forks.
   async function execute(base, task, context) {
+    const handlers = new Map();
+    const batchOwner = registerReviewBatchOwner({
+      events: createEventBus(),
+      on(name, handler) {
+        if (!handlers.has(name)) handlers.set(name, []);
+        handlers.get(name).push(handler);
+      },
+      registerTool() {},
+      registerMessageRenderer() {},
+    });
+    const lifecycle = async (type) => {
+      for (const handler of handlers.get(type) ?? []) await handler({ type }, context);
+    };
+    try {
+      await lifecycle("session_start");
+      return await measureReview(base, task, context, batchOwner);
+    } finally {
+      await lifecycle("session_shutdown");
+    }
+  }
+  async function measureReview(base, task, context, batchOwner) {
     const { runId, target } = base;
     const start = performance.now();
     let response;
     let failureCode = "execution_failed";
     try {
-      response = await makeRunReviewExecute()(
+      response = await makeRunReviewExecute({ batchOwner })(
         runId,
         { mode: "foreground", tasks: [task], target: { committed: target } },
         undefined,
