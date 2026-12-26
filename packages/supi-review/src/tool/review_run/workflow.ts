@@ -146,8 +146,6 @@ export interface ExecutePreparedReviewControl {
   onUpdate?: OnUpdate;
   /** Batch identity and per-task result observer of a Background Review. */
   batch?: ReviewExecutionBatch;
-  /** Stop sibling sessions before a failed execution starts releasing the workspace. */
-  onExecutionFailure?: () => void;
 }
 
 /**
@@ -354,7 +352,6 @@ export async function executePreparedReview(
       }),
     );
   } catch (error) {
-    control.onExecutionFailure?.();
     throw withReleaseWarning(error, await workspace.release());
   }
   const cleanupWarning = await workspace.release();

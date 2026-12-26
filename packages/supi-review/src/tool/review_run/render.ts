@@ -348,6 +348,9 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
       new Text(theme.fg("warning", `cleanup: ${details.cleanupWarning.message}`), 1, 0),
     );
     container.addChild(new Text(theme.fg("dim", details.cleanupWarning.workspacePath), 1, 0));
+    container.addChild(
+      new Text(theme.fg("warning", `Recovery: ${details.cleanupWarning.recoveryCommand}`), 1, 0),
+    );
   }
   for (const result of details.results) {
     container.addChild(new Spacer(1));

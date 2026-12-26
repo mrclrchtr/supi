@@ -221,7 +221,9 @@ describe("stopping a Background Review", () => {
     await current.invoke("agent_cancel", { batchId });
     const collected = await current.invoke("agent_result", { batchId, wait: true });
     expect(text(collected)).toContain("Review Workspace cleanup warning:");
-    expect(text(collected)).toContain(`Recovery: git worktree remove --force '${inputs.cwd}'`);
+    expect(text(collected)).toContain(
+      `Recovery: git worktree remove --force --force '${inputs.cwd}'`,
+    );
     expect(collected.details).toMatchObject({
       cleanupWarning: { workspacePath: inputs.cwd },
     });

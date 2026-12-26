@@ -20,11 +20,11 @@ export interface ReviewBatchTask {
 /** Runtime handle of one Background Review: its Reviewer Runs and their results. */
 export interface ReviewBatchHandle extends RunBatchHandle<ReviewTaskResult> {
   readonly tasks: readonly ReviewBatchTask[];
-  /** Settles with the complete Review after every task is terminal and the workspace is removed. */
-  readonly result: Promise<CompletedReviewOutcome>;
+  /** Waiters collect either the complete Review or a terminal failure with finished reports. */
+  readonly result: Promise<CompletedReviewOutcome | undefined>;
   /** The complete Review, once {@link result} resolved. */
   outcome(): CompletedReviewOutcome | undefined;
-  /** Why the Review ended without an outcome, once {@link result} rejected. */
+  /** Why the Review ended without an outcome, once {@link result} settled. */
   failure(): Error | undefined;
   /** Review details with the finished task results only, for a collection before completion. */
   partialDetails(): ReviewBatchDetails;
@@ -56,19 +56,12 @@ export function startReviewBatch(
     : abort.signal;
   let outcome: CompletedReviewOutcome | undefined;
   let failure: Error | undefined;
-  let breakingOff = false;
   const result = executePreparedReview(prepared, {
     signal: stopSignal,
-    onExecutionFailure: () => {
-      breakingOff = true;
-      abort.abort();
-    },
     batch: {
       batchId,
       runKeys,
       onTaskResult: (taskResult) => {
-        // A sibling can finish while Git is still releasing the workspace.
-        if (breakingOff) return;
         finished.set(taskResult.taskId, taskResult);
         options.onTaskResult(batchId, taskResult);
       },
@@ -81,7 +74,7 @@ export function startReviewBatch(
     (error: unknown) => {
       failure = error instanceof Error ? error : new Error(String(error));
       settleUnfinished();
-      throw failure;
+      return undefined;
     },
   );
   /** Close open tasks after a break-off, so the notice, claims and collection do not wait on them. */

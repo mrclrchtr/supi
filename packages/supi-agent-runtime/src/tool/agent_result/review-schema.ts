@@ -157,7 +157,8 @@ const collection = Type.Object(
     batchId: Type.String(),
     complete: Type.Boolean(),
     pending: running,
-    phase: Type.Enum(["running", "finalizing", "complete"]),
+    phase: Type.Enum(["running", "finalizing", "complete", "failed"]),
+    error: Type.Optional(Type.String()),
     delivery: Type.Array(
       Type.Object(
         {

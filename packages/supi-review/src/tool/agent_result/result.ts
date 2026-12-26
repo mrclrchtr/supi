@@ -30,7 +30,7 @@ function deliveryFor(
     const saved = reviewBatchToolResult(entry);
     if (
       !saved ||
-      saved.isError ||
+      (saved.isError && saved.details.terminalFailure !== true) ||
       saved.toolName !== AGENT_RESULT_TOOL_NAME ||
       saved.details.batchId !== batchId
     )
@@ -132,7 +132,35 @@ export function collectReviewBatch(
   const { handle } = batch;
   // An execution that broke off never completes; do not report it as still running.
   const failure = handle.failure();
-  if (failure) throw failure;
+  if (failure) {
+    const partial = handle.partialDetails();
+    const details = {
+      ...partial,
+      delivery: deliveryFor(handle.batchId, partial.results, options.branch).delivery,
+    };
+    const tasks = details.results.map(({ taskId, status }) => ({ taskId, status }));
+    const { batchId } = handle;
+    const output = createReviewReport(details, { reviewedStateNote: REVIEWED_STATE_NOTE }, cwd);
+    const message = `Background Review ${batchId} failed: ${failure.message}`;
+    return {
+      isError: true,
+      content: [{ type: "text", text: `${message}\n\n${output.text}` }],
+      structuredContent: {
+        ...reviewReportOutput(details, { batchId, complete: false }),
+        phase: "failed",
+        error: failure.message,
+      },
+      details: {
+        ...details,
+        batchId,
+        tasks,
+        complete: false,
+        terminalFailure: true,
+        error: failure.message,
+        output: output.reference,
+      },
+    };
+  }
   const outcome = handle.outcome();
   if (outcome) {
     const prepared =

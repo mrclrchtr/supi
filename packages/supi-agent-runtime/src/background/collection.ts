@@ -3,7 +3,7 @@ import type { CompletionNoticeTarget } from "./types.ts";
 import { RESULT_COLLECTION_TOOL_NAME } from "./usage-receipts.ts";
 
 /**
- * Read the batch and task IDs delivered by a successful stored Result Collection, independently of
+ * Read the batch and task IDs delivered by a stored Result Collection, independently of
  * whether its Usage was reported. The collection result's `details` must carry `batchId` and
  * `tasks[].taskId`.
  */
@@ -11,14 +11,15 @@ export function readResultCollection(entry: SessionEntry): CompletionNoticeTarge
   if (
     entry.type !== "message" ||
     entry.message.role !== "toolResult" ||
-    entry.message.toolName !== RESULT_COLLECTION_TOOL_NAME ||
-    entry.message.isError
+    entry.message.toolName !== RESULT_COLLECTION_TOOL_NAME
   ) {
     return undefined;
   }
   const details = entry.message.details as
-    | { batchId?: unknown; tasks?: ({ taskId?: unknown } | null)[] }
+    | { batchId?: unknown; tasks?: ({ taskId?: unknown } | null)[]; terminalFailure?: unknown }
     | undefined;
+  // A terminal batch failure can still deliver task results. Ordinary tool errors deliver none.
+  if (entry.message.isError && details?.terminalFailure !== true) return undefined;
   if (typeof details?.batchId !== "string" || !Array.isArray(details.tasks)) return undefined;
   return {
     batchId: details.batchId,

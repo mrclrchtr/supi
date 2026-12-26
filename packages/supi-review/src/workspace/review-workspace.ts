@@ -41,10 +41,8 @@ export function reviewWorkspaceCleanupWarning(
 ): ReviewWorkspaceCleanupWarning {
   return {
     workspacePath: failure.workspacePath,
-    // /supi-agent-cleanup leaves workspaces of a running owner alone, so it applies only
-    // after this Pi session ends; the recovery command works immediately.
     message:
-      "Review Workspace cleanup failed; completed review findings remain valid. Run the recovery command now, or /supi-agent-cleanup after this Pi session ends.",
+      "Review Workspace cleanup failed; completed review findings remain valid. Run the recovery command now.",
     recoveryCommand: failure.recoveryCommand,
   };
 }

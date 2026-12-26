@@ -188,7 +188,7 @@ it.each([true, false])(
     const start = await pending;
     const [slot] = start.details.secondOpinions as { status: string; reason: string }[];
     const [, workspace, parent] =
-      /Recovery: git worktree remove --force '([^']+)'; rm -rf '([^']+)'$/.exec(
+      /Recovery: git worktree remove --force --force '([^']+)'; rm -rf '([^']+)'$/.exec(
         slot?.reason ?? "",
       ) ?? [];
     if (!workspace || !parent) throw new Error(`Missing recovery command in: ${slot?.reason}`);

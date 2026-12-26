@@ -39,6 +39,7 @@ import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
 import { applyTaskCriteriaChanges } from "./task-criteria.ts";
+import { reviewTaskGroup } from "./task-group.ts";
 import { reconciliationInput, toTaskResult, unexpectedTaskResult } from "./task-result.ts";
 import type { prepareVerification } from "./verification-protocol.ts";
 
@@ -258,17 +259,9 @@ function settleReviewTask(
 export async function executeReviewTasks(
   execution: ReviewTaskExecution,
 ): Promise<ReviewTaskResult[]> {
-  const {
-    workspaceCwd,
-    snapshot,
-    review: reviewInput,
-    scope,
-    reviewerThinkingLevel = REVIEWER_DEFAULT_THINKING_LEVEL,
-    onUpdate,
-    instructionFiles,
-    batch,
-  } = execution;
-  const review = normalizeReviewInput(reviewInput);
+  const { workspaceCwd, snapshot, scope, onUpdate, instructionFiles, batch } = execution;
+  const reviewerThinkingLevel = execution.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
+  const review = normalizeReviewInput(execution.review);
   let completedCount = 0;
   const totalCount = review.tasks.length;
   const runGroupId = batch?.batchId ?? randomUUID();
@@ -295,10 +288,11 @@ export async function executeReviewTasks(
     content: [{ type: "text", text: "Reviewing frozen Review Workspace…" }],
     details: progressDetails(),
   });
-  const reviewerOptions = sharedReviewerOptions(execution, runGroupId);
+  const { signal, finish } = reviewTaskGroup(execution.signal);
+  const reviewerOptions = sharedReviewerOptions({ ...execution, signal }, runGroupId);
   // Only the embedded root file is known; headless Orientation still delivers indexed files.
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
-  return Promise.all(
+  return finish(
     review.tasks.map(async (task) => {
       const model = execution.taskModels?.get(task.id) ?? execution.model;
       const requestedThinkingLevel =

@@ -60,7 +60,7 @@ describe("Review Workspace cleanup", () => {
     expect(existsSync(dirname(workspace.cwd))).toBe(false);
   });
 
-  it("points a failed cleanup to /supi-agent-cleanup and a manual recovery command", async () => {
+  it("points a failed cleanup to its manual recovery command", async () => {
     writeFileSync(join(cwd, "tracked.txt"), "reviewed\n");
     const workspace = await materializeReviewWorkspace(await resolveReviewSnapshot(cwd, {}));
     // A read-only workspace directory makes `git worktree remove` fail.
@@ -68,7 +68,7 @@ describe("Review Workspace cleanup", () => {
     try {
       const warning = await workspace.release();
       expect(warning?.workspacePath).toBe(workspace.cwd);
-      expect(warning?.message).toContain("/supi-agent-cleanup");
+      expect(warning?.message).toContain("Run the recovery command now.");
       expect(warning?.recoveryCommand).toContain("git worktree remove --force");
     } finally {
       chmodSync(workspace.cwd, 0o755);

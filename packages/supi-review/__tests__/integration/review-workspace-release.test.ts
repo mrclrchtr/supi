@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { getTools } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,8 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
+
+import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -93,7 +96,7 @@ function expectRecoverable(
 /** The warning a user or agent can read at the end of an error message or launch reason. */
 function visibleWarning(message: string) {
   const [, recoveryCommand, workspacePath] =
-    /Review Workspace cleanup warning: .* Recovery: (git worktree remove --force '([^']+)'; rm -rf '[^']+')/s.exec(
+    /Review Workspace cleanup warning: .* Recovery: (git worktree remove --force --force '([^']+)'; rm -rf '[^']+')/s.exec(
       message,
     ) ?? [];
   if (!recoveryCommand || !workspacePath)
@@ -189,7 +192,6 @@ describe("Review Workspace Release during preparation", () => {
     if (!warning) throw new Error("Missing recovery command.");
     unreleased.push(warning.workspacePath);
     expect(existsSync(warning.workspacePath)).toBe(true);
-    git(repo, "worktree", "unlock", warning.workspacePath);
     execFileSync("sh", ["-c", warning.recoveryCommand], { cwd: repo });
     expect(reviewWorktrees(repo)).toEqual([]);
     expect(existsSync(dirname(warning.workspacePath))).toBe(false);
@@ -303,9 +305,18 @@ describe("Review Workspace Release after preparation", () => {
     });
     const { batchId } = started.details as { batchId: string };
     await vi.waitFor(() => expect(current.pi.messages).toHaveLength(1), { timeout: 5_000 });
-    const error = await rejection(current.invoke("agent_result", { batchId }));
-    expect(error.message).toMatch(/^Packet failed\./);
-    expectRecoverable(visibleWarning(error.message), current.ctx.cwd);
+    const result = await current.invoke("agent_result", { batchId });
+    expect(result.isError).toBe(true);
+    const tool = getTools(current.pi).find((entry) => entry.name === "agent_result");
+    expect(expectStructuredContent(tool, result)).toMatchObject({
+      phase: "failed",
+      error: expect.stringMatching(/^Packet failed\./),
+    });
+    const repeat = await current.invoke("agent_result", { batchId, wait: true });
+    expect(repeat.structuredContent).toMatchObject({
+      delivery: [{ taskId: "alpha", status: "repeat" }],
+    });
+    expectRecoverable(visibleWarning(String(result.details.error)), current.ctx.cwd);
   });
 
   it("stops running siblings and lets a follow-up retry after a break-off", async () => {
@@ -340,9 +351,10 @@ describe("Review Workspace Release after preparation", () => {
     const { batchId } = (await current.invoke("review_run", request)).details as {
       batchId: string;
     };
-    await expect(current.invoke("agent_result", { batchId, wait: true })).rejects.toThrow(
-      /^Packet failed\./,
-    );
+    const result = await current.invoke("agent_result", { batchId, wait: true });
+    expect(result.isError).toBe(true);
+    expect(result.details).toMatchObject({ terminalFailure: true, error: "Packet failed." });
+    expect(current.pi.messages).toHaveLength(0);
     await vi.waitFor(() =>
       expect(current.children.filter((child) => child.session.isStreaming)).toHaveLength(0),
     );

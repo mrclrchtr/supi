@@ -7,6 +7,7 @@ export interface ReviewBatchResultDetails {
   readonly executionId?: unknown;
   readonly followUpId?: unknown;
   readonly complete?: unknown;
+  readonly terminalFailure?: unknown;
   readonly batchId?: unknown;
 }
 

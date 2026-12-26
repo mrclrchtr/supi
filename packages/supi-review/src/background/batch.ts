@@ -36,7 +36,7 @@ export function reviewNeedsCollection(
   usageReported: (taskId: string) => boolean,
 ): boolean {
   const { handle } = batch;
-  if (!handle.outcome()) return true;
+  if (!handle.outcome() && !handle.failure()) return true;
   const collected = new Set<string>();
   for (const entry of branch) {
     const result = readResultCollection(entry);

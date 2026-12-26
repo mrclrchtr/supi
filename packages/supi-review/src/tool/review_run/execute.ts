@@ -122,6 +122,10 @@ async function startBackgroundReview(start: BackgroundReviewStart) {
             claimsByTask.get(taskResult.taskId)?.taskSettled(taskResult.status, Boolean(renewing));
           },
         });
+        // A broken-off batch cannot deliver checkpoints, even for already finished tasks.
+        void handle.result.then((completed) => {
+          if (!completed) for (const claim of claimsByTask.values()) claim.release();
+        });
         return { result: Promise.resolve(handle) };
       },
     });

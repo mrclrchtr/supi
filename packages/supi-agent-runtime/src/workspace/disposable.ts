@@ -155,7 +155,8 @@ async function releaseWorkspace(
     return {
       workspacePath: cwd,
       // Git can deregister the worktree and still fail to delete its files, so `rm` must run anyway.
-      recoveryCommand: `git worktree remove --force ${shellQuote(cwd)}; rm -rf ${shellQuote(parentDirectory)}`,
+      // A failed unlock leaves a locked registration, which requires a second --force.
+      recoveryCommand: `git worktree remove --force --force ${shellQuote(cwd)}; rm -rf ${shellQuote(parentDirectory)}`,
     };
   }
 }
