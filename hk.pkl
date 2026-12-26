@@ -69,6 +69,11 @@ hooks = (devkit.hooks("pnpm install --frozen-lockfile --reporter=append-only")) 
   // Land and CI already run these tests in the full suite.
   ["pre-commit"] {
     steps {
+      ["tool-prompt-surface"] {
+        glob = List("packages/*/src/tool/*/guidance.ts")
+        exclusive = true
+        check = "pnpm exec vitest run scripts/__tests__/tool-prompt-surface.test.mjs --reporter=agent"
+      }
       ["tool-schema-integrity"] {
         // Tool specs also import parameter schemas, selectors and shared schema modules.
         glob = List("packages/*/src/tool/*/{spec,input,*schema,*schemas,*-selector,child-tools}.ts")

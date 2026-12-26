@@ -16,6 +16,7 @@ Each test must protect an identifiable requirement against a plausible fault. Te
 
 Consider a probe when a plausible failure depends on runtime behavior that focused tests miss. Skip it if existing tests already catch that failure. Label changes and behavior-preserving refactors rarely need a probe.
 
+- For prompt changes, run the [prompt probe](../../scripts/pi-prompt-probe.mjs) once per scenario. Compare the reply and file diff against the assignment. Try a narrow task, an unexpected expansion (expect no edits), and an explicitly authorized expansion. This tests the prompt, not Agent Run integration.
 - For new mouse or keyboard interactions, the [TUI probe](../../scripts/pi-tui-probe.mjs) can exercise fullscreen startup and input dispatch. Rendering an image alone misses protocols that startup disables.
 - For background turns, the [RPC probe](../../scripts/pi-rpc-probe.mjs) can check whether notices and status records reach the client.
 
