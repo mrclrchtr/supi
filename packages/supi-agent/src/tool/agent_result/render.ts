@@ -8,7 +8,7 @@ import type { AgentRunResultDetails } from "../agent_run/result.ts";
 import type { CompletionNoticeDetails } from "./result.ts";
 
 function modelSuffix(modelId: string | undefined, theme: Theme): string {
-  return modelId ? theme.fg("dim", ` · ${modelId}`) : "";
+  return modelId ? ` · ${theme.fg("accent", modelId)}` : "";
 }
 
 /**
@@ -27,7 +27,11 @@ export function renderCompletionNotice(
     const text = typeof message.content === "string" ? message.content : "Agent batch finished.";
     return new Text(theme.fg("dim", text), 0, 0);
   }
-  const lines = [theme.fg("toolTitle", "Agent finished")];
+  const id =
+    !options.expanded && typeof details?.batchId === "string"
+      ? theme.fg("dim", ` ${details.batchId.slice(0, 8)}`)
+      : "";
+  const lines = [theme.fg("toolTitle", "Agent finished") + id];
   for (const task of tasks) {
     lines.push(
       `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.profileId})`)} · ${statusLabel(task.status, task.failureCode)}${modelSuffix(task.modelId, theme)}`,

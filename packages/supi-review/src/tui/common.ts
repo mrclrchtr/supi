@@ -90,16 +90,17 @@ export function formatFindingLine(
 
 // ── Tool call rendering ──────────────────────────────────────────
 
-/** Compact single-line renderCall shared by both review tools. */
+/** Compact single-line renderCall shared by Review tools. */
 export function renderReviewToolCall(
   name: string,
   primary: string,
   theme: Theme,
-  secondary?: string,
+  { secondary, expanded }: { secondary?: string; expanded?: boolean },
 ): Text {
   let content = theme.fg("toolTitle", name);
   if (primary) {
-    content += ` ${theme.fg("accent", primary)}`;
+    const id = primary.match(/^(?:review-audit-)?([a-f0-9]{8})-/i);
+    content += ` ${id ? theme.fg("dim", expanded ? primary : id[1]) : theme.fg("accent", primary)}`;
   }
   if (secondary) {
     content += theme.fg("dim", ` — ${secondary}`);

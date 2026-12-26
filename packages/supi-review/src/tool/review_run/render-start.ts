@@ -17,6 +17,11 @@ function identifiers(run: { batchId?: string; executionId?: string }) {
   return [batch, id].filter(Boolean).join(" · ");
 }
 
+function startHeading(grouped: boolean, success: boolean) {
+  if (!grouped) return "Background Review started";
+  return success ? "Background Reviews started" : "Some Background Reviews did not start";
+}
+
 /** Keep the grouped summary compact, but retain each outcome on partial launches. */
 export function renderBackgroundStart(
   details: BackgroundStartDetails,
@@ -30,11 +35,7 @@ export function renderBackgroundStart(
   const { secondOpinions: opinions, workspaceReceipt } = details;
   const grouped = Array.isArray(opinions) && opinions.length > 0;
   const success = grouped && opinions.every((run) => run?.status === "started");
-  const heading = success
-    ? "Background Reviews started"
-    : grouped
-      ? "Some Background Reviews did not start"
-      : "Background Review started";
+  const heading = startHeading(grouped, success);
   const lines = [`${theme.fg("warning", `● ${heading}`)} ${tasks}`];
   if (grouped) {
     const primary = { ...details, model: reviewer, status: "started", reason: "", slot: null };
@@ -50,9 +51,11 @@ export function renderBackgroundStart(
       return theme.fg(color, row) + (ids ? theme.fg("dim", `\n  ${ids}`) : "");
     });
     lines.push(...rows);
-  } else if (reviewer) lines.push(theme.fg("dim", `assigned: ${reviewer}`));
+  } else if (reviewer) lines.push(theme.fg("accent", `assigned: ${reviewer}`));
+  if (!expanded && !grouped && typeof details.batchId === "string")
+    lines[0] += theme.fg("dim", ` · ${details.batchId.slice(0, 8)}`);
   if (details.targetTitle) lines.push(theme.fg("dim", details.targetTitle));
-  if (workspaceReceipt && (!grouped || expanded))
+  if (workspaceReceipt && expanded)
     lines.push(theme.fg("dim", workspaceEndpoints(workspaceReceipt)));
   const batch = grouped ? "" : `Batch ${details.batchId} · `;
   if (expanded)

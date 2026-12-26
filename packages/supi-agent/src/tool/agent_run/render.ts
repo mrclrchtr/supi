@@ -21,7 +21,7 @@ import type { AgentRunResultDetails } from "./result.ts";
 
 // ── renderCall ───────────────────────────────────────────────────
 
-export function renderCall(args: unknown, theme: Theme): Text {
+export function renderCall(args: unknown, theme: Theme, context?: { expanded: boolean }): Text {
   const a = (args ?? {}) as {
     tasks?: Array<{
       id?: string;
@@ -35,7 +35,11 @@ export function renderCall(args: unknown, theme: Theme): Text {
       ?.map((task) => {
         const id = task?.id ?? "…";
         if (task?.new) return `${id}:new(${task.new.profile ?? "…"})`;
-        if (task?.continue) return `${id}:continue(${task.continue.conversationId ?? "…"})`;
+        if (task?.continue) {
+          const value = task.continue.conversationId;
+          const conversationId = typeof value === "string" ? value : "…";
+          return `${id}:continue(${context?.expanded ? conversationId : conversationId.slice(0, 8)})`;
+        }
         return id;
       })
       .join(", ") ?? "";
@@ -84,7 +88,13 @@ export function renderResult(
   if (background?.mode === "background") {
     return new Text(
       [
-        theme.fg("accent", `Agent Run started in background · ${background.batchId ?? ""}`),
+        theme.fg("accent", "Started in background") +
+          (typeof background.batchId === "string"
+            ? theme.fg(
+                "dim",
+                ` · ${options.expanded ? background.batchId : background.batchId.slice(0, 8)}`,
+              )
+            : ""),
         ...background.tasks.flatMap((task) => formatLiveTask(task, theme, options.expanded)),
       ].join("\n"),
       0,

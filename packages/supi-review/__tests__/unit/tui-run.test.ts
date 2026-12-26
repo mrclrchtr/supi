@@ -169,8 +169,9 @@ describe("review_run TUI", () => {
         expect(output.match(/Checked: Parser/g) ?? []).toHaveLength(occurrences);
         expect(output.match(/Excluded: Consumers/g) ?? []).toHaveLength(occurrences);
         expect(output).toContain("1 accepted");
-        expect(output).toContain("b".repeat(40));
-        expect(output).toContain("committed state only");
+        expect(output.includes("b".repeat(40))).toBe(expanded);
+        expect(output.includes("committed state only")).toBe(expanded);
+        if (!expanded) expect(output).toContain("+2 / -1");
         expect(output).not.toContain("private quote");
       }
       expect(background.includes("Legacy support waived")).toBe(expanded);
@@ -869,9 +870,8 @@ describe("review_run TUI", () => {
       .render(200)
       .join("\n");
 
-    expect(output).toContain("state: PASS · state");
-    expect(output).toContain("Current filesystem");
-    expect(output).toContain("repository-wide");
+    expect(output).toContain("state: PASS · provider/reviewer");
+    expect(output).not.toContain("Frozen workspace");
     expect(output).toContain("frozen after state");
     expect(output).not.toContain("Filesystem changes");
     expect(output).not.toContain("+2 / -1");

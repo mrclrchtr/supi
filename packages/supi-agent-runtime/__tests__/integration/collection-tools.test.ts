@@ -20,6 +20,7 @@ afterEach(async () => {
 
 type Renderable = { render(width: number): string[] };
 type RenderingTool = {
+  renderCall(args: unknown, theme: unknown, context: { expanded: boolean }): Renderable;
   renderResult(result: unknown, options: unknown, theme: unknown, context?: unknown): Renderable;
 };
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
@@ -100,6 +101,21 @@ describe.each(loadOrders)("runtime-owned collection tools (%s)", (order) => {
     expect(first).toEqual(expect.arrayContaining(["agent_result", "agent_cancel"]));
     expect(second).not.toContain("agent_result");
     expect(second).not.toContain("agent_cancel");
+  });
+
+  it("shows full batch handles only in expanded collection and cancellation headers", async () => {
+    const { harness } = await twoOwners(order);
+    const batchId = "abcdef01-2345-4678-9101-234567890123";
+    for (const name of ["agent_result", "agent_cancel"]) {
+      const tool = getTools(harness.pi).find(
+        (entry) => entry.name === name,
+      ) as unknown as RenderingTool;
+      const call = (expanded: boolean) =>
+        tool.renderCall({ batchId }, theme, { expanded }).render(100).join("\n");
+      expect(call(false)).toContain("abcdef01");
+      expect(call(false)).not.toContain(batchId);
+      expect(call(true)).toContain(batchId);
+    }
   });
 
   it("collects and cancels each owner's batch in that owner's format", async () => {

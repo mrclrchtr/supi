@@ -10,6 +10,9 @@ export function listResult(processes: ReturnType<Processes["list"]>) {
   return {
     content: [{ type: "text" as const, text: lines.join("\n") || "No processes" }],
     structuredContent: { processes },
-    details: { count: processes.length } satisfies ProcessDetails,
+    details: {
+      count: processes.length,
+      processes: processes.map(({ label, ...entry }) => ({ ...entry, label: label.slice(0, 61) })),
+    } satisfies ProcessDetails,
   };
 }

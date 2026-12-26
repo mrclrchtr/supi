@@ -4,6 +4,8 @@
 
 - With Review pilot on, the agent can now start a background review and all selected second opinions in one call. Each extra gets the same assignment and a separate report. Expand the compact start summary for full commit hashes, provider names and batch IDs. If one slot fails to start, you can still collect reviews that started.
 
+- Review results highlight verdicts and models alongside change counts. Expand for the frozen target, full revisions and delivery details.
+
 - Partial review results now distinguish verified fixes from issues, incomplete checks and required full reviews. Expand a result for the full scope and compact continuation hints.
 
 - Reviewer provider failures now report `provider-error` rather than `unexpected-runner-failure`. Resuming skips trailing failed retries. Collecting a result no longer queues a redundant completion notice while Pi stores it.

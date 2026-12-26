@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.0.0]
+
+- Follow background commands by label and short ID. Results show elapsed time and a brief failure preview; expand for the available output.
+
 ## [22.0.0]
 
 - Background commands respect timeouts. Finished results show bounded previews, and canceled commands appear as neutral rows rather than failures ([#871](https://github.com/mrclrchtr/supi/issues/871)).

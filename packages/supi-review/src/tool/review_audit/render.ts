@@ -25,7 +25,11 @@ interface AuditPageDetails extends TextPageReference {
 
 type AuditDetails = AuditListDetails | AuditPageDetails;
 
-export function renderAuditCall(args: unknown, theme: Theme): Text {
+export function renderAuditCall(
+  args: unknown,
+  theme: Theme,
+  context?: { expanded: boolean },
+): Text {
   const params = (args ?? {}) as {
     artifactId?: string;
     view?: "outline" | "message" | "raw";
@@ -36,7 +40,10 @@ export function renderAuditCall(args: unknown, theme: Theme): Text {
   const detail = params.artifactId
     ? `${view}${view === "message" ? ` ${params.messageIndex ?? "?"}` : ""} · offset ${params.offset ?? 0}`
     : undefined;
-  return renderReviewToolCall(REVIEW_AUDIT_TOOL_NAME, params.artifactId ?? "list", theme, detail);
+  return renderReviewToolCall("Review Audit", params.artifactId ?? "list", theme, {
+    secondary: detail,
+    expanded: context?.expanded,
+  });
 }
 
 function renderAuditList(

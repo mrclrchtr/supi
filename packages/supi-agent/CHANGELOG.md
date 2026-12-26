@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- Agent calls and completion notices show short batch IDs. Task rows highlight the model.
+
 - `agent_result` no longer queues redundant completion notices while waiting for the whole batch or storing its results.
 
 - Agent Runs with Codemode now get a hint to locate relevant symbols or headings and return only the excerpts needed.

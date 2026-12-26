@@ -1,16 +1,15 @@
-import type { ExtensionFactory, MessageRenderer } from "@earendil-works/pi-coding-agent";
+import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { notifyIgnoredSupiProjectSettings } from "@mrclrchtr/supi-core/config";
 import { declareToolOwner } from "@mrclrchtr/supi-core/context";
 import { recordDebugEvent } from "@mrclrchtr/supi-core/debug";
 import { isAgentRunChild } from "@mrclrchtr/supi-core/session";
-import { renderTuiHintLine } from "@mrclrchtr/supi-core/tui";
 import { registerProcessSettings } from "./config.ts";
 import { Processes } from "./session.ts";
 import { listSpec } from "./tool/process_list/spec.ts";
 import { resultSpec } from "./tool/process_result/spec.ts";
 import { startSpec } from "./tool/process_start/spec.ts";
 import { stopSpec } from "./tool/process_stop/spec.ts";
-import { processRenderers } from "./tool/render.ts";
+import { processRenderers, renderNotice } from "./tool/render.ts";
 import { registerViewer } from "./viewer.ts";
 
 const noticeType = "supi-process-complete";
@@ -21,20 +20,6 @@ const processes: ExtensionFactory = (pi) => {
   if (isAgentRunChild(pi)) return;
   registerProcessSettings(pi);
   pi.on("session_start", (_event, ctx) => notifyIgnoredSupiProjectSettings(ctx));
-  const renderNotice: MessageRenderer<{ processId: string; status: string; exit_code?: number }> = (
-    { customType, details },
-    _options,
-    theme,
-  ) => ({
-    invalidate() {},
-    render(width) {
-      const exit = details?.exit_code === undefined ? "" : ` (exit ${details.exit_code})`;
-      const label = details
-        ? `Process ${details.processId.slice(0, 8)} ${customType === matchType ? "log match" : details.status}${exit}`
-        : "Process finished";
-      return [renderTuiHintLine([label], theme, width)];
-    },
-  });
   pi.registerMessageRenderer(noticeType, renderNotice);
   pi.registerMessageRenderer(matchType, renderNotice);
   const session = new Processes((view, matches) => {
@@ -50,6 +35,7 @@ const processes: ExtensionFactory = (pi) => {
     try {
       const notice = {
         details: {
+          ...session.presentation(view.processId),
           processId: view.processId,
           status: view.status,
           ...(matches.length && { matches }),

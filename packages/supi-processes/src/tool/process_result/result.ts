@@ -17,14 +17,14 @@ function outputNotice(view: View, live: boolean, truncated: boolean) {
 }
 
 /** Put the outcome before the log even for empty output. */
-export function processResult(view: View, direction: "head" | "tail") {
+export function processResult(
+  view: View,
+  direction: "head" | "tail",
+  presentation: { label: string; elapsedMs: number },
+) {
   const live = isLive(view);
-  const outcome =
-    "exit_code" in view
-      ? ` exit_code=${view.exit_code}`
-      : "reason" in view
-        ? ` ${view.reason}`
-        : "";
+  const exit = "exit_code" in view ? ` exit_code=${view.exit_code}` : "";
+  const reason = "reason" in view ? ` ${view.reason}` : "";
   const preview = direction === "head" ? truncateHead(view.output) : truncateTail(view.output);
   const { firstLine: _firstLine, ...structuredContent } = view;
   const notice = outputNotice(structuredContent, live, preview.truncated || !!view.truncated);
@@ -33,11 +33,20 @@ export function processResult(view: View, direction: "head" | "tail") {
     : view.output_notice
       ? ` [${view.output_notice}]`
       : "";
-  const text = `${view.processId} ${view.status}${outcome}${notice}${diagnostic}\n${preview.content}`;
+  const prefix = `${view.processId} ${view.status}${exit}`;
+  const header = `${prefix}${reason}${notice}${diagnostic}\n`;
+  const text = header + preview.content;
   return {
     content: [{ type: "text" as const, text }],
     structuredContent,
     details: {
+      ...presentation,
+      layout: {
+        length: text.length,
+        diagnostic: prefix.length,
+        output: header.length,
+        lines: preview.content ? preview.content.replace(/\n$/, "").split("\n").length : 0,
+      },
       processId: view.processId,
       status: view.status,
       ...("exit_code" in view && { exit_code: view.exit_code }),

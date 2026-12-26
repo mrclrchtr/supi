@@ -161,17 +161,12 @@ describe("review_feedback TUI", () => {
   });
 
   it("renders compact call and result summaries with expanded finding references", () => {
-    expect(
-      rendered(
-        renderFeedbackCall(
-          {
-            executionId: "review-execution",
-            assessments: [{}, {}],
-          },
-          theme,
-        ),
-      ),
-    ).toContain("review_feedback review-execution — 2 assessments");
+    const executionId = "abcdef01-2345-4678-9101-234567890123";
+    const args = { executionId, assessments: [{}, {}] };
+    expect(rendered(renderFeedbackCall(args, theme))).toContain(
+      "Review Feedback abcdef01 — 2 assessments",
+    );
+    expect(rendered(renderFeedbackCall(args, theme, { expanded: true }))).toContain(executionId);
 
     const collapsed = rendered(
       renderFeedbackResult({ content: [], details }, { expanded: false, isPartial: false }, theme),

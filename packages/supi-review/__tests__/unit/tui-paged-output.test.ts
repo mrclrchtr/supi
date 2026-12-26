@@ -42,8 +42,12 @@ describe("paged review tool TUI", () => {
         rendered(renderAuditResult(result, { expanded: true, isPartial: false }, theme)),
       ).toContain("private replay body");
     }
-    expect(rendered(renderAuditCall({ artifactId: "review-audit-1" }, theme))).toContain(
-      "outline · offset 0",
+    const artifactId = "review-audit-abcdef01-2345-4678-9101-234567890123";
+    expect(rendered(renderAuditCall({ artifactId }, theme))).toContain(
+      "abcdef01 — outline · offset 0",
+    );
+    expect(rendered(renderAuditCall({ artifactId }, theme, { expanded: true }))).toContain(
+      artifactId,
     );
     expect(
       rendered(

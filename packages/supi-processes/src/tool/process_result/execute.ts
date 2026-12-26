@@ -1,5 +1,5 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { Processes } from "../../session.ts";
+import type { Processes, View } from "../../session.ts";
 import type { parameters } from "./input.ts";
 import { parseLines, readRange, selectLines } from "./lines.ts";
 import { processResult } from "./result.ts";
@@ -10,11 +10,11 @@ export function createExecute(session: Processes): ToolDefinition<typeof paramet
   return async (_id, { processId, wait, lines }, signal, update, ctx) => {
     const selection = parseLines(lines);
     const direction = selection && "from" in selection ? "head" : "tail";
+    const renderSnapshot = (snapshot: View) =>
+      processResult(snapshot, direction, session.presentation(processId));
     const view = await session.result(processId, wait, {
       signal,
-      progress:
-        update &&
-        ((snapshot) => update(processResult(selectLines(snapshot, selection), direction))),
+      progress: update && ((snapshot) => update(renderSnapshot(selectLines(snapshot, selection)))),
     });
     session.assertAccess(processId);
     if (
@@ -25,8 +25,8 @@ export function createExecute(session: Processes): ToolDefinition<typeof paramet
     ) {
       const range = await readRange(view, selection, ctx, signal);
       session.assertAccess(processId);
-      return processResult(range, direction);
+      return renderSnapshot(range);
     }
-    return processResult(selectLines(view, selection), direction);
+    return renderSnapshot(selectLines(view, selection));
   };
 }

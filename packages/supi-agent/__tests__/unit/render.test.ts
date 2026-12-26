@@ -11,6 +11,17 @@ const mockTheme = {
 };
 
 describe("renderCall", () => {
+  it("shows the full continuation ID only when expanded", () => {
+    const conversationId = "abcdef01-2345-4678-9101-234567890123";
+    const args = { tasks: [{ id: "retry", continue: { conversationId } }] };
+    const call = (expanded: boolean) =>
+      renderCall(args, mockTheme as never, { expanded })
+        .render(160)
+        .join("\n");
+    expect(call(false)).toContain("continue(abcdef01)");
+    expect(call(true)).toContain(conversationId);
+  });
+
   it("renders a compact task summary", () => {
     const result = renderCall(
       { tasks: [{ id: "t1", new: { profile: "explore" } }] },
@@ -29,7 +40,8 @@ describe("renderResult", () => {
     );
     const text = result.render(120).join("\n");
     expect(text).toContain("background");
-    expect(text).toContain("batch-123");
+    expect(text).toContain("batch-12");
+    expect(text).not.toContain("batch-123");
     expect(text).not.toContain("finished");
   });
   it("renders partial progress", () => {
@@ -66,7 +78,8 @@ describe("renderResult", () => {
     );
     const text = result.render(240).join("\n");
 
-    expect(text).toContain("anthropic/claude-sonnet-4-5 (high) · 2 turns · 2 tools");
+    expect(text).toContain("[accent]anthropic/claude-sonnet-4-5 (high)[/accent]");
+    expect(text).toContain("[dim]2 turns · 2 tools");
     expect(text).toContain("conversation c1");
   });
 
@@ -101,7 +114,9 @@ describe("renderResult", () => {
     expect(text).toContain("1 completed");
     expect(text).toContain("1.0k tokens");
     expect(text).toContain("Found the caller.");
-    expect(text).toContain("done · anthropic/claude-sonnet-4-5 (high) · 5 turns · 3 tools");
+    expect(text).toContain("done");
+    expect(text).toContain("[accent]anthropic/claude-sonnet-4-5 (high)[/accent]");
+    expect(text).toContain("5 turns · 3 tools");
     // Collapsed rows keep the conversation ID for the expanded view only.
     expect(text).not.toContain("conversation");
   });
@@ -130,7 +145,8 @@ describe("renderResult", () => {
     );
     const text = result.render(240).join("\n");
 
-    expect(text).toContain("anthropic/claude-sonnet-4-5 · 5 turns · 3 tools");
+    expect(text).toContain("[accent]anthropic/claude-sonnet-4-5[/accent]");
+    expect(text).toContain("5 turns · 3 tools");
     expect(text).not.toContain("(high)");
   });
 
@@ -277,7 +293,8 @@ describe("agent_result wait rendering", () => {
     const text = result.render(240).join("\n");
 
     expect(text).toContain("Waiting for agents · 0/1 done");
-    expect(text).toContain("[accent]audit[/accent] [dim](explore) · running · 3 turns · 5 tools");
+    expect(text).toContain("[accent]audit[/accent] [dim](explore) · running");
+    expect(text).toContain("3 turns · 5 tools");
     expect(text).toContain("↳ read src/a.ts");
     // Collapsed rows omit conversation IDs; they appear only when expanded.
     expect(text).not.toContain("conversation c1");

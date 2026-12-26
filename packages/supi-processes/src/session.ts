@@ -158,6 +158,15 @@ export class Processes {
     return visible;
   }
 
+  /** Capture the launch identity and duration for transcript replay, not the script result. */
+  presentation(processId: string) {
+    const { label, started, finished } = this.owned(processId);
+    return {
+      label: label.slice(0, 61),
+      elapsedMs: Math.max(0, (finished ?? Date.now()) - started),
+    };
+  }
+
   assertAccess(processId: string) {
     this.owned(processId);
   }

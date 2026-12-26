@@ -31,6 +31,7 @@ export const stopSpec = {
     openWorldHint: false,
   },
   createExecute(session: Processes): ToolDefinition<typeof parameters>["execute"] {
-    return async (_id, { processId }) => stopResult(session.stop(processId));
+    return async (_id, { processId }) =>
+      stopResult(session.stop(processId), session.presentation(processId));
   },
 };

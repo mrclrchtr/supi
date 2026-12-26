@@ -23,6 +23,20 @@ it.each([reviewRunFixtures.verification, reviewCollectionFixtures.verification])
   },
 );
 
+it("keeps the short batch handle, model and repeated delivery visible on collection", async () => {
+  const row = await reviewCollectionFixtures.verification({
+    width: 160,
+    format: "marked",
+    expanded: false,
+  });
+  expect(row.rendererErrors).toEqual([]);
+  expect(row.lines.join("\n")).toContain("[dim]demo-rev[/dim]");
+  const result = row.resultLines.join("\n");
+  expect(result).toContain("[accent]provider/reviewer");
+  expect(result).toContain("repeat");
+  expect(result).not.toContain("Frozen workspace");
+});
+
 it("shows both assigned reviewers on a narrow background receipt", async () => {
   const row = await reviewRunFixtures.mixed({ width: 32, format: "plain", expanded: false });
   expect(row.rendererErrors).toEqual([]);

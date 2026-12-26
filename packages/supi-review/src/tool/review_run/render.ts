@@ -42,14 +42,19 @@ function formatTaskCollapsed(
   theme: Theme,
 ): string {
   const labelModel = resultModelLabel(result.modelId, recoveryModels(result));
-  const model = labelModel ? ` · ${labelModel}` : "";
-  const delivery = deliveryLabel(details, result.taskId);
-  const warningLabel = countLabel(result.capabilityWarnings?.length ?? 0, "capability warning");
-  const criteriaLabel = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
+  const model = labelModel ? ` · ${theme.fg("accent", labelModel)}` : "";
+  const repeated = details.delivery?.some(
+    (entry) => entry.taskId === result.taskId && entry.status === "repeat",
+  );
+  const findings = result.status === "completed" ? result.findings.length : 0;
+  const criteria = countLabel(result.criteriaChanges?.length ?? 0, "criteria change");
+  const counts = (repeated ? " · repeat" : "") + criteria + countLabel(findings, "finding");
+  const warnings = countLabel(result.capabilityWarnings?.length ?? 0, "capability warning");
+  const suffix =
+    model + (counts && theme.fg("dim", counts)) + (warnings && theme.fg("warning", warnings));
   if (result.status === "completed") {
-    const findingLabel = countLabel(result.findings.length, "finding");
     return [
-      `${result.taskId}: ${formatAssessmentBadge(result, theme)}${delivery}${theme.fg("dim", ` · ${result.mode}${model}${criteriaLabel}${findingLabel}${warningLabel}`)}`,
+      `${result.taskId}: ${formatAssessmentBadge(result, theme)}${suffix}`,
       ...assessmentLines(result, theme, false).map((line) => `  ${line}`),
     ].join("\n");
   }
@@ -58,7 +63,7 @@ function formatTaskCollapsed(
     result.status === "failed" ? result.failureCode : undefined,
     result.status === "timeout" ? result.timeoutMs : undefined,
   );
-  return `${result.taskId}: ${theme.fg("warning", label)}${delivery}${theme.fg("dim", ` · ${result.mode}${model}${criteriaLabel}${warningLabel}`)}`;
+  return `${result.taskId}: ${theme.fg("warning", label)}${suffix}`;
 }
 
 function formatScopeCount(scope: ReviewScope | undefined): string {
@@ -165,7 +170,7 @@ export function renderRunCall(args: unknown, theme: Theme): Text {
       : `${formatRequestedTarget(params.target, isRecord(params.secondOpinions))} · ${modes} · ${scope}`;
   const slots = isRecord(params.secondOpinions) ? params.secondOpinions.slots : undefined;
   const opinions = Array.isArray(slots) ? countLabel(slots.length, "second opinion") : "";
-  return renderReviewToolCall(REVIEW_RUN_TOOL_NAME, "review", theme, detail + opinions);
+  return renderReviewToolCall("Review Run", "", theme, { secondary: detail + opinions });
 }
 
 function formatProgress(progress: ReviewProgress): string {
@@ -289,32 +294,20 @@ function runningLabel(details: ReviewBatchDetails): string | undefined {
   return `Review still running: ${ids.join(", ")}${reviewer ? ` · assigned: ${reviewer}` : ""}`;
 }
 
-function frozenWorkspace(details: ReviewBatchDetails): string {
-  const receipt = details.workspaceReceipt;
-  return `Frozen workspace: ${receipt.status} · ${workspaceEndpoints(receipt)} · live checkout may differ`;
-}
-
 function buildCollapsed(details: ReviewBatchDetails, theme: Theme): Text {
   const running = runningLabel(details);
-  const tasks = details.results.map((result) => formatTaskCollapsed(result, details, theme));
+  const lines = details.results.map((result) => formatTaskCollapsed(result, details, theme));
   const anyChange = details.results.some((result) => result.mode === "change");
   const { additions, deletions, files } = details.snapshot.stats;
   const targetDetail = anyChange
     ? `${files} file${files !== 1 ? "s" : ""} · +${additions.toLocaleString("en-US")} / -${deletions.toLocaleString("en-US")}`
     : "frozen after state";
-  return new Text(
-    [
-      ...(running ? [theme.fg("warning", running)] : []),
-      ...tasks,
-      theme.fg("dim", frozenWorkspace(details)),
-      theme.fg(
-        "dim",
-        `${details.snapshot.title} · ${formatScopeCount(details.scope)} (${targetDetail})`,
-      ),
-    ].join("\n"),
-    0,
-    0,
-  );
+  if (running) lines.unshift(theme.fg("warning", running));
+  const scope = details.scope?.paths?.length ? ` · ${formatScopeCount(details.scope)}` : "";
+  lines.push(theme.fg("dim", targetDetail + scope));
+  if (details.snapshot.divergedFrom) lines.push(theme.fg("warning", "Divergent review target"));
+  if (details.cleanupWarning) lines.push(theme.fg("warning", "Workspace cleanup failed"));
+  return new Text(lines.join("\n"), 0, 0);
 }
 
 function appendReportPath(
@@ -339,7 +332,9 @@ function buildExpanded(details: ReviewBatchDetails, theme: Theme): Container {
     new Text(`${theme.fg("dim", "target:")} ${theme.fg("muted", details.snapshot.title)}`, 1, 0),
   );
   container.addChild(new Text(theme.fg("dim", `focus: ${formatScopeCount(details.scope)}`), 1, 0));
-  container.addChild(new Text(theme.fg("dim", frozenWorkspace(details)), 1, 0));
+  const receipt = details.workspaceReceipt;
+  const workspace = `Frozen workspace: ${receipt.status} · ${workspaceEndpoints(receipt)} · live checkout may differ`;
+  container.addChild(new Text(theme.fg("dim", workspace), 1, 0));
   for (const line of verificationLines(details)) container.addChild(new Text(line, 1, 0));
   appendReportPath(container, details.output, theme);
   const divergence = formatTargetDivergence(details.snapshot);

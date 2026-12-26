@@ -11,36 +11,41 @@ function assessmentCount(value: unknown): number | undefined {
   return Array.isArray(value) ? value.length : undefined;
 }
 
-export function renderFeedbackCall(args: unknown, theme: Theme): Text {
+export function renderFeedbackCall(
+  args: unknown,
+  theme: Theme,
+  context?: { expanded: boolean },
+): Text {
   const params = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
   const executionId =
     typeof params.executionId === "string" && params.executionId ? params.executionId : undefined;
   const count = assessmentCount(params.assessments);
   const detail = count === undefined ? undefined : `${count} assessment${count === 1 ? "" : "s"}`;
-  return renderReviewToolCall(
-    REVIEW_FEEDBACK_TOOL_NAME,
-    executionId ?? "Finding Assessments",
-    theme,
-    detail,
-  );
+  return renderReviewToolCall("Review Feedback", executionId ?? "Finding Assessments", theme, {
+    secondary: detail,
+    expanded: context?.expanded,
+  });
 }
 
-function summaryLine(details: ReviewFeedbackDetails, theme: Theme): string {
+function summaryLine(details: ReviewFeedbackDetails, theme: Theme, expanded = false): string {
+  const id = typeof details.executionId === "string" ? details.executionId : "";
+  const handle = theme.fg("dim", !expanded && /^[a-f0-9]{8}-/i.test(id) ? id.slice(0, 8) : id);
   if (details.outcome === "unavailable") {
-    return theme.fg(
-      "error",
-      `Review feedback unavailable for Review ${details.executionId} · ${details.unavailableReason ?? "unavailable"}`,
+    return (
+      theme.fg("error", "Review feedback unavailable for Review ") +
+      handle +
+      theme.fg("error", ` · ${details.unavailableReason ?? "unavailable"}`)
     );
   }
   const recorded = details.recorded?.length ?? 0;
   const rejected = details.rejected?.length ?? 0;
   const missing = details.missing?.length ?? 0;
-  const parts = [
-    `Recorded ${recorded} Finding Assessment${recorded === 1 ? "" : "s"} for Review ${details.executionId}`,
-  ];
-  if (rejected > 0) parts.push(`rejected ${rejected}`);
-  if (missing > 0) parts.push(`missing ${missing}`);
-  return theme.fg(details.outcome === "recorded" ? "success" : "warning", parts.join(" · "));
+  const tone = details.outcome === "recorded" ? "success" : "warning";
+  const summary = `Recorded ${recorded} Finding Assessment${recorded === 1 ? "" : "s"} for Review `;
+  let line = theme.fg(tone, summary) + handle;
+  if (rejected > 0) line += theme.fg(tone, ` · rejected ${rejected}`);
+  if (missing > 0) line += theme.fg(tone, ` · missing ${missing}`);
+  return line;
 }
 
 function duplicateLabel(target: DuplicateTarget | undefined, source: string) {
@@ -52,7 +57,7 @@ function duplicateLabel(target: DuplicateTarget | undefined, source: string) {
 
 function buildExpanded(details: ReviewFeedbackDetails, theme: Theme): Container {
   const container = new Container();
-  container.addChild(new Text(summaryLine(details, theme), 0, 0));
+  container.addChild(new Text(summaryLine(details, theme, true), 0, 0));
   const recorded = details.recorded ?? [];
   if (recorded.length > 0) {
     container.addChild(new Spacer(1));

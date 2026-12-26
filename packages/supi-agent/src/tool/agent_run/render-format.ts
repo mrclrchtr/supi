@@ -106,13 +106,17 @@ export function compactTaskRow(
     ? `${task.modelId}${task.thinkingLevel ? ` (${task.thinkingLevel})` : ""}`
     : undefined;
   const metrics = [
-    statusLabel(task.status, task.failureCode),
-    model,
     plural(task.turns, "turn"),
     plural(task.toolUses, "tool"),
     formatCompactUsage(task.usage),
   ].filter(Boolean);
-  return `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${theme.fg("dim", `(${task.profileId}) · ${metrics.join(" · ")}`)}`;
+  const status = `(${task.profileId}) · ${statusLabel(task.status, task.failureCode)}`;
+  const parts = [
+    theme.fg("dim", status),
+    model && theme.fg("accent", model),
+    theme.fg("dim", metrics.join(" · ")),
+  ];
+  return `${statusColor(task.status, theme)} ${theme.fg("accent", task.taskId)} ${parts.filter(Boolean).join(" · ")}`;
 }
 
 export function batchSummary(
