@@ -14,6 +14,10 @@ _Avoid_: parent, host, prompt generator, review methodology
 The fixed, package-owned behavioral and delivery rules every Reviewer Session follows independently of its Review Task and repository content.
 _Avoid_: system prompt, caller instructions
 
+**Reviewer**:
+The model, **Review Thinking Level** and capabilities assigned to one **Review Task** before its **Review** starts. A **Reviewer Session** is one run of a Reviewer.
+_Avoid_: reviewer settings, reviewer configuration, agent
+
 **Reviewer Session**:
 A managed child agent that executes exactly one Review Task in its Review's shared Review Workspace. It shares the containing Pi process's trust boundary and follows the Reviewer Protocol without per-session write isolation.
 _Avoid_: reviewer sub-agent, review sandbox
