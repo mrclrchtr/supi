@@ -118,6 +118,7 @@ agent_run({
 - Scope conversation identity to the containing parent session. A copied local reference must not address the source parent's live state.
 - Use Pi's native copy of stored parent entries. Do not add an external child-file copy protocol.
 - A checkpoint absent from the selected ancestry cannot be recovered from a branch summary or an abandoned sibling branch.
+- Returning to a foreground launch without its result does not block the conversation after the parent turn ends. Returning between a background launch and collection requires collection first.
 - Preserve the existing cancellation rules for active work when branch ownership is lost.
 - Tree navigation does not undo workspace changes. Context selection and workspace state are separate.
 - Branch and fork support must stay within this native-history approach. If an implementation needs a separate ownership or copy system, return for a design decision rather than add it silently.
@@ -139,7 +140,8 @@ agent_run({
 
 ## Runtime seam and accounting
 
-- `supi-agent` owns conversation references, branch reconstruction, profile policy, tool input, and parent result persistence.
+- `supi-agent` owns conversation references, checkpoint format, profile policy, tool input, and parent result persistence.
+- `supi-agent-runtime` reconstructs checkpoint chains on the active branch, locks conversations, and coordinates checkpoint delivery ([runtime ADR 0016](../../supi-agent-runtime/docs/adr/0016-own-run-conversation-mechanics.md)).
 - `supi-agent-runtime` owns child-session construction, restored-context input, finalized context capture, run-only Usage, settlement, and disposal.
 - Keep the runtime interface small: accept validated starting context and expose finalized context as plain data. Do not expose a mutable owned `AgentSession` or its lifecycle controls.
 - Preserve existing cancellation fences and bounded disposal. Do not keep sessions alive between follow-ups.
@@ -190,6 +192,6 @@ agent_run({
 - Installed Pi `dist/modes/interactive/interactive-mode.js`: `/clone` forks at the active leaf.
 - `packages/supi-agent-runtime/src/run.ts` and `context.ts`: restored in-memory session creation, finalized context capture, and terminal disposal.
 - `packages/supi-agent-runtime/src/usage.ts`: run-only Usage accounting with an imported-history baseline.
-- `packages/supi-agent/src/delegation/controller.ts`: Delegation admission and checkpoint claims. `packages/supi-agent-runtime/src/background/controller.ts` and `usage-receipts.ts`: live batch ownership and stored-result accounting.
+- `packages/supi-agent/src/delegation/controller.ts`: Delegation admission and startup. `packages/supi-agent-runtime/src/background/controller.ts` and `usage-receipts.ts`: live batch ownership and stored-result accounting.
 - [Background delegation](background-delegation.md): existing execution, mode, capacity, cancellation, and collection rules.
 - [Checkpoint persistence decision](adr/0011-store-delegation-checkpoints-with-parent-results.md): accepted storage and retention trade-off.

@@ -57,7 +57,7 @@ One caller-defined objective assigned to an Agent Profile and producing its own 
 _Avoid_: Job, step, chain link
 
 **Delegation Conversation**:
-The retained child context shared by an initial Delegation Task and its later Delegation Follow-Ups, each with a separate Agent Run. Separate conversations can use the same Agent Profile, and each belongs to one containing session and remains available when that session is reopened.
+The Run Conversation shared by an initial Delegation Task and its later Delegation Follow-Ups, each with a separate Agent Run. Separate conversations can use the same Agent Profile, and each belongs to one containing session and remains available when that session is reopened.
 _Avoid_: Agent Profile, persistent worker, shared agent memory
 
 **Delegation Follow-Up**:
@@ -65,7 +65,7 @@ Additional caller instructions that start a new Agent Run from a Delegation Conv
 _Avoid_: Retry, interrupted-run recovery, active-run steering
 
 **Delegation Checkpoint**:
-The child conversation state associated with a stored Delegation Task Result. It identifies the context available to a later follow-up on the active parent branch.
+The Run Checkpoint stored with a Delegation Task Result. It identifies the context available to a later follow-up on the active parent branch.
 _Avoid_: Conversation View, human transcript, memory summary
 
 **Delegation Batch**:

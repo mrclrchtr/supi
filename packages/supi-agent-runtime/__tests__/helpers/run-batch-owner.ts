@@ -2,6 +2,7 @@ import type { Usage } from "@earendil-works/pi-ai";
 import {
   type ExtensionAPI,
   type ExtensionContext,
+  type SessionEntry,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -13,9 +14,11 @@ import type {
   AgentRunStatus,
   AgentSessionInputs,
   CompletionNoticeGranularity,
+  RunBatch,
   RunBatchHandle,
   RunBatchOwner,
   RunBatchStartControl,
+  RunConversationTask,
 } from "../../src/api.ts";
 import * as runtimeApi from "../../src/api.ts";
 
@@ -34,6 +37,33 @@ interface TestTask {
 
 /** Handle of the artificial owner's batches. */
 export type TestHandle = RunBatchHandle<TestTask>;
+
+/** The artificial owner's batch view with controllable conversation tasks and launch branch. */
+export function conversationOwner(branch: SessionEntry[]) {
+  type Batch = RunBatch<TestHandle, RunConversationTask[]>;
+  const batches: Batch[] = [];
+  return {
+    batches: (): Batch[] => batches,
+    isOnBranch: (batch: Batch) => branch.some((entry) => entry.id === batch.launchId),
+    add(batchId: string, data: RunConversationTask[], mode: Batch["mode"] = "background") {
+      const batch: Batch = {
+        mode,
+        data,
+        callId: `start-${batchId}`,
+        launchId: branch.at(-1)?.id,
+        handle: {
+          batchId,
+          runKeys: new Map(),
+          result: Promise.resolve(),
+          snapshot: () => ({ results: [] }),
+          stop: async () => {},
+        },
+      };
+      batches.push(batch);
+      return batch;
+    },
+  };
+}
 
 /** Inputs of {@link createTestOwner}. */
 export interface TestOwnerOptions {

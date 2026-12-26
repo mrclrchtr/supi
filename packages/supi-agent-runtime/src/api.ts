@@ -26,6 +26,17 @@ export type {
 } from "./background/types.ts";
 export type { AgentRunContextDelta } from "./context.ts";
 export { cloneAgentRunContext, contextDelta, extendContext } from "./context.ts";
+export type {
+  Activity,
+  ChainDamage,
+  DeliveryDecision,
+  RunCheckpointRecord,
+  RunConversationFormat,
+  RunConversations,
+  RunConversationTask,
+  SavedRunConversation,
+} from "./conversation-types.ts";
+export { RunConversationConflict } from "./conversation-types.ts";
 export { createDebugAgentRunRetrospective } from "./debug-retrospective.ts";
 export type { AgentRunDiagnosticErrorRow } from "./diagnostics.ts";
 export {
@@ -48,6 +59,8 @@ export {
 export type { AgentRunProviderAuthority, AgentRunRequestAuth } from "./provider-authority.ts";
 export { createAgentRunProviderAuthority } from "./provider-authority.ts";
 export { startAgentRun, startRegisteredAgentRun } from "./run.ts";
+export { readRunCheckpoints } from "./run-checkpoints.ts";
+export { createRunConversations } from "./run-conversations.ts";
 export { AgentRunRegistry } from "./session/agent-run-registry.ts";
 export type {
   AgentRunDisplayConversation,

@@ -5,7 +5,7 @@ Status: Implemented. This document defines the approved behavior.
 ## Scope
 
 - Let the parent continue while read-only Delegation Tasks and isolated writers run. An isolated writer is a Mutation-Capable Delegation Task that holds a lease on its own linked worktree ([ADR 0013](adr/0013-admit-parallel-writers-under-worktree-claims.md)).
-- Keep Agent Profile policy, admission, capacity, Delegation Conversations, Delegation Checkpoints, and the result format in `supi-agent`.
+- Keep Agent Profile policy, admission, capacity, Delegation Checkpoint format, and the result format in `supi-agent`.
 - A Background Delegation Batch is a Background Run Batch owned by `supi-agent-runtime` ([runtime ADR 0014](../../supi-agent-runtime/docs/adr/0014-own-background-run-batches-and-result-collection.md)). The runtime owns session and launch-branch ownership, Completion Notice scheduling and delivery, parent-abort handling, waiting, Usage receipts, and shutdown. `supi-agent` hands it each admitted batch with per-task notice granularity.
 - The runtime registers `agent_result` and `agent_cancel` once per Pi runtime and owns their names, parameters, guidance, handle checks, and collection ordering (wait, revalidate, assemble output, reserve Usage). `supi-agent` supplies the Delegation Batch Result, the cancellation result, Delegation Checkpoints at collection, the rendering, and the model-facing cancellation text. Both tools stay active when the Agent Run tool setting turns `agent_run` off.
 - Reuse Agent Run lifecycle controls, the session registry, and `/agents` from `supi-agent-runtime`.
@@ -62,7 +62,7 @@ Keep `tasks` and `sharedContext`. Add optional `mode: "background" | "foreground
 
 Each completed foreground `agent_run` result can store a child-context checkpoint in tool-result details. Background work stores its checkpoint only when `agent_result` stores the collection. Collect completed background work before continuing its conversation. Repeated collection does not repeat a checkpoint that Pi has already stored.
 
-Checkpoint records follow the active parent branch. They use Pi's raw session entries and are copied with parent branches and clones. They do not create child session files. Parent session files and exports can include child history. See the [resumable conversation design](resumable-conversations.md) for the full record, branch, and validation contract.
+The runtime reconstructs Delegation Checkpoint chains from the raw active parent branch, derives conversation locks from that branch and the Run Batches, and coordinates checkpoint delivery ([runtime ADR 0016](../../supi-agent-runtime/docs/adr/0016-own-run-conversation-mechanics.md)). Checkpoint records are copied with parent branches and clones. They do not create child session files. Parent session files and exports can include child history. See the [resumable conversation design](resumable-conversations.md) for the full record, branch, and validation contract.
 
 ### `agent_result`
 

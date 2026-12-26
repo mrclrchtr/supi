@@ -1,5 +1,15 @@
-import type { ExtensionContext, RetrySettings } from "@earendil-works/pi-coding-agent";
-import type { AgentRunRegistry, RunBatch, RunBatchOwner } from "@mrclrchtr/supi-agent-runtime/api";
+import type {
+  ExtensionContext,
+  RetrySettings,
+  SessionEntry,
+} from "@earendil-works/pi-coding-agent";
+import {
+  type AgentRunRegistry,
+  createRunConversations,
+  type RunBatch,
+  type RunBatchOwner,
+  RunConversationConflict,
+} from "@mrclrchtr/supi-agent-runtime/api";
 import { supiProjectTrust } from "@mrclrchtr/supi-core/config";
 import { loadAgentConfig } from "../config.ts";
 import { preflightDelegationBatch, type ResolvedTask } from "../tool/agent_run/batch-preflight.ts";
@@ -17,7 +27,8 @@ import {
   rejection,
   waitForRelease,
 } from "./admission.ts";
-import { DelegationConversationState } from "./conversation-state.ts";
+import { delegationCheckpointFormat } from "./checkpoints.ts";
+import { conversationConflict, conversationTasks, listCandidates } from "./conversation-state.ts";
 import {
   type CreatedWorktreeSet,
   createRequestedWorktrees,
@@ -52,11 +63,11 @@ export interface DelegationTaskWorkspace {
 export type ManagedBatch = RunBatch<DelegationBatchHandle, DelegationBatchData>;
 
 /**
- * Own Agent admission (profiles, capability mode, capacity, conversation locks) and Delegation
- * Checkpoints. The runtime owns the started batches, Completion Notices, waiting, and Usage.
+ * Own Agent admission and Worktree Claims. The runtime manages conversation locks,
+ * checkpoint delivery, started batches, Completion Notices, waiting, and Usage.
  */
 export class DelegationController {
-  readonly #conversationState = new DelegationConversationState();
+  readonly #conversationState;
   readonly #claims = new WorktreeClaimTable();
   #reserved = 0;
 
@@ -64,10 +75,16 @@ export class DelegationController {
     readonly registry: AgentRunRegistry,
     readonly batches: RunBatchOwner<DelegationBatchHandle, DelegationBatchData>,
     private readonly parentRetry: () => RetrySettings | undefined,
-  ) {}
+  ) {
+    this.#conversationState = createRunConversations({
+      batches,
+      format: delegationCheckpointFormat,
+      tasks: conversationTasks,
+    });
+  }
 
   /** Reconcile checkpoint claims with the raw active branch. */
-  reconcile(branch: Parameters<DelegationConversationState["reconcile"]>[0], release: boolean) {
+  reconcile(branch: readonly SessionEntry[], release: boolean) {
     this.#conversationState.reconcile(branch, release);
   }
 
@@ -76,20 +93,19 @@ export class DelegationController {
     const { params, ctx } = options;
     if (!this.batches.open(ctx)) throw new Error("The delegation session is closed.");
     if (ctx.signal?.aborted) throw new Error("Delegation start canceled.");
-    const activeBranch = ctx.sessionManager.getBranch();
-    const onBranch = (batch: ManagedBatch) => this.batches.isOnBranch(batch);
-    const requestedContinuations = params.tasks.flatMap((task) =>
-      "continue" in task ? [{ taskId: task.id, conversationId: task.continue.conversationId }] : [],
-    );
-    this.#conversationState.assertAvailable(
-      requestedContinuations,
-      this.batches.batches(),
-      activeBranch,
-      onBranch,
-    );
+    // Even a fresh run without a saved checkpoint can be busy or awaiting collection.
+    if (params.tasks.some((task) => "continue" in task)) {
+      const current = this.#conversationState.inspect(ctx.sessionManager.getBranch());
+      for (const task of params.tasks) {
+        if (!("continue" in task)) continue;
+        const { conversationId } = task.continue;
+        const entry = current.get(conversationId);
+        if (entry?.activity) throw conversationConflict(conversationId, entry.activity, entry.mode);
+      }
+    }
     const validated = this.#preflight(params, options);
     if (worktreeRequestIds(params).size === 0) {
-      return this.#admit({ options, params, tasks: validated, activeBranch });
+      return this.#admit({ options, params, tasks: validated });
     }
     // Validate profiles and capacity before creating worktrees, then preflight again in them.
     assertWorktreeRequestsAdmissible(params, validated);
@@ -125,7 +141,7 @@ export class DelegationController {
         const entry = created.byTask.get(task.taskId);
         return entry ? { ...task, createdWorktree: entry.summary } : task;
       });
-      return await this.#admit({ options, params: created.params, tasks, activeBranch, created });
+      return await this.#admit({ options, params: created.params, tasks, created });
     } catch (error) {
       await created.discard();
       throw error;
@@ -179,12 +195,10 @@ export class DelegationController {
     options: DelegationStartOptions;
     params: AgentRunToolParams;
     tasks: readonly ResolvedTask[];
-    activeBranch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
     created?: CreatedWorktreeSet;
   }): Promise<ManagedBatch> {
-    const { options, params, tasks, activeBranch, created } = admission;
+    const { options, params, tasks, created } = admission;
     const { ctx, callId, onUpdate } = options;
-    const onBranch = (batch: ManagedBatch) => this.batches.isOnBranch(batch);
     const preflight = { tasks: [...tasks] };
     const heldLeases = new Map(
       [...(created?.byTask.values() ?? [])].map((entry) => [entry.taskId, entry.workspace.lease]),
@@ -192,91 +206,98 @@ export class DelegationController {
     const claims = await this.#resolveClaims(preflight.tasks, ctx);
     if (ctx.signal?.aborted) throw new Error("Delegation start canceled.");
     const mode = admitMode(params.mode, claims, preflight.tasks.length, ctx);
-    this.#conversationState.reconcile(activeBranch);
-    this.#conversationState.assertAvailable(
-      preflight.tasks,
-      this.batches.batches(),
-      activeBranch,
-      onBranch,
-    );
     // The runtime rejects a background batch whose launch is not on the active branch.
     const launchId = this.batches.findLaunch(callId, ctx);
     this.#assertCapacity(preflight.tasks.length, ctx);
-    const releaseStarting = this.#conversationState.reserveStarting(preflight.tasks);
-    let reservation: WorktreeClaimReservation;
     try {
-      reservation = this.#claims.reserve(claims);
-    } catch (error) {
-      releaseStarting();
-      throw rejection([(error as Error).message]);
-    }
-    this.#reserved += preflight.tasks.length;
-    let begun = false;
-    return this.batches
-      .start({
-        callId,
-        mode,
-        launchId,
-        data: {
-          taskConversations: new Map(
-            preflight.tasks.map((task) => [task.taskId, task.conversationId]),
-          ),
-          taskWorkspaces: new Map(
-            preflight.tasks.map((task) => [
-              task.taskId,
-              {
-                ...(task.requestedCwd === undefined ? {} : { cwd: task.requestedCwd }),
-                ...(task.sharedWorktree ? { sharedWorktree: true as const } : {}),
+      return await this.#conversationState.startReserved(
+        { branch: ctx.sessionManager.getBranch(), targets: tasks },
+        async (assertCurrent) => {
+          let reservation: WorktreeClaimReservation;
+          try {
+            reservation = this.#claims.reserve(claims);
+          } catch (error) {
+            throw rejection([(error as Error).message]);
+          }
+          this.#reserved += preflight.tasks.length;
+          let begun = false;
+          return this.batches
+            .start({
+              callId,
+              mode,
+              launchId,
+              data: {
+                taskConversations: new Map(
+                  preflight.tasks.map((task) => [task.taskId, task.conversationId]),
+                ),
+                taskWorkspaces: new Map(
+                  preflight.tasks.map((task) => [
+                    task.taskId,
+                    {
+                      ...(task.requestedCwd === undefined ? {} : { cwd: task.requestedCwd }),
+                      ...(task.sharedWorktree ? { sharedWorktree: true as const } : {}),
+                    },
+                  ]),
+                ),
               },
-            ]),
-          ),
+              signal: ctx.signal,
+              begin: (control) => {
+                begun = true;
+                return beginWithLeases({
+                  claims,
+                  reservation,
+                  heldLeases,
+                  signal: control.signal,
+                  start: ({ onTaskDisposed, onDisposed }, handOffRelease) =>
+                    startDelegationBatchWithAuxiliaryModels(
+                      {
+                        params,
+                        tasks: preflight.tasks,
+                        cwd: ctx.cwd,
+                        registry: this.registry,
+                        ...(mode === "foreground" ? { signal: ctx.signal, onUpdate } : {}),
+                        onTaskResult: (result, batchId) => {
+                          reservation.finish(result.taskId);
+                          control.taskSettled(batchId);
+                        },
+                        onTaskDisposed,
+                        onDisposed,
+                      },
+                      () => {
+                        if (!control.isOpen() || ctx.signal?.aborted) return false;
+                        const branch = ctx.sessionManager.getBranch();
+                        if (launchId && !branch.some((entry) => entry.id === launchId)) {
+                          throw new Error(
+                            "Delegation start canceled because its launch left the active branch.",
+                          );
+                        }
+                        assertCurrent(branch);
+                        // From here runs may work in created worktrees; never remove them.
+                        created?.keep();
+                        handOffRelease();
+                        return true;
+                      },
+                      control.signal,
+                    ),
+                });
+              },
+            })
+            .catch((error: unknown) => {
+              // A start refused before `begin` never reaches the lease owner.
+              if (!begun) reservation.release();
+              throw error;
+            })
+            .finally(() => {
+              this.#reserved -= preflight.tasks.length;
+            });
         },
-        signal: ctx.signal,
-        begin: (control) => {
-          begun = true;
-          return beginWithLeases({
-            claims,
-            reservation,
-            heldLeases,
-            signal: control.signal,
-            start: ({ onTaskDisposed, onDisposed }, handOffRelease) =>
-              startDelegationBatchWithAuxiliaryModels(
-                {
-                  params,
-                  tasks: preflight.tasks,
-                  cwd: ctx.cwd,
-                  registry: this.registry,
-                  ...(mode === "foreground" ? { signal: ctx.signal, onUpdate } : {}),
-                  onTaskResult: (result, batchId) => {
-                    reservation.finish(result.taskId);
-                    control.taskSettled(batchId);
-                  },
-                  onTaskDisposed,
-                  onDisposed,
-                },
-                () => {
-                  if (!control.isOpen() || ctx.signal?.aborted) return false;
-                  const branch = ctx.sessionManager.getBranch();
-                  this.#conversationState.assertCurrentBranch(preflight.tasks, launchId, branch);
-                  // From here runs may work in created worktrees; never remove them.
-                  created?.keep();
-                  handOffRelease();
-                  return true;
-                },
-                control.signal,
-              ),
-          });
-        },
-      })
-      .catch((error: unknown) => {
-        // A start refused before `begin` never reaches the lease owner.
-        if (!begun) reservation.release();
-        throw error;
-      })
-      .finally(() => {
-        releaseStarting();
-        this.#reserved -= preflight.tasks.length;
-      });
+      );
+    } catch (error) {
+      if (error instanceof RunConversationConflict) {
+        throw conversationConflict(error.conversationId, error.reason, error.mode);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -334,11 +355,28 @@ export class DelegationController {
     batch: ManagedBatch,
     ctx: ExtensionContext,
   ): BatchTaskResult[] {
-    return this.#conversationState.prepareCheckpointTasks(
+    const results = batch.handle.snapshot().results;
+    const delivery = this.#conversationState.deliver({
       callId,
       batch,
-      ctx.sessionManager.getBranch(),
-    );
+      branch: ctx.sessionManager.getBranch(),
+      payloads: results.flatMap(({ checkpoint }) =>
+        checkpoint
+          ? [
+              {
+                payloadId: checkpoint.checkpointId,
+                conversationId: checkpoint.conversationId,
+                parentCheckpointId: checkpoint.parentCheckpointId,
+              },
+            ]
+          : [],
+      ),
+    });
+    return results.map((task) => {
+      if (!task.checkpoint || delivery.get(task.checkpoint.checkpointId) === "include") return task;
+      const { checkpoint: _checkpoint, ...withoutCheckpoint } = task;
+      return withoutCheckpoint;
+    });
   }
 
   /** Confirm stored results, checkpoints, and Usage before labeling a repeated collection. */
@@ -352,12 +390,8 @@ export class DelegationController {
   }
 
   /** Return list-safe saved/live conversation facts from the active parent branch. */
-  conversations(ctx: ExtensionContext): ReturnType<DelegationConversationState["listCandidates"]> {
+  conversations(ctx: ExtensionContext): ReturnType<typeof listCandidates> {
     this.batches.open(ctx);
-    return this.#conversationState.listCandidates(
-      this.batches.batches(),
-      ctx.sessionManager.getBranch(),
-      (batch) => this.batches.isOnBranch(batch),
-    );
+    return listCandidates(this.#conversationState.inspect(ctx.sessionManager.getBranch()));
   }
 }

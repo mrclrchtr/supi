@@ -3,7 +3,7 @@ import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
   type AgentRunContext,
   contextDelta,
-  extendContext,
+  type RunConversationFormat,
 } from "@mrclrchtr/supi-agent-runtime/api";
 
 const CHECKPOINT_VERSION = 1;
@@ -38,36 +38,6 @@ export interface DelegationCheckpoint {
   readonly sharedWorktree?: true;
 }
 
-/** One conversation discovered from valid records on the active parent branch. */
-export interface SavedDelegationConversation {
-  readonly conversationId: string;
-  readonly label?: string;
-  readonly profileId?: string;
-  readonly latest?: DelegationCheckpoint;
-  readonly context?: AgentRunContext;
-  readonly unavailableReason?: string;
-}
-
-interface MutableConversation {
-  conversationId: string;
-  label?: string;
-  profileId?: string;
-  latest?: DelegationCheckpoint;
-  context?: AgentRunContext;
-  unavailableReason?: string;
-}
-
-interface StoredCheckpoint {
-  readonly record: DelegationCheckpoint;
-  readonly context: AgentRunContext;
-}
-
-interface CheckpointIndex {
-  readonly conversations: Map<string, MutableConversation>;
-  readonly checkpoints: Map<string, StoredCheckpoint>;
-  readonly checkpointIds: Set<string>;
-}
-
 /** Build a checkpoint delta without repeating entries from the restored parent checkpoint. */
 export function createDelegationCheckpoint(options: {
   readonly context: AgentRunContext | undefined;
@@ -99,21 +69,51 @@ export function createDelegationCheckpoint(options: {
   };
 }
 
-/** Read and validate checkpoint ancestry from one raw active parent branch. */
-export function readSavedDelegationConversations(branch: readonly SessionEntry[]): {
-  conversations: readonly SavedDelegationConversation[];
-  checkpointIds: ReadonlySet<string>;
-} {
-  const index: CheckpointIndex = {
-    conversations: new Map(),
-    checkpoints: new Map(),
-    checkpointIds: new Set(),
-  };
-  for (const entry of branch) {
-    for (const task of storedCheckpointTasks(entry)) processCheckpointTask(index, task);
-  }
-  return { conversations: [...index.conversations.values()], checkpointIds: index.checkpointIds };
-}
+/** Delegation keeps task metadata alongside its checkpoint for validation and damaged list rows. */
+export const delegationCheckpointFormat: RunConversationFormat<
+  DelegationCheckpoint,
+  Record<string, unknown>
+> = {
+  read: (entry) => ({ records: storedCheckpointTasks(entry) }),
+  identify(task) {
+    const raw = asRecord(task.checkpoint);
+    const conversationId =
+      typeof raw?.conversationId === "string" ? raw.conversationId : task.conversationId;
+    return {
+      ...(typeof conversationId === "string" ? { conversationId } : {}),
+      ...(typeof raw?.checkpointId === "string" ? { checkpointId: raw.checkpointId } : {}),
+      ...(raw?.parentCheckpointId === null || typeof raw?.parentCheckpointId === "string"
+        ? { parentCheckpointId: raw.parentCheckpointId }
+        : {}),
+    };
+  },
+  parse(task) {
+    const shape = validateCheckpointShape(task.checkpoint);
+    if ("record" in shape && hasTaskMetadataMismatch(task, shape.record)) {
+      return { error: "Saved context metadata does not match its task result." };
+    }
+    return shape;
+  },
+  transitionError(checkpoint, parent) {
+    if (
+      parent &&
+      (parent.label !== checkpoint.label ||
+        parent.profileId !== checkpoint.profileId ||
+        parent.cwd !== checkpoint.cwd ||
+        parent.sharedWorktree !== checkpoint.sharedWorktree)
+    ) {
+      return "Saved context changes its conversation label, profile, or cwd.";
+    }
+    return undefined;
+  },
+  describe: (damage) =>
+    ({
+      "conflicting-record": "Saved context contains a conflicting checkpoint record.",
+      "incomplete-ancestry": "Saved context has an incomplete checkpoint ancestry.",
+      "missing-parent": "Saved context refers to a missing or off-branch checkpoint.",
+      "invalid-entries": "Saved context entries are invalid or incomplete.",
+    })[damage],
+};
 
 function storedCheckpointTasks(entry: SessionEntry): Record<string, unknown>[] {
   if (entry.type !== "message" || entry.message.role !== "toolResult") return [];
@@ -123,56 +123,6 @@ function storedCheckpointTasks(entry: SessionEntry): Record<string, unknown>[] {
   return details.tasks.filter(
     (task): task is Record<string, unknown> => asRecord(task) !== undefined && "checkpoint" in task,
   );
-}
-
-function processCheckpointTask(index: CheckpointIndex, task: Record<string, unknown>): void {
-  const raw = asRecord(task.checkpoint);
-  const candidateId =
-    typeof raw?.conversationId === "string" ? raw.conversationId : task.conversationId;
-  if (typeof candidateId !== "string") return;
-  const conversation = getConversation(index, candidateId);
-  const shape = validateCheckpointShape(task.checkpoint, candidateId);
-  if (typeof raw?.checkpointId === "string") index.checkpointIds.add(raw.checkpointId);
-  if ("error" in shape) {
-    invalidate(conversation, shape.error, task);
-    return;
-  }
-  const checkpoint = shape.record;
-  if (skipRepeatedCheckpoint(index, conversation, checkpoint, task)) return;
-  if (hasTaskMetadataMismatch(task, checkpoint)) {
-    invalidate(conversation, "Saved context metadata does not match its task result.", task);
-    return;
-  }
-  if (conversation.unavailableReason) return;
-  const parent = resolveParentContext(index, conversation, checkpoint);
-  if ("error" in parent) {
-    invalidate(conversation, parent.error, task);
-    return;
-  }
-  saveCheckpoint({ index, conversation, checkpoint, parentContext: parent.context, task });
-}
-
-function getConversation(index: CheckpointIndex, conversationId: string): MutableConversation {
-  let conversation = index.conversations.get(conversationId);
-  if (!conversation) {
-    conversation = { conversationId };
-    index.conversations.set(conversationId, conversation);
-  }
-  return conversation;
-}
-
-function skipRepeatedCheckpoint(
-  index: CheckpointIndex,
-  conversation: MutableConversation,
-  checkpoint: DelegationCheckpoint,
-  task: Record<string, unknown>,
-): boolean {
-  const repeated = index.checkpoints.get(checkpoint.checkpointId);
-  if (!repeated) return false;
-  if (JSON.stringify(repeated.record) !== JSON.stringify(checkpoint)) {
-    invalidate(conversation, "Saved context contains a conflicting checkpoint record.", task);
-  }
-  return true;
 }
 
 function hasTaskMetadataMismatch(
@@ -186,57 +136,8 @@ function hasTaskMetadataMismatch(
   );
 }
 
-function resolveParentContext(
-  index: CheckpointIndex,
-  conversation: MutableConversation,
-  checkpoint: DelegationCheckpoint,
-): { context?: AgentRunContext } | { error: string } {
-  const prior = conversation.latest;
-  if (checkpoint.parentCheckpointId === null) {
-    return prior ? { error: "Saved context has an incomplete checkpoint ancestry." } : {};
-  }
-  const parent = index.checkpoints.get(checkpoint.parentCheckpointId);
-  if (
-    !parent ||
-    parent.record.conversationId !== checkpoint.conversationId ||
-    prior?.checkpointId !== checkpoint.parentCheckpointId
-  ) {
-    return { error: "Saved context refers to a missing or off-branch checkpoint." };
-  }
-  if (
-    parent.record.label !== checkpoint.label ||
-    parent.record.profileId !== checkpoint.profileId ||
-    parent.record.cwd !== checkpoint.cwd ||
-    parent.record.sharedWorktree !== checkpoint.sharedWorktree
-  ) {
-    return { error: "Saved context changes its conversation label, profile, or cwd." };
-  }
-  return { context: parent.context };
-}
-
-function saveCheckpoint(options: {
-  index: CheckpointIndex;
-  conversation: MutableConversation;
-  checkpoint: DelegationCheckpoint;
-  parentContext: AgentRunContext | undefined;
-  task: Record<string, unknown>;
-}): void {
-  const { index, conversation, checkpoint, parentContext, task } = options;
-  try {
-    const context = extendContext(parentContext, checkpoint);
-    index.checkpoints.set(checkpoint.checkpointId, { record: checkpoint, context });
-    conversation.label = checkpoint.label;
-    conversation.profileId = checkpoint.profileId;
-    conversation.latest = checkpoint;
-    conversation.context = context;
-  } catch {
-    invalidate(conversation, "Saved context entries are invalid or incomplete.", task);
-  }
-}
-
 function validateCheckpointShape(
   value: unknown,
-  expectedConversationId: string,
 ): { record: DelegationCheckpoint } | { error: string } {
   const raw = asRecord(value);
   if (!raw) return { error: "Saved context record is invalid." };
@@ -247,9 +148,9 @@ function validateCheckpointShape(
     typeof raw.checkpointId !== "string" ||
     raw.checkpointId.length === 0 ||
     raw.checkpointId.length > 128 ||
-    raw.conversationId !== expectedConversationId ||
-    expectedConversationId.length === 0 ||
-    expectedConversationId.length > 128 ||
+    typeof raw.conversationId !== "string" ||
+    raw.conversationId.length === 0 ||
+    raw.conversationId.length > 128 ||
     typeof raw.label !== "string" ||
     raw.label.length === 0 ||
     raw.label.length > 64 ||
@@ -284,20 +185,6 @@ function validateCheckpointShape(
     return { error: "Saved context record is invalid." };
   }
   return { record: raw as unknown as DelegationCheckpoint };
-}
-
-function invalidate(
-  conversation: MutableConversation,
-  reason: string,
-  task: Record<string, unknown>,
-): void {
-  conversation.unavailableReason = reason;
-  const label = task.conversationLabel;
-  const profileId = task.profileId;
-  if (!conversation.label && typeof label === "string" && label.length <= 64)
-    conversation.label = label;
-  if (!conversation.profileId && typeof profileId === "string" && profileId.length <= 64)
-    conversation.profileId = profileId;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

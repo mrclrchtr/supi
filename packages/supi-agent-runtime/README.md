@@ -131,7 +131,7 @@ Callers can set `captureContext: true` on a run to receive finalized native Pi e
 - Native compaction and context-edit entries remain part of the restored history. Run Usage excludes imported history and includes only newly billed work.
 - Capture is opt-in and can be absent when no valid context is available. Failure, cancellation, and timeout can return valid captured context; no interrupted action is replayed automatically.
 - Context can contain source text, tool data, and other sensitive content. Known assistant transport diagnostics are omitted; arbitrary conversation content is not redacted.
-- Callers own storage, retention, branch selection, and result delivery. `supi-agent` and `supi-review` store checkpoints in parent task results.
+- For runs that continue a Run Conversation, use `createRunConversations()` once per owner and session. The runtime rebuilds Run Checkpoint chains from the active branch, prevents concurrent advances, and decides which checkpoints to attach at delivery. Callers supply the branch, record format, domain checks, and collection policy. They store checkpoints in parent task results and control retention.
 
 ### Finite continuation
 

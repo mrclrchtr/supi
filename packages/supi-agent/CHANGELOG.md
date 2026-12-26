@@ -2,6 +2,8 @@
 
 ## [23.0.0]
 
+- If you return to a foreground `agent_run` call before its result, you can continue the conversation from its previous checkpoint once the turn ends.
+
 - Canceling setup for a new agent worktree now stops the dependency bootstrap process tree instead of just its shell.
 
 - The `general` and `full` agents now check uncertain scope before editing and report a smaller alternative when the work exceeds the assignment.

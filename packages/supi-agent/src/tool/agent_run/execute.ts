@@ -55,6 +55,8 @@ export function makeAgentRunExecute(
       onUpdate: onBatchUpdate,
     });
     if (batch.mode === "background") return buildBackgroundStartResult(batch.handle);
-    return buildAgentRunResult(await batch.handle.result, toolParams.sharedContext);
+    const outcome = await batch.handle.result;
+    const results = controller.prepareCheckpointTasks(toolCallId, batch, ctx);
+    return buildAgentRunResult({ ...outcome, results }, toolParams.sharedContext);
   };
 }
