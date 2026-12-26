@@ -1,4 +1,4 @@
-import { isReviewPilotEntry } from "../pilot/report-records.ts";
+import { branchHasReviewAnchor } from "../comparison/members.ts";
 import { reviewBatchToolResult } from "../review-session-entry.ts";
 import { type FindingReference, findingReferenceKey } from "./records.ts";
 
@@ -25,11 +25,6 @@ export type ReviewReportResolution =
   | { kind: "incomplete" }
   | { kind: "missing" }
   | { kind: "unowned" };
-
-/** Whether the branch carries a valid pilot anchor of the referenced Review. */
-export function branchHasReviewAnchor(branch: readonly unknown[], executionId: string): boolean {
-  return branch.some((entry) => isReviewPilotEntry(entry, executionId));
-}
 
 interface CollectedReports {
   readonly complete: Map<string, CompleteReviewReport>;

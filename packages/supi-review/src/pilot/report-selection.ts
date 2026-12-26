@@ -1,9 +1,12 @@
+import { readReviewEntry } from "../comparison/entries.ts";
 import {
   eligibleAdditional,
   eligiblePrimary,
   sameOwner,
+  sameParticipant,
   validEvidence,
-} from "../feedback/comparison.ts";
+} from "../comparison/members.ts";
+import type { SavedSession } from "../comparison/saved-session.ts";
 import type {
   ReviewPilotCompletionRecord,
   ReviewPilotFrozenRecord,
@@ -12,29 +15,37 @@ import type {
 import { rate, timingSummary } from "./report-aggregate.ts";
 import type { ReviewPilotJoinedReview } from "./report-assessments.ts";
 import { summarizeCauses } from "./report-causes.ts";
-import { type EntryTopology, entryTopology } from "./report-feedback-chains.ts";
-import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "./report-records.ts";
 import type { ReviewUsageIndex } from "./report-usage.ts";
 
 interface SelectionInput {
   usage?: ReviewUsageIndex;
   branches: ReadonlyMap<string, ReadonlySet<number>>;
-  sessions: readonly (readonly unknown[])[];
+  sessions: readonly SavedSession[];
   joinedReviews: readonly ReviewPilotJoinedReview[];
   starts: ReadonlyMap<string, ReviewPilotStartRecord>;
   completions: ReadonlyMap<string, ReviewPilotCompletionRecord>;
+  outsideCompletions: ReadonlyMap<string, ReviewPilotCompletionRecord>;
 }
 
-function follows(tree: EntryTopology, index: number, anchor?: number) {
-  if (anchor === undefined || index <= anchor) return false;
-  if (!tree.hasTreeLinks) return true;
-  let cursor = index;
-  while (cursor > anchor) {
-    const parent = tree.parentIndex.get(cursor);
-    if (parent === undefined || parent >= cursor) return false;
-    cursor = parent;
+/** Frozen evidence after its own start, and launches after the primary they request. */
+function* linkedEntries(session: SavedSession) {
+  const entries = session.entries.map(readReviewEntry);
+  const starts = new Map<string, number[]>();
+  for (const [index, saved] of entries.entries()) {
+    if (saved?.kind !== "start") continue;
+    const id = saved.record.executionId;
+    const indexes = starts.get(id) ?? [];
+    indexes.push(index);
+    starts.set(id, indexes);
   }
-  return cursor === anchor;
+  for (const [index, saved] of entries.entries()) {
+    if (saved?.kind !== "start" && saved?.kind !== "frozen") continue;
+    const { executionId } = saved.record;
+    const source = saved.kind === "start" ? saved.record.requestedPrimaryExecutionId : executionId;
+    if (!source) continue;
+    const ancestors = session.before(index);
+    if (starts.get(source)?.some((start) => ancestors.has(start))) yield saved;
+  }
 }
 
 function outsideAttempt(input: SelectionInput, record: ReviewPilotStartRecord, primary: string) {
@@ -52,23 +63,15 @@ function selectionHistory(input: SelectionInput) {
   const frozen = new Map<string, ReviewPilotFrozenRecord>();
   const linked = new Set<string>();
   const outside = new Set<string>();
-  for (const entries of input.sessions) {
-    const tree = entryTopology(entries);
-    const starts = new Map<string, number>();
-    entries.forEach((entry, index) => {
-      const record = parsePilotRecord(pilotEntryData(entry)?.data);
-      if (record?.kind !== "review-start") {
-        const proof = parseFrozenEntry(entry);
-        if (proof && follows(tree, index, starts.get(proof.executionId)))
-          frozen.set(proof.executionId, proof);
-        return;
-      }
-      starts.set(record.executionId, index);
-      const primary = record.requestedPrimaryExecutionId;
-      if (!primary || !follows(tree, index, starts.get(primary))) return;
-      linked.add(record.executionId);
-      if (outsideAttempt(input, record, primary)) outside.add(primary);
-    });
+  for (const saved of input.sessions.flatMap((session) => [...linkedEntries(session)])) {
+    const { record } = saved;
+    if (saved.kind === "frozen") {
+      frozen.set(record.executionId, saved.record);
+      continue;
+    }
+    linked.add(record.executionId);
+    const primary = saved.record.requestedPrimaryExecutionId;
+    if (primary && outsideAttempt(input, saved.record, primary)) outside.add(primary);
   }
   return { frozen, linked, outside };
 }
@@ -77,6 +80,13 @@ function changeKey(start: ReviewPilotStartRecord, evidence?: ReviewPilotFrozenRe
   if (!validEvidence(evidence) || !start.tasks.some((task) => task.mode === "change")) return;
   const { fromCommit, toCommit, diffHash } = evidence;
   return JSON.stringify([start.projectKey, fromCommit, toCommit, diffHash]);
+}
+
+/** Outside-window completions can invalidate identity but never contribute metrics. */
+function consistentAttempt(input: SelectionInput, start: ReviewPilotStartRecord) {
+  const end =
+    input.completions.get(start.executionId) ?? input.outsideCompletions.get(start.executionId);
+  return !end || sameParticipant(start, end);
 }
 
 /** A positive early check admits a failed preparation, never a successful comparison. */
@@ -97,21 +107,14 @@ function attemptedPrimary(
     !eligibleAdditional(start)
   )
     return;
+  if (!consistentAttempt(input, start)) return;
   if (!end && !frozen) return id;
   if (!end)
     return frozen?.primaryExecutionId === id &&
       changeKey(start, frozen.evidence) === eligible.get(id)
       ? id
       : undefined;
-  if (
-    end.linkStatus !== "ok" ||
-    end.role !== "additional" ||
-    end.sessionId !== start.sessionId ||
-    end.projectKey !== start.projectKey ||
-    end.slot !== start.slot ||
-    end.requestedPrimaryExecutionId !== id
-  )
-    return;
+  if (end.linkStatus !== "ok") return;
   if (end.primaryExecutionId === undefined && end.status !== "completed" && !end.tasks.length)
     return id;
   if (end.primaryExecutionId === id && changeKey(start, end.evidence) === eligible.get(id))
@@ -296,7 +299,7 @@ export function summarizeSelection(input: SelectionInput) {
           start,
           completions.get(id)?.evidence ?? history.frozen.get(id)?.evidence,
         );
-        if (key && eligiblePrimary(start)) eligible.set(id, key);
+        if (key && eligiblePrimary(start) && consistentAttempt(input, start)) eligible.set(id, key);
         else excluded.unknown++;
         break;
       }

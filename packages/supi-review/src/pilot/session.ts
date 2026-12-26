@@ -1,18 +1,17 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { eligiblePrimary, sameOwner, validEvidence } from "../feedback/comparison.ts";
+import { type ReviewEntry, readReviewEntry } from "../comparison/entries.ts";
+import { checkComparisonLink } from "../comparison/members.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
 import type { ReviewPilotInput, ReviewPilotOptions } from "./measure.ts";
 import {
   type PilotLinkStatus,
   REVIEW_PILOT_ENTRY_TYPE,
   REVIEW_PILOT_FROZEN_ENTRY_TYPE,
-  REVIEW_PILOT_RECORD_VERSION,
   type ReviewPilotCompletionRecord,
   type ReviewPilotFrozenRecord,
   type ReviewPilotStartRecord,
 } from "./records.ts";
-import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "./report-records.ts";
 
 /** Opaque local project grouping key derived from the checkout working directory. */
 export function localProjectKey(cwd: string): string {
@@ -59,13 +58,16 @@ export function pilotParticipant(options: ReviewPilotOptions, input: ReviewPilot
 
 type Evidence = ReviewPilotFrozenRecord["evidence"];
 
-/** Frozen observations are not additional starts and must not enter the report denominator. */
-function frozenEvidence(branch: readonly unknown[], executionId: string): Evidence | undefined {
-  const matches = branch.flatMap((entry) => {
-    const proof = parseFrozenEntry(entry);
-    return proof?.executionId === executionId ? [proof.evidence] : [];
-  });
-  return matches.length === 1 ? matches[0] : undefined;
+/** Count the saved entries of one kind for a Review on the active branch. */
+function savedCount(
+  session: PiSessionBoundary,
+  kind: Extract<ReviewEntry["kind"], "start" | "frozen">,
+  executionId: string,
+): number {
+  return session.branch().filter((entry) => {
+    const saved = readReviewEntry(entry);
+    return saved?.kind === kind && saved.record.executionId === executionId;
+  }).length;
 }
 
 /** Owns the frozen evidence and completion belonging to a written start. */
@@ -73,60 +75,6 @@ export interface ReviewPilotCommit {
   checkPrimary(from?: string, to?: string): PilotLinkStatus;
   freeze(evidence: Evidence): PilotLinkStatus;
   complete(record: ReviewPilotCompletionRecord): void;
-}
-
-function isCurrentBranchStartRecord(entry: unknown, executionId: string): boolean {
-  if (typeof entry !== "object" || entry === null) return false;
-  const candidate = entry as { type?: unknown; customType?: unknown; data?: unknown };
-  if (
-    candidate.type !== "custom" ||
-    candidate.customType !== REVIEW_PILOT_ENTRY_TYPE ||
-    typeof candidate.data !== "object" ||
-    candidate.data === null
-  ) {
-    return false;
-  }
-  const data = candidate.data as {
-    version?: unknown;
-    kind?: unknown;
-    executionId?: unknown;
-  };
-  return (
-    data.version === REVIEW_PILOT_RECORD_VERSION &&
-    data.kind === "review-start" &&
-    data.executionId === executionId
-  );
-}
-
-/** A repeated diff is never an anchor. Require exactly one eligible start on this branch. */
-function checkPrimary(
-  branch: readonly unknown[],
-  extra: ReviewPilotStartRecord,
-  target: { fromCommit?: string; toCommit?: string; diffHash?: string },
-): PilotLinkStatus {
-  if (!extra.requestedPrimaryExecutionId) return "ineligible";
-  const starts = branch.flatMap((entry) => {
-    const record = parsePilotRecord(pilotEntryData(entry)?.data);
-    return record?.kind === "review-start" &&
-      record.executionId === extra.requestedPrimaryExecutionId
-      ? [record]
-      : [];
-  });
-  const [primary] = starts;
-  const evidence = primary && frozenEvidence(branch, primary.executionId);
-  if (
-    starts.length !== 1 ||
-    !primary ||
-    !eligiblePrimary(primary) ||
-    !sameOwner(primary, extra) ||
-    !validEvidence(evidence)
-  )
-    return "ineligible";
-  return evidence.fromCommit === target.fromCommit &&
-    evidence.toCommit === target.toCommit &&
-    (target.diffHash === undefined || evidence.diffHash === target.diffHash)
-    ? "ok"
-    : "mismatch";
 }
 
 /**
@@ -141,14 +89,13 @@ export function startReviewPilotRecord(
     const ownerSessionId = session.sessionId();
     if (!ownerSessionId || (record.role && record.sessionId !== ownerSessionId)) return undefined;
     session.appendEntry(REVIEW_PILOT_ENTRY_TYPE, record);
-    if (!session.branch().some((entry) => isCurrentBranchStartRecord(entry, record.executionId))) {
-      return undefined;
-    }
+    const started = () => savedCount(session, "start", record.executionId) > 0;
+    if (!started()) return undefined;
     let settled = false;
     return {
       checkPrimary: (from, to) => {
         try {
-          return checkPrimary(session.branch(), record, {
+          return checkComparisonLink(session.branch(), record, {
             fromCommit: from?.toLowerCase(),
             toCommit: to?.toLowerCase(),
           });
@@ -158,16 +105,11 @@ export function startReviewPilotRecord(
       },
       freeze: (evidence) => {
         try {
-          const branch = session.branch();
-          if (
-            session.sessionId() !== ownerSessionId ||
-            !branch.some((entry) => isCurrentBranchStartRecord(entry, record.executionId))
-          )
-            return "unavailable";
+          if (session.sessionId() !== ownerSessionId || !started()) return "unavailable";
           const primaryExecutionId = record.requestedPrimaryExecutionId;
           if (primaryExecutionId === null) return "ineligible";
           if (primaryExecutionId !== undefined) {
-            const status = checkPrimary(branch, record, evidence);
+            const status = checkComparisonLink(session.branch(), record, evidence);
             if (status !== "ok") return status;
           }
           session.appendEntry(REVIEW_PILOT_FROZEN_ENTRY_TYPE, {
@@ -176,7 +118,7 @@ export function startReviewPilotRecord(
             evidence,
             primaryExecutionId,
           } satisfies ReviewPilotFrozenRecord);
-          return frozenEvidence(session.branch(), record.executionId) ? "ok" : "unavailable";
+          return savedCount(session, "frozen", record.executionId) === 1 ? "ok" : "unavailable";
         } catch {
           return "unavailable";
         }
@@ -185,12 +127,7 @@ export function startReviewPilotRecord(
         if (settled || completion.executionId !== record.executionId) return;
         settled = true;
         try {
-          if (session.sessionId() !== ownerSessionId) return;
-          if (
-            !session.branch().some((entry) => isCurrentBranchStartRecord(entry, record.executionId))
-          ) {
-            return;
-          }
+          if (session.sessionId() !== ownerSessionId || !started()) return;
           session.appendEntry(REVIEW_PILOT_ENTRY_TYPE, completion);
         } catch {
           // Persistence failures leave the start as a visible gap and never affect the Review.

@@ -182,6 +182,29 @@ it("counts failed launches, retries and assessed clean results without crediting
       }),
     ),
   ];
+  const mismatched = tempDir("supi-mismatched-");
+  const [early, late] = records("outside");
+  writeSessionEntries(mismatched, "history.jsonl", [
+    ...primary("primary", "committed-change"),
+    pilotEntry({ ...early, ...identity }),
+    pilotEntry({ ...late, ...identity, startedAt: "2026-11-30T23:59:59Z" }),
+  ]);
+  const window = readReviewPilotReport({
+    sessionsDir: mismatched,
+    since: Date.parse(early.startedAt),
+  });
+  expect(window.selection.excluded.unpaired).toBe(1);
+
+  const reordered = tempDir("supi-reordered-");
+  writeSessionEntries(reordered, "history.jsonl", [
+    ...extra("early").map((entry, index) => ({
+      ...(entry as object),
+      parentId: index === 0 ? "review-start-primary" : "review-start-early",
+    })),
+    ...primary("primary", "committed-change"),
+  ]);
+  expect(readReviewPilotReport({ sessionsDir: reordered }).selection.additional.attempts).toBe(1);
+
   const sibling = extra("foreign").map((entry, index) => ({
     ...(entry as object),
     parentId: index === 0 ? "root" : "review-start-foreign",

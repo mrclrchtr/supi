@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { collectedExecutionId } from "../feedback/comparison.ts";
-import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../feedback/records.ts";
-import { REVIEW_PILOT_ENTRY_TYPE, REVIEW_PILOT_FROZEN_ENTRY_TYPE } from "./records.ts";
+import { hasReviewFact, type RetainedEntry, retainEntry } from "../comparison/entries.ts";
+import { retainLinked } from "../comparison/saved-session.ts";
 import { analyzeReviewPilotSessions } from "./report-metrics.ts";
 import type { ReviewPilotReport, ReviewPilotReportOptions } from "./report-types.ts";
 import { collectReviewUsage, type ReviewUsageIndex } from "./report-usage.ts";
@@ -22,83 +21,6 @@ function sessionFiles(sessionsDir: string): string[] {
     .sort();
 }
 
-const RETAINED_CUSTOM_TYPES = new Set([
-  REVIEW_PILOT_ENTRY_TYPE,
-  REVIEW_FEEDBACK_ENTRY_TYPE,
-  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
-]);
-
-interface RetainedSessionEntry {
-  readonly id?: string;
-  readonly parentId?: string | null;
-  readonly type?: "custom";
-  readonly customType?: string;
-  readonly data?: unknown;
-  readonly collectedExecutionId?: string;
-}
-
-function retainSessionEntry(entry: unknown): RetainedSessionEntry | undefined {
-  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return undefined;
-  const candidate = entry as Record<string, unknown>;
-  const retained: {
-    id?: string;
-    parentId?: string | null;
-    type?: "custom";
-    customType?: string;
-    data?: unknown;
-    collectedExecutionId?: string;
-  } = {};
-  if (typeof candidate.id === "string") retained.id = candidate.id;
-  if (typeof candidate.parentId === "string" || candidate.parentId === null) {
-    retained.parentId = candidate.parentId;
-  }
-  if (
-    candidate.type === "custom" &&
-    typeof candidate.customType === "string" &&
-    RETAINED_CUSTOM_TYPES.has(candidate.customType)
-  ) {
-    retained.type = "custom";
-    retained.customType = candidate.customType;
-    if ("data" in candidate) retained.data = candidate.data;
-  }
-  const collected = collectedExecutionId(entry);
-  if (collected) retained.collectedExecutionId = collected;
-  return retained;
-}
-
-function isRelevantRetainedEntry(entry: RetainedSessionEntry): boolean {
-  return entry.type === "custom" || entry.collectedExecutionId !== undefined;
-}
-
-/**
- * Keep relevant pilot or feedback records and only their branch-link ancestors, dropping
- * unrelated session topology such as legacy transcripts.
- */
-function retainRelevantTopology(entries: readonly RetainedSessionEntry[]): RetainedSessionEntry[] {
-  const relevant: number[] = [];
-  entries.forEach((entry, index) => {
-    if (isRelevantRetainedEntry(entry)) relevant.push(index);
-  });
-  if (relevant.length === 0) return [];
-
-  const indexById = new Map<string, number>();
-  entries.forEach((entry, index) => {
-    if (entry.id !== undefined) indexById.set(entry.id, index);
-  });
-  const keep = new Set<number>();
-  while (relevant.length > 0) {
-    const index = relevant.pop();
-    if (index === undefined || keep.has(index)) continue;
-    keep.add(index);
-    const parentId = entries[index]?.parentId;
-    if (typeof parentId === "string") {
-      const parent = indexById.get(parentId);
-      if (parent !== undefined) relevant.push(parent);
-    }
-  }
-  return entries.filter((_, index) => keep.has(index));
-}
-
 /**
  * Read one saved session JSONL file, retaining relevant pilot and feedback records plus the
  * branch topology links that connect them; messages, attachments, unrelated entries and other
@@ -109,19 +31,19 @@ export function readReviewPilotEntries(file: string): unknown[] {
 }
 
 function scanSession(file: string, usage?: ReviewUsageIndex): unknown[] {
-  const entries: RetainedSessionEntry[] = [];
+  const entries: RetainedEntry[] = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     try {
       const entry: unknown = JSON.parse(line);
       if (usage) collectReviewUsage(usage, entry);
-      const retained = retainSessionEntry(entry);
+      const retained = retainEntry(entry);
       if (retained) entries.push(retained);
     } catch {
       // Partially written trailing lines are skipped.
     }
   }
-  return retainRelevantTopology(entries);
+  return retainLinked(entries, hasReviewFact);
 }
 
 /**

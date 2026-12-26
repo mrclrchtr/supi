@@ -1,8 +1,8 @@
+import { readReviewEntry } from "../comparison/entries.ts";
+import { comparisonMembers, submittedAssessments } from "../comparison/members.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
-import { comparisonMembers, submittedAssessments } from "./comparison.ts";
 import { type CompleteReviewReport, resolveReviewReport } from "./complete-report.ts";
 import { DUPLICATE_LINK_REJECTION_REASONS, duplicateLinkRejection } from "./duplicate-links.ts";
-import { feedbackEntryData, parseReviewFeedbackRecord } from "./record-validation.ts";
 import {
   type FindingReference,
   findingReferenceKey,
@@ -103,10 +103,9 @@ function effectiveReports(
       reports.set(id, { ...resolution.report, effective: new Map() });
   }
   for (const [index, entry] of branch.entries()) {
-    const payload = feedbackEntryData(entry);
-    if (!payload) continue;
-    const record = parseReviewFeedbackRecord(payload.data);
-    if (!record) continue;
+    const saved = readReviewEntry(entry);
+    if (saved?.kind !== "feedback") continue;
+    const { record } = saved;
     const source = reports.get(record.executionId);
     if (!source) continue;
     applyAssessments(
@@ -182,13 +181,11 @@ function invalidAssessment(
 
 function branchHasRecord(branch: readonly unknown[], record: ReviewFeedbackRecord): boolean {
   return branch.some((entry) => {
-    const payload = feedbackEntryData(entry);
-    if (!payload) return false;
-    const parsed = parseReviewFeedbackRecord(payload.data);
+    const saved = readReviewEntry(entry);
     return (
-      parsed !== undefined &&
-      parsed.executionId === record.executionId &&
-      parsed.recordedAt === record.recordedAt
+      saved?.kind === "feedback" &&
+      saved.record.executionId === record.executionId &&
+      saved.record.recordedAt === record.recordedAt
     );
   });
 }

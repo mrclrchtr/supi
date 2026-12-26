@@ -1,4 +1,10 @@
-import { comparisonMembers, submittedAssessments } from "../feedback/comparison.ts";
+import { readReviewEntry } from "../comparison/entries.ts";
+import {
+  branchHasReviewAnchor,
+  comparisonMembers,
+  submittedAssessments,
+} from "../comparison/members.ts";
+import type { SavedSession } from "../comparison/saved-session.ts";
 import { duplicateLinkRejection } from "../feedback/duplicate-links.ts";
 import type { ReviewFeedbackRecord, ReviewFindingAssessment } from "../feedback/records.ts";
 import { findingReferenceKey } from "../feedback/records.ts";
@@ -12,17 +18,10 @@ import type {
 import {
   buildChain,
   compareFeedbackChains,
-  type EntryTopology,
-  entryTopology,
   type FeedbackChain,
   maximalFeedbackChains,
-  sourceFeedbackChains,
+  type ReviewPilotFeedbackObservation,
 } from "./report-feedback-chains.ts";
-import type {
-  ReviewPilotAnchorObservation,
-  ReviewPilotFeedbackObservation,
-} from "./report-records.ts";
-import { parsePilotRecord, pilotEntryData } from "./report-records.ts";
 import type { ReviewPilotComparisonKey } from "./report-types.ts";
 
 /** Inputs collected from saved session histories for joining Finding Assessments. */
@@ -32,8 +31,7 @@ export interface JoinReviewPilotAssessmentsInput {
   /** Validation only. Never count these reports or their independent histories. */
   readonly outsideCompletions?: ReadonlyMap<string, ReviewPilotCompletionRecord>;
   readonly feedback: readonly ReviewPilotFeedbackObservation[];
-  readonly anchors: ReadonlyMap<string, readonly ReviewPilotAnchorObservation[]>;
-  readonly sessions: readonly (readonly unknown[])[];
+  readonly sessions: readonly SavedSession[];
 }
 
 /** Joined Reviews and the count of connected report groups whose feedback histories diverged. */
@@ -156,26 +154,10 @@ function joinedFindings(
   });
 }
 
-function ancestors(topology: EntryTopology, index: number): Set<number> {
-  const indexes = new Set<number>();
-  let current = topology.parentIndex.get(index);
-  while (current !== undefined && !indexes.has(current)) {
-    indexes.add(current);
-    current = topology.parentIndex.get(current);
-  }
-  return indexes;
-}
-
-interface History {
-  readonly observations: ReviewPilotFeedbackObservation[];
-  readonly anchors: Set<number>;
-}
-
 /** Filter links at the observation, not at the branch tip: later deliveries never repair a
  * premature reference. Keep local assessments even when a comparison cannot be proven. */
 function ownedFeedback(
   input: JoinReviewPilotAssessmentsInput,
-  topologies: readonly EntryTopology[],
   reports: ReadonlyMap<string, JoinedReport>,
 ) {
   const parents = new Map<string, string>();
@@ -202,84 +184,25 @@ function ownedFeedback(
   const owned: ReviewPilotFeedbackObservation[] = [];
   for (const observation of input.feedback) {
     const { sourceIndex, entryIndex, record } = observation;
-    const topology = topologies[sourceIndex];
-    const session = input.sessions[sourceIndex];
-    if (!session || !topology || !reports.has(record.executionId)) continue;
-    const path = topology.hasTreeLinks ? ancestors(topology, entryIndex) : undefined;
-    const above = (index: number) => (path ? path.has(index) : index < entryIndex);
-    if (
-      !input.anchors
-        .get(record.executionId)
-        ?.some((anchor) => anchor.sourceIndex === sourceIndex && above(anchor.entryIndex))
-    )
-      continue;
-    const assessments = submittedAssessments(record, () =>
-      session.filter((_, index) => above(index)),
-    );
+    if (!reports.has(record.executionId)) continue;
+    const ancestry = input.sessions[sourceIndex]?.before(entryIndex).entries() ?? [];
+    if (!branchHasReviewAnchor(ancestry, record.executionId)) continue;
+    const assessments = submittedAssessments(record, () => ancestry);
     connect({ ...record, assessments });
     if (assessments.length) owned.push({ ...observation, record: { ...record, assessments } });
   }
   return { groupFor, owned };
 }
 
-function histories(
-  input: JoinReviewPilotAssessmentsInput,
-  observations: readonly ReviewPilotFeedbackObservation[],
-  topologies: readonly EntryTopology[],
-) {
-  const sources = new Map<number, History>();
-  for (const observation of observations) {
-    const { sourceIndex, record } = observation;
-    const history = sources.get(sourceIndex) ?? { observations: [], anchors: new Set<number>() };
-    history.observations.push(observation);
-    for (const anchor of input.anchors.get(record.executionId) ?? []) {
-      if (anchor.sourceIndex === sourceIndex) history.anchors.add(anchor.entryIndex);
-    }
-    sources.set(sourceIndex, history);
-  }
-  const chains: FeedbackChain[] = [];
-  for (const [index, history] of sources) {
-    const topology = topologies[index];
-    if (topology)
-      chains.push(...sourceFeedbackChains(history.observations, history.anchors, topology));
-  }
-  return maximalFeedbackChains(chains);
-}
-
-/** Enumerate distinct saved ancestries, not a union of sibling completions. */
-function* branchHistories(
-  input: JoinReviewPilotAssessmentsInput,
-  topologies: readonly EntryTopology[],
-  owned: readonly ReviewPilotFeedbackObservation[],
-) {
-  for (const [source, entries] of input.sessions.entries()) {
-    if (!entries.length) continue;
-    const tree = topologies[source];
-    if (!tree) continue;
-    const feedback = owned.filter((item) => item.sourceIndex === source);
-    if (!tree.hasTreeLinks) {
-      yield { entries, feedback };
-      continue;
-    }
-    const parents = new Set(tree.parentIndex.values());
-    for (const tip of entries.keys()) {
-      if (parents.has(tip)) continue;
-      const path = ancestors(tree, tip).add(tip);
-      yield {
-        entries: entries.filter((_, index) => path.has(index)),
-        feedback: feedback.filter((item) => path.has(item.entryIndex)),
-      };
-    }
-  }
-}
-
 /** A copied execution ID alone cannot attest a different start or completion. */
 function branchMembers(input: JoinReviewPilotAssessmentsInput, entries: readonly unknown[]) {
   const { members } = comparisonMembers(entries);
   for (const entry of entries) {
-    const record = parsePilotRecord(pilotEntryData(entry)?.data);
-    if (!record || !members.has(record.executionId)) continue;
-    const expected = record.kind === "review-start" ? input.starts : input.completions;
+    const saved = readReviewEntry(entry);
+    if (saved?.kind !== "start" && saved?.kind !== "completion") continue;
+    const { record } = saved;
+    if (!members.has(record.executionId)) continue;
+    const expected = saved.kind === "start" ? input.starts : input.completions;
     const selected = expected.get(record.executionId);
     if (selected !== record && JSON.stringify(record) !== JSON.stringify(selected))
       members.delete(record.executionId);
@@ -287,29 +210,65 @@ function branchMembers(input: JoinReviewPilotAssessmentsInput, entries: readonly
   return members;
 }
 
-/** A global join can select unrelated histories independently. Only compare results when
- * one saved ancestry contains the selected records and judgments for every participant. */
-function comparisonBranches(
+function feedbackByGroup(
+  indexes: readonly number[],
+  observations: ReadonlyMap<number, ReviewPilotFeedbackObservation> | undefined,
+  groupFor: (id: string) => string,
+) {
+  const histories = new Map<string, ReviewPilotFeedbackObservation[]>();
+  if (!observations) return histories;
+  for (const index of indexes) {
+    const item = observations.get(index);
+    if (!item) continue;
+    const group = groupFor(item.record.executionId);
+    const history = histories.get(group) ?? [];
+    history.push(item);
+    histories.set(group, history);
+  }
+  return histories;
+}
+
+/** Build each branch history once, in the same order used to witness comparison membership. */
+function branchHistories(
   input: JoinReviewPilotAssessmentsInput,
-  topologies: readonly EntryTopology[],
   { owned, groupFor }: ReturnType<typeof ownedFeedback>,
+) {
+  const sources = new Map<number, Map<number, ReviewPilotFeedbackObservation>>();
+  for (const item of owned) {
+    const source =
+      sources.get(item.sourceIndex) ?? new Map<number, ReviewPilotFeedbackObservation>();
+    source.set(item.entryIndex, item);
+    sources.set(item.sourceIndex, source);
+  }
+  const chains = new Map<string, FeedbackChain[]>();
+  const saved = input.sessions.flatMap((session, source) =>
+    session.branches().map((path) => {
+      const histories = feedbackByGroup(path.indexes(), sources.get(source), groupFor);
+      const keys = new Map<string, string>();
+      for (const [group, history] of histories) {
+        const chain = buildChain(history);
+        if (!chain) continue;
+        keys.set(group, chain.key);
+        const groupChains = chains.get(group) ?? [];
+        groupChains.push(chain);
+        chains.set(group, groupChains);
+      }
+      return { members: branchMembers(input, path.entries()), keys };
+    }),
+  );
+  return { chains, saved, groupFor };
+}
+
+/** Only compare results witnessed together on one branch with the selected judgments. */
+function comparisonBranches(
+  { saved, groupFor }: ReturnType<typeof branchHistories>,
   selected: ReadonlyMap<string, string>,
 ) {
   const branches = new Map<string, Set<number>>();
-  let branch = 0;
-  for (const { entries, feedback } of branchHistories(input, topologies, owned)) {
-    branch++;
-    const members = branchMembers(input, entries);
-    const histories = new Map<string, ReviewPilotFeedbackObservation[]>();
-    for (const item of feedback) {
-      const group = groupFor(item.record.executionId);
-      const observations = histories.get(group) ?? [];
-      observations.push(item);
-      histories.set(group, observations);
-    }
+  for (const [branch, { members, keys }] of saved.entries()) {
     for (const id of members.keys()) {
       const group = groupFor(id);
-      if (buildChain(histories.get(group) ?? [])?.key !== selected.get(group)) continue;
+      if (keys.get(group) !== selected.get(group)) continue;
       const witnesses = branches.get(id) ?? new Set<number>();
       witnesses.add(branch);
       branches.set(id, witnesses);
@@ -323,7 +282,6 @@ function comparisonBranches(
 export function joinReviewPilotAssessments(
   input: JoinReviewPilotAssessmentsInput,
 ): ReviewPilotAssessmentJoin {
-  const topologies = input.sessions.map(entryTopology);
   const allReports = new Map<string, JoinedReport>();
   const observations = new Map([...(input.outsideCompletions ?? []), ...input.completions]);
   for (const completion of observations.values()) {
@@ -335,7 +293,8 @@ export function joinReviewPilotAssessments(
       effective: new Map(),
     });
   }
-  const { groupFor, owned } = ownedFeedback(input, topologies, allReports);
+  const histories = branchHistories(input, ownedFeedback(input, allReports));
+  const { groupFor } = histories;
   const comparisons = new Map<string, Map<string, JoinedReport>>();
   for (const [executionId, report] of allReports) {
     const id = groupFor(executionId);
@@ -347,8 +306,7 @@ export function joinReviewPilotAssessments(
   let divergentFeedbackHistories = 0;
   for (const [id, reports] of comparisons) {
     if (![...reports.keys()].some((key) => input.completions.has(key))) continue;
-    const feedback = owned.filter((item) => groupFor(item.record.executionId) === id);
-    const { maximal, divergent } = histories(input, feedback, topologies);
+    const { maximal, divergent } = maximalFeedbackChains(histories.chains.get(id) ?? []);
     if (divergent) divergentFeedbackHistories++;
     const key = selectEffectiveAssessments(reports, maximal);
     if (key) selected.set(id, key);
@@ -363,6 +321,6 @@ export function joinReviewPilotAssessments(
   return {
     reviews,
     divergentFeedbackHistories,
-    branches: comparisonBranches(input, topologies, { owned, groupFor }, selected),
+    branches: comparisonBranches(histories, selected),
   };
 }

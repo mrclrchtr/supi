@@ -1,30 +1,11 @@
 import type { ReviewFeedbackRecord } from "../feedback/records.ts";
 import { compareText } from "./report-aggregate.ts";
-import type { ReviewPilotFeedbackObservation } from "./report-records.ts";
 
-/** Session tree topology of one scanned saved-session source. */
-export interface EntryTopology {
-  readonly parentIndex: Map<number, number>;
-  readonly hasTreeLinks: boolean;
-}
-
-/** Build the entry-index topology of one scanned saved-session source. */
-export function entryTopology(entries: readonly unknown[]): EntryTopology {
-  const idToIndex = new Map<string, number>();
-  entries.forEach((entry, index) => {
-    if (typeof entry !== "object" || entry === null) return;
-    const id = (entry as { id?: unknown }).id;
-    if (typeof id === "string") idToIndex.set(id, index);
-  });
-  const parentIndex = new Map<number, number>();
-  entries.forEach((entry, index) => {
-    if (typeof entry !== "object" || entry === null) return;
-    const parentId = (entry as { parentId?: unknown }).parentId;
-    if (typeof parentId !== "string") return;
-    const parent = idToIndex.get(parentId);
-    if (parent !== undefined) parentIndex.set(index, parent);
-  });
-  return { parentIndex, hasTreeLinks: parentIndex.size > 0 };
+/** One valid persisted feedback record encountered in a saved session file. */
+export interface ReviewPilotFeedbackObservation {
+  readonly sourceIndex: number;
+  readonly entryIndex: number;
+  readonly record: ReviewFeedbackRecord;
 }
 
 /** One maximal feedback history in branch order, with copied records collapsed. */
@@ -81,144 +62,6 @@ export function buildChain(
   const tip = records.at(-1);
   if (!tip) return undefined;
   return { key: identities.join("\u0001"), identities, records, tipAt: Date.parse(tip.recordedAt) };
-}
-
-function linearSourceChain(
-  observations: readonly ReviewPilotFeedbackObservation[],
-  anchors: ReadonlySet<number>,
-): FeedbackChain | undefined {
-  let firstAnchor = Number.POSITIVE_INFINITY;
-  for (const anchor of anchors) {
-    if (anchor < firstAnchor) firstAnchor = anchor;
-  }
-  const owned = observations.filter((observation) => observation.entryIndex > firstAnchor);
-  return owned.length > 0 ? buildChain(owned) : undefined;
-}
-
-interface TreeLookup {
-  readonly topology: EntryTopology;
-  readonly anchors: ReadonlySet<number>;
-  readonly observationsByIndex: ReadonlyMap<number, ReviewPilotFeedbackObservation>;
-  readonly nearestObservations: Map<number, number | undefined>;
-  readonly anchorsAbove: Map<number, boolean>;
-}
-
-function nearestObservationAtOrAbove(lookup: TreeLookup, start: number): number | undefined {
-  const path: number[] = [];
-  const visited = new Set<number>();
-  let current: number | undefined = start;
-  let found: number | undefined;
-  while (current !== undefined) {
-    if (lookup.observationsByIndex.has(current)) {
-      found = current;
-      break;
-    }
-    if (lookup.nearestObservations.has(current)) {
-      found = lookup.nearestObservations.get(current);
-      break;
-    }
-    if (visited.has(current)) break;
-    visited.add(current);
-    path.push(current);
-    current = lookup.topology.parentIndex.get(current);
-  }
-  for (const entry of path) lookup.nearestObservations.set(entry, found);
-  return found;
-}
-
-function hasAnchorAtOrAbove(lookup: TreeLookup, start: number): boolean {
-  const path: number[] = [];
-  const visited = new Set<number>();
-  let current: number | undefined = start;
-  let found = false;
-  while (current !== undefined) {
-    if (lookup.anchors.has(current)) {
-      found = true;
-      break;
-    }
-    if (lookup.anchorsAbove.has(current)) {
-      found = lookup.anchorsAbove.get(current) ?? false;
-      break;
-    }
-    if (visited.has(current)) break;
-    visited.add(current);
-    path.push(current);
-    current = lookup.topology.parentIndex.get(current);
-  }
-  for (const entry of path) lookup.anchorsAbove.set(entry, found);
-  return found;
-}
-
-function observationParents(
-  lookup: TreeLookup,
-  observations: readonly ReviewPilotFeedbackObservation[],
-): { parentObservation: Map<number, number>; withChildren: Set<number> } {
-  const parentObservation = new Map<number, number>();
-  const withChildren = new Set<number>();
-  for (const observation of observations) {
-    const parent = lookup.topology.parentIndex.get(observation.entryIndex);
-    if (parent === undefined) continue;
-    const nearest = nearestObservationAtOrAbove(lookup, parent);
-    if (nearest === undefined) continue;
-    parentObservation.set(observation.entryIndex, nearest);
-    withChildren.add(nearest);
-  }
-  return { parentObservation, withChildren };
-}
-
-function lineage(
-  lookup: TreeLookup,
-  parentObservation: ReadonlyMap<number, number>,
-  tip: number,
-): ReviewPilotFeedbackObservation[] {
-  const lineage: ReviewPilotFeedbackObservation[] = [];
-  const visited = new Set<number>();
-  let current: number | undefined = tip;
-  while (current !== undefined && !visited.has(current)) {
-    visited.add(current);
-    const member = lookup.observationsByIndex.get(current);
-    if (member) lineage.push(member);
-    current = parentObservation.get(current);
-  }
-  return lineage.reverse();
-}
-
-function treeSourceChains(
-  observations: readonly ReviewPilotFeedbackObservation[],
-  anchors: ReadonlySet<number>,
-  topology: EntryTopology,
-): FeedbackChain[] {
-  const lookup: TreeLookup = {
-    topology,
-    anchors,
-    observationsByIndex: new Map(observations.map((item) => [item.entryIndex, item])),
-    nearestObservations: new Map(),
-    anchorsAbove: new Map(),
-  };
-  const { parentObservation, withChildren } = observationParents(lookup, observations);
-  const chains: FeedbackChain[] = [];
-  for (const observation of observations) {
-    if (withChildren.has(observation.entryIndex)) continue;
-    const parent = topology.parentIndex.get(observation.entryIndex);
-    if (parent === undefined || !hasAnchorAtOrAbove(lookup, parent)) continue;
-    const chain = buildChain(lineage(lookup, parentObservation, observation.entryIndex));
-    if (chain) chains.push(chain);
-  }
-  return chains;
-}
-
-/** Build the maximal feedback histories of one source for one Review. */
-export function sourceFeedbackChains(
-  observations: readonly ReviewPilotFeedbackObservation[],
-  anchors: ReadonlySet<number>,
-  topology: EntryTopology,
-): FeedbackChain[] {
-  if (observations.length === 0) return [];
-  if (!topology.hasTreeLinks) {
-    const chain = linearSourceChain(observations, anchors);
-    return chain ? [chain] : [];
-  }
-  return treeSourceChains(observations, anchors, topology);
 }
 
 function isStrictPrefix(prefix: readonly string[], chain: readonly string[]): boolean {

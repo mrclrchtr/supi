@@ -1,11 +1,11 @@
+import type { ReviewFeedbackRecord } from "../feedback/records.ts";
 import type {
+  PilotLinkStatus,
   ReviewPilotCompletionRecord,
   ReviewPilotFrozenRecord,
   ReviewPilotStartRecord,
 } from "../pilot/records.ts";
-import { parseFrozenEntry, parsePilotRecord, pilotEntryData } from "../pilot/report-records.ts";
-import { reviewBatchToolResult } from "../review-session-entry.ts";
-import type { ReviewFeedbackRecord } from "./records.ts";
+import { readReviewEntry } from "./entries.ts";
 
 type Evidence = ReviewPilotFrozenRecord["evidence"];
 
@@ -31,41 +31,39 @@ function matches(left: Evidence, right: Evidence | undefined): boolean {
   );
 }
 
-/** Project collection proof without retaining findings, contents or other message data. */
-export function collectedExecutionId(entry: unknown): string | undefined {
-  const result = reviewBatchToolResult(entry);
-  return result?.toolName === "agent_result" &&
-    !result.isError &&
-    result.details.complete === true &&
-    typeof result.details.executionId === "string"
-    ? result.details.executionId
-    : undefined;
+/** Whether the branch carries a valid start or completion of the Review. */
+export function branchHasReviewAnchor(branch: readonly unknown[], executionId: string): boolean {
+  return branch.some((entry) => {
+    const saved = readReviewEntry(entry);
+    return (
+      (saved?.kind === "start" || saved?.kind === "completion") &&
+      saved.record.executionId === executionId
+    );
+  });
 }
 
 function observations(branch: readonly unknown[]) {
   const starts = new Map<string, ReviewPilotStartRecord>();
   const frozen = new Map<string, ReviewPilotFrozenRecord>();
   const completions = new Map<string, ReviewPilotCompletionRecord>();
+  const collected = new Set<string>();
   const ambiguous = new Set<string>();
   function remember<T extends { executionId: string }>(index: Map<string, T>, record: T) {
     if (index.has(record.executionId)) ambiguous.add(record.executionId);
     index.set(record.executionId, record);
   }
   for (const entry of branch) {
-    const proof = parseFrozenEntry(entry);
-    if (proof) {
-      remember(frozen, proof);
-      continue;
-    }
-    const record = parsePilotRecord(pilotEntryData(entry)?.data);
-    if (!record) continue;
-    if (record.kind === "review-start") remember(starts, record);
-    else remember(completions, record);
+    const saved = readReviewEntry(entry);
+    if (saved?.kind === "start") remember(starts, saved.record);
+    else if (saved?.kind === "frozen") remember(frozen, saved.record);
+    else if (saved?.kind === "completion") remember(completions, saved.record);
+    else if (saved?.kind === "collection") collected.add(saved.executionId);
   }
-  return { starts, frozen, completions, ambiguous };
+  return { starts, frozen, completions, collected, ambiguous };
 }
 
-function sameParticipant(
+/** A copied execution ID alone does not make a completion belong to a start. */
+export function sameParticipant(
   start: ReviewPilotStartRecord,
   completion: ReviewPilotCompletionRecord,
 ): boolean {
@@ -73,6 +71,9 @@ function sameParticipant(
     start.sessionId === completion.sessionId &&
     start.projectKey === completion.projectKey &&
     start.role === completion.role &&
+    (completion.workload === undefined ||
+      start.workload === undefined ||
+      start.workload === completion.workload) &&
     start.startedAt === completion.startedAt &&
     start.delivery === completion.delivery &&
     start.slot === completion.slot &&
@@ -105,11 +106,39 @@ function primaryEvidence(
   if (
     completion &&
     (!sameParticipant(primary, completion) ||
+      (completion.workload !== undefined && completion.workload !== "committed-change") ||
       completion.primaryExecutionId !== undefined ||
       !matches(evidence, completion.evidence))
   )
     return undefined;
   return evidence;
+}
+
+/**
+ * Check a requested link against the owning branch. A new link needs evidence frozen before the
+ * primary's reviewers ran; a completion alone cannot replace it. A repeated diff is never an anchor.
+ */
+export function checkComparisonLink(
+  branch: readonly unknown[],
+  extra: ReviewPilotStartRecord,
+  target: { fromCommit?: string; toCommit?: string; diffHash?: string },
+): PilotLinkStatus {
+  const id = extra.requestedPrimaryExecutionId;
+  const records = observations(branch);
+  const primary = id ? records.starts.get(id) : undefined;
+  if (
+    !primary ||
+    !validEvidence(records.frozen.get(primary.executionId)?.evidence) ||
+    !sameOwner(primary, extra)
+  )
+    return "ineligible";
+  const evidence = primaryEvidence(primary, records);
+  if (!evidence) return "ineligible";
+  return evidence.fromCommit === target.fromCommit &&
+    evidence.toCommit === target.toCommit &&
+    (target.diffHash === undefined || evidence.diffHash === target.diffHash)
+    ? "ok"
+    : "mismatch";
 }
 
 /** Additional attempts have a single fresh change task and an explicit slot. */
@@ -172,18 +201,11 @@ export function comparisonMembers(branch: readonly unknown[]) {
   const pending = new Map<string, string>();
   const owners = new Map<string, string>();
   const records = observations(branch);
-  const collected = new Set(
-    branch.map(
-      (entry) =>
-        collectedExecutionId(entry) ??
-        (entry as { collectedExecutionId?: string })?.collectedExecutionId,
-    ),
-  );
   for (const [id, start] of records.starts) {
     const primaryId = memberPrimary(records, start);
     if (!primaryId || !start.sessionId) continue;
     owners.set(id, start.sessionId);
-    if (start.delivery === "background" && !collected.has(id)) pending.set(id, primaryId);
+    if (start.delivery === "background" && !records.collected.has(id)) pending.set(id, primaryId);
     else if (records.completions.has(id)) members.set(id, primaryId);
   }
   return { members, pending, owners };

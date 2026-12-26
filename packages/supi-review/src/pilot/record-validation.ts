@@ -1,9 +1,6 @@
-import type { ReviewFeedbackRecord } from "../feedback/records.ts";
 import { REVIEW_THINKING_LEVELS } from "../thinking.ts";
 import type { FindingCounts, ReviewMode, TaskVerdict } from "../types.ts";
 import {
-  REVIEW_PILOT_ENTRY_TYPE,
-  REVIEW_PILOT_FROZEN_ENTRY_TYPE,
   REVIEW_PILOT_RECORD_VERSION,
   type ReviewPilotCompletionRecord,
   type ReviewPilotDelivery,
@@ -18,19 +15,6 @@ import {
   recoveryObservationStatus,
 } from "./records.ts";
 import { validReminder } from "./submission-reminder.ts";
-
-/** One valid persisted feedback record encountered in a saved session file. */
-export interface ReviewPilotFeedbackObservation {
-  readonly sourceIndex: number;
-  readonly entryIndex: number;
-  readonly record: ReviewFeedbackRecord;
-}
-
-/** One selected Review pilot record entry anchoring a session history. */
-export interface ReviewPilotAnchorObservation {
-  readonly sourceIndex: number;
-  readonly entryIndex: number;
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -368,23 +352,11 @@ function isCompletionRecord(value: unknown): value is ReviewPilotCompletionRecor
   );
 }
 
-/**
- * Extract the persisted pilot record payload from one session entry, or undefined for unrelated
- * entries. Every pilot entry counts as a record even when its payload is invalid.
- */
-export function pilotEntryData(entry: unknown): { data: unknown } | undefined {
-  if (!isObject(entry)) return undefined;
-  if (entry.type !== "custom" || entry.customType !== REVIEW_PILOT_ENTRY_TYPE) return undefined;
-  return { data: entry.data };
-}
-
 /** Read a versioned frozen observation. Callers validate evidence against the comparison. */
-export function parseFrozenEntry(entry: unknown): ReviewPilotFrozenRecord | undefined {
-  if (!isObject(entry) || entry.type !== "custom") return undefined;
-  if (entry.customType !== REVIEW_PILOT_FROZEN_ENTRY_TYPE) return undefined;
-  const data = entry.data as ReviewPilotFrozenRecord | undefined;
-  if (data?.version !== REVIEW_PILOT_RECORD_VERSION) return undefined;
-  return isNonEmptyString(data.executionId) ? data : undefined;
+export function parseFrozenRecord(data: unknown): ReviewPilotFrozenRecord | undefined {
+  const record = data as ReviewPilotFrozenRecord | undefined;
+  if (record?.version !== REVIEW_PILOT_RECORD_VERSION) return undefined;
+  return isNonEmptyString(record.executionId) ? record : undefined;
 }
 
 /** Validate one persisted pilot record against the current versioned schema. */
@@ -392,12 +364,4 @@ export function parsePilotRecord(data: unknown): ReviewPilotRecord | undefined {
   if (isStartRecord(data)) return data;
   if (isCompletionRecord(data)) return data;
   return undefined;
-}
-
-/** Whether one session entry is a valid persisted pilot observation of the given Review. */
-export function isReviewPilotEntry(entry: unknown, executionId: string): boolean {
-  const payload = pilotEntryData(entry);
-  if (!payload) return false;
-  const record = parsePilotRecord(payload.data);
-  return record !== undefined && record.executionId === executionId;
 }

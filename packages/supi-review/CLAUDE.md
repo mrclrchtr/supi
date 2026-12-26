@@ -20,6 +20,7 @@ The Review Engine owns target resolution, canonical packets and hashes, frozen w
 - Background execution or collection: [mode defaults and Completion Notices](docs/adr/0018-run-reviews-in-the-background-by-default.md) and [checkpoint delivery](../../docs/conventions/review-engine.md#checkpoint-delivery).
 - Findings, coverage or verdicts: [submission grammar](../../docs/conventions/review-engine.md#submission-grammar). For the containing Agent's response, see [post-review policy](README.md#results).
 - Follow-ups, claims or restoration: [checkpoint delivery](../../docs/conventions/review-engine.md#checkpoint-delivery).
+- Saved pilot or feedback entries: read them through `src/comparison/`. `readReviewEntry()` interprets an entry, `savedSession()` follows branches, and `members.ts` decides which Reviews belong to a Review Comparison. Do not parse entries or follow parent links elsewhere.
 - Debug events, checkpoints or auditing: [private data boundaries](../../docs/conventions/review-engine.md#private-data-boundaries).
 
 ## Test seams

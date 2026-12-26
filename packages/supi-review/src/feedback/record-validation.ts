@@ -3,7 +3,6 @@ import {
   FINDING_RELEVANCE,
   type FindingCorrectness,
   type FindingRelevance,
-  REVIEW_FEEDBACK_ENTRY_TYPE,
   REVIEW_FEEDBACK_RECORD_VERSION,
   type ReviewFeedbackRecord,
   type ReviewFindingAssessment,
@@ -70,16 +69,6 @@ function isRecord(value: unknown): value is ReviewFeedbackRecord {
   }
   if (!Array.isArray(value.assessments) || value.assessments.length === 0) return false;
   return value.assessments.every(isAssessment);
-}
-
-/**
- * Extract the persisted feedback record payload from one session entry, or undefined for
- * unrelated entries.
- */
-export function feedbackEntryData(entry: unknown): { data: unknown } | undefined {
-  if (!isObject(entry)) return undefined;
-  if (entry.type !== "custom" || entry.customType !== REVIEW_FEEDBACK_ENTRY_TYPE) return undefined;
-  return { data: entry.data };
 }
 
 /** Validate one persisted feedback record against the current versioned schema. */

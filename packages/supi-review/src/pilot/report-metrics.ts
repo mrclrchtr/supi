@@ -1,4 +1,5 @@
-import { feedbackEntryData, parseReviewFeedbackRecord } from "../feedback/record-validation.ts";
+import { readReviewEntry } from "../comparison/entries.ts";
+import { savedSession } from "../comparison/saved-session.ts";
 import type {
   ReviewPilotCompletionRecord,
   ReviewPilotStartRecord,
@@ -30,12 +31,7 @@ import {
   comparisonContext,
   emptyContext,
 } from "./report-context.ts";
-import {
-  parsePilotRecord,
-  pilotEntryData,
-  type ReviewPilotAnchorObservation,
-  type ReviewPilotFeedbackObservation,
-} from "./report-records.ts";
+import type { ReviewPilotFeedbackObservation } from "./report-feedback-chains.ts";
 import {
   addRecoveryTask,
   emptyRecovery,
@@ -96,7 +92,6 @@ interface CollectionState {
   readonly completions: Map<string, ReviewPilotCompletionRecord>;
   readonly outsideCompletions: Map<string, ReviewPilotCompletionRecord>;
   readonly feedback: ReviewPilotFeedbackObservation[];
-  readonly anchors: Map<string, ReviewPilotAnchorObservation[]>;
   readonly coverage: {
     records: number;
     invalidRecords: number;
@@ -292,31 +287,25 @@ function processPilotEntry(
   state: CollectionState,
   location: EntryLocation,
 ): boolean {
-  const pilotEntry = pilotEntryData(entry);
-  if (!pilotEntry) {
-    const payload = feedbackEntryData(entry);
-    const record = payload && parseReviewFeedbackRecord(payload.data);
-    if (record) state.feedback.push({ ...location, record });
+  const saved = readReviewEntry(entry);
+  if (saved?.kind === "feedback") {
+    state.feedback.push({ ...location, record: saved.record });
     return false;
   }
-  state.coverage.records++;
-  const record = parsePilotRecord(pilotEntry.data);
-  if (!record) {
+  if (saved?.kind === "invalid") {
+    state.coverage.records++;
     state.coverage.invalidRecords++;
     return false;
   }
+  if (saved?.kind !== "start" && saved?.kind !== "completion") return false;
+  state.coverage.records++;
+  const { record } = saved;
   const selected = inWindow(record.startedAt, window);
   if (!selected) {
     state.coverage.outsideWindow++;
     if (record.kind === "review-completion" && !state.outsideCompletions.has(record.executionId))
       state.outsideCompletions.set(record.executionId, record);
   }
-  let anchors = state.anchors.get(record.executionId);
-  if (!anchors) {
-    anchors = [];
-    state.anchors.set(record.executionId, anchors);
-  }
-  anchors.push({ sourceIndex: location.sourceIndex, entryIndex: location.entryIndex });
   return selected && storeRecord(record, state);
 }
 
@@ -352,7 +341,6 @@ export function analyzeReviewPilotSessions(
     completions: new Map(),
     outsideCompletions: new Map(),
     feedback: [],
-    anchors: new Map(),
     coverage: {
       records: 0,
       invalidRecords: 0,
@@ -363,6 +351,7 @@ export function analyzeReviewPilotSessions(
     },
   };
   const sourcesWithRecords = collectRecords(sessions, window, state);
+  const savedSessions = sessions.map(savedSession);
   state.coverage.completionsWithoutStart = countCompletionsWithoutStart(
     state.starts,
     state.completions,
@@ -376,8 +365,7 @@ export function analyzeReviewPilotSessions(
     completions: state.completions,
     outsideCompletions: state.outsideCompletions,
     feedback: state.feedback,
-    anchors: state.anchors,
-    sessions,
+    sessions: savedSessions,
   });
   state.coverage.divergentFeedbackHistories = divergentFeedbackHistories;
   const usefulness = summarizeReviewPilotUsefulness({
@@ -389,7 +377,7 @@ export function analyzeReviewPilotSessions(
   const tasks = summarizeTasks(state, recovery, joinedReviews, usefulness);
   return {
     sessionsWithRecords: sourcesWithRecords.size,
-    selection: summarizeSelection({ ...state, joinedReviews, sessions, branches }),
+    selection: summarizeSelection({ ...state, joinedReviews, sessions: savedSessions, branches }),
     coverage: state.coverage,
     reviews: summarizeReviews(state.starts, state.completions, usage),
     recovery: finalizeRecovery(recovery),

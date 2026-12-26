@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { branchHasReviewAnchor } from "../comparison/members.ts";
 import { resolveReviewConfig } from "../config.ts";
 import { readActiveBranch } from "../session-boundary.ts";
-import { branchHasReviewAnchor } from "./complete-report.ts";
 
 type FeedbackSettingsContext = Pick<ExtensionContext, "cwd" | "isProjectTrusted">;
 type FeedbackContext = FeedbackSettingsContext & Pick<ExtensionContext, "sessionManager">;

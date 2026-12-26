@@ -573,7 +573,17 @@ describe("Review pilot saved assessment report", () => {
       feedbackEntry(correction),
     ];
     writeSessionFile(sessionsDir, "order/session.jsonl", entries);
-    writeSessionFile(sessionsDir, "order-copy/session.jsonl", entries);
+    const linked = entries.map((entry, index) => ({
+      ...(entry as object),
+      id: String(index),
+      parentId: index ? String(index - 1) : null,
+    }));
+    writeSessionFile(sessionsDir, "order-copy/session.jsonl", [
+      linked[0],
+      linked[1],
+      linked[3],
+      linked[2],
+    ]);
 
     const report = readReviewPilotReport({ sessionsDir });
 
