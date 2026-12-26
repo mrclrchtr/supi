@@ -66,6 +66,51 @@ it("distinguishes declared selection, deliberate skips and missing decisions on 
   });
 });
 
+it("counts reminder delivery and subsequent submissions separately from unmeasured reviews", () => {
+  const sessionsDir = tempDir("supi-reminders-");
+  function opinion(id: string, remainingMs: number | null, timeout = false) {
+    const [start, end] = records(id);
+    const identity = { role: "additional" as const, slot: 2, sessionId: "owner" };
+    const submissionReminder = {
+      timeoutMs: 600_000,
+      remainingMs,
+      ...(!timeout && { singleCharacterSummary: id === "short" }),
+    };
+    const tasks = timeout
+      ? [
+          {
+            ...clean,
+            status: "timeout" as const,
+            verdict: undefined,
+            criteriaCoverage: undefined,
+            findingCounts: undefined,
+            findings: undefined,
+          },
+        ]
+      : end.tasks;
+    return [
+      pilotEntry({ ...start, ...identity }),
+      pilotEntry({ ...end, ...identity, reviewerSessionStarted: true, tasks, submissionReminder }),
+    ];
+  }
+  writeSessionEntries(sessionsDir, "history.jsonl", [
+    ...primary("primary", "committed-change"),
+    ...records("legacy").map((r) => pilotEntry({ ...r, role: "additional", slot: 2 })),
+    ...opinion("short", 100_000),
+    ...opinion("late", 20_000, true),
+    ...opinion("early", null),
+    ...opinion("invalid", 610_000),
+  ]);
+  const report = readReviewPilotReport({ sessionsDir });
+  expect(report.coverage.invalidRecords).toBe(1);
+  expect(report.selection.reminders).toMatchObject({
+    delivered: { numerator: 2, denominator: 3 },
+    submittedAfterDelivery: { numerator: 1, denominator: 2 },
+    remaining: { samples: 2, medianMs: 60_000 },
+    singleCharacterSummaries: { numerator: 1, denominator: 2 },
+  });
+});
+
 it("counts failed launches, retries and assessed clean results without crediting unrelated attempts", () => {
   const sessionsDir = tempDir("supi-attempts-");
   function extra(id: string, task = clean) {

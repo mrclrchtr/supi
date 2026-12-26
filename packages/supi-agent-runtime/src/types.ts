@@ -382,6 +382,8 @@ export interface StartAgentRunOptions<T> {
    * is skipped until an eligible turn. Callback and enqueue failures are ignored.
    */
   turnEndSteering?: (elapsedMs: number) => string | undefined;
+  /** Elapsed prompt time when Pi inserts an automatic direction into a turn, not when queued. */
+  onTurnSteeringDelivered?: (elapsedMs: number) => void;
   /** Optional task timeout, measured before prompting and cleared at result readiness. */
   timeoutMs?: number;
   /** Optional containing-session cancellation signal. */

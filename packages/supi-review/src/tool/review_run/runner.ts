@@ -127,7 +127,9 @@ function observeReviewerSession(
   created: AgentRunSessionView,
   invocation: ReviewerInvocation,
   observation: ReviewerSessionObservation,
+  pilot?: ReviewerRecoveryObservation,
 ): (() => void) | undefined {
+  pilot?.onSessionCreated?.(invocation.secondOpinion?.timeoutMs);
   if (invocation.audit) {
     observation.trace = new ReviewAuditTraceCollector(Date.now, () => created.systemPrompt);
     observation.unsubscribe = created.subscribe((event) => observation.trace?.observe(event));
@@ -173,10 +175,12 @@ function reviewerRetrospective(
     : undefined;
 }
 
-/** Internal pilot observation sink for recovery provenance that the caller contract omits. */
+/** Internal pilot sink for session, reminder and recovery observations omitted from the caller contract. */
 export interface ReviewerRecoveryObservation {
   /** Distinguish actual session creation from preparation and task dispatch. */
-  onSessionCreated?: () => void;
+  onSessionCreated?: (timeoutMs?: number) => void;
+  /** Only invoked when the reminder actually enters the reviewer conversation. */
+  onReminderDelivered?: (elapsedMs: number) => void;
   recovery?: ReviewPilotRecoveryObservation;
 }
 
@@ -303,6 +307,7 @@ export async function runReviewer(
     model: invocation.model.model,
     thinkingLevel: effectiveThinkingLevel,
     timeoutMs: invocation.secondOpinion?.timeoutMs,
+    onReminderDelivered: recoveryObservation?.onReminderDelivered,
     prompt: invocation.resume
       ? inspectionResumePrompt(invocation.resume, invocation.prompt)
       : invocation.prompt,
@@ -349,8 +354,7 @@ export async function runReviewer(
     },
     onSessionCreated: (created) => {
       session = created;
-      recoveryObservation?.onSessionCreated?.();
-      const stop = observeReviewerSession(created, invocation, observation);
+      const stop = observeReviewerSession(created, invocation, observation, recoveryObservation);
       return () => {
         stop?.();
         // The runtime deactivates the view immediately after observer cleanup.

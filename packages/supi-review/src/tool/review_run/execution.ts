@@ -332,7 +332,10 @@ export async function executeReviewTasks(
       const { reconciliationTargets: targets, accepted } = packetWorkspace;
       const reconciliation = targets && { targets, accepted };
       const pilotRecovery: ReviewerRecoveryObservation | undefined = execution.pilot
-        ? { onSessionCreated: execution.pilot.reviewerSessionStarted }
+        ? {
+            onSessionCreated: execution.pilot.reviewerSessionStarted,
+            onReminderDelivered: execution.pilot.reminderDelivered,
+          }
         : undefined;
       const onProgress = (progress: ReviewProgress) => {
         taskStates[task.id] = { status: "running", progress };

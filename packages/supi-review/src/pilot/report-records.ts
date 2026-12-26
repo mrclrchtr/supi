@@ -17,6 +17,7 @@ import {
   type ReviewPilotTaskObservation,
   recoveryObservationStatus,
 } from "./records.ts";
+import { validReminder } from "./submission-reminder.ts";
 
 /** One valid persisted feedback record encountered in a saved session file. */
 export interface ReviewPilotFeedbackObservation {
@@ -357,6 +358,7 @@ function isCompletionRecord(value: unknown): value is ReviewPilotCompletionRecor
   ) {
     return false;
   }
+  if (!validReminder(value.submissionReminder)) return false;
   if (value.changeSize !== undefined && !isDiffStats(value.changeSize)) return false;
   if (!isTaskObservationList(value.tasks)) return false;
   if (value.status === "completed" && value.tasks.length === 0) return false;

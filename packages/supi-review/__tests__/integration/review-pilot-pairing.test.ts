@@ -680,6 +680,11 @@ it("exposes the measured execution before collection, even for repeated identica
         slot: 1,
         primaryExecutionId: executionId,
         reviewerSessionStarted: true,
+        submissionReminder: {
+          timeoutMs: expect.any(Number),
+          remainingMs: null,
+          singleCharacterSummary: false,
+        },
         linkStatus: "ok",
         evidence,
       }),

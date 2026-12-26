@@ -36,6 +36,8 @@ export interface IsolatedRunConfig<T> {
   thinkingLevel: ReturnType<typeof clampThinkingLevel>;
   /** Only second opinions have a deadline and a submission reminder. */
   timeoutMs?: number;
+  /** Pilot-only delivery timing, relative to the hard deadline's start. */
+  onReminderDelivered?: (elapsedMs: number) => void;
   prompt: string;
   signal?: AbortSignal;
   tools: string[];
@@ -190,6 +192,7 @@ export async function runIsolatedChild<T>(
     prompt: config.prompt,
     timeoutMs: config.timeoutMs,
     turnEndSteering: secondOpinionReminder(config),
+    onTurnSteeringDelivered: config.onReminderDelivered,
     signal: config.signal,
     completionResolver: (_session) =>
       config.declineHolder?.choice === "declined" || config.declineHolder?.choice === "conflict"

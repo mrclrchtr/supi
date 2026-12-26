@@ -158,6 +158,7 @@ it.each([
     timestamp: 1,
   });
   const context = { entries: manager.getEntries(), leafId: packetEntryId };
+  const onReminderDelivered = vi.fn();
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   try {
     const providerAuthority = providerFor((_model, context) => {
@@ -189,18 +190,23 @@ it.each([
       queueMicrotask(() => stream.push({ type: "done", reason: "toolUse", message: done }));
       return stream;
     });
-    const result = await runReviewer({
-      cwd: root,
-      snapshot: snapshot(root),
-      task: { id: "state", mode: "state", instructions: "Inspect the source." },
-      packetHash: "c".repeat(64),
-      prompt: "Inspect the source.",
-      model: reviewerModel,
-      providerAuthority,
-      secondOpinion: timeoutMs ? { timeoutMs } : undefined,
-      ...(resume && { context, resume: { context, packetEntryId, followUp: false } }),
-    });
+    const result = await runReviewer(
+      {
+        cwd: root,
+        snapshot: snapshot(root),
+        task: { id: "state", mode: "state", instructions: "Inspect the source." },
+        packetHash: "c".repeat(64),
+        prompt: "Inspect the source.",
+        model: reviewerModel,
+        providerAuthority,
+        secondOpinion: timeoutMs ? { timeoutMs } : undefined,
+        ...(resume && { context, resume: { context, packetEntryId, followUp: false } }),
+      },
+      { onReminderDelivered },
+    );
     expect(result.kind).toBe("success");
+    expect(onReminderDelivered).toHaveBeenCalledTimes(nudges);
+    if (nudges) expect(onReminderDelivered).toHaveBeenCalledWith(8000);
     // A resumed inspection has the original packet and a new resume instruction.
     const before = resume ? 2 : 1;
     expect(userMessagesPerRequest).toEqual(

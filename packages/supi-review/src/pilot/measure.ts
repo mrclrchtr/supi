@@ -24,6 +24,7 @@ import {
   type ReviewPilotTaskObservation,
 } from "./records.ts";
 import * as session from "./session.ts";
+import { observeSecondOpinion } from "./submission-reminder.ts";
 
 /** Internal opt-in measurement collaborators for one Review. */
 export interface ReviewPilotOptions {
@@ -72,7 +73,9 @@ export interface ReviewPilotRun {
   /** Attach verified frozen evidence to an eligible start before reviewer fan-out. */
   freeze(snapshot: ReviewSnapshot): PilotLinkStatus;
   /** Record successful creation of an additional Reviewer Session. */
-  reviewerSessionStarted(): void;
+  reviewerSessionStarted(timeoutMs?: number): void;
+  /** Record insertion into the conversation, relative to prompt start. */
+  reminderDelivered(elapsedMs: number): void;
   /** Record one Review Task's execution start. */
   taskStarted(taskId: string): void;
   /** Record one Review Task's execution end. */
@@ -297,7 +300,7 @@ function createPilotRun(
   const observedResults = new Map<string, ReviewTaskResult>();
   const observedRecoveries = new Map<string, ReviewPilotRecoveryObservation>();
   let settled = false;
-  let reviewerSessionStarted = false;
+  const opinion = observeSecondOpinion();
 
   const buildTaskObservations = (
     results: readonly ReviewTaskResult[],
@@ -333,7 +336,7 @@ function createPilotRun(
       const settledAtMs = now();
       const completion: ReviewPilotCompletionRecord = {
         ...startRecord,
-        ...(startRecord.role === "additional" && { reviewerSessionStarted }),
+        ...(startRecord.role === "additional" && opinion.snapshot(observedResults)),
         kind: "review-completion",
         settledAt: new Date(settledAtMs).toISOString(),
         durationMs: completedDuration(startedAtMs, settledAtMs),
@@ -354,9 +357,8 @@ function createPilotRun(
   return {
     executionId,
     checkPrimary: start.checkPrimary,
-    reviewerSessionStarted: () => {
-      reviewerSessionStarted = true;
-    },
+    reviewerSessionStarted: opinion.reviewerSessionStarted,
+    reminderDelivered: opinion.reminderDelivered,
     freeze: start.freeze,
     taskStarted: (taskId) => {
       try {

@@ -151,11 +151,16 @@ function formatCauses(cohort) {
   );
 }
 
-function printSelection({ changes, primaries, additional, excluded, comparisons }) {
+function printSelection({ changes, primaries, additional, excluded, comparisons, reminders }) {
   console.log(
     `Distinct changes: ${formatCounts(changes)}; primary decisions: ${formatCounts(primaries)}`,
   );
   console.log(`Second opinions: ${formatCounts(additional)}; excluded: ${formatCounts(excluded)}`);
+  console.log(
+    `Second-opinion reminders (including standalone): delivered ${formatRate(reminders.delivered)}; ` +
+      `submitted after delivery ${formatRate(reminders.submittedAfterDelivery)}; time left ${formatTiming(reminders.remaining)}; ` +
+      `single-character summaries ${formatRate(reminders.singleCharacterSummaries)}`,
+  );
   const { groups, reviewers, excludedPairs, absentSlots } = comparisons;
   console.log(
     `Distinct causes across slots: ${formatCauses(groups)}; incomplete groups ${groups.incomplete}; ` +

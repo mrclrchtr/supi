@@ -92,22 +92,33 @@ function observeTurnSteering(
   { agent }: AgentSession,
   handle: Pick<AgentRunHandle<unknown>, "steeringAvailable">,
   direction: (elapsedMs: number) => string | undefined,
-  timeoutMs?: number,
+  {
+    timeoutMs,
+    onTurnSteeringDelivered: delivered,
+  }: Pick<StartAgentRunOptions<unknown>, "timeoutMs" | "onTurnSteeringDelivered">,
 ): () => void {
   const started = performance.now();
+  // Pi emits the queued object at message_start. Identical human input must never count.
+  const pending = delivered && new WeakSet<object>();
   return agent.subscribe((event) => {
-    if (event.type !== "turn_end" || !event.toolResults.length || !handle.steeringAvailable) return;
-    const elapsed = performance.now() - started;
-    if (timeoutMs !== undefined && elapsed >= timeoutMs) return;
     try {
+      if (event.type === "message_start" && pending?.delete(event.message)) {
+        delivered?.(performance.now() - started);
+      }
+      if (event.type !== "turn_end" || !event.toolResults.length || !handle.steeringAvailable)
+        return;
+      const elapsed = performance.now() - started;
+      if (timeoutMs !== undefined && elapsed >= timeoutMs) return;
       if (agent.hasQueuedMessages()) return;
       const text = direction(elapsed);
       if (!text) return;
-      agent.steer({
-        role: "user",
-        content: [{ type: "text", text }],
+      const message = {
+        role: "user" as const,
+        content: [{ type: "text" as const, text }],
         timestamp: Date.now(),
-      });
+      };
+      agent.steer(message);
+      pending?.add(message);
     } catch {
       // Advisory steering must not fail the turn.
     }
@@ -1023,12 +1034,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       resolvePromptPreflight();
     };
     if (options.turnEndSteering) {
-      unsubscribeSteering = observeTurnSteering(
-        session,
-        handle,
-        options.turnEndSteering,
-        options.timeoutMs,
-      );
+      unsubscribeSteering = observeTurnSteering(session, handle, options.turnEndSteering, options);
     }
     if (options.timeoutMs !== undefined) {
       timeoutId = setTimeout(requestTimeout, options.timeoutMs);

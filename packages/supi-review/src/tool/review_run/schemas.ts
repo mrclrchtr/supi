@@ -248,7 +248,8 @@ function reviewSubmissionFields() {
   return {
     summary: Type.String({
       maxLength: REVIEW_LIMITS.summaryCharacters,
-      pattern: "\\S",
+      // A decoder that treats patterns as full matches would limit a bare \S to one character.
+      pattern: /^\s*\S[\s\S]*$/.source,
       description: "Brief task conclusion, required even when findings is empty.",
     }),
     findings: Type.Array(reviewFindingSchema, {

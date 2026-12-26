@@ -9,6 +9,7 @@ import type {
   ReviewPilotFrozenRecord,
   ReviewPilotStartRecord,
 } from "./records.ts";
+import { rate, timingSummary } from "./report-aggregate.ts";
 import type { ReviewPilotJoinedReview } from "./report-assessments.ts";
 import { summarizeCauses } from "./report-causes.ts";
 import { type EntryTopology, entryTopology } from "./report-feedback-chains.ts";
@@ -233,6 +234,34 @@ function decisions(
   return { primaries, selected };
 }
 
+/** Delivery does not require a paired primary. Exclude old records rather than inferring a miss. */
+function summarizeReminders(completions: SelectionInput["completions"]) {
+  const remaining: number[] = [];
+  let measured = 0;
+  let submitted = 0;
+  let summaries = 0;
+  let singleCharacter = 0;
+  for (const end of completions.values()) {
+    const timing = end.submissionReminder;
+    if (end.role !== "additional" || !timing || !end.reviewerSessionStarted) continue;
+    measured++;
+    if (timing.remainingMs !== null) {
+      remaining.push(timing.remainingMs);
+      if (attemptStatus(end) === "completed") submitted++;
+    }
+    if (timing.singleCharacterSummary !== undefined) {
+      summaries++;
+      if (timing.singleCharacterSummary) singleCharacter++;
+    }
+  }
+  return {
+    delivered: rate(remaining.length, measured),
+    submittedAfterDelivery: rate(submitted, remaining.length),
+    remaining: timingSummary(remaining),
+    singleCharacterSummaries: rate(singleCharacter, summaries),
+  };
+}
+
 /** Group changes only for the denominator. Decisions and launches belong to individual executions. */
 export function summarizeSelection(input: SelectionInput) {
   const { starts, completions } = input;
@@ -283,6 +312,7 @@ export function summarizeSelection(input: SelectionInput) {
   excluded.unpaired = unpaired;
   const { primaries, selected } = decisions(starts, eligible, attempted);
   return {
+    reminders: summarizeReminders(completions),
     comparisons: summarizeCauses(input, attempted, eligible, history.outside),
     changes: {
       eligible: new Set(eligible.values()).size,

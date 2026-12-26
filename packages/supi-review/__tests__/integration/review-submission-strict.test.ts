@@ -1,4 +1,5 @@
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { convertResponsesTools } from "@earendil-works/pi-ai/api/openai-responses-shared";
 import { describe, expect, it } from "vitest";
 import { createReviewSubmissionTool } from "../../src/tool/review_run/child-tools.ts";
 import { finding } from "../helpers/review-fixtures.ts";
@@ -49,6 +50,18 @@ describe.each([true, false])("Responses strict support: %s", (strict) => {
       }
     },
   );
+});
+
+it("allows full summaries even when a constrained decoder matches the entire string", () => {
+  const [wire] = convertResponsesTools([createReviewSubmissionTool({})], {
+    supportsStrictMode: true,
+  });
+  if (wire?.type !== "function" || !wire.parameters) throw new Error("Missing function schema");
+  const { summary } = wire.parameters.properties as Record<string, { pattern: string }>;
+  const fullMatch = new RegExp(`^(?:${summary.pattern})$`, "u");
+  expect(fullMatch.test("Checked both paths.\nNo findings.")).toBe(true);
+  expect(fullMatch.test("OK")).toBe(true);
+  expect(fullMatch.test(" \n\t")).toBe(false);
 });
 
 it("rejects malformed findings and missing coverage before execution", () => {

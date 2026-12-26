@@ -158,6 +158,13 @@ export interface ReviewPilotCompletionRecord extends ReviewPilotParticipant {
   linkStatus?: PilotLinkStatus;
   /** Session creation observed for a single-slot attempt, even if it later timed out. */
   reviewerSessionStarted?: boolean;
+  /** Measured second opinions only. Null means no delivery, absence means unmeasured. */
+  submissionReminder?: {
+    timeoutMs: number;
+    remainingMs: number | null;
+    /** Diagnostic only: a single Unicode code point is not a verdict or a validation error. */
+    singleCharacterSummary?: boolean;
+  };
   primaryExecutionId?: ReviewPilotFrozenRecord["primaryExecutionId"];
   evidence?: ReviewPilotFrozenRecord["evidence"];
   executionId: string;
