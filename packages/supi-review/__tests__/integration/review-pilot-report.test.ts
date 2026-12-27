@@ -18,6 +18,7 @@ import {
   zeroExcludedReviews,
   zeroUsefulnessMetrics as zeroUsefulness,
 } from "../helpers/review-pilot.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
@@ -980,7 +981,7 @@ describe("Review pilot baseline report", () => {
           { id: "partial", mode: "change", instructions: "Verify fixes." },
         ],
       },
-      reviewerModel,
+      reviewers: testReviewers(reviewerModel),
       pilot: { session },
     });
     const report = readReviewPilotReport({ sessionsDir });
@@ -1028,8 +1029,7 @@ describe("Review pilot baseline report", () => {
           },
         ],
       },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => clock },
     });
     await vi.waitFor(() => expect(pending.size).toBe(2), reviewerStartup);

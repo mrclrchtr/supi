@@ -3,9 +3,9 @@ import { type ReviewConfig, resolveReviewConfig } from "../../config.ts";
 import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { resolveAgentReviewModel } from "../../model.ts";
 import { beginReviewPilot } from "../../pilot/measure.ts";
+import { firstReviewer } from "../../reviewer-models.ts";
 import { SLOT_TIMEOUT, validSlotTimeout } from "../../reviewer-values.ts";
 import {
-  clampReviewThinkingLevel,
   REVIEWER_DEFAULT_THINKING_LEVEL,
   type ReviewThinkingLevel,
   resolveReviewThinkingLevel,
@@ -258,8 +258,10 @@ export function recordRejectedOpinion(
       review: selection.review,
       target: selection.target,
       secondOpinion,
-      reviewerModel: { canonicalId: saved?.model ?? config.agentModel },
-      reviewerThinkingLevel: secondOpinion.thinkingLevel,
+      rejectedReviewer: {
+        modelId: saved?.model ?? config.agentModel,
+        requestedThinkingLevel: secondOpinion.thinkingLevel,
+      },
     },
   );
   if (secondOpinion.primaryExecutionId) pilot?.checkPrimary();
@@ -293,24 +295,15 @@ export function selectedRequest(
   }
   if (!secondOpinion) return request;
   const { slot, primaryExecutionId, timeoutMs } = secondOpinion;
-  const { reviewerModel, reviewerThinkingLevel } = request;
-  if (!reviewerThinkingLevel) throw new Error("Missing second opinion thinking level.");
-  const effectiveThinkingLevel = clampReviewThinkingLevel(
-    reviewerModel.model,
-    reviewerThinkingLevel,
-  );
-  if (
-    saved &&
-    (saved.model !== reviewerModel.canonicalId ||
-      saved.effectiveThinkingLevel !== effectiveThinkingLevel)
-  )
+  const { modelId, requestedThinkingLevel, effectiveThinkingLevel } = firstReviewer(request);
+  if (saved && (saved.model !== modelId || saved.effectiveThinkingLevel !== effectiveThinkingLevel))
     throw new Error("The original reviewer model or thinking level is no longer available.");
   capture.secondOpinion = {
     slot,
     primaryExecutionId,
     timeoutMs,
-    model: reviewerModel.canonicalId,
-    thinkingLevel: reviewerThinkingLevel,
+    model: modelId,
+    thinkingLevel: requestedThinkingLevel,
     effectiveThinkingLevel,
   };
   return { ...request, secondOpinion };

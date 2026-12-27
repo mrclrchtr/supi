@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const mocks = vi.hoisted(() => ({
   materialize: vi.fn(),
@@ -58,7 +59,7 @@ describe("runReview Review Workspace boundary", () => {
     await runReview({
       cwd: "/source",
       target: {},
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       review: {
         tasks: [
           { id: "standards", instructions: "Check standards.", mode: "change" },
@@ -81,7 +82,7 @@ describe("runReview Review Workspace boundary", () => {
     const outcome = await runReview({
       cwd: "/source",
       target: {},
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       review: {
         tasks: [{ id: "standards", instructions: "Check standards.", mode: "change" }],
       },

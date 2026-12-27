@@ -12,7 +12,7 @@ export function createExecutionProgress(
   const {
     workspace: { cwd: workspaceCwd },
     snapshot,
-    request: { reviewerModel: model, taskModels },
+    request: { reviewers },
     scope,
   } = execution;
   const totalCount = review.tasks.length;
@@ -20,7 +20,7 @@ export function createExecutionProgress(
   const presentation = {
     targetTitle: snapshot.title,
     workspacePath: workspaceCwd,
-    ...reviewerModels(model, taskModels),
+    ...reviewerModels(review, reviewers),
     ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
     ...(scope.paths?.length ? { scope } : {}),
     tasks: review.tasks,

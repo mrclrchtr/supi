@@ -6,11 +6,7 @@ import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewerModels } from "../../reviewer-models.ts";
 import { instructionFilesForMode } from "../../target/instruction-files.ts";
 import { buildReviewPacket, type ReviewPacketWorkspace } from "../../target/packet.ts";
-import {
-  clampReviewThinkingLevel,
-  REVIEWER_DEFAULT_THINKING_LEVEL,
-  type ReviewThinkingLevel,
-} from "../../thinking.ts";
+import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
   ReviewerExtensionSetStatus,
@@ -216,7 +212,6 @@ export async function executeReviewTasks(
   const { snapshot, scope, instructionFiles, request } = execution;
   const { batch } = control;
   const onTaskContext = contextCapture(execution);
-  const reviewerThinkingLevel = request.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
   const review = normalizeReviewInput(execution.review);
   const runGroupId = batch?.batchId ?? randomUUID();
   const progress = createExecutionProgress(execution, review, control.onUpdate);
@@ -227,9 +222,9 @@ export async function executeReviewTasks(
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
   return finish(
     review.tasks.map(async (task) => {
-      const model = request.taskModels?.get(task.id) ?? request.reviewerModel;
-      const requestedThinkingLevel =
-        request.taskThinkingLevels?.get(task.id) ?? reviewerThinkingLevel;
+      const { model, requestedThinkingLevel, effectiveThinkingLevel } = request.reviewers.forTask(
+        task.id,
+      );
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
       const packet =
         execution.verifications?.get(task.id)?.packet ??
@@ -298,7 +293,7 @@ export async function executeReviewTasks(
           packetHash: packet.packetHash,
           modelId: model.canonicalId,
           requestedThinkingLevel,
-          effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
+          effectiveThinkingLevel,
         });
         debugSummary(taskResult, "unobserved");
         return settle(taskResult);

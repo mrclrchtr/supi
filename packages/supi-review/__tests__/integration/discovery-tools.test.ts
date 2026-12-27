@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const model: Model<"openai-completions"> = {
   id: "discovery-reviewer",
@@ -129,14 +130,14 @@ it.each([false, true])(
       cwd,
       target: {},
       review: { tasks: [{ id: "discovery", mode: "state", instructions: "Inspect the files." }] },
-      reviewerModel: {
+      reviewers: testReviewers({
         canonicalId: `${model.provider}/${model.id}`,
         model,
         provider: model.provider,
         id: model.id,
         label: model.name,
         isCurrent: true,
-      },
+      }),
       providerAuthority: {
         getProvider: () => provider,
         getProviderAuth: async () => ({ auth: { apiKey: "test" } }),

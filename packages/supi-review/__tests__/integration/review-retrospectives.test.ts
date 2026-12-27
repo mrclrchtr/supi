@@ -19,6 +19,7 @@ import {
 } from "@mrclrchtr/supi-core/debug";
 import { afterEach, expect, it, vi } from "vitest";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const model: Model<"openai-completions"> = {
   id: "retro-reviewer",
@@ -133,14 +134,14 @@ it("returns a Review and task-only audit while its retrospective keeps the cache
     cwd,
     target: {},
     review: { tasks: [{ id: "state", mode: "state", instructions: "Inspect the source." }] },
-    reviewerModel: {
+    reviewers: testReviewers({
       canonicalId: `${model.provider}/${model.id}`,
       model,
       provider: model.provider,
       id: model.id,
       label: model.name,
       isCurrent: true,
-    },
+    }),
     providerAuthority: {
       getProvider: () => provider,
       getProviderAuth: async () => ({ auth: { apiKey: "test" } }),

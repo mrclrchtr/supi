@@ -29,6 +29,7 @@ import {
   zeroAssessmentMetrics as zeroAssessments,
   zeroUsefulnessMetrics as zeroUsefulness,
 } from "../helpers/review-pilot.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -117,8 +118,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       cwd,
       target: {},
       review: { tasks: [task(id)] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       providerAuthority: options.providerAuthority ?? sameModelAuthority(),
       ...(options.recoveryModel ? { recoveryModel: options.recoveryModel } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
@@ -255,8 +255,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       cwd,
       target: {},
       review: { tasks: [task("clean"), task("recovered")] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       providerAuthority: sameModelAuthority(),
       pilot: pilotOptions(() => clock),
     });
@@ -505,8 +504,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       cwd,
       target: {},
       review: { tasks: [task("declined"), task("blocked")] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       recoveryModel: fallbackReviewerModel,
       providerAuthority: sameModelAuthority(),
       pilot: pilotOptions(),

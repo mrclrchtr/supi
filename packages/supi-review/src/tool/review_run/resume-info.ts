@@ -1,5 +1,5 @@
 import { sanitizeReviewFailureText } from "../../failure-text.ts";
-import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../../thinking.ts";
+import { firstReviewer } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails } from "../../types.ts";
 import type { RunReviewInput } from "./workflow.ts";
 
@@ -7,14 +7,12 @@ import type { RunReviewInput } from "./workflow.ts";
 export function resumeInfo(request: RunReviewInput): Pick<ReviewBatchDetails, "resumeInfo"> {
   const resume = request.continuation?.resume;
   if (!resume) return {};
-  const { reviewerModel, reviewerThinkingLevel, secondOpinion } = request;
+  const { secondOpinion } = request;
+  const { modelId, effectiveThinkingLevel } = firstReviewer(request);
   return {
     resumeInfo: {
-      model: reviewerModel.canonicalId,
-      thinkingLevel: clampReviewThinkingLevel(
-        reviewerModel.model,
-        reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL,
-      ),
+      model: modelId,
+      thinkingLevel: effectiveThinkingLevel,
       originalExecutionId: resume.originalExecutionId,
       slot: secondOpinion?.slot,
       timeoutMs: secondOpinion?.timeoutMs,

@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.0.1]
+
+- Review progress and receipts now show a shared model once when `current` and an explicit model ID select the same model.
+
 ## [23.0.0]
 
 - If you return to a point between a background review's launch and collection, collect it again with `agent_result` before continuing the conversation. A running follow-up blocks another follow-up on every branch until it stops.

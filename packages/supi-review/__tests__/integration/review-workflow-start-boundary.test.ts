@@ -5,6 +5,7 @@ import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as packets from "../../src/target/packet.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
@@ -47,7 +48,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask, { ...changeTask, id: "sibling" }] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
     });
     if (prepared.kind !== "prepared") throw new Error("Expected a prepared Review.");
 
@@ -89,7 +90,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
     });
     expect(prepared.kind).toBe("prepared");
     if (prepared.kind !== "prepared") return;
@@ -128,7 +129,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       onUpdate,
       bootstrapCommand: `${process.execPath} -e "process.exit(1)"`,
     });
@@ -156,7 +157,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
     });
     if (prepared.kind !== "prepared") throw new Error("Expected a prepared Review.");
     const workspacePath = prepared.review.workspace.cwd;

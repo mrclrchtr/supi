@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
@@ -43,7 +44,13 @@ const changeTask: ReviewTask = {
 };
 
 function review(cwd: string, target: ReviewTargetSpec, scope: ReviewScope) {
-  return runReview({ cwd, target, scope, review: { tasks: [stateTask] }, reviewerModel: model });
+  return runReview({
+    cwd,
+    target,
+    scope,
+    review: { tasks: [stateTask] },
+    reviewers: testReviewers(model),
+  });
 }
 
 function successfulReviewer(): void {
@@ -167,7 +174,7 @@ describe("runReview batch Review Scope", () => {
       target: { workingTree: { from } },
       scope: { paths: ["baseline-only.txt"] },
       review: { tasks: [changeTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
     });
 
     expect(outcome).toMatchObject({

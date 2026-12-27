@@ -16,6 +16,7 @@ import { getAgentDir, ProjectTrustStore } from "@earendil-works/pi-coding-agent"
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIssue } from "../helpers/github-issue.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const mocks = vi.hoisted(() => ({
   runReviewer: vi.fn(),
@@ -85,7 +86,7 @@ function review(
   target: Parameters<typeof runReview>[0]["target"],
   tasks: ReviewTask[],
 ) {
-  return runReview({ cwd, target, review: { tasks }, reviewerModel: model });
+  return runReview({ cwd, target, review: { tasks }, reviewers: testReviewers(model) });
 }
 
 describe("runReview exact Review Target workflow", () => {
@@ -243,7 +244,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       projectTrusted: true,
       projectProfileIds: ["standards", "states"],
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       target: {},
       review: {
         tasks: [
@@ -271,7 +272,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       projectTrusted: true,
       projectProfileIds: ["standards"],
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       target: { committed: { from: "HEAD~1" } },
       review: { tasks: [changeTask, { id: "b", mode: "change", profile: "standards" }] },
     });
@@ -306,7 +307,7 @@ describe("runReview exact Review Target workflow", () => {
     const result = await runReview({
       cwd,
       projectTrusted: true,
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       projectProfileIds: ["ui", "standards"],
       target: { committed: { from: "HEAD~1" } },
       review: {
@@ -433,7 +434,7 @@ describe("runReview exact Review Target workflow", () => {
     const result = await runReview({
       cwd,
       projectTrusted: true,
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       target: {},
       review: { tasks: [{ ...stateTask, profile: "rules" }] },
     });
@@ -471,7 +472,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       projectTrusted: label !== "untrusted",
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       review: { tasks: [stateTask, { id: "second", mode: "state", profile: "rules" }] },
     });
     expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
@@ -483,7 +484,7 @@ describe("runReview exact Review Target workflow", () => {
       runReview({
         cwd,
         target: {},
-        reviewerModel: model,
+        reviewers: testReviewers(model),
         bootstrapCommand: "echo bootstrap > tracked.txt",
         review: { tasks: [{ ...stateTask, sources: [{ path: "tracked.txt" }] }] },
       });
@@ -511,7 +512,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: reviewInput,
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       providerAuthority,
     });
     expect(getAvailableAuxiliaryModels).not.toHaveBeenCalled();
@@ -547,7 +548,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: reviewInput,
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       providerAuthority,
       reviewerCodemodeEnabled: true,
     });
@@ -578,7 +579,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: { tasks: [stateTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       providerAuthority,
       reviewerCodemodeEnabled: true,
     });
@@ -605,7 +606,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: { tasks: [stateTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       providerAuthority,
       reviewerCodemodeEnabled: true,
       signal: controller.signal,
@@ -735,7 +736,7 @@ describe("runReview exact Review Target workflow", () => {
         cwd,
         target: input.target as never,
         review: input.review as never,
-        reviewerModel: model,
+        reviewers: testReviewers(model),
       });
       expect(outcome).toMatchObject({
         kind: "no-target",
@@ -965,7 +966,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: { tasks: [stateTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       onUpdate: (update) => {
         if (update.details.targetTitle) updateTitles.push(update.details.targetTitle);
       },
@@ -1123,7 +1124,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewerModel: model,
+      reviewers: testReviewers(model),
       recoveryModelId: "other/recovery",
     });
 
@@ -1243,7 +1244,7 @@ describe("runReview exact Review Target workflow", () => {
         target: {},
         review: { tasks: [stateTask] },
         scope: { paths: ["pkg"] },
-        reviewerModel: model,
+        reviewers: testReviewers(model),
       });
 
       expect(outcome.kind).toBe("completed");
@@ -1271,7 +1272,7 @@ describe("runReview exact Review Target workflow", () => {
         target: {},
         review: { tasks: [changeTask, stateTask] },
         scope: { paths: ["scoped"] },
-        reviewerModel: model,
+        reviewers: testReviewers(model),
       });
 
       expect(outcome.kind).toBe("completed");
@@ -1314,7 +1315,7 @@ describe("runReview exact Review Target workflow", () => {
           cwd,
           target: { committed: { from, to } },
           review: { tasks: [changeTask] },
-          reviewerModel: model,
+          reviewers: testReviewers(model),
           projectTrusted: true,
         });
 

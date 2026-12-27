@@ -22,8 +22,8 @@ import {
   waitForReviewers,
 } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
-
 import { createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -120,7 +120,7 @@ const prepare = (options: Partial<Parameters<typeof prepareReview>[0]> = {}) =>
     cwd: repo,
     target: {},
     review: { tasks: [stateTask] },
-    reviewerModel: model,
+    reviewers: testReviewers(model),
     ...options,
   });
 

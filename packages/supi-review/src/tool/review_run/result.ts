@@ -374,7 +374,7 @@ export function buildBackgroundStartResult(
       ...(secondOpinions && { secondOpinions }),
       ...(prepared.pilot ? { executionId: prepared.pilot.executionId } : {}),
       targetTitle: prepared.snapshot.title,
-      ...reviewerModels(prepared.request.reviewerModel, prepared.request.taskModels),
+      ...reviewerModels(prepared.review, prepared.request.reviewers),
       tasks,
       workspaceReceipt: prepared.workspace.receipt,
     },

@@ -293,9 +293,10 @@ describe("agent review tool usage", () => {
         target: {},
         scope: { paths: ["src/a.ts"] },
         review: { tasks: [{ id: "spec", instructions: "Review.", mode: "change" }] },
-        reviewerThinkingLevel: "high",
       }),
     );
+    const request: RunReviewInput = mocks.runReview.mock.calls[0][0];
+    expect(request.reviewers.forTask("spec").requestedThinkingLevel).toBe("high");
   });
 
   async function runLongReview() {

@@ -12,6 +12,7 @@ import {
   reviewerModel,
   reviewerStartup,
 } from "../helpers/review-pilot.ts";
+import { testReviewers } from "../helpers/reviewers.ts";
 
 const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
 vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
@@ -80,8 +81,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "beta", mode: "state", instructions: "Review the frozen state." },
         ],
       },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => clock },
     });
     await vi.waitFor(() => expect(pending.size).toBe(2), reviewerStartup);
@@ -240,8 +240,7 @@ describe("foreground Review pilot measurement", () => {
         cwd,
         target: {},
         review: { tasks: [{ id: "alpha", mode: "state", instructions: "Inspect the state." }] },
-        reviewerModel,
-        reviewerThinkingLevel: "max",
+        reviewers: testReviewers(reviewerModel, "max"),
         pilot: { session, now: () => 1_000 },
       });
 
@@ -280,8 +279,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: { committed: { from: "missing", to: "HEAD" } },
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000 },
     });
 
@@ -329,8 +327,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       reviewerCodemodeEnabled: true,
       providerAuthority,
       signal: controller.signal,
@@ -392,8 +389,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "slow", mode: "state", instructions: "Review the state." },
         ],
       },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => clock },
     });
     await vi.waitFor(() => expect(pending.size).toBe(4), reviewerStartup);
@@ -539,8 +535,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "interrupted", mode: "state", instructions: "Inspect the state." },
         ],
       },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => clock },
     });
     if (prepared.kind !== "prepared") throw new Error(prepared.reason);
@@ -614,8 +609,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000 },
     });
     await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
@@ -651,8 +645,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000 },
     });
     await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
@@ -679,8 +672,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000 },
     });
 
@@ -705,8 +697,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000 },
     });
 
@@ -725,8 +716,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000 },
     });
 
@@ -742,8 +732,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000, available: () => false },
     });
 
@@ -761,8 +750,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: { committed: { from: "missing", to: "HEAD" } },
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000, available: () => available },
     });
     available = false;
@@ -788,8 +776,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "interrupted", mode: "state", instructions: "Inspect the state." },
         ],
       },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: { session, now: () => 1_000, available: () => available },
     });
     if (prepared.kind !== "prepared") throw new Error(prepared.reason);
@@ -821,8 +808,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewerModel,
-      reviewerThinkingLevel: "max",
+      reviewers: testReviewers(reviewerModel, "max"),
       pilot: {
         session,
         now: () => 1_000,

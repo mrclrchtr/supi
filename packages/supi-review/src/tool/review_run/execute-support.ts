@@ -17,7 +17,8 @@ import {
   resolveRecoveryReviewModel,
 } from "../../model.ts";
 import type { ReviewPilotOptions } from "../../pilot/measure.ts";
-import { type ReviewThinkingLevel, resolveReviewThinkingLevel } from "../../thinking.ts";
+import { reviewerIdentity } from "../../reviewer-models.ts";
+import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewInput,
   ReviewModelSelection,
@@ -102,24 +103,20 @@ function resolveReviewerModels(ctx: ToolContext, review: ReviewInput, config: Re
   )
     throw new Error("review.profileModels must map profile IDs to models.");
   const resolved = new Map<string, ReviewModelSelection>();
-  const taskModels = new Map<string, ReviewModelSelection>();
-  const taskThinkingLevels = new Map<string, ReviewThinkingLevel>();
+  const identities = new Map<string, ReturnType<typeof reviewerIdentity>>();
   for (const task of review.tasks) {
     const { model: configured, thinkingLevel } = reviewerSettings(config, task);
     const model = resolved.get(configured) ?? resolveReviewerModel(ctx, configured);
     resolved.set(configured, model);
-    taskModels.set(task.id, model);
-    taskThinkingLevels.set(task.id, thinkingLevel);
+    identities.set(task.id, reviewerIdentity(model, thinkingLevel));
   }
-  const reviewerModel = resolved.values().next().value;
-  // The batch identity describes the first reviewer; levels can differ even on one model.
-  const reviewerThinkingLevel = taskThinkingLevels.values().next().value;
-  if (!reviewerModel || !reviewerThinkingLevel) throw new Error("Missing Review Task.");
+  if (!identities.size) throw new Error("Missing Review Task.");
   return {
-    reviewerModel,
-    reviewerThinkingLevel,
-    ...(resolved.size > 1 ? { taskModels } : {}),
-    ...(new Set(taskThinkingLevels.values()).size > 1 ? { taskThinkingLevels } : {}),
+    forTask(id: string) {
+      const identity = identities.get(id);
+      if (!identity) throw new Error("Missing Review Task.");
+      return identity;
+    },
   };
 }
 
@@ -148,7 +145,7 @@ export function buildReviewRequest(
     target: reviewInput.target,
     review: reviewInput.review,
     scope: reviewInput.scope,
-    ...models,
+    reviewers: models,
     reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
     reviewerWebTools: captureReviewerWebTools(config.reviewerWebEnabled, events, ctx.cwd),
     ...(recoveryModel ? { recoveryModel } : {}),

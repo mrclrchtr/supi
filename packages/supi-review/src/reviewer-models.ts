@@ -1,4 +1,23 @@
-import type { ReviewModelSelection, ReviewTaskResult } from "./types.ts";
+import { clampReviewThinkingLevel, type ReviewThinkingLevel } from "./thinking.ts";
+import type { ReviewInput, ReviewModelSelection, ReviewTaskResult } from "./types.ts";
+
+/** One assignment resolved before any sibling starts. */
+export function reviewerIdentity(
+  model: ReviewModelSelection,
+  requestedThinkingLevel: ReviewThinkingLevel,
+) {
+  return {
+    model,
+    modelId: model.canonicalId,
+    requestedThinkingLevel,
+    effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
+  };
+}
+
+/** Task routing is independent of whether the batch has one or several models. */
+export interface ReviewerSelections {
+  forTask(taskId: string): ReturnType<typeof reviewerIdentity>;
+}
 
 /** Starting models for progress and receipts. Finished tasks report their own model. */
 export interface ReviewerModels {
@@ -6,15 +25,26 @@ export interface ReviewerModels {
   reviewerModels?: Record<string, string>;
 }
 
+/** Pilot batch identity and single-task resumes use the first assignment. */
+export function firstReviewer({
+  review,
+  reviewers,
+}: {
+  review: ReviewInput;
+  reviewers: ReviewerSelections;
+}) {
+  const [first] = review.tasks;
+  if (!first) throw new Error("Missing Review Task.");
+  return reviewers.forTask(first.id);
+}
+
 /** Store the shared model once, or preserve task routing for mixed batches. */
-export function reviewerModels(
-  primary: ReviewModelSelection,
-  routed?: ReadonlyMap<string, ReviewModelSelection>,
-): ReviewerModels {
-  if (!routed) return { reviewerModelId: primary.canonicalId };
-  return {
-    reviewerModels: Object.fromEntries([...routed].map(([id, model]) => [id, model.canonicalId])),
-  };
+export function reviewerModels(review: ReviewInput, reviewers: ReviewerSelections): ReviewerModels {
+  const entries = review.tasks.map(({ id }) => [id, reviewers.forTask(id).modelId] as const);
+  const first = entries[0]?.[1];
+  return entries.every(([, id]) => id === first)
+    ? { reviewerModelId: first }
+    : { reviewerModels: Object.fromEntries(entries) };
 }
 
 /** Additional models that participated in recovery, excluding switches that never ran. */

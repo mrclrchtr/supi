@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { RunBatchHandle } from "@mrclrchtr/supi-agent-runtime/api";
 import { reviewerModels } from "../reviewer-models.ts";
-import { clampReviewThinkingLevel, REVIEWER_DEFAULT_THINKING_LEVEL } from "../thinking.ts";
 import type { ReviewExecutionUpdate } from "../tool/review_run/execution.ts";
 import type { CompletedReviewOutcome } from "../tool/review_run/result.ts";
 import { unexpectedTaskResult } from "../tool/review_run/task-result.ts";
@@ -83,21 +82,16 @@ export function startReviewBatch(
   );
   /** Close open tasks after a break-off, so the notice and collection do not wait on them. */
   function settleUnfinished(): void {
-    const { reviewerModel, taskModels, taskThinkingLevels, reviewerThinkingLevel } =
-      prepared.request;
     for (const task of prepared.review.tasks) {
       if (finished.has(task.id)) continue;
-      const model = taskModels?.get(task.id) ?? reviewerModel;
-      const requestedThinkingLevel =
-        taskThinkingLevels?.get(task.id) ??
-        reviewerThinkingLevel ??
-        REVIEWER_DEFAULT_THINKING_LEVEL;
+      const { modelId, requestedThinkingLevel, effectiveThinkingLevel } =
+        prepared.request.reviewers.forTask(task.id);
       const taskResult = unexpectedTaskResult({
         task,
         packetHash: "",
-        modelId: model.canonicalId,
+        modelId,
         requestedThinkingLevel,
-        effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
+        effectiveThinkingLevel,
       });
       finished.set(task.id, taskResult);
       options.onTaskResult(batchId, taskResult);
@@ -107,7 +101,7 @@ export function startReviewBatch(
   const results = () => tasks.flatMap((task) => finished.get(task.taskId) ?? []);
   const partialBase = {
     ...reviewBatchDetails(prepared, []),
-    ...reviewerModels(prepared.request.reviewerModel, prepared.request.taskModels),
+    ...reviewerModels(prepared.review, prepared.request.reviewers),
   };
   return {
     batchId,

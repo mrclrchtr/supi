@@ -17,10 +17,9 @@ import {
   type ReviewPilotRun,
 } from "../../pilot/measure.ts";
 import { validateReviewScope } from "../../review-scope.ts";
-import { reviewerModels } from "../../reviewer-models.ts";
+import { type ReviewerSelections, reviewerModels } from "../../reviewer-models.ts";
 import type { resolveReviewCriteria } from "../../target/criteria.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
-import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
   ReviewInput,
@@ -63,20 +62,14 @@ export interface RunReviewInput {
   review: ReviewInput;
   /** Optional batch-level path focus, validated in the frozen after state. */
   scope?: ReviewScope;
-  /** Common reviewer, or the first selected reviewer in a mixed Review. */
-  reviewerModel: ReviewModelSelection;
+  reviewers: ReviewerSelections;
   /** Session limit for an independent additional reviewer. */
   secondOpinion?: {
     readonly timeoutMs: number;
     readonly slot: number;
     readonly primaryExecutionId?: string;
   };
-  /** Resolved primary models by task ID when a Review uses multiple selections. */
-  readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
-  /** Per-task requests when thinking levels differ, independent of model selection. */
-  readonly taskThinkingLevels?: ReadonlyMap<string, ReviewThinkingLevel>;
-  /** Requested thinking level for the first reviewer and default for all tasks. */
-  reviewerThinkingLevel?: ReviewThinkingLevel;
+
   /** Opt Reviewer investigation into Pi codemode and scoped auxiliary models. */
   reviewerCodemodeEnabled?: boolean;
   /** Reviewer Web Access snapshot captured in the containing session; omitted means none. */
@@ -208,7 +201,7 @@ async function prepareReviewCore(
     completedCount: 0,
     totalCount: review.tasks.length,
     targetTitle: snapshot.title,
-    ...reviewerModels(input.reviewerModel, input.taskModels),
+    ...reviewerModels(review, input.reviewers),
     ...(review.sharedContext ? { sharedContext: review.sharedContext } : {}),
     ...(scope.paths?.length ? { scope } : {}),
     tasks: review.tasks,

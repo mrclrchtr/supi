@@ -51,6 +51,41 @@ describe("Review Follow-ups through default production tooling", () => {
     expect(harness.children).toHaveLength(0);
   });
 
+  it("reports one starting model when current and a profile name the same model", async () => {
+    harness = await reviewHarness(sdk, {
+      agentModel: "current",
+      profileModels: { states: "test/model" },
+      pilotEnabled: true,
+    });
+    const current = harness;
+    if (!current.ctx.model) throw new Error("Missing test model");
+    const model = current.ctx.model;
+    current.ctx.modelRegistry.getAvailable = () => [model];
+    writeFileSync(
+      join(current.ctx.cwd, ".pi/settings.json"),
+      JSON.stringify({ enabledModels: ["test/model"] }),
+    );
+    const pending = current.invoke("review_run", {
+      mode: "foreground",
+      target: {},
+      tasks: [stateTask("inline"), { id: "profiled", mode: "change", profile: "states" }],
+    });
+    await waitForReviewers(current, 2, pending);
+    for (const child of current.children) {
+      inspectTarget(child);
+      await submitSuccess(child);
+    }
+    expect(resultsOf(await pending)).toMatchObject([
+      { modelId: "test/model" },
+      { modelId: "test/model" },
+    ]);
+    const start = pilotRecords(current.manager.getBranch()).at(-2);
+    expect(start).toMatchObject({ kind: "review-start", reviewer: { modelId: "test/model" } });
+    expect(start?.tasks).not.toContainEqual(
+      expect.objectContaining({ startingModelId: expect.any(String) }),
+    );
+  });
+
   it("keeps independent thinking levels when profiles and inline tasks share the agent model", async () => {
     harness = await reviewHarness(sdk, {
       agentModel: "test/other",

@@ -1,15 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { normalizeReviewInput } from "../review-input.ts";
+import { firstReviewer, type ReviewerSelections, reviewerModels } from "../reviewer-models.ts";
 import type { PiSessionBoundary } from "../session-boundary.ts";
-import {
-  clampReviewThinkingLevel,
-  REVIEWER_DEFAULT_THINKING_LEVEL,
-  type ReviewThinkingLevel,
-} from "../thinking.ts";
+import type { ReviewThinkingLevel } from "../thinking.ts";
 import type {
   DiffStats,
   ReviewInput,
-  ReviewModelSelection,
   ReviewSnapshot,
   ReviewTargetSpec,
   ReviewTaskResult,
@@ -41,7 +37,16 @@ export interface ReviewPilotOptions {
 }
 
 /** Inputs needed to start measuring one Review. */
-export interface ReviewPilotInput {
+export type ReviewPilotInput = (
+  | { reviewers: ReviewerSelections }
+  | {
+      rejectedReviewer: {
+        modelId: string;
+        requestedThinkingLevel: ReviewThinkingLevel;
+        effectiveThinkingLevel?: never;
+      };
+    }
+) & {
   readonly cwd: string;
   readonly target?: ReviewTargetSpec;
   readonly continuation?: {
@@ -50,13 +55,7 @@ export interface ReviewPilotInput {
   };
   readonly secondOpinion?: { readonly slot: number; readonly primaryExecutionId?: string };
   readonly review: ReviewInput;
-  /** A rejected launch can identify the configured model without a resolved provider. */
-  readonly reviewerModel: Pick<ReviewModelSelection, "canonicalId"> &
-    Partial<Pick<ReviewModelSelection, "model">>;
-  /** Resolved primary models by task ID when a Review uses multiple selections. */
-  readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
-  readonly reviewerThinkingLevel?: ReviewThinkingLevel;
-}
+};
 
 /** Outcome of measuring a Review settlement. */
 export interface ReviewPilotSettlement {
@@ -260,18 +259,18 @@ function createPilotRun(
   const now = options.now ?? Date.now;
   const startedAtMs = now();
   const delivery = options.delivery ?? "foreground";
-  const requestedThinkingLevel = input.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
-  const effectiveThinkingLevel =
-    input.reviewerModel.model &&
-    clampReviewThinkingLevel(input.reviewerModel.model, requestedThinkingLevel);
+  const { modelId, requestedThinkingLevel, effectiveThinkingLevel } =
+    "reviewers" in input ? firstReviewer(input) : input.rejectedReviewer;
   const executionId = randomUUID();
   const projectKey = session.localProjectKey(input.cwd);
   const startedAt = new Date(startedAtMs).toISOString();
   // In mixed Reviews the batch identity describes only the first reviewer. Retain each
   // task's original selection even if a fresh inspection later changes its resulting model.
+  const routed =
+    "reviewers" in input ? reviewerModels(review, input.reviewers).reviewerModels : undefined;
   const startingModel = (taskId: string) => {
-    const model = input.taskModels?.get(taskId);
-    return model ? { startingModelId: model.canonicalId } : {};
+    const model = routed?.[taskId];
+    return model ? { startingModelId: model } : {};
   };
   const startRecord: ReviewPilotStartRecord = {
     ...session.pilotParticipant(options, input),
@@ -282,7 +281,7 @@ function createPilotRun(
     delivery,
     projectKey,
     reviewer: {
-      modelId: input.reviewerModel.canonicalId,
+      modelId,
       requestedThinkingLevel,
     },
     tasks: review.tasks.map((task) => ({
