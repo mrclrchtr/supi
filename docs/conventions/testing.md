@@ -52,6 +52,8 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 
 Land and `pnpm verify:ai` both run `hk check --all`, including typechecks and the regular Vitest suite (policy tests included, `servers` excluded). See [Commands](../../CLAUDE.md#commands) for when to run the full suite and which checks precede Land.
 
+When changing shared checks, review [OpenTofu checks](../../infra/README.md#checks), [local test reuse](../adr/0036-local-test-reuse.md) and [CI coverage](ci-verification.md#verification-policy) for affected behavior.
+
 - **Order with Land.** Run focused checks before review. After review fixes or a manual rebase, check the combined diff, including conflict resolutions. Run Biome on changed supported files and `node scripts/check-changelog-history.mjs` for package changelog changes before expensive verification. Keep the final checks inside Land: its rebase can change the candidate.
 - **Reuse with Land.** For full verification, record the passing revision of each server and packaging check separately. Within this task, reuse a pass only when comparing that exact tested tree with the current candidate proves its inputs and environment unchanged. Include staged, unstaged and untracked files, and both sides of any rebase. Never reuse failed, incomplete, explicitly requested fresh or uncertain results.
   - **Servers:** Documentation-only corrections usually need no rerun. Rerun for changes to server code, transitive runtime inputs, fixtures, tests, dependencies or shared test configuration.
