@@ -14,6 +14,6 @@ Renovate's custom regex manager uses the `git-refs` datasource to update `commit
 2. Run `pnpm skills:sync` with mise 2026.12.10 or later and GitHub access. If a patch fails, compare the affected file at the pinned SHA, fix its fragment, and rerun sync.
 3. Run `pnpm skills:check`. Both commands generate a temporary mise configuration from the patched skill names and the pin, run `mise install` and `mise skills ls --json` with experimental features enabled only for those child processes, and fetch the inventory and license from GitHub at the same SHA.
 4. Review added, removed, and changed skills. Update affected `.pi/skills/` links manually.
-5. Follow the workspace-wide verification steps in [Commands](../../CLAUDE.md#commands).
+5. Follow the workspace-wide verification steps in [Choose checks](../../docs/conventions/testing.md#choose-checks).
 
 Add and review patches one at a time only when they are necessary. Keep changes narrow. Each generated skill must include a license. The mirror adds `LICENSE.mattpocock` when a skill has no license; keep a license file directly in each SuPi-owned skill directory.

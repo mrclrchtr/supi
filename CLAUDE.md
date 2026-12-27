@@ -17,10 +17,10 @@ devkit manages Git worktrees, checks commits and repository setup, and lands cha
 - Fix install failures and retry `pnpm exec devkit worktree setup` in the new worktree. If unlinked, use the original checkout's absolute path to `node_modules/.bin/devkit`.
 - Seek independent design review before implementing architecture decisions that are expensive to reverse.
 - Before landing, assess the combined edits and check results in context. Fill gaps with a diff summary and selected hunks.
-- Run checks that a rebase can invalidate inside Land. Use `--no-rebase` only for a review or external check tied to the exact base. Follow [Local verification](docs/conventions/testing.md#local-verification).
+- Before review or checks tied to an exact base, follow [Pinned base](docs/conventions/testing.md#pinned-base).
 - Choose review by risk, including for `implement` tasks. Run the `code-review` skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes (e.g. concurrent session writes, installer migrations, breaking tool APIs). Let the skill select the review axes even without an issue. Resolve findings before landing.
 - Land finished work yourself with `pnpm exec devkit land --jsonl --compact` (automatic rebase). For multiple commits add `--expect <n> --each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI tests only the tip. For a read-only preview use `--dry-run`; `--plan` can rebase.
-- If Land fails, inspect the reported log (relative to `git rev-parse --path-format=absolute --git-common-dir`). Follow [Landing failures](docs/conventions/testing.md#landing-failures) for the single permitted retry or stop. Review any conflict resolution before landing again. A clean rebase needs no second review.
+- If Land fails, stop and follow [Landing failures](docs/conventions/testing.md#landing-failures) before any retry. Review conflict resolutions before landing again; a clean rebase needs no second review.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.
 
@@ -44,20 +44,14 @@ devkit manages Git worktrees, checks commits and repository setup, and lands cha
 
 - Prefer lower-noise `*:ai` scripts when available; plain variants are for prettier/interactive output.
 - For session-log analysis or tool and prompt size measurements, extend or reuse a report script in `scripts/`; `docs/INDEX.md` § ops lists them.
-- Choose the smallest check that catches the likely failure. During development, run focused tests and affected package typechecks. For docs, specs, skills or automation policy, validate the affected content or syntax.
-- After changing shared types or interfaces, run `pnpm typecheck:ai` as soon as the change is coherent. When integrating parallel agent work, check the combined changes with Biome, typecheck and focused tests before review.
-- Validate config syntax migrations with the tool that reads the config. For pnpm, check that the lockfile diff contains only expected metadata changes and no dependency resolution changes, then run `pnpm install --frozen-lockfile`.
+- Before choosing checks, changing shared types, interfaces, checks or config syntax, integrating parallel work, reviewing or landing, read [Choose checks](docs/conventions/testing.md#choose-checks).
 - Never overlap Vitest in one checkout. When agents share a checkout, only the coordinator runs Vitest. Writers prepare tests and send the filters to the coordinator. Follow [capacity and cross-worktree limits](docs/conventions/testing.md#local-capacity-pilot).
-- Full verification is required for shared APIs, cross-package behavior, resolved dependencies, packaging, publishing, shared build/test behavior or unclear impact. Honor explicit verification requests.
-- **With Land:** Leave policy tests and the full fast check suite to Land. For full verification, require passing `pnpm test:servers:ai` and `pnpm pack:verify` before Land instead of running `pnpm verify:ai`. Follow [Local verification](docs/conventions/testing.md#local-verification) for order and reuse.
-- **Without Land:** Run `pnpm test:policy:ai` for localized code or test changes, `pnpm verify:ai` for full verification.
-- For `supi-lsp`, Code Intelligence LSP, `code_*` `structuredContent` or platform-dependent server changes, follow the [server checks](docs/conventions/testing.md#local-verification).
 - Report checks run, failures, and validation skipped.
 
 ## Packaging conventions
 
 - For new packages or structural changes, follow [Package layout](docs/conventions/package-layout.md) for boundaries and source/test configs.
-- Before changing manifests, imports, exports, dependencies, or prompt, skill or theme registration, or packing or publishing, read [Packaging and publishing](docs/conventions/package-layout.md#packaging-and-publishing). Use staging, never direct `pnpm pack`.
+- Before changing manifests, imports, exports, dependencies, or prompt, skill or theme registration, or packing or publishing, read [Packaging and publishing](docs/conventions/package-layout.md#packaging-and-publishing).
 - For dependency changes, run `pnpm install` before editing `.ts` files.
 - For package changelog entries and release checks, follow [Package changelogs](docs/conventions/package-changelogs.md).
 

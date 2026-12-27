@@ -50,22 +50,40 @@ Under Vitest, Pi's jiti loader cannot load extension files from disk (`Cannot fi
 
 ## Local verification
 
-Land and `pnpm verify:ai` both run `hk check --all`, including typechecks and the regular Vitest suite (policy tests included, `servers` excluded). See [Commands](../../CLAUDE.md#commands) for when to run the full suite and which checks precede Land.
+### Choose checks
+
+- Choose the smallest check that catches the likely failure. During development, run focused tests and affected package typechecks. For docs, specs, skills or automation policy, validate the affected content or syntax.
+- After changing shared types or interfaces, run `pnpm typecheck:ai` as soon as the change is coherent. When integrating parallel agent work, check the combined changes with Biome, typecheck and focused tests before review.
+- Validate config syntax migrations with the tool that reads the config. For pnpm, check that the lockfile diff contains only expected metadata changes and no dependency resolution changes, then run `pnpm install --frozen-lockfile`.
+- Full verification is required for shared APIs, cross-package behavior, resolved dependencies, packaging, publishing, shared build/test behavior or unclear impact. Honor explicit verification requests.
+- **With Land:** Follow [Order and reuse](#order-and-reuse) before review or verification. Leave policy tests and the fast suite to Land. For full verification, require passing `pnpm test:servers:ai` and `pnpm pack:verify` before Land instead of running `pnpm verify:ai`.
+- **Without Land:** Run `pnpm test:policy:ai` for localized code or test changes, `pnpm verify:ai` for full verification.
+- For `supi-lsp`, Code Intelligence LSP, `code_*` `structuredContent` or platform-dependent server changes, follow [Server checks](#server-checks).
+- **Cross-package changes.** During development, use `pnpm exec vitest run --changed main --project unit` when it is unclear which tests to run. Vitest follows imports and can miss runtime dependencies, so this does not replace full verification.
+
+Land and `pnpm verify:ai` both run `hk check --all`, including typechecks and the regular Vitest suite (policy tests included, `servers` excluded).
 
 When changing shared checks, review [OpenTofu checks](../../infra/README.md#checks), [local test reuse](../adr/0036-local-test-reuse.md) and [CI coverage](ci-verification.md#verification-policy) for affected behavior.
 
-- **Order with Land.** Run focused checks before review. After review fixes or a manual rebase, check the combined diff, including conflict resolutions. Run Biome on changed supported files and `node scripts/check-changelog-history.mjs` for package changelog changes before expensive verification. Keep the final checks inside Land: its rebase can change the candidate.
+### Order and reuse
+
+- **Order with Land.** Run focused checks before review. After review fixes or a manual rebase, check the combined diff, including conflict resolutions. Run Biome on changed supported files and `node scripts/check-changelog-history.mjs` for package changelog changes before expensive verification. Run checks that a rebase can invalidate inside Land.
 - **Reuse with Land.** For full verification, record the passing revision of each server and packaging check separately. Within this task, reuse a pass only when comparing that exact tested tree with the current candidate proves its inputs and environment unchanged. Include staged, unstaged and untracked files, and both sides of any rebase. Never reuse failed, incomplete, explicitly requested fresh or uncertain results.
   - **Servers:** Documentation-only corrections usually need no rerun. Rerun for changes to server code, transitive runtime inputs, fixtures, tests, dependencies or shared test configuration.
   - **Packages:** Rerun for changes to package contents (including shipped READMEs and changelogs), dependencies, manifests or packaging logic. An unrelated repository-only doc edit invalidates neither check.
   - Reuse never replaces Land's own checks or CI.
-- **Cross-package changes.** During development, use `pnpm exec vitest run --changed main --project unit` when it is unclear which tests to run. Vitest follows imports and can miss runtime dependencies, so this does not replace full verification.
-- **Server checks.** Run `pnpm test:servers:ai` for changes to `supi-lsp`, the Code Intelligence LSP substrate or a `code_*` `structuredContent` shape. Platform-dependent server behavior (file watching, paths) also requires the Linux check with Docker: `node scripts/linux-servers-test.mjs -- <vitest filters>`.
-- **Review or external checks tied to the exact base.** Run `pnpm exec devkit land --jsonl --compact --plan --expect <n>` first, adding `--each "<fast check>"` for multiple commits. This rebases but skips the final check and fast-forward. Run the applicable review and checks, then `pnpm exec devkit land --jsonl --compact --no-rebase --expect <n>` without `--each`. If `main` moves, repeat the plan and affected review or checks before the next attempt. See `node_modules/@mrclrchtr/devkit/docs/reference/land.md` for flag details.
+
+### Server checks
+
+Run `pnpm test:servers:ai` for changes to `supi-lsp`, the Code Intelligence LSP substrate or a `code_*` `structuredContent` shape. Platform-dependent server behavior (file watching, paths) also requires the Linux check with Docker: `node scripts/linux-servers-test.mjs -- <vitest filters>`.
+
+### Pinned base
+
+Use `--no-rebase` only for review or external checks tied to the exact base. Run `pnpm exec devkit land --jsonl --compact --plan --expect <n>` first, adding `--each "<fast check>"` for multiple commits. This rebases but skips the final check and fast-forward. Run the applicable review and checks, then `pnpm exec devkit land --jsonl --compact --no-rebase --expect <n>` without `--each`. If `main` moves, repeat the plan and affected review or checks before the next attempt. See `node_modules/@mrclrchtr/devkit/docs/reference/land.md` for flag details.
 
 ## Landing failures
 
-Inspect the failed phase and log first. Retry Land at most once per task without new user authorization, only after correcting a deterministic failure caused by the task: formatting, lint, a duplicate of your own changelog entry, or a reproduced regression in your change. Preserve other work and the original acceptance criteria. Fix the cause, run the failing check, inspect and commit the delta, and repeat affected verification and review. Update the expected commit count and per-commit checks for the retry.
+Inspect the failed phase and reported log first (relative to `git rev-parse --path-format=absolute --git-common-dir`). Retry Land at most once per task without new user authorization, only after correcting a deterministic failure caused by the task: formatting, lint, a duplicate of your own changelog entry, or a reproduced regression in your change. Preserve other work and the original acceptance criteria. Fix the cause, run the failing check, inspect and commit the delta, and repeat affected verification and review. Update the expected commit count and per-commit checks for the retry.
 
 A failed `--each` check needs a correction in the offending commit, not a new tip commit. Stop and ask before rewriting history. Stop and report conflicts, unrelated changes, uncertain causes, infrastructure failures, or any failed retry. Ask before resolving semantic conflicts or changing another contributor's work. Never weaken a check, bypass a hook or retry an unchanged failure.
 
