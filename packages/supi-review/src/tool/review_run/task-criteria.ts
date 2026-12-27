@@ -1,9 +1,9 @@
 import type { ReviewTaskResult } from "../../types.ts";
-import type { ReviewTaskExecution } from "./execution.ts";
+import type { PreparedReview } from "./workflow.ts";
 
 /** Attach resolved criteria facts to one settled task result before observers see it. */
 export function applyTaskCriteriaChanges(
-  execution: ReviewTaskExecution,
+  execution: PreparedReview,
   taskResult: ReviewTaskResult,
 ): void {
   const criteria = execution.criteria?.get(taskResult.taskId);

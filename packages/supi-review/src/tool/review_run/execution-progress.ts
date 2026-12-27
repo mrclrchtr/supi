@@ -1,16 +1,20 @@
 import { reviewerModels } from "../../reviewer-models.ts";
 import type { ReviewInput, ReviewProgress, ReviewTaskResult } from "../../types.ts";
-import type { ReviewExecutionPartialTaskState, ReviewTaskExecution } from "./execution.ts";
+import type { ReviewExecutionPartialTaskState, ReviewExecutionUpdate } from "./execution.ts";
+import type { PreparedReview } from "./workflow.ts";
 
 /** Own the progress snapshots for one batch. Concurrent tasks replace, never mutate, published states. */
 export function createExecutionProgress(
-  execution: Pick<
-    ReviewTaskExecution,
-    "workspaceCwd" | "snapshot" | "model" | "taskModels" | "scope" | "onUpdate"
-  >,
+  execution: PreparedReview,
   review: ReviewInput,
+  onUpdate?: ReviewExecutionUpdate,
 ) {
-  const { workspaceCwd, snapshot, model, taskModels, scope, onUpdate } = execution;
+  const {
+    workspace: { cwd: workspaceCwd },
+    snapshot,
+    request: { reviewerModel: model, taskModels },
+    scope,
+  } = execution;
   const totalCount = review.tasks.length;
   let completedCount = 0;
   const presentation = {

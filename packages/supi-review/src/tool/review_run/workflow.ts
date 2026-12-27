@@ -1,6 +1,5 @@
 import type {
   AgentRunAuxiliaryModelSnapshot,
-  AgentRunContext,
   AgentRunProviderAuthority,
   AgentRunRegistry,
 } from "@mrclrchtr/supi-agent-runtime/api";
@@ -25,7 +24,6 @@ import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
   ReviewInput,
-  ReviewInspectionResume,
   ReviewModelSelection,
   ReviewScope,
   ReviewSnapshot,
@@ -296,62 +294,10 @@ export async function executePreparedReview(
   prepared: PreparedReview,
   control: ExecutePreparedReviewControl = {},
 ) {
-  const { request, snapshot, review, scope, workspace, pilot } = prepared;
+  const { snapshot, workspace, pilot } = prepared;
   let results: ReviewTaskResult[];
   try {
-    results = await executeMeasuredReviewTasks(pilot, () =>
-      executeReviewTasks({
-        workspaceCwd: workspace.cwd,
-        snapshot,
-        review,
-        scope,
-        model: request.reviewerModel,
-        taskModels: request.taskModels,
-        taskThinkingLevels: request.taskThinkingLevels,
-        secondOpinion: request.secondOpinion,
-        reviewerThinkingLevel: request.reviewerThinkingLevel,
-        projectTrusted: request.projectTrusted,
-        signal: control.signal,
-        onUpdate: control.onUpdate,
-        audit: request.auditStore
-          ? { store: request.auditStore, workspaceReceipt: workspace.receipt }
-          : undefined,
-        dependencyBootstrapConfigured: prepared.dependencyBootstrapConfigured,
-        criteria: prepared.criteria,
-        criteriaChanges: prepared.criteriaChanges,
-        instructionFiles: prepared.instructionFiles,
-        inspectionConfig: prepared.inspectionConfig,
-        providerAuthority: request.providerAuthority,
-        recoveryModel: request.recoveryModel,
-        recoveryModelId: request.recoveryModelId,
-        registry: request.registry,
-        reviewerCodemodeEnabled: request.reviewerCodemodeEnabled ?? false,
-        authorizedAuxiliaryModels: prepared.authorizedAuxiliaryModels,
-        reviewerWebTools: request.reviewerWebTools,
-        targetDiff: workspace.targetDiff,
-        batch: control.batch,
-        pilot,
-        continuation: request.continuation,
-        verifications: prepared.verifications,
-        ...(request.capture && (!request.secondOpinion || request.projectTrusted)
-          ? {
-              onTaskContext: (
-                taskId: string,
-                context: AgentRunContext | undefined,
-                interruption?: ReviewInspectionResume,
-              ) => {
-                if (!request.capture) return;
-                request.capture.taskContexts ??= new Map();
-                request.capture.taskContexts.set(taskId, context);
-                if (interruption) {
-                  request.capture.interruptions ??= new Map();
-                  request.capture.interruptions.set(taskId, interruption);
-                }
-              },
-            }
-          : {}),
-      }),
-    );
+    results = await executeMeasuredReviewTasks(pilot, () => executeReviewTasks(prepared, control));
   } catch (error) {
     throw withReleaseWarning(error, await workspace.release());
   }

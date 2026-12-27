@@ -1,21 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type {
-  AgentRunAuxiliaryModelSnapshot,
-  AgentRunProviderAuthority,
-  AgentRunRegistry,
-} from "@mrclrchtr/supi-agent-runtime/api";
-import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
-import type { ReviewCriteriaChange } from "../../criteria-types.ts";
-import { measurePilotTask, type ReviewPilotRun } from "../../pilot/measure.ts";
+import { measurePilotTask } from "../../pilot/measure.ts";
 import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
 import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
 import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewerModels } from "../../reviewer-models.ts";
-import type { ReviewTargetDiffFile } from "../../target/diff.ts";
-import {
-  instructionFilesForMode,
-  type ReviewInstructionFiles,
-} from "../../target/instruction-files.ts";
+import { instructionFilesForMode } from "../../target/instruction-files.ts";
 import { buildReviewPacket, type ReviewPacketWorkspace } from "../../target/packet.ts";
 import {
   clampReviewThinkingLevel,
@@ -24,18 +13,15 @@ import {
 } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
-  ReviewerAuditRequest,
   ReviewerExtensionSetStatus,
   ReviewerInvocation,
-  ReviewInput,
   ReviewModelSelection,
   ReviewProgress,
   ReviewScope,
-  ReviewSnapshot,
   ReviewTask,
   ReviewTaskResult,
 } from "../../types.ts";
-import type { ReviewContextCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
+import type { ReviewContextCapture } from "./checkpoint-types.ts";
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import { createExecutionProgress } from "./execution-progress.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
@@ -43,7 +29,7 @@ import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
 import { applyTaskCriteriaChanges } from "./task-criteria.ts";
 import { reviewTaskGroup } from "./task-group.ts";
 import { reconciliationInput, toTaskResult, unexpectedTaskResult } from "./task-result.ts";
-import type { prepareVerification } from "./verification-protocol.ts";
+import type { ExecutePreparedReviewControl, PreparedReview } from "./workflow.ts";
 
 /** One task's compact state while a review batch is still running. */
 export interface ReviewExecutionPartialTaskState {
@@ -84,93 +70,63 @@ export type ReviewExecutionUpdate = (result: {
   details: ReviewExecutionProgressDetails;
 }) => void;
 
-/** Inputs of one Review Task fan-out against an already-frozen Review Workspace. */
-export interface ReviewTaskExecution {
-  readonly workspaceCwd: string;
-  readonly snapshot: ReviewSnapshot;
-  readonly review: ReviewInput;
-  readonly scope: ReviewScope;
-  readonly model: ReviewModelSelection;
-  /** Bounded session for a second opinion; never used for primary tasks. */
-  readonly secondOpinion?: ReviewerInvocation["secondOpinion"];
-  /** Resolved primary models by task ID when a Review uses multiple selections. */
-  readonly taskModels?: ReadonlyMap<string, ReviewModelSelection>;
-  /** Per-task requests when thinking levels differ, independent of model selection. */
-  readonly taskThinkingLevels?: ReadonlyMap<string, ReviewThinkingLevel>;
-  /** Defaults to the Reviewer default thinking level. */
-  readonly reviewerThinkingLevel?: ReviewThinkingLevel;
-  readonly projectTrusted?: boolean;
-  readonly inspectionConfig?: ReviewerInvocation["inspectionConfig"];
-  readonly signal?: AbortSignal;
-  readonly onUpdate?: ReviewExecutionUpdate;
-  readonly audit?: ReviewerAuditRequest;
-  /** Defaults to `false`. */
-  readonly dependencyBootstrapConfigured?: boolean;
-  readonly providerAuthority?: AgentRunProviderAuthority;
-  readonly recoveryModel?: ReviewModelSelection;
-  readonly recoveryModelId?: string;
-  readonly registry?: AgentRunRegistry;
-  /** Defaults to `false`. */
-  readonly reviewerCodemodeEnabled?: boolean;
-  readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
-  readonly reviewerWebTools?: ChildWebToolProvision;
-  readonly targetDiff?: ReviewTargetDiffFile;
-  /** Criteria frozen before bootstrap, keyed by task ID. */
-  readonly criteria?: ReadonlyMap<string, NonNullable<ReviewPacketWorkspace["criteria"]>>;
-  /** Criteria differences from the previous follow-up checkpoint, keyed by task ID. */
-  readonly criteriaChanges?: ReadonlyMap<string, readonly ReviewCriteriaChange[]>;
-  /** Repository instruction files selected at the start boundary; omitted means none. */
-  readonly instructionFiles?: ReviewInstructionFiles;
-  readonly batch?: ReviewExecutionBatch;
-  /** Opt-in pilot measurement of each task's execution interval. */
-  readonly pilot?: ReviewPilotRun;
-  /** Restored context, open targets and closed history per continued task. */
-  readonly continuation?: ReviewRunContinuation;
-  /** Prevalidated packets and terminal tools for explicitly selected partial tasks. */
-  readonly verifications?: ReadonlyMap<string, ReturnType<typeof prepareVerification>>;
-  /** Private capture of each finalized Reviewer Session context; never serialized. */
-  readonly onTaskContext?: ReviewContextCapture;
+function contextCapture({ request }: PreparedReview): ReviewContextCapture | undefined {
+  const { capture, secondOpinion, projectTrusted } = request;
+  if (!capture || (secondOpinion && !projectTrusted)) return;
+  return (taskId, context, interruption) => {
+    capture.taskContexts ??= new Map();
+    capture.taskContexts.set(taskId, context);
+    if (interruption) {
+      capture.interruptions ??= new Map();
+      capture.interruptions.set(taskId, interruption);
+    }
+  };
 }
 
-/** Reviewer Session options shared by every task of one fan-out. */
-function sharedReviewerOptions(execution: ReviewTaskExecution, runGroupId: string) {
+function sharedReviewerOptions(execution: PreparedReview, runGroupId: string, signal: AbortSignal) {
+  const { authorizedAuxiliaryModels, dependencyBootstrapConfigured, request, workspace } =
+    execution;
   const {
-    authorizedAuxiliaryModels,
     reviewerWebTools,
     recoveryModel,
     recoveryModelId,
     registry,
-    audit,
-    dependencyBootstrapConfigured,
-  } = execution;
+    auditStore,
+    secondOpinion,
+    providerAuthority,
+    projectTrusted,
+  } = request;
   return {
-    cwd: execution.workspaceCwd,
-    secondOpinion: execution.secondOpinion,
+    cwd: workspace.cwd,
+    secondOpinion,
+    providerAuthority,
+    projectTrusted,
     snapshot: execution.snapshot,
-    reviewerCodemodeEnabled: execution.reviewerCodemodeEnabled ?? false,
+    reviewerCodemodeEnabled: request.reviewerCodemodeEnabled ?? false,
     ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
-    ...(reviewerWebTools ? { reviewerWebTools } : {}),
-    ...(recoveryModel ? { recoveryModel } : {}),
-    ...(recoveryModelId ? { recoveryModelId } : {}),
-    ...(registry ? { registry } : {}),
-    providerAuthority: execution.providerAuthority,
-    projectTrusted: execution.projectTrusted,
+    reviewerWebTools,
+    recoveryModel,
+    recoveryModelId,
+    registry,
+    audit: auditStore ? { store: auditStore, workspaceReceipt: workspace.receipt } : undefined,
+    dependencyBootstrapConfigured,
     inspectionConfig: execution.inspectionConfig,
-    ...(audit ? { audit } : {}),
-    ...(dependencyBootstrapConfigured ? { dependencyBootstrapConfigured } : {}),
-    signal: execution.signal,
+    signal,
     runGroupId,
   };
 }
 
 /** Workspace facts for one task's packet, with the instruction files its Review Mode carries. */
 function taskPacketWorkspace(
-  execution: ReviewTaskExecution,
+  execution: PreparedReview,
   task: ReviewTask,
 ): { packetWorkspace: ReviewPacketWorkspace; indexedInstructionPaths: string[] } {
-  const { targetDiff, instructionFiles } = execution;
+  const {
+    workspace: { targetDiff },
+    instructionFiles,
+  } = execution;
   const files = instructionFiles ? instructionFilesForMode(instructionFiles, task.mode) : undefined;
-  const continuation = execution.continuation?.tasks.get(task.id);
+  const continuation = execution.request.continuation?.tasks.get(task.id);
   const criteriaChanges = execution.criteriaChanges?.get(task.id);
   return {
     packetWorkspace: {
@@ -181,14 +137,16 @@ function taskPacketWorkspace(
       reconciliationTargets: continuation?.reconciliationTargets,
       accepted: continuation?.predecessor.result.accepted,
       ...(criteriaChanges !== undefined ? { criteriaChanges } : {}),
-      ...(execution.continuation ? { sharedContextPreserved: true } : {}),
+      ...(execution.request.continuation ? { sharedContextPreserved: true } : {}),
     },
     indexedInstructionPaths: files?.indexed.map((file) => file.path) ?? [],
   };
 }
 
 function taskInvocation(input: {
-  readonly execution: ReviewTaskExecution;
+  readonly execution: PreparedReview;
+  readonly captureContext: boolean;
+  readonly batch?: ReviewExecutionBatch;
   readonly reviewerOptions: ReturnType<typeof sharedReviewerOptions> & {
     model: ReviewModelSelection;
     requestedThinkingLevel: ReviewThinkingLevel;
@@ -213,7 +171,7 @@ function taskInvocation(input: {
     onProgress,
   } = input;
   const verification = execution.verifications?.get(task.id);
-  const resume = execution.continuation?.resume?.inspection;
+  const resume = execution.request.continuation?.resume?.inspection;
   return {
     ...reviewerOptions,
     verification,
@@ -221,27 +179,28 @@ function taskInvocation(input: {
     task,
     prompt: packet.prompt,
     resume,
-    context: resume?.context ?? execution.continuation?.tasks.get(task.id)?.baseContext,
+    context: resume?.context ?? execution.request.continuation?.tasks.get(task.id)?.baseContext,
     ...reconciliationInput(reconciliation),
-    ...(execution.onTaskContext ? { captureContext: true } : {}),
+    ...(input.captureContext ? { captureContext: true } : {}),
     packetContainsTarget: packet.packetContainsTarget,
     targetDiffPath: task.mode === "change" ? packetWorkspace.targetDiff?.path : undefined,
     packetHash: packet.packetHash,
     ...(knownInstructionPaths.length > 0 ? { knownInstructionPaths } : {}),
     ...(indexedInstructionPaths.length > 0 ? { indexedInstructionPaths } : {}),
-    runKey: execution.batch?.runKeys.get(task.id),
+    runKey: input.batch?.runKeys.get(task.id),
     onProgress,
   };
 }
 
 function settleReviewTask(
-  execution: ReviewTaskExecution,
+  execution: PreparedReview,
+  batch: ReviewExecutionBatch | undefined,
   taskResult: ReviewTaskResult,
   recovery?: ReviewPilotRecoveryObservation,
 ): ReviewTaskResult {
   applyTaskCriteriaChanges(execution, taskResult);
   try {
-    execution.batch?.onTaskResult?.(taskResult);
+    batch?.onTaskResult?.(taskResult);
   } catch {
     // Result observers cannot change review execution semantics.
   }
@@ -251,23 +210,26 @@ function settleReviewTask(
 
 /** Run all caller-defined tasks concurrently against one already-frozen Review Workspace. */
 export async function executeReviewTasks(
-  execution: ReviewTaskExecution,
+  execution: PreparedReview,
+  control: ExecutePreparedReviewControl,
 ): Promise<ReviewTaskResult[]> {
-  const { snapshot, scope, instructionFiles, batch } = execution;
-  const reviewerThinkingLevel = execution.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
+  const { snapshot, scope, instructionFiles, request } = execution;
+  const { batch } = control;
+  const onTaskContext = contextCapture(execution);
+  const reviewerThinkingLevel = request.reviewerThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
   const review = normalizeReviewInput(execution.review);
   const runGroupId = batch?.batchId ?? randomUUID();
-  const progress = createExecutionProgress(execution, review);
+  const progress = createExecutionProgress(execution, review, control.onUpdate);
   progress.start();
-  const { signal, finish } = reviewTaskGroup(execution.signal);
-  const reviewerOptions = sharedReviewerOptions({ ...execution, signal }, runGroupId);
+  const { signal, finish } = reviewTaskGroup(control.signal);
+  const reviewerOptions = sharedReviewerOptions(execution, runGroupId, signal);
   // Only the embedded root file is known; headless Orientation still delivers indexed files.
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
   return finish(
     review.tasks.map(async (task) => {
-      const model = execution.taskModels?.get(task.id) ?? execution.model;
+      const model = request.taskModels?.get(task.id) ?? request.reviewerModel;
       const requestedThinkingLevel =
-        execution.taskThinkingLevels?.get(task.id) ?? reviewerThinkingLevel;
+        request.taskThinkingLevels?.get(task.id) ?? reviewerThinkingLevel;
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
       const packet =
         execution.verifications?.get(task.id)?.packet ??
@@ -301,6 +263,8 @@ export async function executeReviewTasks(
           }
         : undefined;
       const invocation = taskInvocation({
+        batch,
+        captureContext: Boolean(onTaskContext),
         execution,
         reviewerOptions: { ...reviewerOptions, model, requestedThinkingLevel },
         task,
@@ -313,22 +277,22 @@ export async function executeReviewTasks(
       });
       const settle = (result: ReviewTaskResult) => {
         progress.taskSettled(result);
-        return settleReviewTask(execution, result, pilotRecovery?.recovery);
+        return settleReviewTask(execution, batch, result, pilotRecovery?.recovery);
       };
       try {
         const result = await measurePilotTask(execution.pilot, task.id, () =>
           pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation),
         );
-        execution.onTaskContext?.(
+        onTaskContext?.(
           task.id,
-          result.kind === "success" && !execution.secondOpinion ? result.context : undefined,
+          result.kind === "success" && !request.secondOpinion ? result.context : undefined,
           result.interruption,
         );
         const taskResult = toTaskResult(task, packet.packetHash, result, reconciliation);
         debugSummary(taskResult, result.reviewerExtensionSetStatus, result.instructionFileUsage);
         return settle(taskResult);
       } catch {
-        execution.onTaskContext?.(task.id, undefined);
+        onTaskContext?.(task.id, undefined);
         const taskResult = unexpectedTaskResult({
           task,
           packetHash: packet.packetHash,
