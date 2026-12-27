@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { configureDebugRegistry, subscribeDebugPersistence } from "@mrclrchtr/supi-core/debug";
 import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
@@ -143,6 +144,33 @@ async function verify(child: ControlledChild, fields: Record<string, unknown>) {
   await submitVerification(child, fields);
   child.finish("Checked tracked.txt");
 }
+
+it.each([false, true])(
+  "announces a retrospective during Fix Verification only when recordable: %s",
+  async (recordable) => {
+    const { next } = await initialReview();
+    configureDebugRegistry({ enabled: true, agentRunRetrospectivesEnabled: true });
+    const detach = recordable ? subscribeDebugPersistence(vi.fn()) : undefined;
+    try {
+      const { child, pending } = await next("C");
+      const inputs = sdk.createAgentSession.mock.calls.at(-1)?.[0];
+      const prompt = inputs.resourceLoader.getSystemPrompt();
+      expect(prompt).toContain("Fix Verification");
+      expect(prompt).not.toContain("Review Follow-up");
+      expect(/retrospective/i.test(prompt)).toBe(recordable);
+      inspectTarget(child, "tracked.txt", "C\n");
+      await verify(child, {});
+      await pending;
+      if (recordable) {
+        await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
+        child.finish("Retrospective complete");
+      }
+    } finally {
+      detach?.();
+      configureDebugRegistry({ enabled: false, agentRunRetrospectivesEnabled: false });
+    }
+  },
+);
 
 it("validates caller claims before dispatch and passes them to the reviewer without closing F1", async () => {
   const { current, original } = await initialReview();

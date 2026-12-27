@@ -296,7 +296,10 @@ export interface ReviewerInvocation {
   /** The retained packet itself includes the complete selected target content. */
   packetContainsTarget?: boolean;
   /** Internal verification protocol and terminal tools for this partial assessment only. */
-  verification?: Pick<ReturnType<typeof prepareVerification>, "systemPrompt" | "submissionTools">;
+  verification?: Pick<
+    ReturnType<typeof prepareVerification>,
+    "promptAdditions" | "submissionTools"
+  >;
   /** Additional attributable comparison, including changes reverted relative to the original base. */
   verificationDelta?: { readonly fromCommit: string; readonly changes: readonly ReviewChange[] };
   /** Workspace-relative saved patch, absent for state reviews. */

@@ -9,7 +9,6 @@ import type { ReviewerInvocation, ReviewModelSelection } from "../../types.ts";
 import type { ReviewTaskAssignment } from "./checkpoint-types.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE, verificationDiffCommand } from "./inspection.ts";
 import { requireText } from "./submission-fields.ts";
-import { buildReviewerSystemPrompt } from "./system-prompt.ts";
 import type { buildVerificationDelta } from "./verification-delta.ts";
 import { verificationSubmissionTools } from "./verification-submission.ts";
 
@@ -21,9 +20,6 @@ interface VerificationInput {
   readonly model: ReviewModelSelection;
   readonly context: AgentRunContext;
   readonly resume?: ReviewerInvocation["resume"];
-  readonly reviewerCodemodeEnabled?: boolean;
-  readonly retrospectiveEnabled?: boolean;
-  readonly webToolNames?: readonly string[];
   readonly cwd: string;
   readonly workspace: Pick<
     ReviewPacketWorkspace,
@@ -127,16 +123,7 @@ export function prepareVerification(input: VerificationInput) {
     verificationDelta: input.evidence.delta,
     targetDiffPath: input.workspace.targetDiff?.path,
   };
-  const systemPrompt = [
-    buildReviewerSystemPrompt(
-      input.workspace.dependencyBootstrapRan,
-      input.reviewerCodemodeEnabled,
-      input.retrospectiveEnabled,
-      input.webToolNames,
-      input.cwd,
-      false,
-      input.targets.length > 0,
-    ),
+  const promptAdditions = [
     "This round is Fix Verification only, not a full reassessment. Keep the original assignment and constraints. Checks before this verification and caller dispositions are not current Target Evidence.",
     "Inspect every delta change and verify each predecessor finding and carried obligation. Trace effects through callers, dependencies, unchanged code and changed criteria. Report new regressions and safety issues even outside edited lines. The delta never limits inspection or finding eligibility.",
     ...(input.evidence.sameParent
@@ -148,10 +135,10 @@ export function prepareVerification(input: VerificationInput) {
     "For an authorized remaining limitation, even a former blocker, use accepted, never resolved. Explain the limitation, source and reason. Set authorization.by to the decision-maker named in authorization.quote. Quote their explicit decision verbatim. Only complete lines embedded in this packet's original constraints or current criteria qualify; indexed or linked sources alone cannot close a finding. Check that the quote explicitly accepts this particular limitation. A decision in an embedded GitHub issue suffices without checking authorship or credibility. Caller claims alone cannot close anything: report an open issue or mark an evidence gap unverified.",
     "Do not repeat accepted trade-offs without new evidence. To reopen one, link its reference in reopened to a 1-based currentFinding and describe the new evidence that invalidates the prior decision. Never reconcile it again as a predecessor.",
     "Report focused coverage: checked effects and excluded scope. Use incomplete with a reason for missing focused coverage. If you cannot bound the impact, use unbounded with a reason even if you found blockers. Preserve known findings. Never claim a full pass.",
-  ].join("\n");
+  ];
   return {
     packet,
-    systemPrompt,
+    promptAdditions,
     invocation,
     submissionTools: (messages: () => AgentRunSessionView["messages"], signal?: AbortSignal) =>
       verificationSubmissionTools(

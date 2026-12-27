@@ -51,9 +51,6 @@ export async function prepareVerifications(
         context: input.continuation?.resume?.inspection.context ?? task.baseContext,
         resume: input.continuation?.resume?.inspection,
         cwd: workspace.cwd,
-        reviewerCodemodeEnabled: input.reviewerCodemodeEnabled,
-        retrospectiveEnabled: Boolean(input.registry),
-        webToolNames: input.reviewerWebTools?.toolNames,
         workspace: {
           dependencyBootstrapRan: Boolean(input.bootstrapCommand?.trim()),
           targetDiff: workspace.targetDiff,

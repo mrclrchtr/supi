@@ -2,26 +2,27 @@ import type { ReviewerInvocation } from "../../types.ts";
 import { REVIEW_CHILD_TOOL_SPECS } from "./child-tools.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 
-/** Select the protocol for verification, a full review, or continuing an interrupted inspection. */
+/** Compose the shared protocol, Fix Verification additions and any resume instructions. */
 export function reviewerProtocolPrompt(
   invocation: ReviewerInvocation,
   retrospective: boolean,
   webTools: readonly string[],
 ): string {
-  const protocol =
-    invocation.verification?.systemPrompt ??
+  const protocol = [
     buildReviewerSystemPrompt(
       invocation.dependencyBootstrapConfigured,
       invocation.reviewerCodemodeEnabled,
       retrospective,
       webTools,
       invocation.cwd,
-      Boolean(invocation.context && !invocation.resume),
+      Boolean(invocation.context && !invocation.resume && !invocation.verification),
       Boolean(invocation.reconciliation?.targets.length),
-    );
-  if (!invocation.resume) return protocol;
+    ),
+    ...(invocation.verification?.promptAdditions ?? []),
+  ];
+  if (!invocation.resume) return protocol.join("\n");
   return [
-    protocol,
+    ...protocol,
     "Resume inspection of the same frozen assignment. Evidence delivered since its Reviewer Packet remains current. Earlier observations, partial conclusions and test claims are not Target Evidence.",
     ...(invocation.resume.followUp && !invocation.verification
       ? [
