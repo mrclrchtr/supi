@@ -43,7 +43,7 @@ return await tools.bash_batch({
 });
 ```
 
-When a batch finishes, the compact view shows individual command outcomes, prioritizing failures when space is limited. Consecutive identical batches merge only when their outcomes match. SuPi keeps statuses for the last 256 batches in memory, without command text or output. After reload, session restore or eviction, only the batch tool's status is available. A successful batch call does not guarantee every command succeeded.
+When a batch finishes, the compact view shows individual command outcomes, prioritizing failures when space is limited. Consecutive identical batches merge only when their outcomes match. SuPi keeps commands, labels and statuses for the last 256 batches in session memory, but not command output. This lets the compact view show labels or commands even when Pi clips the batch preview. For clipped previews, the view shows `commands unavailable` while the batch runs and after reload, session restore or eviction. A successful batch call does not guarantee every command succeeded.
 
 Use labels and timeouts in seconds to distinguish longer checks. Commands run concurrently, so keep dependent operations and writes to the same files separate.
 

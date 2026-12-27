@@ -253,7 +253,7 @@ describe("codemode compact renderer", () => {
     const args = JSON.stringify({ commands });
     const history = new BatchHistory();
     const nested = ["ok", "again", "failed", "other"].map((id) => {
-      history.remember(id, {
+      history.remember(id, commands, {
         results: commands.map((_, index) => ({
           index,
           status: "executed",
@@ -271,9 +271,34 @@ describe("codemode compact renderer", () => {
     expect(renderCalls(nested).join("\n")).not.toContain("exit 7");
   });
 
+  it("distinguishes commands and labels beyond identical clipped previews", () => {
+    const history = new BatchHistory();
+    const nested = ["first", "repeat", "different", "renamed"].map((id) => {
+      const commands = [
+        `echo ${"x".repeat(220)}`,
+        {
+          command: id === "first" || id === "repeat" ? "git status" : "git diff",
+          label: id === "renamed" ? "Diff" : "Check",
+        },
+      ];
+      history.remember(id, commands, {
+        results: commands.map((_, index) => ({ index, status: "executed", exit_code: 0 })),
+      });
+      return {
+        id,
+        name: "bash_batch",
+        status: "ok",
+        args: JSON.stringify({ commands }).slice(0, 200),
+      };
+    });
+    const lines = renderCalls(nested, history);
+    expect(lines[0]).toContain("×2");
+    expect(lines.filter((line) => line.includes("bash_batch"))).toHaveLength(3);
+  });
+
   it("keeps the failure count and exit code visible in 18 inner columns", () => {
     const history = new BatchHistory();
-    history.remember("narrow", {
+    history.remember("narrow", ["first", "second"], {
       results: [
         { index: 0, status: "executed", exit_code: 7 },
         { index: 1, status: "executed", exit_code: 0 },
@@ -299,9 +324,13 @@ describe("codemode compact renderer", () => {
     expect(rows?.[1]).toContain("exit 7");
   });
 
-  it("warns in the header and identifies clipped commands by position", () => {
+  it("warns in the header and shows labels and commands beyond the preview", () => {
     const history = new BatchHistory();
-    history.remember("clipped", {
+    const commands = [
+      { command: `echo ${"x".repeat(220)}`, label: "Long check" },
+      ...Array.from({ length: 8 }, (_, i) => `check ${i}\nexit 3`),
+    ];
+    history.remember("clipped", commands, {
       results: Array.from({ length: 9 }, (_, index) => ({
         index,
         status: "executed",
@@ -312,7 +341,12 @@ describe("codemode compact renderer", () => {
     const ctx = context();
     const header = renderers.renderCall?.({ code: "" }, theme, ctx);
     const calls = [
-      { name: "bash_batch", status: "ok", id: "clipped", args: '{"commands":["incomplete' },
+      {
+        name: "bash_batch",
+        status: "ok",
+        id: "clipped",
+        args: JSON.stringify({ commands }).slice(0, 200),
+      },
     ];
     const rows = renderers
       .renderResult?.(
@@ -323,7 +357,8 @@ describe("codemode compact renderer", () => {
       )
       .render(200);
     expect(header?.render(200)[0]).toContain("[warning]⚠");
-    expect(rows?.join("\n")).toMatch(/Command 1.*exit 3/);
+    expect(rows?.join("\n")).toMatch(/Long check.*exit 3/);
+    expect(rows?.join("\n")).toMatch(/check 0 ↵ exit 3.*exit 3/);
     expect(rows?.at(-1)).toContain("2 more");
   });
 

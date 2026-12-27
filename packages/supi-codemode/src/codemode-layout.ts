@@ -61,7 +61,7 @@ export function statusLine(
       call.status === "cancelled" ||
       (call.name === "bash_batch" &&
         call.id &&
-        params.history.get(call.id)?.some((status) => status !== 0)),
+        params.history.get(call.id)?.outcomes.some((status) => status !== 0)),
   );
   const [color, icon, word]: [ThemeColor, string, string] = partial
     ? ["warning", "…", "Running"]

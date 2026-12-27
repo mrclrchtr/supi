@@ -7,10 +7,11 @@
  * hand off to Pi's own renderer so nothing is hidden. Only a `codemode` tool
  * with Pi's `{ code: string }` input is affected; other tools keep their renderer.
  */
+import { isDeepStrictEqual } from "node:util";
 import type { ExtensionAPI, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { RUNNING_PREVIEW, type RunningPreviewState } from "@mrclrchtr/supi-core/running-preview";
-import { batchCommands, callDetail, text } from "./codemode-call-detail.ts";
+import { batchCommand, batchCommands, callDetail, text } from "./codemode-call-detail.ts";
 import {
   CODEMODE_VIEW_DEFAULTS,
   loadCodemodeViewConfig,
@@ -242,19 +243,31 @@ function groupDetail(
   history?: BatchHistory,
 ): Pick<CallGroup, "detail" | "commands" | "outcomes" | "failedCommands"> {
   if (call.name !== "bash_batch") return { detail: callDetail(call.args, call.name, cwd) };
-  const outcomes = call.id && call.status !== "running" ? history?.get(call.id) : undefined;
-  const commands = batchCommands(call.args) ?? outcomes?.map((_, index) => `Command ${index + 1}`);
-  const failedCommands = outcomes?.filter((status) => status !== 0).length ?? 0;
+  const entry = call.id && call.status !== "running" ? history?.get(call.id) : undefined;
+  const commands = entry?.commands.map(batchCommand) ?? batchCommands(call.args);
+  const failedCommands = entry?.outcomes.filter((status) => status !== 0).length ?? 0;
   const count = commands?.length;
   const summary = count
     ? `${count} ${count === 1 ? "command" : "commands"}`
     : "commands unavailable";
   return {
     commands,
-    outcomes,
+    outcomes: entry?.outcomes,
     failedCommands,
     detail: failedCommands ? `${summary} · ${failedCommands} failed` : summary,
   };
+}
+
+/** Identical previews and labels can hide different commands. */
+function sameBatch(
+  previous: NestedCall | undefined,
+  call: NestedCall,
+  history?: BatchHistory,
+): boolean {
+  if (previous?.args !== call.args) return false;
+  const before = previous.id ? history?.get(previous.id) : undefined;
+  const current = call.id ? history?.get(call.id) : undefined;
+  return isDeepStrictEqual(before?.commands, current?.commands);
 }
 
 /** Merge consecutive identical calls; order is preserved and durations are summed. */
@@ -268,8 +281,9 @@ export function groupCalls(calls: NestedCall[], cwd = "", history?: BatchHistory
       last &&
       last.name === call.name &&
       last.detail === info.detail &&
-      last.outcomes?.join() === info.outcomes?.join() &&
-      (call.name !== "bash_batch" || calls[index - 1]?.args === call.args) &&
+      isDeepStrictEqual(last.outcomes, info.outcomes) &&
+      (call.name !== "bash_batch" ||
+        (info.commands && sameBatch(calls[index - 1], call, history))) &&
       last.status === call.status &&
       last.error === error
     ) {

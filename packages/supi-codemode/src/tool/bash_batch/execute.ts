@@ -19,7 +19,7 @@ export const executeBatch =
         refused: isError && durationMs === undefined && !signal?.aborted,
       };
     });
-    history?.remember(id, batch);
+    history?.remember(id, commands, batch);
     return batchToolResult(batch);
   };
 

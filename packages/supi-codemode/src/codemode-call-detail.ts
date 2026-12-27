@@ -71,16 +71,19 @@ export function batchCommands(args: string): string[] | undefined {
   }
   const commands = (parsed as Args | null)?.commands;
   if (!Array.isArray(commands) || !commands.length) return undefined;
-  return commands.map((entry) => {
-    const value = typeof entry === "string" ? entry : (text(entry?.label) ?? entry?.command);
-    if (typeof value !== "string") return "…";
-    return (
-      value
-        .trim()
-        .replaceAll(/\r\n?|\n/g, " ↵ ")
-        .replaceAll(/[\p{Cc}]+/gu, " ") || "…"
-    );
-  });
+  return commands.map(batchCommand);
+}
+
+/** Use the same single-line description for Pi previews and retained batch inputs. */
+export function batchCommand(entry: string | { label?: string; command: string }): string {
+  const value = typeof entry === "string" ? entry : (text(entry?.label) ?? entry?.command);
+  if (typeof value !== "string") return "…";
+  return (
+    value
+      .trim()
+      .replaceAll(/\r\n?|\n/g, " ↵ ")
+      .replaceAll(/[\p{Cc}]+/gu, " ") || "…"
+  );
 }
 
 /** Pi clips the serialized arguments with "...". Decode only a leading path, never edit or file content. */

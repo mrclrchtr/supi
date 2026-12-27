@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.0.1]
+
+- Completed Bash batches now show labels or commands instead of numbered placeholders when Pi clips the preview. Batches with different commands no longer merge just because their previews match.
+
 ## [23.0.0]
 
 - Running previews now show elapsed time. Compact rows keep file paths readable when arguments are clipped and prioritize Bash batch failure counts in narrow terminals.

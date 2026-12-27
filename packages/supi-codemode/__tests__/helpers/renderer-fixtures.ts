@@ -12,7 +12,7 @@ function batchFixture(failed: boolean, running = false) {
       const args = JSON.stringify({ commands });
       const history = new BatchHistory();
       const id = "demo/1";
-      history.remember(id, {
+      history.remember(id, commands, {
         results: commands.map((_, index) => ({
           index,
           status: "executed",
