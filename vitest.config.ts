@@ -67,10 +67,13 @@ const unitPool = "threads";
 
 // Every option lives here: Vitest runs from the repository root and ignores package-level configs.
 const landExclusions =
-  !process.env.CI && process.env.DEVKIT_LAND_ACTIVE === "1" && process.env.DEVKIT_LAND_METRICS_FILE
-    ? (process.env.SUPI_LAND_EXCLUDE?.split(":") ?? [])
+  !process.env.CI &&
+  process.env.DEVKIT_LAND_ACTIVE === "1" &&
+  process.env.DEVKIT_LAND_METRICS_FILE &&
+  process.env.SUPI_LAND_REMAINDER === "1"
+    ? ["packages/supi-tree-sitter/**"]
     : [];
-delete process.env.SUPI_LAND_EXCLUDE;
+delete process.env.SUPI_LAND_REMAINDER;
 
 export default defineConfig({
   test: {

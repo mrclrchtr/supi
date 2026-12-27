@@ -69,7 +69,7 @@ A failed `--each` check needs a correction in the offending commit, not a new ti
 
 ## Local capacity pilot
 
-Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm exec devkit land --expect 1`. First put a Pitchfork build supporting `pitchfork exec` on PATH and check `pnpm exec devkit capacity status`. Use the same user supervisor and state directory across projects. The joint trial needs a live CPU budget of 14. Do not change personal settings or restart a busy supervisor to make a run fit.
+Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm exec devkit land --expect 1`. First put Pitchfork 2.40.0 or later on PATH and check `pnpm exec devkit capacity status`. Use the same user supervisor and state directory across projects. The joint trial needs a live CPU budget of 14. Do not change personal settings or restart a busy supervisor to make a run fit.
 
 - Full local `test`, `test:ai`, `test:all` and `test:all:ai` runs each request 6 units once, including through check, verify and Land. This is not a worker count; reserved runs report their resolved Vitest worker limit through `DEVKIT_CAPACITY_WORKERS`. Reporter and output options still reserve. The all suite keeps its reservation through the servers group.
 - CI, focused runs (files, projects, names, tags or shards), watch, policy, profiling and server-only scripts bypass admission. Direct Vitest calls also bypass it. Use the scripts for the pilot, not a second reservation around them. Use `pnpm check` or `pnpm check:ai` for live notices outside Land; raw hk can buffer them.
@@ -77,18 +77,12 @@ Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm
 - If the budget is missing or a wait times out, inspect `pnpm exec devkit capacity status` and fix the supervisor or wait for holders to finish. Admission waits at most ten minutes; an earlier enclosing deadline still applies. Use Ctrl-C to cancel a waiter. After SIGTERM a cancelled entry can remain visible until capacity frees up; check the queue before retrying. After SIGKILL or supervisor loss, check for surviving workers before retrying: reservations are cooperative.
 - Review like profiles with `pnpm exec devkit capacity stats --days 14 --json` after 20 complete observations. Keep the pilot opt-in until the joint measurements and release requirements in [#861](https://github.com/mrclrchtr/supi/issues/861) are met.
 
-## Local Land test selection
+## Local test reuse
 
-Only the final local Land check may omit individual slow Agent and Review integration files listed in `scripts/local-check.mjs`. It compares local main to HEAD, including both sides of renames. Root and docs Markdown are independent; package changes run the slow files for each affected package and its consumers, including transitive development dependencies. Keep subprocess and fixture dependencies declared. Manifest changes, unknown paths and failed selection run the full landing suite.
-
-Use `pnpm test:ai` directly for the full landing suite. CI, explicit filters, profiling, server checks and capacity admission are unchanged.
-
-### Local test reuse
-
-Only the final local Land check splits out the fixed `supi-tree-sitter` group. Inside the same capacity reservation, hk runs that group first on a miss, then Vitest runs the uncached remainder with the usual Land exclusions. A failure stops the sequence. A hit skips only the group, not policies or other packages. Do not rely on hits between worktrees.
+Only the final local Land check splits out the fixed `supi-tree-sitter` group. Inside the same capacity reservation, hk runs that group first on a miss, then Vitest runs the uncached remainder of the full suite. A failure stops the sequence. A hit skips only the group, not policies or other packages. Do not rely on hits between worktrees.
 
 - Update `land-tree-sitter` cache inputs in `hk.pkl` alongside new readers, including transitive dependencies, fixtures, subprocess inputs, WASM and shared setup. Keep diff-dependent selection out of the cached group. Caller environment alone does not distinguish scopes.
-- Use `HK_CACHE=0` for fresh verification, including after changing local tools or environment outside the tracked inputs. This disables reuse, not Land's slow-file selection. CI disables caching and runs the regular suite once.
+- Use `HK_CACHE=0` for fresh verification, including after changing local tools or environment outside the tracked inputs. CI disables caching and runs the regular suite once.
 - A missed input can leave a stale pass on local main ([ADR 0036](../adr/0036-local-test-reuse.md)). Disable caching for the group on a known gap until the declaration and regression coverage are fixed.
 
 ## Profiling test cost

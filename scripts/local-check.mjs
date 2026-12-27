@@ -1,7 +1,7 @@
-import childProcess, { spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
+import { closeSync, openSync, readSync, rmSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -78,101 +78,8 @@ async function resolveWorkerLimit(profile, args, env) {
   }
 }
 
-// Individual integration files above 5 s in CI run 50263407018. New tests run by default.
-const slowFiles = {
-  "supi-agent": ["worktree-delegation"],
-  "supi-review": [
-    "background-review",
-    "background-review-collection",
-    "background-review-lifecycle",
-    "background-review-visibility",
-    "review-feedback-report",
-    "review-follow-up",
-    "review-follow-up-background",
-    "review-follow-up-change",
-    "review-follow-up-criteria",
-    "review-follow-up-multi-task",
-    "review-follow-up-production",
-    "review-follow-up-reconciliation",
-    "review-pilot-measurement",
-    "review-pilot-recovery",
-    "review-scope",
-    "review-workflow",
-    "verification-delta",
-  ],
-};
-
-/** Include test helpers and child-process dependencies, not just imports visible to Vitest. */
-function affected(pkg, changed, seen = new Set()) {
-  if (changed.has(pkg)) return true;
-  if (seen.has(pkg)) return false;
-  seen.add(pkg);
-  const manifest = JSON.parse(readFileSync(`packages/${pkg}/package.json`, "utf8"));
-  const deps = {
-    ...manifest.dependencies,
-    ...manifest.devDependencies,
-    ...manifest.peerDependencies,
-    ...manifest.optionalDependencies,
-  };
-  return Object.keys(deps).some(
-    (name) => name.startsWith("@mrclrchtr/supi-") && affected(name.split("/")[1], changed, seen),
-  );
-}
-
-/** Only Land's final check has a rebased, committed range. */
 function finalLand(env) {
   return !env.CI && env.DEVKIT_LAND_ACTIVE === "1" && !!env.DEVKIT_LAND_METRICS_FILE;
-}
-
-/** Keep both sides of renames when determining affected packages. */
-function landChanges(env) {
-  if (!finalLand(env)) return null;
-  try {
-    const diff = childProcess.execFileSync(
-      "git",
-      ["diff", "--name-only", "-z", "--no-renames", "refs/heads/main", "HEAD", "--"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    );
-    const paths = diff.split("\0").filter(Boolean);
-    return paths.length ? paths : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Only skip known independent trees. New paths and root tooling changes require OpenTofu. */
-export function needsTerraform(env) {
-  const paths = landChanges(env);
-  return (
-    !paths ||
-    paths.some(
-      (path) =>
-        !/^(?:packages|docs|skills|assets|screenshots|scripts\/__tests__)\//.test(path) &&
-        !/^(?:[^/]+\.md|vitest\.config\.ts|scripts\/test-profile\.mjs)$/.test(path),
-    )
-  );
-}
-
-function landExclusions(env) {
-  const paths = landChanges(env);
-  if (!paths) return [];
-  try {
-    const changed = new Set();
-    for (const path of paths) {
-      if (/^(docs\/.*|[^/]+)\.md$/.test(path)) continue;
-      const match = /^packages\/(supi-[a-z-]+)\/(.+)$/.exec(path);
-      if (!match || match[2] === "package.json" || !existsSync(`packages/${match[1]}/package.json`))
-        return [];
-      changed.add(match[1]);
-    }
-    return Object.entries(slowFiles).flatMap(([pkg, files]) =>
-      affected(pkg, changed)
-        ? []
-        : files.map((file) => `packages/${pkg}/__tests__/integration/${file}.test.ts`),
-    );
-  } catch {
-    return [];
-  }
 }
 
 /** Command and environment for a single suite, including both worker groups for test:all. */
@@ -181,21 +88,19 @@ export async function vitestInvocation(profile, args, env) {
   if (profile === "land") profile = "test:ai";
   const run = ["node_modules/vitest/vitest.mjs", "run", ...profiles[profile], ...args];
   // The selection belongs to this invocation only, never to a parent shell or check.
-  if (env.SUPI_LAND_EXCLUDE !== undefined) {
+  if (env.SUPI_LAND_REMAINDER !== undefined) {
     env = { ...env };
-    delete env.SUPI_LAND_EXCLUDE;
+    delete env.SUPI_LAND_REMAINDER;
   }
   if (profile === "test:ai" && !args.length) {
     if (!env.CI && env.DEVKIT_LAND_FAILURE_REPORT) {
       run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
     }
-    const exclusions = landExclusions(env);
     if (split) {
       // Wrap both executions in the same capacity reservation, even on a cache hit.
       run.unshift("scripts/local-check.mjs", "land-groups");
-      exclusions.push("packages/supi-tree-sitter/**");
+      env = { ...env, SUPI_LAND_REMAINDER: "1" };
     }
-    if (exclusions.length) env = { ...env, SUPI_LAND_EXCLUDE: exclusions.join(":") };
   }
   if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
   const workers = await resolveWorkerLimit(profile, args, env);
@@ -279,17 +184,12 @@ async function launch(program, args, env) {
 if (import.meta.main) {
   const [profile, ...args] = process.argv.slice(2);
   if (profile === "land-groups") {
-    // Only the remainder may inherit the diff-dependent exclusions. Stop on failure
-    // so the second reporter never overwrites the first group's diagnostics.
+    // Stop on failure so the second reporter never overwrites the first group's diagnostics.
     // Nested hk must not replace the outer check's private step logs.
-    const { SUPI_LAND_EXCLUDE, HK_OUTPUT_DIR, ...env } = process.env;
+    const { SUPI_LAND_REMAINDER, HK_OUTPUT_DIR, ...env } = process.env;
     process.exitCode =
       (await launch("hk", ["run", "land-tree-sitter", "--all"], env)) ||
       (await launch(process.execPath, args, process.env));
-  } else if (profile === "terraform") {
-    if (needsTerraform(process.env)) {
-      process.exitCode = await launch("pnpm", ["-s", "terraform:check"], process.env);
-    }
   } else if (profile === "check") {
     process.exitCode = await withProgress(process.env, (env) =>
       launch("mise", ["exec", "--", "hk", "check", "--all", ...args], env),

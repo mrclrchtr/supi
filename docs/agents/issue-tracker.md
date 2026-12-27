@@ -7,13 +7,13 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI except for
 - **Create an issue**: `gh issue create --title "..." --body-file - <<'EOF'`, with the body on the following lines and a closing `EOF` line. Pass every multi-line or Markdown text through `--body-file -` and a quoted heredoc: agent shell tools on macOS run `/bin/bash` 3.2, which fails on an apostrophe in a heredoc inside `--body "$(cat <<'EOF' … )"`.
 - **Read an issue**: `gh issue view <number> --json number,title,state,body,labels,comments --jq '.number, .title, .state, .labels[].name, .body, (.comments[] | .author.login, .body)'`. Print fields separately so long-line limits do not hide comments. Without a TTY, `--comments` prints only the comments, and nothing for an issue without comments.
 - **List issues**: `gh issue list --state open --json number,title,labels --jq '.[] | [.number, .title, (.labels | map(.name) | join(", "))] | @tsv'` with appropriate `--label` and `--state` filters. Read individual issues for bodies and comments.
-- **Before claiming**: `gh api repos/<owner>/<repo>/issues/<n> --jq '{labels: [.labels[].name], openBlockers: .issue_dependencies_summary.blocked_by}'`. Proceed only if `claimed` is absent and `openBlockers` is `0`.
+- **Before claiming**: `gh api repos/<owner>/<repo>/issues/<n> --jq '{labels: [.labels[].name], openBlockers: .issue_dependencies_summary.blocked_by}'`. Stop if either result is unknown, `claimed` is present or `openBlockers` is not `0`.
 - **Claim an issue**: `gh issue edit <n> --add-label claimed --add-assignee @me`.
 - **Comment on an issue**: `gh issue comment <number> --body-file - <<'EOF'`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."` for a one-line comment; `gh issue close` has no `--body-file`, so post a longer comment with `gh issue comment` first.
 - **Link a sub-issue**: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>`
-- **Add a blocking edge**: `gh api --method POST repos/<owner>/<repo>/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
+- **Add a blocking edge**: Use native dependencies even across repositories. For multi-level planning, see [Inspect a blocker chain](https://github.com/mrclrchtr/devkit/blob/main/docs/reference/github.md#inspect-a-blocker-chain). `gh api --method POST repos/<owner>/<repo>/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
 
 Both `gh api --method POST` calls take the issue's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`), not the `#number` or `node_id`.
 
@@ -89,6 +89,7 @@ Work lands on `main` without a pull request; see "Development model" in the root
 
 - Earlier commits of a ticket use a `Refs #<n>` footer. The last commit uses `Closes #<n>` instead.
 - Close the issue by hand with `gh issue close` once its work has landed on local `main`. Do not wait for the push: the maintainer pushes `main` in batches. Before closing each issue, comment on what changed and its impact. Name the landed commits by subject and say that they are not pushed yet.
+- Check which open issues the landed work blocked. Get the maintainer's approval before posting updates there.
 - Close a parent spec by hand once its last ticket is closed.
 
 Name a commit that is not pushed yet by its subject, not by its hash: a rebase before landing or pushing can change the hash. Use hashes once the commit is on `origin/main`.

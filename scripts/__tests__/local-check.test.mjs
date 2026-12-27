@@ -1,4 +1,4 @@
-import childProcess, { spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
   copyFileSync,
@@ -13,58 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
-import { needsTerraform, vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
+import { vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
 
-it("limits slow test exclusions to unrelated changes in the final local Land check", async () => {
-  const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
-  const exclusions = async (env = land, args = []) =>
-    (await vitestInvocation("test:ai", args, env)).env.SUPI_LAND_EXCLUDE;
-  using git = vi
-    .spyOn(childProcess, "execFileSync")
-    .mockReturnValue("docs/guide.md\0packages/supi-web/src/web.ts\0");
-  const { env } = await vitestInvocation("test:ai", [], land);
-  expect(git).toHaveBeenCalledWith(
-    "git",
-    expect.arrayContaining(["diff", "--no-renames", "refs/heads/main", "HEAD"]),
-    expect.anything(),
-  );
-  // Check discovery, not just launcher flags: project excludes can override CLI options.
-  const files = spawnSync(
-    process.execPath,
-    ["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--project=unit"],
-    {
-      env: { ...process.env, ...env, CI: "" },
-      encoding: "utf8",
-    },
-  );
-  expect(files.status, files.stderr).toBe(0);
-  expect(files.stdout).toContain("review-workflow-start-boundary.test.ts");
-  expect(files.stdout).not.toContain("review-workflow.test.ts");
-  expect(files.stdout).not.toMatch(/[/\\]worktree-delegation\.test\.ts/);
-  expect(await exclusions({ DEVKIT_LAND_ACTIVE: "1" })).toBeUndefined();
-  expect((await vitestInvocation("test:all:ai", [], land)).env.SUPI_LAND_EXCLUDE).toBeUndefined();
-  expect(await exclusions({ ...land, CI: "true" })).toBeUndefined();
-  expect(await exclusions(land, ["review-workflow"])).toBeUndefined();
-  git.mockReturnValue("packages/supi-review/src/index.ts\0");
-  expect(await exclusions()).not.toContain("review-workflow");
-  expect(await exclusions()).toContain("worktree-delegation");
-  for (const path of [
-    "packages/supi-core/src/index.ts",
-    "packages/supi-pi-patches/src/index.ts",
-    "packages/supi-agent/__tests__/integration/worktree-delegation.test.ts",
-    "packages/supi-web/package.json",
-    "pnpm-lock.yaml",
-    "vitest.config.ts",
-    "unknown",
-  ]) {
-    git.mockReturnValue(`docs/guide.md\0${path}\0`);
-    expect(await exclusions()).toBeUndefined();
-  }
-  git.mockImplementation(() => {
-    throw new Error("missing main");
-  });
-  expect(await exclusions()).toBeUndefined();
-});
+const pilot = { SUPI_CAPACITY: "1" };
+const cli = fileURLToPath(new URL("../local-check.mjs", import.meta.url));
 
 // Run the actual cached hook without recursively starting Vitest. Capture its
 // selector for discovery in the real checkout and trace both failure routes.
@@ -84,7 +36,7 @@ function exerciseGroups({ command, env }) {
       join(cwd, "node_modules/vitest/vitest.mjs"),
       `
       import { appendFileSync } from "node:fs";
-      const part = process.env.SUPI_LAND_EXCLUDE ? "rest" : "pilot";
+      const part = process.env.SUPI_LAND_REMAINDER ? "rest" : "pilot";
       appendFileSync(".git/events", JSON.stringify({part, args: process.argv.slice(3),
         output: process.env.HK_OUTPUT_DIR}) + "\\n");
       if (process.env.FAIL === part) process.exit(17);
@@ -129,8 +81,7 @@ function exerciseGroups({ command, env }) {
 
 it("partitions only the final hk run, keeping one reservation and all remaining tests", async () => {
   const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
-  using git = vi.spyOn(childProcess, "execFileSync").mockReturnValue("docs/guide.md\0");
-  const full = await vitestInvocation("test:ai", [], land);
+  const full = await vitestInvocation("test:ai", [], {});
   const split = await vitestInvocation("land", [], land);
   expect(await vitestCommand("land", [], {})).toEqual(await vitestCommand("test:ai", [], {}));
   expect(await vitestCommand("land", [], { ...land, CI: "true" })).toEqual(full.command);
@@ -162,42 +113,10 @@ it("partitions only the final hk run, keeping one reservation and all remaining 
   const remainder = list(split.env);
   expect(remainder.some((file) => file.includes("pi-runtime"))).toBe(true);
   const compare = (a, b) => a.localeCompare(b);
+  expect(remainder.some((file) => file.endsWith("/review-workflow.test.ts"))).toBe(true);
+  expect(remainder.some((file) => file.endsWith("/worktree-delegation.test.ts"))).toBe(true);
   expect([...group, ...remainder].sort(compare)).toEqual(list(full.env).sort(compare));
-
-  git.mockReturnValue("pnpm-lock.yaml\0");
-  const unrestricted = await vitestInvocation("land", [], land);
-  const all = list(land);
-  expect(all.some((file) => file.endsWith("/review-workflow.test.ts"))).toBe(true);
-  expect([...group, ...list(unrestricted.env)].sort(compare)).toEqual(all.sort(compare));
 }, 15000);
-
-it("skips Terraform only for independent changes during the final local Land check", () => {
-  const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
-  const unrelated = "packages/supi-web/src/web.ts\0docs/guide.md\0scripts/test-profile.mjs\0";
-  using git = vi.spyOn(childProcess, "execFileSync").mockReturnValue(unrelated);
-  expect(needsTerraform(land)).toBe(false);
-  expect(needsTerraform({ ...land, CI: "true" })).toBe(true);
-  expect(needsTerraform({ DEVKIT_LAND_ACTIVE: "1" })).toBe(true);
-  for (const path of [
-    "infra/env/prod/main.tf",
-    ".mise.toml",
-    "hk.pkl",
-    "package.json",
-    "unknown",
-  ]) {
-    git.mockReturnValue(`${unrelated}${path}\0`);
-    expect(needsTerraform(land)).toBe(true);
-  }
-  git.mockReturnValue("");
-  expect(needsTerraform(land)).toBe(true);
-  git.mockImplementation(() => {
-    throw new Error("missing main");
-  });
-  expect(needsTerraform(land)).toBe(true);
-});
-
-const pilot = { SUPI_CAPACITY: "1" };
-const cli = fileURLToPath(new URL("../local-check.mjs", import.meta.url));
 
 it("passes Vitest CLI errors through without admission in CI", () => {
   const result = spawnSync(process.execPath, [cli, "test", "--unknown-option"], {
