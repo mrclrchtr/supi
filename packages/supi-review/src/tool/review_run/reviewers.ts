@@ -2,13 +2,12 @@ import {
   captureAgentRunAuxiliaryModels,
   raceAgentRunStartup,
 } from "@mrclrchtr/supi-agent-runtime/api";
-import type { ReviewerSelections, reviewerIdentity } from "../../reviewer-models.ts";
+import type { ResolvedReviewer, ReviewerSelections } from "../../reviewer-models.ts";
 import type {
   ReviewerAuditRequest,
   ReviewerCapabilities,
   ReviewerRunResult,
   ReviewerTaskInput,
-  ReviewModelSelection,
 } from "../../types.ts";
 import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
 
@@ -35,10 +34,7 @@ export interface Reviewers extends ReviewerSelections {
 
 /** Bind resolved models and capabilities once. Only the returned runner can start sessions. */
 export function createReviewers(
-  select: (id: string) => {
-    model: ReviewModelSelection;
-    identity: ReturnType<typeof reviewerIdentity>;
-  },
+  select: (id: string) => ResolvedReviewer,
   { auditStore, ...capabilities }: ReviewerSettings,
 ): Reviewers {
   return {

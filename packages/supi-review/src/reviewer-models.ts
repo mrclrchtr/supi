@@ -1,21 +1,34 @@
 import { clampReviewThinkingLevel, type ReviewThinkingLevel } from "./thinking.ts";
 import type { ReviewInput, ReviewModelSelection, ReviewTaskResult } from "./types.ts";
 
+/** Model attribution and thinking levels visible to the workflow and pilot. */
+export interface ReviewerIdentity {
+  readonly modelId: string;
+  readonly requestedThinkingLevel: ReviewThinkingLevel;
+  readonly effectiveThinkingLevel: ReturnType<typeof clampReviewThinkingLevel>;
+}
+
+/** A private model selection paired with its workflow-visible identity. */
+export interface ResolvedReviewer {
+  readonly model: ReviewModelSelection;
+  readonly identity: ReviewerIdentity;
+}
+
 /** One assignment resolved before any sibling starts. */
 export function reviewerIdentity(
   model: ReviewModelSelection,
   requestedThinkingLevel: ReviewThinkingLevel,
-) {
+): ReviewerIdentity {
   return {
     modelId: model.canonicalId,
     requestedThinkingLevel,
     effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
-  } as const;
+  };
 }
 
 /** Task routing is independent of whether the batch has one or several models. */
 export interface ReviewerSelections {
-  forTask(taskId: string): ReturnType<typeof reviewerIdentity>;
+  forTask(taskId: string): ReviewerIdentity;
 }
 
 /** Starting models for progress and receipts. Finished tasks report their own model. */

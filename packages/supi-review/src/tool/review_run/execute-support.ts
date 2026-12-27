@@ -17,7 +17,7 @@ import {
   resolveRecoveryReviewModel,
 } from "../../model.ts";
 import type { ReviewPilotOptions } from "../../pilot/measure.ts";
-import { reviewerIdentity } from "../../reviewer-models.ts";
+import { type ResolvedReviewer, reviewerIdentity } from "../../reviewer-models.ts";
 import { resolveReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewInput,
@@ -103,10 +103,7 @@ function resolveReviewerModels(ctx: ToolContext, review: ReviewInput, config: Re
       Array.isArray(config.profileModels))
   )
     throw new Error("review.profileModels must map profile IDs to models.");
-  const identities = new Map<
-    string,
-    { model: ReviewModelSelection; identity: ReturnType<typeof reviewerIdentity> }
-  >();
+  const identities = new Map<string, ResolvedReviewer>();
   const resolved = new Map<string, ReviewModelSelection>();
   for (const task of review.tasks) {
     const { model: configured, thinkingLevel } = reviewerSettings(config, task);

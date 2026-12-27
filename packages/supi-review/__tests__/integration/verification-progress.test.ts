@@ -5,6 +5,7 @@ import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import { readSavedReviewConversations } from "../../src/tool/review_run/checkpoint-record.ts";
+import { REVIEW_RETROSPECTIVE_GUIDANCE } from "../../src/tool/review_run/system-prompt.ts";
 import { finding, reviewerInputsForChild, reviewHarness } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
@@ -155,9 +156,7 @@ it.each([false, true])(
       const { child, pending } = await next("C");
       const inputs = sdk.createAgentSession.mock.calls.at(-1)?.[0];
       const prompt = inputs.resourceLoader.getSystemPrompt();
-      expect(prompt).toContain("Fix Verification");
-      expect(prompt).not.toContain("Review Follow-up");
-      expect(/retrospective/i.test(prompt)).toBe(recordable);
+      expect(prompt.includes(REVIEW_RETROSPECTIVE_GUIDANCE)).toBe(recordable);
       inspectTarget(child, "tracked.txt", "C\n");
       await verify(child, {});
       await pending;

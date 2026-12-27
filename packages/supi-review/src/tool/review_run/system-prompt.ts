@@ -2,6 +2,10 @@ import type { ReviewerInvocation } from "../../types.ts";
 import { REVIEW_CHILD_TOOL_SPECS } from "./child-tools.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 
+/** Protocol block supplied only when a final retrospective can be recorded. */
+export const REVIEW_RETROSPECTIVE_GUIDANCE =
+  "After the runtime publishes your task result, it may explicitly request a tool-free retrospective. Only for that final assessment, return brief retrospective prose instead of another submission; do not continue the review.";
+
 /** Compose the shared protocol, Fix Verification additions and any resume instructions. */
 export function reviewerProtocolPrompt(
   invocation: ReviewerInvocation,
@@ -99,10 +103,6 @@ export function buildReviewerSystemPrompt(
     "Preserve your intended finding order.",
     "A length limit in the Review Task applies to the summary. Submit every finding as its own entry, each with a concise description that keeps its evidence and needed correction.",
     `Submit one valid result with ${REVIEW_CHILD_TOOL_SPECS.submitReview.name}. If it is rejected, correct the result and retry. Do not return review prose outside that tool.`,
-    ...(retrospectiveEnabled
-      ? [
-          "After the runtime publishes your task result, it may explicitly request a tool-free retrospective. Only for that final assessment, return brief retrospective prose instead of another submission; do not continue the review.",
-        ]
-      : []),
+    ...(retrospectiveEnabled ? [REVIEW_RETROSPECTIVE_GUIDANCE] : []),
   ].join("\n");
 }
