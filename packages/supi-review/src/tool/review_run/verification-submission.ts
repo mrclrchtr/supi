@@ -4,7 +4,7 @@ import type { Static } from "typebox";
 import { Value } from "typebox/value";
 import { type AcceptedLimitation, assessVerification } from "../../assessment.ts";
 import { cloneFinding, type ReviewPredecessorFinding } from "../../reconciliation-types.ts";
-import type { ReviewerInvocation } from "../../types.ts";
+import type { ReviewerTaskInput } from "../../types.ts";
 import {
   createReviewRecoveryDeclineTool,
   deliverReviewSubmission,
@@ -124,7 +124,7 @@ export type VerificationSubmission = ReturnType<typeof normalize>;
 
 /** Investigation and recovery share a model-only terminal pair and the current packet evidence gate. */
 export function verificationSubmissionTools(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   context: ReconciliationContext,
   messages: () => AgentRunSessionView["messages"],
 ) {

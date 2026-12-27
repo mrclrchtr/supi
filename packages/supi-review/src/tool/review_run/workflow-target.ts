@@ -1,8 +1,3 @@
-import type {
-  AgentRunAuxiliaryModelSnapshot,
-  AgentRunProviderAuthority,
-} from "@mrclrchtr/supi-agent-runtime/api";
-import { captureAgentRunAuxiliaryModels } from "@mrclrchtr/supi-agent-runtime/api";
 import { runDependencyBootstrap } from "@mrclrchtr/supi-agent-runtime/workspace";
 import { isRootCommit, resolveReviewSnapshot } from "../../git.ts";
 import { resolveGitRepositoryRoot } from "../../git-command.ts";
@@ -284,12 +279,4 @@ export async function resolveReviewInput(input: {
         : reason,
     };
   }
-}
-
-export function captureReviewerAuxiliaryModels(
-  enabled: boolean | undefined,
-  providerAuthority?: AgentRunProviderAuthority,
-): Promise<AgentRunAuxiliaryModelSnapshot | undefined> {
-  if (!enabled || !providerAuthority) return Promise.resolve(undefined);
-  return captureAgentRunAuxiliaryModels(providerAuthority);
 }

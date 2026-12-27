@@ -281,11 +281,10 @@ export interface ReviewInspectionResume {
   readonly followUp: boolean;
 }
 
-export interface ReviewerInvocation {
+/** Task and workspace data used for inspection, independent of session capabilities. */
+export interface ReviewerTaskInput {
   /** Continue inspection of this same frozen assignment, not a new follow-up. */
   resume?: ReviewInspectionResume;
-  /** A second opinion has a bounded session and no automatic Submission Recovery. */
-  secondOpinion?: { readonly timeoutMs: number };
   prompt: string;
   /** Optional restored reviewer context for a follow-up or interrupted inspection. */
   context?: AgentRunContext;
@@ -304,29 +303,14 @@ export interface ReviewerInvocation {
   verificationDelta?: { readonly fromCommit: string; readonly changes: readonly ReviewChange[] };
   /** Workspace-relative saved patch, absent for state reviews. */
   targetDiffPath?: string;
-  /** Enable codemode scripting during Reviewer investigation, never during recovery. */
-  reviewerCodemodeEnabled?: boolean;
-  /** Frozen classifier/image authorization shared across Reviewer siblings in this Review. */
-  authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
-  /** Reviewer Web Access snapshot for this Review; investigation only, never recovery. */
-  reviewerWebTools?: ChildWebToolProvision;
-  /** Requested level for this Reviewer Session; omitted values keep the package default. */
-  requestedThinkingLevel?: ReviewThinkingLevel;
-  providerAuthority?: AgentRunProviderAuthority;
   packetHash: string;
   task: ReviewTask;
-  model: ReviewModelSelection;
-  /** Optional explicit second model for fresh inspection or Submission Recovery. */
-  recoveryModel?: ReviewModelSelection;
-  /** Requested recovery model id when configuration did not resolve. */
-  recoveryModelId?: string;
   cwd: string;
   snapshot: ReviewSnapshot;
-  audit?: ReviewerAuditRequest;
   /** A parent-owned bootstrap was configured, so reviewers must not bootstrap independently. */
   dependencyBootstrapConfigured?: boolean;
   signal?: AbortSignal;
-  projectTrusted?: boolean;
+
   /** Caller-authorized instructions and exclusions, independent of workspace trust. */
   inspectionConfig?: InspectionConfig;
   /** Instruction files embedded in `prompt`; directory Orientation names them instead of repeating them. */
@@ -338,8 +322,38 @@ export interface ReviewerInvocation {
   runGroupId?: string;
   /** Agent Run Registry key for this Reviewer Run; generated when omitted. */
   runKey?: string;
+}
+
+/** Session capabilities chosen before opening the Review. */
+export interface ReviewerCapabilities {
+  timeoutMs?: number;
+  /** False disables continuation attempts, not evidence checks or interruption tracking. */
+  submissionRecoveryEnabled?: boolean;
+  retrospectiveEnabled?: boolean;
+  /** Enable codemode scripting during Reviewer investigation, never during recovery. */
+  reviewerCodemodeEnabled?: boolean;
+  /** Reviewer Web Access snapshot for this Review; investigation only, never recovery. */
+  reviewerWebTools?: ChildWebToolProvision;
+  providerAuthority?: AgentRunProviderAuthority;
+  /** Optional explicit second model for fresh inspection or Submission Recovery. */
+  recoveryModel?: ReviewModelSelection;
+  /** Requested recovery model id when configuration did not resolve. */
+  recoveryModelId?: string;
+  projectTrusted?: boolean;
   /** Registry for the Pi runtime that owns this Reviewer. */
   registry?: AgentRunRegistry;
+}
+
+/** Complete runner input after binding a task to its configured Reviewer. */
+export interface ReviewerInvocation extends ReviewerTaskInput, ReviewerCapabilities {
+  /** Frozen classifier/image authorization shared across Reviewer siblings in this Review. */
+  authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
+  /** Requested level for this Reviewer Session; omitted values keep the package default. */
+  requestedThinkingLevel?: ReviewThinkingLevel;
+  /** Preflight result for configured Reviewers; direct runner calls resolve it locally. */
+  effectiveThinkingLevel?: ModelThinkingLevel;
+  model: ReviewModelSelection;
+  audit?: ReviewerAuditRequest;
 }
 
 export type ReviewerExtensionSetStatus = "active" | "degraded" | "unobserved";

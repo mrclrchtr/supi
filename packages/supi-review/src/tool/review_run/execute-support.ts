@@ -30,6 +30,7 @@ import type { ReviewWorkspaceCleanupWarning } from "../../workspace/review-works
 import { withReleaseWarning } from "../../workspace/review-workspace-owner.ts";
 import type { ReviewRunCapture, ReviewRunContinuation } from "./checkpoint-types.ts";
 import type { ReviewRunMode, runReviewSchema } from "./input-schema.ts";
+import { createReviewers } from "./reviewers.ts";
 import type { RunReviewInput } from "./workflow.ts";
 
 export type ToolExecute = NonNullable<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>;
@@ -102,21 +103,40 @@ function resolveReviewerModels(ctx: ToolContext, review: ReviewInput, config: Re
       Array.isArray(config.profileModels))
   )
     throw new Error("review.profileModels must map profile IDs to models.");
+  const identities = new Map<
+    string,
+    { model: ReviewModelSelection; identity: ReturnType<typeof reviewerIdentity> }
+  >();
   const resolved = new Map<string, ReviewModelSelection>();
-  const identities = new Map<string, ReturnType<typeof reviewerIdentity>>();
   for (const task of review.tasks) {
     const { model: configured, thinkingLevel } = reviewerSettings(config, task);
     const model = resolved.get(configured) ?? resolveReviewerModel(ctx, configured);
     resolved.set(configured, model);
-    identities.set(task.id, reviewerIdentity(model, thinkingLevel));
+    identities.set(task.id, { model, identity: reviewerIdentity(model, thinkingLevel) });
   }
   if (!identities.size) throw new Error("Missing Review Task.");
+  return (id: string) => {
+    const selection = identities.get(id);
+    if (!selection) throw new Error("Missing Review Task.");
+    return selection;
+  };
+}
+
+function primaryCapabilities(
+  ctx: ToolContext,
+  config: ReviewConfig,
+  events: NonNullable<RunReviewExecuteOptions["events"]>,
+) {
+  const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
   return {
-    forTask(id: string) {
-      const identity = identities.get(id);
-      if (!identity) throw new Error("Missing Review Task.");
-      return identity;
-    },
+    reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
+    reviewerWebTools: captureReviewerWebTools(config.reviewerWebEnabled, events, ctx.cwd),
+    recoveryModel,
+    ...(config.recoveryModel !== "disabled" &&
+    config.recoveryModel !== CURRENT_SESSION_REVIEW_MODEL &&
+    !recoveryModel
+      ? { recoveryModelId: config.recoveryModel }
+      : {}),
   };
 }
 
@@ -125,13 +145,30 @@ export function buildReviewRequest(
   ctx: ToolContext,
   reviewInput: ReviewRequestInput,
   config: ReviewConfig,
-  options: RunReviewExecuteOptions & { signal?: AbortSignal; mode: ReviewRunMode },
+  options: RunReviewExecuteOptions & {
+    signal?: AbortSignal;
+    mode: ReviewRunMode;
+    secondOpinion?: RunReviewInput["secondOpinion"];
+  },
 ): RunReviewInput {
-  const { localAuditStore, registry, signal, mode } = options;
+  const { localAuditStore, registry, signal, mode, secondOpinion } = options;
   const events = options.events ?? { on: () => () => {}, emit: () => {} };
   const models = resolveReviewerModels(ctx, reviewInput.review, config);
   const auditStore = config.auditEnabled ? localAuditStore : undefined;
-  const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
+  const projectTrusted = ctx.isProjectTrusted();
+  const reviewers = createReviewers(models, {
+    providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
+    projectTrusted,
+    auditStore,
+    registry,
+    ...(secondOpinion
+      ? {
+          timeoutMs: secondOpinion.timeoutMs,
+          submissionRecoveryEnabled: false,
+          retrospectiveEnabled: false,
+        }
+      : primaryCapabilities(ctx, config, events)),
+  });
   const pilot =
     config.pilotEnabled && options.pilot
       ? {
@@ -141,24 +178,14 @@ export function buildReviewRequest(
       : undefined;
   return {
     cwd: ctx.cwd,
-    providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
     target: reviewInput.target,
     review: reviewInput.review,
     scope: reviewInput.scope,
-    reviewers: models,
-    reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
-    reviewerWebTools: captureReviewerWebTools(config.reviewerWebEnabled, events, ctx.cwd),
-    ...(recoveryModel ? { recoveryModel } : {}),
-    ...(config.recoveryModel !== "disabled" &&
-    config.recoveryModel !== CURRENT_SESSION_REVIEW_MODEL &&
-    !recoveryModel
-      ? { recoveryModelId: config.recoveryModel }
-      : {}),
+    reviewers,
+    secondOpinion,
     bootstrapCommand: config.bootstrapCommand,
-    projectTrusted: ctx.isProjectTrusted(),
+    projectTrusted,
     projectProfileIds: options.projectProfileIds,
-    ...(auditStore ? { auditStore } : {}),
-    ...(registry ? { registry } : {}),
     ...(pilot ? { pilot: { ...pilot, delivery: mode } } : {}),
     ...(signal ? { signal } : {}),
     ...(reviewInput.continuation ? { continuation: reviewInput.continuation } : {}),

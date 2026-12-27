@@ -2,21 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import type { AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  completedRunResult,
-  flushTasks,
-  pilotRecords,
-  reviewerModel,
-  reviewerStartup,
-} from "../helpers/review-pilot.ts";
-import { testReviewers } from "../helpers/reviewers.ts";
-
-const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
-vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
-
 import type { ReviewPilotRecoveryObservation } from "../../src/pilot/records.ts";
 import { createPiSessionBoundary } from "../../src/session-boundary.ts";
 import {
@@ -24,6 +11,14 @@ import {
   prepareReview,
   runReview,
 } from "../../src/tool/review_run/workflow.ts";
+import { fakeReviewers, pendingOpen } from "../helpers/fake-reviewers.ts";
+import {
+  completedRunResult,
+  flushTasks,
+  pilotRecords,
+  reviewerModel,
+  reviewerStartup,
+} from "../helpers/review-pilot.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -37,8 +32,10 @@ function bindPilotSession(current: () => SessionManager) {
   return { session, appendEntry };
 }
 
+let reviewers: ReturnType<typeof fakeReviewers>;
+
 function resolveWithCompleted(): void {
-  mocks.runReviewer.mockImplementation(async (invocation: { task: { id: string } }) =>
+  reviewers.runReviewer.mockImplementation(async (invocation: { task: { id: string } }) =>
     completedRunResult(invocation.task.id),
   );
 }
@@ -50,7 +47,7 @@ describe("foreground Review pilot measurement", () => {
     cwd = mkdtempSync(join(tmpdir(), "supi-review-pilot-"));
     initializeRepository(cwd);
     writeFileSync(join(cwd, "tracked.txt"), "frozen\n");
-    mocks.runReviewer.mockReset();
+    reviewers = fakeReviewers(reviewerModel);
   });
 
   afterEach(() => {
@@ -65,7 +62,7 @@ describe("foreground Review pilot measurement", () => {
     const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: manager }));
     let clock = 10_000;
     const pending = new Map<string, (result: unknown) => void>();
-    mocks.runReviewer.mockImplementation(
+    reviewers.runReviewer.mockImplementation(
       (invocation: { task: { id: string } }) =>
         new Promise((resolve) => {
           pending.set(invocation.task.id, resolve);
@@ -81,7 +78,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "beta", mode: "state", instructions: "Review the frozen state." },
         ],
       },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => clock },
     });
     await vi.waitFor(() => expect(pending.size).toBe(2), reviewerStartup);
@@ -240,7 +237,7 @@ describe("foreground Review pilot measurement", () => {
         cwd,
         target: {},
         review: { tasks: [{ id: "alpha", mode: "state", instructions: "Inspect the state." }] },
-        reviewers: testReviewers(reviewerModel, "max"),
+        reviewers,
         pilot: { session, now: () => 1_000 },
       });
 
@@ -279,7 +276,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: { committed: { from: "missing", to: "HEAD" } },
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000 },
     });
 
@@ -287,7 +284,7 @@ describe("foreground Review pilot measurement", () => {
       kind: "no-target",
       reason: expect.stringContaining("does not resolve"),
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
     const records = pilotRecords(manager.getBranch());
     expect(records).toHaveLength(2);
     const [start, completion] = records;
@@ -311,25 +308,14 @@ describe("foreground Review pilot measurement", () => {
   it("records a canceled completion when preparation is canceled before task execution", async () => {
     const manager = SessionManager.inMemory(cwd);
     const { session } = bindPilotSession(() => manager);
-    let resolveCatalogue!: (value: { classifiers: never[]; images: never[] }) => void;
-    const catalogue = new Promise<{ classifiers: never[]; images: never[] }>((resolve) => {
-      resolveCatalogue = resolve;
-    });
-    const getAvailableAuxiliaryModels = vi.fn(() => catalogue);
-    const providerAuthority = {
-      getAvailableAuxiliaryModels,
-      classify: vi.fn(),
-      generateImages: vi.fn(),
-    } as unknown as AgentRunProviderAuthority;
+    reviewers.open.mockImplementationOnce(pendingOpen);
     const controller = new AbortController();
     let clock = 10_000;
     const outcome = runReview({
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
-      reviewerCodemodeEnabled: true,
-      providerAuthority,
+      reviewers,
       signal: controller.signal,
       pilot: { session, now: () => clock },
     });
@@ -337,14 +323,13 @@ describe("foreground Review pilot measurement", () => {
       () => "resolved",
       () => "rejected",
     );
-    await vi.waitFor(() => expect(getAvailableAuxiliaryModels).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(reviewers.open).toHaveBeenCalledOnce());
     clock = 12_000;
     controller.abort();
     await expect(settled).resolves.toBe("rejected");
-    resolveCatalogue({ classifiers: [], images: [] });
     await expect(outcome).rejects.toThrow();
 
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
     const records = pilotRecords(manager.getBranch());
     expect(records).toHaveLength(2);
     const [start, completion] = records;
@@ -368,7 +353,7 @@ describe("foreground Review pilot measurement", () => {
     let clock = 10_000;
     const pending = new Map<string, (result: unknown) => void>();
     const observations = new Map<string, { recovery?: ReviewPilotRecoveryObservation }>();
-    mocks.runReviewer.mockImplementation(
+    reviewers.runReviewer.mockImplementation(
       (
         invocation: { task: { id: string } },
         observation?: { recovery?: ReviewPilotRecoveryObservation },
@@ -389,7 +374,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "slow", mode: "state", instructions: "Review the state." },
         ],
       },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => clock },
     });
     await vi.waitFor(() => expect(pending.size).toBe(4), reviewerStartup);
@@ -535,7 +520,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "interrupted", mode: "state", instructions: "Inspect the state." },
         ],
       },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => clock },
     });
     if (prepared.kind !== "prepared") throw new Error(prepared.reason);
@@ -544,7 +529,7 @@ describe("foreground Review pilot measurement", () => {
     const interrupted = prepared.review.review.tasks[1];
     if (!interrupted) throw new Error("Missing interruptible task.");
     interrupted.mode = "change";
-    mocks.runReviewer.mockImplementation(async (invocation: { task: { id: string } }) => {
+    reviewers.runReviewer.mockImplementation(async (invocation: { task: { id: string } }) => {
       clock = 7_000;
       return completedRunResult(invocation.task.id);
     });
@@ -599,7 +584,7 @@ describe("foreground Review pilot measurement", () => {
     const { session } = bindPilotSession(() => manager);
     const firstEntryId = manager.appendMessage({ role: "user", content: "Start", timestamp: 1 });
     const pending = new Map<string, (result: unknown) => void>();
-    mocks.runReviewer.mockImplementation(
+    reviewers.runReviewer.mockImplementation(
       (invocation: { task: { id: string } }) =>
         new Promise((resolve) => {
           pending.set(invocation.task.id, resolve);
@@ -609,7 +594,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000 },
     });
     await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
@@ -635,7 +620,7 @@ describe("foreground Review pilot measurement", () => {
     });
     const session = createPiSessionBoundary({ appendEntry }, () => ({ sessionManager: current }));
     const pending = new Map<string, (result: unknown) => void>();
-    mocks.runReviewer.mockImplementation(
+    reviewers.runReviewer.mockImplementation(
       (invocation: { task: { id: string } }) =>
         new Promise((resolve) => {
           pending.set(invocation.task.id, resolve);
@@ -645,7 +630,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000 },
     });
     await vi.waitFor(() => expect(pending.size).toBe(1), reviewerStartup);
@@ -672,7 +657,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000 },
     });
 
@@ -697,7 +682,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000 },
     });
 
@@ -716,7 +701,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000 },
     });
 
@@ -732,7 +717,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000, available: () => false },
     });
 
@@ -750,7 +735,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: { committed: { from: "missing", to: "HEAD" } },
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000, available: () => available },
     });
     available = false;
@@ -776,7 +761,7 @@ describe("foreground Review pilot measurement", () => {
           { id: "interrupted", mode: "state", instructions: "Inspect the state." },
         ],
       },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => 1_000, available: () => available },
     });
     if (prepared.kind !== "prepared") throw new Error(prepared.reason);
@@ -797,7 +782,7 @@ describe("foreground Review pilot measurement", () => {
     const manager = SessionManager.inMemory(cwd);
     const { session, appendEntry } = bindPilotSession(() => manager);
     const pending = new Map<string, (result: unknown) => void>();
-    mocks.runReviewer.mockImplementation(
+    reviewers.runReviewer.mockImplementation(
       (invocation: { task: { id: string } }) =>
         new Promise((resolve) => {
           pending.set(invocation.task.id, resolve);
@@ -808,7 +793,7 @@ describe("foreground Review pilot measurement", () => {
       cwd,
       target: {},
       review: { tasks: [{ id: "alpha", mode: "change", profile: "standards" }] },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: {
         session,
         now: () => 1_000,

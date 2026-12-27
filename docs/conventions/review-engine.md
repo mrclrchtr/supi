@@ -4,6 +4,9 @@ Paths below are relative to `packages/supi-review/`.
 
 ## Reviewer resources
 
+- Resolve each task's model and thinking level before starting any sibling. `Reviewers.forTask()` supplies the identity for pilot measurement and progress. Open the Reviewers once before creating the workspace; only the returned runner has access to the shared session resources.
+- Set Second Opinion limits when creating Reviewers in `src/tool/review_run/execute-support.ts`: a bounded session without Submission Recovery, retrospectives, codemode or Web tools. Keep these decisions out of the runner and recovery policy.
+
 - Route `src/tool/review_run/child-resources.ts` through the Agent Runtime's `createIsolatedAgentResources()`. Replace Pi's generic coding prompt with the Reviewer Protocol. Retain active tool usage rules. Suppress ambient extensions, context files, skills, prompt templates, themes and discovered system prompts. Repository instructions enter through the packet.
 - Use the [investigation tools](../../packages/supi-review/README.md#what-reviewers-can-do), including the headless inspection profile, plus `submit_review`. Keep the five retired target-specific tools out. Missing capabilities leave the remaining tools available; report a Reviewer Capability Warning separately from findings.
 - For `review.reviewerCodemodeEnabled` (default off), use [child codemode](child-codemode.md#review) in `on` mode with the same inspection tools and one invocation-scoped classifier/image catalogue shared across Reviewer children. Neither inherit parent codemode settings nor load MCP. Keep both submission and decline model-only. Test opt-in, shared authorization, indirect submission prevention and recovery exclusion.

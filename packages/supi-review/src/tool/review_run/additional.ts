@@ -223,9 +223,6 @@ function additionalConfig(
     agentModel: model,
     reviewerThinkingLevel: thinkingLevel,
     profileModels: {},
-    recoveryModel: "disabled",
-    reviewerCodemodeEnabled: false,
-    reviewerWebEnabled: false,
   };
 }
 
@@ -284,7 +281,10 @@ export function selectedRequest(
   const secondOpinion = restored?.policy ?? fresh;
   let request: RunReviewInput;
   try {
-    request = buildReviewRequest(ctx, selection, restored?.config ?? config, options);
+    request = buildReviewRequest(ctx, selection, restored?.config ?? config, {
+      ...options,
+      secondOpinion,
+    });
   } catch (error) {
     if (saved && error instanceof ReviewStartError)
       throw new ReviewStartError(
@@ -306,5 +306,5 @@ export function selectedRequest(
     thinkingLevel: requestedThinkingLevel,
     effectiveThinkingLevel,
   };
-  return { ...request, secondOpinion };
+  return request;
 }

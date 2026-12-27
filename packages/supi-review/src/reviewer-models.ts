@@ -7,11 +7,10 @@ export function reviewerIdentity(
   requestedThinkingLevel: ReviewThinkingLevel,
 ) {
   return {
-    model,
     modelId: model.canonicalId,
     requestedThinkingLevel,
     effectiveThinkingLevel: clampReviewThinkingLevel(model.model, requestedThinkingLevel),
-  };
+  } as const;
 }
 
 /** Task routing is independent of whether the batch has one or several models. */

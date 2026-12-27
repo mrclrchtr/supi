@@ -6,12 +6,9 @@ import { normalizeReviewInput } from "../../review-input.ts";
 import type { ReviewerModels } from "../../reviewer-models.ts";
 import { instructionFilesForMode } from "../../target/instruction-files.ts";
 import { buildReviewPacket, type ReviewPacketWorkspace } from "../../target/packet.ts";
-import type { ReviewThinkingLevel } from "../../thinking.ts";
 import type {
   ReviewBatchDetails,
   ReviewerExtensionSetStatus,
-  ReviewerInvocation,
-  ReviewModelSelection,
   ReviewProgress,
   ReviewScope,
   ReviewTask,
@@ -21,7 +18,8 @@ import type { ReviewContextCapture } from "./checkpoint-types.ts";
 import { recordReviewTaskDebugSummary } from "./debug-summary.ts";
 import { createExecutionProgress } from "./execution-progress.ts";
 import type { InstructionFileUsage } from "./instruction-usage.ts";
-import { type ReviewerRecoveryObservation, runReviewer } from "./runner.ts";
+import type { ReviewerAssignment } from "./reviewers.ts";
+import type { ReviewerRecoveryObservation } from "./runner.ts";
 import { applyTaskCriteriaChanges } from "./task-criteria.ts";
 import { reviewTaskGroup } from "./task-group.ts";
 import { reconciliationInput, toTaskResult, unexpectedTaskResult } from "./task-result.ts";
@@ -79,39 +77,6 @@ function contextCapture({ request }: PreparedReview): ReviewContextCapture | und
   };
 }
 
-function sharedReviewerOptions(execution: PreparedReview, runGroupId: string, signal: AbortSignal) {
-  const { authorizedAuxiliaryModels, dependencyBootstrapConfigured, request, workspace } =
-    execution;
-  const {
-    reviewerWebTools,
-    recoveryModel,
-    recoveryModelId,
-    registry,
-    auditStore,
-    secondOpinion,
-    providerAuthority,
-    projectTrusted,
-  } = request;
-  return {
-    cwd: workspace.cwd,
-    secondOpinion,
-    providerAuthority,
-    projectTrusted,
-    snapshot: execution.snapshot,
-    reviewerCodemodeEnabled: request.reviewerCodemodeEnabled ?? false,
-    ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
-    reviewerWebTools,
-    recoveryModel,
-    recoveryModelId,
-    registry,
-    audit: auditStore ? { store: auditStore, workspaceReceipt: workspace.receipt } : undefined,
-    dependencyBootstrapConfigured,
-    inspectionConfig: execution.inspectionConfig,
-    signal,
-    runGroupId,
-  };
-}
-
 /** Workspace facts for one task's packet, with the instruction files its Review Mode carries. */
 function taskPacketWorkspace(
   execution: PreparedReview,
@@ -143,10 +108,8 @@ function taskInvocation(input: {
   readonly execution: PreparedReview;
   readonly captureContext: boolean;
   readonly batch?: ReviewExecutionBatch;
-  readonly reviewerOptions: ReturnType<typeof sharedReviewerOptions> & {
-    model: ReviewModelSelection;
-    requestedThinkingLevel: ReviewThinkingLevel;
-  };
+  readonly signal: AbortSignal;
+  readonly runGroupId: string;
   readonly task: ReviewTask;
   readonly packet: ReturnType<typeof buildReviewPacket>;
   readonly packetWorkspace: ReviewPacketWorkspace;
@@ -154,10 +117,11 @@ function taskInvocation(input: {
   readonly knownInstructionPaths: readonly string[];
   readonly indexedInstructionPaths: readonly string[];
   readonly onProgress: (progress: ReviewProgress) => void;
-}): ReviewerInvocation {
+}): ReviewerAssignment {
   const {
     execution,
-    reviewerOptions,
+    signal,
+    runGroupId,
     task,
     packet,
     packetWorkspace,
@@ -169,7 +133,13 @@ function taskInvocation(input: {
   const verification = execution.verifications?.get(task.id);
   const resume = execution.request.continuation?.resume?.inspection;
   return {
-    ...reviewerOptions,
+    signal,
+    runGroupId,
+    cwd: execution.workspace.cwd,
+    workspaceReceipt: execution.workspace.receipt,
+    snapshot: execution.snapshot,
+    dependencyBootstrapConfigured: execution.dependencyBootstrapConfigured,
+    inspectionConfig: execution.inspectionConfig,
     verification,
     verificationDelta: verification?.invocation.verificationDelta,
     task,
@@ -217,18 +187,18 @@ export async function executeReviewTasks(
   const progress = createExecutionProgress(execution, review, control.onUpdate);
   progress.start();
   const { signal, finish } = reviewTaskGroup(control.signal);
-  const reviewerOptions = sharedReviewerOptions(execution, runGroupId, signal);
+
   // Only the embedded root file is known; headless Orientation still delivers indexed files.
   const knownInstructionPaths = instructionFiles?.root ? [instructionFiles.root.path] : [];
   return finish(
     review.tasks.map(async (task) => {
-      const { model, requestedThinkingLevel, effectiveThinkingLevel } = request.reviewers.forTask(
+      const { modelId, requestedThinkingLevel, effectiveThinkingLevel } = request.reviewers.forTask(
         task.id,
       );
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
       const packet =
         execution.verifications?.get(task.id)?.packet ??
-        buildReviewPacket(snapshot, review, scope, task, model, packetWorkspace);
+        buildReviewPacket(snapshot, review, scope, task, { canonicalId: modelId }, packetWorkspace);
       const packetBytes = Buffer.byteLength(packet.prompt, "utf8");
       const startedAt = Date.now();
       const debugSummary = (
@@ -261,7 +231,8 @@ export async function executeReviewTasks(
         batch,
         captureContext: Boolean(onTaskContext),
         execution,
-        reviewerOptions: { ...reviewerOptions, model, requestedThinkingLevel },
+        signal,
+        runGroupId,
         task,
         packet,
         packetWorkspace,
@@ -276,7 +247,7 @@ export async function executeReviewTasks(
       };
       try {
         const result = await measurePilotTask(execution.pilot, task.id, () =>
-          pilotRecovery ? runReviewer(invocation, pilotRecovery) : runReviewer(invocation),
+          execution.runReviewer(invocation, pilotRecovery),
         );
         onTaskContext?.(
           task.id,
@@ -291,7 +262,7 @@ export async function executeReviewTasks(
         const taskResult = unexpectedTaskResult({
           task,
           packetHash: packet.packetHash,
-          modelId: model.canonicalId,
+          modelId,
           requestedThinkingLevel,
           effectiveThinkingLevel,
         });

@@ -4,14 +4,10 @@ import { join } from "node:path";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as packets from "../../src/target/packet.ts";
-import { git, reviewWorktrees } from "../helpers/git.ts";
-import { testReviewers } from "../helpers/reviewers.ts";
-
-const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
-vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
-
 import { executePreparedReview, prepareReview } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection, ReviewTask } from "../../src/types.ts";
+import { fakeReviewers } from "../helpers/fake-reviewers.ts";
+import { git, reviewWorktrees } from "../helpers/git.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -29,13 +25,15 @@ const initializeRepository = useRepositoryTemplate((cwd) => {
 const model = { canonicalId: "provider/reviewer", model: {} } as ReviewModelSelection;
 const changeTask: ReviewTask = { id: "change", instructions: "Review the change.", mode: "change" };
 
+let reviewers: ReturnType<typeof fakeReviewers>;
+
 describe("Review start boundary", () => {
   let cwd: string;
 
   beforeEach(() => {
     cwd = mkdtempSync(join(tmpdir(), "supi-review-start-boundary-"));
     initializeRepository(cwd);
-    mocks.runReviewer.mockReset();
+    reviewers = fakeReviewers(model);
   });
 
   afterEach(() => {
@@ -48,7 +46,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask, { ...changeTask, id: "sibling" }] },
-      reviewers: testReviewers(model),
+      reviewers,
     });
     if (prepared.kind !== "prepared") throw new Error("Expected a prepared Review.");
 
@@ -61,10 +59,14 @@ describe("Review start boundary", () => {
       finish = resolve;
     });
     let signal: AbortSignal | undefined;
-    mocks.runReviewer.mockImplementation(async (invocation) => {
+    reviewers.runReviewer.mockImplementation(async (invocation) => {
       signal = invocation.signal;
       await gate;
-      return { kind: "canceled", modelId: model.canonicalId, diagnostics: invocation.diagnostics };
+      return {
+        kind: "canceled",
+        modelId: model.canonicalId,
+        diagnostics: { lifecycleTrace: { entries: [], droppedCount: 0 }, turns: 0, toolUses: 0 },
+      };
     });
 
     const execution = executePreparedReview(prepared.review).catch((error: unknown) => error);
@@ -90,7 +92,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewers: testReviewers(model),
+      reviewers,
     });
     expect(prepared.kind).toBe("prepared");
     if (prepared.kind !== "prepared") return;
@@ -99,11 +101,11 @@ describe("Review start boundary", () => {
       changedPathCount: 1,
     });
     expect(prepared.review.review.tasks.map((task) => task.id)).toEqual(["change"]);
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
     expect(reviewWorktrees(cwd)).toHaveLength(1);
 
     writeFileSync(join(cwd, "tracked.txt"), "edited after start\n");
-    mocks.runReviewer.mockImplementation(async (invocation) => {
+    reviewers.runReviewer.mockImplementation(async (invocation) => {
       expect(readFileSync(join(invocation.cwd, "tracked.txt"), "utf8")).toBe("frozen\n");
       return {
         kind: "success",
@@ -118,7 +120,7 @@ describe("Review start boundary", () => {
     expect(outcome.kind).toBe("completed");
     expect(outcome.details.results).toMatchObject([{ taskId: "change", status: "completed" }]);
     expect(outcome.details.workspaceReceipt).toEqual(prepared.review.workspace.receipt);
-    expect(mocks.runReviewer).toHaveBeenCalledOnce();
+    expect(reviewers.runReviewer).toHaveBeenCalledOnce();
     expect(reviewWorktrees(cwd)).toEqual([]);
   });
 
@@ -129,7 +131,7 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewers: testReviewers(model),
+      reviewers,
       onUpdate,
       bootstrapCommand: `${process.execPath} -e "process.exit(1)"`,
     });
@@ -148,7 +150,7 @@ describe("Review start boundary", () => {
       reason: "Configured Dependency Bootstrap failed.",
     });
     expect(reviewWorktrees(cwd)).toEqual([]);
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("removes the prepared workspace when execution is canceled", async () => {
@@ -157,14 +159,18 @@ describe("Review start boundary", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewers: testReviewers(model),
+      reviewers,
     });
     if (prepared.kind !== "prepared") throw new Error("Expected a prepared Review.");
     const workspacePath = prepared.review.workspace.cwd;
     const controller = new AbortController();
-    mocks.runReviewer.mockImplementation(async (invocation) => {
+    reviewers.runReviewer.mockImplementation(async () => {
       controller.abort();
-      return { kind: "canceled", modelId: model.canonicalId, diagnostics: invocation.diagnostics };
+      return {
+        kind: "canceled",
+        modelId: model.canonicalId,
+        diagnostics: { lifecycleTrace: { entries: [], droppedCount: 0 }, turns: 0, toolUses: 0 },
+      };
     });
 
     const outcome = await executePreparedReview(prepared.review, { signal: controller.signal });

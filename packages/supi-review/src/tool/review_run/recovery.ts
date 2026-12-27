@@ -155,7 +155,7 @@ export class ReviewRecoveryPolicy {
     }
     terminal.evidencePhase = "continuation";
     const inspected = await hasTargetEvidence(invocation, context.session.messages);
-    if (invocation.secondOpinion) {
+    if (invocation.submissionRecoveryEnabled === false) {
       if (!inspected) terminal.evidencePhase = "rejected";
       return undefined;
     }

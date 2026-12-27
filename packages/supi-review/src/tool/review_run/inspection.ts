@@ -2,7 +2,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { AgentRunSessionView } from "@mrclrchtr/supi-agent-runtime/api";
 import { literalPathspec, runGit } from "../../git-command.ts";
-import type { ReviewerInvocation } from "../../types.ts";
+import type { ReviewerTaskInput } from "../../types.ts";
 
 /** Shared concise guidance for current Target Evidence accepted during investigation. */
 export const CURRENT_TARGET_EVIDENCE_GUIDANCE =
@@ -20,7 +20,7 @@ interface Inspection {
 
 /** Reject special Pi paths we cannot attribute to the workspace. */
 function targetRead(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   tool: "read" | "grep",
   path: unknown,
 ): Inspection | undefined {
@@ -45,7 +45,7 @@ export function verificationDiffCommand(fromCommit: string) {
 }
 
 /** Accept the packet's Git commands, never shell pipelines or inventory flags. */
-function targetCommand(invocation: ReviewerInvocation, command: unknown): Inspection | undefined {
+function targetCommand(invocation: ReviewerTaskInput, command: unknown): Inspection | undefined {
   if (invocation.task.mode !== "change" || typeof command !== "string") return undefined;
   const { target, changes } = invocation.snapshot;
   const diff = target.includeUncommittedChanges
@@ -70,7 +70,7 @@ function targetCommand(invocation: ReviewerInvocation, command: unknown): Inspec
 }
 
 function recordCalls(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   message: Message,
   calls: Map<string, Inspection>,
 ): void {
@@ -110,7 +110,7 @@ function delivered(message: Message, inspection: Inspection): boolean {
 
 /** The frozen index includes staged filesystem additions but not bootstrap output or symlink destinations. */
 async function includesRegularFile(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   files: Set<string>,
 ): Promise<boolean> {
   if (!files.size) return false;
@@ -147,7 +147,7 @@ export function userPrompt(entry: SessionEntry): string | undefined {
 }
 
 /** A model switch changes the rebuilt packet text, but not the original inspection boundary. */
-function evidencePacket(invocation: ReviewerInvocation): string {
+function evidencePacket(invocation: ReviewerTaskInput): string {
   const resume = invocation.resume;
   if (!resume) return invocation.prompt;
   const entry = resume.context.entries.find((candidate) => candidate.id === resume.packetEntryId);
@@ -171,7 +171,7 @@ function currentPacketIndex(prompt: string, messages: AgentRunSessionView["messa
  * packet or a compaction summary, fail closed instead of counting restored history.
  */
 function currentRunMessages(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   messages: AgentRunSessionView["messages"],
 ): AgentRunSessionView["messages"] {
   if (!invocation.context) return messages;
@@ -182,7 +182,7 @@ function currentRunMessages(
 
 /** Whether retained messages before a submission call prove current Target Evidence. */
 export async function hasEvidenceBeforeSubmission(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   messages: AgentRunSessionView["messages"],
   callId: string,
 ): Promise<boolean> {
@@ -210,14 +210,14 @@ export async function hasEvidenceBeforeSubmission(
 
 /** Inspect retained, provider-visible results. Neither a request nor an error proves delivery. */
 export async function hasTargetEvidence(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   messages: AgentRunSessionView["messages"],
 ): Promise<boolean> {
   return deliveredTargetEvidence(invocation, currentRunMessages(invocation, messages));
 }
 
 async function deliveredTargetEvidence(
-  invocation: ReviewerInvocation,
+  invocation: ReviewerTaskInput,
   messages: AgentRunSessionView["messages"],
 ): Promise<boolean> {
   const calls = new Map<string, Inspection>();

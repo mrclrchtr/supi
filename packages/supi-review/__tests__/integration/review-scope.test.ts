@@ -3,12 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { testReviewers } from "../helpers/reviewers.ts";
-
-const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
-vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
-
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveReviewSnapshot } from "../../src/git.ts";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
 import type {
@@ -18,6 +13,7 @@ import type {
   ReviewTask,
 } from "../../src/types.ts";
 import { materializeReviewWorkspace } from "../../src/workspace/review-workspace.ts";
+import { fakeReviewers } from "../helpers/fake-reviewers.ts";
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
@@ -49,22 +45,11 @@ function review(cwd: string, target: ReviewTargetSpec, scope: ReviewScope) {
     target,
     scope,
     review: { tasks: [stateTask] },
-    reviewers: testReviewers(model),
+    reviewers,
   });
 }
 
-function successfulReviewer(): void {
-  mocks.runReviewer.mockImplementation(async (invocation) => ({
-    kind: "success",
-    modelId: model.canonicalId,
-    reviewerExtensionSetStatus: "active",
-    value: {
-      summary: `Reviewed ${invocation.task.id}.`,
-      findings: [],
-      criteriaCoverage: { status: "complete" },
-    },
-  }));
-}
+let reviewers: ReturnType<typeof fakeReviewers>;
 
 describe("runReview batch Review Scope", () => {
   let cwd: string;
@@ -72,8 +57,7 @@ describe("runReview batch Review Scope", () => {
   beforeEach(() => {
     cwd = mkdtempSync(join(tmpdir(), "supi-review-scope-"));
     initializeRepository(cwd);
-    mocks.runReviewer.mockReset();
-    successfulReviewer();
+    reviewers = fakeReviewers(model);
   });
 
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
@@ -87,9 +71,7 @@ describe("runReview batch Review Scope", () => {
     expect(outcome.kind).toBe("completed");
     if (outcome.kind !== "completed") return;
     expect(outcome.details.scope).toEqual({ paths: ["tracked.txt", "untracked.txt"] });
-    expect(mocks.runReviewer).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: expect.stringContaining('- "untracked.txt"') }),
-    );
+    expect(reviewers.runReviewer.mock.calls[0][0].prompt).toContain('- "untracked.txt"');
   });
 
   it("validates a clean historical scope against the resolved after commit", async () => {
@@ -106,7 +88,7 @@ describe("runReview batch Review Scope", () => {
     );
 
     expect(outcome.kind).toBe("completed");
-    expect(mocks.runReviewer).toHaveBeenCalledOnce();
+    expect(reviewers.runReviewer).toHaveBeenCalledOnce();
   });
 
   it("rejects a missing scope path before a Reviewer Session starts", async () => {
@@ -116,7 +98,7 @@ describe("runReview batch Review Scope", () => {
       kind: "invalid",
       reason: 'Review Scope path "missing.txt" does not exist in the frozen after state.',
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("rejects ignored untracked scope content before a Reviewer Session starts", async () => {
@@ -132,7 +114,7 @@ describe("runReview batch Review Scope", () => {
       reason:
         'Review Scope path "ignored.txt" is ignored untracked content and is not in the frozen after state.',
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   // Several real Git processes; the default timeout is too tight under full parallel load.
@@ -174,7 +156,7 @@ describe("runReview batch Review Scope", () => {
       target: { workingTree: { from } },
       scope: { paths: ["baseline-only.txt"] },
       review: { tasks: [changeTask] },
-      reviewers: testReviewers(model),
+      reviewers,
     });
 
     expect(outcome).toMatchObject({
@@ -182,7 +164,7 @@ describe("runReview batch Review Scope", () => {
       reason:
         'Review Scope path "baseline-only.txt" is ignored untracked content and is not in the frozen after state.',
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("rejects deleted paths and canonicalizes surviving directory aliases", async () => {
@@ -201,18 +183,18 @@ describe("runReview batch Review Scope", () => {
       reason:
         'Review Scope path "src/deleted.txt" was deleted from the frozen after state. Select a surviving parent directory instead.',
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
 
     const parent = await review(cwd, {}, { paths: ["src", "src/"] });
 
     expect(parent.kind).toBe("completed");
     if (parent.kind === "completed") expect(parent.details.scope).toEqual({ paths: ["src"] });
-    expect(mocks.runReviewer).toHaveBeenCalledOnce();
+    expect(reviewers.runReviewer).toHaveBeenCalledOnce();
   });
 
   it("normalizes duplicate scope paths once for every Reviewer Packet", async () => {
     let prompt = "";
-    mocks.runReviewer.mockImplementationOnce(async (invocation) => {
+    reviewers.runReviewer.mockImplementationOnce(async (invocation) => {
       prompt = invocation.prompt;
       return {
         kind: "success",
@@ -238,7 +220,7 @@ describe("runReview batch Review Scope", () => {
 
       expect(outcome.kind).not.toBe("completed");
       if (outcome.kind !== "completed") expect(outcome.reason).toMatch(/Review path must stay/i);
-      expect(mocks.runReviewer).not.toHaveBeenCalled();
+      expect(reviewers.runReviewer).not.toHaveBeenCalled();
     },
   );
 });

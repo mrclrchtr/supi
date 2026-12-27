@@ -1,17 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { testReviewers } from "../helpers/reviewers.ts";
+import { fakeReviewers } from "../helpers/fake-reviewers.ts";
 
 const mocks = vi.hoisted(() => ({
   materialize: vi.fn(),
   release: vi.fn(),
   resolveReviewSnapshot: vi.fn(),
-  runReviewer: vi.fn(),
 }));
 vi.mock("../../src/git.ts", async (original) => ({
   ...(await original()),
   resolveReviewSnapshot: mocks.resolveReviewSnapshot,
 }));
-vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
 vi.mock("../../src/workspace/review-workspace.ts", async (original) => ({
   ...(await original()),
   materializeReviewWorkspace: mocks.materialize,
@@ -49,17 +47,12 @@ describe("runReview Review Workspace boundary", () => {
         changedPathCount: 1,
       },
     });
-    mocks.runReviewer.mockResolvedValue({
-      kind: "success",
-      modelId: model.canonicalId,
-      reviewerExtensionSetStatus: "active",
-      value: { summary: "Done", findings: [], criteriaCoverage: { status: "complete" } },
-    });
+    const reviewers = fakeReviewers(model);
 
     await runReview({
       cwd: "/source",
       target: {},
-      reviewers: testReviewers(model),
+      reviewers,
       review: {
         tasks: [
           { id: "standards", instructions: "Check standards.", mode: "change" },
@@ -69,8 +62,10 @@ describe("runReview Review Workspace boundary", () => {
     });
 
     expect(mocks.materialize).toHaveBeenCalledOnce();
-    expect(mocks.runReviewer).toHaveBeenCalledTimes(2);
-    expect(mocks.runReviewer).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/frozen" }));
+    expect(reviewers.runReviewer).toHaveBeenCalledTimes(2);
+    for (const [assignment] of reviewers.runReviewer.mock.calls) {
+      expect(assignment.cwd).toBe("/frozen");
+    }
     expect(mocks.release).toHaveBeenCalledOnce();
   });
 
@@ -82,7 +77,7 @@ describe("runReview Review Workspace boundary", () => {
     const outcome = await runReview({
       cwd: "/source",
       target: {},
-      reviewers: testReviewers(model),
+      reviewers: fakeReviewers(model),
       review: {
         tasks: [{ id: "standards", instructions: "Check standards.", mode: "change" }],
       },

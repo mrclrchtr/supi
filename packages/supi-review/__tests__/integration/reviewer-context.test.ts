@@ -199,7 +199,7 @@ it.each([
         prompt: "Inspect the source.",
         model: reviewerModel,
         providerAuthority,
-        secondOpinion: timeoutMs ? { timeoutMs } : undefined,
+        timeoutMs,
         ...(resume && { context, resume: { context, packetEntryId, followUp: false } }),
       },
       { onReminderDelivered },

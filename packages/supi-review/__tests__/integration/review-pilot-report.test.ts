@@ -3,6 +3,17 @@ import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { repositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { describe, expect, it, vi } from "vitest";
+import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../../src/feedback/records.ts";
+import {
+  REVIEW_PILOT_ENTRY_TYPE,
+  type ReviewPilotCompletionRecord,
+  type ReviewPilotStartRecord,
+  type ReviewPilotTaskObservation,
+} from "../../src/pilot/records.ts";
+import { readReviewPilotEntries, readReviewPilotReport } from "../../src/pilot/report.ts";
+import { createPiSessionBoundary } from "../../src/session-boundary.ts";
+import { runReview } from "../../src/tool/review_run/workflow.ts";
+import { fakeReviewers } from "../helpers/fake-reviewers.ts";
 import {
   completedRunResult,
   feedbackEntry,
@@ -18,21 +29,6 @@ import {
   zeroExcludedReviews,
   zeroUsefulnessMetrics as zeroUsefulness,
 } from "../helpers/review-pilot.ts";
-import { testReviewers } from "../helpers/reviewers.ts";
-
-const mocks = vi.hoisted(() => ({ runReviewer: vi.fn() }));
-vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
-
-import { REVIEW_FEEDBACK_ENTRY_TYPE } from "../../src/feedback/records.ts";
-import {
-  REVIEW_PILOT_ENTRY_TYPE,
-  type ReviewPilotCompletionRecord,
-  type ReviewPilotStartRecord,
-  type ReviewPilotTaskObservation,
-} from "../../src/pilot/records.ts";
-import { readReviewPilotEntries, readReviewPilotReport } from "../../src/pilot/report.ts";
-import { createPiSessionBoundary } from "../../src/session-boundary.ts";
-import { runReview } from "../../src/tool/review_run/workflow.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -948,7 +944,8 @@ describe("Review pilot baseline report", () => {
       { appendEntry: (customType, data) => manager.appendCustomEntry(customType, data) },
       () => ({ sessionManager: manager }),
     );
-    mocks.runReviewer.mockImplementation(async ({ task: { id } }: { task: { id: string } }) => {
+    const reviewers = fakeReviewers(reviewerModel);
+    reviewers.runReviewer.mockImplementation(async ({ task: { id } }) => {
       const completed = completedRunResult(id);
       if (id === "full") return completed;
       return {
@@ -981,7 +978,7 @@ describe("Review pilot baseline report", () => {
           { id: "partial", mode: "change", instructions: "Verify fixes." },
         ],
       },
-      reviewers: testReviewers(reviewerModel),
+      reviewers,
       pilot: { session },
     });
     const report = readReviewPilotReport({ sessionsDir });
@@ -999,7 +996,7 @@ describe("Review pilot baseline report", () => {
     const cwd = tempDir("supi-review-report-repo-");
     initializeRepository(cwd);
     writeFileSync(join(cwd, "tracked.txt"), "frozen\n");
-    mocks.runReviewer.mockReset();
+    const reviewers = fakeReviewers(reviewerModel);
     const sessionsDir = tempDir("supi-review-report-sessions-");
     const manager = SessionManager.create(cwd, sessionsDir);
     manager.appendMessage({ role: "user", content: "Start SECRET INSTRUCTION", timestamp: 1 });
@@ -1010,7 +1007,7 @@ describe("Review pilot baseline report", () => {
     const base = Date.parse("2026-12-15T10:00:00.000Z");
     let clock = base;
     const pending = new Map<string, (result: unknown) => void>();
-    mocks.runReviewer.mockImplementation(
+    reviewers.runReviewer.mockImplementation(
       (invocation: { task: { id: string } }) =>
         new Promise((resolve) => {
           pending.set(invocation.task.id, resolve);
@@ -1029,7 +1026,7 @@ describe("Review pilot baseline report", () => {
           },
         ],
       },
-      reviewers: testReviewers(reviewerModel, "max"),
+      reviewers,
       pilot: { session, now: () => clock },
     });
     await vi.waitFor(() => expect(pending.size).toBe(2), reviewerStartup);

@@ -1,13 +1,6 @@
-import type {
-  AgentRunAuxiliaryModelSnapshot,
-  AgentRunProviderAuthority,
-  AgentRunRegistry,
-} from "@mrclrchtr/supi-agent-runtime/api";
-import { combineAgentRunUsage, raceAgentRunStartup } from "@mrclrchtr/supi-agent-runtime/api";
+import { combineAgentRunUsage } from "@mrclrchtr/supi-agent-runtime/api";
 import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headless";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
-import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
-import type { LocalReviewAuditStore } from "../../audit/local-review-audit-store.ts";
 import type { ReviewCriteriaChange } from "../../criteria-types.ts";
 import { summarizeReviewSnapshot } from "../../git.ts";
 import {
@@ -17,13 +10,12 @@ import {
   type ReviewPilotRun,
 } from "../../pilot/measure.ts";
 import { validateReviewScope } from "../../review-scope.ts";
-import { type ReviewerSelections, reviewerModels } from "../../reviewer-models.ts";
+import { reviewerModels } from "../../reviewer-models.ts";
 import type { resolveReviewCriteria } from "../../target/criteria.ts";
 import type { ReviewInstructionFiles } from "../../target/instruction-files.ts";
 import type {
   ReviewBatchDetails,
   ReviewInput,
-  ReviewModelSelection,
   ReviewScope,
   ReviewSnapshot,
   ReviewTargetSpec,
@@ -42,10 +34,10 @@ import {
   type ReviewExecutionUpdate,
 } from "./execution.ts";
 import { resumeInfo } from "./resume-info.ts";
+import type { Reviewers, RunReviewer } from "./reviewers.ts";
 import { prepareVerifications, resolvePreparedCriteria } from "./workflow-continuation.ts";
 import {
   bootstrapReviewWorkspace,
-  captureReviewerAuxiliaryModels,
   resolveReviewInput,
   reviewModeSnapshot,
   targetRuleError,
@@ -57,36 +49,22 @@ type OnUpdate = ReviewExecutionUpdate;
 /** Complete caller-defined Review request. */
 export interface RunReviewInput {
   cwd: string;
-  providerAuthority?: AgentRunProviderAuthority;
   target: ReviewTargetSpec;
   review: ReviewInput;
   /** Optional batch-level path focus, validated in the frozen after state. */
   scope?: ReviewScope;
-  reviewers: ReviewerSelections;
+  reviewers: Reviewers;
   /** Session limit for an independent additional reviewer. */
   secondOpinion?: {
     readonly timeoutMs: number;
     readonly slot: number;
     readonly primaryExecutionId?: string;
   };
-
-  /** Opt Reviewer investigation into Pi codemode and scoped auxiliary models. */
-  reviewerCodemodeEnabled?: boolean;
-  /** Reviewer Web Access snapshot captured in the containing session; omitted means none. */
-  reviewerWebTools?: ChildWebToolProvision;
-  /** Optional explicit second model for fresh inspection or Submission Recovery. */
-  recoveryModel?: ReviewModelSelection;
-  /** Requested recovery model id when configuration did not resolve. */
-  recoveryModelId?: string;
   /** Shell command run once before reviewer fan-out. */
   bootstrapCommand?: string;
   projectTrusted?: boolean;
   /** Project selections must resolve in the frozen target, even on ID collisions. */
   projectProfileIds?: readonly string[];
-  /** Present when local reviewer replay is enabled. */
-  auditStore?: LocalReviewAuditStore;
-  /** Registry for the Pi runtime that owns the Review request. */
-  registry?: AgentRunRegistry;
   /** Internal pilot measurement opt-in; omitted until the pilot is activated. */
   pilot?: ReviewPilotOptions;
   signal?: AbortSignal;
@@ -120,7 +98,7 @@ export interface PreparedReview {
   readonly criteria?: Awaited<ReturnType<typeof resolveReviewCriteria>>["criteria"];
   /** Structured criteria differences against the predecessor checkpoint, for follow-ups. */
   readonly criteriaChanges?: ReadonlyMap<string, readonly ReviewCriteriaChange[]>;
-  readonly authorizedAuxiliaryModels?: AgentRunAuxiliaryModelSnapshot;
+  readonly runReviewer: RunReviewer;
   /** Internal verification packets validated before the shared bootstrap. */
   readonly verifications?: Awaited<ReturnType<typeof prepareVerifications>>;
   /** Opt-in pilot measurement of this Review; absent when not opted in. */
@@ -178,12 +156,7 @@ async function prepareReviewCore(
   input: RunReviewInput,
   pilot?: ReviewPilotRun,
 ): Promise<PrepareReviewOutcome> {
-  const capture = captureReviewerAuxiliaryModels(
-    input.reviewerCodemodeEnabled,
-    input.providerAuthority,
-  );
-  const { result: captureResult } = raceAgentRunStartup(capture, input.signal);
-  const authorizedAuxiliaryModels = await captureResult;
+  const runReviewer = await input.reviewers.open(input.signal);
   input.signal?.throwIfAborted();
   const resolved = await resolveReviewInput(input);
   if (resolved.kind !== "ready") return resolved;
@@ -260,7 +233,7 @@ async function prepareReviewCore(
       ...criteria.selection,
       verifications,
       criteriaChanges: criteria.criteriaChanges,
-      ...(authorizedAuxiliaryModels ? { authorizedAuxiliaryModels } : {}),
+      runReviewer,
       pilot: measured.pilot,
     };
   });

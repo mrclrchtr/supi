@@ -118,9 +118,10 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       cwd,
       target: {},
       review: { tasks: [task(id)] },
-      reviewers: testReviewers(reviewerModel, "max"),
-      providerAuthority: options.providerAuthority ?? sameModelAuthority(),
-      ...(options.recoveryModel ? { recoveryModel: options.recoveryModel } : {}),
+      reviewers: testReviewers(reviewerModel, "max", {
+        providerAuthority: options.providerAuthority ?? sameModelAuthority(),
+        recoveryModel: options.recoveryModel,
+      }),
       ...(options.signal ? { signal: options.signal } : {}),
       pilot: options.pilot ?? pilotOptions(),
     });
@@ -255,8 +256,7 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       cwd,
       target: {},
       review: { tasks: [task("clean"), task("recovered")] },
-      reviewers: testReviewers(reviewerModel, "max"),
-      providerAuthority: sameModelAuthority(),
+      reviewers: testReviewers(reviewerModel, "max", { providerAuthority: sameModelAuthority() }),
       pilot: pilotOptions(() => clock),
     });
     if (prepared.kind !== "prepared") throw new Error(prepared.reason);
@@ -504,9 +504,10 @@ describe("Review pilot recovery provenance in the real workflow", () => {
       cwd,
       target: {},
       review: { tasks: [task("declined"), task("blocked")] },
-      reviewers: testReviewers(reviewerModel, "max"),
-      recoveryModel: fallbackReviewerModel,
-      providerAuthority: sameModelAuthority(),
+      reviewers: testReviewers(reviewerModel, "max", {
+        recoveryModel: fallbackReviewerModel,
+        providerAuthority: sameModelAuthority(),
+      }),
       pilot: pilotOptions(),
     });
     const declined = await waitForFirstPrompt("declined", pending);

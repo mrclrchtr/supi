@@ -13,35 +13,18 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAgentDir, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
+import type { AgentRunContext } from "@mrclrchtr/supi-agent-runtime/api";
 import { useRepositoryTemplate } from "@mrclrchtr/supi-test-utils/git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeIssue } from "../helpers/github-issue.ts";
-import { testReviewers } from "../helpers/reviewers.ts";
-
-const mocks = vi.hoisted(() => ({
-  runReviewer: vi.fn(),
-}));
-vi.mock("../../src/tool/review_run/runner.ts", () => ({ runReviewer: mocks.runReviewer }));
-
-import type { AgentRunContext, AgentRunProviderAuthority } from "@mrclrchtr/supi-agent-runtime/api";
 import { isRootCommit, resolveReviewSnapshot } from "../../src/git.ts";
 import { REVIEW_LIMITS } from "../../src/review-limits.ts";
 import { formatReviewBatch } from "../../src/tool/review_run/format.ts";
 import { runReview } from "../../src/tool/review_run/workflow.ts";
 import type { ReviewModelSelection, ReviewTask } from "../../src/types.ts";
+import { fakeReviewers, pendingOpen } from "../helpers/fake-reviewers.ts";
+import { fakeIssue } from "../helpers/github-issue.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
-
-let cancelPendingReviews: Array<() => void> = [];
-let releasePendingCatalogues: Array<() => void> = [];
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((complete) => {
-    resolve = complete;
-  });
-  return { promise, resolve };
-}
 
 function timeout(ms: number): Promise<"timeout"> {
   return new Promise((resolve) => setTimeout(() => resolve("timeout"), ms));
@@ -68,25 +51,14 @@ const model = { canonicalId: "provider/reviewer", model: {} } as ReviewModelSele
 const changeTask: ReviewTask = { id: "change", instructions: "Review the change.", mode: "change" };
 const stateTask: ReviewTask = { id: "state", instructions: "Review the state.", mode: "state" };
 
-function successfulReviewer(): void {
-  mocks.runReviewer.mockImplementation(async (invocation) => ({
-    kind: "success",
-    modelId: model.canonicalId,
-    reviewerExtensionSetStatus: "active",
-    value: {
-      summary: `Reviewed ${invocation.task.id}.`,
-      findings: [],
-      criteriaCoverage: { status: "complete" },
-    },
-  }));
-}
+let reviewers: ReturnType<typeof fakeReviewers>;
 
 function review(
   cwd: string,
   target: Parameters<typeof runReview>[0]["target"],
   tasks: ReviewTask[],
 ) {
-  return runReview({ cwd, target, review: { tasks }, reviewers: testReviewers(model) });
+  return runReview({ cwd, target, review: { tasks }, reviewers });
 }
 
 describe("runReview exact Review Target workflow", () => {
@@ -96,15 +68,10 @@ describe("runReview exact Review Target workflow", () => {
   beforeEach(() => {
     cwd = mkdtempSync(join(tmpdir(), "supi-review-workflow-"));
     initialCommit = initializeRepository(cwd);
-    mocks.runReviewer.mockReset();
-    successfulReviewer();
+    reviewers = fakeReviewers(model);
   });
 
   afterEach(() => {
-    for (const cancel of cancelPendingReviews) cancel();
-    cancelPendingReviews = [];
-    for (const release of releasePendingCatalogues) release();
-    releasePendingCatalogues = [];
     rmSync(cwd, { recursive: true, force: true });
   });
 
@@ -133,7 +100,7 @@ describe("runReview exact Review Target workflow", () => {
         },
       ]);
       expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
-      expect(mocks.runReviewer).not.toHaveBeenCalled();
+      expect(reviewers.runReviewer).not.toHaveBeenCalled();
     },
   );
 
@@ -158,7 +125,7 @@ describe("runReview exact Review Target workflow", () => {
     const hash = createHash("sha256")
       .update(a + b)
       .digest("hex");
-    for (const [call] of mocks.runReviewer.mock.calls) {
+    for (const [call] of reviewers.runReviewer.mock.calls) {
       const mobile = call.task.id === "Mobile";
       expect(call.prompt).toContain(mobile ? a : b);
       expect(call.prompt).not.toContain(mobile ? b : a);
@@ -172,7 +139,7 @@ describe("runReview exact Review Target workflow", () => {
     expect(formatReviewBatch(result.details)).toContain(hash);
     update("New requirements");
     await review(cwd, {}, [{ ...stateTask, sources: [{ githubIssue }] }]);
-    expect(mocks.runReviewer.mock.calls.at(-1)?.[0].prompt).toContain("New requirements");
+    expect(reviewers.runReviewer.mock.calls.at(-1)?.[0].prompt).toContain("New requirements");
   });
 
   function profile(id: string, manifest: object) {
@@ -198,7 +165,7 @@ describe("runReview exact Review Target workflow", () => {
       })),
     );
     if (result.kind !== "completed") throw new Error(result.reason);
-    const [standards, spec, states] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
+    const [standards, spec, states] = reviewers.runReviewer.mock.calls.map(([call]) => call.prompt);
     expect(standards).toMatch(/Package: supi-review\/standards\/.+SHA-256: [a-f0-9]{64}/);
     expect(standards).toContain("Feature Envy");
     expect(spec).toContain("scope creep");
@@ -220,7 +187,7 @@ describe("runReview exact Review Target workflow", () => {
       ],
       leafId: "saved",
     };
-    mocks.runReviewer.mockImplementationOnce(async () => ({
+    reviewers.runReviewer.mockImplementationOnce(async () => ({
       kind: "success",
       modelId: model.canonicalId,
       reviewerExtensionSetStatus: "active",
@@ -244,7 +211,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       projectTrusted: true,
       projectProfileIds: ["standards", "states"],
-      reviewers: testReviewers(model),
+      reviewers,
       target: {},
       review: {
         tasks: [
@@ -255,7 +222,9 @@ describe("runReview exact Review Target workflow", () => {
       },
     });
     if (result.kind !== "completed") throw new Error(result.reason);
-    const [standards, states, state] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
+    const [standards, states, state] = reviewers.runReviewer.mock.calls.map(
+      ([call]) => call.prompt,
+    );
     expect(standards).toContain("Feature Envy");
     expect(standards).toContain("Require labels");
     expect(states).toContain("Trace cart expiry");
@@ -272,7 +241,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       projectTrusted: true,
       projectProfileIds: ["standards"],
-      reviewers: testReviewers(model),
+      reviewers,
       target: { committed: { from: "HEAD~1" } },
       review: { tasks: [changeTask, { id: "b", mode: "change", profile: "standards" }] },
     });
@@ -280,7 +249,7 @@ describe("runReview exact Review Target workflow", () => {
       kind: "invalid",
       reason: expect.stringContaining("profile.json"),
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("rejects a package-only profile in a state task before fan-out", async () => {
@@ -289,7 +258,7 @@ describe("runReview exact Review Target workflow", () => {
       kind: "invalid",
       reason: expect.stringContaining("change mode"),
     });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("isolates selected criteria and resolves them from the target rather than the caller checkout", async () => {
@@ -307,7 +276,7 @@ describe("runReview exact Review Target workflow", () => {
     const result = await runReview({
       cwd,
       projectTrusted: true,
-      reviewers: testReviewers(model),
+      reviewers,
       projectProfileIds: ["ui", "standards"],
       target: { committed: { from: "HEAD~1" } },
       review: {
@@ -327,7 +296,7 @@ describe("runReview exact Review Target workflow", () => {
     expect(formatReviewBatch(result.details)).toContain(".pi/supi/reviews/ui/profile.json");
     expect(result.details.results[0].changedCriteriaFiles).toContain("rules.md");
     expect(result.details.results[1].changedCriteriaFiles).toBeUndefined();
-    const [ui, standards] = mocks.runReviewer.mock.calls.map(([call]) => call.prompt);
+    const [ui, standards] = reviewers.runReviewer.mock.calls.map(([call]) => call.prompt);
     expect(ui).toContain("Focus on forms");
     expect(ui).toMatch(/Quality.+UI.+Tests/);
     expect(ui).toContain("Check labels");
@@ -362,8 +331,8 @@ describe("runReview exact Review Target workflow", () => {
     expect(result.details.results[0].changedCriteriaFiles).toEqual(
       expect.arrayContaining([alias, `${skill}/SKILL.md`, direct]),
     );
-    expect(mocks.runReviewer).toHaveBeenCalledTimes(2);
-    for (const [{ prompt }] of mocks.runReviewer.mock.calls) {
+    expect(reviewers.runReviewer).toHaveBeenCalledTimes(2);
+    for (const [{ prompt }] of reviewers.runReviewer.mock.calls) {
       expect(prompt).toContain("Frozen rule");
       expect(prompt).not.toMatch(/Live rule|Excluded rule/);
     }
@@ -380,7 +349,7 @@ describe("runReview exact Review Target workflow", () => {
     symlinkSync(target, join(cwd, "alias"));
     const result = await review(cwd, {}, [{ ...stateTask, sources: [{ path: "alias" }] }]);
     expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("accepts a suggested heading path on retry without disclosing body text", async () => {
@@ -392,7 +361,7 @@ describe("runReview exact Review Target workflow", () => {
     if (result.kind !== "invalid") throw new Error("Expected missing section");
     expect(result.reason).toContain(path);
     expect(result.reason).not.toContain("Private notes");
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
     const suggestion = result.reason.match(/^- (\[.*\])$/m)?.[1];
     expect(suggestion).toBe('["UI","Result handling"]');
     expect(await select(JSON.parse(suggestion ?? "null"))).toMatchObject({ kind: "completed" });
@@ -434,12 +403,12 @@ describe("runReview exact Review Target workflow", () => {
     const result = await runReview({
       cwd,
       projectTrusted: true,
-      reviewers: testReviewers(model),
+      reviewers,
       target: {},
       review: { tasks: [{ ...stateTask, profile: "rules" }] },
     });
     expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(/symlink/) });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -472,11 +441,11 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       projectTrusted: label !== "untrusted",
-      reviewers: testReviewers(model),
+      reviewers,
       review: { tasks: [stateTask, { id: "second", mode: "state", profile: "rules" }] },
     });
     expect(result).toMatchObject({ kind: "invalid", reason: expect.stringMatching(reason) });
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("freezes inline sources before bootstrap and reads new rules on the next review", async () => {
@@ -484,7 +453,7 @@ describe("runReview exact Review Target workflow", () => {
       runReview({
         cwd,
         target: {},
-        reviewers: testReviewers(model),
+        reviewers,
         bootstrapCommand: "echo bootstrap > tracked.txt",
         review: { tasks: [{ ...stateTask, sources: [{ path: "tracked.txt" }] }] },
       });
@@ -492,37 +461,11 @@ describe("runReview exact Review Target workflow", () => {
     expect(await run()).toMatchObject({ kind: "completed" });
     writeFileSync(join(cwd, "tracked.txt"), "Updated rule");
     expect(await run()).toMatchObject({ kind: "completed" });
-    expect(mocks.runReviewer.mock.calls[0][0].prompt).toContain("Original rule");
-    expect(mocks.runReviewer.mock.calls[1][0].prompt).toContain("Updated rule");
+    expect(reviewers.runReviewer.mock.calls[0][0].prompt).toContain("Original rule");
+    expect(reviewers.runReviewer.mock.calls[1][0].prompt).toContain("Updated rule");
   });
 
-  it("captures one auxiliary catalogue per opted-in Review and shares it across Reviewer fanout", async () => {
-    const getAvailableAuxiliaryModels = vi.fn().mockResolvedValue({
-      classifiers: [{ provider: "classifier-provider", id: "reviewer-classifier" }],
-      images: [{ provider: "image-provider", id: "reviewer-image" }],
-    });
-    const providerAuthority = {
-      getAvailableAuxiliaryModels,
-      classify: vi.fn(),
-      generateImages: vi.fn(),
-    } as unknown as AgentRunProviderAuthority;
-    const reviewInput = { tasks: [stateTask, { ...stateTask, id: "state-2" }] };
-
-    await runReview({
-      cwd,
-      target: {},
-      review: reviewInput,
-      reviewers: testReviewers(model),
-      providerAuthority,
-    });
-    expect(getAvailableAuxiliaryModels).not.toHaveBeenCalled();
-    expect(
-      mocks.runReviewer.mock.calls.every(
-        ([invocation]) => !("authorizedAuxiliaryModels" in invocation),
-      ),
-    ).toBe(true);
-
-    mocks.runReviewer.mockClear();
+  it("opens Reviewers once for all tasks and combines their usage", async () => {
     const usage = (value: number) => ({
       input: value,
       output: value,
@@ -532,7 +475,7 @@ describe("runReview exact Review Target workflow", () => {
       cost: { input: value, output: value, cacheRead: 0, cacheWrite: 0, total: value * 2 },
     });
     for (const value of [1, 2]) {
-      mocks.runReviewer.mockImplementationOnce(async (invocation) => ({
+      reviewers.runReviewer.mockImplementationOnce(async (invocation) => ({
         kind: "success",
         modelId: model.canonicalId,
         reviewerExtensionSetStatus: "active",
@@ -544,16 +487,9 @@ describe("runReview exact Review Target workflow", () => {
         },
       }));
     }
-    const enabledOutcome = await runReview({
-      cwd,
-      target: {},
-      review: reviewInput,
-      reviewers: testReviewers(model),
-      providerAuthority,
-      reviewerCodemodeEnabled: true,
-    });
+    const outcome = await review(cwd, {}, [stateTask, { ...stateTask, id: "state-2" }]);
 
-    expect(enabledOutcome).toMatchObject({
+    expect(outcome).toMatchObject({
       kind: "completed",
       usage: {
         input: 3,
@@ -562,68 +498,32 @@ describe("runReview exact Review Target workflow", () => {
         cost: { input: 3, output: 3, total: 6 },
       },
     });
-    expect(getAvailableAuxiliaryModels).toHaveBeenCalledOnce();
-    const snapshots = mocks.runReviewer.mock.calls.map(
-      ([invocation]) => invocation.authorizedAuxiliaryModels,
-    );
-    expect(snapshots).toHaveLength(2);
-    expect(snapshots[0]).toBe(snapshots[1]);
-    expect(snapshots[0]).toMatchObject({
-      classifiers: [{ provider: "classifier-provider", id: "reviewer-classifier" }],
-      images: [{ provider: "image-provider", id: "reviewer-image" }],
-    });
-    expect(Object.isFrozen(snapshots[0])).toBe(true);
-
-    mocks.runReviewer.mockClear();
-    await runReview({
-      cwd,
-      target: {},
-      review: { tasks: [stateTask] },
-      reviewers: testReviewers(model),
-      providerAuthority,
-      reviewerCodemodeEnabled: true,
-    });
-    expect(getAvailableAuxiliaryModels).toHaveBeenCalledTimes(2);
-    expect(mocks.runReviewer.mock.calls[0]?.[0].authorizedAuxiliaryModels).not.toBe(snapshots[0]);
+    expect(reviewers.open).toHaveBeenCalledOnce();
   });
 
-  it("returns on cancellation while catalogue lookup is pending and never starts late workflow work", async () => {
-    const catalogue = deferred<{
-      classifiers: never[];
-      images: never[];
-    }>();
-    releasePendingCatalogues.push(() => catalogue.resolve({ classifiers: [], images: [] }));
-    const getAvailableAuxiliaryModels = vi.fn(() => catalogue.promise);
-    const providerAuthority = {
-      getAvailableAuxiliaryModels,
-      classify: vi.fn(),
-      generateImages: vi.fn(),
-    } as unknown as AgentRunProviderAuthority;
+  it("cancels while opening Reviewers before creating a workspace", async () => {
+    reviewers.open.mockImplementationOnce(pendingOpen);
     const controller = new AbortController();
-    cancelPendingReviews.push(() => controller.abort());
     const beforeWorktrees = git(cwd, "worktree", "list", "--porcelain");
     const pending = runReview({
       cwd,
       target: {},
       review: { tasks: [stateTask] },
-      reviewers: testReviewers(model),
-      providerAuthority,
-      reviewerCodemodeEnabled: true,
+      reviewers,
       signal: controller.signal,
     });
     const pendingOutcome = pending.then(
       () => "resolved",
       () => "rejected",
     );
-    await vi.waitFor(() => expect(getAvailableAuxiliaryModels).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(reviewers.open).toHaveBeenCalledOnce());
+    expect(git(cwd, "worktree", "list", "--porcelain")).toBe(beforeWorktrees);
 
     controller.abort(new Error("Review invocation canceled."));
     await expect(Promise.race([pendingOutcome, timeout(250)])).resolves.toBe("rejected");
     await expect(pending).rejects.toThrow("Review invocation canceled.");
 
-    catalogue.resolve({ classifiers: [], images: [] });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
     expect(git(cwd, "worktree", "list", "--porcelain")).toBe(beforeWorktrees);
   });
 
@@ -684,7 +584,7 @@ describe("runReview exact Review Target workflow", () => {
       const outcome = await review(cwd, { committed: { from, to: "HEAD" } }, [changeTask]);
       expect(outcome).toMatchObject({ kind: "no-target", reason: expect.stringMatching(reason) });
     }
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("rejects removed runtime input fields before workspace creation", async () => {
@@ -736,7 +636,7 @@ describe("runReview exact Review Target workflow", () => {
         cwd,
         target: input.target as never,
         review: input.review as never,
-        reviewers: testReviewers(model),
+        reviewers,
       });
       expect(outcome).toMatchObject({
         kind: "no-target",
@@ -744,7 +644,7 @@ describe("runReview exact Review Target workflow", () => {
       });
     }
     expect(git(cwd, "worktree", "list", "--porcelain")).toBe(before);
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("rejects target and task cross-field conflicts before workspace creation", async () => {
@@ -761,7 +661,7 @@ describe("runReview exact Review Target workflow", () => {
       if (outcome.kind !== "completed") expect(outcome.reason).toMatch(input.reason);
     }
     expect(git(cwd, "worktree", "list", "--porcelain")).toBe(before);
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
   });
 
   it("uses captured HEAD as the local change before commit and freezes non-ignored untracked files", async () => {
@@ -773,7 +673,7 @@ describe("runReview exact Review Target workflow", () => {
     writeFileSync(join(cwd, "untracked.txt"), "untracked\n");
     writeFileSync(join(cwd, "ignored.txt"), "ignored\n");
     let reviewerCwd = "";
-    mocks.runReviewer.mockImplementationOnce(async (invocation) => {
+    reviewers.runReviewer.mockImplementationOnce(async (invocation) => {
       reviewerCwd = invocation.cwd;
       expect(git(invocation.cwd, "rev-parse", "HEAD")).toBe(base);
       expect(git(invocation.cwd, "diff", "--cached", "--name-only", "HEAD").split("\n")).toEqual([
@@ -834,7 +734,7 @@ describe("runReview exact Review Target workflow", () => {
 
       expect(outcome.kind).toBe("completed");
       if (outcome.kind !== "completed") return;
-      const [changeInvocation, stateInvocation] = mocks.runReviewer.mock.calls.map(
+      const [changeInvocation, stateInvocation] = reviewers.runReviewer.mock.calls.map(
         ([call]) => call,
       );
       expect(changeInvocation.prompt).toContain(
@@ -867,7 +767,7 @@ describe("runReview exact Review Target workflow", () => {
     const outcome = await review(cwd, {}, [changeTask]);
 
     expect(outcome.kind).toBe("completed");
-    const packet = mocks.runReviewer.mock.calls[0]?.[0].prompt;
+    const packet = reviewers.runReviewer.mock.calls[0]?.[0].prompt;
     expect(packet).toContain("Change summary: 205 added.");
     expect(packet).toContain("5 additional change(s) omitted");
     // The omission row names the command that lists the rest in the Review Workspace.
@@ -887,7 +787,7 @@ describe("runReview exact Review Target workflow", () => {
     const outcome = await review(cwd, {}, [changeTask]);
 
     expect(outcome.kind).toBe("completed");
-    const packet = mocks.runReviewer.mock.calls[0]?.[0].prompt;
+    const packet = reviewers.runReviewer.mock.calls[0]?.[0].prompt;
     expect(packet).toContain(`${directory}/CustomerDetailPanel153.stories.tsx`);
     expect(packet).not.toContain("additional change(s) omitted");
   });
@@ -911,7 +811,7 @@ describe("runReview exact Review Target workflow", () => {
     if (diverged.kind !== "completed") throw new Error(`unexpected outcome ${diverged.kind}`);
     // The target stays the exact requested comparison, so main-only work shows as a deletion.
     expect(diverged.details.snapshot.target.fromCommit).toBe(mainTip);
-    const packet = mocks.runReviewer.mock.calls[0]?.[0].prompt;
+    const packet = reviewers.runReviewer.mock.calls[0]?.[0].prompt;
     expect(packet).toContain('D +0 -1 "main-only.txt"');
     expect(packet).toContain(`is not an ancestor of the after state; their merge base is ${base}`);
     expect(packet).toContain(`\`git diff ${base} ${git(cwd, "rev-parse", "HEAD")}\``);
@@ -920,11 +820,11 @@ describe("runReview exact Review Target workflow", () => {
     expect(report).toContain(`merge base ${base}`);
     expect(report).toContain("changing the base needs a fresh review");
 
-    mocks.runReviewer.mockClear();
+    reviewers.runReviewer.mockClear();
     const linear = await review(cwd, { committed: { from: base } }, [changeTask]);
 
     if (linear.kind !== "completed") throw new Error(`unexpected outcome ${linear.kind}`);
-    expect(mocks.runReviewer.mock.calls[0]?.[0].prompt).not.toContain("not an ancestor");
+    expect(reviewers.runReviewer.mock.calls[0]?.[0].prompt).not.toContain("not an ancestor");
     expect(formatReviewBatch(linear.details)).not.toContain("Target warning:");
   });
 
@@ -938,7 +838,7 @@ describe("runReview exact Review Target workflow", () => {
     // An empty working-tree change usually means the work lives in another worktree.
     expect(reason).toContain("committed: { from: <base commit>, to: <branch> }");
     expect(git(cwd, "worktree", "list", "--porcelain")).toBe(before);
-    expect(mocks.runReviewer).not.toHaveBeenCalled();
+    expect(reviewers.runReviewer).not.toHaveBeenCalled();
 
     const emptyState = await review(cwd, {}, [stateTask]);
     expect(emptyState.kind).toBe("completed");
@@ -952,7 +852,7 @@ describe("runReview exact Review Target workflow", () => {
     writeFileSync(join(cwd, "tracked.txt"), "filesystem state\n");
     const updateTitles: string[] = [];
     let packet = "";
-    mocks.runReviewer.mockImplementationOnce(async (invocation) => {
+    reviewers.runReviewer.mockImplementationOnce(async (invocation) => {
       packet = invocation.prompt;
       return {
         kind: "success",
@@ -966,7 +866,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: { tasks: [stateTask] },
-      reviewers: testReviewers(model),
+      reviewers,
       onUpdate: (update) => {
         if (update.details.targetTitle) updateTitles.push(update.details.targetTitle);
       },
@@ -1044,7 +944,7 @@ describe("runReview exact Review Target workflow", () => {
     const nested = join(cwd, "packages", "child");
     mkdirSync(nested, { recursive: true });
 
-    mocks.runReviewer.mockImplementationOnce(async (invocation) => {
+    reviewers.runReviewer.mockImplementationOnce(async (invocation) => {
       expect(git(invocation.cwd, "rev-parse", "HEAD")).toBe(right);
       expect(readFileSync(join(invocation.cwd, "tracked.txt"), "utf8")).toBe("right\n");
       return {
@@ -1077,7 +977,7 @@ describe("runReview exact Review Target workflow", () => {
     const binary = Buffer.from([0, 1, 2, 3]);
     writeFileSync(join(cwd, "asset.bin"), binary);
 
-    mocks.runReviewer.mockImplementationOnce(async (invocation) => {
+    reviewers.runReviewer.mockImplementationOnce(async (invocation) => {
       expect(statSync(join(invocation.cwd, "shape")).isDirectory()).toBe(true);
       expect(readFileSync(join(invocation.cwd, "shape", "child.txt"), "utf8")).toBe("directory\n");
       expect(readFileSync(join(invocation.cwd, "asset.bin"))).toEqual(binary);
@@ -1105,7 +1005,7 @@ describe("runReview exact Review Target workflow", () => {
 
   it("maps recovery provenance without changing the original task model or verdict rules", async () => {
     writeFileSync(join(cwd, "tracked.txt"), "changed\n");
-    mocks.runReviewer.mockResolvedValueOnce({
+    reviewers.runReviewer.mockResolvedValueOnce({
       kind: "failed",
       failureCode: "missing-structured-output",
       diagnostics: { lifecycleTrace: { entries: [], droppedCount: 0 }, turns: 2, toolUses: 1 },
@@ -1124,8 +1024,7 @@ describe("runReview exact Review Target workflow", () => {
       cwd,
       target: {},
       review: { tasks: [changeTask] },
-      reviewers: testReviewers(model),
-      recoveryModelId: "other/recovery",
+      reviewers,
     });
 
     expect(outcome.kind).toBe("completed");
@@ -1143,9 +1042,6 @@ describe("runReview exact Review Target workflow", () => {
       },
     });
     expect(outcome.details.results[0]).not.toHaveProperty("verdict");
-    expect(mocks.runReviewer).toHaveBeenCalledWith(
-      expect.objectContaining({ recoveryModelId: "other/recovery" }),
-    );
   });
 
   it("runs mixed modes in one non-empty workspace with mode-specific packets", async () => {
@@ -1153,7 +1049,7 @@ describe("runReview exact Review Target workflow", () => {
     writeFileSync(join(cwd, "tracked.txt"), "changed\n");
     const packets: Record<string, string> = {};
     const workspaces = new Set<string>();
-    mocks.runReviewer.mockImplementation(async (invocation) => {
+    reviewers.runReviewer.mockImplementation(async (invocation) => {
       packets[invocation.task.id] = invocation.prompt;
       workspaces.add(invocation.cwd);
       return {
@@ -1211,7 +1107,7 @@ describe("runReview exact Review Target workflow", () => {
       const outcome = await review(cwd, {}, [changeTask]);
 
       expect(outcome.kind).toBe("completed");
-      const invocation = mocks.runReviewer.mock.calls[0]?.[0];
+      const invocation = reviewers.runReviewer.mock.calls[0]?.[0];
       const packet: string = invocation.prompt;
       expect(packet).toContain(`### CLAUDE.md\nSHA-256: ${sha256(root)} · 2 lines`);
       expect(packet).toContain(root);
@@ -1244,11 +1140,11 @@ describe("runReview exact Review Target workflow", () => {
         target: {},
         review: { tasks: [stateTask] },
         scope: { paths: ["pkg"] },
-        reviewers: testReviewers(model),
+        reviewers,
       });
 
       expect(outcome.kind).toBe("completed");
-      const packet: string = mocks.runReviewer.mock.calls[0]?.[0].prompt;
+      const packet: string = reviewers.runReviewer.mock.calls[0]?.[0].prompt;
       expect(packet).toContain("# Root rules");
       expect(packet).toMatch(
         /- `pkg\/AGENTS\.md` · SHA-256 [0-9a-f]{64} · 1 line · covers Review Scope `pkg`\n/,
@@ -1272,12 +1168,12 @@ describe("runReview exact Review Target workflow", () => {
         target: {},
         review: { tasks: [changeTask, stateTask] },
         scope: { paths: ["scoped"] },
-        reviewers: testReviewers(model),
+        reviewers,
       });
 
       expect(outcome.kind).toBe("completed");
       const invocations = Object.fromEntries(
-        mocks.runReviewer.mock.calls.map(([invocation]) => [invocation.task.id, invocation]),
+        reviewers.runReviewer.mock.calls.map(([invocation]) => [invocation.task.id, invocation]),
       );
       expect(invocations.change.prompt).toContain("`pkg/CLAUDE.md`");
       expect(invocations.change.indexedInstructionPaths).toEqual([
@@ -1315,12 +1211,12 @@ describe("runReview exact Review Target workflow", () => {
           cwd,
           target: { committed: { from, to } },
           review: { tasks: [changeTask] },
-          reviewers: testReviewers(model),
+          reviewers,
           projectTrusted: true,
         });
 
         expect(outcome.kind).toBe("completed");
-        const invocation = mocks.runReviewer.mock.calls[0]?.[0];
+        const invocation = reviewers.runReviewer.mock.calls[0]?.[0];
         expect(invocation.prompt).toContain(saved ? "# Caller rules" : "# Default rules");
         expect(invocation.inspectionConfig).toEqual(
           saved ? rules : { instructionFileNames: ["CLAUDE.md", "AGENTS.md"], exclude: [] },
@@ -1342,7 +1238,7 @@ describe("runReview exact Review Target workflow", () => {
           `Root instruction file CLAUDE.md has ${(REVIEW_LIMITS.instructionFileBytes + 1).toLocaleString("en-US")} bytes`,
         ),
       });
-      expect(mocks.runReviewer).not.toHaveBeenCalled();
+      expect(reviewers.runReviewer).not.toHaveBeenCalled();
       expect(git(cwd, "worktree", "list", "--porcelain")).toBe(before);
     });
   });

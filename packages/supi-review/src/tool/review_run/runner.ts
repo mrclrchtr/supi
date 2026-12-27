@@ -129,7 +129,7 @@ function observeReviewerSession(
   observation: ReviewerSessionObservation,
   pilot?: ReviewerRecoveryObservation,
 ): (() => void) | undefined {
-  pilot?.onSessionCreated?.(invocation.secondOpinion?.timeoutMs);
+  pilot?.onSessionCreated?.(invocation.timeoutMs);
   if (invocation.audit) {
     observation.trace = new ReviewAuditTraceCollector(Date.now, () => created.systemPrompt);
     observation.unsubscribe = created.subscribe((event) => observation.trace?.observe(event));
@@ -163,7 +163,7 @@ function reviewerRetrospective(
   invocation: ReviewerInvocation,
   display: ReturnType<typeof reviewerRunDisplay>,
 ) {
-  return invocation.registry && !invocation.secondOpinion
+  return invocation.registry && invocation.retrospectiveEnabled !== false
     ? createDebugAgentRunRetrospective({
         source: "supi-review",
         runKey: display.runKey,
@@ -261,10 +261,9 @@ export async function runReviewer(
 ): Promise<ReviewerRunResult> {
   const requestedThinkingLevel =
     invocation.requestedThinkingLevel ?? REVIEWER_DEFAULT_THINKING_LEVEL;
-  const effectiveThinkingLevel = clampReviewThinkingLevel(
-    invocation.model.model,
-    requestedThinkingLevel,
-  );
+  const effectiveThinkingLevel =
+    invocation.effectiveThinkingLevel ??
+    clampReviewThinkingLevel(invocation.model.model, requestedThinkingLevel);
   if (invocation.signal?.aborted) {
     return {
       kind: "canceled",
@@ -306,7 +305,7 @@ export async function runReviewer(
     protocolPrompt,
     model: invocation.model.model,
     thinkingLevel: effectiveThinkingLevel,
-    timeoutMs: invocation.secondOpinion?.timeoutMs,
+    timeoutMs: invocation.timeoutMs,
     onReminderDelivered: recoveryObservation?.onReminderDelivered,
     prompt: invocation.resume
       ? inspectionResumePrompt(invocation.resume, invocation.prompt)

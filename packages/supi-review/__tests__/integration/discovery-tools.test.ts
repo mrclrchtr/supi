@@ -130,19 +130,24 @@ it.each([false, true])(
       cwd,
       target: {},
       review: { tasks: [{ id: "discovery", mode: "state", instructions: "Inspect the files." }] },
-      reviewers: testReviewers({
-        canonicalId: `${model.provider}/${model.id}`,
-        model,
-        provider: model.provider,
-        id: model.id,
-        label: model.name,
-        isCurrent: true,
-      }),
-      providerAuthority: {
-        getProvider: () => provider,
-        getProviderAuth: async () => ({ auth: { apiKey: "test" } }),
-      },
-      reviewerCodemodeEnabled,
+      reviewers: testReviewers(
+        {
+          canonicalId: `${model.provider}/${model.id}`,
+          model,
+          provider: model.provider,
+          id: model.id,
+          label: model.name,
+          isCurrent: true,
+        },
+        undefined,
+        {
+          providerAuthority: {
+            getProvider: () => provider,
+            getProviderAuth: async () => ({ auth: { apiKey: "test" } }),
+          },
+          reviewerCodemodeEnabled,
+        },
+      ),
     });
 
     expect(result).toMatchObject({

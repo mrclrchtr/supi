@@ -5,7 +5,7 @@ import { REVIEW_LIMITS } from "../../review-limits.ts";
 import { buildFileManifest } from "../../target/file-manifest.ts";
 import { sha256 } from "../../target/hash.ts";
 import { buildReviewPacket, type ReviewPacketWorkspace } from "../../target/packet.ts";
-import type { ReviewerInvocation, ReviewModelSelection } from "../../types.ts";
+import type { ReviewerTaskInput, ReviewModelSelection } from "../../types.ts";
 import type { ReviewTaskAssignment } from "./checkpoint-types.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE, verificationDiffCommand } from "./inspection.ts";
 import { requireText } from "./submission-fields.ts";
@@ -17,9 +17,9 @@ type Evidence = Extract<Awaited<ReturnType<typeof buildVerificationDelta>>, { ki
 interface VerificationInput {
   readonly evidence: Evidence;
   readonly assignment: ReviewTaskAssignment;
-  readonly model: ReviewModelSelection;
+  readonly model: Pick<ReviewModelSelection, "canonicalId">;
   readonly context: AgentRunContext;
-  readonly resume?: ReviewerInvocation["resume"];
+  readonly resume?: ReviewerTaskInput["resume"];
   readonly cwd: string;
   readonly workspace: Pick<
     ReviewPacketWorkspace,
@@ -112,12 +112,11 @@ export function prepareVerification(input: VerificationInput) {
   if (new Set(references).size !== references.length)
     throw new Error("Duplicate predecessor reference.");
   const packet = verificationPacket(input);
-  const invocation: ReviewerInvocation = {
+  const invocation: ReviewerTaskInput = {
     ...packet,
     context: input.context,
     resume: input.resume,
     task: input.assignment.task,
-    model: input.model,
     cwd: input.cwd,
     snapshot: input.evidence.integration,
     verificationDelta: input.evidence.delta,

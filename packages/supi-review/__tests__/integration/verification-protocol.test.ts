@@ -389,7 +389,7 @@ it("rechecks current evidence at submission recovery even if a restored call reu
     const session = { messages } as unknown as AgentRunSessionView;
     const { terminal, submission, tool } = submissionTools(() => session.messages);
     const recovery = new ReviewRecoveryPolicy({
-      invocation,
+      invocation: { ...invocation, model: reviewerModel },
       terminal,
       submission,
       requestedThinkingLevel: "low",

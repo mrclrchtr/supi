@@ -298,7 +298,7 @@ export function buildReviewPacket(
   review: ReviewInput,
   scope: ReviewScope,
   task: ReviewTask,
-  model: ReviewModelSelection,
+  model: Pick<ReviewModelSelection, "canonicalId">,
   workspace?: ReviewPacketWorkspace,
 ): ReviewPacket {
   const targetDiff = workspace?.targetDiff;

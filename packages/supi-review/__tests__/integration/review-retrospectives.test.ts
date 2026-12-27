@@ -134,20 +134,25 @@ it("returns a Review and task-only audit while its retrospective keeps the cache
     cwd,
     target: {},
     review: { tasks: [{ id: "state", mode: "state", instructions: "Inspect the source." }] },
-    reviewers: testReviewers({
-      canonicalId: `${model.provider}/${model.id}`,
-      model,
-      provider: model.provider,
-      id: model.id,
-      label: model.name,
-      isCurrent: true,
-    }),
-    providerAuthority: {
-      getProvider: () => provider,
-      getProviderAuth: async () => ({ auth: { apiKey: "test" } }),
-    },
-    registry,
-    auditStore: { create: createAudit } as never,
+    reviewers: testReviewers(
+      {
+        canonicalId: `${model.provider}/${model.id}`,
+        model,
+        provider: model.provider,
+        id: model.id,
+        label: model.name,
+        isCurrent: true,
+      },
+      undefined,
+      {
+        providerAuthority: {
+          getProvider: () => provider,
+          getProviderAuth: async () => ({ auth: { apiKey: "test" } }),
+        },
+        registry,
+        auditStore: { create: createAudit } as never,
+      },
+    ),
   });
 
   expect(result).toMatchObject({

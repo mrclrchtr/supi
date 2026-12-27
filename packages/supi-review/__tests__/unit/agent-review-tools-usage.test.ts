@@ -231,7 +231,7 @@ describe("agent review tool usage", () => {
     },
   );
 
-  it("passes the configured Reviewer codemode opt-in into the Review workflow", async () => {
+  it("loads the auxiliary catalogue when opening Reviewers with codemode enabled", async () => {
     mocks.loadReviewConfig.mockReturnValue({
       agentModel: "provider/model",
       reviewerCodemodeEnabled: true,
@@ -242,18 +242,19 @@ describe("agent review tool usage", () => {
       postReviewPolicy: "ask",
     });
     const pi = await reviewPi();
-
+    const ctx = reviewContext();
+    const getAvailableOfType = vi.fn().mockResolvedValue([]);
+    Object.assign(ctx.modelRegistry, { getAvailableOfType });
     await getTool(pi, "review_run").execute(
       "call",
       { mode: "foreground", tasks: [{ id: "spec", instructions: "Review.", mode: "change" }] },
       undefined,
       undefined,
-      reviewContext(),
+      ctx,
     );
-
-    expect(mocks.runReview).toHaveBeenCalledWith(
-      expect.objectContaining({ reviewerCodemodeEnabled: true }),
-    );
+    const request: RunReviewInput = mocks.runReview.mock.calls[0][0];
+    await request.reviewers.open();
+    expect(getAvailableOfType).toHaveBeenCalledWith("classifier");
   });
 
   it("tells the Agent which project settings an untrusted project could not set", async () => {
