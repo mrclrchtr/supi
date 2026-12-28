@@ -269,6 +269,22 @@ it("relays only complete safe notices before the check ends and cleans up on fai
   expect(existsSync(path)).toBe(false);
 });
 
+it("reports Land failures alongside JSON timings without changing the suite or reservation", async () => {
+  const args = ["--reporter=json", "--outputFile.json=timings.json"];
+  const plain = await vitestInvocation("test:ai", args, pilot);
+  const reported = await vitestInvocation("test:ai", args, {
+    ...pilot,
+    DEVKIT_LAND_FAILURE_REPORT: "failures.json",
+  });
+  expect(plain.command).not.toContain("--reporter=@mrclrchtr/devkit/vitest");
+  expect(reported.command).toEqual([
+    ...plain.command,
+    "--includeTaskLocation",
+    "--reporter=@mrclrchtr/devkit/vitest",
+  ]);
+  expect(reported.env.DEVKIT_CAPACITY_WORKERS).toBe(plain.env.DEVKIT_CAPACITY_WORKERS);
+});
+
 it("reserves once around the full agent run without interpreting reporter arguments", async () => {
   const args = ["--reporter=json", "--outputFile.json", "a $(echo x); b.json"];
   expect(await vitestCommand("test:ai", args, pilot)).toEqual([

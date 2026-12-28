@@ -92,15 +92,20 @@ export async function vitestInvocation(profile, args, env) {
     env = { ...env };
     delete env.SUPI_LAND_REMAINDER;
   }
-  if (profile === "test:ai" && !args.length) {
-    if (!env.CI && env.DEVKIT_LAND_FAILURE_REPORT) {
+  if (profile === "test:ai" && !env.CI && env.DEVKIT_LAND_FAILURE_REPORT) {
+    // hk's timing run needs both reports from one unsplit suite.
+    const timings =
+      args.length === 2 &&
+      args[0] === "--reporter=json" &&
+      args[1].startsWith("--outputFile.json=");
+    if (!args.length || timings) {
       run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
     }
-    if (split) {
-      // Wrap both executions in the same capacity reservation, even on a cache hit.
-      run.unshift("scripts/local-check.mjs", "land-groups");
-      env = { ...env, SUPI_LAND_REMAINDER: "1" };
-    }
+  }
+  if (split) {
+    // Wrap both executions in the same capacity reservation, even on a cache hit.
+    run.unshift("scripts/local-check.mjs", "land-groups");
+    env = { ...env, SUPI_LAND_REMAINDER: "1" };
   }
   if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
   const workers = await resolveWorkerLimit(profile, args, env);
