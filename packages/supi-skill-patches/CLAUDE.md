@@ -1,5 +1,7 @@
 # supi-skill-patches
 
+Preserve the upstream workflow and intent. Limit patches to SuPi integration and compatibility. Prefer improving shared tooling over changing a mirrored workflow for efficiency. Add and review one patch at a time.
+
 ## Sources and outputs
 
 - Keep one fragment per added or changed file in `patches/mattpocock-skills/files/skills/<group>/<name>/<file>.patch`. Use paths relative to the skill directory inside the diff, for example `a/SKILL.md` and `b/SKILL.md`. Maintain SuPi-owned skills directly in repository-root `skills/<name>/` with their own license, never as upstream patch fragments or inside generated groups.
@@ -16,4 +18,4 @@ Renovate's custom regex manager uses the `git-refs` datasource to update `commit
 4. Review added, removed, and changed skills. Update affected `.pi/skills/` links manually.
 5. Follow the workspace-wide verification steps in [Choose checks](../../docs/conventions/testing.md#choose-checks).
 
-Add and review patches one at a time only when they are necessary. Keep changes narrow. Each generated skill must include a license. The mirror adds `LICENSE.mattpocock` when a skill has no license; keep a license file directly in each SuPi-owned skill directory.
+Each generated skill must include a license. The mirror adds `LICENSE.mattpocock` when a skill has no license; keep a license file directly in each SuPi-owned skill directory.
