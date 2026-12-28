@@ -137,7 +137,8 @@ export function labelFor(item) {
       `Order summary ${++revision}`,
     );
   }
-  const from = commit(source("items", row));
+  const from = commit(source(retention ? "items.filter((_, index) => index < 2)" : "items", row));
+  if (retention) validate(cwd, []);
   const defects = ["row-limit", "missing-name", "display-placeholder"];
   const initial = commit(source("items.slice(0, 3)", "price: item.price"), from);
   validate(cwd, defects);

@@ -46,6 +46,7 @@ export function replayReads(record) {
       category,
       range,
       size: text.length,
+      bytes: Buffer.byteLength(text),
       hash: createHash("sha256").update(text).digest("hex"),
     });
   }

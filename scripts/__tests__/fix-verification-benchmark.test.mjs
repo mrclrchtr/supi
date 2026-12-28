@@ -1,12 +1,24 @@
 import { execFileSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it, onTestFinished } from "vitest";
 import { summarizeRetention } from "../fix-verification-report.mjs";
 
 it("gives fresh only the compact findings and continue the checkpoint on identical targets", () => {
+  const agent = mkdtempSync(join(tmpdir(), "retention-settings-"));
+  onTestFinished(() => rmSync(agent, { recursive: true, force: true }));
+  mkdirSync(join(agent, "supi"));
+  writeFileSync(
+    join(agent, "supi/config.json"),
+    JSON.stringify({
+      review: { profileModels: { spec: "invalid/unavailable" }, bootstrapCommand: "exit 1" },
+    }),
+  );
   const rows = execFileSync(
     "node_modules/.bin/jiti",
     ["scripts/__tests__/helpers/fix-verification-runner.mjs", "--retention"],
-    { encoding: "utf8", timeout: 45000 },
+    { encoding: "utf8", timeout: 45000, env: { ...process.env, PI_CODING_AGENT_DIR: agent } },
   )
     .trim()
     .split("\n")

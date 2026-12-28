@@ -53,18 +53,60 @@ it("counts only new requests on the active continuation branch, keeping missing 
     const parent = { checkpointId: "parent", entries, leafId: "a" };
     const child = {
       checkpointId: "child",
-      parentCheckpointId: "parent",
-      leafId: "c",
+      parentCheckpointId: "empty",
+      leafId: "d",
       entries: [
         request("other", "a", 2000, 199),
         request("b", "a", 4000, 0),
         request("c", "b", 5000, 130),
+        request("d", "c", 6000, 10),
       ],
     };
+    child.entries.at(-1).message.usage.cacheWrite = 50;
+    child.entries[1].message.content = [
+      { type: "toolCall", name: "read", id: "file", arguments: { path: "catalog.mjs" } },
+    ];
+    child.entries.splice(2, 0, {
+      type: "message",
+      id: "read",
+      parentId: "b",
+      message: {
+        role: "toolResult",
+        toolName: "read",
+        toolCallId: "file",
+        isError: false,
+        content: [{ type: "text", text: "é".repeat(100) }],
+      },
+    });
+    child.entries[3].parentId = "read";
+    const empty = {
+      checkpointId: "empty",
+      parentCheckpointId: "parent",
+      entries: [],
+      leafId: "a",
+      result: { outcome: "full_review_required" },
+    };
+    const omitted = report(2, { checkpoint: undefined });
+    const recovered = report(3, { checkpoint: child });
+    for (const delivery of [omitted, recovered]) {
+      delivery.message.toolName = "agent_result";
+      Object.assign(delivery.message.details, {
+        complete: true,
+        batchId: "batch",
+        executionId: "example",
+      });
+    }
+    recovered.message.details.snapshot.changes = [{ path: "catalog.mjs" }];
+    const resumed = report(2, {
+      checkpoint: { ...child, checkpointId: "retry" },
+      resumedFrom: "attempt",
+    });
+    const link = report(1, { checkpoint: empty, assessment: "verification" });
+    link.message.toolCallId = "other";
     writeFileSync(
       join(dir, "session.jsonl"),
-      [parent, child]
-        .map((checkpoint, i) => JSON.stringify(report(i + 1, { checkpoint })))
+      [report(1, { checkpoint: parent }), link, omitted, recovered, resumed]
+        .map((entry) => JSON.stringify(entry))
         .join("\n"),
     );
     const run = spawnSync(
@@ -86,16 +128,20 @@ it("counts only new requests on the active continuation branch, keeping missing 
       { encoding: "utf8" },
     );
     expect(run.status, run.stderr).toBe(0);
-    expect(JSON.parse(run.stdout).groups).toMatchObject([
-      { round: "continue", provider: "example" },
-    ]);
-    expect(JSON.parse(run.stdout).retention).toMatchObject([
+    const { groups, retention } = JSON.parse(run.stdout);
+    expect(groups).toHaveLength(2);
+    expect(groups).toContainEqual(
+      expect.objectContaining({ round: "continue", provider: "example", resumed: false }),
+    );
+    expect(retention.find((row) => row.resumed)).toMatchObject({ missing: "resumed" });
+    expect(retention.filter((row) => !row.resumed)).toMatchObject([
       {
         round: "continue",
+        changedReadBytes: 200,
         gapMs: 3000,
         previousTokens: 200,
-        first: { cacheRead: 0, cacheWrite: null },
-        later: { cacheRead: 130, input: null },
+        first: { cacheRead: null, zeroOrMissingRead: true, cacheWrite: null },
+        later: { cacheRead: 140, input: null, cacheWrite: null },
       },
     ]);
   } finally {

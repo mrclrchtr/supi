@@ -155,7 +155,8 @@ function* reports(file, benchmark) {
               benchmark.replay(result),
               usage?.(result),
             ),
-            view: benchmark.retention?.checkpointView(result.checkpoint),
+            resumed: Boolean(result.resumedFrom),
+            view: benchmark.retention?.deliveryView(result.checkpoint, snapshot),
           })),
       };
       continue;
@@ -265,6 +266,7 @@ async function benchmarkRows(dir, ids, audits, { pilots, overlap, retention, ind
       if (ids && !ids.has(row.id)) continue;
       const previous = unique.get(row.id);
       if (!previous || row.time < previous.time) unique.set(row.id, row);
+      retention?.repair(unique.get(row.id), unique.get(row.id) === row ? previous : row);
     }
   }
   return [...unique.values()];
@@ -282,7 +284,7 @@ function groupTasks(rows, pilots, overlap, retention) {
       task.traceMs = task.replay?.traceMs;
       task.retries = observation ? (observation.recovery?.attempts.length ?? 0) : task.retries;
       const dimensions = retention?.dimensions(task);
-      if (retention && !task.cacheWrite) task.cacheWrite = null;
+      retention?.normalizeUsage(task);
       const group = JSON.stringify([task.modelId, task.profile, task.thinking, dimensions]);
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(task);

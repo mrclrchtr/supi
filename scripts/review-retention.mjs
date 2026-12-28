@@ -13,13 +13,41 @@ export function argumentSizes(entries) {
   return calls;
 }
 
+/** Keep only changeset read sizes; never persist file names. */
+export function deliveryView(checkpoint, snapshot) {
+  const changes = snapshot?.changes;
+  const paths = Array.isArray(changes) ? new Set(changes.map((change) => change.path)) : null;
+  return project(checkpoint, paths);
+}
+
+/** Exclude normalized zeros from aggregate cache distributions. */
+export function normalizeUsage(task) {
+  if (!task.cacheRead) task.cacheRead = null;
+  if (!task.cacheWrite) task.cacheWrite = null;
+}
+
 /** Project only the active branch. Keep no private text in the cross-delivery index. */
-export function checkpointView(checkpoint) {
-  if (!checkpoint?.entries?.length || !checkpoint.leafId) return;
+function project(checkpoint, paths) {
+  if (!Array.isArray(checkpoint?.entries) || !checkpoint.leafId) return;
   const { entries, leafId, checkpointId, parentCheckpointId } = checkpoint;
+  if (
+    !entries.length &&
+    parentCheckpointId &&
+    checkpoint.result?.outcome === "full_review_required"
+  )
+    return {
+      checkpointId,
+      parentCheckpointId,
+      leafId,
+      base: leafId,
+      bytes: 0,
+      reads: [],
+      requests: [],
+    };
   const active = buildContextEntries(entries, leafId);
   if (!active.some((entry) => entry.id === leafId)) return;
   const { messages } = buildSessionContext(entries, leafId);
+  const reads = replayReads({ messages }).outputs.filter((output) => output.range);
   return {
     checkpointId,
     parentCheckpointId,
@@ -30,9 +58,10 @@ export function checkpointView(checkpoint) {
     userBytes: messages
       .filter((m) => m.role === "user")
       .reduce((n, m) => n + Buffer.byteLength(JSON.stringify(m.content)), 0),
-    reads: replayReads({ messages })
-      .outputs.filter((output) => output.range)
-      .map((output) => output.hash),
+    reads: reads.map((output) => output.hash),
+    changedReadBytes: paths
+      ? reads.filter((output) => paths.has(output.range.path)).reduce((n, o) => n + o.bytes, 0)
+      : null,
     requests: active
       .filter((entry) => entry.message?.role === "assistant")
       .map(({ id, message }) => ({
@@ -47,15 +76,20 @@ export function checkpointView(checkpoint) {
 
 function counters(requests) {
   if (!requests.length) return null;
-  const result = { requests: requests.length };
+  const result = {
+    requests: requests.length,
+    zeroOrMissingRead: requests.some(
+      ({ usage }) => usage?.totalTokens > 0 && usage.cacheRead === 0,
+    ),
+  };
   for (const field of ["input", "cacheRead", "cacheWrite", "output", "cost"]) {
     const values = requests.map(({ usage }) =>
       field === "cost" ? usage?.cost?.total : usage?.[field],
     );
     const observed =
       values.every(Number.isFinite) && requests.every((r) => r.usage?.totalTokens > 0);
-    const sum = observed ? values.reduce((a, b) => a + b, 0) : null;
-    result[field] = (field === "cacheWrite" || field === "cost") && !sum ? null : sum;
+    const ambiguous = ["cacheRead", "cacheWrite", "cost"].includes(field) && values.includes(0);
+    result[field] = observed && !ambiguous ? values.reduce((a, b) => a + b, 0) : null;
   }
   return result;
 }
@@ -63,8 +97,7 @@ function counters(requests) {
 /** Compare direct ancestors only. A compacted or missing boundary is not a cache miss. */
 export function transition(current, index) {
   if (!current) return { missing: "checkpoint" };
-  const parent = index.get(current.parentCheckpointId);
-  const last = parent?.requests.at(-1);
+  let last;
   const seen = new Set();
   const visited = new Set();
   let bytes = 0;
@@ -75,6 +108,7 @@ export function transition(current, index) {
     if (visited.has(ancestor) || child.compacted || child.base !== ancestor.leafId)
       return { missing: "boundary" };
     visited.add(ancestor);
+    last ??= ancestor.requests.at(-1);
     bytes += ancestor.bytes;
     for (const hash of ancestor.reads) seen.add(hash);
     child = ancestor;
@@ -91,10 +125,11 @@ export function transition(current, index) {
     previousModel: last?.model,
     gapMs: Number.isFinite(gap) && gap >= 0 ? gap : null,
     previousTokens: last?.usage?.totalTokens || null,
-    retainedBytes: parent ? bytes : null,
+    retainedBytes: current.parentCheckpointId ? bytes : null,
     first: counters(requests.slice(0, 1)),
     later: counters(requests.slice(1)),
     newUserBytes: current.userBytes,
+    changedReadBytes: current.changedReadBytes,
     reads: reads.length,
     repeatedReads: reads.filter((hash) => seen.has(hash)).length,
   };
@@ -102,7 +137,7 @@ export function transition(current, index) {
 
 /** Attach the synthetic run's usage and project findings for the independent fresh arm. */
 export function retentionDetails(history, previous, row, result) {
-  history.view = checkpointView(result.checkpoint);
+  history.view = project(result.checkpoint);
   history.findings =
     result.findings?.map(({ title, location, description }, i) => ({
       reference: result.findingReferences?.[i],
@@ -123,10 +158,26 @@ export function indexViews(tasks, index) {
   for (const { view } of tasks) if (view?.checkpointId) index.set(view.checkpointId, view);
 }
 
+/** Recover a reserved payload without shifting the original delivery time or counting it twice. */
+export function repair(first, other) {
+  if (!first?.executionId || first.executionId !== other?.executionId) return;
+  for (const task of first.tasks) {
+    if (task.view) continue;
+    const source = other.tasks.find((candidate) => candidate.taskId === task.taskId);
+    if (source?.view)
+      Object.assign(task, { view: source.view, round: source.round, resumed: source.resumed });
+  }
+}
+
 /** Distinguish the first actual provider from the reported task model after recovery. */
 export function dimensions(task) {
   const first = task.view?.requests[0];
-  return { round: task.round, provider: first?.provider ?? null, firstModel: first?.model ?? null };
+  return {
+    round: task.round,
+    resumed: task.resumed,
+    provider: first?.provider ?? null,
+    firstModel: first?.model ?? null,
+  };
 }
 
 /** One anonymized row per delivered task; retain failed attempts and evidence gaps. */
@@ -161,7 +212,8 @@ export function observations(rows, index) {
         packetBytes: replay?.packetBytes ?? null,
         missingReplay: !replay,
         durationMs: task.durationMs ?? task.traceMs ?? null,
-        ...transition(view, index),
+        resumed: task.resumed,
+        ...(task.resumed ? { missing: "resumed" } : transition(view, index)),
       };
     }),
   );

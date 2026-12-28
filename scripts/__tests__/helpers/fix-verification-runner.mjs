@@ -99,6 +99,11 @@ async function main() {
         review: {
           agentModel: "current",
           recoveryModel: "disabled",
+          profileModels: {},
+          bootstrapCommand: "",
+          reviewerWebEnabled: false,
+          auditEnabled: false,
+          pilotEnabled: false,
           reviewerCodemodeEnabled: false,
         },
       }),
@@ -120,6 +125,10 @@ async function main() {
                   prompt.includes("Names missing from rows") &&
                   prompt.includes("summary.mjs"),
               );
+              assert(prompt.includes("drops item.name, so display returns placeholders."));
+              assert.equal(prompt.includes("historical-assistant-marker"), !fresh);
+              assert.equal(prompt.includes("const selected = items.slice(0, 3);"), !fresh);
+              if (fresh) assert(prompt.includes('startLine\\":3'));
               assert.equal(
                 context.messages.some((message) => message.role === "toolResult"),
                 !fresh,
@@ -129,13 +138,9 @@ async function main() {
             submit,
           ];
         }
-        faux.setResponses([
-          ...review("Names missing from rows"),
-          ...arm(true),
-          ...arm(false),
-          ...arm(false),
-          ...arm(true),
-        ]);
+        const initial = review("Names missing from rows");
+        initial[0].content.unshift({ type: "text", text: "historical-assistant-marker" });
+        faux.setResponses([...initial, ...arm(true), ...arm(false), ...arm(false), ...arm(true)]);
         await runPairs({ cwd, ctx, fixture: { ...fixture, axis }, emit, repeat: 0 });
       }
       return;
@@ -171,4 +176,10 @@ async function main() {
   }
 }
 
-await main();
+const agent = await mkdtemp(join(tmpdir(), "supi-scripted-agent-"));
+process.env.PI_CODING_AGENT_DIR = agent;
+try {
+  await main();
+} finally {
+  await rm(agent, { recursive: true, force: true });
+}
