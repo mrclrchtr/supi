@@ -2,12 +2,20 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSessionProjection } from "@earendil-works/pi-coding-agent";
 import { readEntries, sessionFiles } from "./agent-run-routing.mjs";
+import { distribution as nearestRanks } from "./bash-batch-report.mjs";
 import { sessionCalls } from "./code-tool-session.mjs";
 import { deliveryId } from "./review-history.mjs";
 
 function counters() {
   return {
     turns: 0,
+    failedTurns: 0,
+    zeroInput: 0,
+    partialBytes: 0,
+    partialCollections: 0,
+    failedCollections: 0,
+    recollected: 0,
+    delegations: 0,
     input: 0,
     cacheRead: 0,
     cacheWrite: 0,
@@ -128,8 +136,16 @@ function readMeter(entries) {
 
 function recordTurn(phase, entry, { calls, seenPaths }) {
   const m = entry.message;
+  if (["aborted", "error"].includes(m.stopReason)) {
+    phase.failedTurns++;
+    return;
+  }
+  if (m.usage?.input + m.usage?.cacheRead + m.usage?.cacheWrite === 0) {
+    phase.zeroInput++;
+    return;
+  }
   phase.turns++;
-  const tools = m.content.filter((c) => c.type === "toolCall");
+  const tools = Array.isArray(m.content) ? m.content.filter((c) => c.type === "toolCall") : [];
   const reads = tools.filter((c) => c.name === "read");
   if (reads.length) {
     phase.readTurns++;
@@ -140,10 +156,14 @@ function recordTurn(phase, entry, { calls, seenPaths }) {
     const args = tool.arguments ?? {};
     calls.set(tool.id, { args, parent: entry.parentId, revisit: seenPaths.has(args.path) });
     if (tool.name === "read") seenPaths.add(args.path);
+    if (tool.name === "agent_run") phase.delegations += Buffer.byteLength(JSON.stringify(args));
     if (tool.name === "review_run") phase.assignments += Buffer.byteLength(JSON.stringify(args));
   }
 
-  const u = m.usage;
+  recordUsage(phase, m.usage);
+}
+
+function recordUsage(phase, u) {
   const fields = ["input", "cacheRead", "cacheWrite", "output"];
   if (!fields.every((key) => Number.isFinite(u?.[key]))) {
     phase.unknownUsage++;
@@ -160,14 +180,18 @@ function recordTurn(phase, entry, { calls, seenPaths }) {
 }
 
 function recordDelivery(phase, m, id, { deliveries, seenPaths, reports }) {
-  if (deliveries.has(id)) return;
-  deliveries.add(id);
-  phase.inline += Buffer.byteLength(content(m));
+  const bytes = Buffer.byteLength(content(m));
+  phase.inline += bytes;
   if (m.details.output?.fullOutputPath) {
-    phase.offered++;
+    if (!deliveries.has(id)) phase.offered++;
     seenPaths.add(m.details.output.fullOutputPath);
     reports.add(m.details.output.fullOutputPath);
   }
+  if (deliveries.has(id)) {
+    phase.recollected += bytes;
+    return;
+  }
+  deliveries.add(id);
   const { review, results } = m.details;
   if (
     review?.tasks?.length &&
@@ -193,9 +217,17 @@ function recordResult(phase, entry, state) {
     if (state.git.has(command)) phase.repeatGit++;
     state.git.add(command);
   }
+  classifyResult(phase, m, state);
+}
+
+function classifyResult(phase, m, state) {
   const id = deliveryId(m);
   if (id) recordDelivery(phase, m, id, state);
-  else if (["agent_run", "agent_result"].includes(m.toolName))
+  else if (m.toolName === "agent_result" && m.details?.kind === "review-batch") {
+    phase.partialBytes += Buffer.byteLength(content(m));
+    if (m.isError) phase.failedCollections++;
+    else phase.partialCollections++;
+  } else if (["agent_run", "agent_result"].includes(m.toolName))
     phase.handoff += Buffer.byteLength(content(m));
   else if (m.toolName === "review_run" && m.isError) phase.rejected++;
 }
@@ -247,15 +279,15 @@ function summarize(rows) {
   const totals = sum(rows);
   const distribution = {};
   for (const key of Object.keys(totals)) {
-    const values = rows.map((row) => row[key]).sort((a, b) => a - b);
-    distribution[key] = {
-      positive: values.filter(Boolean).length,
-      median: values[Math.ceil(values.length / 2) - 1],
-      p90: values[Math.ceil(values.length * 0.9) - 1],
-    };
+    const values = rows.map((row) => row[key]);
+    distribution[key] = { positive: values.filter(Boolean).length, ...nearestRanks(values) };
   }
   return {
     sessions: rows.length,
+    multipleModels: rows.filter((r) => r.models > 1).length,
+    missingModel: rows.filter((r) => !r.models).length,
+    multipleThinking: rows.filter((r) => r.levels > 1).length,
+    missingThinking: rows.filter((r) => !r.levels).length,
     totals,
     distribution,
     multipleSkills: rows.filter((r) => r.skillCalls > 1).length,
@@ -269,6 +301,8 @@ function summarize(rows) {
 function cohort(dir, until) {
   const seen = new Set(),
     rows = [];
+  let omittedTurns = 0,
+    omittedDeliveries = 0;
   let duplicates = 0,
     partial = 0;
   for (const file of sessionFiles(dir).sort()) {
@@ -293,17 +327,29 @@ function cohort(dir, until) {
     ];
     if (ids.some((id) => seen.has(id))) {
       duplicates++;
+      omittedTurns += ids.slice(deliveries.size).filter((id) => !seen.has(id)).length;
+      omittedDeliveries += [...deliveries].filter((id) => !seen.has(id)).length;
       continue;
     }
     for (const id of ids) seen.add(id);
     rows.push({
       ...totals,
+      models: new Set(
+        entries
+          .filter((e) => e.message?.role === "assistant" && e.message.model)
+          .map((e) => [e.message.provider, e.message.model].join("/")),
+      ).size,
+      levels: new Set(
+        entries.filter((e) => e.type === "thinking_level_change").map((e) => e.thinkingLevel),
+      ).size,
       compacted: entries.some((e) => e.type === "compaction"),
       branched: entries.some((e, i) => i > 1 && e.parentId !== entries[i - 1].id),
     });
   }
   return {
     duplicates,
+    omittedTurns,
+    omittedDeliveries,
     partial,
     all: summarize(rows),
     linear: summarize(rows.filter((r) => !r.compacted && !r.branched)),

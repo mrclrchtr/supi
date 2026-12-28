@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 import { parseTime, readEntries, sessionFiles } from "./agent-run-routing.mjs";
 import { batchEvidence } from "./agent-run-usage/codemode.mjs";
 
-function distribution(values) {
+/** Sort the sample in place and report nearest-rank percentiles. */
+export function distribution(values) {
   values.sort((a, b) => a - b);
   const percentile = (p) => values[Math.ceil(values.length * p) - 1] ?? null;
   return { count: values.length, median: percentile(0.5), p90: percentile(0.9) };

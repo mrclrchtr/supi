@@ -2,7 +2,7 @@
 
 [Question #964](https://github.com/mrclrchtr/supi/issues/964) · [Fixed changes, targets and grading in #955](https://github.com/mrclrchtr/supi/issues/955#issuecomment-8154288620)
 
-**Recommendation: investigate batching independent reads first, not removing review evidence.** The current coordinator made 24 requests containing reads versus 10 historically, despite only four more read calls. A single request for independent project instructions can avoid another pass over the prefix. Keep sequential decisions sequential: read the skill before choosing a follow-up, resolve the base before diffing, and wait for a delivery before reading its report. No causal savings estimate or production change follows from one pair.
+**Recommendation: investigate batching independent reads first, not removing review evidence.** The current coordinator made 24 requests containing reads versus 10 historically, despite only four more read calls. In A2, A3, B1 and I1 the current parent read `SPEC.md` and then `AGENTS.md` in consecutive solo turns. Both paths were in the prompt. Pairing these eight calls as in A1 could remove at most four turns, not the entire 17-turn gap. The other 14 solo reads were five skill, four follow-up and five report reads; assume no savings there. Keep sequential decisions sequential: read the skill before choosing a follow-up, resolve the base before diffing, and wait for a delivery before reading its report. No causal savings estimate or production change follows from one pair.
 
 ## Fixed changes
 
@@ -34,28 +34,28 @@ Ranked by current observed text volume, **not** avoidable tokens. UTF-8 bytes of
 
 | Source | Historical | Current | Interpretation |
 | --- | ---: | ---: | --- |
-| Instructions | 35,910 | 83,719 | All five prompts explicitly requested the skill. Five reads of 5,804 → 9,661 bytes, plus four current 7,131-byte follow-up reads. Project instructions unchanged at 6,890 each. |
+| Instructions | 35,910 | 83,719 | All five prompts explicitly requested the skill. Five reads of 5,804 → 9,661 bytes, plus four current 7,131-byte follow-up reads. Required project files: 1,378 per phase × five = 6,890 per arm. Four repeat pairs account for 5,512 of that total. |
 | Review results | 52,541 | 69,457 | Inline 19,976 → 26,283, full reports 32,565 → 43,174. Four versus five deliveries. Excludes the rejected result. |
 | Git-related Bash output | 12,436 | 15,583 | Four versus two repeated command strings. Same command does not mean same revision or output. Mixed shell commands include other output. |
 | Review arguments | 10,905 | 7,313 | Less setup text does not imply cheaper child work. No implementation handoffs in these fixed runs. |
 
 - Identical visible rereads: 28,728 → 65,549 bytes. Skill 23,216 → 38,644; follow-up 0 → 21,393; project files 5,512 each. The current skill requires follow-up guidance before repeated reviews; even fresh B1 and I1 loaded it. This is a protocol effect, not proof of waste.
 - Direct report reads repeated 7,916 → 11,667 bytes of inline lines. This is a separate candidate, not an instruction repeat. Preserve original findings, applicability rationale and checks tied to a revision. A3 needed evidence about the new `voided` producer and retained `cancelled` behavior; I1 needed the combined diff and all three axes. Do not replace these with a final grouped reply or treat a failed call as a pass.
-- Read calls 22 → 26; turns with just one read and no other tool 4 → 22. Extra turns and extra content both matter. The failed historical correction alone accounts for a five-turn difference between the two A2 phases; batching cannot be credited with that difference.
+- Read calls 22 → 26; turns with just one read and no other tool 4 → 22. Extra turns and extra content both matter. A2 differed by five turns, including an extra delivery in the current arm. Only the scheduling of independent reads is clearly avoidable; the need for repeated arguments, Git output and shared report text depends on what changed.
 
 ## Cross-project check
 
-All local projects, entries before 2026-12-28 17:00 UTC. Aggregate only. Require two distinct deliveries with every requested task completed, not necessarily different tickets. Of 244 files with at least two delivery records, eight lacked two complete deliveries and one overlapping history was excluded. The 235 retained files include 37 with compaction, 105 with branches and 114 with neither. Count actual parent work across branches, not one synthetic conversation. Older tool versions and different models, cache conditions and work outside reviews confound comparisons.
+All local projects, entries before 2026-12-28 17:00 UTC. Aggregate only. Require two distinct deliveries with every requested task completed, not necessarily different tickets. Of 244 files with at least two delivery records, eight lacked two complete deliveries and one overlapping history was excluded. This conservative whole-file rule also omitted 123 assistant entries and four delivery IDs not seen in earlier retained files; the cohort is not a census of all work. The 235 retained files include 37 with compaction, 105 with branches and 114 with neither. Count parent assistant messages across branches in retained files, not one synthetic conversation. Exclude child, tool-result, compaction, branch-summary and separate usage records. Seven files recorded multiple provider/model pairs and 77 multiple thinking levels; all had model and thinking records. These are session-level indicators, not per-turn settings. Older tool versions and different models, cache conditions and work outside reviews confound comparisons.
 
 | Whole sessions | Count | Median turns (p90) | Median fresh | Median cache reads | Multiple skill attempts |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| All | 235 | 119 (282) | 85,795 | 12,515,456 | 72 |
-| Neither branch nor compaction | 114 | 87 (168) | 110,441 | 6,212,881 | 39 |
+| All | 235 | 118 (279) | 85,795 | 12,515,456 | 72 |
+| Neither branch nor compaction | 114 | 86 (168) | 110,441 | 6,212,881 | 39 |
 | Two completed deliveries | 125 | 101 (248) | 63,966 | 8,298,780 | 26 |
 | Three or more | 110 | 153 (361) | 142,584 | 16,917,124 | 46 |
 
-- 37,065 parent turns; 811 complete deliveries, 59 incomplete deliveries, 95 `review_run` errors without delivery. Launches without results are unknown. Fresh / cache read / cache write / output: 39,538,571 / 5,583,087,006 / 51,316,923 / 19,803,129. Per completion: 48,753 / 6,884,201 / 63,276 / 24,418; per turn: 1,067 / 150,630 / 1,385 / 534. Whole-session ratios are not review-only costs.
-- 6,790,118 inline review bytes, 5,200,433 Git-related bytes, 2,885,415 other agent result/launch bytes (handoff proxy), 2,093,233 review argument bytes. Prior decisions can appear in any of these; their unique contribution is unknown. Repeated Git strings in 39 sessions. No automatic preflight removal.
+- 36,850 parent turns (215 aborted/error entries excluded, zero additional zero-input entries, no missing usage or cost fields); 811 complete deliveries, 59 incomplete deliveries, 95 `review_run` errors without delivery. Launches without results are unknown. Fresh / cache read / cache write / output: 39,538,553 / 5,581,975,306 / 51,278,359 / 19,803,098. Per completion: 48,753 / 6,882,830 / 63,229 / 24,418; per turn: 1,073 / 151,478 / 1,392 / 537. Whole-session ratios are not review-only costs.
+- 6,824,801 inline review bytes (including 34,683 from repeated collections, counted once for completion). Five partial collections added 5,173 separate bytes; no failed collections. 5,200,433 Git-related bytes, 2,880,242 other agent result/launch bytes (handoff proxy), 1,494,460 delegation argument bytes and 2,093,233 review argument bytes. Prior decisions can appear in any of these; their unique contribution is unknown. Repeated Git strings in 39 sessions. No automatic preflight removal.
 - 1,177 solo read turns in 212 sessions. Independence is unknown. Of 2,613 direct and 16,115 nested reads, 30 attempts lacked usable paths. 412 skill attempts in 201 sessions; only two sessions attempted follow-up guidance multiple times. No confirmed identical direct skill reread. Nested calls can read sections, edit the skill itself or return filtered output. Do not extrapolate #955's repeated bytes.
 - 114 deliveries offered files in 22 sessions; 131 matching read attempts. Only 17 successful direct reads matched visible reports, with 1,088 shared bytes in two sessions. Nested result overlap is unknown. This limits the case for changing report delivery.
 
