@@ -8,6 +8,7 @@
  * Usage:
  *   node scripts/pi-rpc-probe.mjs [--cwd <dir>] [--tools review_run,agent_result] [--idle-ms 60000]
  *     [--session <path|id>] [--extension <path> ...] [--model <provider/id>]
+ *     [--require-tool review_run] [--fail-on-tool-error]
  *     [--abort-on-tool bash] [--answer confirm=yes --answer select=Allow ...] [--commands <regex>]
  *     [--exit-on <regex>] [--quiet-status] [--compact] [--events /tmp/events.jsonl] -- "prompt 1" "/some-command"
  *
@@ -17,6 +18,9 @@
  * - Repeat `--extension` to load only the listed extensions, including any required provider.
  *   Pi resolves paths from the probe's working directory; use absolute paths with `--cwd`.
  * - `--model` selects Pi's session model, not a separately configured reviewer model.
+ * - `--require-tool <name>` (repeatable) requires at least one successful call per named tool
+ *   across the probe. `--fail-on-tool-error` fails on any tool error, even after a successful retry.
+ *   Both check completed RPC tool calls, not review verdicts or background task outcomes.
  * - `--answer` answers extension dialogs in request order: `confirm=yes|no`, `select=<label>` or
  *   `select=#<index>`, `input=<text>`, `editor=<text>`, or `cancel`. A dialog whose method does not
  *   match the next answer, or that arrives after the answers run out, is cancelled and reported, so a
@@ -46,6 +50,8 @@ const { values, positionals } = parseArgs({
     extension: { type: "string", multiple: true, default: [] },
     model: { type: "string" },
     "idle-ms": { type: "string", default: "60000" },
+    "require-tool": { type: "string", multiple: true, default: [] },
+    "fail-on-tool-error": { type: "boolean" },
     "abort-on-tool": { type: "string" },
     events: { type: "string", default: "/tmp/pi-rpc-probe-events.jsonl" },
     excerpt: { type: "string", default: "600" },
@@ -93,7 +99,8 @@ const clip = (text) => {
 };
 const SPINNER = /^[\u2800-\u28ff✓]\s*/u;
 
-const counts = { setStatus: 0, setTitle: 0, settled: 0, dialogs: 0 };
+const missingTools = new Set(values["require-tool"]);
+const counts = { succeeded: 0, failed: 0, setStatus: 0, setTitle: 0, settled: 0, dialogs: 0 };
 const answers = values.answer.map(parseAnswer);
 const pending = new Map();
 let nextId = 0;
@@ -193,10 +200,16 @@ const handlers = {
     onSettled?.();
   },
   tool_execution_start: handleToolStart,
-  tool_execution_end: (record) =>
+  tool_execution_end: (record) => {
+    if (record.isError) counts.failed++;
+    else {
+      counts.succeeded++;
+      missingTools.delete(record.toolName);
+    }
     print(
       `◀ ${record.toolName}${record.isError ? " (error)" : ""}${values.compact ? " :: " : "\n"}${clip(textOf(record.result?.content ?? []))}`,
-    ),
+    );
+  },
   message_end: handleMessage,
   extension_ui_request: (record) => {
     if (record.method === "setStatus") handleStatus(record);
@@ -306,7 +319,12 @@ if (!exited) {
 if (exited) print("… --exit-on matched; stopping");
 
 pi.stdin.end();
-await new Promise((resolve) => pi.once("exit", resolve));
+await new Promise((resolve) => pi.once("close", resolve));
+if (missingTools.size) {
+  console.error(`No successful call for required tools: ${[...missingTools].join(", ")}`);
+  process.exitCode = 1;
+}
+if (values["fail-on-tool-error"] && counts.failed) process.exitCode = 1;
 print(
-  `done: ${counts.settled} settled turns, ${counts.dialogs} dialogs, ${counts.setStatus} setStatus and ${counts.setTitle} setTitle records; raw events in ${values.events}`,
+  `done: tool calls: ${counts.succeeded} succeeded, ${counts.failed} failed; ${counts.settled} settled turns, ${counts.dialogs} dialogs, ${counts.setStatus} setStatus and ${counts.setTitle} setTitle records; raw events in ${values.events}`,
 );

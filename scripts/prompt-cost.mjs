@@ -22,6 +22,9 @@
  * With `--json`, each tool also carries `codemodeText`, the appended call
  * signature itself, to compare its wording before and after a schema change.
  *
+ * Use `--isolated` for README measurements: keep project resources but ignore user settings
+ * and extensions, as the budget guard does.
+ *
  * With `--max-declaration-chars <n>` or `--max-codemode-chars <n>` the script
  * is a guard: it ignores user settings and extensions (empty temporary agent
  * directory), so local and CI runs agree, and exits non-zero naming every
@@ -38,7 +41,7 @@
  * adds to the conversation (body without frontmatter, in Pi's `<skill>`
  * wrapper). Both contain the absolute skill path, so they vary by machine.
  *
- * Usage: node scripts/prompt-cost.mjs [--json] [--tui] [--settle-ms <n>]
+ * Usage: node scripts/prompt-cost.mjs [--json] [--tui] [--isolated] [--settle-ms <n>]
  *        [--max-declaration-chars <n>] [--max-codemode-chars <n>]
  *        node scripts/prompt-cost.mjs [--json] --skill <path> [--skill <path> ...]
  */
@@ -250,6 +253,7 @@ function readMilliseconds(values, flag) {
 const { values } = parseArgs({
   options: {
     json: { type: "boolean", default: false },
+    isolated: { type: "boolean", default: false },
     tui: { type: "boolean", default: false },
     "settle-ms": { type: "string" },
     skill: { type: "string", multiple: true },
@@ -267,7 +271,10 @@ const budgets = BUDGETS.map((spec) => ({ spec, budget: readBudget(values, spec.f
 const isGuard = budgets.length > 0;
 const cwd = process.cwd();
 // The guard must not depend on this machine's user settings or extensions.
-const isolatedAgentDir = isGuard ? mkdtempSync(join(tmpdir(), "prompt-cost-")) : undefined;
+const isolatedAgentDir =
+  isGuard || values.isolated ? mkdtempSync(join(tmpdir(), "prompt-cost-")) : undefined;
+// Extensions can resolve the agent directory independently of the SDK session.
+if (isolatedAgentDir) process.env.PI_CODING_AGENT_DIR = isolatedAgentDir;
 const agentDir = isolatedAgentDir ?? getAgentDir();
 const resourceLoader = new DefaultResourceLoader({
   cwd,
