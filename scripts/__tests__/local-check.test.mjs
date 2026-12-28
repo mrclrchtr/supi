@@ -286,6 +286,20 @@ it("collects timings from one unsplit suite in CI and Land without changing dire
   expect(land).toEqual(await vitestInvocation("test:ai", args, env));
 });
 
+it.each([
+  ["--includeTaskLocation", true],
+  ["--no-include-task-location", false],
+  ["--reporter=@mrclrchtr/devkit/vitest", true],
+])("respects %s without duplicating Land options", async (arg, locations) => {
+  const { parseCLI } = await import("vitest/node");
+  const [, ...args] = await vitestCommand("test:ai", [arg], {
+    DEVKIT_LAND_FAILURE_REPORT: "failures.json",
+  });
+  const { options } = parseCLI(["vitest", ...args]);
+  expect(options.includeTaskLocation).toBe(locations);
+  expect(options.reporter).toEqual(["agent", "@mrclrchtr/devkit/vitest"]);
+});
+
 it("reports Land failures alongside JSON timings without changing the suite or reservation", async () => {
   const args = ["--reporter=json", "--outputFile.json=timings.json"];
   const plain = await vitestInvocation("test:ai", args, pilot);

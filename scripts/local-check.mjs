@@ -18,9 +18,9 @@ function enabled(env) {
 }
 
 // Parse user options only: the built-in !servers exclusion is a full suite.
-async function fullSuite(args) {
-  if (!args.length) return true;
-  if (args.some((arg) => ["--help", "-h", "--version", "-v"].includes(arg))) return false;
+async function fullSuiteOptions(args) {
+  if (!args.length) return {};
+  if (args.some((arg) => ["--help", "-h", "--version", "-v"].includes(arg))) return;
   const { parseCLI } = await import("vitest/node");
   const { filter, options } = parseCLI(["vitest", "run", ...args]);
   const selectors = [
@@ -41,7 +41,8 @@ async function fullSuite(args) {
     "listTags",
     "clearCache",
   ];
-  return !filter.length && !selectors.some((key) => options[key]) && !options.typecheck?.only;
+  if (filter.length || selectors.some((key) => options[key]) || options.typecheck?.only) return;
+  return options;
 }
 
 /** Env vars that change how Vitest resolves the worker limit. */
@@ -82,6 +83,12 @@ function finalLand(env) {
   return !env.CI && env.DEVKIT_LAND_ACTIVE === "1" && !!env.DEVKIT_LAND_METRICS_FILE;
 }
 
+function addLandReporter(run, options) {
+  const reporter = "@mrclrchtr/devkit/vitest";
+  if (options.includeTaskLocation === undefined) run.push("--includeTaskLocation");
+  if (!options.reporter?.includes(reporter)) run.push(`--reporter=${reporter}`);
+}
+
 /** Command and environment for a single suite, including both worker groups for test:all. */
 export async function vitestInvocation(profile, args, env) {
   const timings = profile === "land" && env.SUPI_VITEST_REPORT;
@@ -96,16 +103,14 @@ export async function vitestInvocation(profile, args, env) {
   if (timings) run.push("--reporter=json", `--outputFile.json=${timings}`);
   const report = profile === "test:ai" && !env.CI && env.DEVKIT_LAND_FAILURE_REPORT;
   const reserve = enabled(env);
-  const full = (report || reserve) && (await fullSuite(args));
-  if (report && full) {
-    run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
-  }
+  const options = (report || reserve) && (await fullSuiteOptions(args));
+  if (report && options) addLandReporter(run, options);
   if (split) {
     // Wrap both executions in the same capacity reservation, even on a cache hit.
     run.unshift("scripts/local-check.mjs", "land-groups");
     env = { ...env, SUPI_LAND_REMAINDER: "1" };
   }
-  if (!reserve || !full) return { command: run, env };
+  if (!reserve || !options) return { command: run, env };
   const workers = await resolveWorkerLimit(profile, args, env);
   return {
     command: [
