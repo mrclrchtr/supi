@@ -53,6 +53,11 @@ describe.skipIf(!HAS_KOTLIN)("LspClient integration (kotlin-lsp)", () => {
       path.join(projectDir, "build.gradle.kts"),
       'plugins {\n    kotlin("jvm") version "2.2.0"\n}\n\nrepositories {\n    mavenCentral()\n}\n',
     );
+    // Limit daemons started by this import without stopping shared developer daemons.
+    fs.writeFileSync(
+      path.join(projectDir, "gradle.properties"),
+      "org.gradle.daemon.idletimeout=30000\n",
+    );
     const srcDir = path.join(projectDir, "src", "main", "kotlin");
     fs.mkdirSync(srcDir, { recursive: true });
 
