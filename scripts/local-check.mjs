@@ -84,7 +84,8 @@ function finalLand(env) {
 
 /** Command and environment for a single suite, including both worker groups for test:all. */
 export async function vitestInvocation(profile, args, env) {
-  const split = profile === "land" && finalLand(env) && !args.length;
+  const timings = profile === "land" && env.SUPI_VITEST_REPORT;
+  const split = profile === "land" && !timings && finalLand(env) && !args.length;
   if (profile === "land") profile = "test:ai";
   const run = ["node_modules/vitest/vitest.mjs", "run", ...profiles[profile], ...args];
   // The selection belongs to this invocation only, never to a parent shell or check.
@@ -92,22 +93,19 @@ export async function vitestInvocation(profile, args, env) {
     env = { ...env };
     delete env.SUPI_LAND_REMAINDER;
   }
-  if (profile === "test:ai" && !env.CI && env.DEVKIT_LAND_FAILURE_REPORT) {
-    // hk's timing run needs both reports from one unsplit suite.
-    const timings =
-      args.length === 2 &&
-      args[0] === "--reporter=json" &&
-      args[1].startsWith("--outputFile.json=");
-    if (!args.length || timings) {
-      run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
-    }
+  if (timings) run.push("--reporter=json", `--outputFile.json=${timings}`);
+  const report = profile === "test:ai" && !env.CI && env.DEVKIT_LAND_FAILURE_REPORT;
+  const reserve = enabled(env);
+  const full = (report || reserve) && (await fullSuite(args));
+  if (report && full) {
+    run.push("--includeTaskLocation", "--reporter=@mrclrchtr/devkit/vitest");
   }
   if (split) {
     // Wrap both executions in the same capacity reservation, even on a cache hit.
     run.unshift("scripts/local-check.mjs", "land-groups");
     env = { ...env, SUPI_LAND_REMAINDER: "1" };
   }
-  if (!enabled(env) || !(await fullSuite(args))) return { command: run, env };
+  if (!reserve || !full) return { command: run, env };
   const workers = await resolveWorkerLimit(profile, args, env);
   return {
     command: [

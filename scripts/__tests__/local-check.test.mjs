@@ -269,6 +269,23 @@ it("relays only complete safe notices before the check ends and cleans up on fai
   expect(existsSync(path)).toBe(false);
 });
 
+it("collects timings from one unsplit suite in CI and Land without changing direct runs", async () => {
+  const timing = { SUPI_VITEST_REPORT: "test results.json" };
+  const direct = await vitestCommand("test:ai", [], timing);
+  expect(direct).not.toContain("--reporter=json");
+  const args = ["--reporter=json", "--outputFile.json=test results.json"];
+  expect(await vitestCommand("land", [], { ...timing, CI: "true" })).toEqual([...direct, ...args]);
+  const env = {
+    ...timing,
+    ...pilot,
+    DEVKIT_LAND_ACTIVE: "1",
+    DEVKIT_LAND_METRICS_FILE: "/tmp/metrics",
+    DEVKIT_LAND_FAILURE_REPORT: "failures.json",
+  };
+  const land = await vitestInvocation("land", [], env);
+  expect(land).toEqual(await vitestInvocation("test:ai", args, env));
+});
+
 it("reports Land failures alongside JSON timings without changing the suite or reservation", async () => {
   const args = ["--reporter=json", "--outputFile.json=timings.json"];
   const plain = await vitestInvocation("test:ai", args, pilot);
