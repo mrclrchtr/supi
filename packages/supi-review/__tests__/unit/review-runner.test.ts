@@ -107,7 +107,7 @@ describe("runReviewer", () => {
     expect(protocol).toMatch(/revision.*pending or unchecked/i);
     expect(protocol).toContain("Do not run tests, builds, linters");
     // Providers may name the parent worktree as the cwd; the protocol names the workspace explicitly.
-    expect(protocol).toContain(
+    expect(mocks.runIsolatedChild.mock.calls[0]?.[0].roundPrompt).toContain(
       "frozen Review Workspace at /repo. This overrides any other working directory",
     );
   });
@@ -140,7 +140,7 @@ describe("runReviewer", () => {
     expect(mocks.runIsolatedChild).toHaveBeenCalledWith(
       expect.objectContaining({ context: restored, captureContext: true }),
     );
-    expect(mocks.runIsolatedChild.mock.calls[0]?.[0].protocolPrompt).toMatch(
+    expect(mocks.runIsolatedChild.mock.calls[0]?.[0].roundPrompt).toMatch(
       /This is a Review Follow-up[\s\S]*test claims in the restored history or shared context[\s\S]*not current Target Evidence/i,
     );
   });

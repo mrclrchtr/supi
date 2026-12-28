@@ -279,7 +279,7 @@ function reviewSubmissionFields() {
   };
 }
 
-/** TypeBox schema for the fresh submit_review tool parameters (provider-visible). */
+/** TypeBox schema for the fresh submit_review execution contract. */
 export const reviewSubmissionSchema = Type.Object(reviewSubmissionFields(), {
   additionalProperties: false,
 });
@@ -361,6 +361,16 @@ export const verificationSubmissionSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+  },
+  { additionalProperties: false },
+);
+
+/** Keep the same provider declaration across rounds. Execution still checks the exact assessment schema. */
+export const reviewerToolSchema = Type.Object(
+  {
+    ...verificationSubmissionSchema.properties,
+    coverage: Type.Optional(verificationSubmissionSchema.properties.coverage),
+    reconciliation: Type.Optional(verificationSubmissionSchema.properties.reconciliation),
   },
   { additionalProperties: false },
 );

@@ -8,6 +8,8 @@ import {
   type Model,
   type Provider,
 } from "@earendil-works/pi-ai";
+import { stream as codex } from "@earendil-works/pi-ai/api/openai-codex-responses";
+import { stream as completions } from "@earendil-works/pi-ai/api/openai-completions";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { AgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import {
@@ -17,6 +19,7 @@ import {
 } from "@mrclrchtr/supi-core/debug";
 import { afterEach, expect, it, vi } from "vitest";
 import { runReviewer } from "../../src/tool/review_run/runner.ts";
+import { prepareVerification } from "../../src/tool/review_run/verification-protocol.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
 
 const model: Model<"openai-completions"> = {
@@ -208,7 +211,8 @@ it.each([
     expect(onReminderDelivered).toHaveBeenCalledTimes(nudges);
     if (nudges) expect(onReminderDelivered).toHaveBeenCalledWith(8000);
     // A resumed inspection has the original packet and a new resume instruction.
-    const before = resume ? 2 : 1;
+    // Pi also projects the round instructions as a user message.
+    const before = resume ? 3 : 2;
     expect(userMessagesPerRequest).toEqual(
       [before, before, before + nudges, before + nudges].slice(0, submitAt),
     );
@@ -331,65 +335,162 @@ it("restores a captured reviewer context before the optional retrospective", asy
   });
 }, 20_000);
 
-it("requires current target evidence after restoring prior inspection", async () => {
-  const root = await repository();
-  let requests = 0;
-  const requestTexts: string[] = [];
-  const providerAuthority = providerFor((_model, context) => {
-    requests++;
-    requestTexts.push(JSON.stringify(context.messages));
-    const stream = createAssistantMessageEventStream();
-    if (requests === 1) {
-      const done = message(
-        [
-          {
-            type: "toolCall",
-            id: "read-source",
-            name: "read",
-            arguments: { path: "source.ts" },
+it.each(["continue", "verify", "continue twice"])(
+  "preserves the provider prefix but requires new evidence for %s",
+  async (mode) => {
+    const root = await repository();
+    let requests = 0;
+    const requestTexts: string[] = [];
+    const payloads: { tools: unknown; messages: unknown[] }[] = [];
+    const codexBodies: { tools: unknown; input: unknown[]; prompt_cache_key: string }[] = [];
+    const providerAuthority = providerFor((_model, context, options) => {
+      const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "offline" } };
+      codex(
+        { ...model, api: "openai-codex-responses", provider: "openai-codex", compat: undefined },
+        context,
+        {
+          apiKey: `offline.${btoa(JSON.stringify(claims))}.offline`,
+          sessionId: options?.sessionId,
+          transport: "sse",
+          fetch: async () => {
+            throw new Error("Unexpected network request");
           },
-        ],
-        "toolUse",
+          onPayload(payload) {
+            codexBodies.push(payload as (typeof codexBodies)[number]);
+            throw new Error("Stop before transport");
+          },
+        },
       );
-      queueMicrotask(() => stream.push({ type: "done", reason: "toolUse", message: done }));
-    } else if (requests === 2) {
-      const done = submission("first-submit", "FIRST REVIEW");
-      queueMicrotask(() => stream.push({ type: "done", reason: "toolUse", message: done }));
-    } else {
-      queueMicrotask(() =>
-        stream.push({
-          type: "done",
-          reason: "stop",
-          message: message([{ type: "text", text: "No submission." }], "stop"),
-        }),
-      );
+      completions(model, context, {
+        apiKey: "offline",
+        fetch: async () => {
+          throw new Error("Unexpected network request");
+        },
+        onPayload(payload) {
+          payloads.push(payload as (typeof payloads)[number]);
+          throw new Error("Stop before transport");
+        },
+      });
+      requests++;
+      requestTexts.push(JSON.stringify(context.messages));
+      const stream = createAssistantMessageEventStream();
+      if (requests === 1 || (requests === 3 && mode === "continue twice")) {
+        const done = message(
+          [
+            {
+              type: "toolCall",
+              id: `read-source-${requests}`,
+              name: "read",
+              arguments: { path: "source.ts" },
+            },
+          ],
+          "toolUse",
+        );
+        queueMicrotask(() => stream.push({ type: "done", reason: "toolUse", message: done }));
+      } else if (requests === 2 || (requests === 4 && mode === "continue twice")) {
+        const done = submission(`submit-${requests}`, `Review ${requests / 2}`);
+        queueMicrotask(() => stream.push({ type: "done", reason: "toolUse", message: done }));
+      } else {
+        queueMicrotask(() =>
+          stream.push({
+            type: "done",
+            reason: "stop",
+            message: message([{ type: "text", text: "No submission." }], "stop"),
+          }),
+        );
+      }
+      return stream;
+    });
+    const invocation = {
+      cwd: root,
+      snapshot: {
+        ...snapshot(root),
+        changes: [{ status: "M" as const, path: "source.ts", additions: 1, deletions: 1 }],
+        target: { ...snapshot(root).target, fromCommit: "f".repeat(40) },
+      },
+      task: { id: "spec", mode: "change" as const, instructions: "Inspect the source." },
+      packetHash: "c".repeat(64),
+      model: reviewerModel,
+      providerAuthority,
+      captureContext: true,
+    };
+
+    const first = await runReviewer({ ...invocation, prompt: "FIRST PACKET\nInspect the source." });
+    expect(first.kind).toBe("success");
+    if (!first.context) throw new Error("Expected captured reviewer context.");
+    expect(JSON.stringify(first.context)).toContain("export const source = 1;");
+    expect(requests).toBe(2);
+
+    let context = first.context;
+    if (mode === "continue twice") {
+      const middleRoot = await mkdtemp(join(root, "middle-"));
+      await writeFile(join(middleRoot, "source.ts"), "export const source = 2;\n");
+      execFileSync("git", ["add", "source.ts"], { cwd: middleRoot });
+      const middle = await runReviewer({
+        ...invocation,
+        context,
+        cwd: middleRoot,
+        prompt: "INTERMEDIATE PACKET",
+        reconciliation: { targets: [] },
+      });
+      expect(middle.kind).toBe("success");
+      if (!middle.context) throw new Error("Missing intermediate checkpoint");
+      context = middle.context;
     }
-    return stream;
-  });
-  const invocation = {
-    cwd: root,
-    snapshot: snapshot(root),
-    task: { id: "state", mode: "state" as const, instructions: "Inspect the source." },
-    packetHash: "c".repeat(64),
-    model: reviewerModel,
-    providerAuthority,
-    captureContext: true,
-  };
-
-  const first = await runReviewer({ ...invocation, prompt: "FIRST PACKET\nInspect the source." });
-  expect(first.kind).toBe("success");
-  if (!first.context) throw new Error("Expected captured reviewer context.");
-  expect(JSON.stringify(first.context)).toContain("export const source = 1;");
-  expect(requests).toBe(2);
-
-  const second = await runReviewer({
-    ...invocation,
-    prompt: "SECOND PACKET\nInspect the source.",
-    packetHash: "d".repeat(64),
-    context: first.context,
-  });
-  expect(second).toMatchObject({ kind: "failed", failureCode: "missing-structured-output" });
-  expect(requests).toBe(3);
-  expect(requestTexts[2]).toContain("FIRST PACKET");
-  expect(requestTexts[2]).toContain("export const source = 1;");
-}, 20_000);
+    const cwd = await mkdtemp(join(root, "next-"));
+    const verification =
+      mode === "verify"
+        ? prepareVerification({
+            cwd,
+            model: reviewerModel,
+            context: first.context,
+            workspace: { dependencyBootstrapRan: false },
+            targets: [],
+            assignment: {
+              task: invocation.task,
+              scope: {},
+              repositoryRoot: root,
+              requestedTarget: {},
+              resolvedTarget: invocation.snapshot.target,
+              criteriaDigest: "a".repeat(64),
+            },
+            evidence: {
+              kind: "ready",
+              sameParent: false,
+              integration: invocation.snapshot,
+              delta: { fromCommit: "b".repeat(40), changes: [] },
+              criteriaChanges: [],
+            },
+          })
+        : undefined;
+    const second = await runReviewer({
+      ...invocation,
+      cwd,
+      reconciliation: { targets: [] },
+      prompt: verification?.packet.prompt ?? "SECOND PACKET\nInspect the source.",
+      packetHash: verification?.packet.packetHash ?? "d".repeat(64),
+      verification,
+      context,
+    });
+    expect(second).toMatchObject({ kind: "failed", failureCode: "missing-structured-output" });
+    expect(requests).toBe(mode === "continue twice" ? 5 : 3);
+    expect(requestTexts.at(-1)).toContain("FIRST PACKET");
+    expect(requestTexts.at(-1)).toContain("export const source = 1;");
+    expect(codexBodies).toHaveLength(requests);
+    const [prior, follow] = codexBodies.slice(-2);
+    expect(prior.tools).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "submit_review" })]),
+    );
+    expect(follow.tools).toEqual(prior.tools);
+    expect(follow.input.slice(0, prior.input.length)).toEqual(prior.input);
+    expect(follow.prompt_cache_key).toBeTruthy();
+    expect(follow.prompt_cache_key).not.toEqual(prior.prompt_cache_key);
+    expect(payloads).toHaveLength(requests);
+    const [previous, next] = payloads.slice(-2);
+    expect(JSON.stringify(next.messages.slice(previous.messages.length))).toContain(cwd);
+    expect(previous.tools).toBeDefined();
+    expect(next.tools).toEqual(previous.tools);
+    expect(next.messages.slice(0, previous.messages.length)).toEqual(previous.messages);
+  },
+  20_000,
+);

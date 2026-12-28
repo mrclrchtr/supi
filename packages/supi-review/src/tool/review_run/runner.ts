@@ -33,7 +33,7 @@ import { captureInspectionResume, inspectionResumePrompt } from "./inspection-re
 import { InstructionFileUsageObserver } from "./instruction-usage.ts";
 import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
-import { reviewerProtocolPrompt } from "./system-prompt.ts";
+import { reviewerPrompts } from "./system-prompt.ts";
 
 /** Investigation tools; Submission Recovery replaces these with its terminal tools only. */
 function investigationTools(
@@ -285,7 +285,7 @@ export async function runReviewer(
   const originalTools = investigationTools(invocation, webTools, tool.name);
   const runDisplay = reviewerRunDisplay(invocation, effectiveThinkingLevel, originalTools);
   const retrospective = reviewerRetrospective(invocation, runDisplay);
-  const protocolPrompt = reviewerProtocolPrompt(invocation, Boolean(retrospective), webTools);
+  const prompts = reviewerPrompts(invocation, Boolean(retrospective), webTools);
   const recovery = new ReviewRecoveryPolicy({
     invocation,
     requestedThinkingLevel,
@@ -302,7 +302,7 @@ export async function runReviewer(
     ...(invocation.reviewerCodemodeEnabled && invocation.authorizedAuxiliaryModels
       ? { authorizedAuxiliaryModels: invocation.authorizedAuxiliaryModels }
       : {}),
-    protocolPrompt,
+    ...prompts,
     model: invocation.model.model,
     thinkingLevel: effectiveThinkingLevel,
     timeoutMs: invocation.timeoutMs,
@@ -389,5 +389,5 @@ export async function runReviewer(
         : "Saving an interrupted inspection requires a trusted project. Start a fresh review.";
   }
   if (!invocation.audit || !session || !observation.trace) return result;
-  return withReviewerAudit({ invocation, observation, session, protocolPrompt, result });
+  return withReviewerAudit({ invocation, observation, session, ...prompts, result });
 }

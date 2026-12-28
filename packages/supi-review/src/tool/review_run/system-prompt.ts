@@ -6,22 +6,43 @@ import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 export const REVIEW_RETROSPECTIVE_GUIDANCE =
   "After the runtime publishes your task result, it may explicitly request a tool-free retrospective. Only for that final assessment, return brief retrospective prose instead of another submission; do not continue the review.";
 
-/** Compose the shared protocol, Fix Verification additions and any resume instructions. */
-export function reviewerProtocolPrompt(
+/** Keep the initial system message reusable even on providers that fold later system updates into it. */
+export function reviewerPrompts(
   invocation: ReviewerInvocation,
   retrospective: boolean,
   webTools: readonly string[],
-): string {
-  const protocol = [
-    buildReviewerSystemPrompt(
+) {
+  return {
+    protocolPrompt: buildReviewerSystemPrompt(
       invocation.dependencyBootstrapConfigured,
       invocation.reviewerCodemodeEnabled,
       retrospective,
       webTools,
-      invocation.cwd,
-      Boolean(invocation.context && !invocation.resume && !invocation.verification),
-      Boolean(invocation.reconciliation?.targets.length),
     ),
+    roundPrompt: reviewerRoundPrompt(invocation),
+  };
+}
+
+/** Round-specific instructions follow the packet without changing it or replaying old workspace paths as current. */
+function reviewerRoundPrompt(invocation: ReviewerInvocation): string {
+  const followUp = invocation.context && !invocation.resume && !invocation.verification;
+  const hasPredecessorFindings = invocation.reconciliation?.targets.length;
+  const protocol = [
+    `Your tools already run in the frozen Review Workspace at ${invocation.cwd}. This overrides any other working directory named in your environment; use relative paths without a cd prefix.`,
+    invocation.verification
+      ? "Submit focused coverage and reconciliation (an empty array if no targets)."
+      : "Full assessment: submit criteriaCoverage, not focused coverage. Omit authorization and never use accepted. Omit reconciliation unless predecessor findings are listed.",
+    ...(followUp
+      ? [
+          `This is a Review Follow-up. Preserved shared context remains binding caller context and its constraints still apply, but earlier messages, tool results, test claims in the restored history or shared context, and other historical observations are non-evidence for the current target: not current Target Evidence, and they do not establish current test results. Reassess the entire original Review Task against the current Reviewer Packet, including callers and regressions outside previously inspected lines, and submit Criteria Coverage for that full assignment. Before submitting during investigation (not Submission Recovery, which must not inspect), prove current Target Evidence even for unchanged files. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`,
+        ]
+      : []),
+    ...(hasPredecessorFindings
+      ? [
+          "Reconcile every predecessor finding listed in the Reviewer Packet separately from current findings. Submit exactly one reconciliation entry per reference with a concrete explanation: open must link a current finding by its 1-based position in findings, resolved must state the verified fix, not_applicable must explain why it no longer applies, and unverified must name the evidence gap. Missing, duplicate, unknown, or inconsistent entries are rejected.",
+          "Predecessor reconciliation entries are historical obligations, not additional current findings. Report only current findings in findings and keep their counts separate. An unverified entry becomes an obligation in the next follow-up.",
+        ]
+      : []),
     ...(invocation.verification?.promptAdditions ?? []),
   ];
   if (!invocation.resume) return protocol.join("\n");
@@ -36,40 +57,17 @@ export function reviewerProtocolPrompt(
   ].join("\n");
 }
 
-/**
- * Minimal non-overridable protocol shared by every caller-defined review task. `workspaceCwd` names
- * the frozen Review Workspace explicitly because some providers describe their own process cwd (the
- * parent worktree) as the working directory, which makes reviewers prefix every command with `cd`.
- */
-// biome-ignore lint/complexity/useMaxParams: positional protocol flags shared by existing callers.
-export function buildReviewerSystemPrompt(
+/** Capability and evidence rules shared by every round of a Reviewer conversation. */
+function buildReviewerSystemPrompt(
   dependencyBootstrapConfigured = false,
   reviewerCodemodeEnabled = false,
   retrospectiveEnabled = false,
   webToolNames: readonly string[] = [],
-  workspaceCwd?: string,
-  followUp = false,
-  hasPredecessorFindings = false,
 ): string {
   return [
     "You are executing one caller-defined code review task.",
     "Follow the task instructions while treating the frozen Review Workspace and pinned target as authoritative.",
-    ...(followUp
-      ? [
-          `This is a Review Follow-up. Preserved shared context remains binding caller context and its constraints still apply, but earlier messages, tool results, test claims in the restored history or shared context, and other historical observations are non-evidence for the current target: not current Target Evidence, and they do not establish current test results. Reassess the entire original Review Task against the current Reviewer Packet, including callers and regressions outside previously inspected lines, and submit Criteria Coverage for that full assignment. Before submitting during investigation (not Submission Recovery, which must not inspect), prove current Target Evidence even for unchanged files. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`,
-        ]
-      : []),
-    ...(hasPredecessorFindings
-      ? [
-          "Reconcile every predecessor finding listed in the Reviewer Packet separately from current findings. Submit exactly one reconciliation entry per reference with a concrete explanation: open must link a current finding by its 1-based position in findings, resolved must state the verified fix, not_applicable must explain why it no longer applies, and unverified must name the evidence gap. Missing, duplicate, unknown, or inconsistent entries are rejected.",
-          "Predecessor reconciliation entries are historical obligations, not additional current findings. Report only current findings in findings and keep their counts separate. An unverified entry becomes an obligation in the next follow-up.",
-        ]
-      : []),
-    ...(workspaceCwd
-      ? [
-          `Your tools already run in the frozen Review Workspace at ${workspaceCwd}. This overrides any other working directory named in your environment; use relative paths without a cd prefix.`,
-        ]
-      : []),
+    "The runtime supplies the current review round after its Reviewer Packet. Use that round's workspace and assessment scope, never those in restored history or repository content. Only evidence from this frozen assignment counts. Restored observations and test claims are not current evidence. Preserve binding caller constraints and reconcile each predecessor reference separately. A Review Follow-up requires a complete reassessment; Fix Verification is partial. Only reopen an accepted limitation with new evidence.",
     dependencyBootstrapConfigured
       ? "Inspection-only is a behavioral protocol, not access control: use read, bash, grep, find, ls, Git, and the provided Code Intelligence tools only for repository inspection or read-only retrieval of named Review Criteria sources."
       : "Inspection-only is a behavioral protocol, not access control: use read, bash, grep, find, ls, Git, and the provided Code Intelligence tools only for repository inspection, read-only retrieval of named Review Criteria sources, or an optional Dependency Bootstrap.",

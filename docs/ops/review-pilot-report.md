@@ -25,6 +25,14 @@ node scripts/review-history.mjs --profile states --since 2026-12-01 --until 2027
 - Totals cover selected tasks, not whole sessions. Token and cost summaries show sample count, sum, median, maximum and high outliers (above Q3 + 1.5 × IQR using medians of the two halves, at least four values). A zero cost without provider confirmation is missing, not free. Costs can be estimates. Findings are raw counts, not confirmed or unique fixes. No matching tasks or missing counts give a null total.
 - Output contains timestamps and opaque identifiers, never paths, prompts, finding text or tool output. Treat the metadata as local; identifiers are stable, not anonymous.
 
+### First request after a Review Checkpoint
+
+Run `pnpm exec vitest run packages/supi-review/__tests__/integration/reviewer-context.test.ts -t 'preserves the provider prefix'` offline. The test stops Pi's Codex and Chat Completions adapters before transport. For both `continue` and `verify`, it compares the previous inspection's last request with the next inspection's first: identical tool declarations and the previous message sequence followed by new input. Previously the submission schema, round instructions and workspace path (including Pi's own `cwd` section) changed the prefix. The shared tool declaration costs more on fresh reviews; each round still validates its own narrower submission contract.
+
+For saved deliveries, add `--retention` to the `--benchmark all` command below. In `retention[]`, compare `first.cacheRead` separately from `later.cacheRead` by round. Separate missing boundaries, provider/model changes (`previousProvider` and `previousModel` versus `provider` and `firstModel`) and time gaps (`gapMs`). Missing usage and `zeroOrMissingRead` do not prove misses. A positive read does not identify which bytes matched. Later hits can hide a cold first request.
+
+Matching requests do not guarantee reuse. Compaction, recovery tools, capability changes and pre-upgrade checkpoints can change the prefix. Each Reviewer Session keeps its own Pi session ID, including Codex transport state and, when enabled, `prompt_cache_key`. [OpenAI routing and accounting](https://developers.openai.com/api/docs/guides/prompt-caching#prompt-cache-keys) vary by model; the public API does not guarantee Codex backend behavior. [Anthropic](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#what-invalidates-the-cache) matches tools, system and messages in that order. Minimum lengths, cache breakpoints and expiry are provider-specific. Do not infer expiry from a timestamp gap alone or start a paid comparison without approval.
+
 ## Benchmark a fixed cohort
 
 Use a dedicated local session directory for each controlled workload. Enable the pilot for task and batch timings and local reviewer replays for tool counts. Keep both inputs private and unchanged, including replays that would otherwise expire. Example (UTC, exclusive end):

@@ -31,6 +31,7 @@ export interface IsolatedRunConfig<T> {
   /** Retain the final native context for a checkpoint consumer. */
   captureContext?: boolean;
   protocolPrompt: string;
+  roundPrompt?: string;
   // biome-ignore lint/suspicious/noExplicitAny: Model<any> is Pi's canonical type
   model: Model<any>;
   thinkingLevel: ReturnType<typeof clampThinkingLevel>;
@@ -162,6 +163,7 @@ export async function runIsolatedChild<T>(
     config.protocolPrompt,
     agentDir,
     {
+      roundPrompt: config.roundPrompt,
       headlessInspection: config.headlessInspection,
       ...(config.knownInstructionPaths
         ? { knownInstructionPaths: config.knownInstructionPaths }

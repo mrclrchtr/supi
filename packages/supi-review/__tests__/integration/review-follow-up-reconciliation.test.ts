@@ -3,12 +3,7 @@ import { join } from "node:path";
 import { configureDebugRegistry } from "@mrclrchtr/supi-core/debug";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  type ReviewHarnessExtras,
-  reviewerInputsForChild,
-  reviewHarness,
-  text,
-} from "../helpers/background-review.ts";
+import { type ReviewHarnessExtras, reviewHarness, text } from "../helpers/background-review.ts";
 import { reviewWorktrees } from "../helpers/git.ts";
 import { containingLine, finding } from "../helpers/review-fixtures.ts";
 import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
@@ -820,16 +815,15 @@ describe("Review Follow-up reconciliation", () => {
     expect(obligationReferences(finalResult as Record<string, unknown>)).toHaveLength(100);
   });
 
-  it("keeps fresh Reviewer packets, submission schemas, and results free of reconciliation", async () => {
+  it("rejects reconciliation on fresh submissions and omits it from packets and results", async () => {
     const current = await startHarness();
     const first = await startReview(current, { target: {}, tasks: [stateTask()] }, 0);
     const packet = String(first.child.session.prompt.mock.calls[0]?.[0] ?? "");
     expect(packet).not.toMatch(/predecessor findings/i);
     expect(packet).not.toContain("Reconcile each reference");
-    const { inputs } = reviewerInputsForChild(sdk, first.child);
-    const submitTool = inputs.customTools.find((tool) => tool.name === "submit_review");
-    if (!submitTool) throw new Error("Missing submit_review.");
-    expect(JSON.stringify(submitTool.parameters)).not.toContain("reconciliation");
+    await expect(submit(first.child, "Not a follow-up", [], [])).rejects.toThrow(
+      "Invalid review submission",
+    );
     inspectTarget(first.child);
     await submitSuccess(first.child, "FRESH REVIEW", [issue("Fresh finding")]);
     const fresh = await first.pending;

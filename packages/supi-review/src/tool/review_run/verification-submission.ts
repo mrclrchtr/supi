@@ -132,9 +132,11 @@ export function verificationSubmissionTools(
     requiresCurrentEvidence: (id) => hasEvidenceBeforeSubmission(invocation, messages(), id),
   };
   const submission: { value?: VerificationSubmission } = {};
-  const tool = defineTool<typeof parameters, VerificationSubmission | { reason: string }>({
+  const tool = defineTool<
+    typeof REVIEW_CHILD_TOOL_SPECS.submitReview.parameters,
+    VerificationSubmission | { reason: string }
+  >({
     ...REVIEW_CHILD_TOOL_SPECS.submitReview,
-    parameters,
     execute: async (id, args) => {
       if (!Value.Check(parameters, args)) throw new Error("Invalid verification submission.");
       return deliverReviewSubmission(id, submission, normalize(args, context), terminal);

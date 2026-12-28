@@ -7,6 +7,7 @@ import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 import { normalizeDeclineReason } from "./recovery.ts";
 import {
   reassessmentSubmissionSchema,
+  reviewerToolSchema,
   reviewFollowUpSubmissionSchema,
   reviewSubmissionSchema,
 } from "./schemas.ts";
@@ -45,7 +46,7 @@ export const REVIEW_CHILD_TOOL_SPECS = {
     constrainedSampling: { type: "json_schema", strict: "prefer" },
     exposure: "model-only",
     annotations: CHILD_TOOL_ANNOTATIONS,
-    parameters: reviewSubmissionSchema,
+    parameters: reviewerToolSchema,
   },
   declineReviewRecovery: {
     name: "decline_review_recovery",
@@ -131,11 +132,10 @@ export function createReviewSubmissionTool(
     ? reassessmentSubmissionSchema
     : options.reconciliation
       ? reviewFollowUpSubmissionSchema
-      : spec.parameters;
+      : reviewSubmissionSchema;
   const normalizeOptions = normalizationOptions(options);
-  return defineTool<typeof parameters, ReviewSubmission | { reason: string }>({
+  return defineTool<typeof reviewerToolSchema, ReviewSubmission | { reason: string }>({
     ...spec,
-    parameters,
     execute: async (id, args) => {
       if (!Value.Check(parameters, args)) throw new Error("Invalid review submission.");
       const { verdict: _, ...normalized } = normalizeReviewSubmission(

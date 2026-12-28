@@ -36,11 +36,12 @@ describe.each([true, false])("Responses strict support: %s", (strict) => {
                 reference: "F1",
                 disposition: "resolved",
                 explanation: "Fix verified.",
-                ...(strict && { currentFinding: null }),
+                ...(strict && { currentFinding: null, authorization: null }),
               },
             ],
           }),
-          ...(strict && mode === "reassessment" && { reopened: null }),
+          ...(strict && { coverage: null, reopened: null }),
+          ...(strict && !reconciliation && { reconciliation: null }),
         });
         const result = await tool.execute("submit", args, undefined, undefined, {} as never);
         expect(result.details).toMatchObject({

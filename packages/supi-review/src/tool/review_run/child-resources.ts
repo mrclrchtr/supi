@@ -11,6 +11,8 @@ import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 /** Optional Reviewer Extension Set settings for one isolated child. */
 export interface IsolatedChildResourceOptions {
   headlessInspection?: boolean;
+  /** Runtime instructions appended to the packet in this session only. */
+  roundPrompt?: string;
   /** Instruction files embedded in the first prompt, seeded into headless Orientation dedup. */
   knownInstructionPaths?: readonly string[];
   /** Load Pi codemode only for an explicitly opted-in Reviewer. */
@@ -42,18 +44,35 @@ export function createIsolatedChildResources(
     ...(options.webTools
       ? { webTools: { provision: options.webTools, toolNames: options.webTools.toolNames } }
       : {}),
-    extensions: options.headlessInspection
-      ? [
-          {
-            name: "supi-code-intelligence-headless",
-            factory: createHeadlessInspectionProfile({
-              inspectionConfig: options.inspectionConfig,
-              ...(options.knownInstructionPaths
-                ? { knownInstructionPaths: options.knownInstructionPaths }
-                : {}),
-            }),
-          },
-        ]
-      : [],
+    extensions: [
+      {
+        name: "supi-review-round",
+        factory(pi) {
+          let pending = options.roundPrompt;
+          pi.on("before_agent_start", (event) => {
+            // Only change Pi's model-facing cwd section, never the tools' actual cwd.
+            event.systemPromptOptions.sections.cwd =
+              "Frozen Review Workspace (see current review round)";
+            if (!pending) return;
+            const content = pending;
+            pending = undefined;
+            return { message: { customType: "review-round", content, display: false } };
+          });
+        },
+      },
+      ...(options.headlessInspection
+        ? [
+            {
+              name: "supi-code-intelligence-headless",
+              factory: createHeadlessInspectionProfile({
+                inspectionConfig: options.inspectionConfig,
+                ...(options.knownInstructionPaths
+                  ? { knownInstructionPaths: options.knownInstructionPaths }
+                  : {}),
+              }),
+            },
+          ]
+        : []),
+    ],
   });
 }
