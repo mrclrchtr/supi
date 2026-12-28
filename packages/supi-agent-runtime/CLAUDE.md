@@ -15,7 +15,7 @@
 - Keep startup cancellation uncancelable but awaited: do not detach late resource/session setup.
 - Keep the lifecycle state machine in one audited closure; prefer targeted state-machine edits over a generic coordinator abstraction that would obscure teardown ordering.
 - Keep normal diagnostics bounded and free of conversation, tool arguments/results, and raw errors.
-- Usage aggregation must include nested tool and summary calls.
+- Usage aggregation must include nested tool and summary calls. When changing parent-session accounting, check both Pi’s session totals and [`gatherUsage()`](../supi-extras/src/supi-footer-helpers.ts) (SuPi footer and Herdr).
 - Keep the package library-only. It may provide `registerAgentsCommand()` for extension callers, but it must not add a Pi extension entry.
 - For `/agents` UI changes, start in `src/ui/agents-run-list.ts` for list rows and previews or `src/ui/agents-run-viewer-render.ts` for the conversation and details headers. Agents and Reviews share both renderers.
 - Keep Agent Profile pages optional and caller-owned. Do not move profile policy or Review audit into the runtime.
