@@ -39,6 +39,42 @@ const usage = (value: number) => ({
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.useRealTimers());
 
+it("records each actual model once at task completion and leaves only summaries for collection", async () => {
+  const assistant = {
+    role: "assistant",
+    provider: "p",
+    model: "alias",
+    responseModel: "a",
+    usage: usage(1),
+  };
+  const harness = createHarness(mocks, [
+    { type: "message", message: assistant },
+    { type: "usage", kind: "subagent", provider: "p", model: "a", usage: usage(2) },
+    { type: "compaction", usage: usage(4) },
+  ]);
+  harness.session.messages = [
+    assistant,
+    { role: "assistant", provider: "q", model: "b", usage: usage(8) },
+  ];
+  const appendUsage = vi.fn();
+  const run = startAgentRun({
+    inputs: inputs(),
+    prompt: "mixed models",
+    completionResolver: () => "done",
+    appendUsage,
+  });
+  await expect(run.taskResult).resolves.toMatchObject({
+    usage: { input: 15 },
+    toolUsage: { input: 4 },
+  });
+  expect(appendUsage.mock.calls).toMatchObject([
+    [{ kind: "subagent", provider: "p", model: "a", usage: { input: 3 } }],
+    [{ kind: "subagent", provider: "q", model: "b", usage: { input: 8 } }],
+  ]);
+  await run.result;
+  expect(appendUsage).toHaveBeenCalledTimes(2);
+});
+
 it("refreshes usage after disposal work adds a billed entry", async () => {
   const entries = [{ type: "message", message: { role: "assistant", usage: usage(1) } }];
   const harness = createHarness(mocks, entries);

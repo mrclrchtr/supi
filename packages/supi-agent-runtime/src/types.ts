@@ -12,6 +12,7 @@ import type { AgentRunAuxiliaryModelSnapshot } from "./auxiliary-models.ts";
 import type { AgentRunProviderAuthority } from "./provider-authority.ts";
 import type { AgentRunRegistry } from "./session/agent-run-registry.ts";
 import type { AgentRunRegistration } from "./session/agent-run-registry-types.ts";
+import type { AgentRunAccounting, AgentRunUsageRecorder } from "./usage.ts";
 
 /**
  * Agent Run failure stages; `prompt-rejected` means no initial prompt started.
@@ -33,17 +34,18 @@ export interface AgentRunContext {
 
 /** Task outcome snapshot; the terminal handle outcome additionally includes all session Usage. */
 export type AgentRunOutcome<T> = (
-  | { kind: "success"; value: T; usage?: Usage }
-  | ({ kind: "failed"; usage?: Usage } & (
+  | { kind: "success"; value: T }
+  | ({ kind: "failed" } & (
       | { failureCode: "session-creation-failed"; diagnostics?: never }
       | {
           failureCode: Exclude<AgentRunFailureCode, "session-creation-failed">;
           diagnostics: AgentRunDiagnostics;
         }
     ))
-  | { kind: "canceled"; diagnostics: AgentRunDiagnostics; usage?: Usage }
-  | { kind: "timeout"; timeoutMs: number; diagnostics: AgentRunDiagnostics; usage?: Usage }
-) & { context?: AgentRunContext };
+  | { kind: "canceled"; diagnostics: AgentRunDiagnostics }
+  | { kind: "timeout"; timeoutMs: number; diagnostics: AgentRunDiagnostics }
+) &
+  AgentRunAccounting & { context?: AgentRunContext };
 
 /** Caller-owned resources and policy used to create an Agent Run session. */
 export interface AgentSessionInputs {
@@ -358,6 +360,8 @@ export type AgentRunProgressListener = (progress: AgentRunProgress) => void;
 
 /** Options accepted by `startAgentRun`. */
 export interface StartAgentRunOptions<T> {
+  /** Record model-attributed usage at completion. Callers must honor toolUsage on the outcome. */
+  appendUsage?: AgentRunUsageRecorder;
   /** Caller-owned session inputs and resource policy. */
   inputs: AgentSessionInputs;
   /** Initial user prompt sent after readiness succeeds. */

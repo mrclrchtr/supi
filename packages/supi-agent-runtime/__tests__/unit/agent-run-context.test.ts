@@ -263,7 +263,9 @@ it("restores detached native context and reports only new run usage", async () =
       extensionsResult: { runtime: followupHarness.extensionRuntime },
     };
   });
+  const appendUsage = vi.fn();
   const followup = startAgentRun({
+    appendUsage,
     inputs: { ...inputs(), context: capturedContext },
     prompt: "follow up",
     completionResolver: () => "follow-up complete",
@@ -273,6 +275,7 @@ it("restores detached native context and reports only new run usage", async () =
     value: "follow-up complete",
     usage: { input: 2 },
   });
+  expect(appendUsage.mock.calls).toMatchObject([[{ usage: { input: 2 } }]]);
   expect(JSON.stringify(followupMessages)).toContain("new summary");
   expect(JSON.stringify(followupMessages)).toContain("edited new answer");
   expect(followupHarness.runtime.dispose).toHaveBeenCalledTimes(1);
@@ -307,7 +310,14 @@ it.each(["failure", "cancel", "timeout"] as const)(
     const readinessResult = new Promise<boolean>((resolve) => {
       releaseReadiness = resolve;
     });
-    const liveAssistant = { role: "assistant", timestamp: 2, usage: usage(13) };
+    const appendUsage = vi.fn();
+    const liveAssistant = {
+      role: "assistant",
+      provider: "test",
+      model: "live",
+      timestamp: 2,
+      usage: usage(13),
+    };
     if (terminalKind === "timeout") {
       harness.session.prompt.mockImplementationOnce(async (_prompt, promptOptions) => {
         promptOptions?.preflightResult?.("started");
@@ -316,6 +326,7 @@ it.each(["failure", "cancel", "timeout"] as const)(
     }
     const run = startAgentRun({
       inputs: { ...inputs(), context: savedContext() },
+      appendUsage,
       prompt: "run with saved context",
       captureContext: true,
       ...(terminalKind === "failure"
@@ -363,6 +374,8 @@ it.each(["failure", "cancel", "timeout"] as const)(
       expect(outcome).not.toHaveProperty("diagnostics.tokens");
       return;
     }
+    expect(appendUsage.mock.calls).toMatchObject([[{ model: "live", usage: { input: 13 } }]]);
+    expect(outcome.toolUsage).toBeNull();
     expect(outcome.usage?.input).toBe(13);
     expect(outcome).toMatchObject({
       diagnostics: {

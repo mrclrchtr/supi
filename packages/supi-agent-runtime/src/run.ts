@@ -49,6 +49,7 @@ import {
   collectAgentRunUsage,
   createAgentRunUsageBaseline,
   isProviderReportedUsageDelta,
+  recordAgentRunUsage,
   unpricedDelta,
 } from "./usage.ts";
 
@@ -148,6 +149,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
   let disposeModelRuntime: (() => Promise<void>) | undefined;
   let session: AgentSession | undefined;
   let usageBaseline: AgentRunUsageBaseline | undefined;
+  let retrospectiveBaseline: AgentRunUsageBaseline | undefined;
   let view: AgentRunSessionView | undefined;
   let unsubscribe: (() => void) | undefined;
   let unsubscribeSteering: (() => void) | undefined;
@@ -274,6 +276,21 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
   const outcomeWithUsage = <TOutcome extends AgentRunOutcome<T>>(outcome: TOutcome): TOutcome => {
     const usage = refreshUsage();
     return usage ? ({ ...outcome, usage } as TOutcome) : outcome;
+  };
+
+  const recordTaskUsage = (outcome: AgentRunOutcome<T>): AgentRunOutcome<T> => {
+    if (!session || !options.appendUsage) return outcomeWithUsage(outcome);
+    const recorded = recordAgentRunUsage(session, usageBaseline, options.appendUsage);
+    return recorded.usage ? { ...outcome, ...recorded } : outcomeWithUsage(outcome);
+  };
+
+  const finalizeUsage = (outcome: AgentRunOutcome<T>): AgentRunOutcome<T> => {
+    if (!taskOutcome) return recordTaskUsage(outcome);
+    // The task result has already been delivered. Only the assessment's new entries remain.
+    if (retrospectiveBaseline && session && options.appendUsage) {
+      recordAgentRunUsage(session, retrospectiveBaseline, options.appendUsage);
+    }
+    return outcomeWithUsage(taskOutcome);
   };
 
   const withRestoredRunDiagnosticsUsage = (outcome: AgentRunOutcome<T>): AgentRunOutcome<T> => {
@@ -414,7 +431,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       await disposeModelRuntime?.();
       disposeModelRuntime = undefined;
       const finalOutcome = withRestoredRunDiagnosticsUsage(
-        outcomeWithUsage(withAgentRunContext(selectedOutcome, capturedContext)),
+        finalizeUsage(withAgentRunContext(selectedOutcome, capturedContext)),
       );
       terminal = true;
       progressState.status = finalOutcome.kind === "success" ? "completed" : finalOutcome.kind;
@@ -744,7 +761,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
     }
     const activeSession = session;
     taskOutcome = withAgentRunContext(
-      outcomeWithUsage({ kind: "success", value }),
+      recordTaskUsage({ kind: "success", value }),
       captureFinalizedContext(),
     );
     if (taskOutcome.usage) taskOutcome = { ...taskOutcome, usage: cloneUsage(taskOutcome.usage) };
@@ -769,6 +786,7 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
     }
     observerCleanup = undefined;
     closeSessionAdmission();
+    if (options.appendUsage) retrospectiveBaseline = createAgentRunUsageBaseline(activeSession);
     resolveTaskResult(taskOutcome);
     // Drain already-admitted steering before changing tools; late writes are fenced.
     const steeringDrained = await awaitInitialSteeringDrain();

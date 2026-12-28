@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { AgentRunHandle, AgentRunSessionView, AgentRunSteerResult } from "../types.ts";
 import type {
   AgentRunDisplayConversation,
@@ -47,6 +48,8 @@ type RegistryListener = (snapshot: AgentRunRegistrySnapshot) => void;
 export class AgentRunRegistry {
   readonly #runs = new Map<string, RegisteredRun>();
   readonly #listeners = new Set<RegistryListener>();
+  /** Bound only by the containing Pi runtime, never by stand-alone registries. */
+  usageRecorder?: (taskId: string) => ((record: UsageRecord) => void) | undefined;
   #sessionGeneration = 0;
   #sessionOpen = true;
   #transcriptStore = new AgentRunTranscriptStore();

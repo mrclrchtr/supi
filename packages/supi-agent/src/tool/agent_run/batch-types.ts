@@ -73,6 +73,8 @@ export interface BatchTaskResult {
   /** Private temporary file with the complete final text, present when the model lane cut it. */
   fullTextPath?: string;
   usage?: Usage;
+  /** Usage left for Pi after model attribution; null if fully recorded. */
+  toolUsage?: Usage | null;
   /** Failure stage for a non-success outcome. */
   failureCode?: string;
   /** Working directory of a mutation-capable task, reported so the parent can inspect its changes. */

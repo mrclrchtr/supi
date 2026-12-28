@@ -1,4 +1,5 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
+import { combineAgentRunUsage, remainingTaskUsage } from "@mrclrchtr/supi-agent-runtime/api";
 import { type AggregateSection, boundAggregateOutput } from "./aggregate.ts";
 import type {
   BatchTaskResult,
@@ -89,6 +90,6 @@ export function buildAgentRunResult(
       conversationViews: Object.fromEntries(outcome.conversationViews),
       ...(formatted.fullOutputPath ? { fullOutputPath: formatted.fullOutputPath } : {}),
     },
-    usage: aggregateUsage,
+    usage: combineAgentRunUsage(results.map(remainingTaskUsage)),
   };
 }

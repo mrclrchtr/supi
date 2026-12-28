@@ -154,6 +154,7 @@ export function startBatchTask(options: StartBatchTaskOptions): StartedBatchTask
   });
 
   const handle = startRegisteredAgentRun<string>({
+    appendUsage: registry?.usageRecorder?.(task.taskId),
     inputs: task.inputs,
     prompt: buildChildPrompt(task, params.sharedContext),
     captureContext: true,
@@ -326,6 +327,7 @@ function finalizeTaskOutcome(
     modelTruncated,
     ...(lane.fullTextPath ? { fullTextPath: lane.fullTextPath } : {}),
     usage,
+    toolUsage: outcome.toolUsage,
     failureCode,
     ...writerDirectory(context.task),
     failureSummary:

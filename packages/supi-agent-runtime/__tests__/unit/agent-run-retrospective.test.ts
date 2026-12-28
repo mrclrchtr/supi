@@ -106,7 +106,9 @@ it("freezes task context and Usage before the assessment and bills each phase se
     promptNumber === 1 ? "task answer" : "observed friction",
   );
   const onResult = vi.fn();
+  const appendUsage = vi.fn();
   const run = startAgentRun({
+    appendUsage,
     inputs: inputs(),
     prompt: "Task",
     captureContext: true,
@@ -120,6 +122,10 @@ it("freezes task context and Usage before the assessment and bills each phase se
   expect(task.context?.entries).toHaveLength(1);
   expect(final.context).toEqual(task.context);
   expect(final.usage?.totalTokens).toBe(26);
+  expect(appendUsage.mock.calls).toMatchObject([
+    [{ usage: { totalTokens: 20 } }],
+    [{ usage: { totalTokens: 6 } }],
+  ]);
   expect(onResult).toHaveBeenCalledWith({
     status: "completed",
     text: "observed friction",

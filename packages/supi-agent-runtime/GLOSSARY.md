@@ -53,7 +53,7 @@ A parent-facing notice that results of a Background Run Batch are available for 
 _Avoid_: Result payload, progress update, task result
 
 **Result Collection**:
-The caller's retrieval of available results from a Background Run Batch, in the owner's result format. It is repeatable, does not remove results, and is the only point at which the batch's Usage is reported to the parent.
+The caller's retrieval of available results from a Background Run Batch, in the owner's result format. It is repeatable, does not remove results, and reports only Usage not already attributed to a model at task completion.
 _Avoid_: Completion notification, result consumption, polling
 
 **Run Conversation**:

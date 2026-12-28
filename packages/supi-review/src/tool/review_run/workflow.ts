@@ -1,4 +1,4 @@
-import { combineAgentRunUsage } from "@mrclrchtr/supi-agent-runtime/api";
+import { combineAgentRunUsage, remainingTaskUsage } from "@mrclrchtr/supi-agent-runtime/api";
 import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headless";
 import { supiProjectTrustFor } from "@mrclrchtr/supi-core/config";
 import type { ReviewCriteriaChange } from "../../criteria-types.ts";
@@ -268,7 +268,7 @@ export async function executePreparedReview(
   }
   const cleanupWarning = await workspace.release();
   const details = reviewBatchDetails(prepared, results, cleanupWarning);
-  const usage = combineAgentRunUsage(results.map((result) => result.usage));
+  const usage = combineAgentRunUsage(results.map(remainingTaskUsage));
   pilot?.settleReview({ snapshot, results });
   return { kind: "completed" as const, details, ...(usage ? { usage } : {}) };
 }

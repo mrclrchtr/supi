@@ -79,7 +79,7 @@ agent_result({ batchId, wait: true })
 - Show `Already collected; no new Usage.` when all available results, their checkpoints, and their Usage are already stored. Keep pending status visible when siblings remain active. Do not show this notice for empty results, unstored concurrent collections, or retries that must store missing checkpoint data or Usage.
 - Return bounded task output, failure information, and a clear complete or pending state.
 - Reuse aggregate output limits and spill behavior. Keep full transcripts out of model-facing results.
-- Only this tool reports Usage for background tasks, under the accounting rules below.
+- Only this tool reports remaining background Usage that could not be attributed to a model at completion.
 - Reject unknown, expired, or wrong-session handles. Do not expose results to a branch that does not contain their launch.
 - Guidance must prohibit repeated polling. Use completion notices or an explicit wait instead.
 
@@ -136,15 +136,14 @@ agent_cancel({ batchId })
 
 ## Usage accounting
 
-- Report a background task's complete Usage on the first collection whose Usage Pi stores.
+- Record each task's model-attributed Usage in the parent at completion. Report only the remainder on the first collection whose Usage Pi stores.
 - Include successful, failed, timed-out, and canceled tasks that incurred Usage.
 - Do not report Usage for pending tasks.
 - Repeated or concurrent collection must not count the same task twice.
 - Use stored collection receipts to distinguish reported from unreported Usage. Merely preparing a tool result is not proof that Pi stored it.
 - An aborted or failed collection without stored Usage must remain unreported. If a result hook marks delivery as failed or replaces details but Pi still stores the prepared Usage, count it as reported. Retry the output without charging that Usage again.
-- Foreground Usage remains on the original `agent_run` result and must not be counted again through background collection.
-- Mark uncollected terminal Usage clearly in `/agents`. Pi's parent totals are incomplete until collection.
-- If a result is never collected, accept that its Usage is absent from Pi's parent totals. Do not hide this limitation.
+- Foreground tasks report the remainder through the original `agent_run` result, never through background collection.
+- Mark uncollected terminal Usage clearly in `/agents`. If a result is never collected, only the remainder is missing from Pi's parent totals.
 - Do not cast Pi's read-only extension session manager to a mutable manager. Do not fabricate tool results or compaction entries for accounting.
 
 ## Verification requirements

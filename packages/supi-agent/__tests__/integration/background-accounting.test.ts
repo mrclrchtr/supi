@@ -15,6 +15,32 @@ afterEach(async () => {
 });
 
 describe("background collection receipts", () => {
+  it("charges the parent before collection without recharging it on repeated reads", async () => {
+    harness = await backgroundHarness(sdk);
+    const append = vi.fn();
+    harness.pi.appendUsage = append;
+    const start = await harness.invoke("agent_run", { tasks: [task()] });
+    await vi.waitFor(() => expect(harness?.children[0]?.session.isStreaming).toBe(true));
+    harness.child("one").finish();
+    await vi.waitFor(() =>
+      expect(append).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "test",
+          model: "model",
+          usage: expect.objectContaining({ totalTokens: 15 }),
+        }),
+      ),
+    );
+    for (let i = 0; i < 2; i++) {
+      const result = await harness.invoke("agent_result", {
+        batchId: start.details.batchId,
+        wait: true,
+      });
+      expect(result.usage).toBeUndefined();
+      expect(result.details.tasks).toMatchObject([{ usage: { totalTokens: 15 } }]);
+    }
+    expect(append).toHaveBeenCalledTimes(1);
+  });
   it.each([{ isError: true }, { details: {} }])(
     "returns the same content for a retry after a failed delivery and does not mark it collected: %j",
     async (patch) => {

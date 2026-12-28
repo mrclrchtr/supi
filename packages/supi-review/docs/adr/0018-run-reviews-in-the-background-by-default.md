@@ -25,6 +25,6 @@ A Review takes minutes and held the parent turn open for its whole duration. In 
 - Parent abort, leaving the launch branch, reload, and session shutdown stop a Background Review. An [interrupted grouped launch](../../../supi-agent-runtime/docs/adr/0015-preserve-registered-siblings.md) is the exception: already registered Reviews survive that parent abort, but not a later abort or a restart.
 - The Review Workspace is removed when every task is terminal, in both modes. A Review Follow-up freezes a new Review Target in a new disposable Review Workspace and never keeps an old one.
 - An uncollected result stays available until the containing session ends. Collection writes the full report to a temporary file and returns an overview, even for partial results ([ADR 0027](0027-show-a-review-overview-first.md)).
-- Reviewer Usage reaches the parent's totals only at the first stored collection.
+- [Runtime ADR 0017](../../../supi-agent-runtime/docs/adr/0017-record-model-usage-at-task-completion.md) supersedes collection-only accounting for Reviewer Usage with a known provider and model.
 - Several Reviews can be active at once, each with its own Review Workspace and up to four Reviewer Sessions. Only the user, through `/agents`, bounds an Agent that starts many.
 - A status line stays visible while a Background Review runs.

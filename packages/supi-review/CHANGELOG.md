@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- Pi now counts reviewer model usage when tasks finish, even before background results are collected. `/session` shows it under the models used.
+
 - Review follow-ups now tell agents to omit `sharedContext` and reuse the saved context. If the assignment changes, start a fresh review.
 
 - Review progress and receipts now show a shared model once when `current` and an explicit model ID select the same model.

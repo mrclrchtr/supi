@@ -56,6 +56,10 @@ export function runtimeState(pi: ExtensionAPI): SharedRuntimeState {
     registry: new AgentRunRegistry(),
     commandRegistered: false,
   };
+  state.registry.usageRecorder = (taskId) =>
+    typeof pi.appendUsage === "function"
+      ? (record) => pi.appendUsage({ ...record, note: taskId })
+      : undefined;
   processState.runtimes.set(state.id, state);
   const removeActivitySignal = signalWorkingRuns(pi, state.registry);
   state.removeDiscoveryListener = pi.events.on(discoverChannel, (data) => {

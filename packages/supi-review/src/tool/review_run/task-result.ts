@@ -34,7 +34,7 @@ export function toTaskResult(
     modelId: result.modelId,
     requestedThinkingLevel: result.requestedThinkingLevel,
     effectiveThinkingLevel: result.effectiveThinkingLevel,
-    ...(result.usage ? { usage: result.usage } : {}),
+    ...(result.usage ? { usage: result.usage, toolUsage: result.toolUsage } : {}),
     ...(result.capabilityWarnings ? { capabilityWarnings: result.capabilityWarnings } : {}),
     ...(result.submissionRecovery ? { submissionRecovery: result.submissionRecovery } : {}),
     ...(result.audit ? { audit: result.audit } : {}),

@@ -1,5 +1,5 @@
 import type { Usage } from "@earendil-works/pi-ai";
-import type { AgentSession, SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { AgentSession, SessionEntry, UsageRecord } from "@earendil-works/pi-coding-agent";
 
 function addOptional(first: number | undefined, second: number | undefined): number | undefined {
   return first === undefined && second === undefined ? undefined : (first ?? 0) + (second ?? 0);
@@ -65,6 +65,21 @@ export function addAgentRunUsage(first: Usage, second: Usage): Usage {
   };
 }
 
+/** Synchronous parent-session writer for a single model. */
+export type AgentRunUsageRecorder = (record: UsageRecord) => void;
+
+/** Full task totals and the portion still chargeable through Pi tool results. */
+export interface AgentRunAccounting {
+  usage?: Usage;
+  /** Null if fully recorded, omitted when the entire total is still outstanding. */
+  toolUsage?: Usage | null;
+}
+
+/** Only unrecorded usage belongs on Pi tool results. Older owners supply just the total. */
+export function remainingTaskUsage(task: AgentRunAccounting): Usage | undefined {
+  return task.toolUsage === undefined ? task.usage : (task.toolUsage ?? undefined);
+}
+
 /** Combine available usage records, returning undefined when none were reported. */
 export function combineAgentRunUsage(usages: readonly (Usage | undefined)[]): Usage | undefined {
   return usages.reduce<Usage | undefined>(
@@ -110,20 +125,78 @@ export function collectAgentRunUsage(
   session: AgentSession,
   baseline?: AgentRunUsageBaseline,
 ): Usage | undefined {
-  const knownMessages = new Set<object>();
-  const knownMessageKeys = new Set(baseline?.messageKeys);
-  const entryUsages = collectEntryUsage(
-    session,
-    knownMessages,
-    knownMessageKeys,
-    baseline?.entryIds,
-  );
-  const usages = [
-    ...entryUsages,
-    ...collectLiveMessageUsage(session, knownMessages, knownMessageKeys, baseline?.messages),
-    collectStreamingUsage(session, knownMessages, knownMessageKeys, baseline?.messages),
-  ];
-  const collected = combineAgentRunUsage(usages);
+  return collectUsage(session, baseline);
+}
+
+type ObserveUsage = (source: unknown, usage: Usage) => void;
+
+/** Partition the same deduplicated snapshot used for totals, without subtracting rounded costs. */
+export function recordAgentRunUsage(
+  session: AgentSession,
+  baseline: AgentRunUsageBaseline | undefined,
+  append: AgentRunUsageRecorder,
+): AgentRunAccounting {
+  const groups = new Map<string, UsageRecord>();
+  const remainder: Usage[] = [];
+  const usage = collectUsage(session, baseline, (source, item) => {
+    const { role, type, provider, responseModel, model } = source as Record<string, unknown>;
+    const actual =
+      role === "assistant" ? (responseModel ?? model) : type === "usage" ? model : undefined;
+    if (typeof provider !== "string" || !provider || typeof actual !== "string" || !actual) {
+      remainder.push(item);
+      return;
+    }
+    const key = JSON.stringify([provider, actual]);
+    const prior = groups.get(key);
+    groups.set(key, {
+      kind: "subagent",
+      provider,
+      model: actual,
+      usage: prior ? addAgentRunUsage(prior.usage, item) : item,
+    });
+  });
+  if (!usage || !groups.size) return usage ? { usage } : {};
+  for (const record of groups.values()) {
+    try {
+      append(record);
+    } catch {
+      // Preserve the failed group for the normal tool-result path, not earlier successes.
+      remainder.push(record.usage);
+    }
+  }
+  return { usage, toolUsage: combineAgentRunUsage(remainder) ?? null };
+}
+
+function collectUsage(
+  session: AgentSession,
+  baseline?: AgentRunUsageBaseline,
+  observe?: ObserveUsage,
+): Usage | undefined {
+  const collector: EntryUsageCollector = {
+    usages: [],
+    observe,
+    knownMessages: new Set(),
+    knownMessageKeys: new Set(baseline?.messageKeys),
+    historicalEntryIds: baseline?.entryIds,
+  };
+  try {
+    for (const entry of session.sessionManager.getEntries())
+      collectEntryUsageItem(entry, collector);
+  } catch {
+    // Older Pi versions may not expose session entries.
+  }
+  try {
+    for (const message of session.messages)
+      collectLiveUsage(message, collector, baseline?.messages);
+  } catch {
+    // Continue with streaming state.
+  }
+  try {
+    collectLiveUsage(session.agent.state.streamingMessage, collector, baseline?.messages);
+  } catch {
+    // Continue with the best-effort stats snapshot.
+  }
+  const collected = combineAgentRunUsage(collector.usages);
   if (collected) return collected;
   const currentStats = collectStatsUsage(session);
   return baseline ? subtractUsage(currentStats, baseline.usage) : currentStats;
@@ -131,31 +204,10 @@ export function collectAgentRunUsage(
 
 interface EntryUsageCollector {
   readonly usages: Usage[];
+  readonly observe?: ObserveUsage;
   readonly knownMessages: Set<object>;
   readonly knownMessageKeys: Set<string>;
   readonly historicalEntryIds?: ReadonlySet<string>;
-}
-
-function collectEntryUsage(
-  session: AgentSession,
-  knownMessages: Set<object>,
-  knownMessageKeys: Set<string>,
-  historicalEntryIds?: ReadonlySet<string>,
-): Usage[] {
-  const collector: EntryUsageCollector = {
-    usages: [],
-    knownMessages,
-    knownMessageKeys,
-    historicalEntryIds,
-  };
-  try {
-    for (const entry of session.sessionManager.getEntries()) {
-      collectEntryUsageItem(entry, collector);
-    }
-  } catch {
-    // Test doubles and older Pi versions may not expose session entries.
-  }
-  return collector.usages;
 }
 
 function collectEntryUsageItem(entry: SessionEntry, collector: EntryUsageCollector): void {
@@ -164,12 +216,12 @@ function collectEntryUsageItem(entry: SessionEntry, collector: EntryUsageCollect
     if (isObject(entry.message)) knownMessages.add(entry.message);
     const key = historicalEntryIds ? getMessageKey(entry.message) : undefined;
     if (key) knownMessageKeys.add(key);
-    if (!historicalEntryIds?.has(entry.id)) pushUsage(usages, entry.message);
+    if (!historicalEntryIds?.has(entry.id)) pushUsage(usages, entry.message, collector.observe);
     return;
   }
   if (historicalEntryIds?.has(entry.id)) return;
   if (entry.type === "usage" || entry.type === "compaction" || entry.type === "branch_summary") {
-    pushUsage(usages, entry);
+    pushUsage(usages, entry, collector.observe);
   }
 }
 
@@ -183,61 +235,17 @@ function addBaselineMessage(
   if (key) messageKeys.add(key);
 }
 
-function collectLiveMessageUsage(
-  session: AgentSession,
-  knownMessages: Set<object>,
-  knownMessageKeys: Set<string>,
-  historicalMessages?: ReadonlySet<object>,
-): Usage[] {
-  const usages: Usage[] = [];
-  try {
-    for (const message of session.messages) {
-      const messageKey = historicalMessages ? getMessageKey(message) : undefined;
-      if (
-        isObject(message) &&
-        (knownMessages.has(message) ||
-          historicalMessages?.has(message) ||
-          (historicalMessages !== undefined &&
-            messageKey !== undefined &&
-            knownMessageKeys.has(messageKey)))
-      ) {
-        continue;
-      }
-      if (isObject(message)) knownMessages.add(message);
-      if (historicalMessages !== undefined && messageKey) knownMessageKeys.add(messageKey);
-      pushUsage(usages, message);
-    }
-  } catch {
-    // Continue with streaming state and the best-effort stats snapshot.
-  }
-  return usages;
-}
-
-function collectStreamingUsage(
-  session: AgentSession,
-  knownMessages: Set<object>,
-  knownMessageKeys: Set<string>,
-  historicalMessages?: ReadonlySet<object>,
-): Usage | undefined {
-  try {
-    const message = session.agent.state.streamingMessage;
-    const messageKey = historicalMessages ? getMessageKey(message) : undefined;
-    if (
-      isObject(message) &&
-      !knownMessages.has(message) &&
-      !historicalMessages?.has(message) &&
-      !(
-        historicalMessages !== undefined &&
-        messageKey !== undefined &&
-        knownMessageKeys.has(messageKey)
-      )
-    ) {
-      return readUsage(message);
-    }
-  } catch {
-    // Continue with the best-effort stats snapshot.
-  }
-  return undefined;
+function collectLiveUsage(
+  message: unknown,
+  collector: EntryUsageCollector,
+  history?: ReadonlySet<object>,
+): void {
+  if (!isObject(message) || collector.knownMessages.has(message) || history?.has(message)) return;
+  const key = history ? getMessageKey(message) : undefined;
+  if (key && collector.knownMessageKeys.has(key)) return;
+  collector.knownMessages.add(message);
+  if (key) collector.knownMessageKeys.add(key);
+  pushUsage(collector.usages, message, collector.observe);
 }
 
 function getMessageKey(value: unknown): string | undefined {
@@ -289,9 +297,12 @@ function collectStatsUsage(session: AgentSession): Usage | undefined {
   }
 }
 
-function pushUsage(usages: Usage[], value: unknown): void {
+function pushUsage(usages: Usage[], value: unknown, observe?: ObserveUsage): void {
   const usage = readUsage(value);
-  if (usage) usages.push(usage);
+  if (usage) {
+    usages.push(usage);
+    observe?.(value, usage);
+  }
 }
 
 function subtractUsage(after: Usage | undefined, before: Usage | undefined): Usage | undefined {

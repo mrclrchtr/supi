@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.1.0]
+
+- Pi now counts delegated model usage when tasks finish, even before background results are collected. `/session` shows it under the models used.
+
 ## [23.0.0]
 
 - If you return to a foreground `agent_run` call before its result, you can continue the conversation from its previous checkpoint once the turn ends.

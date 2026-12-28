@@ -367,14 +367,9 @@ export class BackgroundRunBatches {
     const { handle } = record.batch;
     for (const task of handle.snapshot().results) {
       const runKey = handle.runKeys.get(task.taskId);
+      const usageStatus = this.#receipts.status(handle.batchId, task);
       if (runKey && task.usage)
-        this.registry.setDisplayResult(runKey, {
-          display: {
-            usageStatus: this.#receipts.reported(handle.batchId, task.taskId)
-              ? "reported"
-              : "uncollected",
-          },
-        });
+        this.registry.setDisplayResult(runKey, { display: { usageStatus } });
     }
   }
 

@@ -4,7 +4,7 @@ status: accepted
 
 # Own background delegation in the containing session
 
-For read-only Agent Profiles, make Delegation Batches background by default in TUI and RPC so the parent can continue. Keep each batch owned by its session and launch branch, and cancel it on parent abort or loss of ownership. Report Usage through per-task result collection, accepting incomplete parent totals until collection because Pi extensions cannot append late Usage records.
+For read-only Agent Profiles, make Delegation Batches background by default in TUI and RPC so the parent can continue. Keep each batch owned by its session and launch branch, and cancel it on parent abort or loss of ownership. [Runtime ADR 0017](../../../supi-agent-runtime/docs/adr/0017-record-model-usage-at-task-completion.md) supersedes collection-only accounting now that Pi can record model usage at task completion.
 
 ## Consequences
 

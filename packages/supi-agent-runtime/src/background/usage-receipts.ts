@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Usage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { AGENT_RESULT_TOOL_NAME } from "../tool/names.ts";
-import { combineAgentRunUsage } from "../usage.ts";
+import { combineAgentRunUsage, remainingTaskUsage } from "../usage.ts";
 import type { RunBatchTask, RunBatchUsageReceipt } from "./types.ts";
 
 /** Name of the Result Collection tool whose stored results report Usage. */
@@ -32,11 +32,11 @@ export class RunBatchUsageReceipts {
     );
     const unreported = tasks.filter(
       (task) =>
-        task.usage &&
+        remainingTaskUsage(task) &&
         !this.reported(batchId, task.taskId) &&
         !reserved.has(key(batchId, task.taskId)),
     );
-    const usage = combineAgentRunUsage(unreported.map((task) => task.usage));
+    const usage = combineAgentRunUsage(unreported.map(remainingTaskUsage));
     if (!usage) return {};
     const receipt: RunBatchUsageReceipt = {
       token: randomUUID(),
@@ -71,6 +71,12 @@ export class RunBatchUsageReceipts {
         this.#pending.delete(token);
       } else if (releaseUnstored) this.#pending.delete(token);
     }
+  }
+
+  /** Remember completion-time accounting independently of subsequent result delivery. */
+  status(batchId: string, task: RunBatchTask): "reported" | "uncollected" {
+    if (task.toolUsage === null) this.#reported.add(key(batchId, task.taskId));
+    return this.reported(batchId, task.taskId) ? "reported" : "uncollected";
   }
 
   /** Whether Pi has stored this task's Usage, independent of result delivery status. */

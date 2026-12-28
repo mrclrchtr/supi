@@ -246,7 +246,7 @@ export type ChildRunOutcome<T> = (
   | ({ kind: "failed"; usage?: Usage } & ChildFailedResult)
   | { kind: "canceled"; diagnostics: ChildFailureDiagnostics; usage?: Usage }
   | { kind: "timeout"; timeoutMs: number; diagnostics: ChildFailureDiagnostics; usage?: Usage }
-) & { context?: AgentRunContext };
+) & { context?: AgentRunContext; toolUsage?: Usage | null };
 
 export interface ReviewProgress {
   turns: number;
@@ -403,6 +403,8 @@ interface ReviewTaskResultIdentity {
   packetHash: string;
   /** Aggregate nested-model usage for this task, when reported by the provider. */
   usage?: Usage;
+  /** Remaining usage for Pi after model attribution; null if fully recorded. */
+  toolUsage?: Usage | null;
   /** Reviewer Extension Set capability degradation, kept separate from findings. */
   capabilityWarnings?: ReviewerCapabilityWarning[];
   /** Provenance for a Submission Recovery chain, when one started. */

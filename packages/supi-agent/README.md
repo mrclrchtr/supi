@@ -59,7 +59,7 @@ In the interactive terminal and in RPC mode, read-only runs, such as `explore`, 
 
 - When a task finishes, a short completion notice reaches the agent at the next safe point, or starts a turn when the agent is idle. The notice contains the task identifier and status, not the report.
 - The agent collects the reports with `agent_result`, or waits for all of them. It can stop a batch with `agent_cancel`.
-- Child Usage is added to the session totals when the agent collects the results. `/agents` marks Usage that is not collected yet.
+- Pi counts each task's model usage when it finishes, even before collection. `/agents` marks any remaining usage that needs collection, such as summary costs.
 
 Runs that change files in your working directory run in the foreground, one at a time; see [Parallel writers](#parallel-writers-in-linked-worktrees). Print and JSON mode run every batch in the foreground.
 

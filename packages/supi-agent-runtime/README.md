@@ -209,7 +209,7 @@ The first owner that supplies `collection` registers `agent_result` and `agent_c
 
 An owner states whether it needs both tools in the current session with `setCollectionToolsActive(active, setting?)`, for example from its own tool setting; `setting` names that SuPi config key, which `context_report` reports as the cause. They stay active while any collection owner needs them; an owner that never states a demand counts as needing them. Review turns its demand off with its **Agent tools** setting; Agent never does.
 
-Usage counts as reported only after Pi stores the `agent_result` result that carries it. The collection result's `details` must carry `batchId` and `tasks[].taskId`; `readResultCollection()` reads them back. The runtime reserves the `details` keys `runBatchOwner` and `usageReceipt` and the result's `usage`.
+With `appendUsage` enabled, the runtime records each model's usage in the parent session at task completion and any subsequent retrospective separately. Keep the full `usage` and `toolUsage` on each task. Use `remainingTaskUsage(task)` for foreground tool accounting. For background tasks, only the remainder needs a stored `agent_result` receipt. The collection result's `details` must carry `batchId` and `tasks[].taskId`; `readResultCollection()` reads them back. The runtime reserves the `details` keys `runBatchOwner` and `usageReceipt` and the result's `usage`.
 
 ## Context cost
 

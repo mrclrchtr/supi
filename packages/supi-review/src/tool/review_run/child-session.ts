@@ -126,6 +126,7 @@ function mapOutcome<T>(outcome: AgentRunOutcome<T>): ChildRunOutcome<T> {
       kind: "failed",
       failureCode: "session-creation-failed",
       ...(outcome.usage ? { usage: outcome.usage } : {}),
+      toolUsage: outcome.toolUsage,
       ...outcomeContext(outcome),
     };
   }
@@ -207,6 +208,7 @@ export async function runIsolatedChild<T>(
     ? startRegisteredAgentRun<T>({
         ...runOptions,
         registry: config.registry,
+        appendUsage: config.registry?.usageRecorder?.(config.runDisplay.taskId),
         registration: { metadata: config.runDisplay },
         transcriptSystemPrompt: config.protocolPrompt,
       })

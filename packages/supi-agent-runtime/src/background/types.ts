@@ -15,8 +15,10 @@ export interface RunBatchTask {
   readonly taskId: string;
   /** Terminal status. Canceled tasks never produce a Completion Notice. */
   readonly status: AgentRunStatus;
-  /** Usage that the first stored Result Collection reports to the parent. */
+  /** Total task usage, including model-attributed usage recorded at completion. */
   readonly usage?: Usage;
+  /** Remaining usage for collection; null if fully recorded, omitted for legacy owners. */
+  readonly toolUsage?: Usage | null;
 }
 
 /** Owner-provided control surface for one started Run Batch. */
@@ -220,7 +222,7 @@ export interface RunBatchOwner<THandle extends RunBatchHandle = RunBatchHandle, 
   batches(): RunBatch<THandle, TData>[];
   /** Whether the batch's launch is on the active branch. */
   isOnBranch(batch: RunBatch<THandle, TData>): boolean;
-  /** Whether Pi stored this task's Usage in a collection result. */
+  /** Whether Pi accounted for the task at completion or in a stored collection result. */
   usageReported(batch: RunBatch<THandle, TData>, taskId: string): boolean;
   /**
    * State whether this owner needs `agent_result` and `agent_cancel` in the current session. The

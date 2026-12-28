@@ -178,6 +178,8 @@ describe("Background Review through registered tools", () => {
 
   it("keeps a Foreground Review awaited when mode is foreground", async () => {
     const current = await startHarness();
+    const append = vi.fn();
+    current.pi.appendUsage = append;
     let returned = false;
     const running = current
       .invoke("review_run", { mode: "foreground", tasks: [task("alpha")] })
@@ -193,7 +195,10 @@ describe("Background Review through registered tools", () => {
     expect(text(result)).toContain("Verdict: ISSUES");
     expect(text(result)).toContain("The configured Post-Review Policy is `verify`");
     expect(text(result)).toContain("live checkout may differ");
-    expect(result.usage?.totalTokens).toBe(15);
+    expect(append.mock.calls).toMatchObject([
+      [{ provider: "test", model: "model", usage: { totalTokens: 15 } }],
+    ]);
+    expect(result.usage).toBeUndefined();
     expect(current.pi.messages).toHaveLength(0);
   });
 
