@@ -80,7 +80,7 @@
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-coding-agent": "1.12.0",
     "@earendil-works/pi-tui": "1.12.0",
-    "@mrclrchtr/devkit": "5.3.0",
+    "@mrclrchtr/devkit": "5.4.0",
     "@mrclrchtr/supi-test-utils": "workspace:*",
     "@pnpm/exportable-manifest": "1000.4.2",
     "@types/node": "26.6.12",
