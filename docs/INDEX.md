@@ -76,6 +76,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 - [Agent Run usage report](ops/agent-run-usage.md) — session-log report of deduplicated Agent Run and Plan Critic checkpoints plus local reviewer replays: tool counts, heuristic test/typecheck/build calls per profile, repeated commands, and coverage limits.
 - [Coordinator context across reviews](ops/review-context.md) — parent turn usage, instruction rereads, report overlap and cross-project coverage limits.
 - [Review history](ops/review-pilot-report.md#review-history-without-pilot-data) — sample saved review results by repository, period and profile; inspect usage and finding counts without pilot data.
+- [Full review history costs](ops/review-retention.md) — offline checkpoint usage, cache transitions and scripted `continue` vs `fresh` comparison.
 - [Fix Verification benchmark](ops/fix-verification-benchmark.md) — offline fixtures, authorized paired runs, defect grading and cost comparison for `verify` versus `continue`.
 - [Review pilot report](ops/review-pilot-report.md) — opt-in local comparison of reviewer models from saved pilot measurements and Finding Assessments: comparison groups, usefulness denominators, session-branch divergence, recovery, timing, and interpretation limits.
 - [Code Orientation directory navigation](ops/code-orientation-directory-navigation.md) — inline entry points and direct files: evidence, change, benchmark results, and expected session effects to re-evaluate.

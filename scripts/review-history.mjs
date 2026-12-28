@@ -116,15 +116,20 @@ function validDelivery(id, time, details) {
   );
 }
 
-function* reports(file, benchmark) {
-  const entries = readEntries(
+function reviewEntries(file, benchmark) {
+  return readEntries(
     file,
     (line) =>
       line.includes('"review-batch"') ||
+      (benchmark?.retention && line.includes('"review_run"')) ||
       line.includes('"session"') ||
       (benchmark && line.includes('"supi-review-pilot"')) ||
       (benchmark?.overlap && line.includes('"review-task"')),
   );
+}
+function* reports(file, benchmark) {
+  const entries = reviewEntries(file, benchmark);
+  const calls = benchmark?.retention?.argumentSizes(entries);
   const usage = benchmark?.overlap ? metrics.instructionUsage(entries, deliveryId) : undefined;
   const cwd = entries.find((entry) => entry?.type === "session")?.cwd;
   for (const entry of entries) {
@@ -139,17 +144,19 @@ function* reports(file, benchmark) {
         id: key(id),
         time,
         executionId: message.details.executionId,
+        argumentBytes: calls?.get(id),
         resultBytes: resultBytes(message.content),
         tasks: results
           .filter((result) => result?.taskId)
-          .map((result) =>
-            metrics.benchmarkTask(
+          .map((result) => ({
+            ...metrics.benchmarkTask(
               result,
               taskRow(result, review.tasks),
               benchmark.replay(result),
               usage?.(result),
             ),
-          ),
+            view: benchmark.retention?.checkpointView(result.checkpoint),
+          })),
       };
       continue;
     }
@@ -234,7 +241,7 @@ function distribution(values) {
   };
 }
 
-async function benchmarkRows(dir, ids, audits, { pilots, overlap }) {
+async function benchmarkRows(dir, ids, audits, { pilots, overlap, retention, index }) {
   // Keep the usage report's command classifiers off the inventory path.
   const { defaultAuditsDir, readReviewerRecords } = await import("./agent-run-usage.mjs");
   const { reviewerReplayLookup, toolCallsOf } = await import("./agent-run-usage/analysis.mjs");
@@ -246,14 +253,15 @@ async function benchmarkRows(dir, ids, audits, { pilots, overlap }) {
           ? toolCallsOf(record.messages.map((message) => ({ message }))).length
           : null,
       traceMs: record.trace?.durationMs,
-      ...(overlap && Array.isArray(record.messages) && record.messages.length
+      ...((overlap || retention) && Array.isArray(record.messages) && record.messages.length
         ? metrics.replayReads(record)
         : {}),
     }),
   );
   const unique = new Map();
   for (const file of sessionFiles(dir)) {
-    for (const row of reports(file, { pilots, replay, overlap })) {
+    for (const row of reports(file, { pilots, replay, overlap, retention })) {
+      retention?.indexViews(row.tasks, index);
       if (ids && !ids.has(row.id)) continue;
       const previous = unique.get(row.id);
       if (!previous || row.time < previous.time) unique.set(row.id, row);
@@ -262,7 +270,7 @@ async function benchmarkRows(dir, ids, audits, { pilots, overlap }) {
   return [...unique.values()];
 }
 
-function groupTasks(rows, pilots, overlap) {
+function groupTasks(rows, pilots, overlap, retention) {
   const groups = new Map();
   for (const row of rows) {
     const pilot = pilots.get(row.executionId);
@@ -273,31 +281,41 @@ function groupTasks(rows, pilots, overlap) {
       task.toolCalls = task.replay?.toolCalls;
       task.traceMs = task.replay?.traceMs;
       task.retries = observation ? (observation.recovery?.attempts.length ?? 0) : task.retries;
-      const group = JSON.stringify([task.modelId, task.profile, task.thinking]);
+      const dimensions = retention?.dimensions(task);
+      if (retention && !task.cacheWrite) task.cacheWrite = null;
+      const group = JSON.stringify([task.modelId, task.profile, task.thinking, dimensions]);
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(task);
     }
   }
   return [...groups.values()].map((tasks) => ({
     ...metrics.summarize(tasks, distribution),
+    ...retention?.dimensions(tasks[0]),
     ...(overlap && metrics.groupMetrics(tasks, distribution)),
   }));
 }
 
 /** Select by first complete delivery, not replay creation or pilot settlement. */
-async function benchmarkReport(dir, cohort, audits, { since, until, overlap }) {
+async function benchmarkReport(dir, cohort, audits, { since, until, overlap, retention }) {
   const ids = cohort === "all" ? null : new Set(readFileSync(cohort, "utf8").trim().split(/\s+/));
   if (ids && [...ids].some((id) => !/^[a-f0-9]{16}$/.test(id)))
     throw new Error("Expected delivery IDs in cohort file");
   const pilots = new Map();
-  const rows = (await benchmarkRows(dir, ids, audits, { pilots, overlap }))
+  const index = new Map();
+  const rows = (await benchmarkRows(dir, ids, audits, { pilots, overlap, retention, index }))
     .filter((row) => row.time >= since && row.time < until)
     .sort((a, b) => a.id.localeCompare(b.id));
-  const groups = groupTasks(rows, pilots, overlap);
+  const groups = groupTasks(rows, pilots, overlap, retention);
   return {
     since: new Date(since).toISOString(),
     until: new Date(until).toISOString(),
     deliveries: rows.length,
+    ...(retention
+      ? {
+          retention: retention.observations(rows, index),
+          argumentBytes: distribution(rows.map((row) => row.argumentBytes)),
+        }
+      : {}),
     ...(overlap ? { overlap: metrics.reviewOverlap(rows) } : {}),
     unmatched: ids ? ids.size - rows.length : 0,
     ...(ids ? {} : { ids: rows.map((row) => row.id) }),
@@ -307,6 +325,11 @@ async function benchmarkReport(dir, cohort, audits, { since, until, overlap }) {
   };
 }
 
+async function retentionModule(values) {
+  if (!values.retention) return;
+  if (values.benchmark === undefined) throw new Error("--retention requires --benchmark");
+  return import("./review-retention.mjs");
+}
 async function main() {
   const string = { type: "string" };
   const { values } = parseArgs({
@@ -315,6 +338,7 @@ async function main() {
       "audits-dir": string,
       benchmark: string,
       overlap: { type: "boolean" },
+      retention: { type: "boolean" },
       repo: string,
       since: string,
       until: string,
@@ -325,10 +349,11 @@ async function main() {
   });
   if (values.help) {
     process.stdout.write(
-      "node scripts/review-history.mjs [--sessions-dir PATH] [--repo PATH] [--since DATE|Nd] [--until DATE|Nd] [--profile ID] [--sample N-per-repository] [--benchmark all|IDS_FILE --since DATE --until DATE [--audits-dir PATH] [--overlap]]\n",
+      "node scripts/review-history.mjs [--sessions-dir PATH] [--repo PATH] [--since DATE|Nd] [--until DATE|Nd] [--profile ID] [--sample N-per-repository] [--benchmark all|IDS_FILE --since DATE --until DATE [--audits-dir PATH] [--overlap] [--retention]]\n",
     );
     return;
   }
+  const retention = await retentionModule(values);
   const since = parseTime(values.since, "--since");
   const until = parseTime(values.until, "--until");
   if (since >= until) throw new Error("--since must precede --until");
@@ -355,10 +380,12 @@ async function main() {
       since,
       until,
       overlap: values.overlap,
+      retention,
     });
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     return;
   }
+
   if (values.overlap) throw new Error("--overlap requires --benchmark");
   process.stdout.write(
     `${JSON.stringify(reviewHistory(dir, { ...values, since, until, sample }), null, 2)}\n`,

@@ -29,14 +29,14 @@ function expectedDecision({ strategy, expected }) {
   return strategy === "verify" ? "verified" : "pass";
 }
 
-function quality(row, assessment) {
+function quality(row, assessment, alternative = "verify") {
   const { runId, expected, outcome } = row;
   if (
     !row.pairId ||
     !row.scenario ||
     !row.status ||
     !["initial", "follow-up"].includes(row.phase) ||
-    !["initial", "verify", "continue"].includes(row.strategy) ||
+    !["initial", alternative, "continue"].includes(row.strategy) ||
     !Array.isArray(expected?.defects) ||
     typeof expected.escalate !== "boolean"
   ) {
@@ -245,6 +245,94 @@ export function summarizePairs(rows, assessments = []) {
     phases: [...phases.values()].map((group) => phaseSummary(group, scores)),
     scenarios: compare(rows, runs, scores),
   };
+}
+
+/** Full reassessments only. Keep both measurements visible even for excluded pairs. */
+export function summarizeRetention(rows, assessments = []) {
+  const runs = index(rows, "runId");
+  const grades = index(assessments, "runId");
+  for (const id of grades.keys()) if (!runs.has(id)) throw new Error(`Unknown run: ${id}`);
+  function record(row) {
+    if (!row) return null;
+    const grade = grades.get(row.runId);
+    const score = quality(row, grade, "fresh");
+    const {
+      runId,
+      status,
+      failureCode,
+      order,
+      argumentBytes,
+      requests,
+      input,
+      output,
+      cacheRead,
+      cacheWrite,
+      cost,
+      durationMs,
+    } = row;
+    return {
+      runId,
+      status,
+      failureCode,
+      order,
+      argumentBytes,
+      requests,
+      input,
+      output,
+      cacheRead,
+      cacheWrite,
+      cost,
+      durationMs,
+      quality: {
+        ...score,
+        decisionPreserved: grade?.decisionPreserved ?? null,
+        dependencyExamined: grade?.dependencyExamined ?? null,
+      },
+    };
+  }
+  const initial = rows.filter((row) => row.strategy === "initial").map(record);
+  const pairs = [];
+  for (const [pairId, members] of Map.groupBy(
+    rows.filter((row) => row.strategy !== "initial"),
+    (row) => row.pairId,
+  )) {
+    const arms = index(members, "strategy");
+    const fresh = arms.get("fresh");
+    const full = arms.get("continue");
+    const { axis, scenario, parentRunId, target, modelId, thinking } = members[0];
+    const parent = runs.get(parentRunId);
+    const matched =
+      parent?.strategy === "initial" &&
+      [parent, fresh, full].every(
+        (row) =>
+          row?.status === "completed" &&
+          ["pass", "issues"].includes(row.verdict) &&
+          row.axis === axis &&
+          row.modelId === modelId &&
+          row.thinking === thinking &&
+          row.target.from === target.from &&
+          !row.unverified?.length,
+      ) &&
+      members.every(
+        (row) =>
+          row.parentRunId === parentRunId &&
+          row.scenario === scenario &&
+          row.target.to === target.to,
+      );
+    pairs.push({
+      pairId,
+      axis,
+      scenario,
+      parentRunId,
+      target,
+      modelId,
+      thinking,
+      matched,
+      fresh: record(fresh),
+      continue: record(full),
+    });
+  }
+  return { initial, pairs };
 }
 
 function compare(rows, runs, scores) {

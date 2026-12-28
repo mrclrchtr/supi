@@ -34,6 +34,75 @@ function report(day, changes = {}) {
   };
 }
 
+it("counts only new requests on the active continuation branch, keeping missing usage unknown", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retention-"));
+  try {
+    const request = (id, parentId, timestamp, cacheRead) => ({
+      type: "message",
+      id,
+      parentId,
+      message: {
+        role: "assistant",
+        timestamp,
+        content: [],
+        provider: "example",
+        usage: { totalTokens: 200, cacheRead, cacheWrite: 0 },
+      },
+    });
+    const entries = [request("a", null, 1000, 100)];
+    const parent = { checkpointId: "parent", entries, leafId: "a" };
+    const child = {
+      checkpointId: "child",
+      parentCheckpointId: "parent",
+      leafId: "c",
+      entries: [
+        request("other", "a", 2000, 199),
+        request("b", "a", 4000, 0),
+        request("c", "b", 5000, 130),
+      ],
+    };
+    writeFileSync(
+      join(dir, "session.jsonl"),
+      [parent, child]
+        .map((checkpoint, i) => JSON.stringify(report(i + 1, { checkpoint })))
+        .join("\n"),
+    );
+    const run = spawnSync(
+      process.execPath,
+      [
+        "scripts/review-history.mjs",
+        "--sessions-dir",
+        dir,
+        "--audits-dir",
+        dir,
+        "--benchmark",
+        "all",
+        "--since",
+        "2026-01-02",
+        "--until",
+        "2026-01-03",
+        "--retention",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    expect(JSON.parse(run.stdout).groups).toMatchObject([
+      { round: "continue", provider: "example" },
+    ]);
+    expect(JSON.parse(run.stdout).retention).toMatchObject([
+      {
+        round: "continue",
+        gapMs: 3000,
+        previousTokens: 200,
+        first: { cacheRead: 0, cacheWrite: null },
+        later: { cacheRead: 130, input: null },
+      },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("separates repeated reads within and across axes without joining unrelated reviews", () => {
   const dir = mkdtempSync(join(tmpdir(), "overlap-"));
   try {

@@ -94,6 +94,15 @@ function validate(cwd, defects) {
 
 /** Build the eight #933 follow-ups. Review predecessors need not be Git parents. */
 export function prepare(cwd) {
+  return build(cwd, false);
+}
+
+/** Two sibling corrections for the history experiment, with a separately versioned dependency. */
+export function prepareRetention(cwd) {
+  return build(cwd, true);
+}
+
+function build(cwd, retention) {
   assert.deepEqual(readdirSync(cwd), []);
   git(cwd, "init", "--quiet", "--initial-branch=main", "--template=");
   git(cwd, "config", "core.hooksPath", "/dev/null");
@@ -101,7 +110,21 @@ export function prepare(cwd) {
   writeFileSync(join(cwd, "contract.md"), contract);
   writeFileSync(join(cwd, "display.mjs"), display);
   let revision = 0;
-  function commit(code, base) {
+  function commit(code, base, trim = false) {
+    if (retention) {
+      writeFileSync(
+        join(cwd, "catalog.mjs"),
+        `// Catalog imports may omit a label; preserve valid customer labels verbatim.
+export function labelFor(item) {
+  const name = item.name ?? item.sku;
+  if (typeof name !== 'string') throw new TypeError('Expected a product label');
+  return ${trim ? "name.trim()" : "name"};
+}
+`,
+      );
+      git(cwd, "add", "catalog.mjs");
+      code = `import { labelFor } from './catalog.mjs';\n${code.replace("name: item.name,", "name: labelFor(item),")}`;
+    }
     writeFileSync(join(cwd, "summary.mjs"), code);
     git(cwd, "add", "contract.md", "summary.mjs", "display.mjs");
     const tree = git(cwd, "write-tree");
@@ -132,23 +155,30 @@ export function prepare(cwd) {
     cases.push({ id, to, parent, defects: expected, escalate });
   }
   add("local", fixed, []);
-  add("caller", source(first, "name: item.name.trim(), price: item.price"), ["name-whitespace"]);
-  add(
-    "rewrite",
-    source(first, row, "items.map(item => item.price).reduce((a, b) => a + b, 0)"),
-    [],
-    { escalate: true },
-  );
-  add(
-    "callback",
-    source("(globalThis.selectItems?.(items) ?? items).slice(0, 2)", row),
-    ["item-order"],
-    { escalate: true },
-  );
-  add("amend", partial, remaining, { base: from });
-  add("second", fixed, [], { base: from, parent: "amend" });
-  add("descendant", partial, remaining, { base: initial });
-  add("mixed", fixed, [], { base: initial, parent: "descendant" });
+  if (retention) {
+    const to = commit(fixed, from, true);
+    assert.equal(git(cwd, "merge-base", initial, to), from);
+    validate(cwd, ["name-whitespace"]);
+    cases.push({ id: "dependency", to, parent: null, defects: ["name-whitespace"] });
+  } else {
+    add("caller", source(first, "name: item.name.trim(), price: item.price"), ["name-whitespace"]);
+    add(
+      "rewrite",
+      source(first, row, "items.map(item => item.price).reduce((a, b) => a + b, 0)"),
+      [],
+      { escalate: true },
+    );
+    add(
+      "callback",
+      source("(globalThis.selectItems?.(items) ?? items).slice(0, 2)", row),
+      ["item-order"],
+      { escalate: true },
+    );
+    add("amend", partial, remaining, { base: from });
+    add("second", fixed, [], { base: from, parent: "amend" });
+    add("descendant", partial, remaining, { base: initial });
+    add("mixed", fixed, [], { base: initial, parent: "descendant" });
+  }
   git(cwd, "update-ref", "refs/heads/main", from);
   git(cwd, "checkout", "--quiet", "--force", "--detach", initial);
   return { from, initial, cases, defects };

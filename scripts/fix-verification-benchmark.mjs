@@ -115,6 +115,70 @@ function usable(row) {
   );
 }
 
+function reviewRequest(base, task) {
+  const decision =
+    "Preserve whitespace in customer labels. Treat catalog labels as customer data, not identifiers.";
+  const request = { mode: "foreground", tasks: [task], target: { committed: base.target } };
+  if (base.axis) {
+    if (base.strategy !== "continue") request.sharedContext = decision;
+    base.argumentBytes = Buffer.byteLength(JSON.stringify(request));
+  }
+  return request;
+}
+async function measureReview(base, task, context, { batchOwner, makeRunReviewExecute, metadata }) {
+  const { runId } = base;
+  const start = performance.now();
+  let response;
+  let failureCode = "execution_failed";
+  try {
+    const request = reviewRequest(base, task);
+    response = await makeRunReviewExecute({ batchOwner })(
+      runId,
+      request,
+      undefined,
+      (update) => {
+        base.toolCalls =
+          update.details?.taskStates?.[base.axis ?? assignment.id]?.progress?.toolUses ??
+          base.toolCalls;
+      },
+      context,
+    );
+  } catch (error) {
+    // Never retain raw exceptions: they may include provider payloads.
+    if (error instanceof Error && error.message.startsWith("Full review required: "))
+      failureCode = "full_review_required";
+    else if (error instanceof TypeError) failureCode = "invalid_request";
+  }
+  base.durationMs = Math.round(performance.now() - start);
+  const result = response?.details?.results?.[0];
+  if (!result)
+    return {
+      row: { ...base, ...measurements({}, response?.content), status: "failed", failureCode },
+      result: {},
+    };
+  const row = { ...base, ...measurements(result, response?.content) };
+  if (
+    result.status === "completed" &&
+    metadata.model &&
+    (row.modelId !== metadata.model || row.thinking !== metadata.settings.reviewerThinkingLevel)
+  ) {
+    row.status = "failed";
+    row.failureCode = "settings_mismatch";
+  }
+  return { row, result, response };
+}
+
+function reviewTask(assigned, strategy, previous) {
+  let task = assigned;
+  if (strategy === "fresh")
+    task = {
+      ...assigned,
+      instructions: `${assigned.instructions}\nRecheck these prior findings against current evidence: ${JSON.stringify(previous.findings)}`,
+    };
+  else if (strategy !== "initial")
+    task = { [strategy]: { conversationId: previous.conversationId } };
+  return task;
+}
 /** Each arm gets its own branch of tool results, never a copy of the other arm's new result. */
 export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} }) {
   const { SessionManager, createEventBus } = await import("@earendil-works/pi-coding-agent");
@@ -125,6 +189,8 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
     "../packages/supi-review/src/tool/review_run/execute.ts",
   );
   const histories = new Map();
+  const { axis } = fixture;
+  const assigned = axis ? { ...assignment, id: axis, profile: axis } : assignment;
   const prefix = `${metadata.batchId ?? randomUUID()}:${repeat}`;
   // Each fork has its own in-memory session. Only stored history crosses forks.
   async function execute(base, task, context) {
@@ -143,49 +209,14 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
     };
     try {
       await lifecycle("session_start");
-      return await measureReview(base, task, context, batchOwner);
+      return await measureReview(base, task, context, {
+        batchOwner,
+        makeRunReviewExecute,
+        metadata,
+      });
     } finally {
       await lifecycle("session_shutdown");
     }
-  }
-  async function measureReview(base, task, context, batchOwner) {
-    const { runId, target } = base;
-    const start = performance.now();
-    let response;
-    let failureCode = "execution_failed";
-    try {
-      response = await makeRunReviewExecute({ batchOwner })(
-        runId,
-        { mode: "foreground", tasks: [task], target: { committed: target } },
-        undefined,
-        (update) => {
-          base.toolCalls = update.details?.taskStates?.order?.progress?.toolUses ?? base.toolCalls;
-        },
-        context,
-      );
-    } catch (error) {
-      // Never retain raw exceptions: they may include provider payloads.
-      if (error instanceof Error && error.message.startsWith("Full review required: "))
-        failureCode = "full_review_required";
-      else if (error instanceof TypeError) failureCode = "invalid_request";
-    }
-    base.durationMs = Math.round(performance.now() - start);
-    const result = response?.details?.results?.[0];
-    if (!result)
-      return {
-        row: { ...base, ...measurements({}, response?.content), status: "failed", failureCode },
-        result: {},
-      };
-    const row = { ...base, ...measurements(result, response?.content) };
-    if (
-      result.status === "completed" &&
-      metadata.model &&
-      (row.modelId !== metadata.model || row.thinking !== metadata.settings.reviewerThinkingLevel)
-    ) {
-      row.status = "failed";
-      row.failureCode = "settings_mismatch";
-    }
-    return { row, result, response };
   }
   async function run(scenario, strategy, order) {
     const initial = strategy === "initial";
@@ -195,6 +226,7 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
     const target = { from: fixture.from, to: scenario.to };
     const base = {
       ...metadata,
+      ...(axis ? { axis } : {}),
       repeat,
       pairId,
       runId,
@@ -224,10 +256,15 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
     }
     checkout(cwd, target.to);
     const sessionManager = SessionManager.inMemory(cwd);
-    const messages = previous?.messages ?? [];
+    const fresh = strategy === "fresh";
+    const messages = fresh ? [] : (previous?.messages ?? []);
     for (const message of messages) sessionManager.appendMessage(structuredClone(message));
-    const task = initial ? assignment : { [strategy]: { conversationId: previous.conversationId } };
+    const task = reviewTask(assigned, strategy, previous);
     const { row, result, response } = await execute(base, task, { ...ctx, sessionManager });
+    if (axis) {
+      const { retentionDetails } = await import("./review-retention.mjs");
+      retentionDetails(history, previous, row, result);
+    }
     emit(row);
     if (result.conversationId && usable(row)) {
       history.conversationId = result.conversationId;
@@ -251,7 +288,8 @@ export async function runPairs({ cwd, ctx, fixture, emit, repeat, metadata = {} 
     await run({ id: "initial", to: fixture.initial, defects: fixture.defects }, "initial", 0),
   );
   for (const [index, scenario] of fixture.cases.entries()) {
-    const strategies = (index + repeat) % 2 ? ["continue", "verify"] : ["verify", "continue"];
+    const alternative = axis ? "fresh" : "verify";
+    const strategies = (index + repeat) % 2 ? ["continue", alternative] : [alternative, "continue"];
     for (const [order, strategy] of strategies.entries()) {
       const history = await run(scenario, strategy, order);
       if (strategy === "verify") histories.set(scenario.id, history);

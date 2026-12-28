@@ -1,5 +1,48 @@
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
+import { summarizeRetention } from "../fix-verification-report.mjs";
+
+it("gives fresh only the compact findings and continue the checkpoint on identical targets", () => {
+  const rows = execFileSync(
+    "node_modules/.bin/jiti",
+    ["scripts/__tests__/helpers/fix-verification-runner.mjs", "--retention"],
+    { encoding: "utf8", timeout: 45000 },
+  )
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(rows).toHaveLength(15);
+  const partial = structuredClone(rows.slice(0, 4));
+  partial[1].status = "failed";
+  expect(summarizeRetention(partial).pairs.map((p) => p.matched)).toEqual([false, false]);
+  const report = summarizeRetention(rows, [
+    {
+      runId: rows[3].runId,
+      complete: true,
+      findings: [],
+      reconciliation: "correct",
+      decisionPreserved: true,
+      dependencyExamined: false,
+    },
+  ]);
+  expect(report.pairs).toHaveLength(6);
+  expect(report.pairs.every((p) => p.matched)).toBe(true);
+  expect(report.pairs[1].continue.quality).toMatchObject({
+    missedDefects: ["name-whitespace"],
+    dependencyExamined: false,
+  });
+  expect(report.pairs[1].fresh.quality.missedDefects).toBeNull();
+  for (const axis of ["standards", "spec", "states"]) {
+    const [initial, ...arms] = rows.filter((row) => row.axis === axis);
+    expect(initial.status).toBe("completed");
+    expect(arms.map((row) => row.strategy)).toEqual(["fresh", "continue", "continue", "fresh"]);
+    for (const row of arms)
+      expect(row).toMatchObject({ status: "completed", parentRunId: initial.runId });
+    expect(arms[0].target).toEqual(arms[1].target);
+    expect(arms[2].target).toEqual(arms[3].target);
+    expect(arms[0].target).not.toEqual(arms[2].target);
+  }
+}, 50000);
 
 it("runs the benchmark outside Vitest and forks the same amended checkpoint for both arms", () => {
   // Vitest can transform TypeScript imports that fail in the standalone benchmark.

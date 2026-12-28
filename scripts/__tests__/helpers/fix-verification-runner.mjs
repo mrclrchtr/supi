@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { runPairs } from "../../fix-verification-benchmark.mjs";
-import { prepare } from "../../fix-verification-fixtures.mjs";
+import { prepare, prepareRetention } from "../../fix-verification-fixtures.mjs";
 
 function review(title, reconciliation, verify = false) {
   const finding = {
@@ -87,8 +87,10 @@ async function main() {
       hasUI: false,
       mode: "print",
     };
-    const fixture = prepare(cwd);
-    fixture.cases = fixture.cases.filter(({ id }) => id === "amend" || id === "second");
+    const retention = process.argv.includes("--retention");
+    const fixture = retention ? prepareRetention(cwd) : prepare(cwd);
+    if (!retention)
+      fixture.cases = fixture.cases.filter(({ id }) => id === "amend" || id === "second");
     await mkdir(join(cwd, ".pi/supi"), { recursive: true });
     await writeFile(join(cwd, ".pi/settings.json"), "{}");
     await writeFile(
@@ -102,6 +104,42 @@ async function main() {
       }),
     );
     const emit = (row) => console.log(JSON.stringify(row));
+    if (retention) {
+      for (const axis of ["standards", "spec", "states"]) {
+        function arm(fresh) {
+          const [read, submit] = review(
+            null,
+            fresh ? undefined : [{ ...resolved[0], reference: "F1" }],
+          );
+          return [
+            (context) => {
+              const prompt = JSON.stringify(context.messages);
+              assert(prompt.includes("Preserve whitespace"));
+              assert(
+                prompt.includes("F1") &&
+                  prompt.includes("Names missing from rows") &&
+                  prompt.includes("summary.mjs"),
+              );
+              assert.equal(
+                context.messages.some((message) => message.role === "toolResult"),
+                !fresh,
+              );
+              return read;
+            },
+            submit,
+          ];
+        }
+        faux.setResponses([
+          ...review("Names missing from rows"),
+          ...arm(true),
+          ...arm(false),
+          ...arm(false),
+          ...arm(true),
+        ]);
+        await runPairs({ cwd, ctx, fixture: { ...fixture, axis }, emit, repeat: 0 });
+      }
+      return;
+    }
     await runPairs({
       cwd,
       ctx,
