@@ -52,7 +52,7 @@
     "@mrclrchtr/supi-code-runtime": "workspace:*",
     "@mrclrchtr/supi-core": "workspace:*",
     "jiti": "2.7.0",
-    "web-tree-sitter": "0.27.2"
+    "web-tree-sitter": "0.27.3"
   },
   "bundledDependencies": [
     "@mrclrchtr/supi-code-runtime",

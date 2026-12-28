@@ -37,11 +37,11 @@
   "dependencies": {
     "@mrclrchtr/supi-core": "workspace:*",
     "@upstash/context7-sdk": "0.7.1",
-    "jsdom": "31.0.1",
+    "jsdom": "31.3.0",
     "@mozilla/readability": "0.6.0",
     "turndown": "7.2.5",
     "turndown-plugin-gfm": "1.0.2",
-    "unpdf": "3.0.0"
+    "unpdf": "3.1.0"
   },
   "bundledDependencies": [
     "@mrclrchtr/supi-core"

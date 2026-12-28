@@ -3,7 +3,7 @@
   "version": "23.0.0",
   "private": true,
   "description": "SuPi (Super Pi) — a curated extension stack for the Pi coding agent.",
-  "packageManager": "pnpm@12.28.0",
+  "packageManager": "pnpm@12.30.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -83,7 +83,7 @@
     "@mrclrchtr/supi-test-utils": "workspace:*",
     "@pnpm/exportable-manifest": "1000.4.2",
     "@types/node": "26.6.12",
-    "@typescript/native": "npm:typescript@7.0.2",
+    "@typescript/native": "npm:typescript@7.1.2",
     "@typescript/typescript6": "6.0.2",
     "git-cliff": "2.14.2",
     "jiti": "2.7.0",
@@ -92,7 +92,7 @@
     "typescript": "6.0.3",
     "typescript-language-server": "6.1.0",
     "vitest": "5.1.2",
-    "web-tree-sitter": "0.27.2"
+    "web-tree-sitter": "0.27.3"
   },
   "pi": {
     "extensions": [
