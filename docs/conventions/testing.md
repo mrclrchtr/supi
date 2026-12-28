@@ -87,15 +87,15 @@ Inspect the failed phase and reported log first (relative to `git rev-parse --pa
 
 A failed `--each` check needs a correction in the offending commit, not a new tip commit. Stop and ask before rewriting history. Stop and report conflicts, unrelated changes, uncertain causes, infrastructure failures, or any failed retry. Ask before resolving semantic conflicts or changing another contributor's work. Never weaken a check, bypass a hook or retry an unchanged failure.
 
-## Local capacity pilot
+## Local capacity
 
-Opt in per command, e.g. `SUPI_CAPACITY=1 pnpm test:ai` or `SUPI_CAPACITY=1 pnpm exec devkit land --expect 1`. First put Pitchfork 2.40.0 or later on PATH and check `pnpm exec devkit capacity status`. Use the same user supervisor and state directory across projects. The joint trial needs a live CPU budget of 14. Do not change personal settings or restart a busy supervisor to make a run fit.
+Full local suites require Pitchfork 2.40.0 or later on PATH. Pin it once per user (e.g. `mise use -g --pin pitchfork@2.41.0`). Use the same supervisor and state directory across projects. Check `pnpm exec devkit capacity status` for a positive live CPU budget. If missing, have the user [set a shared budget](https://pitchfork.jdx.dev/guides/resource-reservations.html#set-a-budget) before running the suite. Never change personal settings or restart a busy supervisor to make a run fit.
 
 - Full local `test`, `test:ai`, `test:all` and `test:all:ai` runs each request 6 units once, including through check, verify and Land. This is not a worker count; reserved runs report their resolved Vitest worker limit through `DEVKIT_CAPACITY_WORKERS`. Reporter and output options still reserve. The all suite keeps its reservation through the servers group.
-- CI, focused runs (files, projects, names, tags or shards), watch, policy, profiling and server-only scripts bypass admission. Direct Vitest calls also bypass it. Use the scripts for the pilot, not a second reservation around them. Use `pnpm check` or `pnpm check:ai` for live notices outside Land; raw hk can buffer them.
+- CI, focused runs (files, projects, names, tags or shards), watch, policy, profiling and server-only scripts bypass admission. Direct Vitest calls also bypass it. Use the scripts for full runs; never wrap them in a second reservation. Use `pnpm check` or `pnpm check:ai` for live notices outside Land; raw hk can buffer them.
 - Never overlap Vitest in one checkout. Only a coordinated trial may overlap two SuPi suites in separate isolated worktrees, or one SuPi suite with an agreed 8-unit Octalog run. Capacity is not a checkout lock. Keep other work sequential.
 - If the budget is missing or a wait times out, inspect `pnpm exec devkit capacity status` and fix the supervisor or wait for holders to finish. Admission waits at most ten minutes; an earlier enclosing deadline still applies. Use Ctrl-C to cancel a waiter. After SIGTERM a cancelled entry can remain visible until capacity frees up; check the queue before retrying. After SIGKILL or supervisor loss, check for surviving workers before retrying: reservations are cooperative.
-- Review like profiles with `pnpm exec devkit capacity stats --days 14 --json` after 20 complete observations. Keep the pilot opt-in until the joint measurements and release requirements in [#861](https://github.com/mrclrchtr/supi/issues/861) are met.
+- Review like profiles with `pnpm exec devkit capacity stats --days 14 --json` after 20 complete observations. Coordinate budget and weight changes in [Devkit #201](https://github.com/mrclrchtr/devkit/issues/201).
 
 ## Local test reuse
 

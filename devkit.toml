@@ -1,7 +1,7 @@
 # Settings of @mrclrchtr/devkit that differ from its defaults
 # (https://github.com/mrclrchtr/devkit#configuration).
 
-# Only full local Vitest runs with SUPI_CAPACITY=1 request this pilot weight.
+# Admission weight for full local Vitest runs, not a worker limit.
 [capacity]
 project = "supi"
 

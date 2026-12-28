@@ -15,7 +15,14 @@ import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { vitestCommand, vitestInvocation, withProgress } from "../local-check.mjs";
 
-const pilot = { SUPI_CAPACITY: "1" };
+const reservation = [
+  "node_modules/@mrclrchtr/devkit/bin/devkit.mjs",
+  "capacity",
+  "run",
+  "vitest",
+  "--",
+  process.execPath,
+];
 const cli = fileURLToPath(new URL("../local-check.mjs", import.meta.url));
 
 // Run the actual cached hook without recursively starting Vitest. Capture its
@@ -81,18 +88,15 @@ function exerciseGroups({ command, env }) {
 
 it("partitions only the final hk run, keeping one reservation and all remaining tests", async () => {
   const land = { DEVKIT_LAND_ACTIVE: "1", DEVKIT_LAND_METRICS_FILE: "/tmp/metrics" };
-  const full = await vitestInvocation("test:ai", [], {});
+  const full = await vitestInvocation("test:ai", [], { CI: "true" });
   const split = await vitestInvocation("land", [], land);
   expect(await vitestCommand("land", [], {})).toEqual(await vitestCommand("test:ai", [], {}));
   expect(await vitestCommand("land", [], { ...land, CI: "true" })).toEqual(full.command);
-  expect(await vitestCommand("land", [], { ...land, ...pilot })).toEqual([
-    "node_modules/@mrclrchtr/devkit/bin/devkit.mjs",
-    "capacity",
-    "run",
-    "vitest",
-    "--",
-    process.execPath,
-    ...split.command,
+  expect(split.command).toEqual([
+    ...reservation,
+    "scripts/local-check.mjs",
+    "land-groups",
+    ...full.command,
   ]);
   const list = (env, ...args) => {
     const result = spawnSync(
@@ -108,7 +112,10 @@ it("partitions only the final hk run, keeping one reservation and all remaining 
     expect(result.status, result.stderr).toBe(0);
     return result.stdout.trim().split("\n");
   };
-  const group = list(land, ...exerciseGroups(split));
+  const group = list(
+    land,
+    ...exerciseGroups({ ...split, command: split.command.slice(reservation.length) }),
+  );
   expect(group.some((file) => file.includes("supi-tree-sitter"))).toBe(true);
   const remainder = list(split.env);
   expect(remainder.some((file) => file.includes("pi-runtime"))).toBe(true);
@@ -120,7 +127,7 @@ it("partitions only the final hk run, keeping one reservation and all remaining 
 
 it("passes Vitest CLI errors through without admission in CI", () => {
   const result = spawnSync(process.execPath, [cli, "test", "--unknown-option"], {
-    env: { ...process.env, ...pilot, CI: "true", DEVKIT_CAPACITY_ACTIVE: "1" },
+    env: { ...process.env, CI: "true", DEVKIT_CAPACITY_ACTIVE: "1" },
     encoding: "utf8",
   });
   expect(result.stderr).toMatch(/Unknown option/);
@@ -138,7 +145,7 @@ it.skipIf(process.platform === "win32")(
         { mode: 0o700 },
       );
       const result = spawnSync(process.execPath, [cli, "check", "--quiet"], {
-        env: { ...process.env, ...pilot, CI: "", DEVKIT_CAPACITY_PROGRESS_FILE: "", PATH: dir },
+        env: { ...process.env, CI: "", DEVKIT_CAPACITY_PROGRESS_FILE: "", PATH: dir },
         encoding: "utf8",
       });
       expect(result.status).toBe(143);
@@ -153,7 +160,7 @@ it.skipIf(process.platform === "win32")(
 it("keeps the check result even if the progress sink fails", async () => {
   let path;
   const result = await withProgress(
-    pilot,
+    {},
     (env) => {
       path = env.DEVKIT_CAPACITY_PROGRESS_FILE;
       appendFileSync(path, "waiting\n");
@@ -167,35 +174,32 @@ it("keeps the check result even if the progress sink fails", async () => {
   expect(existsSync(path)).toBe(false);
 });
 
-it("runs both groups together and bypasses Pitchfork by default and in CI", async () => {
+it("reserves once for both groups locally and bypasses Pitchfork in CI", async () => {
   const all = ["node_modules/vitest/vitest.mjs", "run"];
-  expect(await vitestCommand("test:all", [], {})).toEqual(all);
-  expect(await vitestCommand("test:all", [], { ...pilot, CI: "true" })).toEqual(all);
-  const command = await vitestCommand("test:all:ai", [], pilot);
-  expect(command.slice(command.indexOf("--") + 1)).toEqual([
-    process.execPath,
+  expect(await vitestCommand("test:all", [], {})).toEqual([...reservation, ...all]);
+  expect(await vitestCommand("test:all", [], { CI: "true" })).toEqual(all);
+  expect(await vitestCommand("test:all:ai", [], {})).toEqual([
+    ...reservation,
     ...all,
     "--reporter=agent",
   ]);
 });
 
 it("reports the resolved worker limit only on reserved runs", async () => {
-  expect((await vitestInvocation("test", [], pilot)).env).toEqual({
-    ...pilot,
+  expect((await vitestInvocation("test", [], {})).env).toEqual({
     DEVKIT_CAPACITY_WORKERS: expect.stringMatching(/^[1-9]\d*$/u),
   });
-  expect((await vitestInvocation("test:ai", ["--maxWorkers=2"], pilot)).env).toEqual({
-    ...pilot,
+  expect((await vitestInvocation("test:ai", ["--maxWorkers=2"], {})).env).toEqual({
     DEVKIT_CAPACITY_WORKERS: "2",
   });
-  expect((await vitestInvocation("test:all", ["--no-file-parallelism"], pilot)).env).toEqual({
-    ...pilot,
+  expect((await vitestInvocation("test:all", ["--no-file-parallelism"], {})).env).toEqual({
     DEVKIT_CAPACITY_WORKERS: "1",
   });
-  expect(
-    (await vitestInvocation("test:ai", [], { ...pilot, VITEST_MAX_WORKERS: "3" })).env,
-  ).toEqual({ ...pilot, VITEST_MAX_WORKERS: "3", DEVKIT_CAPACITY_WORKERS: "3" });
-  expect((await vitestInvocation("test", ["scripts/__tests__"], pilot)).env).toEqual(pilot);
+  expect((await vitestInvocation("test:ai", [], { VITEST_MAX_WORKERS: "3" })).env).toEqual({
+    VITEST_MAX_WORKERS: "3",
+    DEVKIT_CAPACITY_WORKERS: "3",
+  });
+  expect((await vitestInvocation("test", ["scripts/__tests__"], {})).env).toEqual({});
 });
 
 it("passes the worker limit environment to the capacity reservation", () => {
@@ -211,7 +215,6 @@ it("passes the worker limit environment to the capacity reservation", () => {
       cwd: dir,
       env: {
         ...process.env,
-        ...pilot,
         CI: "",
         VITEST_MAX_WORKERS: "",
         DEVKIT_CAPACITY_WORKERS: "",
@@ -236,7 +239,7 @@ it.each([
   ["changed", ["--changed"]],
   ["shard", ["--shard=1/2"]],
 ])("bypasses admission for %s selection", async (_, args) => {
-  expect(await vitestCommand("test", args, pilot)).toEqual([
+  expect(await vitestCommand("test", args, {})).toEqual([
     "node_modules/vitest/vitest.mjs",
     "run",
     "--project=!servers",
@@ -245,7 +248,7 @@ it.each([
 });
 
 it("leaves an inherited progress channel to its owner", async () => {
-  const env = { ...pilot, DEVKIT_CAPACITY_PROGRESS_FILE: "/outer/channel" };
+  const env = { DEVKIT_CAPACITY_PROGRESS_FILE: "/outer/channel" };
   await withProgress(env, (child) => expect(child).toEqual(env));
 });
 
@@ -254,7 +257,7 @@ it("relays only complete safe notices before the check ends and cleans up on fai
   let path;
   await expect(
     withProgress(
-      pilot,
+      {},
       async (env) => {
         path = env.DEVKIT_CAPACITY_PROGRESS_FILE;
         appendFileSync(path, `bad\x1b[0m\n${"a".repeat(501)}\nbad\u2028line\nwaiting\nstart`);
@@ -271,13 +274,12 @@ it("relays only complete safe notices before the check ends and cleans up on fai
 
 it("collects timings from one unsplit suite in CI and Land without changing direct runs", async () => {
   const timing = { SUPI_VITEST_REPORT: "test results.json" };
-  const direct = await vitestCommand("test:ai", [], timing);
+  const direct = await vitestCommand("test:ai", [], { ...timing, CI: "true" });
   expect(direct).not.toContain("--reporter=json");
   const args = ["--reporter=json", "--outputFile.json=test results.json"];
   expect(await vitestCommand("land", [], { ...timing, CI: "true" })).toEqual([...direct, ...args]);
   const env = {
     ...timing,
-    ...pilot,
     DEVKIT_LAND_ACTIVE: "1",
     DEVKIT_LAND_METRICS_FILE: "/tmp/metrics",
     DEVKIT_LAND_FAILURE_REPORT: "failures.json",
@@ -292,19 +294,18 @@ it.each([
   ["--reporter=@mrclrchtr/devkit/vitest", true],
 ])("respects %s without duplicating Land options", async (arg, locations) => {
   const { parseCLI } = await import("vitest/node");
-  const [, ...args] = await vitestCommand("test:ai", [arg], {
+  const command = await vitestCommand("test:ai", [arg], {
     DEVKIT_LAND_FAILURE_REPORT: "failures.json",
   });
-  const { options } = parseCLI(["vitest", ...args]);
+  const { options } = parseCLI(["vitest", ...command.slice(reservation.length + 1)]);
   expect(options.includeTaskLocation).toBe(locations);
   expect(options.reporter).toEqual(["agent", "@mrclrchtr/devkit/vitest"]);
 });
 
 it("reports Land failures alongside JSON timings without changing the suite or reservation", async () => {
   const args = ["--reporter=json", "--outputFile.json=timings.json"];
-  const plain = await vitestInvocation("test:ai", args, pilot);
+  const plain = await vitestInvocation("test:ai", args, {});
   const reported = await vitestInvocation("test:ai", args, {
-    ...pilot,
     DEVKIT_LAND_FAILURE_REPORT: "failures.json",
   });
   expect(plain.command).not.toContain("--reporter=@mrclrchtr/devkit/vitest");
@@ -318,7 +319,7 @@ it("reports Land failures alongside JSON timings without changing the suite or r
 
 it("reserves once around the full agent run without interpreting reporter arguments", async () => {
   const args = ["--reporter=json", "--outputFile.json", "a $(echo x); b.json"];
-  expect(await vitestCommand("test:ai", args, pilot)).toEqual([
+  expect(await vitestCommand("test:ai", args, {})).toEqual([
     "node_modules/@mrclrchtr/devkit/bin/devkit.mjs",
     "capacity",
     "run",

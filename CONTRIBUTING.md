@@ -16,6 +16,8 @@ mise run hooks
 
 `mise run hooks` runs `hk install --mise` and writes the Git hooks into this clone's `.git/config`. Installing them is a trust decision: the hooks run commands from `hk.pkl` on every commit, push, checkout, merge, and rebase. Run it again when `hk.pkl` gains a hook.
 
+Full local test suites, including `pnpm check`, `pnpm verify` and Land, require [Pitchfork and a positive CPU budget](docs/conventions/testing.md#local-capacity). Configure it once per user, not per checkout. Focused tests and CI do not need Pitchfork.
+
 ## Git hooks
 
 `hk.pkl` builds on the [devkit Hook Baseline](https://github.com/mrclrchtr/devkit#hook-baseline), which devkit and our other repositories share, and adds SuPi's own steps.

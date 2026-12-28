@@ -45,7 +45,7 @@ devkit manages Git worktrees, checks commits and repository setup, and lands cha
 - Prefer lower-noise `*:ai` scripts when available; plain variants are for prettier/interactive output.
 - For session-log analysis or tool and prompt size measurements, extend or reuse a report script in `scripts/`; `docs/INDEX.md` § ops lists them.
 - Before choosing checks, changing shared types, interfaces, checks or config syntax, integrating parallel work, reviewing or landing, read [Choose checks](docs/conventions/testing.md#choose-checks).
-- Never overlap Vitest in one checkout. When agents share a checkout, only the coordinator runs Vitest. Writers prepare tests and send the filters to the coordinator. Follow [capacity and cross-worktree limits](docs/conventions/testing.md#local-capacity-pilot).
+- Never overlap Vitest in one checkout. When agents share a checkout, only the coordinator runs Vitest. Writers prepare tests and send the filters to the coordinator. Full local suites require [Pitchfork and a positive CPU budget](docs/conventions/testing.md#local-capacity).
 - Report checks run, failures, and validation skipped.
 
 ## Packaging conventions

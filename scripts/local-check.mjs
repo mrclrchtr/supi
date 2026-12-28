@@ -13,10 +13,6 @@ const profiles = {
   "test:all:ai": ["--reporter=agent"],
 };
 
-function enabled(env) {
-  return env.SUPI_CAPACITY === "1" && !env.CI;
-}
-
 // Parse user options only: the built-in !servers exclusion is a full suite.
 async function fullSuiteOptions(args) {
   if (!args.length) return {};
@@ -102,7 +98,7 @@ export async function vitestInvocation(profile, args, env) {
   }
   if (timings) run.push("--reporter=json", `--outputFile.json=${timings}`);
   const report = profile === "test:ai" && !env.CI && env.DEVKIT_LAND_FAILURE_REPORT;
-  const reserve = enabled(env);
+  const reserve = !env.CI;
   const options = (report || reserve) && (await fullSuiteOptions(args));
   if (report && options) addLandReporter(run, options);
   if (split) {
@@ -142,7 +138,7 @@ function bestEffort(action) {
 
 /** Only the outermost buffered check owns a progress channel. Land already provides one. */
 export async function withProgress(env, run, emit = console.error) {
-  if (!enabled(env) || env.DEVKIT_CAPACITY_PROGRESS_FILE) return run(env);
+  if (env.CI || env.DEVKIT_CAPACITY_PROGRESS_FILE) return run(env);
   const path = resolve(tmpdir(), `supi-capacity-${randomUUID()}`);
   const fd = bestEffort(() => openSync(path, "wx+", 0o600));
   if (fd === undefined) {
