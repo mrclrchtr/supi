@@ -8,7 +8,7 @@ Implement the work described by the user in the spec or tickets.
 
 If the user passes a ticket reference, fetch it (and its spec, if any) from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
 
-Use `read` to load the `tdd` skill's `SKILL.md` and follow it where possible, at pre-agreed seams.
+Before you change behaviour, use `read` to load the `tdd` skill's `SKILL.md` and follow it.
 
 Use the smallest check that validates each change. Keep tests focused during development and run broader checks once at the end, following project instructions.
 
