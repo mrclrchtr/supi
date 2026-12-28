@@ -92,7 +92,7 @@ The screen helps you lower the cost of other packages: turn off their setting-ga
 - Most packages store values in `<agent-dir>/supi/config.json` (global) and `<project>/.pi/supi/config.json` (project). A package can use its own store; for example, Skills changes Pi's resource settings. Each package validates and applies its own values.
 - If one package fails to read or save its settings, the screen shows the error, and the settings of the other packages stay available.
 - The screen itself sends no model or network requests.
-- The `supi-setup` skill needs shell access for the agent to run `pi list` and read config files. The language-server check needs `code_health` from [`supi-code-intelligence`](../supi-code-intelligence/README.md); without it, the skill reports that check as not checked. The optional benchmark needs Node, `ps` and a trusted native TypeScript installation on macOS or Linux. It starts two temporary servers in sequence per comparison.
+- The `supi-setup` skill needs shell access for the agent to run `pi list` and read config files. The language-server check needs `code_health` from [`supi-code-intelligence`](../supi-code-intelligence/README.md); without it, the skill reports that check as not checked. The optional benchmark needs Node and a trusted native TypeScript installation on macOS (with `ps`) or Linux (with `/proc`). It starts two temporary servers in sequence per comparison.
 
 ## Troubleshooting
 

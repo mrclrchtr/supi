@@ -45,6 +45,29 @@ function identities(items) {
   return items.map((item) => JSON.stringify(item)).sort();
 }
 
+// Linux containers may lack ps. Keep CPU in clock ticks for same-host comparisons.
+function sample(pid) {
+  if (process.platform === "linux") {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const rssKiB = Number(/^VmRSS:\s+(\d+) kB/m.exec(status)?.[1]);
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // Discard pid and the parenthesized command (which can contain spaces and ')').
+    // The remaining fields start at 3; utime and stime are fields 14 and 15.
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const cpuTicks = Number(fields[11]) + Number(fields[12]);
+    if (!(rssKiB > 0) || !Number.isFinite(cpuTicks)) throw new Error("Missing process sample");
+    return { rssKiB, cpuTicks };
+  }
+  const [rss, cpuTime] = execFileSync("ps", ["-o", "rss=,time=", "-p", String(pid)], {
+    encoding: "utf8",
+    timeout: 3000,
+  })
+    .trim()
+    .split(/\s+/);
+  if (!(Number(rss) > 0) || !cpuTime) throw new Error("Missing process sample");
+  return { rssKiB: Number(rss), cpuTime };
+}
+
 async function measure(env) {
   const start = performance.now();
   const child = spawn(resolve(binary), ["--lsp", "--stdio"], { env, stdio: "pipe" });
@@ -100,20 +123,14 @@ async function measure(env) {
     const symbols = identities(
       matches.map((s) => [s.name, s.kind, s.location.uri, s.location.range]),
     );
-    const [rss, cpuTime] = execFileSync("ps", ["-o", "rss=,time=", "-p", String(child.pid)], {
-      encoding: "utf8",
-      timeout: 3000,
-    })
-      .trim()
-      .split(/\s+/);
-    if (!(Number(rss) > 0) || !cpuTime) throw new Error("Missing process sample");
+    const metrics = { warmMs, symbolMs, ...sample(child.pid) };
     await rpc.sendRequest("shutdown");
     await rpc.sendNotification("exit");
     const code = await closed;
     // TS 7.1.2 can report cancellation after acknowledging shutdown.
     if (code !== 0 && !(code === 1 && stderr.trim() === "context canceled"))
       throw new Error(`LSP failed to shut down: ${code}`);
-    return { metrics: { warmMs, symbolMs, rssKiB: Number(rss), cpuTime }, symbols, diagnostics };
+    return { metrics, symbols, diagnostics };
   } catch (error) {
     if (timedOut)
       throw new Error("LSP benchmark timed out after 60 seconds; try fewer files", {
