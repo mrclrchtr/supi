@@ -27,11 +27,7 @@ interface StructuralTimer {
 
 export type ParserState = "cold" | "initializing" | "reused";
 export type ParseTimingPhase =
-  | "cache-lookup"
-  | "content-hash"
-  | "file-read"
-  | "parse"
-  | "parser-setup";
+  "cache-lookup" | "content-hash" | "file-read" | "parse" | "parser-setup";
 export type QueryTimingPhase = "query-cache" | "query-compilation" | "query-execution";
 
 export type StructuralTimingObservation =

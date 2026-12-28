@@ -242,11 +242,7 @@ export interface AgentRunRetrospectiveResult {
  * - `no-response`: the turn ended without a new assistant message, or the prompt threw.
  */
 export type AgentRunRetrospectiveFailureReason =
-  | "tool-call"
-  | "request-limit"
-  | "prompt-rejected"
-  | "provider-error"
-  | "no-response";
+  "tool-call" | "request-limit" | "prompt-rejected" | "provider-error" | "no-response";
 
 /** Caller-owned assessment prompt and evidence policy. */
 export interface AgentRunRetrospective {

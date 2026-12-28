@@ -93,13 +93,7 @@ export interface MetadataDocument {
 
 /** Kind of unsupported, dynamic, inherited, or malformed metadata fact. */
 export type MetadataIssueKind =
-  | "malformed"
-  | "unreadable"
-  | "unsupported"
-  | "dynamic"
-  | "inherited"
-  | "symlink"
-  | "unresolved";
+  "malformed" | "unreadable" | "unsupported" | "dynamic" | "inherited" | "symlink" | "unresolved";
 
 /** One disclosed metadata limitation with source provenance. */
 export interface MetadataIssue {

@@ -2,8 +2,7 @@ import type { CodeRequestControl, SemanticProvider } from "@mrclrchtr/supi-code-
 import type { CapabilityAdapter, ReadinessOutcome } from "./capability-adapter.ts";
 
 export type WorkspaceSemanticDemandState =
-  | { kind: "ready"; provider: SemanticProvider }
-  | Exclude<ReadinessOutcome, { kind: "ready" }>;
+  { kind: "ready"; provider: SemanticProvider } | Exclude<ReadinessOutcome, { kind: "ready" }>;
 
 /**
  * Wait for normal workspace startup, but let a registered provider proceed

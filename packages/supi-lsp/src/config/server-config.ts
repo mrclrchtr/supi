@@ -70,9 +70,7 @@ export interface DetectedProjectServer {
 
 /** Structured reason for a route-level process-crash recovery state. */
 export type ProjectServerStatusReason =
-  | "process-crashed"
-  | "process-crash-recovery-pending"
-  | "process-crash-recovery-exhausted";
+  "process-crashed" | "process-crash-recovery-pending" | "process-crash-recovery-exhausted";
 
 export interface ProjectServerInfo extends DetectedProjectServer {
   status: "running" | "error" | "unavailable";

@@ -254,9 +254,7 @@ type ClientRestartResult = {
 };
 
 export type ManagerLifecycleTransitionKind =
-  | LspClientLifecycleTransitionKind
-  | "recovery"
-  | "retirement";
+  LspClientLifecycleTransitionKind | "recovery" | "retirement";
 
 /** Package-internal aggregate lifecycle snapshot for the runtime controller. */
 export interface ManagerLifecycleTransition {
@@ -382,11 +380,7 @@ type ProcessCrashDemandSelection = {
 };
 
 type ProcessCrashRecoveryTelemetryOutcome =
-  | "attempt"
-  | "success"
-  | "failure"
-  | "exhausted"
-  | "cancelled";
+  "attempt" | "success" | "failure" | "exhausted" | "cancelled";
 
 // ── LspManager ────────────────────────────────────────────────────────
 export class LspManager {

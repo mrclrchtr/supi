@@ -12,10 +12,7 @@ export interface RunCheckpointRecord extends AgentRunContextDelta {
 
 /** Structural damage detected independently of an owner's record format. */
 export type ChainDamage =
-  | "conflicting-record"
-  | "incomplete-ancestry"
-  | "missing-parent"
-  | "invalid-entries";
+  "conflicting-record" | "incomplete-ancestry" | "missing-parent" | "invalid-entries";
 
 /** Owner-specific storage, validation and wording for one kind of Run Conversation. */
 export interface RunConversationFormat<R extends RunCheckpointRecord, S> {

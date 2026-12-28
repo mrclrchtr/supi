@@ -48,10 +48,7 @@ export interface OutstandingDiagnosticSummaryEntry {
 
 /** Stable outcome for one route in an explicit process-crash report. */
 export type ProcessCrashRecoveryOutcome =
-  | "recovered"
-  | "skipped-no-retained-file"
-  | "recovery-failed"
-  | "recovery-exhausted";
+  "recovered" | "skipped-no-retained-file" | "recovery-failed" | "recovery-exhausted";
 
 /** Typed next action for a route that needs another explicit health refresh. */
 export type ProcessCrashRecoveryNextAction = "use-exact-file" | "refresh";

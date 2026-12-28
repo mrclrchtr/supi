@@ -4,9 +4,7 @@ import type { Batch } from "./structured.ts";
 
 /** Exit code, or a reason when Bash did not return one. Array positions are command indices. */
 export type CommandStatus =
-  | number
-  | "rejected"
-  | Extract<Batch["results"][number], { status: "failed" }>["reason"];
+  number | "rejected" | Extract<Batch["results"][number], { status: "failed" }>["reason"];
 
 interface BatchEntry {
   commands: Static<typeof parameters>["commands"];

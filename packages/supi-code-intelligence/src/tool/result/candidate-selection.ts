@@ -53,9 +53,7 @@ export type CandidateSelectionOutcome<C extends SelectionCandidate = SelectionCa
 
 /** Public candidate evidence key for one tool. */
 export type CandidateSelectionKey =
-  | "graph.candidates"
-  | "resolve.candidates"
-  | "orientation.candidates";
+  "graph.candidates" | "resolve.candidates" | "orientation.candidates";
 
 /** Inputs for {@link assembleCandidateSelection}. */
 export interface CandidateSelectionInput<C extends SelectionCandidate> {

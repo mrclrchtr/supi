@@ -26,10 +26,7 @@ export interface ManifestDependency {
 
 /** Dependency-map fields whose entries may declare package relationships. */
 export type ManifestDependencyField =
-  | "dependencies"
-  | "devDependencies"
-  | "optionalDependencies"
-  | "peerDependencies";
+  "dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies";
 
 /** One dependency-map field retained with its source field name. */
 export interface ManifestDependencySection {

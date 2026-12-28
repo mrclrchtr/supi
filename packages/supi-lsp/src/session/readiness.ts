@@ -8,9 +8,7 @@ import {
 const DEFAULT_SEMANTIC_READY_TIMEOUT_MS = 15_000;
 
 export type ReadinessValueResult<T> =
-  | { kind: "resolved"; value: T }
-  | { kind: "timeout" }
-  | { kind: "unavailable"; reason: string };
+  { kind: "resolved"; value: T } | { kind: "timeout" } | { kind: "unavailable"; reason: string };
 
 /**
  * Race one promise against request-control interruption (abort or absolute

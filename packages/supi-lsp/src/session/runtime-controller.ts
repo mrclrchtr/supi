@@ -103,13 +103,7 @@ export type LspStartResult =
 
 /** Cause of one observable LSP runtime lifecycle transition. */
 export type LspRuntimeTransitionKind =
-  | "startup"
-  | "readiness"
-  | "crash"
-  | "recovery"
-  | "retirement"
-  | "shutdown"
-  | "tracked-files";
+  "startup" | "readiness" | "crash" | "recovery" | "retirement" | "shutdown" | "tracked-files";
 
 /** Immutable aggregate state published when the LSP runtime changes. */
 export interface LspRuntimeTransition {

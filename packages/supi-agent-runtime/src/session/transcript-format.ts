@@ -42,12 +42,7 @@ interface StatusRecord {
 }
 
 export type TranscriptRecord =
-  | HeaderRecord
-  | MessageRecord
-  | PromptRecord
-  | OperationRecord
-  | ToolsRecord
-  | StatusRecord;
+  HeaderRecord | MessageRecord | PromptRecord | OperationRecord | ToolsRecord | StatusRecord;
 
 const excludedField =
   /^(?:.*api[_-]?(?:key|token|secret|credentials?)|token|bearer|authorization|auth.*|access[_-]?token|refresh[_-]?token|session[_-]?token|bearer[_-]?token|client[_-]?secret|provider[_-]?(?:auth|token|secret|credentials?)|secret|credentials?|password|cookie|set-cookie|.*headers?|providerMetadata|providerResponse|.*debug.*|transport.*)$/i;

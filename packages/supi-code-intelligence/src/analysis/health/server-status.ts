@@ -12,12 +12,7 @@ import type {
  * loads its projects; symbol queries wait for that pass.
  */
 export type ProjectServerRouteState =
-  | "ready"
-  | "starting"
-  | "loading"
-  | "recovering"
-  | "error"
-  | "unavailable";
+  "ready" | "starting" | "loading" | "recovering" | "error" | "unavailable";
 
 /** Classify one route for status surfaces without changing semantic readiness. */
 export function classifyProjectServerRoute(

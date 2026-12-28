@@ -58,10 +58,7 @@ export const AGENT_RUN_ABORT_GRACE_MS = 2_000;
 const INITIAL_STEERING_DRAIN_GRACE_MS = 2_000;
 type PromptDisposition = Parameters<NonNullable<PromptOptions["preflightResult"]>>[0];
 type PromptRejectionReason =
-  | "handled"
-  | "queued"
-  | "threw-before-start"
-  | "resolved-without-disposition";
+  "handled" | "queued" | "threw-before-start" | "resolved-without-disposition";
 // Pi can defer a prompt after its first call resolves. Reject a late start.
 const shouldRejectLatePromptStart = (state: {
   disposition: PromptDisposition;

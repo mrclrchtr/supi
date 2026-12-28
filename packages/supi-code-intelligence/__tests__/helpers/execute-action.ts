@@ -8,12 +8,7 @@ import { executeRefactorPlanTool } from "../../src/tool/code_refactor_plan/execu
 import type { CodeIntelResult, CodeIntelToolExecCtx } from "../../src/types/index.ts";
 
 export type TestAction =
-  | "graph"
-  | "context"
-  | "refactor"
-  | "apply"
-  | "refactor_plan"
-  | "refactor_apply";
+  "graph" | "context" | "refactor" | "apply" | "refactor_plan" | "refactor_apply";
 
 export interface ActionParams {
   action?: string;
