@@ -10,7 +10,7 @@
 
 Renovate's custom regex manager uses the `git-refs` datasource to update `commit` in `upstream.json`. The [sync workflow](../../.github/workflows/skills-sync.yml) regenerates the catalog on Renovate PRs. If a patch fails, the PR check stays red until you repair the fragment manually.
 
-1. For a manual update, set `commit` to the full SHA of the desired upstream `main` commit. For a new skill, add its first fragment in an included group.
+1. For a manual update, compare the current pin with the target SHA on upstream `main` via GitHub’s compare API. Review `filename` and `patch` together in `.files[]` for mirrored skills. Adapt affected fragments and set `commit` to the full SHA you reviewed. For a new skill, add its first fragment in an included group.
 2. Run `pnpm skills:sync` with mise 2026.12.10 or later and GitHub access. If a patch fails, compare the affected file at the pinned SHA, fix its fragment, and rerun sync.
 3. Run `pnpm skills:check`. Both commands generate a temporary mise configuration from the patched skill names and the pin, run `mise install` and `mise skills ls --json` with experimental features enabled only for those child processes, and fetch the inventory and license from GitHub at the same SHA.
 4. Review added, removed, and changed skills. Update affected `.pi/skills/` links manually.
