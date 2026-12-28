@@ -41,9 +41,7 @@ export interface StructuredFailure {
 }
 
 export type StructuredScanLimitation =
-  | AstScanLimitation
-  | ProviderScanLimitation
-  | SyntaxRecoveryScanLimitation;
+  AstScanLimitation | ProviderScanLimitation | SyntaxRecoveryScanLimitation;
 
 export interface ProviderScanLimitation {
   readonly reason: "provider-failure";

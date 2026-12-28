@@ -18,8 +18,7 @@ export function isInProjectPath(filePath: string, cwd: string): boolean {
 export type ScopeResolution = { kind: "ok"; path: string } | { kind: "error"; reason: string };
 
 export type ScopeSetResolution =
-  | { kind: "ok"; paths: string[]; display: string | null }
-  | { kind: "error"; reason: string };
+  { kind: "ok"; paths: string[]; display: string | null } | { kind: "error"; reason: string };
 
 /** Resolve one optional scope path without widening a missing path to cwd. */
 export function resolveScope(scope: string | undefined, cwd: string): ScopeResolution {

@@ -9,12 +9,7 @@ const OMIT = Symbol("omit-audit-value");
 export const REVIEW_AUDIT_TIMELINE_MAX = 2_000;
 
 export type ReplayValue =
-  | null
-  | boolean
-  | number
-  | string
-  | ReplayValue[]
-  | { [key: string]: ReplayValue };
+  null | boolean | number | string | ReplayValue[] | { [key: string]: ReplayValue };
 
 /** One timestamped lifecycle observation retained beside an opt-in replay. */
 export interface ReviewAuditTimelineEntry {

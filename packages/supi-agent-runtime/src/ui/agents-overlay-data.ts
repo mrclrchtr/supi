@@ -71,11 +71,7 @@ export interface AgentsOverlayData {
 
 /** Result of one interactive selected-run control. */
 export type AgentOverlayControlResult =
-  | "accepted"
-  | "queued"
-  | "handled"
-  | "not-running"
-  | "canceled";
+  "accepted" | "queued" | "handled" | "not-running" | "canceled";
 
 /** Return clear feedback for one Pi or overlay control result. */
 export function agentOverlayControlNotice(result: AgentOverlayControlResult): string {

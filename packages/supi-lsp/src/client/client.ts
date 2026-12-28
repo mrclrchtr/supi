@@ -528,11 +528,7 @@ export type ClientStatus = "initializing" | "running" | "error" | "shutdown";
 
 /** Package-internal facts that the manager projects into workspace lifecycle transitions. */
 export type LspClientLifecycleTransitionKind =
-  | "startup"
-  | "readiness"
-  | "crash"
-  | "shutdown"
-  | "tracked-files";
+  "startup" | "readiness" | "crash" | "shutdown" | "tracked-files";
 
 /** Observer for one concrete client's lifecycle facts. */
 export type LspClientLifecycleListener = (kind: LspClientLifecycleTransitionKind) => void;

@@ -107,8 +107,7 @@ export interface PreparedReview {
 
 /** Result of {@link prepareReview}: a prepared Review or the reason no Review can start. */
 export type PrepareReviewOutcome =
-  | WorkspacePreparation<PreparedReview>
-  | { kind: "no-target"; reason: string };
+  WorkspacePreparation<PreparedReview> | { kind: "no-target"; reason: string };
 
 /** Cancellation and progress for executing one prepared Review. */
 export interface ExecutePreparedReviewControl {

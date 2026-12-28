@@ -360,8 +360,7 @@ export type ReviewerExtensionSetStatus = "active" | "degraded" | "unobserved";
 
 /** Full submissions still need verdict derivation; verification is normalized at submission. */
 export type ReviewerSubmission =
-  | (ReviewSubmission & { assessment?: "full" })
-  | VerificationSubmission;
+  (ReviewSubmission & { assessment?: "full" }) | VerificationSubmission;
 
 export type ReviewerRunResult = ChildRunOutcome<ReviewerSubmission> & {
   /** Private inspection state retained after a provider outage or timeout. */

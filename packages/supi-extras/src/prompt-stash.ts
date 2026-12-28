@@ -105,9 +105,7 @@ function generateName(text: string): string {
 
 /** Result returned from the stash picker overlay. */
 type StashPickerResult =
-  | { action: "restore" | "copy"; stash: Stash }
-  | { action: "cleared" }
-  | null;
+  { action: "restore" | "copy"; stash: Stash } | { action: "cleared" } | null;
 
 /**
  * Build the custom overlay component for the stash picker.

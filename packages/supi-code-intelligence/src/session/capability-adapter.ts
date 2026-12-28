@@ -32,9 +32,7 @@ export type ReadinessScope = { kind: "workspace" } | { kind: "file"; file: strin
 
 /** Outcome of a readiness wait. */
 export type ReadinessOutcome =
-  | { kind: "ready" }
-  | { kind: "timeout" }
-  | { kind: "unavailable"; reason: string };
+  { kind: "ready" } | { kind: "timeout" } | { kind: "unavailable"; reason: string };
 
 /**
  * Injected capability adapter.

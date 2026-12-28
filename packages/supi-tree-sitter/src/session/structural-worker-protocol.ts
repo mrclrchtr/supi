@@ -74,9 +74,7 @@ export interface StructuralWorkerChunkAckMessage {
 }
 
 export type ParentToStructuralWorkerMessage =
-  | StructuralWorkerRequestMessage
-  | StructuralWorkerCancelMessage
-  | StructuralWorkerChunkAckMessage;
+  StructuralWorkerRequestMessage | StructuralWorkerCancelMessage | StructuralWorkerChunkAckMessage;
 
 export interface StructuralWorkerReadyMessage {
   readonly kind: "ready";

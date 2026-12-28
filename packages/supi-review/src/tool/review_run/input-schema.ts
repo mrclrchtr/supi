@@ -92,9 +92,7 @@ export interface FreshTaskSelection {
 }
 
 export type RunReviewTaskSelection =
-  | FreshTaskSelection
-  | FollowUpTaskSelection
-  | VerificationTaskSelection;
+  FreshTaskSelection | FollowUpTaskSelection | VerificationTaskSelection;
 
 /** Validated Review request before branch-dependent task selection resolution. */
 export interface ParsedRunReviewInput {

@@ -2,8 +2,7 @@ import { lstatSync, realpathSync, statSync } from "node:fs";
 import * as path from "node:path";
 
 export type MutationAuthorityResult =
-  | { kind: "authorized"; canonicalRoots: string[] }
-  | { kind: "unavailable"; reason: string };
+  { kind: "authorized"; canonicalRoots: string[] } | { kind: "unavailable"; reason: string };
 
 /**
  * Establish canonical provider roots and verify that all mutation files are

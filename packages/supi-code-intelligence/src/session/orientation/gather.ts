@@ -31,8 +31,7 @@ type CollectedStatus =
   | { readonly status: "partial" | "unavailable"; readonly reason: string };
 
 export type ContextObservationStatus =
-  | CollectedStatus
-  | { readonly status: "withheld"; readonly reason: string };
+  CollectedStatus | { readonly status: "withheld"; readonly reason: string };
 
 export interface SubstrateContext {
   nodeInfo: {

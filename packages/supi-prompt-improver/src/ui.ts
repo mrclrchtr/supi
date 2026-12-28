@@ -23,9 +23,7 @@ export type ImproverUi = Pick<
 
 export type DraftInputResult = { kind: "confirmed"; text: string } | { kind: "cancelled" };
 export type RequestWaitResult<T> =
-  | { kind: "complete"; value: T }
-  | { kind: "cancelled" }
-  | { kind: "failed"; error: unknown };
+  { kind: "complete"; value: T } | { kind: "cancelled" } | { kind: "failed"; error: unknown };
 
 /** Open a temporary local editor. It does not change the main editor. */
 export function openDraftInput(

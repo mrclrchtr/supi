@@ -22,8 +22,7 @@ import { compareCodePositions, createLogicalLineIndex } from "./position.ts";
 import { validateEditAgainstFiles } from "./safety.ts";
 
 export type ApplyResult =
-  | { kind: "applied"; filesChanged: number; totalEdits: number }
-  | { kind: "error"; reason: string };
+  { kind: "applied"; filesChanged: number; totalEdits: number } | { kind: "error"; reason: string };
 
 export interface ApplyOptions {
   /** Workspace root for relative error paths; omitted roots retain absolute paths. */

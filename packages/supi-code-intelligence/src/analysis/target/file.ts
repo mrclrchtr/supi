@@ -69,8 +69,7 @@ export interface DiscoveredTargetData extends ResolvedTargetData {
 
 /** Validated file-discovery input with its normalized absolute path. */
 export type FileDiscoveryValidation =
-  | { kind: "valid"; file: string }
-  | { kind: "invalid-input"; message: string };
+  { kind: "valid"; file: string } | { kind: "invalid-input"; message: string };
 
 /** Validate a file selector before any semantic startup or provider call. */
 export function validateFileTargetDiscovery(file: string, cwd: string): FileDiscoveryValidation {

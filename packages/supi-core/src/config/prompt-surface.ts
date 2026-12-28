@@ -17,9 +17,7 @@ export interface SuiPiToolPromptSurface {
 }
 
 export type ToolPromptSurfaceDiagnosticCode =
-  | "invalidPromptSurfaceConfig"
-  | "invalidPromptSurfaceField"
-  | "projectPromptSurfaceIgnored";
+  "invalidPromptSurfaceConfig" | "invalidPromptSurfaceField" | "projectPromptSurfaceIgnored";
 
 export interface ToolPromptSurfaceDiagnostic {
   code: ToolPromptSurfaceDiagnosticCode;

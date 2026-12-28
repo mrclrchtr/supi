@@ -104,8 +104,7 @@ export interface TargetRegistrationOutput {
 
 /** Lookup result for a target ID query. */
 export type TargetLookupResult =
-  | { kind: "available"; entry: TargetStoreEntry }
-  | { kind: "unavailable"; reason: string };
+  { kind: "available"; entry: TargetStoreEntry } | { kind: "unavailable"; reason: string };
 
 // ── Helpers ───────────────────────────────────────────────────────────
 

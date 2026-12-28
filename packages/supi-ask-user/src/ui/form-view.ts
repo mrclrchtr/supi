@@ -3,12 +3,7 @@ import type { NormalizedChoiceQuestion } from "../types.ts";
 
 export type FocusTarget = "choices" | "editor" | "review";
 export type FormMode =
-  | "choice"
-  | "text"
-  | "review"
-  | "question-comment"
-  | "form-comment"
-  | "option-comment";
+  "choice" | "text" | "review" | "question-comment" | "form-comment" | "option-comment";
 
 /** Return the only valid focus target for a form mode. */
 export function focusForMode(mode: FormMode): FocusTarget {

@@ -8,8 +8,7 @@ export interface DeadlineControl {
 }
 
 export type DeadlineOutcome<T> =
-  | { readonly kind: "completed"; readonly value: T }
-  | { readonly kind: "timeout" };
+  { readonly kind: "completed"; readonly value: T } | { readonly kind: "timeout" };
 
 /**
  * Settle an asynchronous operation before a shared wall-clock deadline.

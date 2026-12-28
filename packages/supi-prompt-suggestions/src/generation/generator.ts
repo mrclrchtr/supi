@@ -45,9 +45,7 @@ interface RunOptions {
 }
 
 type ModelCallOutcome =
-  | { kind: "result"; result: SuggestionClientOutput }
-  | { kind: "cancelled" }
-  | { kind: "timeout" };
+  { kind: "result"; result: SuggestionClientOutput } | { kind: "cancelled" } | { kind: "timeout" };
 
 // ── Generator ──────────────────────────────────────────────────────────────
 

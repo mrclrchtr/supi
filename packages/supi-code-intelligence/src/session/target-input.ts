@@ -69,10 +69,7 @@ export interface FileTargetInput {
 
 /** Canonical exact-one target selector. */
 export type TargetInput =
-  | HandleTargetInput
-  | AnchorTargetInput
-  | SymbolTargetSelectorInput
-  | FileTargetInput;
+  HandleTargetInput | AnchorTargetInput | SymbolTargetSelectorInput | FileTargetInput;
 
 /** Target variants accepted by code_resolve. */
 export type ResolveTargetInput = AnchorTargetInput | SymbolTargetSelectorInput | FileTargetInput;
@@ -82,9 +79,7 @@ export type GraphTargetInput = HandleTargetInput | AnchorTargetInput | SymbolTar
 
 /** Target variants accepted by precise Orientation focus. */
 export type OrientationTargetInput =
-  | HandleTargetInput
-  | AnchorTargetInput
-  | SymbolTargetSelectorInput;
+  HandleTargetInput | AnchorTargetInput | SymbolTargetSelectorInput;
 
 /** Target variants accepted by code_refactor_plan. */
 export type RefactorTargetInput = HandleTargetInput | AnchorTargetInput;

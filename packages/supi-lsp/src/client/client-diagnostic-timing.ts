@@ -6,13 +6,7 @@ import {
 import { boundCwd, RequestTimingBatch } from "../debug-telemetry.ts";
 
 type DiagnosticCollection =
-  | "cache"
-  | "fallback"
-  | "mixed"
-  | "none"
-  | "pull"
-  | "push"
-  | "typescript";
+  "cache" | "fallback" | "mixed" | "none" | "pull" | "push" | "typescript";
 type DiagnosticFreshness = "not-observed" | "observed";
 type DiagnosticOutcome = "completed" | "incomplete" | "skipped" | "timed-out";
 /**
@@ -21,12 +15,7 @@ type DiagnosticOutcome = "completed" | "incomplete" | "skipped" | "timed-out";
  * answer stale, so SuPi discarded it; it is not a protocol failure.
  */
 type DiagnosticPullOutcome =
-  | "completed"
-  | "failed"
-  | "not-supported"
-  | "not-used"
-  | "superseded"
-  | "timed-out";
+  "completed" | "failed" | "not-supported" | "not-used" | "superseded" | "timed-out";
 /** Why a request-based collection ended without fresh evidence. */
 export type DiagnosticRequestIncompleteReason = "failed" | "superseded" | "timed-out";
 type DiagnosticRequestSource = "pull" | "typescript" | "mixed";

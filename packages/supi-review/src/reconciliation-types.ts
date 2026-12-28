@@ -97,8 +97,7 @@ function predecessorReferences(entries: unknown): string[] {
 
 /** Validation result for stable finding references. */
 export type FindingReferencesValidation =
-  | { readonly references: string[] }
-  | { readonly error: "invalid" | "reused" };
+  { readonly references: string[] } | { readonly error: "invalid" | "reused" };
 
 /**
  * Validate stable finding references against the finding count and predecessor references:
