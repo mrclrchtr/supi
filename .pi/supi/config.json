@@ -20,6 +20,10 @@
   "lsp": {
     "servers": {
       "typescript": {
+        "env": {
+          "GOMAXPROCS": "6",
+          "GOGC": "50"
+        },
         "settings": {
           "typescript": {
             "format": {
