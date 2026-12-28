@@ -3,7 +3,7 @@
 minimum_release_age = "7d"
 
 [tools]
-node = "26.15.0"
+node = "26.15.1"
 pnpm = "12.28.0"
 # The Hook Baseline uses hk: URIs. Agents can silence Git hooks with HK_QUIET.
 hk = "2.18.0"
