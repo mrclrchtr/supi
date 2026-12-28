@@ -89,6 +89,8 @@ A failed `--each` check needs a correction in the offending commit, not a new ti
 
 ## Local capacity
 
+For setup, troubleshooting and interpreting measurements, see the [Devkit capacity reference](https://github.com/mrclrchtr/devkit/blob/main/docs/reference/capacity.md). For isolated queue tests and weight comparisons, follow the [Devkit benchmark guide](https://github.com/mrclrchtr/devkit/blob/main/docs/benchmarks/local-checks.md#reproduce-a-capacity-comparison).
+
 Full local suites require Pitchfork 2.40.0 or later on PATH. Pin it once per user (e.g. `mise use -g --pin pitchfork@2.41.0`). Use the same supervisor and state directory across projects. Check `pnpm exec devkit capacity status` for a positive live CPU budget. If missing, have the user [set a shared budget](https://pitchfork.jdx.dev/guides/resource-reservations.html#set-a-budget) before running the suite. Never change personal settings or restart a busy supervisor to make a run fit.
 
 - Full local `test`, `test:ai`, `test:all` and `test:all:ai` runs each request 6 units once, including through check, verify and Land. This is not a worker count; reserved runs report their resolved Vitest worker limit through `DEVKIT_CAPACITY_WORKERS`. Reporter and output options still reserve. The all suite keeps its reservation through the servers group.
