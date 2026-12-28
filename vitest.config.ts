@@ -56,6 +56,7 @@ function isBenignVscodeJsonRpcShutdownNoise(error: unknown): boolean {
 // Tests that start real language-server processes. They compete for CPU with the unit suite and
 // time out under full parallel load, so they run in their own project after it finishes.
 const serverTests = [
+  "packages/supi-settings/__tests__/integration/typescript-lsp-benchmark.test.mjs",
   "packages/supi-lsp/__tests__/integration/**/*.test.ts",
   "packages/supi-code-intelligence/__tests__/integration/substrate/lsp/**/*.test.ts",
 ];

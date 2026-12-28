@@ -1,6 +1,6 @@
 # Changelog
 
-## [23.0.1]
+## [23.1.0]
 
 - Completed Bash batches now show labels or commands instead of numbered placeholders when Pi clips the preview. Batches with different commands no longer merge just because their previews match.
 

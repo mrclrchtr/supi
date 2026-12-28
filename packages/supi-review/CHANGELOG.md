@@ -1,6 +1,6 @@
 # Changelog
 
-## [23.0.1]
+## [23.1.0]
 
 - Review follow-ups now tell agents to omit `sharedContext` and reuse the saved context. If the assignment changes, start a fresh review.
 

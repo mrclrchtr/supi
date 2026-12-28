@@ -66,7 +66,7 @@ Most changes apply to the running session. A few settings are read only at start
 The agent checks your installation and configuration for the current project and reports one verdict per check, with evidence:
 
 - obsolete, duplicate, or missing SuPi package declarations
-- missing or failed language servers for the languages of the project
+- missing or failed language servers, native TypeScript server resource use and, with your permission, a comparison of two resource profiles
 - TypeScript code-action formatting that does not match the project's indentation
 - large generated directories that Code Intelligence should exclude
 - stale, retired, or orphaned config sections
@@ -81,7 +81,7 @@ The settings screen is terminal UI only; the model never sees it. The skill cost
 | When | Cost |
 |---|---|
 | Every request | None |
-| When used | `/skill:supi-setup` adds ~2,800 tokens of instructions, plus the commands and tool results of the audit and its report. |
+| When used | `/skill:supi-setup` adds ~3,000 tokens of instructions, plus the commands and tool results of the audit and its report. |
 
 The screen helps you lower the cost of other packages: turn off their setting-gated tools there.
 
@@ -92,7 +92,7 @@ The screen helps you lower the cost of other packages: turn off their setting-ga
 - Most packages store values in `<agent-dir>/supi/config.json` (global) and `<project>/.pi/supi/config.json` (project). A package can use its own store; for example, Skills changes Pi's resource settings. Each package validates and applies its own values.
 - If one package fails to read or save its settings, the screen shows the error, and the settings of the other packages stay available.
 - The screen itself sends no model or network requests.
-- The `supi-setup` skill needs shell access for the agent to run `pi list` and read config files. The language-server check needs `code_health` from [`supi-code-intelligence`](../supi-code-intelligence/README.md); without it, the skill reports that check as not checked.
+- The `supi-setup` skill needs shell access for the agent to run `pi list` and read config files. The language-server check needs `code_health` from [`supi-code-intelligence`](../supi-code-intelligence/README.md); without it, the skill reports that check as not checked. The optional benchmark needs Node, `ps` and a trusted native TypeScript installation on macOS or Linux. It starts two temporary servers in sequence per comparison.
 
 ## Troubleshooting
 

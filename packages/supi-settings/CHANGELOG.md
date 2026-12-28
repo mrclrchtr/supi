@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.1.0]
+
+- The `supi-setup` skill checks native TypeScript server resource use and offers an optional project-specific benchmark on macOS and Linux.
+
 ## [23.0.0]
 
 - Settings can group dynamic rows and name their reset actions. Opening a model picker with an unavailable model keeps it selected instead of suggesting a replacement.

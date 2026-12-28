@@ -48,6 +48,8 @@ Call `code_health({ include: ["servers"] })`. Compare it with the languages the 
 - A detected language whose server is missing or failed is a finding. Name the server command from the `supi-lsp` README route matrix. SuPi never installs servers; it also finds built-in commands in the project's `node_modules/.bin`.
 - SQL runs the Postgres Language Server only where `postgres-language-server.jsonc` exists. For PostgreSQL `.sql` files without it, propose `@postgres-language-server/cli` as a dev dependency and `postgres-language-server init`. Database connections set through `env` reach only the first session's shared daemon; propose `lsp.servers.sql.settings.db` instead (`supi-lsp` README).
 - TypeScript: report the active backend (`native` or `tsserver`) and compiler version. A selection failure or configuration conflict is a finding.
+- **Native TypeScript only:** compare the effective `lsp.servers.typescript.env` values of `GOMAXPROCS`, `GOGC` and `GOMEMLIMIT` with available CPUs and memory. Where observable, sample native LSP process RSS and group by working directory and parent. Distinguish other worktrees, editors and probe processes; do not dump process arguments or environments. Record unavailable evidence as **not checked**. Defaults and multiple servers alone are not findings.
+- If the user reports pressure, measurements show contention, or a CPU override exceeds available CPUs, offer the [optional benchmark](benchmark.md) in the language-server row. Run it only with explicit consent. Treat tuning as a separate proposal requiring confirmation, not a prerequisite for setup.
 - Servers running for languages the project does not use are fine; do not propose disabling them unless they fail.
 
 ### 3. TypeScript code-action formatting
