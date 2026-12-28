@@ -23,7 +23,12 @@ overrides:
   '@earendil-works/pi-mcp': 1.12.0
   '@earendil-works/pi-telemetry': 1.12.0
   '@earendil-works/pi-tui': 1.12.0
-  'tree-sitter:peer': '*'
+
+# Renovate fails to parse 'tree-sitter:peer'. Restore it before pnpm 13 (SuPi #952).
+# https://github.com/renovatebot/renovate/discussions/48735
+peerDependencyRules:
+  allowAny:
+    - tree-sitter
 
 allowBuilds:
   # tree-sitter@0.25.0 pins -std=c++17 in binding.gyp, but Node 24's V8
