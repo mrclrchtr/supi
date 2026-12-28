@@ -141,7 +141,12 @@ async function assertUnusedImportSupport(
   const health = await runTool(setup, "code_health", { scope: file, include: ["servers"] });
   const compiler =
     kind === "source.removeUnusedImports"
-      ? { backend: "native", compilerVersion: "7.0.2" }
+      ? {
+          backend: "native",
+          compilerVersion: JSON.parse(
+            readFileSync(join(setup.workspace.cwd, "node_modules/typescript/package.json"), "utf8"),
+          ).version,
+        }
       : { backend: "tsserver" };
   expect(health.structuredContent).toMatchObject({
     kind: "completed",
