@@ -64,6 +64,13 @@
       ]
     },
     {
+      "description": "Approve tree-sitter-cli updates separately in the Dependency Dashboard. Run pnpm --filter @mrclrchtr/supi-tree-sitter generate:all-wasm and commit the regenerated artifacts with the update.",
+      "matchPackageNames": ["tree-sitter-cli"],
+      "groupName": null,
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
       "description": "List Pi updates in the Dependency Dashboard; open a PR only after approval. Upgrade Pi manually; workspace overrides keep Pi fixed during lock-file maintenance.",
       "dependencyDashboardApproval": true,
       "matchPackageNames": ["@earendil-works/pi-*", "@earendil-works/chord", "@mariozechner/pi-*"]
