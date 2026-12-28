@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.1.0]
+
+- The SuPi footer and Herdr cost now include delegated model calls, tool usage and summaries, matching Pi's session totals.
+
 ## [23.0.0]
 
 - **Breaking:** For recorded paths starting with `@`, Preview opens the stored image instead of guessing which file was read. Use `pics/photo.png` for a file under `pics` or `./@pics/photo.png` to open the current file under `@pics`.

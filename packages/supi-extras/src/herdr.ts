@@ -36,7 +36,7 @@ import {
 import { detectTerminalHost } from "@mrclrchtr/supi-core/terminal";
 import { HerdrBlockedState } from "./herdr-blocked.ts";
 import { errorText, parseResult } from "./herdr-cli.ts";
-import { gatherUsage, type UsageEntry } from "./supi-footer-helpers.ts";
+import { gatherUsage } from "./supi-footer-helpers.ts";
 
 /** Metadata source id supi reports under; distinct from Herdr's own `herdr:pi`. */
 const METADATA_SOURCE = "supi:pi";
@@ -226,7 +226,7 @@ export default function herdr(pi: ExtensionAPI) {
     }
     try {
       const entries = ctx?.sessionManager.getEntries() ?? [];
-      cost = gatherUsage(entries as ReadonlyArray<UsageEntry>).totalCost;
+      cost = gatherUsage(entries).totalCost;
     } catch {
       // Without entries the cost token is cleared.
     }

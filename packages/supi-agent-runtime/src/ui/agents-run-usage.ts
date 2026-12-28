@@ -14,7 +14,7 @@ export function getRunUsageStatus(
 /** Format the Usage state for compact viewer output. */
 export function formatRunUsageStatus(run: AgentsOverlayRun | undefined): string | undefined {
   const status = getRunUsageStatus(run);
-  if (status === "uncollected") return "Usage uncollected · not included in parent totals";
+  if (status === "uncollected") return "Usage uncollected · parent totals incomplete";
   if (status === "reported") return "Usage reported";
   return undefined;
 }

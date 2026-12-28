@@ -14,7 +14,7 @@ interface PendingReceipt {
   readonly usage: Usage;
 }
 
-/** Reserve Usage once, but commit it only from a stored Pi tool result. */
+/** Track completion-time charges and reserve the remainder until Pi stores the tool result. */
 export class RunBatchUsageReceipts {
   readonly #pending = new Map<string, PendingReceipt>();
   readonly #reported = new Set<string>();
@@ -74,7 +74,7 @@ export class RunBatchUsageReceipts {
   }
 
   /** Remember completion-time accounting independently of subsequent result delivery. */
-  status(batchId: string, task: RunBatchTask): "reported" | "uncollected" {
+  reconcileTaskUsage(batchId: string, task: RunBatchTask): "reported" | "uncollected" {
     if (task.toolUsage === null) this.#reported.add(key(batchId, task.taskId));
     return this.reported(batchId, task.taskId) ? "reported" : "uncollected";
   }

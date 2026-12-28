@@ -17,7 +17,7 @@ function dependencies(rows = 24): AgentsDialogDependencies {
 }
 
 describe("Agent Run usage status", () => {
-  it("states that uncollected usage is absent from parent totals", () => {
+  it("warns that parent totals are incomplete without implying the whole task is missing", () => {
     const run = makeAgentsRun({
       active: false,
       status: "completed",
@@ -29,15 +29,15 @@ describe("Agent Run usage status", () => {
 
     const preview = runListPreview(run).join("\n");
     expect(preview).toContain("Usage uncollected");
-    expect(preview).toContain("not included in parent totals");
+    expect(preview).toContain("parent totals incomplete");
 
     const dialog = new AgentsDialog({ runs: [run] }, dependencies());
-    expect(dialog.render(60).join("\n")).toContain("not included in parent totals");
+    expect(dialog.render(60).join("\n")).toContain("parent totals incomplete");
     dialog.handleInput("\n");
     const lines = dialog.render(60);
     const text = lines.join("\n");
     expect(text).toContain("Usage uncollected");
-    expect(text).toContain("not included in parent totals");
+    expect(text).toContain("parent totals incomplete");
     expect(lines.every((line) => visibleWidth(line) <= 60)).toBe(true);
   });
 
@@ -52,7 +52,7 @@ describe("Agent Run usage status", () => {
     expect(reportedText).not.toContain("parent totals");
 
     const metadataStatus = makeAgentsRun({ display: { usageStatus: "uncollected" } });
-    expect(runListPreview(metadataStatus).join("\n")).toContain("not included in parent totals");
+    expect(runListPreview(metadataStatus).join("\n")).toContain("parent totals incomplete");
 
     const collected = makeAgentsRun({
       display: { usageStatus: "uncollected" },

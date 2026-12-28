@@ -37,7 +37,6 @@ import {
   type ModelInfo,
   sanitizeStatusText,
   sectionSeparator,
-  type UsageEntry,
 } from "./supi-footer-helpers.ts";
 
 // ---------------------------------------------------------------------------
@@ -122,7 +121,7 @@ export default function supiFooter(pi: ExtensionAPI) {
             );
 
             // Usage
-            const usage = gatherUsage(ctx.sessionManager.getEntries() as ReadonlyArray<UsageEntry>);
+            const usage = gatherUsage(ctx.sessionManager.getEntries());
 
             // Context window
             const contextUsage = ctx.getContextUsage() as

@@ -2,7 +2,7 @@
  * Pure helpers for supi-footer extension.
  * Extracted to keep the extension entrypoint under complexity / line-count limits.
  */
-import type { ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { SessionEntry, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { FooterGlyphs } from "./footer-icons.ts";
 
@@ -14,20 +14,6 @@ export type ModelInfo = {
   reasoning?: boolean;
   contextWindow?: number;
 };
-
-export interface UsageEntry {
-  type: string;
-  message?: {
-    role: string;
-    usage: {
-      input: number;
-      output: number;
-      cacheRead?: number;
-      cacheWrite?: number;
-      cost: { total: number };
-    };
-  };
-}
 
 export interface UsageTotals {
   totalInput: number;
@@ -108,8 +94,22 @@ export function sanitizeStatusText(text: string): string {
 
 // ---- usage aggregation ----
 
-/** Aggregate token/cost usage across all assistant messages. */
-export function gatherUsage(entries: ReadonlyArray<UsageEntry>): UsageTotals {
+/** Match Pi's session totals without counting task details or nested calls again. */
+function entryUsage(entry: SessionEntry) {
+  if (entry.type === "usage" || entry.type === "compaction" || entry.type === "branch_summary") {
+    return entry.usage;
+  }
+  if (
+    entry.type === "message" &&
+    (entry.message.role === "assistant" || entry.message.role === "toolResult")
+  ) {
+    return entry.message.usage;
+  }
+  return undefined;
+}
+
+/** Aggregate the session's billable entries for the footer and Herdr. */
+export function gatherUsage(entries: ReadonlyArray<SessionEntry>): UsageTotals {
   let totalInput = 0;
   let totalOutput = 0;
   let totalCacheRead = 0;
@@ -117,8 +117,8 @@ export function gatherUsage(entries: ReadonlyArray<UsageEntry>): UsageTotals {
   let totalCost = 0;
 
   for (const entry of entries) {
-    if (entry.type === "message" && entry.message?.role === "assistant") {
-      const u = entry.message.usage;
+    const u = entryUsage(entry);
+    if (u) {
       totalInput += u.input;
       totalOutput += u.output;
       totalCacheRead += u.cacheRead ?? 0;
