@@ -18,7 +18,9 @@ Keep all applicable axes and criteria even for a narrow fix review. Neither a fi
 
 ## Prepare the review
 
-When starting fresh after changes, include finding dispositions in `sharedContext` and direct reviewers to verify fixes.
+Use top-level `sharedContext` only when every task is fresh. For a fresh review after changes, include finding dispositions there and direct reviewers to verify fixes.
+
+If any task uses `continue` or `verify`, omit `sharedContext` for the whole call. Even fresh tasks in that call inherit the saved context. Explain the delta and scope in your message to the user, not in the tool arguments. Put known fix or acceptance claims in `verify.dispositions`. If the assignment changes, start a fresh review with all required criteria and axes.
 
 For `continue` and `verify`, supply no sibling fields on the task. For per-task follow-ups use the `conversationId` from the latest collected completed task result on the active session branch: a delivered foreground result, or a background Review after `agent_result` collection. Collect before following up; do not advance while a successor is running or its completed background result is uncollected. Repeated collection of a completed Review returns the same report without advancing the conversation, and a failed, canceled or timed-out attempt leaves the last successful checkpoint usable. Selecting one reviewer does not rerun its siblings; a fresh sibling in the same Review gets the batch scope and shared context but no saved history. Follow-ups in one Review must agree on repository, scope and shared context, and change follow-ups share one pinned base.
 

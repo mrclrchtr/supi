@@ -149,7 +149,10 @@ function mergeSharedContext(
     return { error: `Invalid Review Follow-up sharedContext: ${errorMessage(error)}` };
   }
   if (normalizedContext !== assignment.sharedContext) {
-    return { error: "Review Follow-up must preserve the original shared context." };
+    return {
+      error:
+        "Review Follow-up must preserve the original shared context. Omit sharedContext to reuse it, or start a fresh review for a changed assignment.",
+    };
   }
   return { sharedContext: assignment.sharedContext };
 }

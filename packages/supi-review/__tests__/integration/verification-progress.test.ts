@@ -69,6 +69,15 @@ it("verifies three exact checkpoints after restart and scopes overlapping F1 cla
     reason: `Fixed for ${taskId}`,
   }));
   const tasks = [{ verify: { followUpId, dispositions } }];
+  await expect(
+    current.invoke("review_run", {
+      mode: "foreground",
+      target,
+      tasks,
+      sharedContext: "Only check the correction in C.",
+    }),
+  ).rejects.toThrow(/preserve.*shared context.*omit sharedContext/i);
+  expect(current.children).toHaveLength(3);
   await expect(run([{ verify: { followUpId: "replay-123" } }])).rejects.toThrow(/followUpId/);
   await expect(run([{ verify: { conversationId: followUpId } }])).rejects.toThrow(/followUpId/);
   await expect(

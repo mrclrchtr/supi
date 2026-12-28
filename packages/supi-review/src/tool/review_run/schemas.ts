@@ -140,7 +140,7 @@ export function reviewInputSchemaFor(profiles: readonly ReviewProfileSummary[]) 
           maxLength: REVIEW_LIMITS.sharedContextCharacters,
           pattern: REVIEW_NONBLANK_PATTERN,
           description:
-            "Batch-wide context; exclude task-specific instructions. When known, report checks as completed, pending, or not checked and identify their revision; omit full logs.",
+            "Batch-wide context for fresh tasks only; exclude task-specific instructions. Omit if any task uses continue, verify, or resume. When known, report checks as completed, pending, or not checked and identify their revision; omit full logs.",
         }),
       ),
       tasks,

@@ -164,6 +164,7 @@ describe("agent review schemas", () => {
     ]);
     const sharedContext = schema.properties.sharedContext.description;
     expect(sharedContext).toMatch(/batch-wide.*exclude task-specific/i);
+    expect(sharedContext).toMatch(/omit.*any task.*continue.*verify.*resume/i);
     expect(sharedContext).toMatch(/completed, pending, or not checked.*revision/i);
     expect(sharedContext).toMatch(/omit full logs/i);
     const instructions = freshTaskSchema(schema).properties?.instructions.description;
