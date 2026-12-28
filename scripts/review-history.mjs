@@ -67,7 +67,8 @@ function taskRow(result, tasks) {
   };
 }
 
-function deliveryId(message) {
+/** Stable identity of a foreground result or collected background batch. */
+export function deliveryId(message) {
   if (message?.role !== "toolResult" || message.details?.kind !== "review-batch") return;
   if (message.toolName === "review_run") return message.toolCallId;
   if (message.toolName === "agent_result" && message.details.complete === true)
