@@ -31,7 +31,7 @@
   ],
   "dependencies": {
     "@mrclrchtr/supi-core": "workspace:*",
-    "re2js": "2.11.0"
+    "re2js": "2.12.0"
   },
   "bundledDependencies": [
     "@mrclrchtr/supi-core"

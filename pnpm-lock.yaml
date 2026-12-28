@@ -211,8 +211,8 @@ importers:
         specifier: 1.12.0
         version: 1.12.0
       '@mrclrchtr/devkit':
-        specifier: 5.3.0
-        version: 5.3.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
+        specifier: 5.4.0
+        version: 5.4.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
       '@mrclrchtr/supi-test-utils':
         specifier: workspace:*
         version: link:packages/supi-test-utils
@@ -663,8 +663,8 @@ importers:
         specifier: workspace:*
         version: link:../supi-core
       re2js:
-        specifier: 2.11.0
-        version: 2.11.0
+        specifier: 2.12.0
+        version: 2.12.0
       typebox:
         specifier: '*'
         version: 1.4.7
@@ -1322,8 +1322,8 @@ packages:
     resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
     engines: {node: '>=14.0.0'}
 
-  '@mrclrchtr/devkit@5.3.0':
-    resolution: {integrity: sha512-genHukd/lQRYhRNo2wqcng+5eEbT1MoDNT/xP2x9pwJx8hFarS4DemDPjJ9eWWxHq0ej9sOV9MPPhVXDnvOt/g==}
+  '@mrclrchtr/devkit@5.4.0':
+    resolution: {integrity: sha512-XSNXle0gp8BXaWFMx/vh+6o5fnpYjRl7XhMm0HhamqawuLeMzVpDK5lm+M2zrDWyFX7pSIliSjyRi2hamcCB6w==}
     engines: {node: '>=26.15.0'}
     hasBin: true
 
@@ -2472,8 +2472,8 @@ packages:
   quickjs-wasi@3.6.2:
     resolution: {integrity: sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg==}
 
-  re2js@2.11.0:
-    resolution: {integrity: sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q==}
+  re2js@2.12.0:
+    resolution: {integrity: sha512-8S7gr9MkhrcdWTW90sQ/Qr9tpe2yljKXRyLznvrTAjxyz1oa3ZJ21el3Sjiyt9noQ7C9AZnvsKsvACW8WOyGEw==}
     engines: {node: '>=20.0.0'}
 
   read-yaml-file@2.1.0:
@@ -3529,7 +3529,7 @@ snapshots:
 
   '@mozilla/readability@0.6.0': {}
 
-  '@mrclrchtr/devkit@5.3.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)':
+  '@mrclrchtr/devkit@5.4.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)':
     dependencies:
       '@commitlint/cli': 21.3.0(conventional-commits-parser@7.1.4)(typescript@6.0.3)
       '@commitlint/config-conventional': 21.3.0
@@ -4493,7 +4493,7 @@ snapshots:
 
   quickjs-wasi@3.6.2: {}
 
-  re2js@2.11.0: {}
+  re2js@2.12.0: {}
 
   read-yaml-file@2.1.0:
     dependencies:
