@@ -76,11 +76,15 @@ Collect each extra separately. Verify every finding against the frozen change, e
 - **Background (default in TUI and RPC):** grouped calls check all slots before starting the primary, then attempt parallel launches after the primary is measured. Keep every started batch even on slot failure or cancellation; never relaunch the group. Do not poll. On each Completion Notice use `agent_result` with that `batchId` for the overview and full report path. Run Finding Verification as the report's Post-Review Policy directs, then continue with step 5 for the primary.
 - **Foreground (print and JSON, or `mode: "foreground"`):** the call waits and returns the overview and full report path directly. Run Finding Verification as its Post-Review Policy directs, then continue with step 5.
 
+When fixes are authorized, plan and apply one correction across axes only for findings with the same cause and correction. Assess each concern separately; preserve its reference, disposition and verification status.
+
 ### 5. Aggregate
 
 Use `## Standards`, `## Spec` and `## States` headings. Use `read` with the listed ranges for individual findings. Before presenting a full report, read the file in pages or use the inline fallback. Present full reports verbatim or lightly cleaned. For a skipped axis, say why it was skipped. Keep skipped and failed reviews distinct from reviews with no findings.
 
-End with one line giving the finding count and worst issue (if any) within each completed axis. Do **not** merge or rerank findings across axes.
+End the review report with the finding count and worst issue per completed axis. Preserve original findings and verdicts without merging or reranking.
+
+After handling findings, end the final reply with a short outcome summary using existing decisions and evidence, even without a follow-up. Start it with remaining risks. For each accepted trade-off, explain why and what can go wrong (e.g. keeping full logs for diagnosis can fill the disk). Count duplicate fixes once, naming affected axes. Distinguish verified and unverified fixes, refuted or inapplicable findings, deferred and unchecked findings. Mention checks run or outstanding. Keep clean reviews short.
 
 ## Why separate axes
 
