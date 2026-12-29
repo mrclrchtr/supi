@@ -7,10 +7,12 @@ import {
   type InspectionConfig,
 } from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
-import { registerProviderTrace } from "./provider-trace.ts";
+import { registerProviderTrace, type TraceIdentity } from "./provider-trace.ts";
 
 /** Optional Reviewer Extension Set settings for one isolated child. */
 export interface IsolatedChildResourceOptions {
+  /** Correlation keys only; the trace never records other display metadata. */
+  traceIdentity?: TraceIdentity;
   headlessInspection?: boolean;
   /** Runtime instructions appended to the packet in this session only. */
   roundPrompt?: string;
@@ -49,7 +51,7 @@ export function createIsolatedChildResources(
       {
         name: "supi-review-round",
         factory(pi) {
-          registerProviderTrace(pi);
+          registerProviderTrace(pi, options.traceIdentity);
           if (!options.roundPrompt) return;
           const round = {
             customType: "review-round",

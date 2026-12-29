@@ -4,7 +4,8 @@ import { isDebugRegistryEnabled, recordDebugEvent } from "@mrclrchtr/supi-core/d
 import { isRecord } from "./submission-fields.ts";
 
 function known(value: unknown, allowed: readonly string[]) {
-  return typeof value === "string" && allowed.includes(value) ? value : undefined;
+  if (typeof value !== "string" || !value) return undefined;
+  return allowed.includes(value) ? value : "other";
 }
 
 type Trace = Record<string, string | number | undefined> & {
@@ -14,9 +15,11 @@ type Trace = Record<string, string | number | undefined> & {
 
 function observeCompletion(trace: Trace, choice: unknown, now: number) {
   if (!isRecord(choice)) return;
-  if (choice.finish_reason != null) {
+  if (choice.finish_reason) {
     trace.providerFinish = known(choice.finish_reason, [
       "stop",
+      "end",
+      "network_error",
       "length",
       "tool_calls",
       "function_call",
@@ -25,7 +28,8 @@ function observeCompletion(trace: Trace, choice: unknown, now: number) {
   }
   const delta = choice.delta;
   if (!isRecord(delta)) return;
-  if (delta.reasoning_content || delta.reasoning) trace.firstReasoningMs ??= now;
+  if (delta.reasoning_content || delta.reasoning || delta.reasoning_text)
+    trace.firstReasoningMs ??= now;
   if (delta.content) trace.firstTextMs ??= now;
   if (Array.isArray(delta.tool_calls) && delta.tool_calls.length) trace.firstToolMs ??= now;
 }
@@ -35,8 +39,9 @@ function observeUsage(trace: Trace, usage: unknown) {
   const output = usage.output_tokens ?? usage.completion_tokens;
   const details = usage.output_tokens_details ?? usage.completion_tokens_details;
   if (typeof output === "number") trace.providerOutput = output;
-  if (isRecord(details) && typeof details.reasoning_tokens === "number")
-    trace.providerReasoning = details.reasoning_tokens;
+  const reasoning =
+    (isRecord(details) ? details.reasoning_tokens : undefined) ?? usage.reasoning_tokens;
+  if (typeof reasoning === "number") trace.providerReasoning = reasoning;
 }
 
 function observeTerminalResponse(trace: Trace, response: unknown) {
@@ -86,6 +91,7 @@ function observeResponse(trace: Trace, data: Record<string, unknown>, now: numbe
       trace.firstTextMs ??= now;
       break;
     case "error":
+    case "response.done":
     case "response.completed":
     case "response.incomplete":
     case "response.failed": {
@@ -95,11 +101,31 @@ function observeResponse(trace: Trace, data: Record<string, unknown>, now: numbe
   }
 }
 
+/** Correlate requests with a registered Reviewer Run without retaining its prompt or workspace. */
+export interface TraceIdentity {
+  readonly runKey: string;
+  readonly taskId: string;
+  readonly batchId: string;
+}
+
+function requestEffort(payload: Record<string, unknown>) {
+  // Pi can pin the top-level effort for caching and update it in the Responses input.
+  if (Array.isArray(payload.input)) {
+    for (let index = payload.input.length - 1; index >= 0; index--) {
+      const item: unknown = payload.input[index];
+      if (isRecord(item) && item.type === "configuration_update" && isRecord(item.reasoning)) {
+        return item.reasoning.effort;
+      }
+    }
+  }
+  return isRecord(payload.reasoning) ? payload.reasoning.effort : payload.reasoning_effort;
+}
+
 /** Retain only allowlisted metadata; never keep a payload, stream chunk or message between hooks. */
-export function registerProviderTrace(pi: ExtensionAPI): void {
+export function registerProviderTrace(pi: ExtensionAPI, identity?: TraceIdentity): void {
   if (process.env.SUPI_REVIEW_PROVIDER_TRACE !== "1" || !isDebugRegistryEnabled()) return;
   let trace: Trace | undefined;
-  const reviewer = randomUUID();
+  const runKey = identity?.runKey ?? randomUUID();
   let request = 0;
   let start = 0;
   const elapsed = () => Math.round(performance.now() - start);
@@ -117,18 +143,31 @@ export function registerProviderTrace(pi: ExtensionAPI): void {
   pi.on("before_provider_request", ({ payload }, ctx) => {
     finish("superseded");
     if (!isRecord(payload) || !isDebugRegistryEnabled()) return;
+    const model = ctx.model;
+    if (
+      model?.provider !== "opencode-go" ||
+      (model.api !== "openai-responses" && model.api !== "openai-completions")
+    )
+      return;
     start = performance.now();
-    const effort = isRecord(payload.reasoning)
-      ? payload.reasoning.effort
-      : payload.reasoning_effort;
     const limit = payload.max_output_tokens ?? payload.max_tokens ?? payload.max_completion_tokens;
     trace = {
-      reviewer,
+      runKey,
+      taskId: identity?.taskId,
+      batchId: identity?.batchId,
       request: ++request,
-      provider: ctx.model?.provider,
-      model: ctx.model?.id,
-      api: ctx.model?.api,
-      effort: known(effort, ["low", "medium", "high", "xhigh", "max"]),
+      provider: model.provider,
+      model: model.id,
+      api: model.api,
+      effort: known(requestEffort(payload), [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+      ]),
       outputLimit: typeof limit === "number" ? limit : undefined,
       thinking: isRecord(payload.thinking)
         ? known(payload.thinking.type, ["enabled", "disabled"])
@@ -152,8 +191,9 @@ export function registerProviderTrace(pi: ExtensionAPI): void {
     trace.firstEventMs ??= now;
     trace.lastEventMs = now;
     if (Array.isArray(data.choices)) {
-      observeCompletion(trace, data.choices[0], now);
-      observeUsage(trace, data.usage);
+      const choice = data.choices[0];
+      observeCompletion(trace, choice, now);
+      observeUsage(trace, data.usage ?? (isRecord(choice) ? choice.usage : undefined));
     } else observeResponse(trace, data, now);
   });
   pi.on("message_end", ({ message }) => {

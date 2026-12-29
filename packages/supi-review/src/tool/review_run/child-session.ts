@@ -163,6 +163,7 @@ export async function runIsolatedChild<T>(
     config.protocolPrompt,
     agentDir,
     {
+      traceIdentity: config.runDisplay,
       roundPrompt: config.roundPrompt,
       headlessInspection: config.headlessInspection,
       ...(config.knownInstructionPaths

@@ -16,13 +16,15 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-async function reviewer(api = "openai-responses") {
+async function reviewer(api = "openai-responses", provider = "opencode-go") {
   const root = mkdtempSync(join(tmpdir(), "review-provider-"));
   roots.push(root);
-  const { resourceLoader } = createIsolatedChildResources(root, "protocol", root);
+  const { resourceLoader } = createIsolatedChildResources(root, "protocol", root, {
+    traceIdentity: { runKey: "run", taskId: "spec", batchId: "batch" },
+  });
   await resourceLoader.reload();
   const extensions = resourceLoader.getExtensions().extensions;
-  const model = { provider: "opencode-go", id: "test-model", api };
+  const model = { provider, id: "test-model", api };
   return async (type: string, fields: Record<string, unknown> = {}) => {
     for (const extension of extensions) {
       for (const handler of extension.handlers.get(type) ?? []) {
@@ -83,6 +85,9 @@ it("requires explicit opt-in and compares empty Responses output with Pi's stop 
   expect(traces()).toMatchObject([
     {
       model: "test-model",
+      runKey: "run",
+      taskId: "spec",
+      batchId: "batch",
       effort: "max",
       outputLimit: 30000,
       httpStatus: 200,
@@ -98,6 +103,61 @@ it("requires explicit opt-in and compares empty Responses output with Pi's stop 
       reasoning: 8513,
       textChars: 0,
       toolCalls: 0,
+    },
+  ]);
+  expect(JSON.stringify(traces())).not.toContain("private");
+});
+
+it("only traces Go's OpenAI APIs and distinguishes explicit effort updates from the baseline", async () => {
+  configureDebugRegistry({ enabled: true });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  for (const emit of [
+    await reviewer("openai-responses", "openai"),
+    await reviewer("anthropic-messages"),
+    await reviewer(),
+  ]) {
+    await emit("before_provider_request", {
+      payload: {
+        reasoning: { effort: "medium" },
+        input: [
+          { type: "configuration_update", reasoning: { effort: "high" } },
+          { type: "configuration_update", reasoning: { effort: "none" } },
+        ],
+      },
+    });
+    await emit("agent_end");
+  }
+  expect(traces()).toMatchObject([{ effort: "none" }]);
+});
+
+it("distinguishes unknown and explicit finish reasons from an interrupted stream", async () => {
+  configureDebugRegistry({ enabled: true });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const emit = await reviewer("openai-completions");
+  for (const reason of ["network_error", "private"]) {
+    await emit("before_provider_request", { payload: { reasoning_effort: "minimal" } });
+    await emit("provider_stream_event", {
+      data: {
+        choices: [
+          {
+            delta: { reasoning_text: "private" },
+            usage: { completion_tokens: 10, reasoning_tokens: 9 },
+            finish_reason: reason,
+          },
+        ],
+      },
+    });
+    await emit("provider_stream_event", { data: { choices: [{ finish_reason: "" }] } });
+    await emit("agent_end");
+  }
+  expect(traces()).toMatchObject([
+    { providerFinish: "other" },
+    {
+      providerFinish: "network_error",
+      providerOutput: 10,
+      providerReasoning: 9,
+      firstReasoningMs: expect.any(Number),
+      effort: "minimal",
     },
   ]);
   expect(JSON.stringify(traces())).not.toContain("private");
