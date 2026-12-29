@@ -49,6 +49,7 @@ it("distinguishes committed and local changes from a subdirectory without refres
   write("file", "base\nsecond\n");
   git("add", "file");
   write("file", "base\nsecond\nthird\n");
+  git("config", "diff.relative", "true");
   mkdirSync(join(cwd, "sub"));
   write("sub/new", "new");
   write("ignored", "ignored");

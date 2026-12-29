@@ -8,7 +8,7 @@ probe() {
 }
 
 summary() {
-  probe diff --shortstat --no-ext-diff --no-textconv "$@" --
+  probe diff --no-relative --shortstat --no-ext-diff --no-textconv "$@" --
 }
 
 if [ "$#" != 1 ] && ! { [ "$#" = 3 ] && [ "$2" = --check ]; }; then
