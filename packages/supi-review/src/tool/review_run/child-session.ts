@@ -21,6 +21,7 @@ import type { InspectionConfig } from "@mrclrchtr/supi-code-intelligence/headles
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
 import type { ChildRunOutcome, ReviewProgress } from "../../types.ts";
 import { createIsolatedChildResources } from "./child-resources.ts";
+import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
 
 /** Configuration for one review adapter over the neutral Agent Run runtime. */
 export interface IsolatedRunConfig<T> {
@@ -46,10 +47,7 @@ export interface IsolatedRunConfig<T> {
   customTools: ToolDefinition[];
   holder: { value?: T };
   /** Optional package-owned terminal state kept outside the neutral runtime. */
-  declineHolder?: {
-    choice?: "submitted" | "declined" | "conflict";
-    reason?: string;
-  };
+  declineHolder?: ReviewRecoveryTerminalState;
   continuation?: AgentRunContinuation;
   /** Caller-owned opt-in Agent Run Retrospective policy. */
   retrospective?: AgentRunRetrospective;
@@ -164,6 +162,7 @@ export async function runIsolatedChild<T>(
     agentDir,
     {
       traceIdentity: config.runDisplay,
+      terminal: config.declineHolder,
       roundPrompt: config.roundPrompt,
       headlessInspection: config.headlessInspection,
       ...(config.knownInstructionPaths

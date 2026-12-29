@@ -291,7 +291,7 @@ export function registerReviewSettings(
         key: "recoveryModel",
         label: "Recovery model",
         description:
-          "Retries an early failure with full reviewer tools or submits a review after inspection.",
+          "Retries an early primary failure with inspection tools or submits from retained evidence, including guarded second opinions.",
         includeDisabled: true,
       },
       {

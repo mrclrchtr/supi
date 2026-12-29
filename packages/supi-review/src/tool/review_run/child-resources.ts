@@ -7,12 +7,16 @@ import {
   type InspectionConfig,
 } from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
+import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
 import { registerProviderTrace, type TraceIdentity } from "./provider-trace.ts";
+import { registerSubmissionGuard } from "./submission-guard.ts";
 
 /** Optional Reviewer Extension Set settings for one isolated child. */
 export interface IsolatedChildResourceOptions {
   /** Correlation keys only; the trace never records other display metadata. */
   traceIdentity?: TraceIdentity;
+  /** Shared with the continuation policy, independent of Debug and audit settings. */
+  terminal?: ReviewRecoveryTerminalState;
   headlessInspection?: boolean;
   /** Runtime instructions appended to the packet in this session only. */
   roundPrompt?: string;
@@ -52,6 +56,8 @@ export function createIsolatedChildResources(
         name: "supi-review-round",
         factory(pi) {
           registerProviderTrace(pi, options.traceIdentity);
+          if (options.terminal)
+            registerSubmissionGuard(pi, options.terminal, options.traceIdentity);
           if (!options.roundPrompt) return;
           const round = {
             customType: "review-round",

@@ -222,6 +222,96 @@ it.each([
   }
 });
 
+it.each(["recover", "loop again", "cancel"])(
+  "interrupts trailing submission text and bounds recovery: %s",
+  async (scenario) => {
+    const controller = new AbortController();
+    const root = await repository();
+    let requests = 0;
+    let recoveryPayload = "";
+    const providerAuthority = providerFor((_model, context, options) => {
+      const turn = ++requests;
+      const stream = createAssistantMessageEventStream();
+      if (turn === 1) {
+        const read = message(
+          [{ type: "toolCall", id: "read", name: "read", arguments: { path: "source.ts" } }],
+          "toolUse",
+        );
+        stream.push({ type: "done", reason: "toolUse", message: read });
+      } else if (turn === 2 || (turn === 3 && scenario === "loop again")) {
+        const partial = submission("bad", "discard this submission");
+        partial.content.push({ type: "text", text: "Done." });
+        stream.push({ type: "start", partial });
+        stream.push({ type: "toolcall_start", contentIndex: 0, partial });
+        stream.push({ type: "text_start", contentIndex: 1, partial });
+        if (scenario !== "cancel")
+          stream.push({ type: "text_delta", contentIndex: 1, delta: "Done.", partial });
+        options?.signal?.addEventListener(
+          "abort",
+          () => {
+            stream.push({
+              type: "error",
+              reason: "aborted",
+              error: { ...partial, stopReason: "aborted" },
+            });
+          },
+          { once: true },
+        );
+        if (scenario === "cancel") queueMicrotask(() => controller.abort());
+      } else {
+        completions(model, context, {
+          apiKey: "offline",
+          onPayload(payload) {
+            recoveryPayload = JSON.stringify(payload);
+            throw new Error("Offline");
+          },
+          fetch: async () => {
+            throw new Error("Offline");
+          },
+        });
+        stream.push({ type: "done", reason: "toolUse", message: submission("ok", "Recovered") });
+      }
+      return stream;
+    });
+    const result = await runReviewer({
+      cwd: root,
+      snapshot: snapshot(root),
+      model: reviewerModel,
+      providerAuthority,
+      task: { id: "state", mode: "state", instructions: "Inspect the source." },
+      packetHash: "c".repeat(64),
+      prompt: "Inspect the source.",
+      timeoutMs: 5000,
+      signal: controller.signal,
+      submissionRecoveryEnabled: false,
+    });
+    if (scenario === "cancel") {
+      expect(result.kind).toBe("canceled");
+      expect(requests).toBe(2);
+      return;
+    }
+    if (scenario === "loop again") {
+      expect(requests).toBe(3);
+      expect(result).toMatchObject({
+        kind: "failed",
+        submissionRecovery: {
+          status: "exhausted",
+          attempts: [{ modelId: reviewerModel.canonicalId }],
+        },
+      });
+      return;
+    }
+    expect(result).toMatchObject({
+      kind: "success",
+      value: { summary: "Recovered" },
+      submissionRecovery: { status: "succeeded" },
+    });
+    expect(requests).toBe(3);
+    expect(recoveryPayload).toContain("export const source");
+    expect(recoveryPayload).not.toContain("discard this submission");
+  },
+);
+
 it("restores a captured reviewer context before the optional retrospective", async () => {
   const root = await repository();
   registry.openSession();

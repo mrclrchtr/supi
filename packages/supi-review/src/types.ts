@@ -202,6 +202,8 @@ export interface NormalizedReviewSubmission extends ReviewSubmission {
 
 /** Provenance for one finite same-session Submission Recovery chain. */
 export interface SubmissionRecovery {
+  /** First protocol violation observed during inspection or a recovery turn. */
+  readonly guardTrigger?: "text_after_submission" | "duplicate_submission";
   readonly status: "succeeded" | "declined" | "exhausted";
   readonly attempts: readonly SubmissionRecoveryAttempt[];
   readonly declineReason?: string;
@@ -327,7 +329,7 @@ export interface ReviewerTaskInput {
 /** Session capabilities chosen before opening the Review. */
 export interface ReviewerCapabilities {
   timeoutMs?: number;
-  /** False disables continuation attempts, not evidence checks or interruption tracking. */
+  /** False restricts recovery to guard interruptions with retained Target Evidence. */
   submissionRecoveryEnabled?: boolean;
   retrospectiveEnabled?: boolean;
   /** Enable codemode scripting during Reviewer investigation, never during recovery. */

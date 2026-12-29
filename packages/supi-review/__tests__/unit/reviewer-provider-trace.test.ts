@@ -16,10 +16,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-async function reviewer(api = "openai-responses", provider = "opencode-go") {
+async function reviewer(api = "openai-responses", provider = "opencode-go", abort = vi.fn()) {
   const root = mkdtempSync(join(tmpdir(), "review-provider-"));
   roots.push(root);
   const { resourceLoader } = createIsolatedChildResources(root, "protocol", root, {
+    terminal: {},
     traceIdentity: { runKey: "run", taskId: "spec", batchId: "batch" },
   });
   await resourceLoader.reload();
@@ -28,11 +29,77 @@ async function reviewer(api = "openai-responses", provider = "opencode-go") {
   return async (type: string, fields: Record<string, unknown> = {}) => {
     for (const extension of extensions) {
       for (const handler of extension.handlers.get(type) ?? []) {
-        expect(await handler({ type, ...fields }, { model })).toBeUndefined();
+        expect(await handler({ type, ...fields }, { model, abort })).toBeUndefined();
       }
     }
   };
 }
+
+it("measures silence and thinking without interrupting until visible text follows a named submission", async () => {
+  configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const abort = vi.fn();
+  const emit = await reviewer("custom-api", "other", abort);
+  const call = { type: "toolCall", name: "" };
+  const delta = (type: string, value = "") =>
+    emit("message_update", {
+      assistantMessageEvent: { type, contentIndex: 0, partial: { content: [call] }, delta: value },
+    });
+  await emit("message_start", { message: { role: "assistant" } });
+  await delta("text_delta", "private");
+  await delta("toolcall_start");
+  call.name = "submit_review";
+  await delta("toolcall_delta", "private");
+  await delta("toolcall_delta", "private");
+  await emit("provider_stream_event", { data: {} });
+  await delta("thinking_delta", "secret");
+  await delta("text_delta", "  ");
+  expect(abort).not.toHaveBeenCalled();
+  await delta("text_delta", "!");
+  await delta("text_delta", "!");
+  expect(abort).toHaveBeenCalledTimes(1);
+  const { events } = getDebugEvents({ source: "supi-review", category: "review-submission-guard" });
+  expect(events.map((e) => e.data)).toMatchObject([
+    {
+      trigger: "text_after_submission",
+      thinkingAfterSubmissionChars: 6,
+      textAfterSubmissionChars: 3,
+      streamIdleMs: expect.any(Number),
+      action: "abort_requested",
+    },
+  ]);
+  expect(JSON.stringify(events)).not.toMatch(/secret|private/);
+});
+
+it("reports an interrupted submission without inventing a trigger or reusing its state", async () => {
+  configureDebugRegistry({ enabled: true });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const abort = vi.fn();
+  const emit = await reviewer("custom-api", "other", abort);
+  const assistant = { role: "assistant" };
+  await emit("message_start", { message: assistant });
+  await emit("message_update", {
+    assistantMessageEvent: {
+      type: "toolcall_start",
+      contentIndex: 0,
+      partial: { content: [{ type: "toolCall", name: "submit_review" }] },
+    },
+  });
+  await emit("message_update", {
+    assistantMessageEvent: { type: "thinking_delta", delta: "wait" },
+  });
+  await emit("message_end", { message: { ...assistant, stopReason: "aborted" } });
+  await emit("message_start", { message: assistant });
+  await emit("message_update", {
+    assistantMessageEvent: { type: "text_delta", delta: "New response" },
+  });
+  expect(abort).not.toHaveBeenCalled();
+  const { events } = getDebugEvents({ source: "supi-review", category: "review-submission-guard" });
+  expect(events.map((e) => e.data)).toMatchObject([
+    { action: "observed", thinkingAfterSubmissionChars: 4, textAfterSubmissionChars: 0 },
+  ]);
+  expect(events[0]?.data).not.toHaveProperty("streamIdleMs");
+});
 
 function traces() {
   const { events } = getDebugEvents({

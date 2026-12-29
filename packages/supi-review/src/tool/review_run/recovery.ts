@@ -96,6 +96,9 @@ export class ReviewRecoveryPolicy {
     const declineReason = normalizeDeclineReason(this.options.terminal.reason);
     return {
       status: this.#status(declineReason),
+      ...(this.options.terminal.guardTrigger
+        ? { guardTrigger: this.options.terminal.guardTrigger }
+        : {}),
       attempts: this.#attempts.map((attempt) => ({ ...attempt })),
       ...(declineReason ? { declineReason } : {}),
     };
@@ -155,7 +158,8 @@ export class ReviewRecoveryPolicy {
     }
     terminal.evidencePhase = "continuation";
     const inspected = await hasTargetEvidence(invocation, context.session.messages);
-    if (invocation.submissionRecoveryEnabled === false) {
+    // Guarded second opinions may submit, but a guard must never authorize fresh inspection.
+    if (terminal.guardTrigger ? !inspected : invocation.submissionRecoveryEnabled === false) {
       if (!inspected) terminal.evidencePhase = "rejected";
       return undefined;
     }

@@ -606,6 +606,22 @@ describe("Reviewer Submission Recovery", () => {
     },
   );
 
+  it("never starts fresh inspection to rescue a guarded submission without evidence", async () => {
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      config.declineHolder.guardTrigger = "text_after_submission";
+      const step = await config.continuation.resolveNext({
+        session: view([]),
+        initialFailureCode: "missing-completion",
+        nextTurn: 1,
+      });
+      expect(step).toBeUndefined();
+      return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
+    });
+    await expect(runReviewer({ ...invocation, recoveryModel })).resolves.not.toHaveProperty(
+      "submissionRecovery",
+    );
+  });
+
   it("does not recover after an early failure with no resolved fallback", async () => {
     mocks.runIsolatedChild.mockImplementation(async (config) => {
       config.onSessionCreated?.(view([{ role: "user", content: "packet" }]));

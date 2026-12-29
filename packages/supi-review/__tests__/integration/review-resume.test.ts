@@ -67,9 +67,16 @@ function restoreMessages(child: ControlledChild) {
   return JSON.stringify(child.session.messages);
 }
 
-async function startSecondOpinion() {
+async function startSecondOpinion(recoveryModel = "disabled") {
   harness = await reviewHarness(sdk, {
-    additionalReviewers: [{ model: "test/free", thinkingLevel: "low", timeoutSeconds: 1 }],
+    recoveryModel,
+    additionalReviewers: [
+      {
+        model: "test/free",
+        thinkingLevel: "low",
+        timeoutSeconds: recoveryModel === "disabled" ? 1 : 10,
+      },
+    ],
   });
   const current = harness;
   const { cwd, model, modelRegistry } = current.ctx;
@@ -94,6 +101,55 @@ async function startSecondOpinion() {
 }
 
 describe("Interrupted Review Tasks", () => {
+  it("recovers a guarded second opinion with the authorized fallback after the original model fails", async () => {
+    const { current, child, batchId } = await startSecondOpinion("test/other");
+    inspectTarget(child, "tracked.txt", "current evidence");
+    const inputs = sdk.createAgentSession.mock.calls[0]?.[0];
+    child.session.model = inputs.model;
+    const extensions = inputs.resourceLoader.getExtensions().extensions;
+    const partial = {
+      content: [
+        { type: "toolCall", name: "submit_review" },
+        { type: "toolCall", name: "submit_review" },
+      ],
+    };
+    for (const contentIndex of [0, 1]) {
+      const assistantMessageEvent = { type: "toolcall_start", contentIndex, partial };
+      for (const extension of extensions) {
+        for (const handler of extension.handlers.get("message_update") ?? []) {
+          await handler(
+            { type: "message_update", assistantMessageEvent },
+            { abort: child.session.abort },
+          );
+        }
+      }
+    }
+    await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(2));
+    child.failProvider(outage);
+    await vi.waitFor(() => expect(child.session.prompt).toHaveBeenCalledTimes(3));
+    expect(child.session.setModel).toHaveBeenCalledWith(expect.objectContaining({ id: "other" }));
+    await submitSuccess(child);
+    const report = await current.invoke("agent_result", { batchId, wait: true });
+    expect(text(report)).toContain("duplicate submission");
+    expect(resultsOf(report)[0]).toMatchObject({
+      status: "completed",
+      modelId: "test/free",
+      submissionRecovery: {
+        status: "succeeded",
+        attempts: [{ modelId: "test/free" }, { modelId: "test/other", outcome: "submitted" }],
+      },
+    });
+  });
+
+  it("does not retry an unguarded second opinion even with a fallback configured", async () => {
+    const { current, child, batchId } = await startSecondOpinion("test/other");
+    inspectTarget(child, "tracked.txt", "current evidence");
+    child.failProvider(outage);
+    const report = await current.invoke("agent_result", { batchId, wait: true });
+    expect(resultsOf(report)[0]).toMatchObject({ status: "failed" });
+    expect(child.session.prompt).toHaveBeenCalledTimes(1);
+  });
+
   it("resumes a collected second opinion twice with fresh budgets but the original reviewer and evidence", async () => {
     const { current, child, batchId } = await startSecondOpinion();
     inspectTarget(child, "tracked.txt", "FIRST PRIVATE READ");

@@ -119,15 +119,9 @@ function resolveReviewerModels(ctx: ToolContext, review: ReviewInput, config: Re
   };
 }
 
-function primaryCapabilities(
-  ctx: ToolContext,
-  config: ReviewConfig,
-  events: NonNullable<RunReviewExecuteOptions["events"]>,
-) {
+function recoveryCapabilities(ctx: ToolContext, config: ReviewConfig) {
   const recoveryModel = resolveRecoveryReviewModel(ctx, config.recoveryModel);
   return {
-    reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
-    reviewerWebTools: captureReviewerWebTools(config.reviewerWebEnabled, events, ctx.cwd),
     recoveryModel,
     ...(config.recoveryModel !== "disabled" &&
     config.recoveryModel !== CURRENT_SESSION_REVIEW_MODEL &&
@@ -157,6 +151,7 @@ export function buildReviewRequest(
     providerAuthority: createAgentRunProviderAuthority(ctx.modelRegistry),
     projectTrusted,
     auditStore,
+    ...recoveryCapabilities(ctx, config),
     registry,
     ...(secondOpinion
       ? {
@@ -164,7 +159,10 @@ export function buildReviewRequest(
           submissionRecoveryEnabled: false,
           retrospectiveEnabled: false,
         }
-      : primaryCapabilities(ctx, config, events)),
+      : {
+          reviewerCodemodeEnabled: config.reviewerCodemodeEnabled,
+          reviewerWebTools: captureReviewerWebTools(config.reviewerWebEnabled, events, ctx.cwd),
+        }),
   });
   const pilot =
     config.pilotEnabled && options.pilot

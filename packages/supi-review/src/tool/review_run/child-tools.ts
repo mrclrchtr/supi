@@ -2,7 +2,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { ReviewReconciliationContext } from "../../reconciliation-types.ts";
-import type { ReviewSubmission } from "../../types.ts";
+import type { ReviewSubmission, SubmissionRecovery } from "../../types.ts";
 import { CURRENT_TARGET_EVIDENCE_GUIDANCE } from "./inspection.ts";
 import { normalizeDeclineReason } from "./recovery.ts";
 import {
@@ -64,6 +64,8 @@ const MISSING_TARGET_EVIDENCE_CORRECTION = `No current Target Evidence inspected
 
 /** One Reviewer's submission choice and evidence checks across investigation and recovery. */
 export interface ReviewRecoveryTerminalState {
+  /** A local interruption permits submission-only recovery, never a new inspection. */
+  guardTrigger?: SubmissionRecovery["guardTrigger"];
   /** Entries into submit_review.execute, including rejected submissions, across all turns. */
   executions?: number;
   choice?: "submitted" | "declined" | "conflict";

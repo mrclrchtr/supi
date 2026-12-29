@@ -4,6 +4,8 @@ status: accepted
 
 # Resume Second Opinions with the original reviewer
 
+> **Partially superseded by [ADR 0031](0031-guard-review-submissions.md).** A guarded Second Opinion can retry submission automatically within the same attempt. An explicit Review Resume still pins the original reviewer.
+
 A timeout can interrupt a useful inspection just like a temporary provider outage. Extend [Review Resume](0029-resume-interrupted-inspections.md) to both interruptions for Second Opinions, without enabling automatic retries, Review Follow-ups or Fix Verification. In either delivery mode, retain only complete inspection exchanges and require the same verified target and criteria.
 
 ## Consequences

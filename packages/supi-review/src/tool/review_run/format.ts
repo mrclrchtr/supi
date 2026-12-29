@@ -88,10 +88,10 @@ function appendSubmissionRecovery(lines: string[], result: ReviewTaskResult): vo
   const recovery = result.submissionRecovery;
   if (!recovery) return;
   lines.push(`Submission recovery: ${recovery.status}`);
-  for (const attempt of recovery.attempts) {
-    lines.push(
-      `- ${attempt.modelId}: ${attempt.outcome}${attempt.usage ? ` (${formatReviewUsage(attempt.usage)})` : ""}`,
-    );
+  if (recovery.guardTrigger)
+    lines.push(`Submission guard: ${recovery.guardTrigger.replaceAll("_", " ")}`);
+  for (const { modelId, outcome, usage } of recovery.attempts) {
+    lines.push(`- ${modelId}: ${outcome}${usage ? ` (${formatReviewUsage(usage)})` : ""}`);
   }
   if (recovery.declineReason) lines.push(`Recovery decline: ${recovery.declineReason}`);
 }
