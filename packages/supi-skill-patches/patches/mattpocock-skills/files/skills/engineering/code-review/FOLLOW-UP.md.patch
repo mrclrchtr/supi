@@ -2,8 +2,12 @@ diff --git a/FOLLOW-UP.md b/FOLLOW-UP.md
 new file mode 100644
 --- /dev/null
 +++ b/FOLLOW-UP.md
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,39 @@
 +# Repeated reviews
++
++Blockers require independent verification of the fix, evidence they don't apply, or explicit user acceptance of the risk. Passing tests alone is insufficient.
++
++Judge the entire delta, not finding severity. Reuse applicable reviews. Behavior changes require independent review. Purely editorial fixes need only local checks if no review obligations remain.
 +
 +## Choose the scope
 +

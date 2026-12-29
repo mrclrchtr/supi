@@ -13,7 +13,7 @@ Review the changes since a fixed point the user supplies:
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-Before repeating a review — including a fresh review after changes, `continue`, `verify` or escalation — read [FOLLOW-UP.md](FOLLOW-UP.md) before choosing the target or scope.
+Before resolving blockers, assessing fixes or repeating a review, read [FOLLOW-UP.md](FOLLOW-UP.md).
 
 ## Process
 
@@ -81,12 +81,6 @@ Collect each extra separately. Verify every finding against the frozen change, e
 Use `## Standards`, `## Spec` and `## States` headings. Use `read` with the listed ranges for individual findings. Before presenting a full report, read the file in pages or use the inline fallback. Present full reports verbatim or lightly cleaned. For a skipped axis, say why it was skipped. Keep skipped and failed reviews distinct from reviews with no findings.
 
 End with one line giving the finding count and worst issue (if any) within each completed axis. Do **not** merge or rerank findings across axes.
-
-### 6. Before recommending completion or landing
-
-- Account for every blocker: independent verification of the fix on the relevant revision (not just passing checks), explicit acceptance of the remaining risk by the authorized user, or evidence the finding is false or obsolete. Link duplicates to their resolution.
-- Judge the entire delta since the last reviewed snapshot. Non-blocking findings alone need no repeat; behavior changes always need independent review. Reuse eligible reviews. For gaps or unclear impact, follow [FOLLOW-UP.md](FOLLOW-UP.md) and report what remains open.
-- For purely editorial fixes (never requirements, agent instructions or machine-interpreted text), you may finish locally if all required axes completed and no blockers, verifications or mandatory reviews remain. Inspect the delta against the findings, require affected checks to pass and report local verification without extending the verdict.
 
 ## Why separate axes
 

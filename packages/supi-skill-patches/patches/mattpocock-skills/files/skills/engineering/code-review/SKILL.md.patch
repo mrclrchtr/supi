@@ -21,7 +21,7 @@ diff --git a/SKILL.md b/SKILL.md
 -
  The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-+Before repeating a review — including a fresh review after changes, `continue`, `verify` or escalation — read [FOLLOW-UP.md](FOLLOW-UP.md) before choosing the target or scope.
++Before resolving blockers, assessing fixes or repeating a review, read [FOLLOW-UP.md](FOLLOW-UP.md).
 +
  ## Process
 @@ -20,8 +23,10 @@
@@ -37,7 +37,7 @@ diff --git a/SKILL.md b/SKILL.md
  ### 2. Identify the spec source
 
  Look for the originating spec, in this order:
-@@ -29,61 +34,66 @@
+@@ -29,61 +34,60 @@
 -1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
 +1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.). Resolve the repository and number. Use the tracker workflow when you need more detail.
  2. A path the user passed as an argument.
@@ -124,12 +124,6 @@ diff --git a/SKILL.md b/SKILL.md
 +End with one line giving the finding count and worst issue (if any) within each completed axis. Do **not** merge or rerank findings across axes.
 
 -## Why two axes
-+### 6. Before recommending completion or landing
-+
-+- Account for every blocker: independent verification of the fix on the relevant revision (not just passing checks), explicit acceptance of the remaining risk by the authorized user, or evidence the finding is false or obsolete. Link duplicates to their resolution.
-+- Judge the entire delta since the last reviewed snapshot. Non-blocking findings alone need no repeat; behavior changes always need independent review. Reuse eligible reviews. For gaps or unclear impact, follow [FOLLOW-UP.md](FOLLOW-UP.md) and report what remains open.
-+- For purely editorial fixes (never requirements, agent instructions or machine-interpreted text), you may finish locally if all required axes completed and no blockers, verifications or mandatory reviews remain. Inspect the delta against the findings, require affected checks to pass and report local verification without extending the verdict.
-+
 +## Why separate axes
 
 -A change can pass one axis and fail the other:

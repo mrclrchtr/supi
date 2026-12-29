@@ -1,5 +1,9 @@
 # Repeated reviews
 
+Blockers require independent verification of the fix, evidence they don't apply, or explicit user acceptance of the risk. Passing tests alone is insufficient.
+
+Judge the entire delta, not finding severity. Reuse applicable reviews. Behavior changes require independent review. Purely editorial fixes need only local checks if no review obligations remain.
+
 ## Choose the scope
 
 Before repeating a review, state the previous and proposed targets (base, tip and uncommitted changes), material differences and why you chose the following scope:
