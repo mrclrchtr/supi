@@ -21,11 +21,11 @@ Before repeating a review — including a fresh review after changes, `continue`
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-The diff is `git diff --merge-base <fixed-point>` plus the untracked files (`git ls-files --others --exclude-standard`). List the commits with `git log <fixed-point>..HEAD --oneline`.
+From the target working tree, run `sh "<skill-directory>/scripts/inspect.sh" "<fixed-point>"` using this skill's absolute directory. Stop on failure or `Change: empty`. Use the reported endpoints, commits and status instead of repeating probes.
 
-Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside a reviewer.
+Commit markers: `+` new patch, `M` merge (not patch-checked), `-` equivalent patch already on the fixed point. For any `-`, stop before step 2: ask the user to rebase onto the fixed point first or confirm reviewing those commits anyway.
 
-Then check for commits the fixed point already holds under other hashes: `git cherry -v <fixed-point> HEAD`. Lines starting with `-` mark commits whose patch is already on the fixed point, for example commits rebased and landed from another checkout. If any appear, stop before step 2 and tell the user: rebase onto the fixed point first, which drops them, or confirm reviewing them anyway.
+The statistics cover tracked files only. Inspect the actual change from the repository root: `git diff <merge-base> <HEAD-sha> --` for clean status, otherwise `git diff <merge-base> --` plus every untracked file. If paths were truncated, list them all with `git status --porcelain=v1 --untracked-files=all`.
 
 ### 2. Identify the spec source
 
@@ -48,10 +48,10 @@ Decide whether to run **States** before dispatch. Inspect the diff from step 1, 
 
 Call `review_run` and `agent_result` directly as top-level tools, never through Codemode. Run one Review with parallel tasks, one per selected axis. For fresh tasks set `mode: "change"` and each task's `id` and `profile` to the exact axis ID: `standards`, `spec` or `states`. If the user or project explicitly selects another profile for an axis, use that profile instead. Report unavailable or invalid selections; never silently substitute a different profile.
 
-Default to the full change: resolve `to` with `git rev-parse HEAD` and `from` with `git merge-base <fixed-point> <to>`. Before dispatch, run `git status --porcelain --untracked-files=normal` and stop if it fails.
+Default to the full change. Immediately before dispatch run `sh "<skill-directory>/scripts/inspect.sh" "<fixed-point>" --check "<freshness>"` with the reported Freshness value. Stop on failure; if endpoints or status changed, inspect again before dispatch. This compares status, not file contents; it never replaces reading the diff or Review snapshot verification.
 
-- Empty output: set `target.committed.from` and `target.committed.to` to the resolved SHAs.
-- Any staged, unstaged or untracked changes: set `target.workingTree.from` to the resolved `from` SHA so the review includes them.
+- Clean status: set `target.committed.from` to the reported merge base and `target.committed.to` to the reported HEAD.
+- Any staged, unstaged or untracked changes: set `target.workingTree.from` to the reported merge base.
 
 In `sharedContext` for a fresh Review, give the actual comparison commands and in-scope commits, relevant prior decisions with rationale and new evidence, not old reports. Direct reviewers to verify conflict resolutions and interactions with changed dependencies or a new base even if the topic patch looks identical. Reopen accepted decisions only on new evidence. Report new correctness and safety defects even outside edited lines; focus paths are advisory. A new style preference on unchanged text is not a blocker without a concrete requirement or consequence.
 
