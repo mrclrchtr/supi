@@ -67,8 +67,15 @@ function priceEvidence(usage: Record<string, unknown>, recovery: unknown) {
     cost !== null && record(usage.cost) && usage.cost.totalFromProvider === true;
   if (cost === null && record(usage.cost) && usage.cost.total !== undefined) return rejected;
   const attempts = record(recovery) ? recovery.attempts : undefined;
-  if (providerConfirmed || recovery === undefined)
+  const noAttempt =
+    record(recovery) &&
+    (recovery.status === "not-started" || recovery.status === "interrupted") &&
+    recovery.pendingModelId === undefined &&
+    Array.isArray(attempts) &&
+    attempts.length === 0;
+  if (providerConfirmed || recovery === undefined || noAttempt)
     return { cost, providerConfirmed, pricedAttempts: 0, rejectedPrice: false };
+  if (record(recovery) && recovery.pendingModelId !== undefined) return rejected;
   if (!Array.isArray(attempts) || !attempts.length || cost === null) return rejected;
   const subtotal = recoveryPrice(attempts);
   if (subtotal === null) return rejected;

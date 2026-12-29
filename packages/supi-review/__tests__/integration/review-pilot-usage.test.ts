@@ -69,6 +69,43 @@ it.each([
   });
 });
 
+it.each([
+  { status: "not-started", pendingModelId: undefined, total: 1 },
+  { status: "interrupted", pendingModelId: undefined, total: 1 },
+  { status: "interrupted", pendingModelId: "test/b", total: null },
+  { status: "exhausted", pendingModelId: undefined, total: null },
+])(
+  "prices empty recovery only when no model was selected: $status $pendingModelId",
+  ({ status, pendingModelId, total }) => {
+    const sessionsDir = tempDir("supi-review-usage-");
+    const records = savedReviewRecords({
+      ...review,
+      executionId: "guard",
+      delivery: "foreground",
+      tasks: [{ ...task, status: "failed", failureCode: "missing-structured-output" }],
+    });
+    writeSessionEntries(sessionsDir, "session.jsonl", [
+      ...records.map(pilotEntry),
+      delivery("guard", [
+        {
+          taskId: "check",
+          usage: { totalTokens: 10, cost: { total: 1 } },
+          submissionRecovery: {
+            guardTrigger: "duplicate_submission",
+            status,
+            attempts: [],
+            pendingModelId,
+          },
+        },
+      ]),
+    ]);
+    expect(readReviewPilotReport({ sessionsDir }).tasks.usage).toMatchObject({
+      cost: { total },
+      totalTokens: { total: 10 },
+    });
+  },
+);
+
 it("charges each measured task once across recovery, partial collections and copied sessions", () => {
   const sessionsDir = tempDir("supi-review-usage-");
   const records = savedReviewRecords({

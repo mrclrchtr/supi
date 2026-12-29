@@ -222,12 +222,46 @@ it.each([
   }
 });
 
-it.each(["recover", "loop again", "cancel"])(
+function pendingSubmission(signal: AbortSignal | undefined, trailingText: boolean) {
+  const stream = createAssistantMessageEventStream();
+  const partial = submission("bad", "discard this submission");
+  stream.push({ type: "start", partial });
+  stream.push({ type: "toolcall_start", contentIndex: 0, partial });
+  if (trailingText) {
+    partial.content.push({ type: "text", text: "Done." });
+    stream.push({ type: "text_start", contentIndex: 1, partial });
+    stream.push({ type: "text_delta", contentIndex: 1, delta: "Done.", partial });
+  }
+  signal?.addEventListener(
+    "abort",
+    () => {
+      stream.push({
+        type: "error",
+        reason: "aborted",
+        error: { ...partial, stopReason: "aborted" },
+      });
+    },
+    { once: true },
+  );
+  return stream;
+}
+
+it.each(["recover", "loop again", "cancel", "timeout"])(
   "interrupts trailing submission text and bounds recovery: %s",
   async (scenario) => {
     const controller = new AbortController();
     const root = await repository();
+    if (scenario === "timeout")
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     let requests = 0;
+    function interrupt(turn: number, signal?: AbortSignal) {
+      if (scenario === "timeout" && turn === 2) vi.advanceTimersByTime(3500);
+      const deadline = scenario === "timeout" && turn === 3;
+      const pending = pendingSubmission(signal, scenario !== "cancel" && !deadline);
+      if (scenario === "cancel") queueMicrotask(() => controller.abort());
+      if (deadline) vi.advanceTimersByTime(1500);
+      return pending;
+    }
     let recoveryPayload = "";
     const providerAuthority = providerFor((_model, context, options) => {
       const turn = ++requests;
@@ -238,26 +272,8 @@ it.each(["recover", "loop again", "cancel"])(
           "toolUse",
         );
         stream.push({ type: "done", reason: "toolUse", message: read });
-      } else if (turn === 2 || (turn === 3 && scenario === "loop again")) {
-        const partial = submission("bad", "discard this submission");
-        partial.content.push({ type: "text", text: "Done." });
-        stream.push({ type: "start", partial });
-        stream.push({ type: "toolcall_start", contentIndex: 0, partial });
-        stream.push({ type: "text_start", contentIndex: 1, partial });
-        if (scenario !== "cancel")
-          stream.push({ type: "text_delta", contentIndex: 1, delta: "Done.", partial });
-        options?.signal?.addEventListener(
-          "abort",
-          () => {
-            stream.push({
-              type: "error",
-              reason: "aborted",
-              error: { ...partial, stopReason: "aborted" },
-            });
-          },
-          { once: true },
-        );
-        if (scenario === "cancel") queueMicrotask(() => controller.abort());
+      } else if (turn === 2 || (turn === 3 && scenario !== "recover")) {
+        return interrupt(turn, options?.signal);
       } else {
         completions(model, context, {
           apiKey: "offline",
@@ -286,7 +302,16 @@ it.each(["recover", "loop again", "cancel"])(
       captureContext: true,
       projectTrusted: true,
       submissionRecoveryEnabled: false,
-    });
+    }).finally(() => vi.useRealTimers());
+    if (scenario === "timeout") {
+      expect(result).toMatchObject({
+        kind: "timeout",
+        timeoutMs: 5000,
+        submissionRecovery: { status: "interrupted", guardTrigger: "text_after_submission" },
+      });
+      expect(requests).toBe(3);
+      return;
+    }
     if (scenario === "cancel") {
       expect(result.kind).toBe("canceled");
       expect(requests).toBe(2);

@@ -128,13 +128,13 @@ When a review has findings, the agent asks you what to verify or fix. Change thi
 
 ### Resume an interrupted review
 
-After a timeout or temporary provider outage, ask the agent to resume only the interrupted reviewer. For a background review, first collect the result with `agent_result`. On the same session branch, the agent can use the interrupted task’s `resumeId` with `review_run`: `tasks: [{ resume: { resumeId } }]`. Run it alone, in the foreground or background, without changing the assignment or target.
+After a timeout, temporary provider outage or exhausted recovery following a submission guard interruption, ask the agent to resume only the interrupted reviewer. For a background review, first collect the result with `agent_result`. On the same session branch, the agent can use the interrupted task’s `resumeId` with `review_run`: `tasks: [{ resume: { resumeId } }]`. Run it alone, in the foreground or background, without changing the assignment or target.
 
 The reviewer keeps the evidence it already received and finishes the outstanding checks. This works for initial reviews, second opinions, follow-ups and Fix Verification. Other reviewers do not run again. An interruption is not a verdict. If SuPi cannot save usable evidence, the result explains why. If the reviewer times out again, use the new ID when available.
 
 A second opinion keeps its original model, thinking level and slot. The resume summary shows the assigned model, effective thinking level and time budget. Expand it to see the original and linked primary Review IDs when available. Each resume gets the slot’s current time limit, even if the slot now selects another model. If the slot is missing or invalid, SuPi uses the last valid limit. A linked second opinion requires **Review pilot** to be on. The pilot counts each attempt separately, but only the completed review can contribute findings.
 
-Saving and resuming an interrupted review require a trusted project (`/trust`). SuPi must reconstruct the exact snapshot and match the original criteria, including any GitHub issue sources. It does not save a patch to restore uncommitted edits. If the snapshot or saved context is unavailable, ask for a fresh review. You cannot resume a canceled task, an authentication or quota failure, or an attempt already running or superseded.
+Saving and resuming an interrupted review require a trusted project (`/trust`). SuPi must reconstruct the exact snapshot and match the original criteria, including any GitHub issue sources. It does not save a patch to restore uncommitted edits. If the snapshot or saved context is unavailable, ask for a fresh review. You cannot resume a canceled task or an attempt already running or superseded. Authentication and quota failures alone do not qualify. If one prevented a guarded submission from recovering, restore provider access before resuming the inspection.
 
 ### Review follow-ups
 
