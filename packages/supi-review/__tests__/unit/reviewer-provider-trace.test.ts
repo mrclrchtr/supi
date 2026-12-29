@@ -177,6 +177,42 @@ it("distinguishes unknown and explicit finish reasons from an interrupted stream
   expect(JSON.stringify(traces())).not.toContain("private");
 });
 
+it("distinguishes streamed submission arguments from text after an aborted submission", async () => {
+  configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const emit = await reviewer("openai-completions");
+  await emit("before_provider_request", { payload: {} });
+  await emit("provider_stream_event", {
+    data: {
+      choices: [
+        { delta: { tool_calls: [{ function: { name: "submit_review", arguments: "private" } }] } },
+      ],
+    },
+  });
+  await emit("message_end", {
+    message: {
+      role: "assistant",
+      stopReason: "aborted",
+      usage: {},
+      content: [
+        { type: "text", text: "private" },
+        { type: "toolCall", name: "submit_review" },
+        { type: "text", text: "Done.".repeat(1000) },
+        { type: "toolCall", name: "submit_review" },
+      ],
+    },
+  });
+  expect(traces()).toMatchObject([
+    {
+      firstSubmissionMs: expect.any(Number),
+      submissionCalls: 2,
+      textAfterSubmissionChars: 5000,
+      stopReason: "aborted",
+    },
+  ]);
+  expect(JSON.stringify(traces())).not.toMatch(/private|Done/);
+});
+
 it("distinguishes HTTP retries and streamed tool calls from an aborted Pi completion", async () => {
   configureDebugRegistry({ enabled: true, agentAccess: "raw" });
   vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");

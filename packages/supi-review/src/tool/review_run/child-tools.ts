@@ -64,6 +64,8 @@ const MISSING_TARGET_EVIDENCE_CORRECTION = `No current Target Evidence inspected
 
 /** One Reviewer's submission choice and evidence checks across investigation and recovery. */
 export interface ReviewRecoveryTerminalState {
+  /** Entries into submit_review.execute, including rejected submissions, across all turns. */
+  executions?: number;
   choice?: "submitted" | "declined" | "conflict";
   reason?: string;
   /** Reject an inspection retry that skipped the target. */
@@ -151,6 +153,7 @@ export function createReviewSubmissionTool(
   return defineTool<typeof reviewerToolSchema, ReviewSubmission | { reason: string }>({
     ...spec,
     execute: async (id, args) => {
+      if (recovery) recovery.executions = (recovery.executions ?? 0) + 1;
       if (!Value.Check(parameters, args)) throw invalidSubmission("review", parameters, args);
       const { verdict: _, ...normalized } = normalizeReviewSubmission(
         args as Parameters<typeof normalizeReviewSubmission>[0],

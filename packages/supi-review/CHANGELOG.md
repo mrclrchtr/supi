@@ -2,7 +2,7 @@
 
 ## [23.1.0]
 
-- Diagnose slow or empty OpenCode Go reviewer responses with `SUPI_REVIEW_PROVIDER_TRACE=1` and SuPi Debug. Request summaries compare provider timings, output limits and completion signals with Pi's result without storing message content.
+- Diagnose slow or empty OpenCode Go reviewer responses with `SUPI_REVIEW_PROVIDER_TRACE=1` and SuPi Debug. Request summaries compare provider timings, output limits and completion signals with Pi's result without storing message content. Match submission traces to see whether the reviewer generated a call, the tool ran, or recovery was attempted.
 
 - Reviewers no longer receive conflicting instructions to omit fields that strict tool schemas require them to set to `null`.
 

@@ -139,6 +139,7 @@ export function verificationSubmissionTools(
   >({
     ...REVIEW_CHILD_TOOL_SPECS.submitReview,
     execute: async (id, args) => {
+      terminal.executions = (terminal.executions ?? 0) + 1;
       if (!Value.Check(parameters, args)) throw invalidSubmission("verification", parameters, args);
       return deliverReviewSubmission(id, submission, normalize(args, context), terminal);
     },

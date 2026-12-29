@@ -1,3 +1,8 @@
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -84,6 +89,53 @@ describe("runReviewer", () => {
     packetHash: "c".repeat(64),
     model,
   };
+
+  it("separates timeouts before execution from rejected submissions without logging arguments", async ({
+    onTestFinished,
+  }) => {
+    vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+    configureDebugRegistry({ enabled: true });
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      resetDebugRegistry();
+    });
+    for (const execute of [false, true]) {
+      mocks.runIsolatedChild.mockImplementationOnce(async (config) => {
+        config.onSessionCreated?.(createView());
+        if (execute)
+          await expect(
+            config.customTools[0].execute("call", { summary: "private" }),
+          ).rejects.toThrow();
+        return { kind: "timeout", timeoutMs: 100, diagnostics };
+      });
+      await runReviewer({
+        ...invocation,
+        runKey: execute ? "rejected" : "pending",
+        model: {
+          ...model,
+          model: { ...model.model, provider: "opencode-go", api: "openai-completions" },
+        },
+      });
+    }
+    const { events } = getDebugEvents({ source: "supi-review", category: "review-submission" });
+    expect(events.map((e) => e.data)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          runKey: "pending",
+          outcome: "timeout",
+          executions: 0,
+          terminal: "none",
+        }),
+        expect.objectContaining({
+          runKey: "rejected",
+          outcome: "timeout",
+          executions: 1,
+          terminal: "none",
+        }),
+      ]),
+    );
+    expect(JSON.stringify(events)).not.toContain("private");
+  });
 
   it("passes the caller's inspection rules to the isolated reviewer", async () => {
     const inspectionConfig = { instructionFileNames: ["RULES.md"], exclude: ["generated/"] };

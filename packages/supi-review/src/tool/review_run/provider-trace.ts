@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isDebugRegistryEnabled, recordDebugEvent } from "@mrclrchtr/supi-core/debug";
+import type { ReviewPilotRecoveryObservation } from "../../pilot/records.ts";
+import type { ReviewerInvocation, ReviewerRunResult } from "../../types.ts";
+import type { ReviewRecoveryTerminalState } from "./child-tools.ts";
 import { isRecord } from "./submission-fields.ts";
 
 function known(value: unknown, allowed: readonly string[]) {
@@ -31,7 +34,12 @@ function observeCompletion(trace: Trace, choice: unknown, now: number) {
   if (delta.reasoning_content || delta.reasoning || delta.reasoning_text)
     trace.firstReasoningMs ??= now;
   if (delta.content) trace.firstTextMs ??= now;
-  if (Array.isArray(delta.tool_calls) && delta.tool_calls.length) trace.firstToolMs ??= now;
+  if (!Array.isArray(delta.tool_calls) || !delta.tool_calls.length) return;
+  trace.firstToolMs ??= now;
+  for (const call of delta.tool_calls) {
+    if (isRecord(call) && isRecord(call.function) && call.function.name === "submit_review")
+      trace.firstSubmissionMs ??= now;
+  }
 }
 
 function observeUsage(trace: Trace, usage: unknown) {
@@ -85,7 +93,10 @@ function observeOutput(trace: Trace, output: unknown[]) {
 function observeResponse(trace: Trace, data: Record<string, unknown>, now: number) {
   switch (data.type) {
     case "response.output_item.added":
-      if (isRecord(data.item) && isTool(data.item.type)) trace.firstToolMs ??= now;
+      if (isRecord(data.item) && isTool(data.item.type)) {
+        trace.firstToolMs ??= now;
+        if (data.item.name === "submit_review") trace.firstSubmissionMs ??= now;
+      }
       break;
     case "response.custom_tool_call_input.delta":
     case "response.function_call_arguments.delta":
@@ -128,6 +139,45 @@ function requestEffort(payload: Record<string, unknown>) {
     }
   }
   return isRecord(payload.reasoning) ? payload.reasoning.effort : payload.reasoning_effort;
+}
+
+/** Record actual execution separately: Pi starts tool preflight even for invalid calls. */
+export function traceSubmission(
+  identity: TraceIdentity,
+  invocation: ReviewerInvocation,
+  terminal: ReviewRecoveryTerminalState,
+  {
+    outcome,
+    recovery,
+  }: { outcome: ReviewerRunResult["kind"]; recovery?: ReviewPilotRecoveryObservation },
+) {
+  if (process.env.SUPI_REVIEW_PROVIDER_TRACE !== "1" || !isDebugRegistryEnabled()) return;
+  const { provider, api } = invocation.model.model;
+  if (provider !== "opencode-go" || (api !== "openai-completions" && api !== "openai-responses"))
+    return;
+  recordDebugEvent({
+    source: "supi-review",
+    category: "review-submission",
+    level: "debug",
+    message: "Reviewer submission outcome",
+    data: {
+      runKey: identity.runKey,
+      batchId: identity.batchId,
+      taskId: identity.taskId,
+      outcome,
+      executions: terminal.executions ?? 0,
+      terminal: terminal.choice ?? "none",
+      ...(outcome === "canceled"
+        ? { cancellationSignal: invocation.signal?.aborted === true }
+        : {}),
+      ...(recovery
+        ? {
+            recoveryStatus: recovery.status,
+            attempts: recovery.attempts.map(({ kind, outcome }) => ({ kind, outcome })),
+          }
+        : {}),
+    },
+  });
 }
 
 /** Retain only allowlisted metadata; never keep a payload, stream chunk or message between hooks. */
@@ -211,7 +261,15 @@ export function registerProviderTrace(pi: ExtensionAPI, identity?: TraceIdentity
   });
   pi.on("message_end", ({ message }) => {
     if (!trace || message.role !== "assistant") return;
+    let submissionCalls = 0;
+    let textAfterSubmissionChars = 0;
+    for (const item of message.content) {
+      if (item.type === "toolCall" && item.name === "submit_review") submissionCalls++;
+      if (submissionCalls && item.type === "text") textAfterSubmissionChars += item.text.length;
+    }
     Object.assign(trace, {
+      submissionCalls,
+      ...(submissionCalls ? { textAfterSubmissionChars } : {}),
       stopReason: message.stopReason,
       input: message.usage.input,
       cacheRead: message.usage.cacheRead,

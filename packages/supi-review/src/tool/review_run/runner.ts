@@ -31,6 +31,7 @@ import {
 import { hasEvidenceBeforeSubmission } from "./inspection.ts";
 import { captureInspectionResume, inspectionResumePrompt } from "./inspection-resume.ts";
 import { InstructionFileUsageObserver } from "./instruction-usage.ts";
+import { traceSubmission } from "./provider-trace.ts";
 import { ReviewRecoveryPolicy } from "./recovery.ts";
 import { normalizeReviewSubmission } from "./submission.ts";
 import { reviewerPrompts } from "./system-prompt.ts";
@@ -253,6 +254,13 @@ async function withReviewerAudit(input: {
   }
 }
 
+function resumeUnavailable(invocation: ReviewerInvocation) {
+  if (invocation.resume) return "No new usable inspection context. Retry the original resume.";
+  return invocation.projectTrusted
+    ? "No usable inspection context survived the interruption. Start a fresh review."
+    : "Saving an interrupted inspection requires a trusted project. Start a fresh review.";
+}
+
 /** Run one caller-defined task in an isolated Inspection-only Reviewer Session. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: review, recovery, and continuous audit stay in one adapter lifecycle.
 export async function runReviewer(
@@ -364,7 +372,9 @@ export async function runReviewer(
   });
   const recoveryProvenanceOmitted = outcome.kind === "canceled" || outcome.kind === "timeout";
   const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
-  if (recoveryObservation) recoveryObservation.recovery = recovery.pilotObservation();
+  const attempts = recovery.pilotObservation();
+  if (recoveryObservation) recoveryObservation.recovery = attempts;
+  traceSubmission(runDisplay, invocation, terminal, { outcome: outcome.kind, recovery: attempts });
   const result: ReviewerRunResult = {
     ...withFailureReason(outcome, terminal, providerReason),
     modelId: recovery.inspector?.modelId ?? invocation.model.canonicalId,
@@ -381,12 +391,7 @@ export async function runReviewer(
       ? captureInspectionResume(invocation, outcome.context)
       : undefined;
     if (interruption) result.interruption = interruption;
-    else if (invocation.resume)
-      result.resumeUnavailable = "No new usable inspection context. Retry the original resume.";
-    else
-      result.resumeUnavailable = invocation.projectTrusted
-        ? "No usable inspection context survived the interruption. Start a fresh review."
-        : "Saving an interrupted inspection requires a trusted project. Start a fresh review.";
+    else result.resumeUnavailable = resumeUnavailable(invocation);
   }
   if (!invocation.audit || !session || !observation.trace) return result;
   return withReviewerAudit({ invocation, observation, session, ...prompts, result });
