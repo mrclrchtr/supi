@@ -4,7 +4,13 @@ import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ReviewCheckpoint } from "../../src/tool/review_run/checkpoint-types.ts";
-import { reviewHarness, waitForReviewers } from "../helpers/background-review.ts";
+import {
+  finding,
+  fullReport,
+  reviewHarness,
+  text,
+  waitForReviewers,
+} from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
 import { expectStructuredContent } from "../helpers/structured-result.ts";
@@ -116,6 +122,52 @@ it("keeps the handle across collections but rejects it after only one reviewer a
   await current.reopenParent();
   await expect(run()).rejects.toThrow(/stale/i);
   expect(current.children).toHaveLength(4);
+});
+
+it("previews Standards advice during fix verification and keeps the new finding actionable", async () => {
+  const current = await reviewHarness(sdk, { postReviewPolicy: "verify-and-fix" });
+  harness = current;
+  const task = { ...changeTask("quality"), profile: "standards" };
+  const { original, report } = await verificationBaseline(current, task);
+  const conversationId = resultsOf(report)[0]?.conversationId;
+  if (typeof conversationId !== "string") throw new Error("Missing conversation ID.");
+  writeFileSync(join(current.ctx.cwd, "tracked.txt"), "fixed\n");
+  git(current.ctx.cwd, "commit", "-am", "C");
+  const started = await verify(current, conversationId, [changeTask("other")]);
+  await waitForReviewers(current, 2);
+  const other = current.child("other");
+  const continued = current.children.find((child) => child !== original && child !== other);
+  if (!continued) throw new Error("Missing verification reviewer.");
+  const summary = "Optional judgement call: prefer a flag.\nThe sentinel works.";
+  inspectTarget(continued, "tracked.txt", "fixed\n");
+  await submitVerification(continued, {
+    summary,
+    findings: [{ ...finding, title: "New regression", blocksAcceptance: false }],
+    coverage: { status: "complete", checked: "Fix\nCallers", excluded: "Other files" },
+  });
+  continued.finish("Verified");
+  await vi.waitFor(() => expect(continued.runtime.dispose).toHaveBeenCalled());
+  const batchId = started.details.batchId;
+  const partial = await current.invoke("agent_result", { batchId });
+  const range = text(partial).match(/prefer a flag\..*offset=(\d+) limit=(\d+)/);
+  expect(range).not.toBeNull();
+  const start = Number(range?.[1]) - 1;
+  expect(
+    fullReport(partial)
+      .split("\n")
+      .slice(start, start + Number(range?.[2]))
+      .join("\n"),
+  ).toBe(summary);
+  expect(text(partial)).not.toContain("verify-and-fix");
+
+  inspectTarget(other, "tracked.txt", "fixed\n");
+  await submitSuccess(other, "Other task summary");
+  const complete = await current.invoke("agent_result", { batchId, wait: true });
+  expect(text(complete)).toContain("prefer a flag.");
+  expect(text(complete)).not.toContain("Other task summary");
+  expect(text(complete)).toContain("New regression");
+  expect(text(complete)).toContain("verify-and-fix");
+  expect(resultsOf(complete)[0]?.findings).toMatchObject([{ title: "New regression" }]);
 });
 
 it.each(gaps)("keeps %s escalation full-only across collection and restart", async (gap) => {
