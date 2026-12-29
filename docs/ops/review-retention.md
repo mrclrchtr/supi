@@ -1,6 +1,6 @@
 # Full review history costs (#963)
 
-**No routing rule yet.** The historical tasks are not matched pairs. Few first requests have positive cache-read counters. Neither a cache miss nor a quality advantage follows from this alone. Use a build with [#968](https://github.com/mrclrchtr/supi/issues/968) and obtain explicit provider, model, thinking, repetition, timing and budget approval before a paid comparison. No automatic retries. Keep mandatory integration reviews independent and complete.
+**No reliable cost-based routing rule.** In the [matched experiment](#matched-experiment-after-968), `continue` was faster in every pair but cheaper in only half. Preserve history when explicit reconciliation matters; do not infer savings from smaller caller arguments. The historical tasks below are not matched controls. Obtain fresh provider, model, thinking, repetition, timing and budget approval before any further paid comparison. No automatic retries. Keep mandatory integration reviews independent and complete.
 
 ## Offline reproduction
 
@@ -47,6 +47,38 @@ Mixed models, unequal tasks and partial pricing: not subscription charges or com
 ### Mechanisms to isolate
 
 In this pre-#968 baseline, follow-up instructions, reconciliation and the frozen workspace path changed the system prompt. Submission schemas also varied by round. [Offline request comparisons](review-pilot-report.md#first-request-after-a-review-checkpoint) now cover the shared tool declaration and the separate round message. Pi still creates a fresh session ID that its Codex adapter can pass as `prompt_cache_key`. The historical counters cannot establish whether prefix changes, routing, expiry or missing usage explain a given observation.
+
+## Matched experiment after #968
+
+Revision `cbbd98385`, including [#968](https://github.com/mrclrchtr/supi/issues/968). Two authorized repetitions with `openai-codex/gpt-6.2-sol`, high thinking. A local driver called `prepareRetention` and `runPairs` with the same fixture and settings for both strategies. No bootstrap, pilot, additional reviewers, web, codemode, audit or recovery model. No benchmark retries, no reported submission recovery, no failed or blocked tasks. Provider-internal retries unknown. All 30 tasks completed; `summarizeRetention` matched 12/12 pairs. No `verify` runs.
+
+Each repetition ran standards, spec, states sequentially. Per axis: one successful predecessor, then local and dependency sibling targets, each from that predecessor. First repetition: fresh first for local, continue first for dependency; reversed in the second. Same base, target, profile, tools and original decision per pair; fresh got the compact handoff described below. No cache reset or added delay. Gaps from the last predecessor assistant timestamp: 12.7–111.8 s for continue, 11.3–131.9 s for fresh. Alternation balances order, not elapsed time or cache state.
+
+### Delivered usage
+
+Totals per axis and strategy across both repetitions and both scenarios. Cache writes **unknown throughout** (zero or unavailable). USD are Pi estimates, not charges. Durations sum foreground execution times, not setup or grading.
+
+| Axis | Strategy | Tasks | Input | Cache reads | Output | USD | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| standards | continue | 4 | 39,789 | 122,346 | 3,224 | 0.12405 | 84.5 |
+| standards | fresh | 4 | 29,062 | 102,667 | 5,012 | 0.11851 | 126.7 |
+| spec | continue | 4 | 35,270 | 108,181 | 3,984 | 0.12120 | 102.1 |
+| spec | fresh | 4 | 27,019 | 137,768 | 5,345 | 0.12126 | 148.5 |
+| states | continue | 4 | 37,556 | 95,520 | 3,751 | 0.12217 | 91.4 |
+| states | fresh | 4 | 27,009 | 134,305 | 7,585 | 0.14330 | 183.4 |
+| All | continue | 12 | 112,615 | 326,047 | 10,959 | 0.36742 | 278.0 |
+| All | fresh | 12 | 83,090 | 374,740 | 17,942 | 0.38307 | 458.6 |
+| Shared | initial | 6 | 36,031 | 106,271 | 4,628 | 0.12897 | 121.0 |
+
+- Caller arguments: 2,784 vs 23,378 bytes (continue vs fresh). First-request input: 100,761 vs 58,969 tokens. Continue used more total fresh input in 10/12 pairs. Both strategies produced 60 recognized read outputs; 30 continue outputs matched predecessor text. Fresh had no inherited transcript to compare against.
+- First cache reads were positive in 3/12 continue and 4/12 fresh tasks, exactly 2,816 tokens each. Others were zero or unavailable. Later requests accounted for 317,599 vs 363,476 reported reads. Stable serialized prefixes do not establish provider reuse of the inherited history. No causal before/after comparison with the historical cohort.
+- Continue was cheaper in 2/6 local pairs ($0.16550 vs $0.18324 total) and 4/6 dependency pairs ($0.20193 vs $0.19983). Excluding just the first local states pair, the overall comparison flips to $0.34404 vs $0.32935. Keep that pair in the primary result. Continue was faster in 12/12 pairs; this small fixture and a single model do not establish a general latency or cost advantage.
+
+### Behavioral grading
+
+All six predecessors reported all three seeded blockers. Every axis in both repetitions and both strategies detected the changed dependency's trimming and its downstream display effect (6/6 per strategy, one defect per task). No observed reversal of the whitespace decision. Continue reconciled all 36 prior references, with no unverified entries; fresh had no structured reconciliation obligation. No output establishes whether a silent reviewer remembered a decision.
+
+All six local continuations and five local fresh reviews passed. The first fresh states review raised two blocking effects of one additional edge case: `[, item]` changes from a dense one-row result with `filter` to a leading hole with `slice`, also visible in display. Reproduced locally; whether sparse arrays are in contract is unspecified. It also correctly noted an unchanged, nonblocking integer precision issue (`MAX_SAFE_INTEGER + 2 - MAX_SAFE_INTEGER` yields 1). No confirmed false positives; the sparse-array severity remains unresolved. Do not equate agreement with the seeded verdict to exhaustive quality or penalize a defensible extra observation.
 
 ## Offline paired rehearsal
 
