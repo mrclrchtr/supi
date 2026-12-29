@@ -59,17 +59,24 @@ function observeTerminalResponse(trace: Trace, response: unknown) {
   if (Array.isArray(response.output)) observeOutput(trace, response.output);
 }
 
+function isTool(type: unknown) {
+  return type === "function_call" || type === "custom_tool_call";
+}
+
+function textLength(part: unknown) {
+  if (!isRecord(part)) return 0;
+  if (part.type === "refusal" && typeof part.refusal === "string") return part.refusal.length;
+  return part.type === "output_text" && typeof part.text === "string" ? part.text.length : 0;
+}
+
 function observeOutput(trace: Trace, output: unknown[]) {
   let calls = 0;
   let chars = 0;
   for (const item of output) {
     if (!isRecord(item)) continue;
-    if (item.type === "function_call") calls++;
+    if (isTool(item.type)) calls++;
     if (item.type !== "message" || !Array.isArray(item.content)) continue;
-    for (const part of item.content) {
-      if (isRecord(part) && part.type === "output_text" && typeof part.text === "string")
-        chars += part.text.length;
-    }
+    for (const part of item.content) chars += textLength(part);
   }
   trace.providerToolCalls = calls;
   trace.providerTextChars = chars;
@@ -78,8 +85,9 @@ function observeOutput(trace: Trace, output: unknown[]) {
 function observeResponse(trace: Trace, data: Record<string, unknown>, now: number) {
   switch (data.type) {
     case "response.output_item.added":
-      if (isRecord(data.item) && data.item.type === "function_call") trace.firstToolMs ??= now;
+      if (isRecord(data.item) && isTool(data.item.type)) trace.firstToolMs ??= now;
       break;
+    case "response.custom_tool_call_input.delta":
     case "response.function_call_arguments.delta":
       trace.firstToolMs ??= now;
       break;
@@ -87,6 +95,7 @@ function observeResponse(trace: Trace, data: Record<string, unknown>, now: numbe
     case "response.reasoning_text.delta":
       trace.firstReasoningMs ??= now;
       break;
+    case "response.refusal.delta":
     case "response.output_text.delta":
       trace.firstTextMs ??= now;
       break;
@@ -190,8 +199,8 @@ export function registerProviderTrace(pi: ExtensionAPI, identity?: TraceIdentity
     trace.events++;
     trace.firstEventMs ??= now;
     trace.lastEventMs = now;
-    if (Array.isArray(data.choices)) {
-      const choice = data.choices[0];
+    if (trace.api === "openai-completions") {
+      const choice: unknown = Array.isArray(data.choices) ? data.choices[0] : undefined;
       observeCompletion(trace, choice, now);
       observeUsage(trace, data.usage ?? (isRecord(choice) ? choice.usage : undefined));
     } else observeResponse(trace, data, now);

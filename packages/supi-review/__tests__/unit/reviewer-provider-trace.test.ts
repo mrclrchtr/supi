@@ -185,6 +185,7 @@ it("distinguishes HTTP retries and streamed tool calls from an aborted Pi comple
       ],
     },
   });
+  await emit("provider_stream_event", { data: { usage: { completion_tokens: 21 } } });
   await emit("message_end", {
     message: {
       role: "assistant",
@@ -201,7 +202,8 @@ it("distinguishes HTTP retries and streamed tool calls from an aborted Pi comple
       httpResponses: 2,
       firstHttpStatus: 429,
       httpStatus: 200,
-      events: 2,
+      events: 3,
+      providerOutput: 21,
       firstReasoningMs: expect.any(Number),
       firstToolMs: expect.any(Number),
       lastEventMs: expect.any(Number),
@@ -266,4 +268,38 @@ it("keeps terminal provider facts distinct from Pi and flushes unfinished attemp
     },
   ]);
   expect(JSON.stringify(rows)).not.toContain("private");
+});
+
+it("counts refusal text and custom calls without copying either into the trace", async () => {
+  configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const emit = await reviewer();
+  await emit("before_provider_request", { payload: {} });
+  await emit("provider_stream_event", {
+    data: { type: "response.refusal.delta", delta: "private" },
+  });
+  await emit("provider_stream_event", {
+    data: { type: "response.custom_tool_call_input.delta", delta: "private" },
+  });
+  await emit("provider_stream_event", {
+    data: {
+      type: "response.completed",
+      response: {
+        output: [
+          { type: "message", content: [{ type: "refusal", refusal: "private" }] },
+          { type: "custom_tool_call", input: "private" },
+        ],
+      },
+    },
+  });
+  await emit("agent_end");
+  expect(traces()).toMatchObject([
+    {
+      firstTextMs: expect.any(Number),
+      firstToolMs: expect.any(Number),
+      providerTextChars: 7,
+      providerToolCalls: 1,
+    },
+  ]);
+  expect(JSON.stringify(traces())).not.toContain("private");
 });
