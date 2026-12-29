@@ -7,6 +7,7 @@ import {
   type InspectionConfig,
 } from "@mrclrchtr/supi-code-intelligence/headless";
 import type { ChildWebToolProvision } from "@mrclrchtr/supi-core/session";
+import { registerProviderTrace } from "./provider-trace.ts";
 
 /** Optional Reviewer Extension Set settings for one isolated child. */
 export interface IsolatedChildResourceOptions {
@@ -48,6 +49,7 @@ export function createIsolatedChildResources(
       {
         name: "supi-review-round",
         factory(pi) {
+          registerProviderTrace(pi);
           if (!options.roundPrompt) return;
           const round = {
             customType: "review-round",

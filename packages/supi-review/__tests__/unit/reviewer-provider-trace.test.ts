@@ -1,0 +1,209 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  configureDebugRegistry,
+  getDebugEvents,
+  resetDebugRegistry,
+} from "@mrclrchtr/supi-core/debug";
+import { afterEach, expect, it, vi } from "vitest";
+import { createIsolatedChildResources } from "../../src/tool/review_run/child-resources.ts";
+
+const roots: string[] = [];
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetDebugRegistry();
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+async function reviewer(api = "openai-responses") {
+  const root = mkdtempSync(join(tmpdir(), "review-provider-"));
+  roots.push(root);
+  const { resourceLoader } = createIsolatedChildResources(root, "protocol", root);
+  await resourceLoader.reload();
+  const extensions = resourceLoader.getExtensions().extensions;
+  const model = { provider: "opencode-go", id: "test-model", api };
+  return async (type: string, fields: Record<string, unknown> = {}) => {
+    for (const extension of extensions) {
+      for (const handler of extension.handlers.get(type) ?? []) {
+        expect(await handler({ type, ...fields }, { model })).toBeUndefined();
+      }
+    }
+  };
+}
+
+function traces() {
+  const { events } = getDebugEvents({
+    source: "supi-review",
+    category: "review-provider",
+    includeRaw: true,
+    allowRaw: true,
+  });
+  for (const event of events) expect(event.rawData).toBeUndefined();
+  return events.map((event) => event.data);
+}
+
+it("requires explicit opt-in and compares empty Responses output with Pi's stop without storing content", async () => {
+  configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+  const send = async () => {
+    const emit = await reviewer();
+    await emit("before_provider_request", {
+      payload: { max_output_tokens: 30000, reasoning: { effort: "max" }, input: "private" },
+    });
+    await emit("after_provider_response", { status: 200, headers: { authorization: "private" } });
+    await emit("provider_stream_event", {
+      data: {
+        type: "response.completed",
+        response: {
+          status: "completed",
+          max_output_tokens: 20000,
+          usage: { output_tokens: 8514, output_tokens_details: { reasoning_tokens: 8513 } },
+          output: [
+            { type: "reasoning", summary: "private" },
+            { type: "message", content: [{ type: "output_text", text: "" }] },
+          ],
+        },
+      },
+    });
+    await emit("message_end", {
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "" }],
+        stopReason: "stop",
+        usage: { output: 8514, reasoning: 8513 },
+        errorMessage: "private",
+      },
+    });
+  };
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", undefined);
+  await send();
+  expect(traces()).toEqual([]);
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  await send();
+  expect(traces()).toMatchObject([
+    {
+      model: "test-model",
+      effort: "max",
+      outputLimit: 30000,
+      httpStatus: 200,
+      headersMs: expect.any(Number),
+      firstEventMs: expect.any(Number),
+      providerStatus: "completed",
+      providerLimit: 20000,
+      providerTextChars: 0,
+      providerOutput: 8514,
+      providerReasoning: 8513,
+      stopReason: "stop",
+      output: 8514,
+      reasoning: 8513,
+      textChars: 0,
+      toolCalls: 0,
+    },
+  ]);
+  expect(JSON.stringify(traces())).not.toContain("private");
+});
+
+it("distinguishes HTTP retries and streamed tool calls from an aborted Pi completion", async () => {
+  configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const emit = await reviewer("openai-completions");
+  await emit("before_provider_request", {
+    payload: { max_tokens: 384000, thinking: { type: "enabled" }, reasoning_effort: "high" },
+  });
+  await emit("after_provider_response", { status: 429 });
+  await emit("after_provider_response", { status: 200 });
+  await emit("provider_stream_event", {
+    data: { choices: [{ delta: { reasoning_content: "private" } }] },
+  });
+  await emit("provider_stream_event", {
+    data: {
+      choices: [
+        {
+          delta: { tool_calls: [{ function: { arguments: "private" } }] },
+          finish_reason: "tool_calls",
+        },
+      ],
+    },
+  });
+  await emit("message_end", {
+    message: {
+      role: "assistant",
+      stopReason: "aborted",
+      content: [],
+      usage: { input: 120, cacheRead: 90 },
+    },
+  });
+  expect(traces()).toMatchObject([
+    {
+      effort: "high",
+      outputLimit: 384000,
+      thinking: "enabled",
+      httpResponses: 2,
+      firstHttpStatus: 429,
+      httpStatus: 200,
+      events: 2,
+      firstReasoningMs: expect.any(Number),
+      firstToolMs: expect.any(Number),
+      lastEventMs: expect.any(Number),
+      providerFinish: "tool_calls",
+      stopReason: "aborted",
+      toolCalls: 0,
+      input: 120,
+      cacheRead: 90,
+    },
+  ]);
+  expect(JSON.stringify(traces())).not.toContain("private");
+});
+
+it("keeps terminal provider facts distinct from Pi and flushes unfinished attempts once per reviewer", async () => {
+  configureDebugRegistry({ enabled: true, agentAccess: "raw" });
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  const a = await reviewer();
+  const b = await reviewer();
+  const request = { payload: { reasoning: { effort: "private" }, max_output_tokens: "private" } };
+  await a("before_provider_request", request);
+  await b("before_provider_request", request);
+  await a("provider_stream_event", {
+    data: {
+      type: "response.output_item.added",
+      item: { type: "function_call", arguments: "private" },
+    },
+  });
+  await a("provider_stream_event", {
+    data: {
+      type: "response.incomplete",
+      response: {
+        status: "incomplete",
+        incomplete_details: { reason: "max_output_tokens" },
+        output: [{ type: "function_call", arguments: "private" }],
+      },
+    },
+  });
+  await a("message_end", {
+    message: { role: "assistant", stopReason: "length", content: [], usage: {} },
+  });
+  await b("before_provider_request", request);
+  await b("provider_stream_event", {
+    data: {
+      type: "response.failed",
+      response: { status: "failed", error: { message: "private" } },
+    },
+  });
+  await b("agent_end");
+  await b("session_shutdown");
+  const rows = traces();
+  expect(rows).toMatchObject([
+    { request: 2, providerStatus: "failed", end: "agent_end", events: 1 },
+    { request: 1, end: "superseded", events: 0 },
+    {
+      request: 1,
+      providerStatus: "incomplete",
+      incompleteReason: "max_output_tokens",
+      providerToolCalls: 1,
+      firstToolMs: expect.any(Number),
+      stopReason: "length",
+      toolCalls: 0,
+    },
+  ]);
+  expect(JSON.stringify(rows)).not.toContain("private");
+});

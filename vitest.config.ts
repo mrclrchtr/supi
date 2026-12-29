@@ -108,6 +108,7 @@ export default defineConfig({
       // Inside a Herdr app (herdr-core) terminal, SuPi drops title decorations too.
       HC_TERMINAL_ID: "",
       EXA_API_KEY: "",
+      SUPI_REVIEW_PROVIDER_TRACE: "",
     },
     // Give every test file its own Pi agent directory before subject modules load, so global
     // config reads and writes never touch the host's ~/.pi/agent.

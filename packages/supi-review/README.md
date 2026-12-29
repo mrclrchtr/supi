@@ -303,6 +303,9 @@ To reduce the cost, select smaller models for the default and profile overrides,
 
 ## Troubleshooting
 
+- **Diagnose slow or empty reviewer responses.** Enable SuPi Debug and start Pi with `SUPI_REVIEW_PROVIDER_TRACE=1 pi`. Run a normal review and query Debug with source `supi-review` and category `review-provider`. Each observed request produces one debug-level summary. Group by reviewer ID and order by request number. Compare the requested effort and output limit, HTTP and stream timings (milliseconds from request preparation), provider finish and Pi stop reason. Stream details cover OpenAI Responses and Chat Completions; missing fields mean unobserved, not zero. Timings include client and network delays, not just model work.
+  The trace excludes prompts, arguments, headers and response bodies. It uses Debug's bounded buffer and persists in the session only at `debug.persistLevel: "debug"`. Restart without the variable to stop capture.
+
 - **A reviewer fails with `ModelDeprecated`, model not found or access denied.** Check the configured model ID and your provider access. Replace a retired model with a supported one and run the review again. The report gives fixed advice for recognized errors without copying the provider’s message.
 - **Old review worktrees stay after a crash.** After the Pi session that started the review has ended, run `/supi-agent-cleanup`. It removes SuPi review and agent worktrees whose owner process has exited and leaves those of running sessions alone. It replaces `/supi-review-cleanup`.
 - **Reviewers search for missing dependencies.** Set **Bootstrap command** to your install command.
