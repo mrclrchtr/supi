@@ -21,6 +21,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { runReviewer } from "../../src/tool/review_run/runner.ts";
 import { prepareVerification } from "../../src/tool/review_run/verification-protocol.ts";
 import type { ReviewModelSelection, ReviewSnapshot } from "../../src/types.ts";
+import { finding } from "../helpers/review-fixtures.ts";
 
 const model: Model<"openai-completions"> = {
   id: "context-reviewer",
@@ -438,6 +439,16 @@ it.each(["continue", "verify", "continue twice"])(
       context = middle.context;
     }
     const cwd = await mkdtemp(join(root, "next-"));
+    const targets = [{ reference: "F1", carried: false, finding: finding("Old issue") }];
+    const accepted = [
+      {
+        reference: "F2",
+        disposition: "accepted" as const,
+        finding: finding("Known limitation"),
+        explanation: "Manual workaround",
+        authorization: "Owner approved the workaround.",
+      },
+    ];
     const verification =
       mode === "verify"
         ? prepareVerification({
@@ -445,7 +456,8 @@ it.each(["continue", "verify", "continue twice"])(
             model: reviewerModel,
             context: first.context,
             workspace: { dependencyBootstrapRan: false },
-            targets: [],
+            targets,
+            accepted,
             assignment: {
               task: invocation.task,
               scope: {},
@@ -466,7 +478,7 @@ it.each(["continue", "verify", "continue twice"])(
     const second = await runReviewer({
       ...invocation,
       cwd,
-      reconciliation: { targets: [] },
+      reconciliation: { targets, accepted },
       prompt: verification?.packet.prompt ?? "SECOND PACKET\nInspect the source.",
       packetHash: verification?.packet.packetHash ?? "d".repeat(64),
       verification,

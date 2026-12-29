@@ -36,6 +36,37 @@ describe("createIsolatedResourceLoader", () => {
     expect(loader.getAppendSystemPrompt()).toEqual([]);
   });
 
+  it("restores the current round once after compaction removes its message", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "supi-review-compaction-"));
+    roots.push(cwd);
+    const roundPrompt = `Verify in ${cwd}`;
+    const { resourceLoader } = createIsolatedChildResources(cwd, "protocol", cwd, { roundPrompt });
+    await resourceLoader.reload();
+    const extensions = resourceLoader.getExtensions().extensions;
+    const handlers = extensions.flatMap((extension) => extension.handlers.get("context") ?? []);
+    const summary = {
+      role: "compactionSummary",
+      summary: "Old workspace",
+      timestamp: 1,
+      tokensBefore: 50000,
+    };
+    const latest = { role: "user", content: "Recovery only", timestamp: 2 };
+    let messages: unknown[] = [summary, latest];
+    for (let request = 0; request < 2; request++) {
+      for (const handler of handlers) {
+        const result = (await handler({ type: "context", messages })) as
+          | { messages?: unknown[] }
+          | undefined;
+        messages = result?.messages ?? messages;
+      }
+      expect(messages).toEqual([
+        summary,
+        expect.objectContaining({ content: roundPrompt }),
+        latest,
+      ]);
+    }
+  });
+
   it("loads explicit codemode and headless inspection factories without ambient extensions", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "supi-review-codemode-project-"));
     const agentDir = mkdtempSync(join(tmpdir(), "supi-review-codemode-agent-"));

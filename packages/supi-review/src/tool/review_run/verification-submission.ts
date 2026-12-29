@@ -8,6 +8,7 @@ import type { ReviewerTaskInput } from "../../types.ts";
 import {
   createReviewRecoveryDeclineTool,
   deliverReviewSubmission,
+  invalidSubmission,
   REVIEW_CHILD_TOOL_SPECS,
   type ReviewRecoveryTerminalState,
 } from "./child-tools.ts";
@@ -138,7 +139,7 @@ export function verificationSubmissionTools(
   >({
     ...REVIEW_CHILD_TOOL_SPECS.submitReview,
     execute: async (id, args) => {
-      if (!Value.Check(parameters, args)) throw new Error("Invalid verification submission.");
+      if (!Value.Check(parameters, args)) throw invalidSubmission("verification", parameters, args);
       return deliverReviewSubmission(id, submission, normalize(args, context), terminal);
     },
   });

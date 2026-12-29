@@ -170,7 +170,7 @@ it.each([true, false])(
   async (strict) => {
     for (const findings of [[], [finding("New regression")]]) {
       const { tool, send } = reviewer();
-      const submit = (coverage: Record<string, unknown>) =>
+      const submit = (coverage: Record<string, unknown> | null) =>
         send(
           submissionArguments(tool, strict, {
             ...complete,
@@ -187,6 +187,8 @@ it.each([true, false])(
             }),
           }),
         );
+      if (strict)
+        await expect(submit(null)).rejects.toThrow(/Invalid verification submission.*coverage/i);
       await expect(submit({ ...complete.coverage, reason: "Not applicable" })).rejects.toThrow(
         /reason/i,
       );

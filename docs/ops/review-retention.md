@@ -1,6 +1,6 @@
 # Full review history costs (#963)
 
-**No routing rule yet.** The historical tasks are not matched pairs. Few first requests have positive cache-read counters. Neither a cache miss nor a quality advantage follows from this alone. Wait for [#968](https://github.com/mrclrchtr/supi/issues/968) and explicit provider, model, thinking, repetition, timing and budget approval before a paid comparison. No automatic retries. Keep mandatory integration reviews independent and complete.
+**No routing rule yet.** The historical tasks are not matched pairs. Few first requests have positive cache-read counters. Neither a cache miss nor a quality advantage follows from this alone. Use a build with [#968](https://github.com/mrclrchtr/supi/issues/968) and obtain explicit provider, model, thinking, repetition, timing and budget approval before a paid comparison. No automatic retries. Keep mandatory integration reviews independent and complete.
 
 ## Offline reproduction
 
@@ -46,7 +46,7 @@ Mixed models, unequal tasks and partial pricing: not subscription charges or com
 
 ### Mechanisms to isolate
 
-`reviewerProtocolPrompt` changes follow-up and reconciliation text and includes a frozen workspace path. `createAgentRunSessionManager` restores entries without the old session ID; Pi creates a new ID and its Codex adapter can pass that as `prompt_cache_key`. Provider transformations, tools, prefix matching, routing and lifetime can also matter. See [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) for model-specific behavior. No captured wire comparison or causal experiment here.
+In this pre-#968 baseline, follow-up instructions, reconciliation and the frozen workspace path changed the system prompt. Submission schemas also varied by round. [Offline request comparisons](review-pilot-report.md#first-request-after-a-review-checkpoint) now cover the shared tool declaration and the separate round message. Pi still creates a fresh session ID that its Codex adapter can pass as `prompt_cache_key`. The historical counters cannot establish whether prefix changes, routing, expiry or missing usage explain a given observation.
 
 ## Offline paired rehearsal
 

@@ -32,6 +32,9 @@ function reviewerRoundPrompt(invocation: ReviewerInvocation): string {
     invocation.verification
       ? "Submit focused coverage and reconciliation (an empty array if no targets)."
       : "Full assessment: submit criteriaCoverage, not focused coverage. Omit authorization and never use accepted. Omit reconciliation unless predecessor findings are listed.",
+    ...(invocation.reconciliation?.accepted?.length
+      ? ["Use reopened only to link new evidence against previously accepted limitations."]
+      : ["Omit reopened."]),
     ...(followUp
       ? [
           `This is a Review Follow-up. Preserved shared context remains binding caller context and its constraints still apply, but earlier messages, tool results, test claims in the restored history or shared context, and other historical observations are non-evidence for the current target: not current Target Evidence, and they do not establish current test results. Reassess the entire original Review Task against the current Reviewer Packet, including callers and regressions outside previously inspected lines, and submit Criteria Coverage for that full assignment. Before submitting during investigation (not Submission Recovery, which must not inspect), prove current Target Evidence even for unchanged files. ${CURRENT_TARGET_EVIDENCE_GUIDANCE}`,

@@ -48,15 +48,42 @@ export function createIsolatedChildResources(
       {
         name: "supi-review-round",
         factory(pi) {
-          let pending = options.roundPrompt;
+          if (!options.roundPrompt) return;
+          const round = {
+            customType: "review-round",
+            content: options.roundPrompt,
+            display: false,
+          };
+          let pending = true;
           pi.on("before_agent_start", (event) => {
             // Only change Pi's model-facing cwd section, never the tools' actual cwd.
             event.systemPromptOptions.sections.cwd =
               "Frozen Review Workspace (see current review round)";
             if (!pending) return;
-            const content = pending;
-            pending = undefined;
-            return { message: { customType: "review-round", content, display: false } };
+            pending = false;
+            return { message: round };
+          });
+          // Compaction can summarize the packet and its instructions mid-run. Restore only
+          // the contract, never historical evidence, ahead of any retained recovery prompt.
+          pi.on("context", ({ messages }) => {
+            const summary = messages[0];
+            if (summary?.role !== "compactionSummary") return;
+            if (
+              messages.some(
+                (message) =>
+                  message.role === "custom" &&
+                  message.customType === round.customType &&
+                  message.content === round.content,
+              )
+            )
+              return;
+            return {
+              messages: [
+                summary,
+                { role: "custom", ...round, timestamp: summary.timestamp },
+                ...messages.slice(1),
+              ],
+            };
           });
         },
       },

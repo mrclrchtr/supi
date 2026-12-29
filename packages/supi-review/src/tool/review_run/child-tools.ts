@@ -121,6 +121,20 @@ function normalizationOptions(options: { readonly reconciliation?: ReviewReconci
   return options.reconciliation ? { reconciliation: options.reconciliation } : {};
 }
 
+/** Explain the first round-specific constraint without replaying the submitted review. */
+export function invalidSubmission(
+  kind: "review" | "verification",
+  schema: Type.TSchema,
+  args: unknown,
+) {
+  const [error] = Value.Errors(schema, args);
+  const correction =
+    error.keyword === "boolean" && error.schemaPath.endsWith("/additionalProperties")
+      ? `omit ${error.instancePath} in this round`
+      : `${error.instancePath} ${error.message}`.trim();
+  return new Error(`Invalid ${kind} submission: ${correction}`);
+}
+
 /** Build the fixed structured delivery tool retained for one Reviewer Session. */
 export function createReviewSubmissionTool(
   submission: { value?: ReviewSubmission },
@@ -137,7 +151,7 @@ export function createReviewSubmissionTool(
   return defineTool<typeof reviewerToolSchema, ReviewSubmission | { reason: string }>({
     ...spec,
     execute: async (id, args) => {
-      if (!Value.Check(parameters, args)) throw new Error("Invalid review submission.");
+      if (!Value.Check(parameters, args)) throw invalidSubmission("review", parameters, args);
       const { verdict: _, ...normalized } = normalizeReviewSubmission(
         args as Parameters<typeof normalizeReviewSubmission>[0],
         normalizeOptions,

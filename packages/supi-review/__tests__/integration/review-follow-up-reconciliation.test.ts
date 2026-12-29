@@ -822,7 +822,7 @@ describe("Review Follow-up reconciliation", () => {
     expect(packet).not.toMatch(/predecessor findings/i);
     expect(packet).not.toContain("Reconcile each reference");
     await expect(submit(first.child, "Not a follow-up", [], [])).rejects.toThrow(
-      "Invalid review submission",
+      /Invalid review submission.*reconciliation/i,
     );
     inspectTarget(first.child);
     await submitSuccess(first.child, "FRESH REVIEW", [issue("Fresh finding")]);
