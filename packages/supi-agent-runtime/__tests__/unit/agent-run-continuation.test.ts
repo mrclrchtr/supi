@@ -128,6 +128,49 @@ describe("Agent Run finite continuation", () => {
     },
   );
 
+  it("discards queued steering left by a session-local abort before waiting for recovery", async () => {
+    const { session } = createHarness(mocks);
+    let queued = false;
+    let run: ReturnType<typeof startAgentRun>;
+    session.steer.mockImplementationOnce(async () => {
+      queued = true;
+      return "queued";
+    });
+    session.clearQueue.mockImplementation(() => {
+      queued = false;
+      return { steering: [], followUp: [] };
+    });
+    vi.spyOn(session, "pendingMessageCount", "get").mockImplementation(() => Number(queued));
+    // Fail deterministically instead of spinning forever if settlement waits on an orphaned queue.
+    let waits = 0;
+    session.waitForIdle.mockImplementation(async () => {
+      if (queued && ++waits > 2) throw new Error("Idle session cannot drain queued steering");
+    });
+    let steered: AgentRunSteerResult | undefined;
+    session.prompt.mockImplementationOnce(async (_prompt, options) => {
+      session.isStreaming = true;
+      options?.preflightResult?.("started");
+      steered = await run.steer("initial only");
+      session.isStreaming = false;
+      session.emit({ type: "agent_settled", aborted: true });
+    });
+    let recovered = false;
+    run = startAgentRun({
+      inputs: inputs(),
+      prompt: "review",
+      completionResolver: () => (recovered ? "done" : undefined),
+      continuation: {
+        maxTurns: 1,
+        resolveNext: () => {
+          recovered = !queued;
+          return { prompt: "Submit.", activeTools: ["submit_review"], thinkingLevel: "low" };
+        },
+      },
+    });
+    await expect(run.result).resolves.toMatchObject({ kind: "success", value: "done" });
+    expect(steered).toBe("queued");
+  });
+
   it("finishes initial steering before it starts recovery", async () => {
     const harness = createHarness(mocks);
     let run: ReturnType<typeof startAgentRun> | undefined;

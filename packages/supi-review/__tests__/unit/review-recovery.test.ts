@@ -617,9 +617,41 @@ describe("Reviewer Submission Recovery", () => {
       expect(step).toBeUndefined();
       return { kind: "failed", failureCode: "missing-structured-output", diagnostics };
     });
-    await expect(runReviewer({ ...invocation, recoveryModel })).resolves.not.toHaveProperty(
-      "submissionRecovery",
-    );
+    await expect(runReviewer({ ...invocation, recoveryModel })).resolves.toMatchObject({
+      submissionRecovery: {
+        guardTrigger: "text_after_submission",
+        status: "not-started",
+        attempts: [],
+      },
+    });
+  });
+
+  it("preserves guarded attempts and the pending model when a deadline interrupts recovery", async () => {
+    mocks.runIsolatedChild.mockImplementation(async (config) => {
+      config.declineHolder.guardTrigger = "duplicate_submission";
+      const request = { session: view(inspection()), initialFailureCode: "missing-completion" };
+      await config.continuation.resolveNext({ ...request, nextTurn: 1 });
+      config.continuation.onTurn({
+        turn: 1,
+        modelId: originalModel.canonicalId,
+        outcome: "provider-failed",
+        promptAccepted: true,
+      });
+      await config.continuation.resolveNext({ ...request, nextTurn: 2 });
+      return { kind: "timeout", timeoutMs: 1000, diagnostics };
+    });
+    await expect(
+      runReviewer({ ...invocation, recoveryModel, submissionRecoveryEnabled: false }),
+    ).resolves.toMatchObject({
+      kind: "timeout",
+      modelId: originalModel.canonicalId,
+      submissionRecovery: {
+        status: "interrupted",
+        guardTrigger: "duplicate_submission",
+        pendingModelId: recoveryModel.canonicalId,
+        attempts: [{ modelId: originalModel.canonicalId, outcome: "provider-failed" }],
+      },
+    });
   });
 
   it("does not recover after an early failure with no resolved fallback", async () => {

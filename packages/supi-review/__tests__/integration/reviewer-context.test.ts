@@ -283,6 +283,8 @@ it.each(["recover", "loop again", "cancel"])(
       prompt: "Inspect the source.",
       timeoutMs: 5000,
       signal: controller.signal,
+      captureContext: true,
+      projectTrusted: true,
       submissionRecoveryEnabled: false,
     });
     if (scenario === "cancel") {
@@ -294,6 +296,7 @@ it.each(["recover", "loop again", "cancel"])(
       expect(requests).toBe(3);
       expect(result).toMatchObject({
         kind: "failed",
+        interruption: expect.any(Object),
         submissionRecovery: {
           status: "exhausted",
           attempts: [{ modelId: reviewerModel.canonicalId }],

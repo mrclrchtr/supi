@@ -165,7 +165,7 @@ Every report includes these caveats, summarized here:
 
 - No recall: defects the Reviewers did not report are not observed.
 - No objective accuracy: parent confirmation and relevance are the containing Agent's judgments, not ground truth. The Agent may have written the code and may be biased.
-- No controlled comparison: user instructions, provider permissions and local model availability can change which slots run. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no recovery. Projects, modes, thinking levels, change sizes and verification policies also differ.
+- No controlled comparison: user instructions, provider permissions and local model availability can change which slots run. Primary teams can split profiles across tasks; each extra gets one inline task, no web or codemode tools and no fresh inspection retry. Only a submission guard interruption permits submission-only recovery, potentially with the configured recovery model. Projects, modes, thinking levels, change sizes and verification policies also differ.
 - Divergent feedback histories are never merged (see [Session branches and feedback divergence](#session-branches-and-feedback-divergence)).
 
 Missing completions, missing assessments, task failures and unknown relevance remain visible gaps; they are not zero latency, clean passes or negative judgments. The report does not rank models on one score or run additional reviewers.

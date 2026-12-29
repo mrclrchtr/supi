@@ -91,14 +91,22 @@ export class ReviewRecoveryPolicy {
   }
 
   /** Return recovery provenance after the runtime reaches its terminal outcome. */
-  result(): SubmissionRecovery | undefined {
-    if (this.#attempts.length === 0) return undefined;
+  result(interrupted = false): SubmissionRecovery | undefined {
+    const { guardTrigger } = this.options.terminal;
+    if (!guardTrigger && (interrupted || !this.#attempts.length)) return undefined;
+    const pending = this.#pendingAttempt;
+    if (interrupted)
+      return {
+        status: "interrupted",
+        guardTrigger,
+        attempts: [...this.#attempts],
+        ...(pending?.kind === "submission-recovery" ? { pendingModelId: pending.modelId } : {}),
+      };
+    if (!this.#attempts.length) return { status: "not-started", guardTrigger, attempts: [] };
     const declineReason = normalizeDeclineReason(this.options.terminal.reason);
     return {
       status: this.#status(declineReason),
-      ...(this.options.terminal.guardTrigger
-        ? { guardTrigger: this.options.terminal.guardTrigger }
-        : {}),
+      ...(guardTrigger ? { guardTrigger } : {}),
       attempts: this.#attempts.map((attempt) => ({ ...attempt })),
       ...(declineReason ? { declineReason } : {}),
     };

@@ -458,6 +458,7 @@ describe("review_run TUI", () => {
       ...completedResult(details.results[0]),
       submissionRecovery: {
         status: "succeeded",
+        guardTrigger: "duplicate_submission",
         attempts: [
           { modelId: "provider/unavailable", outcome: "model-switch-failed" },
           { modelId: "provider/recovery", outcome: "submitted" },
@@ -467,6 +468,12 @@ describe("review_run TUI", () => {
     const options = { expanded: false, isPartial: false };
     const report = renderRunResult({ details: { ...details, results: [task] } }, options, theme);
     const notice = renderReviewText(buildReviewCompletionNotice("batch", [task]), options, theme);
+    const expanded = renderRunResult(
+      { details: { ...details, results: [task] } },
+      { ...options, expanded: true },
+      theme,
+    );
+    expect(expanded.render(160).join("\n")).toContain("duplicate submission");
     for (const component of [report, notice]) {
       const output = component.render(160).join("\n");
       expect(output).toContain("provider/reviewer");

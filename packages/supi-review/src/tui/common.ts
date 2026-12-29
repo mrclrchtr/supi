@@ -17,6 +17,7 @@ import {
   type ReconciliationEntryFacts,
   reconciliationFacts,
 } from "../tool/review_run/format.ts";
+import { recoverySummary } from "../tool/review_run/recovery-format.ts";
 import { resumeHint } from "../tool/review_run/resume-selector.ts";
 import { formatReviewUsage } from "../tool/usage-format.ts";
 import type {
@@ -202,7 +203,9 @@ function appendSubmissionRecovery(
   const recovery = result.submissionRecovery;
   if (!recovery) return;
   container.addChild(new Spacer(1));
-  container.addChild(new Text(theme.fg("dim", `submission recovery: ${recovery.status}`), 1, 0));
+  container.addChild(
+    new Text(theme.fg("dim", `submission recovery: ${recoverySummary(recovery)}`), 1, 0),
+  );
   for (const attempt of recovery.attempts) {
     container.addChild(new Text(theme.fg("dim", `  ${attempt.modelId}: ${attempt.outcome}`), 1, 0));
   }

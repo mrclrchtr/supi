@@ -204,7 +204,9 @@ export interface NormalizedReviewSubmission extends ReviewSubmission {
 export interface SubmissionRecovery {
   /** First protocol violation observed during inspection or a recovery turn. */
   readonly guardTrigger?: "text_after_submission" | "duplicate_submission";
-  readonly status: "succeeded" | "declined" | "exhausted";
+  readonly status: "succeeded" | "declined" | "exhausted" | "interrupted" | "not-started";
+  /** Selected at interruption, not proof of provider access or billable usage. */
+  readonly pendingModelId?: string;
   readonly attempts: readonly SubmissionRecoveryAttempt[];
   readonly declineReason?: string;
 }

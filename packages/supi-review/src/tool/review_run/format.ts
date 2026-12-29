@@ -21,6 +21,7 @@ import { verificationBarrier } from "./batch-verification.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
+import { recoverySummary } from "./recovery-format.ts";
 import { resumeLines } from "./resume-info.ts";
 import { resumeHint } from "./resume-selector.ts";
 import { pendingReviewTasks } from "./structured.ts";
@@ -87,9 +88,7 @@ export function formatTargetDivergence(
 function appendSubmissionRecovery(lines: string[], result: ReviewTaskResult): void {
   const recovery = result.submissionRecovery;
   if (!recovery) return;
-  lines.push(`Submission recovery: ${recovery.status}`);
-  if (recovery.guardTrigger)
-    lines.push(`Submission guard: ${recovery.guardTrigger.replaceAll("_", " ")}`);
+  lines.push(`Submission recovery: ${recoverySummary(recovery)}`);
   for (const { modelId, outcome, usage } of recovery.attempts) {
     lines.push(`- ${modelId}: ${outcome}${usage ? ` (${formatReviewUsage(usage)})` : ""}`);
   }

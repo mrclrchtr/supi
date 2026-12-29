@@ -370,8 +370,9 @@ export async function runReviewer(
     },
     onProgress: invocation.onProgress,
   });
-  const recoveryProvenanceOmitted = outcome.kind === "canceled" || outcome.kind === "timeout";
-  const submissionRecovery = recoveryProvenanceOmitted ? undefined : recovery.result();
+  const stopped = outcome.kind === "canceled" || outcome.kind === "timeout";
+  const submissionRecovery = recovery.result(stopped);
+  const guardExhausted = terminal.guardTrigger && submissionRecovery?.status === "exhausted";
   const attempts = recovery.pilotObservation();
   if (recoveryObservation) recoveryObservation.recovery = attempts;
   traceSubmission(runDisplay, invocation, terminal, { outcome: outcome.kind, recovery: attempts });
@@ -385,7 +386,8 @@ export async function runReviewer(
   };
   if (
     !invocation.signal?.aborted &&
-    (outcome.kind === "timeout" || (outcome.kind === "failed" && recovery.interrupted))
+    (outcome.kind === "timeout" ||
+      (outcome.kind === "failed" && (recovery.interrupted || guardExhausted)))
   ) {
     const interruption = invocation.projectTrusted
       ? captureInspectionResume(invocation, outcome.context)

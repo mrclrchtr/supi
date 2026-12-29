@@ -564,9 +564,15 @@ export function startAgentRun<T>(options: StartAgentRunOptions<T>): AgentRunHand
       refreshUsage();
       publish();
     }
-    if (event.type !== "agent_settled" || aborting || terminal || finalizing) return;
+    if (event.type === "agent_settled") settlePrompt(event.aborted);
+  };
+
+  const settlePrompt = (aborted: boolean): void => {
+    if (aborting || terminal || finalizing) return;
     settledEventObserved = true;
     promptActive = false;
+    // A session-local abort skips Pi's queue drain. Idle steering cannot reach a later turn.
+    if (aborted) session?.clearQueue();
     publish();
   };
 
