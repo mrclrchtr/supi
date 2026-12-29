@@ -41,9 +41,23 @@ function traces() {
     includeRaw: true,
     allowRaw: true,
   });
-  for (const event of events) expect(event.rawData).toBeUndefined();
+  for (const event of events) {
+    expect(event.rawData).toBeUndefined();
+    // Live Debug must see the same fields as a persisted session, including zero counts.
+    expect(event.data).toStrictEqual(JSON.parse(JSON.stringify(event.data)));
+  }
   return events.map((event) => event.data);
 }
+
+it("does not start capture with Debug disabled even when enabled later in the request", async () => {
+  vi.stubEnv("SUPI_REVIEW_PROVIDER_TRACE", "1");
+  configureDebugRegistry({ enabled: false });
+  const emit = await reviewer();
+  await emit("before_provider_request", { payload: {} });
+  configureDebugRegistry({ enabled: true });
+  await emit("agent_end");
+  expect(traces()).toEqual([]);
+});
 
 it("requires explicit opt-in and compares empty Responses output with Pi's stop without storing content", async () => {
   configureDebugRegistry({ enabled: true, agentAccess: "raw" });
@@ -175,6 +189,7 @@ it("distinguishes HTTP retries and streamed tool calls from an aborted Pi comple
   await emit("provider_stream_event", {
     data: { choices: [{ delta: { reasoning_content: "private" } }] },
   });
+  await emit("provider_stream_event", { data: { choices: [{ delta: { content: "private" } }] } });
   await emit("provider_stream_event", {
     data: {
       choices: [
@@ -202,7 +217,8 @@ it("distinguishes HTTP retries and streamed tool calls from an aborted Pi comple
       httpResponses: 2,
       firstHttpStatus: 429,
       httpStatus: 200,
-      events: 3,
+      events: 4,
+      firstTextMs: expect.any(Number),
       providerOutput: 21,
       firstReasoningMs: expect.any(Number),
       firstToolMs: expect.any(Number),
@@ -225,6 +241,12 @@ it("keeps terminal provider facts distinct from Pi and flushes unfinished attemp
   const request = { payload: { reasoning: { effort: "private" }, max_output_tokens: "private" } };
   await a("before_provider_request", request);
   await b("before_provider_request", request);
+  await a("provider_stream_event", {
+    data: { type: "response.reasoning_text.delta", delta: "private" },
+  });
+  await a("provider_stream_event", {
+    data: { type: "response.output_text.delta", delta: "private" },
+  });
   await a("provider_stream_event", {
     data: {
       type: "response.output_item.added",
@@ -261,6 +283,8 @@ it("keeps terminal provider facts distinct from Pi and flushes unfinished attemp
       request: 1,
       providerStatus: "incomplete",
       incompleteReason: "max_output_tokens",
+      firstReasoningMs: expect.any(Number),
+      firstTextMs: expect.any(Number),
       providerToolCalls: 1,
       firstToolMs: expect.any(Number),
       stopReason: "length",

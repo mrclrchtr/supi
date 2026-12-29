@@ -145,7 +145,11 @@ export function registerProviderTrace(pi: ExtensionAPI, identity?: TraceIdentity
       level: "debug",
       category: "review-provider",
       message: "Reviewer provider request",
-      data: { ...trace, durationMs: elapsed(), end },
+      data: {
+        ...Object.fromEntries(Object.entries(trace).filter(([, value]) => value !== undefined)),
+        durationMs: elapsed(),
+        end,
+      },
     });
     trace = undefined;
   }
