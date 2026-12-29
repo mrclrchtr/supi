@@ -192,6 +192,38 @@ it.each(["foreground", "background"])(
   },
 );
 
+it("previews optional Standards advice and links the full summary without requesting a fix", () => {
+  const advice = "Optional judgement call: possible Primitive Obsession in report.ts:12.";
+  const summary = `${advice}\n${"Other observations. ".repeat(20)}\nThe null sentinel is documented.`;
+  const standards = { id: "quality", mode: "change" as const, profile: "standards" };
+  const built = buildRunResult(
+    {
+      kind: "completed",
+      details: {
+        ...details,
+        review: { tasks: [standards] },
+        results: [{ ...result, taskId: standards.id, mode: standards.mode, summary }],
+      },
+    },
+    "verify-and-fix",
+    "/repo",
+  );
+  const report = built.content[0]?.type === "text" ? built.content[0].text : "";
+  expect(report).toContain(advice);
+  expect(report).not.toContain("The null sentinel is documented.");
+  expect(report).not.toContain("Post-Review Policy");
+  const range = report.match(/offset=(\d+) limit=(\d+)/);
+  expect(range).not.toBeNull();
+  const start = Number(range?.[1]) - 1;
+  const full = readFileSync(built.details.output.fullOutputPath ?? "", "utf8");
+  expect(
+    full
+      .split("\n")
+      .slice(start, start + Number(range?.[2]))
+      .join("\n"),
+  ).toBe(summary);
+});
+
 it("keeps the file accessible and discloses an oversized index even without findings", () => {
   const paths = Array.from({ length: 600 }, (_, i) => `src/${"長".repeat(40)}/${i}.ts`);
   const built = buildRunResult(

@@ -120,7 +120,9 @@ Each full assessment gets its own verdict. [Fix Verification](#fix-verification)
 
 For both short and long reports, `review_run` and `agent_result` show the agent a compact overview, including for partial results. It lists each finding separately, with blockers first, then by file and line. Each entry shows the title, location when available, blocking status, impact, effort and confidence. `[taskId#position]` identifies the finding in the task's original order, not its place in the overview. A reference such as `F2`, when present, is for follow-ups.
 
-The full file includes task summaries, reconciliation reasons and verification evidence omitted from the overview. The agent uses `read` with the report path and the finding's line range (`offset` starts at 1; `limit` counts lines) to get the full explanation. The overview says if it cannot list all findings. If the file cannot be written, the agent gets the report inline instead, with a warning if it was cut short. The same verification rules apply in all cases.
+The built-in `standards` profile puts optional design advice at the start of the task summary. The overview previews the summary for `standards` change reviews and links to its full text. Advice alone does not count as a finding or trigger a fix. A concrete problem or a rule violation can still warrant a fix even if it does not block acceptance.
+
+The full file includes task summaries, reconciliation reasons and verification evidence. The agent uses `read` with the report path and the summary or finding's line range (`offset` starts at 1; `limit` counts lines) to get the full explanation. The overview says if it cannot list all findings. If the file cannot be written, the agent gets the report inline instead, with a warning if it was cut short. The same verification rules apply in all cases.
 
 When a review has findings, the agent asks you what to verify or fix. Change this with **After review** (see [Settings](#settings)). A direct instruction from you always has priority.
 

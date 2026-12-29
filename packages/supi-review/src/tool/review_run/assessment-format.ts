@@ -110,15 +110,26 @@ function appendFullScope(
   }
 }
 
-/** Expanded history includes older acceptances and reopenings, never authorization quotes. */
-export function assessmentDetails(
+/** Count physical lines, including embedded newlines in reviewer-supplied text. */
+export function lineCount(lines: string[]): number {
+  return lines.reduce((count, line) => count + line.split("\n").length, 0);
+}
+
+/** Preview Standards advice without turning summary text into indexed findings. */
+export function appendAssessmentDetails(
+  lines: string[],
+  overview: string[],
   result: CompletedTask,
-  view: "full" | "index" = "full",
-): string[] {
-  const lines: string[] = [];
-  if (result.assessment === "verification" && view === "full")
-    appendFullScope(lines, result.coverage);
-  return [...lines, ...assessmentHistory(result, view)];
+  profile: string | undefined,
+): void {
+  if (result.assessment === "verification") appendFullScope(lines, result.coverage);
+  lines.push(...assessmentHistory(result), "");
+  overview.push(...assessmentHistory(result, "index"));
+  if (result.mode === "change" && profile === "standards") {
+    const range = `offset=${lineCount(lines) + 1} limit=${lineCount([result.summary])}`;
+    overview.push(`Summary: ${preview(result.summary)} · ${range}`);
+  }
+  lines.push(result.summary);
 }
 
 /** Acceptance and reopening history independent of the report's scope previews. */

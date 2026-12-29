@@ -16,7 +16,7 @@ import type {
 } from "../../types.ts";
 import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
-import { assessmentDetails, assessmentOverview } from "./assessment-format.ts";
+import { appendAssessmentDetails, assessmentOverview, lineCount } from "./assessment-format.ts";
 import { verificationBarrier } from "./batch-verification.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
@@ -192,11 +192,6 @@ interface IndexedFinding {
   row: string;
 }
 
-/** Count physical lines, including embedded newlines in reviewer-supplied text. */
-function lineCount(lines: string[]): number {
-  return lines.reduce((count, line) => count + line.split("\n").length, 0);
-}
-
 function compareFindings(a: IndexedFinding, b: IndexedFinding): number {
   const priority = Number(b.finding.blocksAcceptance) - Number(a.finding.blocksAcceptance);
   if (priority) return priority;
@@ -277,18 +272,16 @@ function taskHeader(result: ReviewTaskResult): string[] {
 
 function appendTaskResult(
   lines: string[],
-  overview: string[],
   index: IndexedFinding[],
   result: ReviewTaskResult,
-): void {
-  const header = taskHeader(result);
-  lines.push(...header);
-  overview.push(...header);
-  if (result.status !== "completed") return;
+  profile: string | undefined,
+): string[] {
+  const overview = taskHeader(result);
+  lines.push(...overview);
+  if (result.status !== "completed") return overview;
   const stableReferences = findingReferences(result);
   const history = reconciliationFacts(result, stableReferences);
-  overview.push(...assessmentDetails(result, "index"));
-  lines.push(...assessmentDetails(result), "", result.summary);
+  appendAssessmentDetails(lines, overview, result, profile);
   appendCurrentFindings(lines, result, index, stableReferences);
   if (history.length) {
     lines.push("", "Predecessor reconciliation:");
@@ -300,6 +293,7 @@ function appendTaskResult(
       if (fact.disposition === "unverified") overview.push(fact.explanation);
     }
   }
+  return overview;
 }
 
 /** Render the actual frozen endpoints, not requested revisions or the current checkout. */
@@ -379,7 +373,7 @@ export function formatReviewDelivery(
   const index: IndexedFinding[] = [];
   for (const task of details.review.tasks) {
     const result = details.results.find((candidate) => candidate.taskId === task.id);
-    if (result) appendTaskResult(lines, sections, index, result);
+    if (result) sections.push(...appendTaskResult(lines, index, result, task.profile));
     else if (options.running) {
       const pending = ["", `## ${task.id}`, `Review Mode: ${task.mode}`, "Status: running"];
       lines.push(...pending);

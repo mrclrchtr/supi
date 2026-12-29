@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- Standards reviews now show optional design advice in the summary instead of reporting it as a finding. The overview previews the summary so you can see the advice without triggering an automatic fix.
+
 - Diagnose slow or empty OpenCode Go reviewer responses with `SUPI_REVIEW_PROVIDER_TRACE=1` and SuPi Debug. Request summaries compare provider timings, output limits and completion signals with Pi's result without storing message content. Match submission traces to see whether the reviewer generated a call, the tool ran, or recovery was attempted.
 
 - Reviewers no longer receive conflicting instructions to omit fields that strict tool schemas require them to set to `null`.
