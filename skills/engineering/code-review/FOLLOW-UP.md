@@ -2,7 +2,7 @@
 
 Blockers require independent verification of the fix, evidence they don't apply, or explicit user acceptance of the risk. Passing tests alone is insufficient.
 
-Judge the entire delta, not finding severity. Reuse prior reviews for bounded fixes. When findings repeat a failure pattern, address the root cause and add systematic regression coverage before reviewing again. Behavior changes beyond the bounded fix require independent review. Purely editorial fixes need only local checks if no review obligations remain.
+Judge the entire delta, not finding severity. Reuse prior reviews for bounded fixes. When findings repeat a failure pattern, address the root cause and add systematic regression coverage before reviewing again.
 
 ## Choose the scope
 
@@ -17,7 +17,7 @@ If another review is needed, state the previous and proposed targets (base, tip 
    - **All axes of one Review:** Copy `followUpId` from its foreground or collected report into `tasks: [{ verify: { followUpId: "fixcheck-…", dispositions: [{ taskId: "standards", ref: "F1", status: "fixed", reason: "Validate before pagination." }] } }]`. This must be the only task. Set the new `target` at the top level. Omit unknown claims; identify each by task and reference. If the report gives `verificationUnavailable` or the handle fails, report why. Never retry with fewer axes, substitute a replay ID or regroup tasks after a resume.
    - **Individual change task:** Use `tasks: [{ verify: { conversationId } }]`, including for **States**. `state` tasks are full-only. Pass known claims inside `verify.dispositions`, e.g. `[{ ref: "F1", status: "fixed", reason: "Validate before pagination." }]`.
 
-2. **If another review is required, use a full review** when scope, requirements or risk materially change, the safeguards above fail, or instructions require a full or independent review. Start fresh for independence or a changed base or assignment. For an explicit same-reviewer reassessment of a compatible assignment, use `tasks: [{ continue: { conversationId } }]`. `continue` always reassesses the entire original assignment, even after partial results.
+2. **Use a full review** if a focused follow-up is ineligible or project instructions require a full or independent review. For behavior changes beyond the bounded fix, use an independent reviewer. Start fresh for independence or a changed base or assignment. For an explicit same-reviewer reassessment of a compatible assignment, use `tasks: [{ continue: { conversationId } }]`. `continue` always reassesses the entire original assignment, even after partial results.
 
 For both forms of `verify`, keep the original `from` across repeated amends and descendant commits: after A→B and verification at C, check C→D in the context of A→D. Check affected callers and dependencies even outside edited lines, regressions and changed criteria. Cite authorization for `accepted`. Claims are context, not proof or assignment edits. On `full_review_required`, preserve blockers and open obligations and ask whether to run a full review. Never bypass escalation with another verification or fix diff.
 
