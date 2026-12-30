@@ -174,6 +174,16 @@ function settleReviewTask(
   return taskResult;
 }
 
+const secondOpinionBrief = `## Second opinion v1
+
+Review the change for correctness, requirement violations and concrete maintainability problems. Consider regressions, state transitions and failure paths where relevant.
+
+Prioritize material risks. Support each finding with concrete evidence from the change.
+
+Submit once the relevant risks and requirements are assessed. No findings is a valid outcome.
+
+## Change-specific context`;
+
 /** Run all caller-defined tasks concurrently against one already-frozen Review Workspace. */
 export async function executeReviewTasks(
   execution: PreparedReview,
@@ -196,9 +206,20 @@ export async function executeReviewTasks(
         task.id,
       );
       const { packetWorkspace, indexedInstructionPaths } = taskPacketWorkspace(execution, task);
+      // Add the brief only to the frozen packet, outside the caller's instruction budget.
+      const packetTask = request.secondOpinion
+        ? { ...task, instructions: `${secondOpinionBrief}\n${task.instructions}` }
+        : task;
       const packet =
         execution.verifications?.get(task.id)?.packet ??
-        buildReviewPacket(snapshot, review, scope, task, { canonicalId: modelId }, packetWorkspace);
+        buildReviewPacket(
+          snapshot,
+          review,
+          scope,
+          packetTask,
+          { canonicalId: modelId },
+          packetWorkspace,
+        );
       const packetBytes = Buffer.byteLength(packet.prompt, "utf8");
       const startedAt = Date.now();
       const debugSummary = (

@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- Second opinions now share a standard review brief. Use the instructions for change-specific requirements and risks.
+
 - Standards reviews now show optional design advice in the summary instead of reporting it as a finding. The overview previews the summary so you can see the advice without triggering an automatic fix.
 - Reviews now interrupt extra text or duplicate submissions after `submit_review` starts. With inspection evidence, even second opinions can retry submission automatically. A configured **Recovery model** can receive the history and incur charges if the original model cannot submit.
 
