@@ -97,13 +97,13 @@ it("launches the same assignment in separately collectible batches linked to the
   });
   await waitForReviewers(current, 3);
   const prompts = current.children.map((c) => c.session.prompt.mock.calls[0][0]);
-  const opinions = prompts.filter((p) => p.includes("## Second opinion v1"));
-  expect(opinions).toHaveLength(2);
-  for (const prompt of opinions) {
-    expect(prompt).toContain("## Change-specific context\nLook for missing safeguards.");
-    expect(prompt).toContain("tracked.txt");
+  const context = "Look for missing safeguards.";
+  expect(prompts.filter((p) => p.includes(context))).toHaveLength(2);
+  for (const prompt of prompts) {
+    const isOpinion = prompt.includes(context);
+    expect(prompt.match(/^## Second opinion v1$/gm) ?? []).toHaveLength(isOpinion ? 1 : 0);
+    if (isOpinion) expect(prompt).toContain("tracked.txt");
   }
-  expect(prompts.filter((p) => p.includes("Look for missing safeguards."))).toEqual(opinions);
   const starts = pilotRecords(current.manager.getBranch()).filter((r) => r.kind === "review-start");
   expect(starts[0]).toMatchObject({ selectedSlots: [4, 1] });
   for (const extra of extras) {
