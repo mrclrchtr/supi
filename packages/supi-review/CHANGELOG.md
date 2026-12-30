@@ -2,6 +2,7 @@
 
 ## [23.1.0]
 
+- States reviews now compare the combinations of fields a writer can produce with those a reader accepts and group examples of the same defect into one finding.
 - Second opinions now share a standard review brief. Use the instructions for change-specific requirements and risks.
 
 - Standards reviews now show optional design advice in the summary instead of reporting it as a finding. The overview previews the summary so you can see the advice without triggering an automatic fix.
