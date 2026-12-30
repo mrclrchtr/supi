@@ -189,7 +189,7 @@ export function assembleReviewStoredResults(
       );
     }
     const stored =
-      result.status === "failed" || result.status === "timeout"
+      result.status !== "completed"
         ? interruptedResult(result, plan, checkpoints)
         : storedTaskResult(result, plan, checkpoints.capture);
     const resumedFrom = checkpoints.continuation?.resume?.resumeId;
@@ -200,7 +200,7 @@ export function assembleReviewStoredResults(
 }
 
 function interruptedResult(
-  result: Extract<ReviewTaskResult, { status: "failed" | "timeout" }>,
+  result: Exclude<ReviewTaskResult, { status: "completed" }>,
   plan: ReviewCheckpointPlan,
   assembly: ReviewCheckpointAssembly,
 ): ReviewStoredTaskResult {
@@ -208,7 +208,7 @@ function interruptedResult(
   const { taskId } = result;
   const inspection = capture.interruptions?.get(taskId);
   if (!inspection) {
-    return result.status === "timeout" && !result.resumeUnavailable
+    return result.status !== "failed" && !result.resumeUnavailable
       ? { ...result, resumeUnavailable: "No usable inspection context. Start a fresh review." }
       : result;
   }

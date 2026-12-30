@@ -139,7 +139,7 @@ const result = Type.Union([
     closed,
   ),
   Type.Object({ ...interrupted, status: Type.Literal("timeout"), timeoutMs: count }, closed),
-  Type.Object({ ...settled, status: Type.Literal("canceled") }, closed),
+  Type.Object({ ...interrupted, status: Type.Literal("canceled") }, closed),
 ]);
 
 const report = {

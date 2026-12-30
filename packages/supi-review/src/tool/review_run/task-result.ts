@@ -52,16 +52,14 @@ export function toTaskResult(
   if (result.kind === "failed") {
     return { status: "failed", ...identity, ...failureDetails(result) };
   }
-  if (result.kind === "canceled") {
-    return { status: "canceled", ...identity, diagnostics: result.diagnostics };
-  }
-  return {
-    status: "timeout",
+  const stopped = {
     ...identity,
-    timeoutMs: result.timeoutMs,
-    ...(result.resumeUnavailable && { resumeUnavailable: result.resumeUnavailable }),
     diagnostics: result.diagnostics,
+    ...(result.resumeUnavailable && { resumeUnavailable: result.resumeUnavailable }),
   };
+  return result.kind === "canceled"
+    ? { status: "canceled", ...stopped }
+    : { status: "timeout", timeoutMs: result.timeoutMs, ...stopped };
 }
 
 /** Build a failed Review Task result when the Reviewer runner throws unexpectedly. */

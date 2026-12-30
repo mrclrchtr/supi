@@ -46,7 +46,7 @@ function publicFinding({
   };
 }
 
-function publicResume(task: Extract<ReviewTaskResult, { status: "failed" | "timeout" }>) {
+function publicResume(task: Exclude<ReviewTaskResult, { status: "completed" }>) {
   return {
     ...(task.resumeId && { resumeId: task.resumeId }),
     ...(task.resumeUnavailable && { resumeUnavailable: task.resumeUnavailable }),
@@ -72,7 +72,7 @@ function publicTask(task: ReviewTaskResult) {
       ? { ...identity, status, timeoutMs: task.timeoutMs, ...resume }
       : { ...identity, status, failureCode: task.failureCode, ...resume };
   }
-  if (status === "canceled") return { ...identity, status };
+  if (status === "canceled") return { ...identity, status, ...publicResume(task) };
   const { criteriaCoverage, conversationId, checkpointUnavailable, findingReferences } = task;
   const completed = {
     ...identity,

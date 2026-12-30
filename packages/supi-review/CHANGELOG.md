@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- You can now resume a reviewer stopped in `/agents` or with `agent_cancel` if it already received usable evidence. This includes second opinions.
+
 - States reviews now compare the combinations of fields a writer can produce with those a reader accepts and group examples of the same defect into one finding.
 - Second opinions now share a standard review brief. Use the instructions for change-specific requirements and risks.
 

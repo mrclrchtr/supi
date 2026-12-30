@@ -1,5 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { getAgentRunRegistry } from "@mrclrchtr/supi-agent-runtime/api";
 import { getTool } from "@mrclrchtr/supi-test-utils";
 import type { BackgroundHarness, ControlledChild } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +55,7 @@ async function interrupt(child: ControlledChild, error = outage) {
 
 function resume(
   result: Record<string, unknown> | undefined,
-  status: "failed" | "timeout" = "failed",
+  status: "failed" | "timeout" | "canceled" = "failed",
 ) {
   expect(result).toMatchObject({ status, resumeId: expect.any(String) });
   expect(result).not.toHaveProperty("verdict");
@@ -310,14 +311,40 @@ describe("Interrupted Review Tasks", () => {
     expect(result).not.toHaveProperty("interruption");
   });
 
-  it("does not save a deliberately canceled second opinion even with delivered evidence", async () => {
+  it("resumes a second opinion canceled with agent_cancel from its delivered evidence", async () => {
     const { current, child, batchId } = await startSecondOpinion();
-    inspectTarget(child);
+    inspectTarget(child, "tracked.txt", "PRIVATE READ RESULT");
     await current.invoke("agent_cancel", { batchId });
-    const result = resultsOf(await current.invoke("agent_result", { batchId, wait: true }))[0];
-    expect(result).toMatchObject({ status: "canceled" });
-    expect(result).not.toHaveProperty("resumeId");
-    expect(result).not.toHaveProperty("interruption");
+    const report = await current.invoke("agent_result", { batchId, wait: true });
+    const params = resume(resultsOf(report)[0], "canceled");
+    const { resumeId } = params.tasks[0].resume;
+    expect(text(report)).toContain(resumeId);
+    expect(report.structuredContent).toMatchObject({ results: [{ status: "canceled", resumeId }] });
+    const next = await startReview(current, params, 1);
+    expect(restoreMessages(next.child)).toContain("PRIVATE READ RESULT");
+    await submitSuccess(next.child);
+    expect(resultsOf(await next.pending)[0]).toMatchObject({
+      status: "completed",
+      resumedFrom: resumeId,
+    });
+  });
+
+  it("resumes a primary reviewer stopped by the user in /agents", async () => {
+    harness = await reviewHarness(sdk);
+    const first = await startReview(harness, { tasks: [stateTask()] }, 0);
+    inspectTarget(first.child);
+    const registry = getAgentRunRegistry(harness.pi);
+    const run = registry.snapshot().runs.find((entry) => entry.taskId === "state");
+    if (!run) throw new Error("Missing active reviewer");
+    await expect(registry.stop(run.runKey)).resolves.toBe("accepted");
+    const params = resume(resultsOf(await first.pending)[0], "canceled");
+    const next = await startReview(harness, params, 1);
+    restoreMessages(next.child);
+    await submitSuccess(next.child);
+    expect(resultsOf(await next.pending)[0]).toMatchObject({
+      status: "completed",
+      verdict: "pass",
+    });
   });
 
   it("restores delivered absolute-path evidence in a new workspace without a second read", async () => {

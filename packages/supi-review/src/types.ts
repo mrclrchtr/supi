@@ -438,10 +438,10 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
         /** Safe, actionable reason for a terminal failure, such as missing Target Evidence. */
         failureReason?: string;
       })
-    | {
+    | (ReviewResumeAvailability & {
         status: "canceled";
         diagnostics: ChildFailureDiagnostics;
-      }
+      })
     | (ReviewResumeAvailability & {
         status: "timeout";
         timeoutMs: number;

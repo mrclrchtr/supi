@@ -45,8 +45,7 @@ function deliveryResult(
   if (decision === "include") return result;
   const repeat = withoutReviewCheckpoint(result);
   if (result.interruption) {
-    if (decision === "repeat" || (repeat.status !== "failed" && repeat.status !== "timeout"))
-      return repeat;
+    if (decision === "repeat" || repeat.status === "completed") return repeat;
     const { resumeId: _id, ...unavailable } = repeat;
     return {
       ...unavailable,

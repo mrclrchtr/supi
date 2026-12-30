@@ -55,7 +55,7 @@ function readReviewEntry(entry: SessionEntry) {
 
 function deliveredResumeId(result: Record<string, unknown>) {
   if (
-    (result.status === "failed" || result.status === "timeout") &&
+    (result.status === "failed" || result.status === "timeout" || result.status === "canceled") &&
     typeof result.resumeId === "string" &&
     isRecord(result.interruption)
   )

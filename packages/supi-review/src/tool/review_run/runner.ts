@@ -384,11 +384,8 @@ export async function runReviewer(
     ...observedResultFields(observation),
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };
-  if (
-    !invocation.signal?.aborted &&
-    (outcome.kind === "timeout" ||
-      (outcome.kind === "failed" && (recovery.interrupted || guardExhausted)))
-  ) {
+  const interruptedFailure = outcome.kind === "failed" && (recovery.interrupted || guardExhausted);
+  if (stopped || (interruptedFailure && !invocation.signal?.aborted)) {
     const interruption = invocation.projectTrusted
       ? captureInspectionResume(invocation, outcome.context)
       : undefined;
