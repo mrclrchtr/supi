@@ -6,7 +6,9 @@ Judge the entire delta, not finding severity. Reuse prior reviews for bounded fi
 
 ## Choose the scope
 
-Before repeating a review, state the previous and proposed targets (base, tip and uncommitted changes), material differences and why you chose the following scope:
+**A clean rebase alone does not require another review.** Distinguish task edits from base changes. Repeat a review only if the task edits or explicit instructions require it, or changes on the new base introduce a concrete risk to the reviewed behavior. Prefer verifying bounded fixes before rebasing.
+
+If another review is needed, state the previous and proposed targets (base, tip and uncommitted changes), material differences and why you chose the following scope:
 
 1. **Prefer focused follow-ups for bounded fixes.** Every applicable axis must have completed previously (even with findings). Require an unchanged base, requirements and assignment, and a nonempty delta with bounded impact. Match the last clean reviewed snapshot to one of these commit relationships, then choose a verification method:
    - **Ancestor:** It exactly matched a commit ancestral to HEAD. Include staged, unstaged and untracked changes. Only on this path, without a checkpoint and under the same safeguards, start a fresh review with the exact previous tip as `from`. This assesses the fix diff in full, not the integration target.
