@@ -264,10 +264,12 @@ function taskHeader(result: ReviewTaskResult): string[] {
     lines.push(`Criteria coverage: incomplete — ${result.criteriaCoverage.reason}`);
   }
   if (result.obligations?.length) {
+    const carry =
+      result.conversationId && !verificationBarrier(result)
+        ? " A follow-up fix check inherits them."
+        : "";
     lines.push(
-      needsFreshAssessment(result) && verificationBarrier(result)
-        ? `Unverified obligations: ${result.obligations.length}. Include these explicitly in the fresh review.`
-        : `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
+      `Unverified obligations: ${result.obligations.length}.${carry} Include them explicitly in any fresh review.`,
     );
   }
   return lines;

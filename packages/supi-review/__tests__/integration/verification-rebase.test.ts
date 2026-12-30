@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import { readSavedReviewConversations } from "../../src/tool/review_run/checkpoint-record.ts";
-import { finding, reviewHarness } from "../helpers/background-review.ts";
+import { finding, fullReport, reviewHarness, text } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
 import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
 
@@ -29,6 +29,13 @@ const {
   verificationBaseline,
   waitForChild,
 } = createReviewFollowUpHelpers(sdk);
+
+function expectExplicitCarry(report: Awaited<ReturnType<BackgroundHarness["invoke"]>>) {
+  for (const output of [text(report), fullReport(report)]) {
+    expect(output).toMatch(/Unverified obligations: 1.*explicitly.*fresh review/i);
+    expect(output).not.toContain("carried into the next Review Follow-up");
+  }
+}
 
 async function reviewed() {
   const current = await reviewHarness(sdk, {}, { persistentParent: true });
@@ -66,7 +73,9 @@ it("separates upstream edits from fixes and keeps the original full review acros
   expect(replay.fixes).toContain("+corrected");
   expect(replay.fixes).not.toContain("upstream only");
   inspectTarget(child, "tracked.txt", "corrected\n");
-  await submitVerification(child, {});
+  await submitVerification(child, {
+    findings: [{ ...finding, title: "Check the caller", blocksAcceptance: false }],
+  });
   child.finish("Checked the correction.");
   const delivered = await pending;
   expect(resultsOf(delivered)[0]).toMatchObject({
@@ -95,9 +104,16 @@ it("separates upstream edits from fixes and keeps the original full review acros
   );
   expect(follow.child.session.prompt.mock.calls[0]?.[0]).toContain(`git diff --cached ${to} --`);
   inspectTarget(follow.child, "tracked.txt", "follow-on\n");
-  await submitVerification(follow.child, { reconciliation: [] });
+  await submitVerification(follow.child, {
+    reconciliation: [{ reference: "F2", disposition: "unverified", explanation: "Missing caller" }],
+  });
   follow.child.finish("Checked follow-on.");
-  expect((await follow.pending).details.workspaceReceipt).toMatchObject({ fromCommit: from });
+  const later = await follow.pending;
+  expect(later.details.workspaceReceipt).toMatchObject({ fromCommit: from });
+  expect(resultsOf(later)[0]).toMatchObject({ outcome: "incomplete" });
+  expect(text(later)).toContain("verify:");
+  expect(text(later)).toMatch(/fix check inherits/i);
+  expectExplicitCarry(later);
 });
 
 it("stops before dispatch on an empty replay, a conflict, changed instructions or missing batch evidence", async () => {
@@ -155,9 +171,9 @@ it.each(["incomplete", "escalation", "interruption"])(
     put("order.js", order("wrong"));
     git(cwd, "add", "order.js");
     git(cwd, "commit", "-am", "Order");
-    const run = (from: string, tasks: unknown[]) =>
+    const run = (from: string, tasks: unknown[], mode = "foreground") =>
       current.invoke("review_run", {
-        mode: "foreground",
+        mode,
         target: { committed: { from, to: git(cwd, "rev-parse", "HEAD") } },
         tasks,
       });
@@ -183,14 +199,14 @@ it.each(["incomplete", "escalation", "interruption"])(
     put("order.js", order("fixed"));
     git(cwd, "add", "order.js");
     git(cwd, "commit", "-m", "Fix name");
-    const next = run(from, tasks);
+    const next = run(from, tasks, scenario === "escalation" ? "background" : "foreground");
     if (scenario === "incomplete") {
       await expect(next).rejects.toThrow(/full review required/i);
       expect(current.children).toHaveLength(2);
       return;
     }
-    const interrupted = await waitForChild(current, 3, next);
     if (scenario === "interruption") {
+      const interrupted = await waitForChild(current, 3, next);
       const peer = current.children[2];
       inspectTarget(peer, "order.js", order("fixed"));
       await submitVerification(peer, {});
@@ -207,6 +223,8 @@ it.each(["incomplete", "escalation", "interruption"])(
       await expect(run(from, tasks)).rejects.toThrow(/stale/i);
       return;
     }
+    const { batchId } = (await next).details;
+    await waitForChild(current, 3);
     for (const child of current.children.slice(2)) {
       const prompt = child.session.prompt.mock.calls[0]?.[0];
       expect(prompt).toContain("cents / 100");
@@ -231,17 +249,22 @@ it.each(["incomplete", "escalation", "interruption"])(
             },
       );
       child.finish();
+      if (child === current.children[2]) {
+        await vi.waitFor(() => expect(child.runtime.dispose).toHaveBeenCalled());
+        const early = await current.invoke("agent_result", { batchId });
+        expect(early.details.complete).toBe(false);
+        expectExplicitCarry(early);
+        expect(text(early)).not.toMatch(/fix check inherits/i);
+      }
     }
-    const delivered = await next;
+    const delivered = await current.invoke("agent_result", { batchId, wait: true });
     for (const result of resultsOf(delivered)) {
       expect(result).toMatchObject({ outcome: "full_review_required" });
       await expect(
         run(from, [{ verify: { conversationId: result.conversationId } }]),
       ).rejects.toThrow(/full review is required/i);
     }
-    expect(JSON.stringify(delivered.content)).not.toContain(
-      "carried into the next Review Follow-up",
-    );
+    expectExplicitCarry(delivered);
     await expect(run(from, tasks)).rejects.toThrow(/stale/i);
   },
 );
