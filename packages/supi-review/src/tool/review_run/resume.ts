@@ -93,7 +93,12 @@ function savedResume(resumeId: string, branch: readonly SessionEntry[]) {
     conversationId,
     parentCheckpointId,
     criteriaDigest,
-    snapshot: { target, diffHash: snapshot.diffHash, matchesCommit: snapshot.matchesCommit },
+    snapshot: {
+      target,
+      diffHash: snapshot.diffHash,
+      matchesCommit: snapshot.matchesCommit,
+      ...(typeof snapshot.replayTree === "string" && { replayTree: snapshot.replayTree }),
+    },
   };
 }
 

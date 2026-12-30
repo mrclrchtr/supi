@@ -193,7 +193,9 @@ export function selectReviewTasks(
 ): ResolvedReviewSelection {
   const expanded = expandVerification(parsed, branch);
   try {
-    return resolveReviewSelection(expanded, branch);
+    const selection = resolveReviewSelection(expanded, branch);
+    if (!parsed.batchVerification || !selection.continuation) return selection;
+    return { ...selection, continuation: { ...selection.continuation, batchVerification: true } };
   } catch (error) {
     const ids = followUpConversationIds(expanded);
     if (!ids.length) throw error;

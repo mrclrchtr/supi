@@ -8,6 +8,8 @@ status: accepted
 
 ## Decision
 
+> **Partially superseded by [ADR 0032](0032-verify-a-single-clean-replay.md).** Batch verification can cross one proven clean replay. Peer attribution hints for replacements now include the finding path when available and a short description excerpt.
+
 Keep three choices distinct:
 
 - **Target extent**: the exact endpoints of the [Review Target](0014-use-exact-review-targets-and-task-modes.md). A fresh review of B→C can pass for B→C, never for A→C.

@@ -7,11 +7,37 @@ import type { ReviewInput, ReviewScope, ReviewSnapshot } from "../../types.ts";
 import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
 import { reviewCriteriaDigest } from "./checkpoint.ts";
 import { assertVerificationAllowed } from "./checkpoint-carry.ts";
-import type { ReviewRunContinuation } from "./checkpoint-types.ts";
-import { buildVerificationDelta } from "./verification-delta.ts";
+import type { ReviewRunContinuation, ReviewTaskContinuation } from "./checkpoint-types.ts";
+import { buildVerificationDelta, type VerificationReplay } from "./verification-delta.ts";
 import { FULL_REVIEW_PREFIX } from "./verification-messages.ts";
 import { prepareVerification } from "./verification-protocol.ts";
 import type { RunReviewInput } from "./workflow.ts";
+
+function peerFindings(tasks: ReviewRunContinuation["tasks"], task: ReviewTaskContinuation) {
+  const prior = task.predecessor.round;
+  return [...tasks.values()].flatMap((peer) => {
+    const round = peer.predecessor.round;
+    if (
+      peer === task ||
+      !round?.matchesCommit ||
+      round.target.toCommit !== prior?.target.toCommit ||
+      round.target.fromCommit !== prior.target.fromCommit ||
+      round.diffHash !== prior.diffHash
+    )
+      return [];
+    return peer.reconciliationTargets.map(({ finding }) => finding);
+  });
+}
+
+function allowsReplay(continuation: ReviewRunContinuation) {
+  if (!continuation.batchVerification && !continuation.resume?.snapshot.replayTree) return false;
+  return [...continuation.tasks.values()].every(
+    ({ verification, predecessor: { result } }) =>
+      verification &&
+      result.assessment !== "verification" &&
+      result.criteriaCoverage.status === "complete",
+  );
+}
 
 /** Validate every requested verification against the frozen index before any bootstrap or fan-out. */
 export async function prepareVerifications(
@@ -21,8 +47,10 @@ export async function prepareVerifications(
   criteria: Awaited<ReturnType<typeof resolvePreparedCriteria>>,
 ) {
   const verifications = new Map<string, ReturnType<typeof prepareVerification>>();
-  const tasks = input.continuation?.tasks;
-  if (!tasks) return verifications;
+  if (!input.continuation) return { verifications, replayTree: undefined };
+  const { tasks, resume } = input.continuation;
+  const allowReplay = allowsReplay(input.continuation);
+  let batchReplay: VerificationReplay | undefined;
   for (const [id, task] of tasks) {
     if (!task.verification) continue;
     const { predecessor, assignment } = task;
@@ -36,20 +64,25 @@ export async function prepareVerifications(
       snapshot,
       workspace,
       criteriaIdentity,
+      batchReplay,
+      allowReplay,
       signal: input.signal,
     }).catch(() => {
       // Git diagnostics may contain private workspace paths or target content.
       throw new Error("Could not reconstruct the Verification Delta.");
     });
     if (evidence.kind !== "ready") throw new Error(`${FULL_REVIEW_PREFIX}${evidence.reason}`);
+    batchReplay = evidence.replay;
+    if (resume && resume.snapshot.replayTree !== batchReplay?.tree)
+      throw new Error("The original replay changed. Start a fresh review.");
     verifications.set(
       id,
       prepareVerification({
         evidence,
         assignment,
         model: { canonicalId: input.reviewers.forTask(id).modelId },
-        context: input.continuation?.resume?.inspection.context ?? task.baseContext,
-        resume: input.continuation?.resume?.inspection,
+        context: resume?.inspection.context ?? task.baseContext,
+        resume: resume?.inspection,
         cwd: workspace.cwd,
         workspace: {
           dependencyBootstrapRan: Boolean(input.bootstrapCommand?.trim()),
@@ -58,22 +91,14 @@ export async function prepareVerifications(
           criteria: criteria.selection.criteria.get(id),
         },
         targets: task.reconciliationTargets,
-        relatedFixes: evidence.sameParent
-          ? [...tasks.values()].flatMap((peer) =>
-              peer !== task &&
-              peer.predecessor.round?.matchesCommit &&
-              peer.predecessor.round.target.toCommit === evidence.delta.fromCommit &&
-              peer.predecessor.round.diffHash === predecessor.round?.diffHash
-                ? peer.reconciliationTargets.map(({ finding }) => finding.title)
-                : [],
-            )
-          : undefined,
+        relatedFixes:
+          evidence.sameParent || evidence.replay ? peerFindings(tasks, task) : undefined,
         accepted: result.accepted,
         dispositions: task.verification.dispositions,
       }),
     );
   }
-  return verifications;
+  return { verifications, replayTree: batchReplay?.tree };
 }
 
 function requiredProjectProfileIds(

@@ -19,8 +19,9 @@ devkit manages Git worktrees, checks commits and repository setup, and lands cha
 - Before landing, assess the combined edits and check results in context. Fill gaps with a diff summary and selected hunks.
 - Before review or checks tied to an exact base, follow [Pinned base](docs/conventions/testing.md#pinned-base).
 - Choose review by risk, including for `implement` tasks. Run the `code-review` skill against the merge base with local `main` on request or for substantial non-mechanical changes, architecture changes, complex interactions or costly failure modes (e.g. concurrent session writes, installer migrations, breaking tool APIs). Let the skill select the review axes even without an issue. Resolve findings before landing.
+- Batch corrections before verification. Repeat a review only to verify blockers, assess materially changed behavior or new risks, or meet an explicit requirement. An amend or clean rebase alone does not trigger a review.
 - Land finished work yourself with `pnpm exec devkit land --jsonl --compact` (automatic rebase). For multiple commits add `--expect <n> --each "<fast check>"` (e.g. `pnpm typecheck:ai`): CI tests only the tip. For a read-only preview use `--dry-run`; `--plan` can rebase.
-- If Land fails, stop and follow [Landing failures](docs/conventions/testing.md#landing-failures) before any retry. Review conflict resolutions before landing again; a clean rebase needs no second review.
+- If Land fails, stop and follow [Landing failures](docs/conventions/testing.md#landing-failures) before any retry. Review conflict resolutions before landing again.
 - The maintainer pushes `main`. Push only in the release process, or to a separate remote branch that the work needs, such as research or prototype results.
 - Unfinished work on `main` stays unreachable for users: not registered as a tool, command, setting, or event handler, not exported through `./api` or `./extension`, and absent from READMEs and package changelogs. Tests may reach it. When a feature cannot be hidden this way, propose a feature-flag system before landing it.
 

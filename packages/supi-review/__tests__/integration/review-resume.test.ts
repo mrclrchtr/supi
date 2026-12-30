@@ -466,16 +466,30 @@ describe("Interrupted Review Tasks", () => {
     expect(harness.children).toHaveLength(1);
   });
 
-  it("keeps the completed predecessor on interruption and reconciles its open finding on resumed verification", async () => {
+  it.each(["descendant", "rebase"])("reconciles F1 on resumed %s checks", async (kind) => {
     harness = await reviewHarness(sdk);
-    const { report } = await verificationBaseline(harness);
+    const { base, report } = await verificationBaseline(harness);
     const original = resultsOf(report)[0];
     if (!original) throw new Error("Missing verification baseline.");
     const conversationId = original.conversationId;
     const { checkpointId } = original.checkpoint as { checkpointId: string };
-    writeFileSync(join(harness.ctx.cwd, "tracked.txt"), "replaced\n");
-    git(harness.ctx.cwd, "commit", "-am", "C");
-    const verify = { tasks: [{ verify: { conversationId } }] };
+    const { cwd } = harness.ctx;
+    if (kind === "rebase") {
+      git(cwd, "switch", "--detach", base);
+      writeFileSync(join(cwd, "notes.txt"), "Upstream documentation.\n");
+      git(cwd, "add", "notes.txt");
+      git(cwd, "commit", "-m", "New base");
+    }
+    const from = git(cwd, "rev-parse", "HEAD");
+    writeFileSync(join(cwd, "tracked.txt"), "replaced\n");
+    git(cwd, "commit", "-am", "C");
+    const verify =
+      kind === "rebase"
+        ? {
+            target: { committed: { from, to: git(cwd, "rev-parse", "HEAD") } },
+            tasks: [{ verify: { followUpId: report.details.followUpId } }],
+          }
+        : { tasks: [{ verify: { conversationId } }] };
     const first = await startReview(harness, verify, 1);
     await interrupt(first.child);
     const failed = resultsOf(await first.pending)[0];

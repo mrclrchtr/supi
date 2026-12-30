@@ -2,6 +2,9 @@
 
 ## [23.1.0]
 
+- After a full review, all reviewers can now check bounded fixes on a single cleanly rebased commit. They see upstream changes separately from fixes. This partial check never replaces a required full review.
+- When checking an amend or rebase, reviewers now get a short description excerpt and the file path when available alongside other reviewers’ finding titles to help identify related fixes.
+
 - You can now resume a reviewer stopped in `/agents` or with `agent_cancel` if it already received usable evidence. This includes second opinions.
 
 - States reviews now compare the combinations of fields a writer can produce with those a reader accepts and group examples of the same defect into one finding.

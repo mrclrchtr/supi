@@ -8,6 +8,13 @@ import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
 import { stableJson } from "./checkpoint.ts";
 import type { ReviewCheckpoint, ReviewTaskAssignment } from "./checkpoint-types.ts";
 import { EMPTY_CORRECTION_REASON } from "./verification-messages.ts";
+import { reconstructReplay } from "./verification-replay.ts";
+
+/** A single batch shares Git evidence, never task criteria or reconciliation. */
+export type VerificationReplay = Extract<
+  Awaited<ReturnType<typeof reconstructReplay>>,
+  { kind: "replayed" }
+>;
 
 interface VerificationInput {
   readonly predecessor: Pick<ReviewCheckpoint, "assignment" | "round" | "criteriaIdentity">;
@@ -15,6 +22,9 @@ interface VerificationInput {
   readonly snapshot: ReviewSnapshot;
   readonly workspace: ReviewWorkspace;
   readonly criteriaIdentity: ReviewCriteriaIdentity;
+  /** Complete saved full Review or the identical interrupted inspection only. */
+  readonly allowReplay?: boolean;
+  readonly batchReplay?: VerificationReplay;
   readonly signal?: AbortSignal;
 }
 
@@ -22,7 +32,6 @@ function compatibleAssignment({ assignment, predecessor, snapshot }: Verificatio
   return (
     assignment.task.mode === "change" &&
     assignment.repositoryRoot === snapshot.repositoryRoot &&
-    assignment.resolvedTarget.fromCommit === snapshot.target.fromCommit &&
     stableJson(assignment) === stableJson(predecessor.assignment)
   );
 }
@@ -87,8 +96,28 @@ async function verificationHistory(
   return parents.trimEnd() === `${parent}\n${parent}` ? "sibling" : "unsupported";
 }
 
-/** Build advisory evidence before bootstrap or reviewer dispatch, never from the caller's index. */
-export async function buildVerificationDelta(input: VerificationInput) {
+function permitsReplay(
+  { allowReplay, assignment, workspace, snapshot, batchReplay }: VerificationInput,
+  base: string,
+  previous: string,
+) {
+  const { target, requestedTarget } = snapshot;
+  return (
+    allowReplay &&
+    workspace.matchesCommit &&
+    !target.includeUncommittedChanges &&
+    requestedTarget.committed?.from === target.fromCommit &&
+    requestedTarget.committed?.to === target.toCommit &&
+    base === assignment.resolvedTarget.fromCommit &&
+    (!batchReplay ||
+      (batchReplay.base === base &&
+        batchReplay.previous === previous &&
+        batchReplay.currentBase === target.fromCommit &&
+        batchReplay.tip === target.toCommit))
+  );
+}
+
+async function verificationEndpoints(input: VerificationInput) {
   const { predecessor, snapshot, workspace, signal } = input;
   signal?.throwIfAborted();
   if (!compatibleAssignment(input)) return requireFull("Incompatible change assignment.");
@@ -96,11 +125,14 @@ export async function buildVerificationDelta(input: VerificationInput) {
   const { round } = predecessor;
   if (!round?.matchesCommit) return requireFull("No exact predecessor commit.");
   const { fromCommit: base, toCommit: fromCommit } = round.target;
-  if (!base || base !== snapshot.target.fromCommit) return requireFull("Different review base.");
+  const currentBase = snapshot.target.fromCommit;
+  const rebased = currentBase !== base;
+  if (!base || !currentBase || (rebased && !permitsReplay(input, base, fromCommit)))
+    return requireFull("Different review base.");
   const { cwd } = workspace;
   const tip = snapshot.target.toCommit;
   // Missing objects are normal batch output. Fatal Git errors must remain execution failures.
-  const commits = [base, fromCommit, tip];
+  const commits = rebased ? [base, fromCommit, currentBase, tip] : [base, fromCommit, tip];
   const objects = await runGitWithInput(
     cwd,
     ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
@@ -110,7 +142,21 @@ export async function buildVerificationDelta(input: VerificationInput) {
   if (objects.trimEnd() !== commits.map((id) => `${id} commit`).join("\n")) {
     return requireFull("Missing review commit.");
   }
-  const history = await verificationHistory(input, fromCommit, tip);
+  return { kind: "available", base, currentBase, fromCommit, tip, rebased, round } as const;
+}
+
+/** Build advisory evidence before bootstrap or reviewer dispatch, never from the caller's index. */
+export async function buildVerificationDelta(input: VerificationInput) {
+  const endpoints = await verificationEndpoints(input);
+  if (endpoints.kind === "full_review_required") return endpoints;
+  const { base, currentBase, fromCommit, tip, rebased, round } = endpoints;
+  const {
+    predecessor,
+    snapshot,
+    workspace: { cwd },
+    signal,
+  } = input;
+  const history = rebased ? "replay" : await verificationHistory(input, fromCommit, tip);
   if (history === "unsupported")
     return requireFull("Expected an ancestor or exact tips with the same single parent.");
   const sameParent = history === "sibling";
@@ -119,11 +165,18 @@ export async function buildVerificationDelta(input: VerificationInput) {
     return requireFull("Predecessor patch does not match the reviewed snapshot.");
   const changes = await frozenChanges(cwd, fromCommit, signal);
   const criteriaChanges = diffReviewCriteria(predecessor.criteriaIdentity, input.criteriaIdentity);
-  if (sameParent && criteriaChanges.length) return requireFull("Review criteria changed.");
+  if ((sameParent || rebased) && criteriaChanges.length)
+    return requireFull("Review criteria changed.");
+  const replay = rebased
+    ? (input.batchReplay ??
+      (await reconstructReplay({ cwd, base, previous: fromCommit, currentBase, tip, signal })))
+    : undefined;
+  if (replay?.kind === "full_review_required") return replay;
   if (sameParent && !changes.length) return requireFull(EMPTY_CORRECTION_REASON);
   return {
     kind: "ready",
     sameParent,
+    ...(replay && { replay }),
     integration: snapshot,
     delta: { fromCommit, changes },
     criteriaChanges,

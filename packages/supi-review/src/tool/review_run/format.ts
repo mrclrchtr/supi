@@ -39,7 +39,9 @@ export function verificationLines(details: ReviewBatchDetails): string[] {
 
 /** Repeated collections keep the conversation ID but may predate a newer checkpoint. */
 export function continuationHint(result: ReviewStoredTaskResult): string {
-  const full = `If latest on this branch: ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }] for full reassessment`;
+  const full = result.rebasedVerification
+    ? "Start a fresh review for full reassessment after a rebase"
+    : `If latest on this branch: ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }] for full reassessment`;
   if (verificationBarrier(result)) {
     return full;
   }

@@ -100,7 +100,7 @@ export interface PreparedReview {
   readonly criteriaChanges?: ReadonlyMap<string, readonly ReviewCriteriaChange[]>;
   readonly runReviewer: RunReviewer;
   /** Internal verification packets validated before the shared bootstrap. */
-  readonly verifications?: Awaited<ReturnType<typeof prepareVerifications>>;
+  readonly verifications?: Awaited<ReturnType<typeof prepareVerifications>>["verifications"];
   /** Opt-in pilot measurement of this Review; absent when not opted in. */
   readonly pilot?: ReviewPilotRun;
 }
@@ -198,7 +198,12 @@ async function prepareReviewCore(
       capture: Boolean(input.capture),
       signal: input.signal,
     });
-    const verifications = await prepareVerifications(input, snapshot, workspace, criteria);
+    const { verifications, replayTree } = await prepareVerifications(
+      input,
+      snapshot,
+      workspace,
+      criteria,
+    );
     input.signal?.throwIfAborted();
     const dependencyBootstrapConfigured = await bootstrapReviewWorkspace({
       cwd: workspace.cwd,
@@ -217,6 +222,7 @@ async function prepareReviewCore(
           target: snapshot.target,
           diffHash: snapshot.diffHash,
           matchesCommit: workspace.matchesCommit,
+          ...(replayTree && { replayTree }),
         },
         criteriaDigests: criteria.criteriaDigests,
         criteriaIdentities: criteria.criteriaIdentities,

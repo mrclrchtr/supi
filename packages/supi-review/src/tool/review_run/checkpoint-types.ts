@@ -61,6 +61,8 @@ export type ReviewCheckpointResult = {
 export interface ReviewedSnapshot {
   readonly target: ResolvedReviewTarget;
   readonly diffHash: string;
+  /** Tree produced by a checked single-commit replay, only on the base transition. */
+  readonly replayTree?: string;
   /** Equality at freeze time only. Check commit availability again before reconstruction. */
   readonly matchesCommit: boolean;
 }
@@ -138,6 +140,8 @@ export interface ReviewInterruption {
 
 /** Workflow state of a Review Follow-up; never serialized in results. */
 export interface ReviewRunContinuation {
+  /** Only a validated followUpId can initiate a verification on a new base. */
+  readonly batchVerification?: boolean;
   readonly resume?: ReviewInterruption;
   readonly tasks: ReadonlyMap<string, ReviewTaskContinuation>;
   readonly repositoryRoot: string;
@@ -191,4 +195,6 @@ export type ReviewStoredTaskResult = ReviewTaskResult & {
   resumedFrom?: string;
   /** Retain the frozen snapshot fact for hints when a repeat omits the private checkpoint. */
   readonly matchesCommit?: boolean;
+  /** Full reassessment must start fresh once the verification base has advanced. */
+  readonly rebasedVerification?: true;
 };

@@ -107,7 +107,7 @@ type ResolvedReviewInput =
   | { kind: "no-target"; reason: string }
   | { kind: "invalid"; reason: string };
 
-/** Resolve the original change before commits and verify that they still exist. */
+/** Verify the common active pin. A recorded replay advances it for fix checks only. */
 async function originalPinnedFrom(input: {
   readonly repositoryRoot: string;
   readonly review: ReviewInput;
@@ -117,7 +117,12 @@ async function originalPinnedFrom(input: {
   let pinnedFrom: string | undefined;
   for (const task of input.review.tasks) {
     if (task.mode !== "change" || !input.continuation.tasks.has(task.id)) continue;
-    const from = input.continuation.tasks.get(task.id)?.assignment.resolvedTarget.fromCommit;
+    const saved = input.continuation.tasks.get(task.id);
+    const original = saved?.assignment.resolvedTarget.fromCommit;
+    const from = saved?.predecessor.round?.target.fromCommit ?? original;
+    if (from !== original && !saved?.verification) {
+      return { reason: "After rebased verification, start a fresh review for full reassessment." };
+    }
     if (!from) {
       return {
         reason: `The original change Review Task "${task.id}" has no resolved before commit to pin; start a fresh review.`,
@@ -156,7 +161,7 @@ async function requestedBaseError(input: {
   readonly pinned: string;
   readonly signal?: AbortSignal;
 }): Promise<string | undefined> {
-  const guidance = `Omit "from" to reuse the original before commit ${input.pinned}, or start a fresh review for another base.`;
+  const guidance = `Omit "from" to reuse the pinned before commit ${input.pinned}, or start a fresh review for another base.`;
   try {
     const requestedFrom = await resolveReviewTargetEndpoint(
       input.repositoryRoot,
@@ -201,7 +206,7 @@ function continuationRepositoryError(
 }
 
 /**
- * Pin a change follow-up to the original resolved before commit while resolving a new after
+ * Pin a change follow-up to its last verified base while resolving a new after
  * state in the same repository. State follow-ups keep their after-state-only target rules.
  */
 async function pinnedFollowUpTarget(input: {
@@ -235,6 +240,18 @@ async function pinnedFollowUpTarget(input: {
   const target = normalizeReviewTarget(input.target);
   if (!pinned.from) return { target };
   const endpoints = reviewTargetEndpoints(target);
+  // A moving ref must never silently change the pin. The frozen replay is checked before dispatch.
+  if (
+    (continuation.batchVerification || continuation.resume?.snapshot.replayTree) &&
+    endpoints.kind === "committed" &&
+    endpoints.from &&
+    endpoints.to &&
+    endpoints.from !== pinned.from &&
+    [endpoints.from, endpoints.to].every(
+      (id) => id.length === pinned.from?.length && /^[0-9a-f]+$/.test(id),
+    )
+  )
+    return { target };
   if (endpoints.from !== undefined) {
     const error = await requestedBaseError({
       repositoryRoot,

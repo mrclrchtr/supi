@@ -199,13 +199,13 @@ it.each([true, false])(
 );
 
 it("limits cross-task attribution hints to sibling corrections and keeps reconciliation local", async () => {
-  const relatedFixes = ["Do not truncate the order total"];
-  expect(reviewer({ relatedFixes }).packet.prompt).not.toContain(relatedFixes[0]);
+  const relatedFixes = [finding("Do not truncate the order total")];
+  expect(reviewer({ relatedFixes }).packet.prompt).not.toContain(relatedFixes[0].title);
   const { packet, send } = reviewer({
     relatedFixes,
     evidence: { ...fixture.input.evidence, sameParent: true },
   });
-  expect(packet.prompt).toContain(relatedFixes[0]);
+  expect(packet.prompt).toContain(relatedFixes[0].title);
   const result = await send(complete);
   expect(result.details).toMatchObject({ reconciliation: complete.reconciliation });
 });

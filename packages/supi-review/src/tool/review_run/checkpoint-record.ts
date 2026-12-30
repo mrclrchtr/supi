@@ -196,7 +196,7 @@ function validateCheckpointShape(
   }
   const assignment = validateAssignment(raw.assignment, raw.taskId as string);
   if ("error" in assignment) return assignment;
-  const metadata = validateRound(raw, assignment.assignment, snapshot);
+  const metadata = validateRound(raw, assignment.assignment, snapshot, predecessor);
   if ("error" in metadata) return metadata;
   const criteriaIdentity = validateStoredCriteriaIdentity(raw.criteriaIdentity);
   if ("error" in criteriaIdentity) return criteriaIdentity;

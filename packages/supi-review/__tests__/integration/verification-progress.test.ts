@@ -35,7 +35,7 @@ const {
   submitVerification,
 } = createReviewFollowUpHelpers(sdk);
 
-it("verifies three exact checkpoints after restart and scopes overlapping F1 claims by task", async () => {
+it.each(["child", "amend"])("isolates F1 claims after restart (%s)", async (kind) => {
   const current = await reviewHarness(sdk, {}, { persistentParent: true });
   harness = current;
   const cwd = current.ctx.cwd;
@@ -50,7 +50,7 @@ it("verifies three exact checkpoints after restart and scopes overlapping F1 cla
   for (const id of ids) {
     const child = current.child(id);
     inspectTarget(child);
-    await submitSuccess(child, id, [finding]);
+    await submitSuccess(child, id, [{ ...finding, description: `Correction for ${id}` }]);
   }
   const report = await first;
   const { followUpId } = report.details;
@@ -61,7 +61,7 @@ it("verifies three exact checkpoints after restart and scopes overlapping F1 cla
   });
   await current.reopenParent();
   writeFileSync(join(cwd, "tracked.txt"), "fixed\n");
-  git(cwd, "commit", "-am", "C");
+  git(cwd, "commit", ...(kind === "amend" ? ["--amend"] : []), "-am", "C");
   const dispositions = ids.map((taskId) => ({
     taskId,
     ref: "F1",
@@ -97,6 +97,9 @@ it("verifies three exact checkpoints after restart and scopes overlapping F1 cla
     const prompt = child.session.prompt.mock.calls[0]?.[0];
     const claims = dispositions.filter((d) => prompt.includes(d.reason));
     expect(claims).toHaveLength(1);
+    for (const id of ids.filter((id) => id !== claims[0]?.taskId)) {
+      expect(prompt.includes(`Correction for ${id}`)).toBe(kind === "amend");
+    }
     expect(JSON.stringify(child.session.sessionManager.getEntries())).toContain(claims[0]?.taskId);
     inspectTarget(child, "tracked.txt", "fixed\n");
     await verify(child, { reconciliation: [resolved] });
@@ -275,7 +278,7 @@ it("uses B→C and C→D for verification, carries F1 and returns to A→E for a
   expect(complete.result).toMatchObject({ verdict: "pass" });
 });
 
-it("uses a continued peer's issue title to attribute an amend without sharing its verdict", async () => {
+it("gives an amend reviewer a bounded peer hint without sharing the full assessment", async () => {
   const { current, original, base, params } = await initialReview();
   const peer = await startReview(
     current,
@@ -287,7 +290,15 @@ it("uses a continued peer's issue title to attribute an amend without sharing it
   );
   inspectTarget(peer.child);
   const title = "Do not round the corrected value";
-  await submitSuccess(peer.child, "Private peer assessment", [{ ...finding, title }]);
+  const correction = "Retain cents when displaying the total.";
+  await submitSuccess(peer.child, "Private peer assessment", [
+    {
+      ...finding,
+      title,
+      description: `${correction} ${"More detail. ".repeat(80)}Long tail`,
+      location: { path: "tracked.txt", startLine: 1, endLine: 1 },
+    },
+  ]);
   const [{ conversationId }] = resultsOf(await peer.pending);
   writeFileSync(join(current.ctx.cwd, "tracked.txt"), "corrected\n");
   git(current.ctx.cwd, "commit", "--amend", "-am", "C");
@@ -302,6 +313,9 @@ it("uses a continued peer's issue title to attribute an amend without sharing it
     const prompt = child.session.prompt.mock.calls[0]?.[0];
     if (prompt.includes(`git diff --cached ${original.round?.target.toCommit} --`)) {
       expect(prompt).toContain(title);
+      expect(prompt).toContain(correction);
+      expect(prompt).toContain('"path":"tracked.txt"');
+      expect(prompt).not.toContain("Long tail");
       expect(prompt).not.toContain("Private peer assessment");
       await verify(child, {
         findings: [{ ...finding, title: "Caller expects a number", blocksAcceptance: true }],

@@ -172,6 +172,10 @@ function storedTaskResult(
     conversationId: plan.conversationId,
     checkpoint,
     matchesCommit: checkpoint.round?.matchesCommit === true,
+    ...(result.assessment === "verification" &&
+      prepared.snapshot.target.fromCommit !== plan.assignment.resolvedTarget.fromCommit && {
+        rebasedVerification: true as const,
+      }),
   };
 }
 
