@@ -19,6 +19,29 @@ it("retains recent commands and outcomes without output", () => {
   });
 });
 
+it.each([
+  { commands: Array<string>(9).fill("true"), reason: "8 commands" },
+  { commands: ["true", "🚀".repeat(8193)], reason: "command length" },
+  { commands: ["true", { command: "true", label: "x".repeat(257) }], reason: "label length" },
+])(
+  "rejects excessive $reason before starting any full batch command",
+  async ({ commands, reason }) => {
+    const started: string[] = [];
+    await expect(
+      runBatch(
+        commands,
+        undefined,
+        async ({ command }) => {
+          started.push(command);
+          return { message: "" };
+        },
+        "full",
+      ),
+    ).rejects.toThrow(reason);
+    expect(started).toEqual([]);
+  },
+);
+
 it("keeps completed results and never starts another command after cancellation", async () => {
   const controller = new AbortController();
   const started: string[] = [];

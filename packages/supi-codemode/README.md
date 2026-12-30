@@ -57,6 +57,23 @@ const batch = await tools.bash_batch({
 return batch.results.filter(r => r.status !== "executed" || r.exit_code !== 0);
 ```
 
+Use `output: "full"` to filter longer results inside the script. For example, return only the last paragraph of an issue and its comment count:
+
+```js
+const { results } = await tools.bash_batch({
+  output: "full",
+  commands: [
+    "gh issue view 956 --json body --jq .body",
+    "gh api repos/{owner}/{repo}/issues/956 --jq .comments"
+  ]
+});
+if (results.some(r => r.status !== "executed" || r.exit_code !== 0 ||
+    r.clipped || r.truncated || r.full_output_error)) {
+  return results.map(({ output, ...status }) => status);
+}
+return { last: results[0].output?.trim().split(/\r?\n\r?\n/).at(-1), count: Number(results[1].output) };
+```
+
 Results follow input order and distinguish exit codes from refused calls and execution failures such as timeouts or interruptions. The caller decides which exits are expected.
 
 Pi validates the whole batch before running any commands. An empty list or a timeout of `"bad"` rejects the entire request, and the validation error can include the submitted commands. A numeric timeout of `0` passes that check but Bash rejects just that command; the others still run.
@@ -72,7 +89,7 @@ The namespace introduces the tool to Codemode. The [root README](../../README.md
 | When | Cost |
 |---|---|
 | Every request | ~20 tokens while Codemode is active, plus the shared namespace heading if this is the first namespace. |
-| When used | Returning the batch adds up to 500 characters of output per successful command or 2,000 per nonzero exit, plus status and file metadata. |
+| When used | Returning the batch adds up to 500 UTF-16 code units per successful command or 2,000 per nonzero exit by default, or up to 131,072 across a full batch, plus status and file metadata. |
 
 To reduce the cost, filter results in the script before returning them.
 
@@ -80,6 +97,8 @@ To reduce the cost, filter results in the script before returning them.
 
 Each command uses the session's Bash tool and permission hooks. Ambient Agent Runs can discover the extension; isolated Agent Runs and Review sessions do not load it. No command is retried.
 
-When a preview is clipped, read `full_output_path` for the complete text. The helper reuses Bash's saved file or writes a private temporary file, which may contain sensitive output and stays until the OS removes it. Check `full_output_error` if saving failed.
+Full mode accepts up to 8 commands and checks all lengths before starting any command. Each command can use up to 16,384 UTF-16 code units and each label up to 256. The 131,072-unit output budget is split equally, so a long result can be clipped even if another command prints nothing. Pi can also truncate output before the batch receives it. Check both `clipped` and `truncated` before using the text as complete.
+
+When a preview is clipped, read `full_output_path` for the complete text. The helper reuses Bash's saved file or writes a private temporary file, which may contain sensitive output and stays until the OS removes it. Check `full_output_error` if saving failed or if a recovery path or error exceeds 4,096 UTF-16 code units in full mode.
 
 On cancellation the helper signals running commands and preserves completed results where possible. If Pi stops the entire script, the caller may not receive those results. An interrupted command may have stopped before or after starting. Check side effects before retrying.

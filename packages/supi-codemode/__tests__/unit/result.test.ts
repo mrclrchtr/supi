@@ -30,6 +30,19 @@ it("preserves Bash's file instead of saving incomplete output", () => {
   });
 });
 
+it("reports unusably large recovery metadata without returning a partial path or unbounded error", () => {
+  for (const key of ["full_output_path", "full_output_error"]) {
+    const data = { exit_code: 7, output: "tail", truncated: true, [key]: "x".repeat(5000) };
+    expect(commandResult(data, "", 131072)).toEqual({
+      status: "executed",
+      exit_code: 7,
+      output: "tail",
+      truncated: true,
+      full_output_error: expect.stringMatching(/metadata exceeds/),
+    });
+  }
+});
+
 it("keeps the exit and reports a spill failure without echoing private text", () => {
   vi.stubEnv("TMPDIR", "/nonexistent/supi-test/missing");
   try {

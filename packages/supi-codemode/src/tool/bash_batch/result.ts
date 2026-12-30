@@ -50,13 +50,24 @@ function fullOutput(data: Record<string, unknown>, output: string, clipped: bool
 }
 
 /** Nonzero exits also set isError in Pi, so structured exit data takes precedence. */
-export function commandResult(data: Record<string, unknown> | undefined, message: string) {
+export function commandResult(
+  data: Record<string, unknown> | undefined,
+  message: string,
+  fullLimit?: number,
+) {
   if (typeof data?.exit_code !== "number" || !Number.isSafeInteger(data.exit_code))
     return failure(message);
   const output = typeof data.output === "string" ? data.output : "";
-  const limit = data.exit_code === 0 ? 500 : 2000;
+  const limit = fullLimit ?? (data.exit_code === 0 ? 500 : 2000);
   const clipped = output.length > limit;
-  const preview = clipUtf16Prefix(output, limit);
+  const prefix = clipUtf16Prefix(output, limit);
+  // A V8 sliced string can otherwise keep the entire Bash output alive.
+  const preview =
+    clipped && fullLimit !== undefined
+      ? Buffer.from(prefix, "utf16le").toString("utf16le")
+      : prefix;
+  const recovery = fullOutput(data, output, clipped);
+  const metadata = recovery.full_output_path ?? recovery.full_output_error ?? "";
   return {
     status: "executed" as const,
     exit_code: data.exit_code,
@@ -66,6 +77,8 @@ export function commandResult(data: Record<string, unknown> | undefined, message
     ...(typeof data.wall_time_seconds === "number" && {
       wall_time_seconds: data.wall_time_seconds,
     }),
-    ...fullOutput(data, output, clipped),
+    ...(fullLimit !== undefined && metadata.length > 4096
+      ? { full_output_error: "Bash recovery metadata exceeds 4096 UTF-16 code units." }
+      : recovery),
   };
 }

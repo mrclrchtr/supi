@@ -112,6 +112,49 @@ it("keeps compact previews and readable full output for both batch clipping and 
   expect(await readFile(results[1].full_output_path, "utf8")).toBe("0".repeat(1_100_000));
 });
 
+it("lets scripts select the last issue paragraph and a count without returning the body", async () => {
+  const offline = await open();
+  const result = await offline.runScript(`
+    const { results } = await tools.bash_batch({ output: "full", commands: [
+      "printf 'Context: %0600d\\n\\nAcceptance: keep exits' 0", "printf 3"
+    ] });
+    if (results.some(r => r.status !== "executed" || r.exit_code !== 0 || r.clipped || r.truncated || r.full_output_error)) throw Error("Incomplete batch");
+    return JSON.stringify({ last: results[0].output.split("\\n\\n").at(-1), count: Number(results[1].output) });
+  `);
+  expect(returned(result)).toEqual({ last: "Acceptance: keep exits", count: 3 });
+  expect(output(result)).not.toContain("Context:");
+});
+
+it("shares full output equally and saves oversized nonzero exits without splitting Unicode", async () => {
+  const offline = await open();
+  vi.stubEnv("TMPDIR", offline.cwd);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const result = await offline.runScript(`
+    const { results } = await tools.bash_batch({
+      output: "full",
+      commands: Array(8).fill("printf '%016383d🚀' 0; exit 7")
+    });
+    return JSON.stringify({ items: results.map(({ output, ...item }) => ({
+      ...item, length: output.length, last: output.at(-1)
+    })) });
+  `);
+  const { items } = returned(result);
+  expect(items).toHaveLength(8);
+  for (const item of items) {
+    expect(item).toMatchObject({
+      status: "executed",
+      exit_code: 7,
+      length: 16383,
+      last: "0",
+      clipped: true,
+      truncated: false,
+    });
+    expect(await readFile(item.full_output_path, "utf8")).toBe(`${"0".repeat(16383)}🚀`);
+  }
+});
+
 it("rejects invalid timeouts without losing other commands", async () => {
   const offline = await open();
   const result = await offline.runScript(`return JSON.stringify(await tools.bash_batch({ commands: [

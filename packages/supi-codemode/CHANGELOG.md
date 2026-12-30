@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- Codemode scripts can use `output: "full"` to filter longer Bash batch results before returning them. Compact previews remain the default.
+
 - Completed Bash batches now show labels or commands instead of numbered placeholders when Pi clips the preview. Batches with different commands no longer merge just because their previews match.
 
 ## [23.0.0]
