@@ -47,7 +47,7 @@ const committedTargetSchema = Type.Object(
 );
 
 const targetDescription =
-  "Omit for the current filesystem, or select workingTree or committed. Endpoints are commits, not ranges. from is compared two-dot: for branch work pass the merge base, not the base branch tip. Keep the pinned base. For a single rebased commit with fixes use followUpId and full committed from/to hashes. All-state batches omit from.";
+  "Omit for the current filesystem, or select workingTree or committed. Endpoints are commits, not ranges. from is compared two-dot: for branch work pass the merge base, not the base branch tip. A Review Follow-up keeps the original change before commit; a different base needs a fresh review. Exception for partial verification only: for a single cleanly rebased commit plus bounded fixes, use followUpId and full committed from/to hashes. All-state batches omit from.";
 
 /** Mutually exclusive working tree and committed Review Targets. */
 export const targetSchema = Type.Object(
