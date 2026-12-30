@@ -48,7 +48,8 @@ export function assessVerification({
   coverage,
   findings,
   reconciliation,
-}: VerificationFacts): VerificationResult {
+  replay,
+}: VerificationFacts & { readonly replay?: boolean }): VerificationResult {
   const facts = {
     assessment: "verification",
     criteriaCoverage,
@@ -56,13 +57,15 @@ export function assessVerification({
     findings,
     reconciliation,
   } as const;
-  if (coverage.status === "unbounded") return { ...facts, outcome: "full_review_required" };
-  if (findings.some((finding) => finding.blocksAcceptance)) return { ...facts, outcome: "issues" };
-  if (
+  const incomplete =
     criteriaCoverage.status === "incomplete" ||
     coverage.status === "incomplete" ||
-    reconciliation.some((entry) => entry.disposition === "unverified")
-  ) {
+    reconciliation.some((entry) => entry.disposition === "unverified");
+  // The next delta on an advanced base would omit the unverified upstream interactions.
+  if (coverage.status === "unbounded" || (replay && incomplete))
+    return { ...facts, outcome: "full_review_required" };
+  if (findings.some((finding) => finding.blocksAcceptance)) return { ...facts, outcome: "issues" };
+  if (incomplete) {
     return { ...facts, outcome: "incomplete" };
   }
   return { ...facts, outcome: "verified" };

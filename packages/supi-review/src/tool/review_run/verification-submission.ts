@@ -35,6 +35,7 @@ function focusedCoverage({ status, checked, excluded, reason }: Input["coverage"
 }
 
 interface ReconciliationContext {
+  replay: boolean;
   targets: readonly ReviewPredecessorFinding[];
   sources: readonly string[];
   accepted: readonly AcceptedLimitation[];
@@ -112,6 +113,7 @@ function normalize(args: Input, context: ReconciliationContext) {
     reconciliation.filter((entry) => entry.disposition === "accepted"),
   );
   const result = assessVerification({
+    replay: context.replay,
     coverage: focusedCoverage(args.coverage),
     criteriaCoverage: fields.criteriaCoverage,
     findings: fields.findings,

@@ -17,7 +17,7 @@ import type {
 import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
 import { appendAssessmentDetails, assessmentOverview, lineCount } from "./assessment-format.ts";
-import { verificationBarrier } from "./batch-verification.ts";
+import { needsFreshAssessment, verificationBarrier } from "./batch-verification.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
@@ -39,7 +39,7 @@ export function verificationLines(details: ReviewBatchDetails): string[] {
 
 /** Repeated collections keep the conversation ID but may predate a newer checkpoint. */
 export function continuationHint(result: ReviewStoredTaskResult): string {
-  const full = result.rebasedVerification
+  const full = needsFreshAssessment(result)
     ? "Start a fresh review for full reassessment after a rebase"
     : `If latest on this branch: ${REVIEW_RUN_TOOL_NAME} tasks: [{ continue: { conversationId } }] for full reassessment`;
   if (verificationBarrier(result)) {
@@ -265,7 +265,9 @@ function taskHeader(result: ReviewTaskResult): string[] {
   }
   if (result.obligations?.length) {
     lines.push(
-      `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
+      needsFreshAssessment(result) && verificationBarrier(result)
+        ? `Unverified obligations: ${result.obligations.length}. Include these explicitly in the fresh review.`
+        : `Unverified obligations: ${result.obligations.length} carried into the next Review Follow-up`,
     );
   }
   return lines;

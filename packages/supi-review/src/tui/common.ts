@@ -9,7 +9,10 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { type Container, Spacer, Text } from "@earendil-works/pi-tui";
 import { formatEvidenceBadge } from "@mrclrchtr/supi-core/evidence-badge";
 import { assessmentHistory } from "../tool/review_run/assessment-format.ts";
-import { verificationBarrier } from "../tool/review_run/batch-verification.ts";
+import {
+  needsFreshAssessment,
+  verificationBarrier,
+} from "../tool/review_run/batch-verification.ts";
 import { getChildDiagnosticErrorRows } from "../tool/review_run/child-failures.ts";
 import {
   findingReferences,
@@ -336,12 +339,13 @@ export function buildTaskSection(
     container.addChild(new Text(theme.fg("dim", `local replay: ${result.audit.artifactId}`), 1, 0));
   }
   if (result.conversationId) {
+    const full = needsFreshAssessment(result) ? "fresh review (full)" : "continue (full)";
     const verify = verificationBarrier(result) ? "" : " · verify (partial)";
     container.addChild(
       new Text(
         theme.fg(
           "dim",
-          `conversation: ${result.conversationId}\nIf latest on this branch: continue (full)${verify}`,
+          `conversation: ${result.conversationId}\nIf latest on this branch: ${full}${verify}`,
         ),
         1,
         0,

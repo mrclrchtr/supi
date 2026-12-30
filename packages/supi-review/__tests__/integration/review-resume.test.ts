@@ -40,6 +40,7 @@ const {
   submit,
   submitSuccess,
   verificationBaseline,
+  waitForChild,
   submitVerification,
 } = createReviewFollowUpHelpers(sdk);
 
@@ -507,6 +508,41 @@ describe("Interrupted Review Tasks", () => {
       checkpoint: { parentCheckpointId: checkpointId },
     });
     expect(result).not.toHaveProperty("verdict");
+  });
+
+  it("a resumed full task cannot authorize a replay without its original peer", async () => {
+    const current = await reviewHarness(sdk);
+    harness = current;
+    const { cwd } = current.ctx;
+    const base = git(cwd, "rev-parse", "HEAD");
+    git(cwd, "commit", "-am", "B");
+    const first = current.invoke("review_run", {
+      mode: "foreground",
+      target: { committed: { from: base } },
+      tasks: [changeTask("a"), changeTask("b")],
+    });
+    await waitForChild(current, 1, first);
+    inspectTarget(current.child("a"));
+    await submitSuccess(current.child("a"));
+    await interrupt(current.child("b"));
+    const next = await startReview(current, resume(resultsOf(await first)[1]), 2);
+    restoreMessages(next.child);
+    await submitSuccess(next.child);
+    const { followUpId } = (await next.pending).details;
+    expect(followUpId).toBeDefined();
+    git(cwd, "switch", "--detach", base);
+    writeFileSync(join(cwd, "notes"), "upstream");
+    git(cwd, "add", "notes");
+    git(cwd, "commit", "-m", "New base");
+    const from = git(cwd, "rev-parse", "HEAD");
+    writeFileSync(join(cwd, "tracked.txt"), "fixed");
+    git(cwd, "commit", "-am", "Fixed");
+    const check = current.invoke("review_run", {
+      mode: "foreground",
+      target: { committed: { from, to: git(cwd, "rev-parse", "HEAD") } },
+      tasks: [{ verify: { followUpId } }],
+    });
+    await expect(waitForChild(current, 3, check)).rejects.toThrow(/different base/i);
   });
 
   it("blocks concurrent and stale handles, preserving the last successful follow-up after another outage", async () => {

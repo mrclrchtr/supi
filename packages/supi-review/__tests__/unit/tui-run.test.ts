@@ -73,6 +73,19 @@ describe("review_run TUI", () => {
       )
         .render(240)
         .join("\n");
+    const replay = {
+      ...task,
+      conversationId: "review-rebased",
+      matchesCommit: true,
+      rebasedVerification: true as const,
+      criteriaCoverage: { status: "complete" as const },
+    };
+    for (const outcome of ["verified", "full_review_required"] as const) {
+      const output = render({ ...replay, outcome }, true);
+      expect(output).toContain("fresh review");
+      expect(output).not.toContain("continue (full)");
+      expect(output.includes("verify (partial)")).toBe(outcome === "verified");
+    }
     const compact = render(task, false);
     expect(compact).toContain("[warning]Partial · Incomplete");
     expect(compact).toContain("Missing API contract");

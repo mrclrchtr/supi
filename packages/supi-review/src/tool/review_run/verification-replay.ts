@@ -1,4 +1,6 @@
 import { isUtf8 } from "node:buffer";
+import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expectedGitExitOutput } from "@mrclrchtr/supi-core/git";
 import { runGit, runGitAllowExit, runGitBuffer } from "../../git-command.ts";
 import { withScratchIndex } from "../../scratch-index.ts";
@@ -9,6 +11,16 @@ const MAX_REPLAY_BYTES = 16_000;
 
 function requireFull(reason: string) {
   return { kind: "full_review_required", reason } as const;
+}
+
+async function hasGrafts(cwd: string, signal?: AbortSignal) {
+  const path = await runGit(cwd, ["rev-parse", "--git-path", "info/grafts"], undefined, signal);
+  try {
+    return (await stat(resolve(cwd, path.trimEnd()))).size > 0;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
 }
 
 function inspectable(patch: Buffer) {
@@ -53,6 +65,7 @@ export async function reconstructReplay(input: {
   if (drivers) return requireFull("Custom merge drivers are not supported for verification.");
   if (await runGit(cwd, ["replace", "--list"], undefined, signal))
     return requireFull("Replacement objects prevent exact replay.");
+  if (await hasGrafts(cwd, signal)) return requireFull("Git grafts prevent exact replay.");
   const parents = await runGit(
     cwd,
     ["show", "--no-patch", "--no-show-signature", "--format=%P", previous, tip, "--"],
@@ -94,7 +107,17 @@ export async function reconstructReplay(input: {
       const diff = (from: string, to: string, flags: readonly string[] = DIFF_FLAGS) =>
         runGitBuffer(
           cwd,
-          ["diff", "--ignore-submodules=none", "--no-renames", ...flags, from, to, "--"],
+          [
+            "diff",
+            "--ignore-submodules=none",
+            "--submodule=short",
+            "--no-color",
+            "--no-renames",
+            ...flags,
+            from,
+            to,
+            "--",
+          ],
           index,
           signal,
         );

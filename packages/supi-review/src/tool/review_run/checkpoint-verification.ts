@@ -67,6 +67,7 @@ export function validateVerificationResult(
   task: Record<string, unknown>,
   stored: Record<string, unknown>,
   predecessor: ReviewCheckpoint,
+  replay: boolean,
 ): { result: ReviewCheckpointResult } | { error: string } {
   const invalid = { error: "Saved Review verification checkpoint is inconsistent." };
   try {
@@ -96,6 +97,7 @@ export function validateVerificationResult(
       accepted,
     );
     const decision = assessVerification({
+      replay,
       ...fields,
       reconciliation,
       coverage:

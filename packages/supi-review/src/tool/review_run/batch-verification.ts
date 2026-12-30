@@ -11,6 +11,11 @@ import { isRecord } from "./submission-fields.ts";
 /** Distinct from conversation, replay and inspection resume identifiers. */
 export const FIX_CHECK_PREFIX = "fixcheck-";
 
+/** Only fix checks can keep using the advanced pin. */
+export function needsFreshAssessment(result: ReviewStoredTaskResult) {
+  return result.rebasedVerification === true;
+}
+
 /** Snapshot eligibility shared by the per-task hint and the complete report. */
 export function verificationBarrier(result: ReviewStoredTaskResult): string | undefined {
   if (result.status !== "completed") return result.status;
@@ -71,7 +76,13 @@ function savedTasks(branch: readonly SessionEntry[], id: string) {
     const tasks = pointers(result.details.results);
     if (!tasks.length || tasks.some((task) => !task) || handle(tasks) !== id)
       throw new Error("Invalid saved Fix Verification mapping.");
-    return tasks;
+    // Resuming one interrupted inspection never reassembles the original full batch.
+    return {
+      tasks,
+      wholeBatch:
+        !("resumeInfo" in result.details) &&
+        !result.details.results.some((item) => isRecord(item) && item.resumedFrom !== undefined),
+    };
   }
   throw new Error("Unknown or off-branch Fix Verification followUpId.");
 }
@@ -80,10 +91,10 @@ function savedTasks(branch: readonly SessionEntry[], id: string) {
 export function expandVerification(
   input: ParsedRunReviewInput,
   branch: readonly SessionEntry[],
-): ParsedRunReviewInput {
+): ParsedRunReviewInput & { wholeBatch?: boolean } {
   if (!input.batchVerification) return input;
   const { followUpId, dispositions = [] } = input.batchVerification;
-  const saved = savedTasks(branch, followUpId.trim());
+  const { tasks: saved, wholeBatch } = savedTasks(branch, followUpId.trim());
   for (const { taskId } of dispositions) {
     if (!saved.some((task) => task?.taskId === taskId))
       throw new Error(`Unknown Fix Verification taskId: ${taskId}.`);
@@ -101,5 +112,5 @@ export function expandVerification(
       },
     };
   });
-  return { ...input, batchVerification: undefined, tasks };
+  return { ...input, batchVerification: undefined, tasks, wholeBatch };
 }

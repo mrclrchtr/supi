@@ -47,7 +47,7 @@ export function validateResults(
       !mayVerify(predecessor, round)
     )
       return { error: "Saved Review checkpoint has invalid verification ancestry." };
-    return validateVerificationResult(result, raw.result, predecessor);
+    return validateVerificationResult(result, raw.result, predecessor, Boolean(round?.replayTree));
   }
   return validateFullResult(raw.result, result, predecessor, raw.version);
 }

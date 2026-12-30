@@ -164,6 +164,7 @@ export function prepareVerification(input: VerificationInput) {
         {
           targets: input.targets,
           sources: authorizationSources(input),
+          replay: Boolean(input.evidence.replay),
           accepted: input.accepted ?? [],
         },
         messages,

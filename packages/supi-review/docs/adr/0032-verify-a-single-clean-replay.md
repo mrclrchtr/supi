@@ -10,4 +10,6 @@ For reviewed A→B and current C→D, require A and C to be the sole parents of 
 
 Identical patches and disjoint paths do not establish compatibility. Reviewers independently check interactions with upstream changes and trace each correction to prior obligations. For this and same-parent replacements ([#945](https://github.com/mrclrchtr/supi/issues/945)), supplement peer titles with the optional finding path and a short description excerpt from the exact predecessor. These are untrusted hints, never authorization, verdicts or evidence. Reconcile only the task's own references. Unrelated fixes, relevant changed behavior or uncertainty require full review; never dispatch it automatically.
 
+An individual resume cannot authorize a new transition. Missing criteria, incomplete coverage or unverified obligations on the transition require full review: later deltas would omit the upstream evidence. Include outstanding obligations explicitly when starting fresh.
+
 Record R on the transition and check it again on interrupted inspection resume. Later fix checks keep C pinned. Neither a second base change nor a full reassessment may silently reuse the original assignment on C: start a fresh full Review. Partial results never satisfy a required integration review.

@@ -314,7 +314,7 @@ it("gives an amend reviewer a bounded peer hint without sharing the full assessm
     if (prompt.includes(`git diff --cached ${original.round?.target.toCommit} --`)) {
       expect(prompt).toContain(title);
       expect(prompt).toContain(correction);
-      expect(prompt).toContain('"path":"tracked.txt"');
+      expect(prompt).toMatch(/"path"\s*:\s*"tracked\.txt"/);
       expect(prompt).not.toContain("Long tail");
       expect(prompt).not.toContain("Private peer assessment");
       await verify(child, {

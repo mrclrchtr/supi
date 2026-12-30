@@ -3,9 +3,9 @@ import { join } from "node:path";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
 import { readSavedReviewConversations } from "../../src/tool/review_run/checkpoint-record.ts";
-import { reviewHarness } from "../helpers/background-review.ts";
+import { finding, reviewHarness } from "../helpers/background-review.ts";
 import { git } from "../helpers/git.ts";
-import { createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
+import { changeTask, createReviewFollowUpHelpers } from "../helpers/review-follow-up.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
 vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => ({
@@ -24,8 +24,10 @@ const {
   resultsOf,
   reviewRunEntries,
   startReview,
+  submitSuccess,
   submitVerification,
   verificationBaseline,
+  waitForChild,
 } = createReviewFollowUpHelpers(sdk);
 
 async function reviewed() {
@@ -52,9 +54,17 @@ it("separates upstream edits from fixes and keeps the original full review acros
   const target = { committed: { from, to } };
   const { pending, child } = await startReview(current, { target, tasks }, 1);
   const prompt = child.session.prompt.mock.calls[0]?.[0];
-  for (const fact of [base, tip, from, to, "+upstream only", "-frozen", "+corrected"]) {
-    expect(prompt).toContain(fact);
-  }
+  const replay = JSON.parse(
+    prompt
+      .split("\n")
+      .find((line: string) => line.startsWith("{") && line.includes('"upstream"')) ?? "null",
+  );
+  expect(replay).toMatchObject({ base, previous: tip, currentBase: from, tip: to });
+  expect(replay.upstream).toContain("+upstream only");
+  expect(replay.upstream).not.toContain("corrected");
+  expect(replay.fixes).toContain("-frozen");
+  expect(replay.fixes).toContain("+corrected");
+  expect(replay.fixes).not.toContain("upstream only");
   inspectTarget(child, "tracked.txt", "corrected\n");
   await submitVerification(child, {});
   child.finish("Checked the correction.");
@@ -120,7 +130,135 @@ it("stops before dispatch on an empty replay, a conflict, changed instructions o
   git(cwd, "switch", "--detach", base);
   const conflict = commit("tracked.txt", "upstream rewrite");
   await expect(check(conflict, commit("tracked.txt", "resolution"))).rejects.toThrow(/conflict/i);
+  const graft = join(cwd, ".git/info/grafts");
+  writeFileSync(graft, `${to} ${base}\n`);
+  await expect(check(from, to)).rejects.toThrow(/graft/i);
+  writeFileSync(graft, "");
   git(cwd, "config", "merge.local.driver", "true");
   await expect(check(conflict, git(cwd, "rev-parse", "HEAD"))).rejects.toThrow(/merge driver/i);
+  expect(current.children).toHaveLength(1);
+});
+
+it.each(["incomplete", "escalation", "interruption"])(
+  "preserves the batch boundary across a replay (%s)",
+  async (scenario) => {
+    const current = await reviewHarness(sdk);
+    harness = current;
+    const { cwd } = current.ctx;
+    const put = (file: string, value: string) => writeFileSync(join(cwd, file), `${value}\n`);
+    put("math.js", "export const amount = cents => cents;");
+    git(cwd, "add", "math.js");
+    git(cwd, "commit", "-m", "Base");
+    const base = git(cwd, "rev-parse", "HEAD");
+    const order = (name: string) =>
+      `import {amount} from './math.js'; export const order = n => ({cents:amount(n),name:'${name}'});`;
+    put("order.js", order("wrong"));
+    git(cwd, "add", "order.js");
+    git(cwd, "commit", "-am", "Order");
+    const run = (from: string, tasks: unknown[]) =>
+      current.invoke("review_run", {
+        mode: "foreground",
+        target: { committed: { from, to: git(cwd, "rev-parse", "HEAD") } },
+        tasks,
+      });
+    const first = run(base, [changeTask("spec"), changeTask("states")]);
+    await waitForChild(current, 1, first);
+    const missing = { status: "incomplete", reason: "Missing display contract" };
+    for (const id of ["spec", "states"]) {
+      const child = current.child(id);
+      inspectTarget(child, "order.js", order("wrong"));
+      await submitSuccess(
+        child,
+        id,
+        [{ ...finding, title: `${id} name` }],
+        undefined,
+        scenario === "incomplete" && id === "states" ? missing : undefined,
+      );
+    }
+    const tasks = [{ verify: { followUpId: (await first).details.followUpId } }];
+    git(cwd, "switch", "--detach", base);
+    put("math.js", "export const amount = cents => cents / 100;");
+    git(cwd, "commit", "-am", "Change units");
+    const from = git(cwd, "rev-parse", "HEAD");
+    put("order.js", order("fixed"));
+    git(cwd, "add", "order.js");
+    git(cwd, "commit", "-m", "Fix name");
+    const next = run(from, tasks);
+    if (scenario === "incomplete") {
+      await expect(next).rejects.toThrow(/full review required/i);
+      expect(current.children).toHaveLength(2);
+      return;
+    }
+    const interrupted = await waitForChild(current, 3, next);
+    if (scenario === "interruption") {
+      const peer = current.children[2];
+      inspectTarget(peer, "order.js", order("fixed"));
+      await submitVerification(peer, {});
+      peer.finish();
+      inspectTarget(interrupted, "order.js", order("fixed"));
+      interrupted.failProvider("503 Service Unavailable");
+      await vi.waitFor(() => expect(interrupted.session.prompt).toHaveBeenCalledTimes(2));
+      interrupted.failProvider("503 Service Unavailable");
+      const results = resultsOf(await next);
+      expect(results).toContainEqual(expect.objectContaining({ outcome: "verified" }));
+      expect(results).toContainEqual(
+        expect.objectContaining({ status: "failed", resumeId: expect.any(String) }),
+      );
+      await expect(run(from, tasks)).rejects.toThrow(/stale/i);
+      return;
+    }
+    for (const child of current.children.slice(2)) {
+      const prompt = child.session.prompt.mock.calls[0]?.[0];
+      expect(prompt).toContain("cents / 100");
+      expect(prompt).toContain("name:'fixed'");
+      inspectTarget(child, "order.js", order("fixed"));
+      await submitVerification(
+        child,
+        child === current.children[2]
+          ? {
+              criteriaCoverage: missing,
+              reconciliation: [
+                { reference: "F1", disposition: "unverified", explanation: "Missing evidence" },
+              ],
+            }
+          : {
+              coverage: {
+                status: "unbounded",
+                checked: "Units",
+                excluded: "Callers",
+                reason: "Changed shared dependency",
+              },
+            },
+      );
+      child.finish();
+    }
+    const delivered = await next;
+    for (const result of resultsOf(delivered)) {
+      expect(result).toMatchObject({ outcome: "full_review_required" });
+      await expect(
+        run(from, [{ verify: { conversationId: result.conversationId } }]),
+      ).rejects.toThrow(/full review is required/i);
+    }
+    expect(JSON.stringify(delivered.content)).not.toContain(
+      "carried into the next Review Follow-up",
+    );
+    await expect(run(from, tasks)).rejects.toThrow(/stale/i);
+  },
+);
+
+it("rejects upstream gitlink summaries even with diff.submodule=log", async () => {
+  const { current, base, tasks, commit } = await reviewed();
+  const { cwd } = current.ctx;
+  git(cwd, "config", "diff.submodule", "log");
+  git(cwd, "update-index", "--add", "--cacheinfo", `160000,${base},lib`);
+  git(cwd, "commit", "-m", "Add submodule");
+  const from = git(cwd, "rev-parse", "HEAD");
+  const to = commit("tracked.txt", "corrected");
+  const pending = current.invoke("review_run", {
+    mode: "foreground",
+    target: { committed: { from, to } },
+    tasks,
+  });
+  await expect(waitForChild(current, 1, pending)).rejects.toThrow(/inspectable/i);
   expect(current.children).toHaveLength(1);
 });
