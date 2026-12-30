@@ -22,7 +22,13 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 - **No-ops**: look for instructions in steering files that don't modify the agent's behavior. _Use when_ the steering files are large and unwieldy.
 - **Information access**: look for opportunities to increase the agent's access to information. Teeing dev server logs, readonly access to third-party services. _Use when_ a crucial piece of information was not available to the agent.
 
-4. Present these candidates to the user, in order of severity.
+4. Before recommending a follow-up issue, search open and closed issues
+   in the relevant repository using related terms. Read and link matches,
+   explain remaining gaps, and distinguish recurrences from resolved
+   problems. Mark recommendations as unverified if search is unavailable.
+
+5. Present candidates in order of severity. Do not create or comment
+   on issues without approval.
 
 ## Reference
 

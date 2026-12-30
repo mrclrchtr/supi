@@ -14,13 +14,6 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
-    "retro": {
-      "commit": "b2fb44151ea2afdfc7a15b5928eff495285e2dc4",
-      "computedHash": "b8a9784599cae6ee8fcb214ae02ed857a1b36503ea1bc82bbe9fd8c149a87aaf",
-      "skillPath": "skills/engineering/retro/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
     "setup-devkit": {
       "commit": "084d6c7f6fac5fa580cd6f75afb6c0d86d0e3ff2",
       "computedHash": "36219f489e830ead2006471e3440f72ffa4c0ea7a326bfe9218171ed4e0c2307",

@@ -1,0 +1,15 @@
+diff --git a/SKILL.md b/SKILL.md
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -24,4 +24,10 @@
+
+-4. Present these candidates to the user, in order of severity.
++4. Before recommending a follow-up issue, search open and closed issues
++   in the relevant repository using related terms. Read and link matches,
++   explain remaining gaps, and distinguish recurrences from resolved
++   problems. Mark recommendations as unverified if search is unavailable.
++
++5. Present candidates in order of severity. Do not create or comment
++   on issues without approval.
+
+ ## Reference
