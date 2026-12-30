@@ -75,7 +75,7 @@ jobs:
       - name: Install pinned check tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.15
+          version: 2026.12.16
           install_args: node pnpm hk gitleaks arbitre shellcheck opentofu
           # PR caches are scoped to the PR's merge ref; only main pushes save reusable entries.
           cache_save: ${{ github.event_name != 'pull_request' }}
