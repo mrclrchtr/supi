@@ -256,7 +256,7 @@ async function withReviewerAudit(input: {
 
 function resumeUnavailable(invocation: ReviewerInvocation) {
   if (invocation.resume)
-    return "No new usable inspection context. The original resume ID remains available.";
+    return "No new usable inspection context. This attempt did not consume the original ID.";
   return invocation.projectTrusted
     ? "No usable inspection context survived the interruption."
     : "Saving an interrupted inspection requires a trusted project.";

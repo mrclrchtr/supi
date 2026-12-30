@@ -231,7 +231,7 @@ function interruptedResult(
   if (resumeId === continuation?.resume?.resumeId)
     return {
       ...result,
-      resumeUnavailable: "No new inspection context. The original resume ID remains available.",
+      resumeUnavailable: "No new inspection context. This attempt did not consume the original ID.",
     };
   return { ...result, resumeId, interruption: { ...data, resumeId } };
 }
