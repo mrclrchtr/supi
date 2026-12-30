@@ -209,13 +209,13 @@ function interruptedResult(
   const inspection = capture.interruptions?.get(taskId);
   if (!inspection) {
     return result.status !== "failed" && !result.resumeUnavailable
-      ? { ...result, resumeUnavailable: "No usable inspection context. Start a fresh review." }
+      ? { ...result, resumeUnavailable: "No usable inspection context." }
       : result;
   }
   const context = contextDelta(inspection.context, plan.baseContext);
   const criteriaDigest = capture.prepared?.criteriaDigests.get(taskId);
   if (!context || !capture.prepared || !criteriaDigest)
-    return { ...result, resumeUnavailable: "Incomplete inspection context. Start a fresh review." };
+    return { ...result, resumeUnavailable: "Incomplete inspection context." };
   const data = {
     version: 1 as const,
     conversationId: plan.conversationId,
@@ -231,7 +231,7 @@ function interruptedResult(
   if (resumeId === continuation?.resume?.resumeId)
     return {
       ...result,
-      resumeUnavailable: "No new inspection context. Retry the original resume.",
+      resumeUnavailable: "No new inspection context. The original resume ID remains available.",
     };
   return { ...result, resumeId, interruption: { ...data, resumeId } };
 }
@@ -356,8 +356,9 @@ export function buildBackgroundStartResult(
         `Slot ${s.slot}: ${s.status}${s.batchId ? ` batch ${s.batchId}` : ""}${s.executionId ? `, Review ID: ${s.executionId}` : ""}${s.reason ? ` — ${s.reason}` : ""}`,
     ) ?? []),
     secondOpinions
-      ? `Each started batch sends its own Completion Notice. Collect separately with ${AGENT_RESULT_TOOL_NAME} using its batchId; do not wait for slots before acting on the primary.`
-      : `One Completion Notice follows when every Review Task is terminal. Then collect the report with ${AGENT_RESULT_TOOL_NAME} ${JSON.stringify({ batchId: handle.batchId })}; do not poll.`,
+      ? `Each batch normally sends its own Completion Notice. Collect separately with ${AGENT_RESULT_TOOL_NAME} using its batchId; do not wait for slots before acting on the primary.`
+      : `Normally, one Completion Notice follows when every Review Task is terminal. Then collect the report with ${AGENT_RESULT_TOOL_NAME} ${JSON.stringify({ batchId: handle.batchId })}; do not poll.`,
+    `After a stop, collect with ${AGENT_RESULT_TOOL_NAME} and wait: true without waiting for a notice.`,
   ].join("\n");
   return {
     content: [{ type: "text", text }],

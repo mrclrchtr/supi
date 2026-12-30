@@ -255,10 +255,11 @@ async function withReviewerAudit(input: {
 }
 
 function resumeUnavailable(invocation: ReviewerInvocation) {
-  if (invocation.resume) return "No new usable inspection context. Retry the original resume.";
+  if (invocation.resume)
+    return "No new usable inspection context. The original resume ID remains available.";
   return invocation.projectTrusted
-    ? "No usable inspection context survived the interruption. Start a fresh review."
-    : "Saving an interrupted inspection requires a trusted project. Start a fresh review.";
+    ? "No usable inspection context survived the interruption."
+    : "Saving an interrupted inspection requires a trusted project.";
 }
 
 /** Run one caller-defined task in an isolated Inspection-only Reviewer Session. */
@@ -385,7 +386,7 @@ export async function runReviewer(
     ...(submissionRecovery ? { submissionRecovery } : {}),
   };
   const interruptedFailure = outcome.kind === "failed" && (recovery.interrupted || guardExhausted);
-  if (stopped || (interruptedFailure && !invocation.signal?.aborted)) {
+  if (stopped || interruptedFailure) {
     const interruption = invocation.projectTrusted
       ? captureInspectionResume(invocation, outcome.context)
       : undefined;

@@ -41,8 +41,10 @@ export function selectedResume(
 /** Only expose the opaque handle or a safe reason, never the saved inspection. */
 export function resumeHint(result: ReviewTaskResult): string | undefined {
   if (result.status === "completed") return undefined;
-  if (result.resumeId)
-    return `Resume with review_run: ${JSON.stringify({ tasks: [{ resume: { resumeId: result.resumeId } }] })}`;
+  if (result.resumeId) {
+    const condition = result.status === "canceled" ? "Only on explicit user request: " : "";
+    return `${condition}Resume with review_run: ${JSON.stringify({ tasks: [{ resume: { resumeId: result.resumeId } }] })}`;
+  }
   if (result.resumeUnavailable) return `Resume unavailable: ${result.resumeUnavailable}`;
   return undefined;
 }

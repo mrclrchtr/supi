@@ -105,7 +105,7 @@ SuPi fetches each issue once before reviewers start. Even for a historical commi
 
 ### Background reviews
 
-In the interactive TUI and in RPC mode, an agent-started review runs in the background by default. The agent gets a handle and continues; one notice arrives when all tasks are done, and the agent then gets the report with `agent_result`. You stop a review with `agent_cancel`, or stop a single reviewer in `/agents`. A background review stops when you reload, resume, switch the session, or leave the session branch where it started; it does not survive a restart.
+In the interactive TUI and in RPC mode, an agent-started review runs in the background by default. The agent gets a handle and continues; a notice normally arrives when all tasks are done, and the agent then gets the report with `agent_result`. You stop a review with `agent_cancel`, or stop a single reviewer in `/agents`. If you stop the batch or all reviewers are canceled, no notice arrives. Ask the agent to collect the batch with `agent_result` and `wait: true` before leaving the session. A background review stops when you reload, resume, switch the session, or leave the session branch where it started; it does not survive a restart.
 
 In print and JSON mode, reviews run in the foreground.
 

@@ -319,7 +319,9 @@ describe("Interrupted Review Tasks", () => {
     const params = resume(resultsOf(report)[0], "canceled");
     const { resumeId } = params.tasks[0].resume;
     expect(text(report)).toContain(resumeId);
-    expect(report.structuredContent).toMatchObject({ results: [{ status: "canceled", resumeId }] });
+    expect(expectStructuredContent(getTool(current.pi, "agent_result"), report)).toMatchObject({
+      results: [{ status: "canceled", resumeId }],
+    });
     const next = await startReview(current, params, 1);
     expect(restoreMessages(next.child)).toContain("PRIVATE READ RESULT");
     await submitSuccess(next.child);
@@ -337,7 +339,11 @@ describe("Interrupted Review Tasks", () => {
     const run = registry.snapshot().runs.find((entry) => entry.taskId === "state");
     if (!run) throw new Error("Missing active reviewer");
     await expect(registry.stop(run.runKey)).resolves.toBe("accepted");
-    const params = resume(resultsOf(await first.pending)[0], "canceled");
+    const report = await first.pending;
+    const params = resume(resultsOf(report)[0], "canceled");
+    expect(expectStructuredContent(getTool(harness.pi, "review_run"), report)).toMatchObject({
+      results: [{ status: "canceled", resumeId: params.tasks[0].resume.resumeId }],
+    });
     const next = await startReview(harness, params, 1);
     restoreMessages(next.child);
     await submitSuccess(next.child);
@@ -680,6 +686,30 @@ describe("Interrupted Review Tasks", () => {
     });
     expect(failed).not.toHaveProperty("interruption");
     expect(failed).not.toHaveProperty("resumeId");
+  });
+
+  it("keeps a settled outage resumable when the user stops the batch during disposal", async () => {
+    harness = await reviewHarness(sdk);
+    const started = await harness.invoke("review_run", {
+      mode: "background",
+      tasks: [stateTask("lost"), stateTask("active")],
+    });
+    const { batchId } = started.details as { batchId: string };
+    await waitForReviewers(harness, 2);
+    const lost = harness.child("lost");
+    const release = lost.holdDisposal();
+    try {
+      await interrupt(lost);
+      await vi.waitFor(() => expect(lost.runtime.dispose).toHaveBeenCalled());
+      await harness.invoke("agent_cancel", { batchId });
+    } finally {
+      release();
+    }
+    const results = resultsOf(await harness.invoke("agent_result", { batchId, wait: true }));
+    expect(results).toMatchObject([
+      { status: "failed", resumeId: expect.any(String) },
+      { status: "canceled", resumeUnavailable: expect.any(String) },
+    ]);
   });
 
   it("collects an interruption once and resumes only the failed background sibling", async () => {
