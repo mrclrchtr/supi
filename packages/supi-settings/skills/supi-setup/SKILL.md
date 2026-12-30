@@ -136,6 +136,14 @@ Only when `supi-agent` is declared and `plan-critique.skills` is set in either c
 - A `SKILL.md` that sets `disable-model-invocation: true` is a finding, even when a `skills.<name>.modelInvocation` override enables it: the Plan Critic reads the file itself. Propose removing the name.
 - A name you cannot locate is "not checked": extensions can register skills elsewhere. Tell the user that `/supi-plan-critique` names every skill it cannot find.
 
+### 8. SuPi variants of installed skills
+
+Check project and global installs separately. Use `skills list --json` and `skills list -g --json` if installed, otherwise check `skills-lock.json` and `~/.agents/.skill-lock.json` against the Pi skill directories in check 7. Require an installed `SKILL.md` and a matching source of `mattpocock/skills` in that scope. Skip missing installs and aliases. Never infer origin from a name alone.
+
+For candidates, read the [published catalog](https://raw.githubusercontent.com/mrclrchtr/supi/main/.claude-plugin/marketplace.json). Match exact skill names against the directory names in the `mattpocock-skills` plugin only. Report unavailable provenance or catalog data as "not checked".
+
+For each match, offer an optional switch: `npx skills add mrclrchtr/supi -a pi --skill <name>` (add `-g` only for global installs). Show the existing path and source. Warn that replacing a shared skill can affect other agents and overwrite local edits.
+
 ## Report
 
 Present one table, one row per check:
@@ -151,5 +159,6 @@ Ask the user which proposed changes to apply. For each confirmed change:
 
 - Config: edit the scoped `config.json` with a minimal edit that preserves every other key. `/supi-settings` is an alternative for settings it exposes.
 - Packages: run `pi remove …` yourself when confirmed. Leave the interactive installer to the user.
+- Skills: leave the install command to the user. Never remove or overwrite an existing skill.
 
 Finish by telling the user to run `/reload` or restart Pi, and list any checks reported as "not checked".

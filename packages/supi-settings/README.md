@@ -71,6 +71,7 @@ The agent checks your installation and configuration for the current project and
 - large generated directories that Code Intelligence should exclude
 - stale, retired, or orphaned config sections
 - the Review bootstrap command and the Plan Critique skills, when those packages are installed
+- installed Matt Pocock skills that have a SuPi variant in the [public catalog](https://github.com/mrclrchtr/supi/blob/main/.claude-plugin/marketplace.json). The audit suggests an install command for each match but does not replace skills.
 
 It changes nothing until you confirm each proposed change. Pi does not select this skill by itself; start it with `/skill:supi-setup`.
 
@@ -81,7 +82,7 @@ The settings screen is terminal UI only; the model never sees it. The skill cost
 | When | Cost |
 |---|---|
 | Every request | None |
-| When used | `/skill:supi-setup` adds ~3,000 tokens of instructions, plus the commands and tool results of the audit and its report. |
+| When used | `/skill:supi-setup` adds ~3,250 tokens of instructions, plus the commands and tool results of the audit and its report. |
 
 The screen helps you lower the cost of other packages: turn off their setting-gated tools there.
 

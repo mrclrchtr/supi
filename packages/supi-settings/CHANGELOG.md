@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- `supi-setup` suggests optional SuPi variants of installed Matt Pocock skills without replacing them.
+
 - The `supi-setup` skill checks native TypeScript server resource use and offers an optional project-specific benchmark on macOS and Linux.
 
 ## [23.0.0]
