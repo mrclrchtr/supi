@@ -6,7 +6,7 @@ Judge the entire delta, not finding severity. Reuse prior reviews for bounded fi
 
 ## Choose the scope
 
-**A clean rebase alone does not require another review.** Distinguish task edits from base changes. Repeat a review only if the task edits or explicit instructions require it, or changes on the new base introduce a concrete risk to the reviewed behavior. Prefer verifying bounded fixes before rebasing.
+**Follow project instructions to decide whether another review is required.** The safeguards below determine how to perform a required review, not whether to initiate one. Prefer verifying bounded fixes before rebasing.
 
 If another review is needed, state the previous and proposed targets (base, tip and uncommitted changes), material differences and why you chose the following scope:
 
@@ -17,7 +17,7 @@ If another review is needed, state the previous and proposed targets (base, tip 
    - **All axes of one Review:** Copy `followUpId` from its foreground or collected report into `tasks: [{ verify: { followUpId: "fixcheck-…", dispositions: [{ taskId: "standards", ref: "F1", status: "fixed", reason: "Validate before pagination." }] } }]`. This must be the only task. Set the new `target` at the top level. Omit unknown claims; identify each by task and reference. If the report gives `verificationUnavailable` or the handle fails, report why. Never retry with fewer axes, substitute a replay ID or regroup tasks after a resume.
    - **Individual change task:** Use `tasks: [{ verify: { conversationId } }]`, including for **States**. `state` tasks are full-only. Pass known claims inside `verify.dispositions`, e.g. `[{ ref: "F1", status: "fixed", reason: "Validate before pagination." }]`.
 
-2. **Repeat a full review** when scope, requirements or risk materially change, the safeguards above fail, or instructions require a full or independent review. Start fresh for independence or a changed base or assignment. For an explicit same-reviewer reassessment of a compatible assignment, use `tasks: [{ continue: { conversationId } }]`. `continue` always reassesses the entire original assignment, even after partial results.
+2. **If another review is required, use a full review** when scope, requirements or risk materially change, the safeguards above fail, or instructions require a full or independent review. Start fresh for independence or a changed base or assignment. For an explicit same-reviewer reassessment of a compatible assignment, use `tasks: [{ continue: { conversationId } }]`. `continue` always reassesses the entire original assignment, even after partial results.
 
 For both forms of `verify`, keep the original `from` across repeated amends and descendant commits: after A→B and verification at C, check C→D in the context of A→D. Check affected callers and dependencies even outside edited lines, regressions and changed criteria. Cite authorization for `accepted`. Claims are context, not proof or assignment edits. On `full_review_required`, preserve blockers and open obligations and ask whether to run a full review. Never bypass escalation with another verification or fix diff.
 
