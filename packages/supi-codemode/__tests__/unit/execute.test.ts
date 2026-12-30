@@ -42,6 +42,36 @@ it.each([
   },
 );
 
+it("keeps the default compact previews for more than eight commands", async () => {
+  const batch = await runBatch(Array(9).fill("check"), undefined, async () => ({
+    data: { exit_code: 0, output: "x".repeat(501), full_output_path: "/saved" },
+    message: "",
+  }));
+  expect(batch.results).toHaveLength(9);
+  expect(batch.results[8]).toMatchObject({
+    status: "executed",
+    output: "x".repeat(500),
+    clipped: true,
+  });
+});
+
+it("does not transfer a silent command's share of full output to its sibling", async () => {
+  const batch = await runBatch(
+    ["silent", "long"],
+    undefined,
+    async ({ command }) => ({
+      data: {
+        exit_code: 0,
+        output: command === "silent" ? "" : "x".repeat(65537),
+        full_output_path: "/saved",
+      },
+      message: "",
+    }),
+    "full",
+  );
+  expect(batch.results[1]).toMatchObject({ output: "x".repeat(65536), clipped: true });
+});
+
 it("keeps completed results and never starts another command after cancellation", async () => {
   const controller = new AbortController();
   const started: string[] = [];

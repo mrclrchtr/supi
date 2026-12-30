@@ -9,6 +9,7 @@ import {
   type OfflineSession,
   type OfflineSessionOptions,
 } from "@mrclrchtr/supi-test-utils/session";
+import { Value } from "typebox/value";
 import { expect, it, onTestFinished, vi } from "vitest";
 import extension from "../../src/extension.ts";
 
@@ -114,6 +115,12 @@ it("keeps compact previews and readable full output for both batch clipping and 
 
 it("lets scripts select the last issue paragraph and a count without returning the body", async () => {
   const offline = await open();
+  let batch: unknown;
+  offline.session.subscribe((event) => {
+    if (event.type === "tool_execution_end" && event.toolName === "bash_batch") {
+      batch = event.result.structuredContent;
+    }
+  });
   const result = await offline.runScript(`
     const { results } = await tools.bash_batch({ output: "full", commands: [
       "printf 'Context: %0600d\\n\\nAcceptance: keep exits' 0", "printf 3"
@@ -123,6 +130,10 @@ it("lets scripts select the last issue paragraph and a count without returning t
   `);
   expect(returned(result)).toEqual({ last: "Acceptance: keep exits", count: 3 });
   expect(output(result)).not.toContain("Context:");
+  const schema = offline.session.getToolDefinition("bash_batch")?.outputSchema;
+  if (!schema) throw new Error("Missing registered bash_batch outputSchema");
+  expect(Value.Check(schema, batch)).toBe(true);
+  expect(JSON.parse(JSON.stringify(batch))).toEqual(batch);
 });
 
 it("shares full output equally and saves oversized nonzero exits without splitting Unicode", async () => {

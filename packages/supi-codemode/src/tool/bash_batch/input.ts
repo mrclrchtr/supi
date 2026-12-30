@@ -12,7 +12,13 @@ const command = Type.Object(
 /** Keep timeout validation per command in Bash instead of rejecting an entire batch. */
 export const parameters = Type.Object(
   {
-    output: Type.Optional(Type.Union([Type.Literal("compact"), Type.Literal("full")])),
+    output: Type.Optional(
+      Type.Enum(["compact", "full"], {
+        type: "string",
+        description:
+          "Full: up to 8 commands, 16384 UTF-16 units per command, 256 per label; 131072 output units split equally.",
+      }),
+    ),
     commands: Type.Array(Type.Union([Type.String(), command]), { minItems: 1 }),
   },
   { additionalProperties: false },
