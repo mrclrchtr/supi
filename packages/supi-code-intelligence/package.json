@@ -47,7 +47,7 @@
     "@mrclrchtr/supi-core": "workspace:*",
     "@mrclrchtr/supi-lsp": "workspace:*",
     "@mrclrchtr/supi-tree-sitter": "workspace:*",
-    "fast-xml-parser": "5.12.1",
+    "fast-xml-parser": "5.12.2",
     "ignore": "7.0.18",
     "smol-toml": "1.9.1",
     "yaml": "2.9.1"
