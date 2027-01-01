@@ -663,8 +663,8 @@ importers:
         specifier: workspace:*
         version: link:../supi-core
       re2js:
-        specifier: 2.13.0
-        version: 2.13.0
+        specifier: 2.13.1
+        version: 2.13.1
       typebox:
         specifier: '*'
         version: 1.4.7
@@ -2472,8 +2472,8 @@ packages:
   quickjs-wasi@3.6.2:
     resolution: {integrity: sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg==}
 
-  re2js@2.13.0:
-    resolution: {integrity: sha512-h0k47YTLehBNpdNqdKHrufKAYnoONVmdJO48AIBKaAzQJDmi2mye7iR2TL/hz9bTuV42zc4LKbGaebJcYZWx0A==}
+  re2js@2.13.1:
+    resolution: {integrity: sha512-fNHfWn57KsnPeIoILk3krO9vp+ss+F4m75yrX6YjvnFfaDGFmwge3Sup78oFDNZxAL/w7BDdKuEQavwm/A3VwQ==}
     engines: {node: '>=20.0.0'}
 
   read-yaml-file@2.1.0:
@@ -4493,7 +4493,7 @@ snapshots:
 
   quickjs-wasi@3.6.2: {}
 
-  re2js@2.13.0: {}
+  re2js@2.13.1: {}
 
   read-yaml-file@2.1.0:
     dependencies:
