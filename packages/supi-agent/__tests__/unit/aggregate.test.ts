@@ -34,6 +34,20 @@ describe("fairByteShares", () => {
 });
 
 describe("boundAggregateOutput", () => {
+  it.each([
+    { limit: "line", count: 32, suffix: "\n".repeat(62) },
+    { limit: "byte", count: 300, suffix: "界".repeat(61) },
+  ])("returns a spill path when headers alone exceed the $limit budget", ({ count, suffix }) => {
+    const sections = Array.from({ length: count }, (_, i) => section(`${i}${suffix}`, 10));
+    const output = boundAggregateOutput(sections);
+    expect(fits(output.text)).toBe(true);
+    expect(output.fullOutputPath).toBeDefined();
+    expect(output.text).toContain(output.fullOutputPath);
+    expect(readFileSync(output.fullOutputPath!, "utf8")).toBe(
+      sections.map(({ overhead, body }) => `${overhead}\n${body}`).join("\n\n"),
+    );
+  });
+
   it("passes the joined text unchanged when it fits both limits", () => {
     const sections = [section("t1", 100), section("t2", 200)];
     const output = boundAggregateOutput(sections);

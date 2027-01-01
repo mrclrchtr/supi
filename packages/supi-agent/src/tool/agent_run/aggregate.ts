@@ -2,8 +2,8 @@
 //
 // The complete joined result is assembled and measured first. When it fits
 // Pi's standard model-output limit it is returned unchanged. When it exceeds
-// either limit, visible space is allocated fairly: every task header/status
-// line always remains, the remaining byte budget is split across tasks and
+// either limit, visible space is allocated fairly: when task headers fit,
+// they remain visible, the remaining byte budget is split across tasks and
 // unused shares are redistributed to longer outputs, and every shortened
 // section ends with an exact truncation marker stating its original character
 // count. The complete joined Markdown is spilled to a private OS temporary
@@ -14,7 +14,7 @@ import { AGGREGATE_MAX_BYTES, AGGREGATE_MAX_LINES } from "./bounds.ts";
 
 /** One ordered task section of the joined parent result. */
 export interface AggregateSection {
-  /** Always-visible section head: header and status lines. */
+  /** Fixed section head: header and status lines. */
   overhead: string;
   /** Body text that can be shortened when the aggregate limit applies. */
   body: string;
@@ -104,7 +104,7 @@ interface KeptBody {
  * Bound the joined Agent Run parent result to Pi's standard model-output
  * limit (2,000 lines or 51,200 UTF-8 bytes, whichever is reached first).
  *
- * Every task section head always remains. When the joined result exceeds the
+ * If the section heads and markers alone overflow, return only a spill summary. When the joined result exceeds the
  * limit, the byte budget left after all fixed overhead is split fairly with
  * redistribution of unused shares; shortened bodies end with an exact
  * truncation marker. If the result still exceeds the line limit, trailing
@@ -179,5 +179,13 @@ export function boundAggregateOutput(
     joined = joinAll(kept);
   }
 
-  return { text: `${joined}${notice}`, truncated: true, fullOutputPath };
+  const text = `${joined}${notice}`;
+  if (lineCount(text) > maxLines || byteLength(text) > maxBytes) {
+    return {
+      text: `Batch results exceed the display limit.${notice}`,
+      truncated: true,
+      fullOutputPath,
+    };
+  }
+  return { text, truncated: true, fullOutputPath };
 }
