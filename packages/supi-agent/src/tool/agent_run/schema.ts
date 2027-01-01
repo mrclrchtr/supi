@@ -2,12 +2,7 @@ import { type TSchema, Type } from "typebox";
 import { isReadOnlyCapabilitySet } from "../../capabilities.ts";
 import { resolveProfileDefinition } from "../../profile-catalogue.ts";
 import type { AgentProfileTools, ProfileCatalogue } from "../../types.ts";
-import {
-  MAX_INSTRUCTIONS_CHARS,
-  MAX_SHARED_CONTEXT_CHARS,
-  MAX_TASK_ID_LENGTH,
-  MAX_TASKS,
-} from "./bounds.ts";
+import { MAX_INSTRUCTIONS_CHARS, MAX_SHARED_CONTEXT_CHARS, MAX_TASK_ID_LENGTH } from "./bounds.ts";
 
 /** Build the selection schema with effective Profile IDs, purposes, and compact capability tags. */
 export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
@@ -124,8 +119,8 @@ export function buildAgentRunSchema(catalogue: ProfileCatalogue): TSchema {
     {
       tasks: Type.Array(taskSchema, {
         minItems: 1,
-        maxItems: MAX_TASKS,
-        description: "One to four independent tasks or follow-ups.",
+        description:
+          "Independent tasks or follow-ups. The whole batch must fit in the free session slots.",
       }),
       mode: Type.Optional(
         Type.Enum(["background", "foreground"], {

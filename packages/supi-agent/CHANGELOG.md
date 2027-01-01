@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- `agent_run` can now start more than four tasks in one call when the session has enough free slots. If the batch does not fit, the error reports how many tasks can start.
+
 - Pi now counts delegated model usage when tasks finish, even before background results are collected. `/session` shows it under the models used.
 
 ## [23.0.0]

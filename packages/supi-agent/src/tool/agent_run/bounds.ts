@@ -1,7 +1,5 @@
 // ── Delegation Task input bounds ──────────────────────────────────
 
-/** Maximum tasks in one Delegation Batch. */
-export const MAX_TASKS = 4;
 /** Maximum length of a task identifier. */
 export const MAX_TASK_ID_LENGTH = 64;
 /** Maximum instructions text length per task. */

@@ -93,6 +93,8 @@ export class DelegationController {
     const { params, ctx } = options;
     if (!this.batches.open(ctx)) throw new Error("The delegation session is closed.");
     if (ctx.signal?.aborted) throw new Error("Delegation start canceled.");
+    // Bound preflight work by free slots. Recheck after asynchronous setup in #admit.
+    this.#assertCapacity(params.tasks.length, ctx);
     // Even a fresh run without a saved checkpoint can be busy or awaiting collection.
     if (params.tasks.some((task) => "continue" in task)) {
       const current = this.#conversationState.inspect(ctx.sessionManager.getBranch());
@@ -109,7 +111,6 @@ export class DelegationController {
     }
     // Validate profiles and capacity before creating worktrees, then preflight again in them.
     assertWorktreeRequestsAdmissible(params, validated);
-    this.#assertCapacity(validated.length, ctx);
     // Reject what creation cannot change before paying for checkout and bootstrap: the claims and
     // mode of the other tasks. Each created worktree will be leased.
     const requested = worktreeRequestIds(params);
@@ -179,10 +180,11 @@ export class DelegationController {
         (run) => run.kind === "Agent Run" && run.active && run.status !== "retrospecting",
       );
     const limit = loadAgentConfig(ctx.cwd, supiProjectTrust(ctx)).maxConcurrentRuns;
-    if (active.length + this.#reserved + taskCount > limit) {
+    const available = Math.max(0, limit - active.length - this.#reserved);
+    if (taskCount > available) {
       const batches = [...new Set(active.map((run) => run.batchId))].slice(0, 4);
       throw new Error(
-        `Agent Run capacity exceeded: ${active.length + this.#reserved}/${limit} active. No tasks started. Active batches: ${batches.join(", ") || "none"}.`,
+        `Agent Run capacity exceeded: requested ${taskCount}, available ${available} of ${limit} (${active.length} active, ${this.#reserved} reserved). No tasks started. Submit fewer tasks or wait for capacity. Active batches: ${batches.join(", ") || "none"}.`,
       );
     }
   }

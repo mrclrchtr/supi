@@ -2,7 +2,7 @@
 
 ## [23.1.0]
 
-- `gather-retrospectives` delegates report reading by project and source and checks findings against approved local checkouts when available.
+- `gather-retrospectives` groups readers by project and source in one batch when capacity allows and checks findings against approved local checkouts when available.
 
 ## [23.0.0]
 

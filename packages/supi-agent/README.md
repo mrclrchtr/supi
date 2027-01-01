@@ -51,7 +51,7 @@ Example requests:
 - "Start three explore agents in parallel: one each for the API, the database layer, and the CLI."
 - "Ask the explore agent from before which tests depend on that setting."
 
-One `agent_run` call starts a batch of up to four tasks. The transcript row of each run shows its model, thinking level, turns, tool uses, and Usage.
+One `agent_run` call can start as many tasks as there are free Agent Run slots in the session. The transcript row of each run shows its model, thinking level, turns, tool uses, and Usage.
 
 ### Background runs
 
@@ -63,7 +63,7 @@ In the interactive terminal and in RPC mode, read-only runs, such as `explore`, 
 
 Runs that change files in your working directory run in the foreground, one at a time; see [Parallel writers](#parallel-writers-in-linked-worktrees). Print and JSON mode run every batch in the foreground.
 
-At most four Agent Runs can be active in one session, foreground and background together. A batch that does not fit is rejected as a whole; there is no queue. Change the limit with **Active Agent Run limit**. Reviews of `supi-review` have their own limit.
+By default, four Agent Runs can be active in one session, foreground and background together. A batch that does not fit is rejected as a whole; there is no queue. Change the limit with **Active Agent Run limit**. Reviews of `supi-review` have their own limit.
 
 When you abort the agent (Escape while it works), active background batches stop. When the agent finishes its turn normally, they continue. If you move to another branch of the conversation in `/tree`, the active tasks of batches started on the left branch stop. `/reload`, a new session, and closing Pi stop all runs.
 
@@ -276,7 +276,7 @@ To reduce the cost, turn off **Agent Run tool** (this removes `agent_run`), disa
 
 - **The agent has no `agent_run` tool.** Check that **Agent Run tool** is on and that at least one profile is enabled and valid; `/agents` lists profile errors.
 - **"Agent profile '…' is unavailable" at startup.** The named `profile.json` has an error. Fix it and run `/reload`.
-- **A batch is rejected because of capacity.** Wait for active runs to finish, stop them in `/agents`, or raise **Active Agent Run limit**.
+- **A batch is rejected because of capacity.** Retry with the reported number of free slots, wait for active runs to finish, stop them in `/agents`, or raise **Active Agent Run limit**.
 - **A batch is rejected because a worktree is locked.** The rejection names the holder. For a lock that a crashed Pi session left, run `/supi-agent-cleanup`. Locks are never taken over silently.
 - **A follow-up fails.** Collect the background result with `agent_result` first, and check that you are on the branch where the conversation was saved.
 

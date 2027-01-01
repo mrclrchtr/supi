@@ -76,7 +76,7 @@ Give each reader these instructions:
 
 Set each task's `new.cwd` to the approved checkout and name it in the instructions. A shared `project` root or `--all-workspaces` session scan alone does not grant checkout access. Without an approved, accessible checkout, omit `cwd` and instruct the reader to use reports only.
 
-Fill free session slots with concurrent `agent_run` batches within the per-call limit. On capacity rejection, shrink the batch or wait for a reader to finish. Retry only unstarted tasks. Collect all batches with `agent_result` and check ref coverage. If delegation is unavailable or incomplete, read any uncovered refs yourself from the snapshot. Reconcile conflicting readings against the cited passages. Use local context to distinguish project-specific friction from shared tooling issues, never as extra reports or proof of historical behavior.
+Submit independent readers in one `agent_run` batch. On capacity rejection, use the reported free slots for the next batch or wait for a reader to finish. Retry only unstarted tasks. Collect all batches with `agent_result` and check ref coverage. If delegation is unavailable or incomplete, read any uncovered refs yourself from the snapshot. Reconcile conflicting readings against the cited passages. Use local context to distinguish project-specific friction from shared tooling issues, never as extra reports or proof of historical behavior.
 
 ## Find themes
 

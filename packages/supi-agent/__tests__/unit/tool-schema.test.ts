@@ -229,11 +229,14 @@ describe("buildAgentRunSchema", () => {
     ).toBe(false);
   });
 
-  it("enforces task bounds (1-4 tasks, max ID length, max instructions length)", () => {
-    const catalogue = makeCatalogue([makeProfile("explore")]);
-    const schema = buildAgentRunSchema(catalogue);
-    const raw = JSON.stringify(schema);
-    expect(raw).toContain("maxItems");
-    expect(raw).toContain("minItems");
+  it("requires a task but leaves batch capacity to the session", () => {
+    const schema = buildAgentRunSchema(makeCatalogue([makeProfile("explore")]));
+    const tasks = Array.from({ length: 9 }, (_, i) => ({
+      id: `reader-${i}`,
+      new: { profile: "explore" },
+      instructions: "Inspect the module.",
+    }));
+    expect(Value.Check(schema, { tasks: [] })).toBe(false);
+    expect(Value.Check(schema, { tasks })).toBe(true);
   });
 });

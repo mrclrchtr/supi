@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backgroundHarness, task } from "../helpers/background-harness.ts";
 
@@ -14,6 +16,49 @@ afterEach(async () => {
 });
 
 describe("delegation admission", () => {
+  it("rejects oversized batches before task preflight and reads the live limit on retry", async () => {
+    harness = await backgroundHarness(sdk);
+    const dir = join(harness.agentDir, "supi");
+    await mkdir(dir, { recursive: true });
+    const setLimit = (maxConcurrentRuns: number) =>
+      writeFile(join(dir, "config.json"), JSON.stringify({ agent: { maxConcurrentRuns } }));
+    await setLimit(2);
+    await expect(
+      harness.invoke("agent_run", { tasks: [task("a"), task("b"), task("a")] }),
+    ).rejects.toThrow(/requested 3, available 2 of 2/);
+    expect(harness.children).toHaveLength(0);
+
+    await setLimit(16);
+    const tasks = Array.from({ length: 9 }, (_, i) => task(`reader-${i}`));
+    const started = await harness.invoke("agent_run", { tasks });
+    const batchId = started.details.batchId;
+    await vi.waitFor(() =>
+      expect(harness?.children.filter((child) => child.session.isStreaming)).toHaveLength(9),
+    );
+    await harness.invoke("agent_cancel", { batchId });
+    const result = await harness.invoke("agent_result", { batchId, wait: true });
+    expect(result.details).toMatchObject({
+      complete: true,
+      tasks: tasks.map(({ id }) => ({ taskId: id, status: "canceled" })),
+    });
+  });
+
+  it("admits only one of two competing batches that each need all four slots", async () => {
+    harness = await backgroundHarness(sdk);
+    const session = harness;
+    const outcomes = await Promise.allSettled(
+      ["a", "b"].map((prefix) =>
+        session.invoke("agent_run", {
+          tasks: Array.from({ length: 4 }, (_, i) => task(`${prefix}-${i}`)),
+        }),
+      ),
+    );
+    expect(outcomes.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = outcomes.find((result) => result.status === "rejected");
+    expect(rejected?.reason.message).toMatch(/requested 4, available 0 of 4/);
+    await vi.waitFor(() => expect(session.children).toHaveLength(4));
+  });
+
   it("rejects an entire batch when active foreground and background runs fill capacity", async () => {
     harness = await backgroundHarness(sdk);
     const foreground = harness.invoke("agent_run", {
@@ -22,7 +67,7 @@ describe("delegation admission", () => {
     });
     await harness.invoke("agent_run", { tasks: [task("a"), task("b")] });
     await expect(harness.invoke("agent_run", { tasks: [task("c"), task("d")] })).rejects.toThrow(
-      /capacity/i,
+      /requested 2, available 1 of 4/,
     );
     await vi.waitFor(() =>
       expect(harness?.children.filter((child) => child.session.isStreaming)).toHaveLength(3),
