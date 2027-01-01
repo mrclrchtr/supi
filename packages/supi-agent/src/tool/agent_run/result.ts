@@ -1,5 +1,6 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { combineAgentRunUsage, remainingTaskUsage } from "@mrclrchtr/supi-agent-runtime/api";
+import { truncateHeadToSpill } from "@mrclrchtr/supi-core/spill";
 import { type AggregateSection, boundAggregateOutput } from "./aggregate.ts";
 import type {
   BatchTaskResult,
@@ -55,21 +56,22 @@ export function formatModelResult(
 export function buildBackgroundStartResult(
   handle: DelegationBatchHandle,
 ): AgentToolResult<unknown> {
+  const progress = handle.progress();
+  const tasks = progress.tasks.map(
+    (task) => `${task.taskId}: ${task.status} · conversation ${task.conversationId}`,
+  );
+  const { text, fullOutputPath } = truncateHeadToSpill(
+    `Background batch ${handle.batchId} started.\nContinue independent work. Completion notices identify ready tasks. Collect with agent_result before continuing a completed conversation; do not poll. Use wait: true when no independent work remains.\n${tasks.join("\n")}`,
+    { owner: "agent", name: "batch-start.md" },
+  );
   return {
-    content: [
-      {
-        type: "text",
-        text: `Background batch ${handle.batchId} started.\n${handle
-          .progress()
-          .tasks.map(
-            (task) => `${task.taskId}: ${task.status} · conversation ${task.conversationId}`,
-          )
-          .join(
-            "\n",
-          )}\nContinue independent work. Completion notices identify ready tasks. Collect with agent_result before continuing a completed conversation; do not poll. Use wait: true when no independent work remains.`,
-      },
-    ],
-    details: { mode: "background", batchId: handle.batchId, ...handle.progress() },
+    content: [{ type: "text", text }],
+    details: {
+      mode: "background",
+      batchId: handle.batchId,
+      ...progress,
+      ...(fullOutputPath ? { fullOutputPath } : {}),
+    },
   };
 }
 

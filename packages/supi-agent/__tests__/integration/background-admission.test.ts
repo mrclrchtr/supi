@@ -43,6 +43,21 @@ describe("delegation admission", () => {
     });
   });
 
+  it("keeps the background handle and collection guidance inline when the task list spills", async () => {
+    harness = await backgroundHarness(sdk);
+    const dir = join(harness.agentDir, "supi");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "config.json"), JSON.stringify({ agent: { maxConcurrentRuns: 32 } }));
+    const tasks = Array.from({ length: 32 }, (_, i) => task(`${i}${"\n".repeat(62)}`));
+    const started = await harness.invoke("agent_run", { tasks });
+    const text = started.content.find((part) => part.type === "text")?.text ?? "";
+    expect(text.split("\n").length).toBeLessThanOrEqual(2_000);
+    expect(text).toContain(started.details.batchId);
+    expect(text).toContain("agent_result");
+    expect(text).toContain("Full output:");
+    expect(started.details.tasks).toHaveLength(32);
+  });
+
   it("admits only one of two competing batches that each need all four slots", async () => {
     harness = await backgroundHarness(sdk);
     const session = harness;
