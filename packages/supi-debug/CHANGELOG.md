@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.1.0]
+
+- `gather-retrospectives` delegates report reading by project and source and checks findings against approved local checkouts when available.
+
 ## [23.0.0]
 
 - **Breaking:** The `debug` tool and `/supi-debug` command treat a leading `@` in `sessionFile` literally. Use `logs/session.jsonl` instead of `@logs/session.jsonl` for a file under `logs`.
