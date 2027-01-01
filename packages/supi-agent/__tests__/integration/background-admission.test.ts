@@ -1,6 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { backgroundHarness, task } from "../helpers/background-harness.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -54,8 +54,12 @@ describe("delegation admission", () => {
     expect(text.split("\n").length).toBeLessThanOrEqual(2_000);
     expect(text).toContain(started.details.batchId);
     expect(text).toContain("agent_result");
-    expect(text).toContain("Full output:");
-    expect(started.details.tasks).toHaveLength(32);
+    const { fullOutputPath, tasks: progress } = started.details;
+    assert(Array.isArray(progress));
+    expect(progress).toHaveLength(32);
+    assert(typeof fullOutputPath === "string");
+    expect(text).toContain(fullOutputPath);
+    expect(await readFile(fullOutputPath, "utf8")).toContain(progress[31].conversationId);
   });
 
   it("admits only one of two competing batches that each need all four slots", async () => {
