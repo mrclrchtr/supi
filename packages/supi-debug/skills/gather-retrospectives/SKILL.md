@@ -67,7 +67,7 @@ This selection has its own display completion; `summary` still describes the who
 
 For individual summaries, do this before summarizing. For theme analysis, do it after the metrics in step 1. Skip delegation for metrics-only or failure-count requests.
 
-Group selected reports with text by (`project`, `source`). Use `agent_run` with one read-only `explore` task per nonempty group, up to four at a time. Give each task the user's question, its project and producer, and a fresh absolute JSONL path exported with `--read`, the group's `--refs` in snapshot order and `--export`. Keep collection, classification, validation and final counts central.
+Group selected reports with text by (`project`, `source`). Assign one read-only `explore` task per group. Give each task the user's question, its project and producer, and a fresh absolute JSONL path exported with `--read`, the group's `--refs` in snapshot order and `--export`. Keep collection, classification, validation and final counts central.
 
 Give each reader these instructions:
 
@@ -76,7 +76,7 @@ Give each reader these instructions:
 
 Set each task's `new.cwd` to the approved checkout and name it in the instructions. A shared `project` root or `--all-workspaces` session scan alone does not grant checkout access. Without an approved, accessible checkout, omit `cwd` and instruct the reader to use reports only.
 
-Collect each batch with `agent_result`. Check returned refs against the assignment. If delegation is unavailable or incomplete, read any uncovered refs yourself from the snapshot. Reconcile conflicting readings against the cited passages. Use local context to distinguish project-specific friction from shared tooling issues, never as extra reports or proof of historical behavior.
+Fill free session slots with concurrent `agent_run` batches within the per-call limit. On capacity rejection, shrink the batch or wait for a reader to finish. Retry only unstarted tasks. Collect all batches with `agent_result` and check ref coverage. If delegation is unavailable or incomplete, read any uncovered refs yourself from the snapshot. Reconcile conflicting readings against the cited passages. Use local context to distinguish project-specific friction from shared tooling issues, never as extra reports or proof of historical behavior.
 
 ## Find themes
 
