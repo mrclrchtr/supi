@@ -216,9 +216,15 @@ export function collectReviewBatch(
       ...(options.branch && { branch: options.branch }),
       ...(prepared
         ? {
-            storedResults: previouslyComplete
-              ? restoreAssessments(prepared, previouslyComplete)
-              : prepared,
+            storedResults:
+              previouslyComplete && outcome.details.executionId && options.branch
+                ? restoreAssessments(
+                    prepared,
+                    previouslyComplete,
+                    options.branch,
+                    outcome.details.executionId,
+                  )
+                : prepared,
           }
         : {}),
     });

@@ -102,13 +102,15 @@ function inheritedReference(raw: Record<string, unknown>, position: number) {
 /** Stop at the latest explicit judgment, including corrections to an intermediate
  * delivery. Never bridge a missing or previously unassessed round. */
 function sourceFor(
-  history: ReturnType<typeof deliveredHistory>,
-  lookup: ReturnType<typeof assessmentLookup>,
+  {
+    history,
+    lookup,
+  }: { history: ReturnType<typeof deliveredHistory>; lookup: ReturnType<typeof assessmentLookup> },
   task: Completed,
   findingPosition: number,
+  parent: unknown = task.checkpoint?.parentCheckpointId,
 ): ReusedAssessment | undefined {
   let reference = predecessor(task, findingPosition);
-  let parent: unknown = task.checkpoint?.parentCheckpointId;
   const seen = new Set<string>();
   while (reference && typeof parent === "string" && !seen.has(parent)) {
     seen.add(parent);
@@ -143,16 +145,24 @@ function sourceFor(
 export function restoreAssessments(
   results: readonly ReviewStoredTaskResult[],
   first: readonly unknown[],
+  branch: readonly unknown[],
+  executionId: string,
 ) {
+  const context = { history: deliveredHistory(branch), lookup: assessmentLookup(branch) };
   return results.map((task) => {
     if (task.status !== "completed" || task.assessment !== "verification") return task;
     const saved = first.find(
       (row) =>
         isRecord(row) && row.taskId === task.taskId && row.conversationId === task.conversationId,
     );
-    const reusedAssessments = savedAssessments(saved).filter((item) =>
-      predecessor(task, item.findingPosition),
-    );
+    if (!isRecord(saved) || !isRecord(saved.checkpoint)) return task;
+    const parent = saved.checkpoint.parentCheckpointId;
+    // The original delivery remains historical. Current or intermediate corrections
+    // take priority over that snapshot when deciding whether to skip verification.
+    const reusedAssessments = savedAssessments(saved).flatMap(({ findingPosition }) => {
+      if (context.lookup(executionId, { taskId: task.taskId, findingPosition })) return [];
+      return sourceFor(context, task, findingPosition, parent) ?? [];
+    });
     return reusedAssessments.length ? { ...task, reusedAssessments } : task;
   });
 }
@@ -168,13 +178,12 @@ export function reuseAssessments(results: ReviewStoredTaskResult[], branch: read
     )
   )
     return results;
-  const history = deliveredHistory(branch);
-  const lookup = assessmentLookup(branch);
+  const context = { history: deliveredHistory(branch), lookup: assessmentLookup(branch) };
   return results.map((task) => {
     if (task.status !== "completed" || task.assessment !== "verification" || !task.checkpoint)
       return task;
     const reusedAssessments = task.findings.flatMap(
-      (_, position) => sourceFor(history, lookup, task, position) ?? [],
+      (_, position) => sourceFor(context, task, position) ?? [],
     );
     return reusedAssessments.length ? { ...task, reusedAssessments } : task;
   });

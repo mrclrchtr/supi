@@ -13,6 +13,7 @@ function policyInstructions(
   policy: PostReviewPolicy,
   secondOpinion: boolean,
   feedback: boolean,
+  scope: string,
 ): string[] {
   switch (policy) {
     case "ask":
@@ -28,14 +29,14 @@ function policyInstructions(
           "Present the verification and ask whether to fix confirmed findings. Do not edit yet.",
         ];
       return [
-        "Independently confirm or refute every finding needing assessment against the reviewed target. Do not edit yet.",
+        `Independently confirm or refute every finding${scope} against the reviewed target. Do not edit yet.`,
         "Present the verification, then ask whether to fix all confirmed findings, fix selected confirmed findings, or report only.",
       ];
     case "verify-and-fix":
       if (secondOpinion) return ["Fix independently confirmed findings when sensible."];
       return [
         "Run the applicability gate first: reject findings that are refuted by evidence, stale, duplicated, incompatible with other findings, or no longer applicable to the live checkout.",
-        "Then perform full Finding Verification: independently confirm or refute remaining findings needing assessment against the reviewed target and the live checkout, and fix only the findings that are confirmed and still apply.",
+        `Then perform full Finding Verification: independently confirm or refute every remaining finding${scope} against the reviewed target and the live checkout, and fix only the findings that are confirmed and still apply.`,
       ];
     case "fix":
       if (secondOpinion)
@@ -94,7 +95,14 @@ function assessmentInstructions(
     lines.push(
       "Previously assessed advisories remain open. Skip repeat verification and feedback for them unless new evidence or uncertainty arises. Keep them in the configured choice and fix flow. Prior relevance is historical; check live applicability before editing.",
     );
-  lines.push(...policyInstructions(policy, secondOpinion, !!executionId));
+  lines.push(
+    ...policyInstructions(
+      policy,
+      secondOpinion,
+      !!executionId,
+      reused ? " needing assessment" : "",
+    ),
+  );
   if (reused < findings)
     lines.push(
       ...feedbackLines(

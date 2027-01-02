@@ -188,6 +188,24 @@ describe("Review Follow-up pilot interaction", () => {
       reused: 3,
       missing: 3,
     });
+    for (const executionId of [report.details.executionId, launch.details.executionId]) {
+      const correction = await current.invoke("review_feedback", {
+        executionId,
+        assessments: [
+          { taskId: "alpha", findingPosition: 0, correctness: "refuted", relevance: "unknown" },
+        ],
+      });
+      expect(expectStructuredOutput(correction).recorded).toHaveLength(1);
+      const repeated = await current.invoke("agent_result", { batchId: launch.details.batchId });
+      expect(text(repeated)).not.toContain("confirmed / relevant at F1");
+      expect(text(repeated)).not.toContain("review_feedback");
+      await current.invoke("review_feedback", {
+        executionId,
+        assessments: [
+          { taskId: "alpha", findingPosition: 0, correctness: "confirmed", relevance: "relevant" },
+        ],
+      });
+    }
   });
 
   it("keeps pilot records private and distinct from reconciliation references across collection", async () => {
