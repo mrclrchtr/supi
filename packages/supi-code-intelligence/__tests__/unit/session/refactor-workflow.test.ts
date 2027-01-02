@@ -262,9 +262,17 @@ describe("runRefactorPlanWorkflow", () => {
     }
   });
 
-  it("rejects a rename when the identifier changes after structural lookup", async () => {
+  it.each([
+    { scenario: "concurrent edit", initial: "model.source;\n", changed: true, reason: /changed/ },
+    {
+      scenario: "invalid encoding",
+      initial: Buffer.from("model.source; // café\n", "latin1"),
+      changed: false,
+      reason: /UTF-8/,
+    },
+  ])("rejects an unsafe rename snapshot: $scenario", async ({ initial, changed, reason }) => {
     const file = path.join(cwd, "src", "index.ts");
-    writeFileSync(file, "model.source;\n");
+    writeFileSync(file, initial);
     const structural: StructuralProvider = {
       exports: async () => ({ kind: "success", data: [] }),
       outline: async () => ({ kind: "success", data: [] }),
@@ -281,7 +289,7 @@ describe("runRefactorPlanWorkflow", () => {
           endCharacter: 13,
           ancestry: [],
         };
-        writeFileSync(file, "model.target;\n");
+        if (changed) writeFileSync(file, "model.target;\n");
         return { kind: "success", data };
       },
     };
@@ -308,7 +316,7 @@ describe("runRefactorPlanWorkflow", () => {
     );
     expect(outcome).toMatchObject({
       kind: "unavailable",
-      reason: expect.stringMatching(/changed/),
+      reason: expect.stringMatching(reason),
     });
   });
 

@@ -30,7 +30,10 @@ import type {
   RefactorPlanWorkflowOutcome,
 } from "./refactor-types.ts";
 import type { SourcePointInput } from "./target-input.ts";
-import type { TargetStoreEntry } from "./target-store.ts";
+import {
+  computeFileFingerprint as fingerprintBytes,
+  type TargetStoreEntry,
+} from "./target-store.ts";
 import { resolveTargetWorkflow } from "./target-workflow.ts";
 import { reportProgress, throwIfAborted, type WorkflowControl } from "./workflow-control.ts";
 
@@ -114,7 +117,7 @@ async function planRename(
     return {
       kind: "unavailable",
       reason: fallbackFingerprint
-        ? "The source changed during identifier lookup. Request a new rename plan."
+        ? identifierSnapshotFailure(file, fallbackFingerprint)
         : "The LaTeX source changed before the title rename plan was stored.",
     };
   }
@@ -129,6 +132,14 @@ async function planRename(
     evidenceSource: sectionRename.evidenceSource,
     sourceFingerprint,
   });
+}
+
+/** Unchanged bytes with a different UTF-8 round-trip hash cannot be safely rewritten. */
+function identifierSnapshotFailure(file: string, fingerprint: string): string {
+  const current = fingerprintBytes(file);
+  return current.kind === "ok" && current.fingerprint === fingerprint
+    ? "The source is not valid UTF-8. Convert it to UTF-8 before renaming."
+    : "The source changed during identifier lookup. Request a new rename plan.";
 }
 
 /** Revalidate and apply one stored plan through the per-file mutation queue. */
