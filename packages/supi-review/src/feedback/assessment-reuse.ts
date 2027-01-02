@@ -108,9 +108,12 @@ function sourceFor(
   }: { history: ReturnType<typeof deliveredHistory>; lookup: ReturnType<typeof assessmentLookup> },
   task: Completed,
   findingPosition: number,
-  parent: unknown = task.checkpoint?.parentCheckpointId,
+  repeat?: { checkpointId: string },
 ): ReusedAssessment | undefined {
   let reference = predecessor(task, findingPosition);
+  if (!reference) return;
+  let parent: unknown = repeat?.checkpointId ?? task.checkpoint?.parentCheckpointId;
+  if (repeat) reference = task.findingReferences?.[findingPosition];
   const seen = new Set<string>();
   while (reference && typeof parent === "string" && !seen.has(parent)) {
     seen.add(parent);
@@ -156,13 +159,17 @@ export function restoreAssessments(
         isRecord(row) && row.taskId === task.taskId && row.conversationId === task.conversationId,
     );
     if (!isRecord(saved) || !isRecord(saved.checkpoint)) return task;
-    const parent = saved.checkpoint.parentCheckpointId;
+    const { checkpointId } = saved.checkpoint;
+    if (
+      typeof checkpointId !== "string" ||
+      context.history.get(checkpointId)?.executionId !== executionId
+    )
+      return task;
     // The original delivery remains historical. Current or intermediate corrections
     // take priority over that snapshot when deciding whether to skip verification.
-    const reusedAssessments = savedAssessments(saved).flatMap(({ findingPosition }) => {
-      if (context.lookup(executionId, { taskId: task.taskId, findingPosition })) return [];
-      return sourceFor(context, task, findingPosition, parent) ?? [];
-    });
+    const reusedAssessments = savedAssessments(saved).flatMap(
+      ({ findingPosition }) => sourceFor(context, task, findingPosition, { checkpointId }) ?? [],
+    );
     return reusedAssessments.length ? { ...task, reusedAssessments } : task;
   });
 }

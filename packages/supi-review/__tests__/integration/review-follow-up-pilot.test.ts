@@ -39,6 +39,38 @@ function reviewExecutionIds(current: BackgroundHarness): string[] {
   );
 }
 
+async function checkCorrections(
+  current: BackgroundHarness,
+  batchId: unknown,
+  title: string,
+  sources: [unknown, string][],
+) {
+  for (const [executionId, source] of sources) {
+    const correction = await current.invoke("review_feedback", {
+      executionId,
+      assessments: [
+        { taskId: "alpha", findingPosition: 0, correctness: "refuted", relevance: "unknown" },
+      ],
+    });
+    expect(expectStructuredOutput(correction).recorded).toHaveLength(1);
+    const repeated = await current.invoke("agent_result", { batchId });
+    expect(containingLine(text(repeated), "[alpha#0]", title)).not.toContain("Previously assessed");
+    expect(text(repeated)).not.toContain("review_feedback");
+    const confirmation = await current.invoke("review_feedback", {
+      executionId,
+      assessments: [
+        { taskId: "alpha", findingPosition: 0, correctness: "confirmed", relevance: "relevant" },
+      ],
+    });
+    expect(expectStructuredOutput(confirmation).recorded).toHaveLength(1);
+    const restored = await current.invoke("agent_result", { batchId });
+    expect(containingLine(text(restored), "[alpha#0]", title)).toContain(
+      `confirmed / relevant at ${source}`,
+    );
+    expect(text(restored)).not.toContain("review_feedback");
+  }
+}
+
 describe("Review Follow-up pilot interaction", () => {
   it("carries an assessed advisory across consecutive bounded amends but still requests feedback on blockers and caller regressions", async () => {
     harness = await reviewHarness(
@@ -188,24 +220,19 @@ describe("Review Follow-up pilot interaction", () => {
       reused: 3,
       missing: 3,
     });
-    for (const executionId of [report.details.executionId, launch.details.executionId]) {
-      const correction = await current.invoke("review_feedback", {
-        executionId,
-        assessments: [
-          { taskId: "alpha", findingPosition: 0, correctness: "refuted", relevance: "unknown" },
-        ],
-      });
-      expect(expectStructuredOutput(correction).recorded).toHaveLength(1);
-      const repeated = await current.invoke("agent_result", { batchId: launch.details.batchId });
-      expect(text(repeated)).not.toContain("confirmed / relevant at F1");
-      expect(text(repeated)).not.toContain("review_feedback");
-      await current.invoke("review_feedback", {
-        executionId,
-        assessments: [
-          { taskId: "alpha", findingPosition: 0, correctness: "confirmed", relevance: "relevant" },
-        ],
-      });
-    }
+    await checkCorrections(current, launch.details.batchId, advisory.title, [
+      [report.details.executionId, "F1"],
+      [launch.details.executionId, "F9"],
+    ]);
+    writeFileSync(
+      join(cwd, ".pi", "supi", "config.json"),
+      JSON.stringify({ review: { pilotEnabled: false } }),
+    );
+    const disabled = await current.invoke("agent_result", { batchId: launch.details.batchId });
+    expect(containingLine(text(disabled), "[alpha#0]", advisory.title)).not.toContain(
+      "Previously assessed",
+    );
+    expect(text(disabled)).not.toContain("review_feedback");
   });
 
   it("keeps pilot records private and distinct from reconciliation references across collection", async () => {
