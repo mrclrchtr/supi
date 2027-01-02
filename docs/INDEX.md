@@ -16,6 +16,7 @@ Reference material for agents that develop Pi extensions in this repo. Docs here
 | `pi/tool-call-diagnostics.md` | Synthetic tool probes, constrained sampling, argument validation and privacy | You investigate malformed tool calls or provider schema handling |
 | `pi/tool-guidance.md` | How to design and register Pi tools with minimal context cost: placement rules (prefix vs. result vs. free channels), naming, metadata budgets, output limits, checklist | You add or change any model-callable tool |
 | `pi/context-architecture.md` | What Pi sends to the model and what it costs: billing tiers, cache breakpoints, free channels, raw history vs. projected context, token accounting, persistent edits, request hooks, and lifecycle boundaries | You touch system prompts, tool metadata, injected messages, history, or compaction |
+| [Historical cache drops](pi/cache-drop-evidence.md) | What recorded prompt changes, tool declarations and cache refreshes reveal | You interpret historical hit rates or estimate missed tokens |
 | `pi/model-call.md` | Pi-owned requests, the shared SuPi completion module, and separate routing identities | You need a model call outside the agent loop |
 
 ## conventions/ — SuPi conventions
