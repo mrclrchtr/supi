@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { RefactorRequest, SemanticProvider } from "@mrclrchtr/supi-code-runtime/api";
+import type {
+  RefactorRequest,
+  SemanticProvider,
+  StructuralProvider,
+} from "@mrclrchtr/supi-code-runtime/api";
 import { createLspSemanticProvider } from "@mrclrchtr/supi-lsp/provider/lsp-semantic-provider";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RefactorWorkflowDeps } from "../../../src/session/refactor-plan-pipeline.ts";
@@ -256,6 +260,56 @@ describe("runRefactorPlanWorkflow", () => {
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+
+  it("rejects a rename when the identifier changes after structural lookup", async () => {
+    const file = path.join(cwd, "src", "index.ts");
+    writeFileSync(file, "model.source;\n");
+    const structural: StructuralProvider = {
+      exports: async () => ({ kind: "success", data: [] }),
+      outline: async () => ({ kind: "success", data: [] }),
+      imports: async () => ({ kind: "success", data: [] }),
+      calleesAt: async () => ({ kind: "runtime-error", message: "unused" }),
+      callSites: async () => ({ kind: "success", data: [] }),
+      nodeAt: async () => {
+        const data = {
+          type: "property_identifier",
+          text: "source",
+          startLine: 1,
+          startCharacter: 7,
+          endLine: 1,
+          endCharacter: 13,
+          ancestry: [],
+        };
+        writeFileSync(file, "model.target;\n");
+        return { kind: "success", data };
+      },
+    };
+    const semantic: SemanticProvider = {
+      ...createLspSemanticProvider(createWorkspaceLspRuntimeFake({})),
+      refactor: async () => ({
+        kind: "precise",
+        authorizedMutationRoots: [cwd],
+        edits: {
+          edits: [
+            {
+              file,
+              range: { start: { line: 0, character: 6 }, end: { line: 0, character: 12 } },
+              newText: "origin",
+            },
+          ],
+        },
+      }),
+    };
+    const anchor = { file, line: 1, character: 7 };
+    const outcome = await runRefactorPlanWorkflow(
+      { operation: { rename_symbol: { target: { anchor }, newName: "origin" } } },
+      depsWith(new TestCapabilityAdapter({ structural, semantic })),
+    );
+    expect(outcome).toMatchObject({
+      kind: "unavailable",
+      reason: expect.stringMatching(/changed/),
+    });
   });
 
   it.each([null, 1])(

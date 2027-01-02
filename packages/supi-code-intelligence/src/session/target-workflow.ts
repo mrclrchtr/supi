@@ -89,7 +89,11 @@ export type TargetWorkflowOutcome =
       requestedKind: TargetSymbolKind;
       candidates: ReadonlyArray<TargetWorkflowCandidate>;
     } & TargetCandidateCompleteness)
-  | { kind: "invalid-input"; message: string; unresolvedIdentifier?: SourcePointInput }
+  | {
+      kind: "invalid-input";
+      message: string;
+      unresolvedIdentifier?: SourcePointInput & { fingerprint: string };
+    }
   | {
       kind: "unavailable";
       reason: string;
@@ -189,6 +193,8 @@ async function resolveAnchoredWorkflow(
     return { kind: "unavailable", reason: readiness.reason };
   }
 
+  // A rename site without a registered target needs its own pre-lookup snapshot.
+  const snapshot = policy.nameAnchorRequired ? computeFileFingerprint(file) : undefined;
   const outcome = await resolveAnchoredSymbolTarget(
     file,
     anchor.line,
@@ -199,8 +205,12 @@ async function resolveAnchoredWorkflow(
     ),
     control,
   );
-  if (policy.nameAnchorRequired && outcome.kind === "error" && outcome.unresolvedIdentifier) {
-    return { kind: "invalid-input", message: outcome.message, unresolvedIdentifier: anchor };
+  if (snapshot?.kind === "ok" && outcome.kind === "error" && outcome.unresolvedIdentifier) {
+    return {
+      kind: "invalid-input",
+      message: outcome.message,
+      unresolvedIdentifier: { ...anchor, fingerprint: snapshot.fingerprint },
+    };
   }
   return toWorkflowOutcome(
     await refineTargetOutcomeIdentity(

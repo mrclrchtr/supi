@@ -83,11 +83,13 @@ async function planRename(
   // Only a precise semantic rename can confirm an identifier use. Never
   // register a synthetic declaration or retry ambiguous or stale selectors.
   let point: SourcePointInput;
+  let fallbackFingerprint: string | undefined;
   if (target.kind === "resolved") {
     const { file, displayLine: line, displayCharacter: character } = target.entry;
     point = { file, line, character };
   } else if (target.kind === "invalid-input" && target.unresolvedIdentifier) {
     point = target.unresolvedIdentifier;
+    fallbackFingerprint = target.unresolvedIdentifier.fingerprint;
   } else {
     return target;
   }
@@ -103,14 +105,17 @@ async function planRename(
     deps,
     control,
   });
+  const sourceFingerprint = fallbackFingerprint ?? sectionRename.sourceFingerprint;
   if (
     sectionRename.result.kind === "precise" &&
-    sectionRename.sourceFingerprint &&
-    computeFileFingerprint(file) !== sectionRename.sourceFingerprint
+    sourceFingerprint &&
+    computeFileFingerprint(file) !== sourceFingerprint
   ) {
     return {
       kind: "unavailable",
-      reason: "The LaTeX source changed before the title rename plan was stored.",
+      reason: fallbackFingerprint
+        ? "The source changed during identifier lookup. Request a new rename plan."
+        : "The LaTeX source changed before the title rename plan was stored.",
     };
   }
   return finishProviderPlan(sectionRename.result, deps, {
@@ -122,7 +127,7 @@ async function planRename(
       target: { line: point.line, character: point.character },
     },
     evidenceSource: sectionRename.evidenceSource,
-    sourceFingerprint: sectionRename.sourceFingerprint,
+    sourceFingerprint,
   });
 }
 

@@ -62,7 +62,10 @@ describe("TypeScript refactor planning and application", () => {
       { operation: { rename_symbol: { target: { anchor }, newName: "count" } } },
       { deadline: Date.now() + 15_000 },
     );
-    expect(plan).toMatchObject({ kind: "unavailable", reason: expect.stringMatching(/rename/i) });
+    expect(plan).toMatchObject({
+      kind: "unavailable",
+      reason: expect.stringMatching(/standard.*library/i),
+    });
   });
 
   it("keeps planning read-only and applies the precise import edits", async () => {
