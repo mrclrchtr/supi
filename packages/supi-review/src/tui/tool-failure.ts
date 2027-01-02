@@ -5,7 +5,7 @@ import { type Component, Text } from "@earendil-works/pi-tui";
 import { sanitizeReviewFailureText } from "../failure-text.ts";
 import {
   EMPTY_CORRECTION_REASON,
-  FULL_REVIEW_PREFIX,
+  VERIFICATION_UNAVAILABLE_PREFIX,
 } from "../tool/review_run/verification-messages.ts";
 
 const MAX_FAILURE_CAUSE_CHARACTERS = 4096;
@@ -73,7 +73,7 @@ export function renderToolFailure(
   theme: Theme,
 ): Component {
   const cause = readFailureCause(result);
-  if (cause.text === FULL_REVIEW_PREFIX + EMPTY_CORRECTION_REASON) {
+  if (cause.text === VERIFICATION_UNAVAILABLE_PREFIX + EMPTY_CORRECTION_REASON) {
     return new Text(theme.fg("warning", cause.text), 0, 0);
   }
   return new ToolFailureResult(cause, { expanded, label }, theme);

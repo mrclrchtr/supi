@@ -2,16 +2,14 @@ import { isUtf8 } from "node:buffer";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expectedGitExitOutput } from "@mrclrchtr/supi-core/git";
+import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { runGit, runGitAllowExit, runGitBuffer } from "../../git-command.ts";
 import { withScratchIndex } from "../../scratch-index.ts";
-import { DIFF_FLAGS } from "../../target/diff.ts";
+import { DIFF_FLAGS, splitPatchFiles } from "../../target/diff.ts";
+import { unavailable } from "./verification-messages.ts";
 
 /** Never abbreviate either side of the comparison in a Reviewer Packet. */
 const MAX_REPLAY_BYTES = 16_000;
-
-function requireFull(reason: string) {
-  return { kind: "full_review_required", reason } as const;
-}
 
 async function hasGrafts(cwd: string, signal?: AbortSignal) {
   const path = await runGit(cwd, ["rev-parse", "--git-path", "info/grafts"], undefined, signal);
@@ -23,22 +21,39 @@ async function hasGrafts(cwd: string, signal?: AbortSignal) {
   }
 }
 
-function inspectable(patch: Buffer) {
-  return (
-    isUtf8(patch) &&
-    !patch.includes(0) &&
-    !/^(GIT binary patch|(?:new file |deleted file |old |new )mode 160000|index .* 160000$)/m.test(
-      patch.toString(),
-    )
-  );
+function checkSize(upstream: Buffer, fixes: Buffer) {
+  if (!fixes.length)
+    return unavailable(
+      "A clean replay has no corrections to verify. Check upstream interactions. No verdict transfers.",
+    );
+  if (upstream.length + fixes.length > MAX_REPLAY_BYTES)
+    return unavailable(
+      `Upstream ${upstream.length} bytes + corrections ${fixes.length} bytes exceed the combined limit of ${MAX_REPLAY_BYTES} bytes. Inspect both diffs separately.`,
+    );
+  return undefined;
 }
 
-function inspectablePair(upstream: Buffer, fixes: Buffer) {
-  return (
-    upstream.length + fixes.length <= MAX_REPLAY_BYTES &&
-    inspectable(upstream) &&
-    inspectable(fixes)
-  );
+function textProblem(patch: Buffer) {
+  if (!isUtf8(patch)) return "invalid UTF-8";
+  if (patch.includes(0)) return "NUL byte";
+  const text = patch.toString();
+  if (/^GIT binary patch/m.test(text)) return "binary patch";
+  if (/^(?:new file |deleted file |old |new )mode 160000|^index .* 160000$/m.test(text))
+    return "submodule change";
+  return undefined;
+}
+
+/** Ask Git for paths only on failure. Never quote a patch or private Git error. */
+async function checkText(label: string, patch: Buffer, paths: () => Promise<Buffer>) {
+  const problem = textProblem(patch);
+  if (!problem) return undefined;
+  const parts = splitPatchFiles(patch);
+  const names = (await paths()).toString().split("\0").filter(Boolean);
+  const path =
+    names.length === parts.length &&
+    names[parts.findIndex((part) => textProblem(part) === problem)];
+  const location = path ? ` at ${sanitizeReviewFailureText(JSON.stringify(path))}` : "";
+  return unavailable(`${label} diff${location}: ${problem}. Inspect the change separately.`);
 }
 
 /**
@@ -62,10 +77,10 @@ export async function reconstructReplay(input: {
     [1],
     { signal },
   );
-  if (drivers) return requireFull("Custom merge drivers are not supported for verification.");
+  if (drivers) return unavailable("Custom merge drivers are not supported for verification.");
   if (await runGit(cwd, ["replace", "--list"], undefined, signal))
-    return requireFull("Replacement objects prevent exact replay.");
-  if (await hasGrafts(cwd, signal)) return requireFull("Git grafts prevent exact replay.");
+    return unavailable("Replacement objects prevent exact replay.");
+  if (await hasGrafts(cwd, signal)) return unavailable("Git grafts prevent exact replay.");
   const parents = await runGit(
     cwd,
     ["show", "--no-patch", "--no-show-signature", "--format=%P", previous, tip, "--"],
@@ -74,7 +89,7 @@ export async function reconstructReplay(input: {
   );
   const common = await runGitAllowExit(cwd, ["merge-base", previous, currentBase], [1], { signal });
   if (parents.trimEnd() !== `${base}\n${currentBase}` || common.trim() !== base) {
-    return requireFull("Expected a single reviewed commit replayed onto an advanced base.");
+    return unavailable("Expected a single reviewed commit replayed onto an advanced base.");
   }
   return withScratchIndex(
     cwd,
@@ -99,11 +114,11 @@ export async function reconstructReplay(input: {
         ).trim();
       } catch (error) {
         if (expectedGitExitOutput(error, [1]) !== undefined)
-          return requireFull("Replay has conflicts.");
+          return unavailable("Replay has conflicts. Request a full review of the resolution.");
         throw error;
       }
       if (tree.length !== tip.length || !/^[0-9a-f]+$/.test(tree))
-        return requireFull("Missing replay tree.");
+        return unavailable("Missing replay tree.");
       const diff = (from: string, to: string, flags: readonly string[] = DIFF_FLAGS) =>
         runGitBuffer(
           cwd,
@@ -124,15 +139,16 @@ export async function reconstructReplay(input: {
       const raw = (from: string, to: string) => diff(from, to, ["--raw", "--no-abbrev", "-z"]);
       const original = await raw(base, previous);
       if (!original.length || !original.equals(await raw(currentBase, tree))) {
-        return requireFull("The replay changes the reviewed patch.");
+        return unavailable("The replay changes the reviewed patch. Request a fresh full review.");
       }
       const upstream = await diff(base, currentBase);
       const fixes = await diff(tree, tip);
-      if (!fixes.length)
-        return requireFull("A clean replay has no corrections to verify. No verdict transfers.");
-      if (!inspectablePair(upstream, fixes)) {
-        return requireFull("Upstream and correction diffs must be bounded, inspectable text.");
-      }
+      const names = (from: string, to: string) => diff(from, to, ["--name-only", "-z"]);
+      const problem =
+        checkSize(upstream, fixes) ??
+        (await checkText("Upstream", upstream, () => names(base, currentBase))) ??
+        (await checkText("Corrections", fixes, () => names(tree, tip)));
+      if (problem) return problem;
       return {
         kind: "replayed",
         base,

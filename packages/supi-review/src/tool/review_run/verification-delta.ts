@@ -7,7 +7,7 @@ import type { ReviewSnapshot } from "../../types.ts";
 import type { ReviewWorkspace } from "../../workspace/review-workspace.ts";
 import { stableJson } from "./checkpoint.ts";
 import type { ReviewCheckpoint, ReviewTaskAssignment } from "./checkpoint-types.ts";
-import { EMPTY_CORRECTION_REASON } from "./verification-messages.ts";
+import { EMPTY_CORRECTION_REASON, unavailable } from "./verification-messages.ts";
 import { reconstructReplay } from "./verification-replay.ts";
 
 /** A single batch shares Git evidence, never task criteria or reconciliation. */
@@ -57,10 +57,6 @@ async function frozenChanges(cwd: string, from: string, signal?: AbortSignal) {
     runGit(cwd, ["diff", ...DIFF_FLAGS, "--cached", format, "-z", from, "--"], undefined, signal);
   const [names, stats] = await Promise.all([diff("--name-status"), diff("--numstat")]);
   return buildReviewChanges(names, stats);
-}
-
-function requireFull(reason: string) {
-  return { kind: "full_review_required", reason } as const;
 }
 
 /** Reconstruct A→B even for a clean filesystem round: a stored equality flag alone is not proof. */
@@ -120,15 +116,17 @@ function permitsReplay(
 async function verificationEndpoints(input: VerificationInput) {
   const { predecessor, snapshot, workspace, signal } = input;
   signal?.throwIfAborted();
-  if (!compatibleAssignment(input)) return requireFull("Incompatible change assignment.");
-  if (!verifiedIntegration(input)) return requireFull("Missing verified integration change.");
+  if (!compatibleAssignment(input)) return unavailable("Incompatible change assignment.");
+  if (!verifiedIntegration(input)) return unavailable("Missing verified integration change.");
   const { round } = predecessor;
-  if (!round?.matchesCommit) return requireFull("No exact predecessor commit.");
+  if (!round?.matchesCommit) return unavailable("No exact predecessor commit.");
   const { fromCommit: base, toCommit: fromCommit } = round.target;
   const currentBase = snapshot.target.fromCommit;
   const rebased = currentBase !== base;
   if (!base || !currentBase || (rebased && !permitsReplay(input, base, fromCommit)))
-    return requireFull("Different review base.");
+    return unavailable(
+      "Different review base. Replay requires the full review's followUpId, complete criteria coverage and exact new base and tip hashes.",
+    );
   const { cwd } = workspace;
   const tip = snapshot.target.toCommit;
   // Missing objects are normal batch output. Fatal Git errors must remain execution failures.
@@ -140,7 +138,7 @@ async function verificationEndpoints(input: VerificationInput) {
     { signal },
   );
   if (objects.trimEnd() !== commits.map((id) => `${id} commit`).join("\n")) {
-    return requireFull("Missing review commit.");
+    return unavailable("Missing review commit.");
   }
   return { kind: "available", base, currentBase, fromCommit, tip, rebased, round } as const;
 }
@@ -148,7 +146,7 @@ async function verificationEndpoints(input: VerificationInput) {
 /** Build advisory evidence before bootstrap or reviewer dispatch, never from the caller's index. */
 export async function buildVerificationDelta(input: VerificationInput) {
   const endpoints = await verificationEndpoints(input);
-  if (endpoints.kind === "full_review_required") return endpoints;
+  if (endpoints.kind === "unavailable") return endpoints;
   const { base, currentBase, fromCommit, tip, rebased, round } = endpoints;
   const {
     predecessor,
@@ -158,21 +156,21 @@ export async function buildVerificationDelta(input: VerificationInput) {
   } = input;
   const history = rebased ? "replay" : await verificationHistory(input, fromCommit, tip);
   if (history === "unsupported")
-    return requireFull("Expected an ancestor or exact tips with the same single parent.");
+    return unavailable("Expected an ancestor or exact tips with the same single parent.");
   const sameParent = history === "sibling";
   const hash = await predecessorHash(cwd, base, fromCommit, signal);
   if (hash !== round.diffHash)
-    return requireFull("Predecessor patch does not match the reviewed snapshot.");
+    return unavailable("Predecessor patch does not match the reviewed snapshot.");
   const changes = await frozenChanges(cwd, fromCommit, signal);
   const criteriaChanges = diffReviewCriteria(predecessor.criteriaIdentity, input.criteriaIdentity);
   if ((sameParent || rebased) && criteriaChanges.length)
-    return requireFull("Review criteria changed.");
+    return unavailable("Review criteria changed. Request a fresh full review.");
   const replay = rebased
     ? (input.batchReplay ??
       (await reconstructReplay({ cwd, base, previous: fromCommit, currentBase, tip, signal })))
     : undefined;
-  if (replay?.kind === "full_review_required") return replay;
-  if (sameParent && !changes.length) return requireFull(EMPTY_CORRECTION_REASON);
+  if (replay?.kind === "unavailable") return replay;
+  if (sameParent && !changes.length) return unavailable(EMPTY_CORRECTION_REASON);
   return {
     kind: "ready",
     sameParent,

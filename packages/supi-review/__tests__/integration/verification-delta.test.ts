@@ -133,7 +133,7 @@ it("uses the direct predecessor, not the original after commit, and rejects unve
       { ...first, round: { ...round, target: { ...prior.target, toCommit: "f".repeat(40) } } },
     ]) {
       expect(await buildVerificationDelta({ ...input, predecessor: candidate })).toMatchObject({
-        kind: "full_review_required",
+        kind: "unavailable",
       });
     }
   } finally {
@@ -170,7 +170,7 @@ it("focuses a clean same-parent amendment on the correction, not the integration
         predecessor: { ...predecessor, round: { ...predecessor.round, matchesCommit: false } },
       },
     ]) {
-      expect((await buildVerificationDelta(candidate)).kind).toBe("full_review_required");
+      expect((await buildVerificationDelta(candidate)).kind).toBe("unavailable");
     }
   } finally {
     await workspace.release();
@@ -200,7 +200,7 @@ it.each(["message only", "rebase", "merge"])("does not verify a %s rewrite", asy
       workspace,
       criteriaIdentity: criteria,
     });
-    expect(result.kind).toBe("full_review_required");
+    expect(result.kind).toBe("unavailable");
     if (kind === "message only")
       expect(result).toMatchObject({
         reason: expect.stringMatching(/no code changes.*verdict.*not/i),
@@ -210,7 +210,7 @@ it.each(["message only", "rebase", "merge"])("does not verify a %s rewrite", asy
   }
 });
 
-it("requires full review when a rewrite drops the predecessor even if its patch survives", async () => {
+it("rejects verification when a rewrite drops the predecessor even if its patch survives", async () => {
   const predecessor = await previous();
   const { assignment } = predecessor;
   git(cwd, "commit", "--amend", "-m", "rewritten B");
@@ -225,7 +225,7 @@ it("requires full review when a rewrite drops the predecessor even if its patch 
       workspace,
       criteriaIdentity: criteria,
     });
-    expect(result.kind).toBe("full_review_required");
+    expect(result.kind).toBe("unavailable");
   } finally {
     await workspace.release();
   }
@@ -254,7 +254,7 @@ it("does not narrow a different assignment, repository, base, mode or mismatched
       { ...input, snapshot: { ...snapshot, diffHash: "0".repeat(64) } },
       { ...input, snapshot: { ...snapshot, changes: [] } },
     ]) {
-      expect((await buildVerificationDelta(candidate)).kind).toBe("full_review_required");
+      expect((await buildVerificationDelta(candidate)).kind).toBe("unavailable");
     }
   } finally {
     await workspace.release();

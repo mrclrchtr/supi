@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- Fix checks now distinguish a check that could not start from a reviewer’s request for a full review. After a rebase, the error identifies the affected diff and path or shows both diff sizes and their combined limit.
+
 - With Review pilot enabled, fix checks keep unchanged advisories open without asking the agent to assess them again. Reviewers still check indirect effects and report blockers.
 
 - After a full review, all reviewers can now check bounded fixes on a single cleanly rebased commit. They see upstream changes separately from fixes. This partial check never replaces a required full review.

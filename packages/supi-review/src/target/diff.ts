@@ -31,7 +31,7 @@ export function parseNullList(text: string): string[] {
 }
 
 /** Split a multi-file patch at its `diff --git` headers. Content lines always carry a prefix. */
-function splitPatchFiles(patch: Buffer): Buffer[] {
+export function splitPatchFiles(patch: Buffer): Buffer[] {
   const header = Buffer.from("diff --git ");
   const starts: number[] = [];
   for (let index = patch.indexOf(header); index >= 0; index = patch.indexOf(header, index + 1)) {

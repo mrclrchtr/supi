@@ -644,7 +644,7 @@ describe("review_run TUI", () => {
 
   it("shows the complete message-only amend warning even in a narrow collapsed result", () => {
     const message =
-      "Full review required: no code changes to verify. The previous verdict does not carry over to the amended commit.";
+      "Fix Verification unavailable: no code changes to verify. The previous verdict does not carry over to the amended commit.";
     const marked = { ...theme, fg: (color: string, text: string) => `${color}: ${text}` } as Theme;
     for (const expanded of [false, true]) {
       const rows = renderRunResult(

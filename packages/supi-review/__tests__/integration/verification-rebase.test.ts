@@ -116,6 +116,40 @@ it("separates upstream edits from fixes and keeps the original full review acros
   expectExplicitCarry(later);
 });
 
+it("reports the combined replay limit without counting unchanged images or consuming the review", async () => {
+  const current = await reviewHarness(sdk);
+  harness = current;
+  const { cwd } = current.ctx;
+  writeFileSync(join(cwd, "calendar.png"), Buffer.from([137, 80, 78, 71, 0, 1]));
+  git(cwd, "add", "calendar.png");
+  const { base, report } = await verificationBaseline(current);
+  const tip = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "switch", "--detach", base);
+  writeFileSync(join(cwd, "notes.md"), "ü".repeat(4000));
+  git(cwd, "add", "notes.md");
+  git(cwd, "commit", "-m", "Add research notes");
+  const from = git(cwd, "rev-parse", "HEAD");
+  git(cwd, "cherry-pick", tip);
+  function amend(value: string) {
+    writeFileSync(join(cwd, "tracked.txt"), value);
+    git(cwd, "commit", "--amend", "-am", "Correct the value");
+    const to = git(cwd, "rev-parse", "HEAD");
+    return {
+      target: { committed: { from, to } },
+      tasks: [{ verify: { followUpId: report.details.followUpId } }],
+    };
+  }
+  await expect(current.invoke("review_run", amend("ü".repeat(4000)))).rejects.toThrow(
+    /verification unavailable.*upstream 8\d{3} bytes.*corrections 8\d{3} bytes.*16000 bytes/i,
+  );
+  expect(current.children).toHaveLength(1);
+  const { pending, child } = await startReview(current, amend("corrected\n"), 1);
+  inspectTarget(child, "tracked.txt", "corrected\n");
+  await submitVerification(child, {});
+  child.finish();
+  expect(resultsOf(await pending)[0]).toMatchObject({ outcome: "verified" });
+});
+
 it("stops before dispatch on an empty replay, a conflict, changed instructions or missing batch evidence", async () => {
   const { current, base, tasks, commit, report } = await reviewed();
   const { cwd } = current.ctx;
@@ -127,7 +161,7 @@ it("stops before dispatch on an empty replay, a conflict, changed instructions o
     });
   const from = commit("notes.txt", "new diagnostics");
   const unchanged = commit("tracked.txt", "frozen");
-  await expect(check(from, unchanged)).rejects.toThrow(/no corrections/i);
+  await expect(check(from, unchanged)).rejects.toThrow(/verification unavailable.*no corrections/i);
   git(cwd, "switch", "--detach", from);
   const to = commit("tracked.txt", "corrected");
   const conversationId = resultsOf(report)[0]?.conversationId;
@@ -201,7 +235,7 @@ it.each(["incomplete", "escalation", "interruption"])(
     git(cwd, "commit", "-m", "Fix name");
     const next = run(from, tasks, scenario === "escalation" ? "background" : "foreground");
     if (scenario === "incomplete") {
-      await expect(next).rejects.toThrow(/full review required/i);
+      await expect(next).rejects.toThrow(/verification unavailable.*complete criteria coverage/i);
       expect(current.children).toHaveLength(2);
       return;
     }
@@ -282,6 +316,6 @@ it("rejects upstream gitlink summaries even with diff.submodule=log", async () =
     target: { committed: { from, to } },
     tasks,
   });
-  await expect(waitForChild(current, 1, pending)).rejects.toThrow(/inspectable/i);
+  await expect(waitForChild(current, 1, pending)).rejects.toThrow(/upstream.*lib.*submodule/i);
   expect(current.children).toHaveLength(1);
 });

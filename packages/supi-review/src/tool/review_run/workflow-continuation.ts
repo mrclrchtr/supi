@@ -9,7 +9,7 @@ import { reviewCriteriaDigest } from "./checkpoint.ts";
 import { assertVerificationAllowed } from "./checkpoint-carry.ts";
 import type { ReviewRunContinuation, ReviewTaskContinuation } from "./checkpoint-types.ts";
 import { buildVerificationDelta, type VerificationReplay } from "./verification-delta.ts";
-import { FULL_REVIEW_PREFIX } from "./verification-messages.ts";
+import { VERIFICATION_UNAVAILABLE_PREFIX } from "./verification-messages.ts";
 import { prepareVerification } from "./verification-protocol.ts";
 import type { RunReviewInput } from "./workflow.ts";
 
@@ -71,7 +71,8 @@ export async function prepareVerifications(
       // Git diagnostics may contain private workspace paths or target content.
       throw new Error("Could not reconstruct the Verification Delta.");
     });
-    if (evidence.kind !== "ready") throw new Error(`${FULL_REVIEW_PREFIX}${evidence.reason}`);
+    if (evidence.kind !== "ready")
+      throw new Error(`${VERIFICATION_UNAVAILABLE_PREFIX}${evidence.reason}`);
     batchReplay = evidence.replay;
     if (resume && resume.snapshot.replayTree !== batchReplay?.tree)
       throw new Error("The original replay changed. Start a fresh review.");
