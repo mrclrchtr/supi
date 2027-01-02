@@ -103,7 +103,7 @@ function buildReviewerSystemPrompt(
     "confidence is a value from 0 to 1; the Review Engine applies no confidence threshold.",
     "Preserve your intended finding order.",
     "A length limit in the Review Task applies to the summary. Submit every finding as its own entry, each with a concise description that keeps its evidence and needed correction.",
-    `Submit one valid result with ${REVIEW_CHILD_TOOL_SPECS.submitReview.name}. If it is rejected, correct the result and retry. Do not return review prose outside that tool.`,
+    `Finish by calling ${REVIEW_CHILD_TOOL_SPECS.submitReview.name} with the structured review as tool arguments. Never return the review as assistant text, even as valid JSON. If the tool rejects the submission, correct it and retry. Stop after the first successful submission.`,
     ...(retrospectiveEnabled ? [REVIEW_RETROSPECTIVE_GUIDANCE] : []),
   ].join("\n");
 }
