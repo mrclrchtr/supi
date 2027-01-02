@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BackgroundHarness } from "@mrclrchtr/supi-test-utils/background";
 import { afterEach, expect, it, vi } from "vitest";
@@ -302,6 +302,21 @@ it.each(["incomplete", "escalation", "interruption"])(
     await expect(run(from, tasks)).rejects.toThrow(/stale/i);
   },
 );
+
+it("locates a binary correction after a file changes type", async () => {
+  const { current, tasks, commit } = await reviewed();
+  const { cwd } = current.ctx;
+  const from = commit("notes.txt", "upstream");
+  unlinkSync(join(cwd, "tracked.txt"));
+  symlinkSync("notes.txt", join(cwd, "tracked.txt"));
+  writeFileSync(join(cwd, "z.png"), Buffer.from([137, 80, 78, 71, 0, 1]));
+  git(cwd, "add", "tracked.txt", "z.png");
+  git(cwd, "commit", "-m", "Change file type and add image");
+  const to = git(cwd, "rev-parse", "HEAD");
+  const pending = current.invoke("review_run", { target: { committed: { from, to } }, tasks });
+  await expect(pending).rejects.toThrow(/corrections.*z\.png.*binary/i);
+  expect(current.children).toHaveLength(1);
+});
 
 it("rejects upstream gitlink summaries even with diff.submodule=log", async () => {
   const { current, base, tasks, commit } = await reviewed();

@@ -130,16 +130,26 @@ async function verificationEndpoints(input: VerificationInput) {
   const { cwd } = workspace;
   const tip = snapshot.target.toCommit;
   // Missing objects are normal batch output. Fatal Git errors must remain execution failures.
-  const commits = rebased ? [base, fromCommit, currentBase, tip] : [base, fromCommit, tip];
+  const commits = {
+    "reviewed base": base,
+    "reviewed tip": fromCommit,
+    ...(rebased && { "new base": currentBase }),
+    "current tip": tip,
+  };
   const objects = await runGitWithInput(
     cwd,
     ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-    `${commits.join("\n")}\n`,
+    `${Object.values(commits).join("\n")}\n`,
     { signal },
   );
-  if (objects.trimEnd() !== commits.map((id) => `${id} commit`).join("\n")) {
-    return unavailable("Missing review commit.");
+  const rows = objects.trimEnd().split("\n");
+  for (const [label, id] of Object.entries(commits)) {
+    if (rows.shift() !== `${id} commit`)
+      return unavailable(
+        `Cannot verify the ${label} (${id}). Restore the commit and retry, or request a fresh full review.`,
+      );
   }
+  if (rows.length) throw new Error("Unexpected Git object check output.");
   return { kind: "available", base, currentBase, fromCommit, tip, rebased, round } as const;
 }
 

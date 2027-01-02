@@ -125,12 +125,19 @@ it("uses the direct predecessor, not the original after commit, and rejects unve
       kind: "ready",
       delta: { fromCommit: prior.target.toCommit, changes: [{ path: "callee" }] },
     });
+    const missing = {
+      ...first,
+      round: { ...round, target: { ...prior.target, toCommit: "f".repeat(40) } },
+    };
+    expect(await buildVerificationDelta({ ...input, predecessor: missing })).toMatchObject({
+      kind: "unavailable",
+      reason: expect.stringMatching(/reviewed tip.*restore.*retry/i),
+    });
     const legacy = { assignment: first.assignment, criteriaIdentity: criteria };
     for (const candidate of [
       legacy,
       { ...first, round: { ...round, matchesCommit: false } },
       { ...first, round: { ...round, diffHash: "0".repeat(64) } },
-      { ...first, round: { ...round, target: { ...prior.target, toCommit: "f".repeat(40) } } },
     ]) {
       expect(await buildVerificationDelta({ ...input, predecessor: candidate })).toMatchObject({
         kind: "unavailable",

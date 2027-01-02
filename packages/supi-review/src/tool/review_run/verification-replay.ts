@@ -5,6 +5,7 @@ import { expectedGitExitOutput } from "@mrclrchtr/supi-core/git";
 import { sanitizeReviewFailureText } from "../../failure-text.ts";
 import { runGit, runGitAllowExit, runGitBuffer } from "../../git-command.ts";
 import { withScratchIndex } from "../../scratch-index.ts";
+import { parseNameStatus } from "../../target/change-metadata.ts";
 import { DIFF_FLAGS, splitPatchFiles } from "../../target/diff.ts";
 import { unavailable } from "./verification-messages.ts";
 
@@ -48,7 +49,10 @@ async function checkText(label: string, patch: Buffer, paths: () => Promise<Buff
   const problem = textProblem(patch);
   if (!problem) return undefined;
   const parts = splitPatchFiles(patch);
-  const names = (await paths()).toString().split("\0").filter(Boolean);
+  // A type change has one status record but two patches: deletion and addition.
+  const names = parseNameStatus((await paths()).toString()).flatMap(({ status, path }) =>
+    status === "T" ? [path, path] : [path],
+  );
   const path =
     names.length === parts.length &&
     names[parts.findIndex((part) => textProblem(part) === problem)];
@@ -143,7 +147,7 @@ export async function reconstructReplay(input: {
       }
       const upstream = await diff(base, currentBase);
       const fixes = await diff(tree, tip);
-      const names = (from: string, to: string) => diff(from, to, ["--name-only", "-z"]);
+      const names = (from: string, to: string) => diff(from, to, ["--name-status", "-z"]);
       const problem =
         checkSize(upstream, fixes) ??
         (await checkText("Upstream", upstream, () => names(base, currentBase))) ??

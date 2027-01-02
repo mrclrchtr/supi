@@ -14,7 +14,8 @@ interface ParsedNumstat {
   deletions: number | null;
 }
 
-function parseNameStatus(text: string): ParsedPathChange[] {
+/** Parse Git's NUL-delimited --name-status output in patch order. */
+export function parseNameStatus(text: string): ParsedPathChange[] {
   const tokens = text.split("\0");
   const changes: ParsedPathChange[] = [];
   for (let index = 0; index < tokens.length; ) {

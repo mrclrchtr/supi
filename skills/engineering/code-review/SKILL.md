@@ -13,7 +13,7 @@ Review the changes since a fixed point the user supplies:
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
-Before resolving blockers, assessing fixes or repeating a review, read [FOLLOW-UP.md](FOLLOW-UP.md).
+Before resolving blockers, assessing fixes or repeating a review, read [FOLLOW-UP.md](FOLLOW-UP.md). The process below is for full reviews.
 
 ## Process
 
