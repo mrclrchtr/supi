@@ -1,9 +1,9 @@
+import { reportEntry, savedAssessments } from "../comparison/delivery.ts";
 import type { ReviewStoredTaskResult } from "../tool/review_run/checkpoint-types.ts";
 import { sameFinding } from "../tool/review_run/reconciliation.ts";
 import { isRecord } from "../tool/review_run/submission-fields.ts";
 import type { ReusedAssessment } from "../types.ts";
 import { assessmentLookup } from "./assessments.ts";
-import { reportEntry, reusedAssessmentPositions } from "./complete-report.ts";
 
 type Completed = Extract<ReviewStoredTaskResult, { status: "completed" }>;
 
@@ -81,7 +81,11 @@ function previousPosition(
 }
 
 function inheritedReference(raw: Record<string, unknown>, position: number) {
-  if (!reusedAssessmentPositions(raw).has(position) || !Array.isArray(raw.reconciliation)) return;
+  if (
+    !savedAssessments(raw).some((item) => item.findingPosition === position) ||
+    !Array.isArray(raw.reconciliation)
+  )
+    return;
   const links = raw.reconciliation.filter(
     (row) => isRecord(row) && row.currentFinding === position + 1,
   );
@@ -133,6 +137,24 @@ function sourceFor(
     reference = inheritedReference(previous.task, position);
     parent = previous.parent;
   }
+}
+
+/** Reproduce the first collection's presentation without replaying feedback or checkpoints. */
+export function restoreAssessments(
+  results: readonly ReviewStoredTaskResult[],
+  first: readonly unknown[],
+) {
+  return results.map((task) => {
+    if (task.status !== "completed" || task.assessment !== "verification") return task;
+    const saved = first.find(
+      (row) =>
+        isRecord(row) && row.taskId === task.taskId && row.conversationId === task.conversationId,
+    );
+    const reusedAssessments = savedAssessments(saved).filter((item) =>
+      predecessor(task, item.findingPosition),
+    );
+    return reusedAssessments.length ? { ...task, reusedAssessments } : task;
+  });
 }
 
 /** Attach delivery-only provenance without changing findings, verdicts or checkpoint history. */

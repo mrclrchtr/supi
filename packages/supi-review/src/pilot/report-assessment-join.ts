@@ -1,4 +1,4 @@
-import { readReviewEntry } from "../comparison/entries.ts";
+import { branchDeliveries, readReviewEntry } from "../comparison/entries.ts";
 import {
   branchHasReviewAnchor,
   comparisonMembers,
@@ -15,7 +15,6 @@ import type {
   ReviewPilotJoinedFinding,
   ReviewPilotJoinedReview,
 } from "./report-assessments.ts";
-import { branchDeliveries } from "./report-delivery.ts";
 import {
   buildChain,
   compareFeedbackChains,

@@ -41,10 +41,16 @@ function reviewExecutionIds(current: BackgroundHarness): string[] {
 
 describe("Review Follow-up pilot interaction", () => {
   it("carries an assessed advisory across consecutive bounded amends but still requests feedback on blockers and caller regressions", async () => {
-    harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: {} });
+    harness = await reviewHarness(
+      sdk,
+      { postReviewPolicy: "ask" },
+      { persistentParent: true, pilot: {} },
+    );
     const current = harness;
     const { cwd } = current.ctx;
     const base = git(cwd, "rev-parse", "HEAD");
+    writeFileSync(join(cwd, "invoice.js"), "export const invoice = total => total.toFixed(2);\n");
+    git(cwd, "add", "invoice.js");
     git(cwd, "commit", "-am", "B");
     const first = await startReview(
       current,
@@ -53,7 +59,9 @@ describe("Review Follow-up pilot interaction", () => {
     );
     const advisory = finding("Document the output units");
     const blocker = finding("Negative totals are accepted", { blocksAcceptance: true });
-    const regression = finding("Indirect invoice caller still expects a number");
+    const regression = finding("Indirect invoice caller still expects a number", {
+      location: { path: "invoice.js", startLine: 1 },
+    });
     inspectTarget(first.child);
     await submitSuccess(first.child, "Reviewed totals.", [advisory, blocker]);
     const report = await first.pending;
@@ -71,16 +79,29 @@ describe("Review Follow-up pilot interaction", () => {
       ["C", ["F1", "F2"]],
       ["D", ["F3", "F4", "F5"]],
     ] as const) {
-      writeFileSync(join(cwd, "tracked.txt"), `${label}\n`);
+      const totals = label === "C" ? "export const total = null;" : "export const total = '0';";
+      writeFileSync(join(cwd, "totals.js"), totals);
+      git(cwd, "add", "totals.js");
       git(cwd, "commit", "--amend", "-am", label);
       const { child, pending } = await startReview(
         current,
         { tasks: [{ verify: { conversationId } }] },
         current.children.length,
       );
-      inspectTarget(child, "tracked.txt", `${label}\n`);
+      inspectTarget(child, "totals.js", totals);
+      inspectTarget(child, "invoice.js", "export const invoice = total => total.toFixed(2);");
       await submitVerification(child, {
-        findings: [advisory, blocker, regression],
+        findings: [
+          advisory,
+          blocker,
+          label === "C"
+            ? regression
+            : {
+                ...regression,
+                description:
+                  "The changed dependency now returns a string; invoice still invokes toFixed.",
+              },
+        ],
         reconciliation: references.map((reference, index) => ({
           reference,
           disposition: "open",
@@ -99,7 +120,9 @@ describe("Review Follow-up pilot interaction", () => {
       expect(containingLine(text(verified), "[alpha#0]", advisory.title)).toContain(
         "Previously assessed",
       );
-      expect(text(verified)).toContain("only [alpha#1], [alpha#2]");
+      expect(containingLine(text(verified), "[alpha#2]", regression.title)).not.toContain(
+        "Previously assessed",
+      );
       const feedback = await current.invoke("review_feedback", {
         executionId: verified.details.executionId,
         assessments: [],
@@ -108,17 +131,31 @@ describe("Review Follow-up pilot interaction", () => {
         { taskId: "alpha", findingPosition: 1 },
         { taskId: "alpha", findingPosition: 2 },
       ]);
+      if (label === "C") {
+        const response = await current.invoke("review_feedback", {
+          executionId: verified.details.executionId,
+          assessments: [
+            {
+              taskId: "alpha",
+              findingPosition: 2,
+              correctness: "confirmed",
+              relevance: "relevant",
+            },
+          ],
+        });
+        expect(expectStructuredOutput(response).recorded).toHaveLength(1);
+      }
     }
 
-    writeFileSync(join(cwd, "tracked.txt"), "E\n");
+    writeFileSync(join(cwd, "totals.js"), "export const total = 0;");
     git(cwd, "commit", "--amend", "-am", "E");
-    const final = await startReview(
-      current,
-      { tasks: [{ verify: { conversationId } }] },
-      current.children.length,
-    );
-    inspectTarget(final.child, "tracked.txt", "E\n");
-    await submitVerification(final.child, {
+    const launch = await current.invoke("review_run", {
+      mode: "background",
+      tasks: [{ verify: { conversationId } }],
+    });
+    const child = await waitForChild(current, 3);
+    inspectTarget(child, "totals.js", "export const total = 0;");
+    await submitVerification(child, {
       findings: [advisory],
       reconciliation: [
         {
@@ -133,17 +170,23 @@ describe("Review Follow-up pilot interaction", () => {
       ],
       coverage: { status: "complete", checked: "Totals and invoices", excluded: "Other forms" },
     });
-    final.child.finish("Checked totals and invoices.");
-    const delivered = await final.pending;
-    expect(text(delivered)).not.toContain("review_feedback");
-    expect(text(delivered)).toContain("confirmed / relevant at F1");
+    child.finish("Checked totals and invoices.");
+    for (const wait of [true, false]) {
+      const delivered = await current.invoke("agent_result", {
+        batchId: launch.details.batchId,
+        wait,
+      });
+      expect(text(delivered)).not.toContain("review_feedback");
+      expect(text(delivered)).toContain("confirmed / relevant at F1");
+      expect(text(delivered)).toContain("ask_user");
+    }
     expect(
       readReviewPilotReport({ sessionsDir: join(cwd, "sessions") }).tasks.assessments,
     ).toMatchObject({
       reported: 9,
-      confirmed: 2,
+      confirmed: 3,
       reused: 3,
-      missing: 4,
+      missing: 3,
     });
   });
 

@@ -14,7 +14,7 @@ import {
   type ReviewRecoveryTerminalState,
 } from "./child-tools.ts";
 import { hasEvidenceBeforeSubmission } from "./inspection.ts";
-import { reconcileLimitations } from "./limitations.ts";
+import { assertLimitationsClosed, reconcileLimitations } from "./limitations.ts";
 import { normalizeFollowUpReconciliation } from "./reconciliation.ts";
 import { verificationSubmissionSchema as parameters } from "./schemas.ts";
 import {
@@ -166,6 +166,7 @@ function normalize(args: Input, context: ReconciliationContext) {
     reconciliation.filter((entry) => entry.disposition === "accepted"),
   );
   attributeBlockers(args, fields.findings, reconciliation);
+  if (args.blockerLinks?.length) assertLimitationsClosed(accepted, fields.findings);
   const result = assessVerification({
     replay: context.replay,
     coverage: focusedCoverage(args.coverage),

@@ -21,10 +21,18 @@ export function reconcileLimitations(
     }
   }
   const accepted = [...remaining.values(), ...newlyAccepted];
+  assertLimitationsClosed(accepted, findings);
+  return { accepted, reopened: links };
+}
+
+/** Check both submitted and final attributed evidence against limitations that remain closed. */
+export function assertLimitationsClosed(
+  accepted: readonly AcceptedLimitation[],
+  findings: readonly ReviewFinding[],
+) {
   for (const entry of accepted) {
     if (findings.some((finding) => sameFinding(entry.finding, finding))) {
       throw new Error("Reporting an accepted limitation requires new evidence.");
     }
   }
-  return { accepted, reopened: links };
 }

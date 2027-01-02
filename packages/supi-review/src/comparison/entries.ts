@@ -8,7 +8,7 @@ import {
   type ReviewPilotFrozenRecord,
   type ReviewPilotStartRecord,
 } from "../pilot/records.ts";
-import { reviewBatchToolResult } from "../review-session-entry.ts";
+import { reportEntry, reusedKeys } from "./delivery.ts";
 
 /** What one saved session entry records about a measured Review. */
 export type ReviewEntry =
@@ -22,7 +22,7 @@ export type ReviewEntry =
   | { readonly kind: "invalid" };
 
 // A raw JSONL property cannot impersonate a verified tool result.
-const collection = Symbol("collectedExecutionId");
+const collection = Symbol("reviewDelivery");
 
 /** Links and Review facts of one saved entry, without messages or other private content. */
 export interface RetainedEntry {
@@ -31,7 +31,7 @@ export interface RetainedEntry {
   readonly type?: "custom";
   readonly customType?: string;
   readonly data?: unknown;
-  readonly [collection]?: string;
+  readonly [collection]?: ReturnType<typeof deliveryFact>;
 }
 
 const REVIEW_ENTRY_TYPES: ReadonlySet<unknown> = new Set([
@@ -44,16 +44,31 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Accept a stored tool result or the ID that {@link retainEntry} kept of it. */
-function collectedExecutionId(entry: Record<string, unknown>): string | undefined {
-  if (collection in entry && typeof entry[collection] === "string") return entry[collection];
-  const result = reviewBatchToolResult(entry);
-  return result?.toolName === "agent_result" &&
-    !result.isError &&
-    result.details.complete === true &&
-    typeof result.details.executionId === "string"
-    ? result.details.executionId
-    : undefined;
+/** Store no text or checkpoint payloads in the pilot reader. */
+function deliveryFact(entry: Record<string, unknown>) {
+  const report = reportEntry(entry);
+  if (!report || (report.toolName === "agent_result" && report.complete !== true)) return;
+  return {
+    executionId: report.executionId,
+    background: report.toolName === "agent_result",
+    reused: reusedKeys(report),
+  };
+}
+
+function readDelivery(entry: Record<string, unknown>) {
+  return collection in entry ? (entry as RetainedEntry)[collection] : deliveryFact(entry);
+}
+
+/** First complete delivery on this branch wins, even when it did not reuse feedback. */
+export function branchDeliveries(entries: readonly unknown[]) {
+  const deliveries = new Map<string, ReadonlySet<string>>();
+  for (const entry of entries) {
+    if (!isObject(entry)) continue;
+    const delivery = readDelivery(entry);
+    if (delivery && !deliveries.has(delivery.executionId))
+      deliveries.set(delivery.executionId, delivery.reused);
+  }
+  return deliveries;
 }
 
 function readPilotRecord(data: unknown): ReviewEntry {
@@ -78,8 +93,10 @@ export function readReviewEntry(entry: unknown): ReviewEntry | undefined {
       return record && { kind: "feedback", record };
     }
   }
-  const executionId = collectedExecutionId(entry);
-  return executionId ? { kind: "collection", executionId } : undefined;
+  const delivery = readDelivery(entry);
+  return delivery?.background
+    ? { kind: "collection", executionId: delivery.executionId }
+    : undefined;
 }
 
 /** Reduce one entry to what {@link readReviewEntry} and branch links need. */
@@ -98,7 +115,7 @@ export function retainEntry(entry: unknown): RetainedEntry | undefined {
       ...("data" in entry && { data: entry.data }),
     };
   }
-  const collected = collectedExecutionId(entry);
+  const collected = deliveryFact(entry);
   return collected ? { ...links, [collection]: collected } : links;
 }
 

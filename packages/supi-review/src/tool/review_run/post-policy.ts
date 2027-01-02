@@ -28,14 +28,14 @@ function policyInstructions(
           "Present the verification and ask whether to fix confirmed findings. Do not edit yet.",
         ];
       return [
-        "Independently confirm or refute every finding against the reviewed target. Do not edit yet.",
+        "Independently confirm or refute every finding needing assessment against the reviewed target. Do not edit yet.",
         "Present the verification, then ask whether to fix all confirmed findings, fix selected confirmed findings, or report only.",
       ];
     case "verify-and-fix":
       if (secondOpinion) return ["Fix independently confirmed findings when sensible."];
       return [
         "Run the applicability gate first: reject findings that are refuted by evidence, stale, duplicated, incompatible with other findings, or no longer applicable to the live checkout.",
-        "Then perform full Finding Verification: independently confirm or refute every remaining finding against the reviewed target and the live checkout, and fix only the findings that are confirmed and still apply.",
+        "Then perform full Finding Verification: independently confirm or refute remaining findings needing assessment against the reviewed target and the live checkout, and fix only the findings that are confirmed and still apply.",
       ];
     case "fix":
       if (secondOpinion)
@@ -85,33 +85,27 @@ function assessmentInstructions(
 ) {
   const secondOpinion = details.secondOpinion === true;
   const lines: string[] = [];
-  const pending = details.results.flatMap((task) =>
-    task.status !== "completed"
-      ? []
-      : task.findings.flatMap((_, position) =>
-          task.reusedAssessments?.some((item) => item.findingPosition === position)
-            ? []
-            : [`[${task.taskId}#${position}]`],
-        ),
+  const reused = details.results.reduce(
+    (count, task) =>
+      count + (task.status === "completed" ? (task.reusedAssessments?.length ?? 0) : 0),
+    0,
   );
-  const reused = pending.length < findings;
   if (reused)
     lines.push(
-      "Previously assessed advisories remain open. Skip reading, verifying and submitting them again unless new evidence or uncertainty arises. Prior relevance is historical; check the live checkout before acting. The following instructions apply only to remaining findings.",
+      "Previously assessed advisories remain open. Skip repeat verification and feedback for them unless new evidence or uncertainty arises. Keep them in the configured choice and fix flow. Prior relevance is historical; check live applicability before editing.",
     );
-  if (!pending.length && reused)
-    lines.push("No new assessments or feedback required. Report the open advisories.");
-  lines.push(
-    ...(pending.length ? policyInstructions(policy, secondOpinion, !!executionId) : []),
-    ...feedbackLines(
-      policy,
-      pending.length ? executionId : undefined,
-      secondOpinion,
-      reused
-        ? `only ${pending.join(", ")}`
-        : "every current [taskId#position] finding across all completed tasks in this Review",
-    ),
-  );
+  lines.push(...policyInstructions(policy, secondOpinion, !!executionId));
+  if (reused < findings)
+    lines.push(
+      ...feedbackLines(
+        policy,
+        executionId,
+        secondOpinion,
+        reused
+          ? "only [taskId#position] findings not marked Previously assessed"
+          : "every current [taskId#position] finding across all completed tasks in this Review",
+      ),
+    );
   return lines;
 }
 

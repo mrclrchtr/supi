@@ -4,6 +4,7 @@ import type { ReviewRunBatch } from "../../background/batch.ts";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { ReviewBatchOwner } from "../../background/owner.ts";
 import { sanitizeReviewFailureText } from "../../failure-text.ts";
+import { restoreAssessments } from "../../feedback/assessment-reuse.ts";
 import { reviewBatchToolResult } from "../../review-session-entry.ts";
 import { recoveryModels } from "../../reviewer-models.ts";
 import type { ReviewBatchDetails, ReviewTaskResult } from "../../types.ts";
@@ -30,8 +31,11 @@ function deliveryFor(
   batchId: string,
   results: readonly ReviewTaskResult[],
   branch: readonly SessionEntry[] = [],
-): { delivery: NonNullable<ReviewBatchDetails["delivery"]>; previouslyComplete: boolean } {
-  let previouslyComplete = false;
+): {
+  delivery: NonNullable<ReviewBatchDetails["delivery"]>;
+  previouslyComplete?: readonly unknown[];
+} {
+  let previouslyComplete: readonly unknown[] | undefined;
   const seen = new Set<string>();
   for (const entry of branch) {
     const saved = reviewBatchToolResult(entry);
@@ -42,7 +46,7 @@ function deliveryFor(
       saved.details.batchId !== batchId
     )
       continue;
-    if (saved.details.complete === true) previouslyComplete = true;
+    if (saved.details.complete === true) previouslyComplete ??= saved.details.results;
     for (const task of saved.details.results) {
       if (task && typeof task === "object" && "taskId" in task && typeof task.taskId === "string")
         seen.add(task.taskId);
@@ -210,7 +214,13 @@ export function collectReviewBatch(
       },
       feedbackAvailable: options.feedbackAvailable !== false && !previouslyComplete,
       ...(options.branch && { branch: options.branch }),
-      ...(prepared ? { storedResults: prepared } : {}),
+      ...(prepared
+        ? {
+            storedResults: previouslyComplete
+              ? restoreAssessments(prepared, previouslyComplete)
+              : prepared,
+          }
+        : {}),
     });
     return {
       content: result.content,

@@ -276,6 +276,19 @@ it("retains a regression at the unchanged validator when pagination hides invali
     findingCounts: { blocking: 1 },
   });
   expect(details).not.toHaveProperty("verdict");
+  const prior = {
+    reference: "F2",
+    disposition: "accepted" as const,
+    explanation: "Previously accepted",
+    authorization: decision,
+    finding: {
+      ...regression,
+      description: `${regression.description}\nBlocker basis (fix): ${link.explanation}`,
+    },
+  };
+  await expect(
+    reviewer({ accepted: [prior] }).send({ ...submission, blockerLinks: [link] }),
+  ).rejects.toThrow(/evidence/i);
 });
 
 it("distinguishes missing criteria, incomplete inspection, and unbounded impact without dropping obligations", async () => {
