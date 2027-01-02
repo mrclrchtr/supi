@@ -13,6 +13,7 @@ import {
   verifyTaskSchema,
 } from "./follow-up-selector.ts";
 import { resumeTaskSchema } from "./resume-selector.ts";
+import { blockerLinks, verificationDetail } from "./verification-fields.ts";
 
 const section = Type.Optional(
   Type.Array(Type.String({ pattern: REVIEW_NONBLANK_PATTERN }), {
@@ -298,11 +299,6 @@ export const reviewFollowUpSubmissionSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const verificationDetail = Type.String({
-  pattern: REVIEW_NONBLANK_PATTERN,
-  maxLength: REVIEW_LIMITS.reconciliationExplanationCharacters,
-});
-
 /** Focused submit_review only. Neither full assessment accepts limitations or partial coverage. */
 export const verificationSubmissionSchema = Type.Object(
   {
@@ -322,6 +318,7 @@ export const verificationSubmissionSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
+    blockerLinks,
     reopened: Type.Optional(
       Type.Array(
         Type.Object(
@@ -341,6 +338,12 @@ export const verificationSubmissionSchema = Type.Object(
           disposition: Type.Enum([...REVIEW_FINDING_DISPOSITIONS, "accepted"] as const, {
             type: "string",
           }),
+          unchanged: Type.Optional(
+            Type.Boolean({
+              description:
+                "Fix Verification only. Set true only for an open, unchanged advisory after tracing effects. Otherwise omit or use null if required.",
+            }),
+          ),
           authorization: Type.Optional(
             Type.Object(
               {

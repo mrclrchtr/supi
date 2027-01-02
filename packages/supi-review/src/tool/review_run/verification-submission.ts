@@ -4,7 +4,8 @@ import type { Static } from "typebox";
 import { Value } from "typebox/value";
 import { type AcceptedLimitation, assessVerification } from "../../assessment.ts";
 import { cloneFinding, type ReviewPredecessorFinding } from "../../reconciliation-types.ts";
-import type { ReviewerTaskInput } from "../../types.ts";
+import { REVIEW_LIMITS } from "../../review-limits.ts";
+import type { ReviewerTaskInput, ReviewFinding } from "../../types.ts";
 import {
   createReviewRecoveryDeclineTool,
   deliverReviewSubmission,
@@ -16,7 +17,11 @@ import { hasEvidenceBeforeSubmission } from "./inspection.ts";
 import { reconcileLimitations } from "./limitations.ts";
 import { normalizeFollowUpReconciliation } from "./reconciliation.ts";
 import { verificationSubmissionSchema as parameters } from "./schemas.ts";
-import { normalizeSubmissionFields, type ReviewSubmissionInput } from "./submission-fields.ts";
+import {
+  normalizeSubmissionFields,
+  type ReviewSubmissionInput,
+  requireText,
+} from "./submission-fields.ts";
 
 type Input = Static<typeof parameters>;
 
@@ -79,6 +84,7 @@ function reconcile(
   const ordinary = [];
   for (const entry of entries) {
     if (entry.disposition === "accepted") {
+      if (entry.unchanged !== undefined) throw new Error("Only open permits unchanged.");
       if (accepted.has(entry.reference)) throw new Error("Duplicate accepted reference.");
       accepted.set(entry.reference, authorized(entry, context));
     } else {
@@ -103,6 +109,53 @@ function reconcile(
   };
 }
 
+function appendBlockerEvidence(
+  args: Input,
+  findings: ReviewFinding[],
+  reconciliation: ReturnType<typeof reconcile>["reconciliation"],
+) {
+  const supplied = new Set<number>();
+  for (const { currentFinding, basis, explanation } of args.blockerLinks ?? []) {
+    const finding = findings[currentFinding - 1];
+    if (!finding?.blocksAcceptance || supplied.has(currentFinding))
+      throw new Error("Each blocker link must name a distinct current blocker.");
+    if (basis !== "fix" && !reconciliation.some((row) => row.reference === basis))
+      throw new Error(`Unknown blocker basis ${basis}.`);
+    supplied.add(currentFinding);
+    finding.description = requireText(
+      `${finding.description}\nBlocker basis (${basis}): ${explanation.trim()}`,
+      "Finding description including blocker basis",
+      REVIEW_LIMITS.findingDescriptionCharacters,
+    );
+  }
+  return supplied;
+}
+
+/** Keep attribution in the finding evidence so every report and checkpoint retains it. */
+function attributeBlockers(
+  args: Input,
+  findings: ReviewFinding[],
+  reconciliation: ReturnType<typeof reconcile>["reconciliation"],
+) {
+  const linked = new Set(args.reopened?.map((row) => row.currentFinding));
+  for (const row of reconciliation) {
+    if (row.disposition !== "open" || !row.currentFinding) continue;
+    if (row.finding.blocksAcceptance && !findings[row.currentFinding - 1].blocksAcceptance)
+      throw new Error(
+        `Open blocker ${row.reference} cannot be downgraded. Keep it blocking or explain its disposition.`,
+      );
+    linked.add(row.currentFinding);
+  }
+  const supplied = appendBlockerEvidence(args, findings, reconciliation);
+  if (args.coverage.status === "unbounded") return;
+  for (const [index, finding] of findings.entries()) {
+    if (finding.blocksAcceptance && !linked.has(index + 1) && !supplied.has(index + 1))
+      throw new Error(
+        `New blocker ${index + 1} needs a blockerLinks entry explaining the fix or predecessor reference. Use unbounded coverage if attribution is unclear.`,
+      );
+  }
+}
+
 function normalize(args: Input, context: ReconciliationContext) {
   const fields = normalizeSubmissionFields(args as ReviewSubmissionInput);
   const { reconciliation, obligations } = reconcile(args.reconciliation, context, fields.findings);
@@ -112,6 +165,7 @@ function normalize(args: Input, context: ReconciliationContext) {
     fields.findings,
     reconciliation.filter((entry) => entry.disposition === "accepted"),
   );
+  attributeBlockers(args, fields.findings, reconciliation);
   const result = assessVerification({
     replay: context.replay,
     coverage: focusedCoverage(args.coverage),

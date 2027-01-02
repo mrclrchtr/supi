@@ -88,6 +88,10 @@ function parseReconciliationEntry(
     reference,
     label: options.label,
   });
+  const { unchanged } = rawEntry;
+  if (unchanged !== undefined && (disposition !== "open" || typeof unchanged !== "boolean")) {
+    throw new Error(`${options.label}: unchanged must be a boolean on an open disposition.`);
+  }
   let finding: ReviewFinding | undefined;
   if (options.includeFinding || rawEntry.finding !== undefined) {
     if (options.requireFinding && rawEntry.finding === undefined) {
@@ -102,6 +106,7 @@ function parseReconciliationEntry(
     disposition,
     explanation,
     ...(currentFinding !== undefined ? { currentFinding } : {}),
+    ...(unchanged !== undefined ? { unchanged } : {}),
     ...(finding !== undefined ? { finding } : {}),
   };
 }
@@ -226,13 +231,7 @@ function storedReconciliationEntries(
       throw new Error(`Saved Review reconciliation duplicates reference "${parsed.reference}".`);
     }
     seen.add(parsed.reference);
-    reconciliation.push({
-      reference: parsed.reference,
-      disposition: parsed.disposition,
-      explanation: parsed.explanation,
-      ...(parsed.currentFinding !== undefined ? { currentFinding: parsed.currentFinding } : {}),
-      finding: parsed.finding,
-    });
+    reconciliation.push({ ...parsed, finding: parsed.finding });
   }
   return reconciliation;
 }

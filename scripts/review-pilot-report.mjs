@@ -183,6 +183,7 @@ function printAssessments(assessments) {
     `Assessments: ${assessments.reported} reported; confirmed ${assessments.confirmed}, ` +
       `refuted ${assessments.refuted}, uncertain ${assessments.uncertain}, ` +
       `unverified ${assessments.unverified}, missing ${assessments.missing}; ` +
+      (assessments.reused ? `reused ${assessments.reused}; ` : "") +
       `coverage ${formatRate(assessments.coverage)}, decisive ${formatRate(assessments.decisiveCoverage)}, ` +
       `confirmation rate ${formatRate(assessments.confirmationRate)}`,
   );
@@ -279,6 +280,7 @@ function printReport(report) {
           uncertain: assessments.uncertain,
           unverified: assessments.unverified,
           missing: assessments.missing,
+          reused: assessments.reused ?? 0,
           coverage: formatRate(assessments.coverage),
           decisive: formatRate(assessments.decisiveCoverage),
           "confirmation rate": formatRate(assessments.confirmationRate),

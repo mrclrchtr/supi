@@ -191,11 +191,11 @@ function summarizeTasks(
   for (const review of joinedReviews) {
     for (const finding of review.findings) {
       const assessment = finding.assessment;
-      addFindingAssessment(assessments, assessment);
+      addFindingAssessment(assessments, finding);
       if (assessment) addAssessingModel(context, assessment.assessingModelId);
       const group = groups.get(comparisonId(finding.comparison));
       if (!group) continue;
-      addFindingAssessment(group.assessments, assessment);
+      addFindingAssessment(group.assessments, finding);
       if (assessment) addAssessingModel(group, assessment.assessingModelId);
     }
   }

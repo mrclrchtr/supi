@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { resolveReviewConfig } from "../../config.ts";
 import { reviewFeedbackAvailable } from "../../feedback/availability.ts";
 import type { ReviewIndicatorRun } from "../../indicator/review-indicator.ts";
+import { readActiveBranch } from "../../session-boundary.ts";
 import type { ReviewBatchDetails, ReviewInput, ReviewScope } from "../../types.ts";
 import { withReleaseWarning } from "../../workspace/review-workspace-owner.ts";
 import {
@@ -95,6 +96,7 @@ async function runForegroundReview(
     const storedResults = deliver();
     const built = buildRunResult(outcome, config.postReviewPolicy, ctx.cwd, {
       feedbackAvailable: reviewFeedbackAvailable(ctx, outcome.details.executionId),
+      branch: readActiveBranch(ctx),
       storedResults,
     });
     return withIgnoredSettingsNote(built, ignoredProjectKeys);

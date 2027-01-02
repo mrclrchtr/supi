@@ -16,11 +16,12 @@ import type {
 } from "../../types.ts";
 import { REVIEW_RUN_TOOL_NAME } from "../names.ts";
 import { formatReviewUsage } from "../usage-format.ts";
-import { appendAssessmentDetails, assessmentOverview, lineCount } from "./assessment-format.ts";
+import { appendAssessmentDetails, assessmentOverview } from "./assessment-format.ts";
 import { needsFreshAssessment, verificationBarrier } from "./batch-verification.ts";
 import { requiresFullReview } from "./checkpoint-carry.ts";
 import type { ReviewStoredTaskResult } from "./checkpoint-types.ts";
 import { formatChildFailureDiagnostics } from "./child-failures.ts";
+import { appendCurrentFindings, appendFindingIndex, type IndexedFinding } from "./finding-index.ts";
 import { recoverySummary } from "./recovery-format.ts";
 import { resumeLines } from "./resume-info.ts";
 import { resumeHint } from "./resume-selector.ts";
@@ -188,53 +189,6 @@ export function reconciliationFacts(
   });
 }
 
-interface IndexedFinding {
-  finding: ReviewFinding;
-  row: string;
-}
-
-function compareFindings(a: IndexedFinding, b: IndexedFinding): number {
-  const priority = Number(b.finding.blocksAcceptance) - Number(a.finding.blocksAcceptance);
-  if (priority) return priority;
-  const left = a.finding.location;
-  const right = b.finding.location;
-  if (!left || !right) return Number(!left) - Number(!right);
-  if (left.path !== right.path) return left.path < right.path ? -1 : 1;
-  return left.startLine - right.startLine || left.endLine - right.endLine;
-}
-
-function appendCurrentFindings(
-  lines: string[],
-  result: Extract<ReviewTaskResult, { status: "completed" }>,
-  index: IndexedFinding[],
-  stableReferences: readonly string[] | undefined,
-): void {
-  if (result.findings.length === 0) return;
-  lines.push("", "Current findings:");
-  let offset = lineCount(lines) + 2;
-  for (const [position, finding] of result.findings.entries()) {
-    const reference = `[${result.taskId}#${position}] `;
-    const stableReference = stableReferences?.[position] ? `[${stableReferences[position]}] ` : "";
-    const heading = `- ${reference}${stableReference}${finding.title} [${finding.blocksAcceptance ? "blocking" : "non-blocking"}; impact ${finding.impact}; effort ${finding.effort}; confidence ${finding.confidence}]`;
-    const location = finding.location;
-    const source = location
-      ? `${location.path}:${location.startLine}-${location.endLine}`
-      : "no location";
-    const block = [
-      heading,
-      ...(location ? [`  Location: ${source}`] : []),
-      `  ${finding.description}`,
-    ];
-    lines.push("", ...block);
-    const limit = lineCount(block);
-    index.push({
-      finding,
-      row: `${heading} · ${source} · offset=${offset} limit=${limit}`.replace(/[\r\n]+/gu, " "),
-    });
-    offset += limit + 1;
-  }
-}
-
 function taskHeader(result: ReviewTaskResult): string[] {
   const lines = ["", `## ${result.taskId}`, `Review Mode: ${result.mode}`];
   if (result.conversationId) {
@@ -385,12 +339,7 @@ export function formatReviewDelivery(
       sections.push(...pending);
     }
   }
-  if (index.length)
-    overview.push(
-      "",
-      "Current findings:",
-      ...index.sort(compareFindings).map((entry) => entry.row),
-    );
+  appendFindingIndex(overview, index);
   overview.push(
     ...metadata,
     ...formatChangedCriteria(details.results, "overview").map((notice) => notice.text),

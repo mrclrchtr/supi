@@ -385,6 +385,14 @@ export type ReviewerRunResult = ChildRunOutcome<ReviewerSubmission> & {
 /** Why a completed Review Task has no continuation checkpoint. */
 export type ReviewCheckpointUnavailableReason = "missing-context" | "empty-delta";
 
+/** A prior confirmed, relevant judgment, not a new assessment of the live checkout. */
+export interface ReusedAssessment {
+  findingPosition: number;
+  sourceExecutionId: string;
+  sourcePosition: number;
+  sourceReference: string;
+}
+
 interface ReviewTaskResultIdentity {
   /** External criteria provenance, even if the task has no checkpoint. */
   issueSources?: ReviewIssueIdentity[];
@@ -430,6 +438,8 @@ export type ReviewTaskResult = ReviewTaskResultIdentity &
         status: "completed";
         /** Stable per-task finding references parallel to findings, assigned at result assembly. */
         findingReferences?: string[];
+        /** Branch-local assessment sources selected at first complete delivery. */
+        reusedAssessments?: ReusedAssessment[];
       } & ((NormalizedReviewSubmission & { assessment?: "full" }) | VerificationSubmission))
     | (ReviewResumeAvailability & {
         status: "failed";

@@ -319,6 +319,13 @@ it("gives an amend reviewer a bounded peer hint without sharing the full assessm
       expect(prompt).not.toContain("Private peer assessment");
       await verify(child, {
         findings: [{ ...finding, title: "Caller expects a number", blocksAcceptance: true }],
+        blockerLinks: [
+          {
+            currentFinding: 1,
+            basis: "fix",
+            explanation: "The correction changed the return type.",
+          },
+        ],
       });
     } else await submitSuccess(child, "Reassessed", [], [resolved]);
   }
@@ -369,6 +376,13 @@ it("keeps a blocker and a carried obligation through escalation without duplicat
   };
   await verify(c.child, {
     findings: [regression],
+    blockerLinks: [
+      {
+        currentFinding: 1,
+        basis: "F1",
+        explanation: "Removing the frozen value broke the caller.",
+      },
+    ],
     reconciliation: [
       { ...resolved, disposition: "unverified", explanation: "Missing caller evidence" },
     ],

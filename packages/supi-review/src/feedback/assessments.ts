@@ -117,11 +117,29 @@ function effectiveReports(
   return reports;
 }
 
+/** Resolve actual parent judgments, including corrections, without fabricating feedback. */
+export function assessmentLookup(branch: readonly unknown[]) {
+  const { members } = comparisonMembers(branch);
+  const cache = new Map<string, FeedbackReport>();
+  return (executionId: string, reference: FindingReference) => {
+    if (!cache.has(executionId)) {
+      const resolved = resolveReviewReport(branch, executionId);
+      if (resolved.kind !== "complete") return;
+      for (const [id, report] of effectiveReports(branch, resolved.report, members))
+        cache.set(id, report);
+    }
+    return cache.get(executionId)?.effective.get(findingReferenceKey(reference));
+  };
+}
+
 function missingFindings(
   report: CompleteReviewReport,
   effective: ReadonlyMap<string, ReviewFindingAssessment>,
 ): FindingReference[] {
-  return report.findings.filter((reference) => !effective.has(findingReferenceKey(reference)));
+  return report.findings.filter((reference) => {
+    const key = findingReferenceKey(reference);
+    return !effective.has(key) && !report.reusedFindingKeys.has(key);
+  });
 }
 
 function sameAssessment(

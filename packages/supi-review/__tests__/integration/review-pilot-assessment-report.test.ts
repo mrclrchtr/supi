@@ -18,6 +18,65 @@ import {
 describe("Review pilot saved assessment report", () => {
   const tempDir = temporaryDirectories();
 
+  it("counts reuse from the first complete collection unless explicit feedback supersedes it", () => {
+    const sessionsDir = tempDir("supi-review-assessments-");
+    const executionId = "exec-verify";
+    const { verdict: _verdict, ...task } = taskObservation({
+      taskId: "alpha",
+      profile: "standards",
+      findings: [{ impact: "low" }, { impact: "low" }, { impact: "low" }],
+    });
+    const [start, completion] = reviewRecords({
+      executionId,
+      delivery: "background",
+      startedAt: "2026-12-01T10:00:00.000Z",
+      tasks: [{ ...task, verificationOutcome: "verified" }],
+    });
+    function collection(complete: boolean, positions: number[]) {
+      const result = {
+        ...task,
+        assessment: "verification",
+        reusedAssessments: positions.map((findingPosition) => ({
+          findingPosition,
+          sourceExecutionId: "exec-original",
+          sourceReference: `F${findingPosition + 1}`,
+          sourcePosition: findingPosition,
+        })),
+      };
+      return {
+        type: "message",
+        message: {
+          role: "toolResult",
+          toolName: "agent_result",
+          details: { kind: "review-batch", executionId, complete, results: [result] },
+        },
+      };
+    }
+    writeSessionFile(sessionsDir, "verify/session.jsonl", [
+      pilotEntry(start),
+      pilotEntry(completion),
+      collection(false, [2]),
+      collection(true, [0, 1]),
+      collection(true, []),
+      feedbackEntry(
+        feedbackRecord(executionId, "2026-12-01T10:05:00.000Z", [
+          assessment("alpha", 1, "refuted", "unknown"),
+        ]),
+      ),
+    ]);
+
+    const { tasks } = readReviewPilotReport({ sessionsDir });
+    expect(tasks.assessments).toMatchObject({
+      reported: 3,
+      refuted: 1,
+      reused: 1,
+      missing: 1,
+      coverage: { numerator: 1, denominator: 3 },
+    });
+    expect(tasks.comparisons[0]?.assessments).toEqual(tasks.assessments);
+    expect(tasks.context.assessingModels).toEqual({ unknown: 1 });
+  });
+
   it("joins assessments per finding into totals, comparison groups and internal handoff data", () => {
     const sessionsDir = tempDir("supi-review-assessments-");
     const [workedStart, workedCompletion] = reviewRecords({

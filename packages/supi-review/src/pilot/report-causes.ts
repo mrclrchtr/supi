@@ -201,8 +201,7 @@ function comparablePairs(
     const reviewer = reviewers.get(identity) ?? { cohortKey: key, counts: reviewerCohort() };
     reviewers.set(identity, reviewer);
     const { counts } = reviewer;
-    for (const finding of review?.findings ?? [])
-      addFindingAssessment(counts.assessments, finding.assessment);
+    for (const finding of review?.findings ?? []) addFindingAssessment(counts.assessments, finding);
     const paths = branches.get(attempt.executionId);
     const sample = attemptUsage(usage, attempt, review);
     if (!baseline || !decisive(review, attempt) || !witnesses.some((path) => paths?.has(path))) {

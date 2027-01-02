@@ -2,6 +2,8 @@
 
 ## [23.1.0]
 
+- With Review pilot enabled, fix checks keep unchanged advisories open without asking the agent to assess them again. Reviewers still check indirect effects and report blockers.
+
 - After a full review, all reviewers can now check bounded fixes on a single cleanly rebased commit. They see upstream changes separately from fixes. This partial check never replaces a required full review.
 - When checking an amend or rebase, reviewers now get a short description excerpt and the file path when available alongside other reviewers’ finding titles to help identify related fixes.
 

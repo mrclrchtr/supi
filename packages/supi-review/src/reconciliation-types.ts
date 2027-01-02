@@ -61,6 +61,8 @@ export interface ReviewFindingDisposition {
   disposition: ReviewFindingDispositionKind;
   explanation: string;
   currentFinding?: number;
+  /** Focused verification only: the reviewer traced effects and found no change to this open advisory. */
+  unchanged?: boolean;
 }
 
 /** Normalized disposition that retains the immutable predecessor finding snapshot. */

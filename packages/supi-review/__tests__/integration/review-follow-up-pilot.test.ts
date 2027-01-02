@@ -7,7 +7,7 @@ import { reviewHarness, text } from "../helpers/background-review.ts";
 import { git, reviewWorktrees } from "../helpers/git.ts";
 import { expectStructuredOutput } from "../helpers/review-feedback.ts";
 import { containingLine, finding } from "../helpers/review-fixtures.ts";
-import { createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
+import { changeTask, createReviewFollowUpHelpers, stateTask } from "../helpers/review-follow-up.ts";
 import { flushTasks, pilotRecords } from "../helpers/review-pilot.ts";
 
 const sdk = vi.hoisted(() => ({ createAgentSession: vi.fn(), createAgentSessionRuntime: vi.fn() }));
@@ -26,7 +26,8 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const { inspectTarget, resultsOf, submitSuccess, waitForChild } = createReviewFollowUpHelpers(sdk);
+const { inspectTarget, resultsOf, startReview, submitSuccess, submitVerification, waitForChild } =
+  createReviewFollowUpHelpers(sdk);
 
 const PRIVATE_TRANSCRIPT = "PRIVATE ALPHA TRANSCRIPT: earlier tool output.";
 const PREDECESSOR_TITLE = "Predecessor finding title";
@@ -39,6 +40,113 @@ function reviewExecutionIds(current: BackgroundHarness): string[] {
 }
 
 describe("Review Follow-up pilot interaction", () => {
+  it("carries an assessed advisory across consecutive bounded amends but still requests feedback on blockers and caller regressions", async () => {
+    harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: {} });
+    const current = harness;
+    const { cwd } = current.ctx;
+    const base = git(cwd, "rev-parse", "HEAD");
+    git(cwd, "commit", "-am", "B");
+    const first = await startReview(
+      current,
+      { target: { committed: { from: base } }, tasks: [changeTask("alpha")] },
+      0,
+    );
+    const advisory = finding("Document the output units");
+    const blocker = finding("Negative totals are accepted", { blocksAcceptance: true });
+    const regression = finding("Indirect invoice caller still expects a number");
+    inspectTarget(first.child);
+    await submitSuccess(first.child, "Reviewed totals.", [advisory, blocker]);
+    const report = await first.pending;
+    const [{ conversationId }] = resultsOf(report);
+    const assessed = await current.invoke("review_feedback", {
+      executionId: report.details.executionId,
+      assessments: [
+        { taskId: "alpha", findingPosition: 0, correctness: "confirmed", relevance: "relevant" },
+        { taskId: "alpha", findingPosition: 1, correctness: "confirmed", relevance: "relevant" },
+      ],
+    });
+    expect(expectStructuredOutput(assessed).recorded).toHaveLength(2);
+
+    for (const [label, references] of [
+      ["C", ["F1", "F2"]],
+      ["D", ["F3", "F4", "F5"]],
+    ] as const) {
+      writeFileSync(join(cwd, "tracked.txt"), `${label}\n`);
+      git(cwd, "commit", "--amend", "-am", label);
+      const { child, pending } = await startReview(
+        current,
+        { tasks: [{ verify: { conversationId } }] },
+        current.children.length,
+      );
+      inspectTarget(child, "tracked.txt", `${label}\n`);
+      await submitVerification(child, {
+        findings: [advisory, blocker, regression],
+        reconciliation: references.map((reference, index) => ({
+          reference,
+          disposition: "open",
+          currentFinding: index + 1,
+          unchanged: true,
+          explanation: "The correction leaves this finding unchanged.",
+        })),
+        coverage: {
+          status: "complete",
+          checked: "Totals and indirect invoice callers",
+          excluded: "Unrelated exports",
+        },
+      });
+      child.finish("Checked totals and callers.");
+      const verified = await pending;
+      expect(containingLine(text(verified), "[alpha#0]", advisory.title)).toContain(
+        "Previously assessed",
+      );
+      expect(text(verified)).toContain("only [alpha#1], [alpha#2]");
+      const feedback = await current.invoke("review_feedback", {
+        executionId: verified.details.executionId,
+        assessments: [],
+      });
+      expect(expectStructuredOutput(feedback).missing).toEqual([
+        { taskId: "alpha", findingPosition: 1 },
+        { taskId: "alpha", findingPosition: 2 },
+      ]);
+    }
+
+    writeFileSync(join(cwd, "tracked.txt"), "E\n");
+    git(cwd, "commit", "--amend", "-am", "E");
+    const final = await startReview(
+      current,
+      { tasks: [{ verify: { conversationId } }] },
+      current.children.length,
+    );
+    inspectTarget(final.child, "tracked.txt", "E\n");
+    await submitVerification(final.child, {
+      findings: [advisory],
+      reconciliation: [
+        {
+          reference: "F6",
+          disposition: "open",
+          unchanged: true,
+          currentFinding: 1,
+          explanation: "The units are still undocumented.",
+        },
+        { reference: "F7", disposition: "resolved", explanation: "Negative totals are rejected." },
+        { reference: "F8", disposition: "resolved", explanation: "Invoices receive a number." },
+      ],
+      coverage: { status: "complete", checked: "Totals and invoices", excluded: "Other forms" },
+    });
+    final.child.finish("Checked totals and invoices.");
+    const delivered = await final.pending;
+    expect(text(delivered)).not.toContain("review_feedback");
+    expect(text(delivered)).toContain("confirmed / relevant at F1");
+    expect(
+      readReviewPilotReport({ sessionsDir: join(cwd, "sessions") }).tasks.assessments,
+    ).toMatchObject({
+      reported: 9,
+      confirmed: 2,
+      reused: 3,
+      missing: 4,
+    });
+  });
+
   it("keeps pilot records private and distinct from reconciliation references across collection", async () => {
     let clock = 10_000;
     harness = await reviewHarness(sdk, {}, { persistentParent: true, pilot: { now: () => clock } });

@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { type AgentRunContext, contextDelta } from "@mrclrchtr/supi-agent-runtime/api";
 import type { ReviewBatchHandle } from "../../background/handle.ts";
 import type { PostReviewPolicy } from "../../config.ts";
+import { reuseAssessments } from "../../feedback/assessment-reuse.ts";
 import { formatFindingReference } from "../../reconciliation-types.ts";
 import { type ReviewerModels, reviewerModels } from "../../reviewer-models.ts";
 import type {
@@ -60,6 +61,8 @@ export interface ReviewCheckpointAssembly {
 /** Options for assembling one completed Review result. */
 export interface BuildRunResultOptions extends ReviewRunResultOptions {
   readonly checkpoints?: ReviewCheckpointAssembly;
+  /** Active ancestry for feedback reuse at delivery, never sent to the reviewer. */
+  readonly branch?: readonly unknown[];
   /** Background identity and branch-specific delivery metadata; never part of a checkpoint. */
   readonly collection?: { batchId: string; delivery: NonNullable<ReviewBatchDetails["delivery"]> };
   /** Preassembled results for one collection after checkpoint payload selection. */
@@ -267,12 +270,16 @@ export function buildRunResult(
   cwd: string,
   options: BuildRunResultOptions = {},
 ): AgentToolResult<ReviewRunResultDetails> {
-  const { checkpoints, storedResults, feedbackAvailable, collection, ...format } = options;
-  const results: ReviewStoredTaskResult[] = storedResults
+  const { checkpoints, storedResults, feedbackAvailable, collection, branch, ...format } = options;
+  const delivered: ReviewStoredTaskResult[] = storedResults
     ? [...storedResults]
     : checkpoints
       ? [...assembleReviewStoredResults(outcome, checkpoints)]
       : outcome.details.results;
+  const results =
+    feedbackAvailable && branch && outcome.details.executionId
+      ? reuseAssessments(delivered, branch)
+      : delivered;
   const baseDetails = {
     ...outcome.details,
     ...(outcome.details.secondOpinion

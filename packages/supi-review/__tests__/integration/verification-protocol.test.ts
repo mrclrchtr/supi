@@ -182,8 +182,10 @@ it.each([true, false])(
                 ...entry,
                 currentFinding: null,
                 authorization: null,
+                unchanged: null,
               })),
               reopened: null,
+              blockerLinks: null,
             }),
           }),
         );
@@ -197,6 +199,31 @@ it.each([true, false])(
     }
   },
 );
+
+it("retains the unchanged signal only on an open verification link", async () => {
+  const advisory = { ...targets[1], carried: false };
+  const { send } = reviewer({ targets: [targets[0], advisory] });
+  const [resolved, previous] = complete.reconciliation;
+  await expect(
+    send({ ...complete, reconciliation: [{ ...resolved, unchanged: true }, previous] }),
+  ).rejects.toThrow(/unchanged/i);
+  const open = {
+    ...previous,
+    disposition: "open",
+    currentFinding: 1,
+    unchanged: true,
+    explanation: "Paging changes the row count but not keyboard event handling.",
+  };
+  const { details } = await send({
+    ...complete,
+    findings: [advisory.finding],
+    reconciliation: [resolved, open],
+  });
+  expect(details).toMatchObject({
+    reconciliation: [resolved, { ...open, finding: advisory.finding }],
+    findings: [advisory.finding],
+  });
+});
 
 it("limits cross-task attribution hints to sibling corrections and keeps reconciliation local", async () => {
   const relatedFixes = [finding("Do not truncate the order total")];
@@ -228,11 +255,24 @@ it("retains a regression at the unchanged validator when pagination hides invali
     location: { path: "validate.ts", startLine: 1 },
     blocksAcceptance: true,
   });
-  const { details } = await send({ ...complete, findings: [regression] });
+  const submission = { ...complete, findings: [regression] };
+  await expect(send(submission)).rejects.toThrow(/blocker/i);
+  const link = {
+    currentFinding: 1,
+    basis: "fix",
+    explanation: "The pagination fix changes the rows passed to validation.",
+  };
+  await expect(send({ ...submission, blockerLinks: [{ ...link, basis: "F99" }] })).rejects.toThrow(
+    /F99/,
+  );
+  const { details } = await send({ ...submission, blockerLinks: [link] });
+  expect(details).toMatchObject({
+    findings: [{ description: expect.stringContaining(link.explanation) }],
+  });
   expect(details).toMatchObject({
     assessment: "verification",
     outcome: "issues",
-    findings: [regression],
+    findings: [{ ...regression, description: expect.stringContaining(regression.description) }],
     findingCounts: { blocking: 1 },
   });
   expect(details).not.toHaveProperty("verdict");
@@ -322,6 +362,9 @@ it("rejects ambiguous caller claims and never treats an unsupported decision as 
   await expect(
     accept({ ...accepted, authorization: approval, currentFinding: 1 }),
   ).rejects.toThrow();
+  await expect(accept({ ...accepted, authorization: approval, unchanged: true })).rejects.toThrow(
+    /unchanged/i,
+  );
   const result = await accept({ ...accepted, authorization: approval });
   expect(result.details).toMatchObject({
     outcome: "verified",

@@ -131,7 +131,9 @@ export interface ReviewPilotFindingAssessmentMetrics {
   readonly refuted: number;
   readonly uncertain: number;
   readonly unverified: number;
-  /** Reported findings without a recorded assessment; not a fifth judgment. */
+  /** Prior assessments reused at delivery without a subsequent explicit judgment. Omitted if zero. */
+  readonly reused?: number;
+  /** Reported findings without either an explicit assessment or reuse. */
   readonly missing: number;
   /** Findings with a recorded assessment divided by reported findings. */
   readonly coverage: ReviewPilotRate;

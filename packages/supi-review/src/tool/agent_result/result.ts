@@ -209,6 +209,7 @@ export function collectReviewBatch(
         delivery,
       },
       feedbackAvailable: options.feedbackAvailable !== false && !previouslyComplete,
+      ...(options.branch && { branch: options.branch }),
       ...(prepared ? { storedResults: prepared } : {}),
     });
     return {

@@ -15,6 +15,7 @@ import type {
   ReviewPilotJoinedFinding,
   ReviewPilotJoinedReview,
 } from "./report-assessments.ts";
+import { branchDeliveries } from "./report-delivery.ts";
 import {
   buildChain,
   compareFeedbackChains,
@@ -139,6 +140,7 @@ function causeKey(
 function joinedFindings(
   reports: ReadonlyMap<string, JoinedReport>,
   executionId: string,
+  reused: ReadonlySet<string> | undefined,
 ): ReviewPilotJoinedFinding[] {
   const report = reports.get(executionId);
   if (!report) return [];
@@ -149,7 +151,7 @@ function joinedFindings(
       findingPosition: context.findingPosition,
       comparison: context.comparison,
       ...(report.measured ? { causeKey: causeKey(reports, executionId, context.key) } : {}),
-      ...(assessment ? { assessment } : {}),
+      ...(assessment ? { assessment } : reused?.has(context.key) ? { reused: true } : {}),
     };
   });
 }
@@ -197,17 +199,22 @@ function ownedFeedback(
 /** A copied execution ID alone cannot attest a different start or completion. */
 function branchMembers(input: JoinReviewPilotAssessmentsInput, entries: readonly unknown[]) {
   const { members } = comparisonMembers(entries);
+  const deliveries = branchDeliveries(entries);
+  const owned = new Map<string, ReadonlySet<string>>();
   for (const entry of entries) {
     const saved = readReviewEntry(entry);
     if (saved?.kind !== "start" && saved?.kind !== "completion") continue;
     const { record } = saved;
-    if (!members.has(record.executionId)) continue;
     const expected = saved.kind === "start" ? input.starts : input.completions;
     const selected = expected.get(record.executionId);
-    if (selected !== record && JSON.stringify(record) !== JSON.stringify(selected))
+    if (selected !== record && JSON.stringify(record) !== JSON.stringify(selected)) {
       members.delete(record.executionId);
+      continue;
+    }
+    const positions = deliveries.get(record.executionId);
+    if (positions) owned.set(record.executionId, positions);
   }
-  return members;
+  return { members, deliveries: owned };
 }
 
 function feedbackByGroup(
@@ -253,7 +260,7 @@ function branchHistories(
         groupChains.push(chain);
         chains.set(group, groupChains);
       }
-      return { members: branchMembers(input, path.entries()), keys };
+      return { ...branchMembers(input, path.entries()), keys };
     }),
   );
   return { chains, saved, groupFor };
@@ -265,7 +272,12 @@ function comparisonBranches(
   selected: ReadonlyMap<string, string>,
 ) {
   const branches = new Map<string, Set<number>>();
-  for (const [branch, { members, keys }] of saved.entries()) {
+  const reused = new Map<string, ReadonlySet<string>>();
+  for (const [branch, { members, keys, deliveries }] of saved.entries()) {
+    for (const [id, positions] of deliveries) {
+      const group = groupFor(id);
+      if (!reused.has(id) && keys.get(group) === selected.get(group)) reused.set(id, positions);
+    }
     for (const id of members.keys()) {
       const group = groupFor(id);
       if (keys.get(group) !== selected.get(group)) continue;
@@ -274,7 +286,7 @@ function comparisonBranches(
       branches.set(id, witnesses);
     }
   }
-  return branches;
+  return { branches, reused };
 }
 
 /** Select one maximal history for a validated comparison, so corrections and cycles are
@@ -311,16 +323,21 @@ export function joinReviewPilotAssessments(
     const key = selectEffectiveAssessments(reports, maximal);
     if (key) selected.set(id, key);
   }
+  const { branches, reused } = comparisonBranches(histories, selected);
   const reviews: ReviewPilotJoinedReview[] = [];
   for (const completion of input.completions.values()) {
     const { executionId } = completion;
     const reports = comparisons.get(groupFor(executionId));
     if (reports)
-      reviews.push({ executionId, completion, findings: joinedFindings(reports, executionId) });
+      reviews.push({
+        executionId,
+        completion,
+        findings: joinedFindings(reports, executionId, reused.get(executionId)),
+      });
   }
   return {
     reviews,
     divergentFeedbackHistories,
-    branches: comparisonBranches(histories, selected),
+    branches,
   };
 }

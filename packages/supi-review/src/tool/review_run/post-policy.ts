@@ -61,6 +61,7 @@ function feedbackLines(
   policy: PostReviewPolicy,
   executionId: string | undefined,
   secondOpinion: boolean,
+  scope: string,
 ): string[] {
   if (!executionId) return [];
   const timing =
@@ -70,10 +71,48 @@ function feedbackLines(
       ? " Record unverified correctness and unknown relevance without inspection, then stop."
       : "";
   return [
-    `${timing} one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering every current [taskId#position] finding across all completed tasks in this Review, never predecessor F# references. Do not wait for or combine other Reviews.${terminal}`,
+    `${timing} one combined review_feedback call for executionId ${JSON.stringify(executionId)} covering ${scope}, never predecessor F# references. Do not wait for or combine other Reviews.${terminal}`,
     "Record normal decisions, preferably before fixes. Separate correctness against frozen Target Evidence from current relevance. Use uncertain if inconclusive, unverified if unchecked and unknown for unclear relevance. Later corrections are allowed.",
     "Do not investigate solely for feedback. Missing or failed feedback never blocks edits or landing.",
   ];
+}
+
+function assessmentInstructions(
+  details: ReviewBatchDetails,
+  policy: PostReviewPolicy,
+  executionId: string | undefined,
+  findings: number,
+) {
+  const secondOpinion = details.secondOpinion === true;
+  const lines: string[] = [];
+  const pending = details.results.flatMap((task) =>
+    task.status !== "completed"
+      ? []
+      : task.findings.flatMap((_, position) =>
+          task.reusedAssessments?.some((item) => item.findingPosition === position)
+            ? []
+            : [`[${task.taskId}#${position}]`],
+        ),
+  );
+  const reused = pending.length < findings;
+  if (reused)
+    lines.push(
+      "Previously assessed advisories remain open. Skip reading, verifying and submitting them again unless new evidence or uncertainty arises. Prior relevance is historical; check the live checkout before acting. The following instructions apply only to remaining findings.",
+    );
+  if (!pending.length && reused)
+    lines.push("No new assessments or feedback required. Report the open advisories.");
+  lines.push(
+    ...(pending.length ? policyInstructions(policy, secondOpinion, !!executionId) : []),
+    ...feedbackLines(
+      policy,
+      pending.length ? executionId : undefined,
+      secondOpinion,
+      reused
+        ? `only ${pending.join(", ")}`
+        : "every current [taskId#position] finding across all completed tasks in this Review",
+    ),
+  );
+  return lines;
 }
 
 /** Options that refine the model-facing post-review protocol. */
@@ -135,8 +174,7 @@ export function buildPostReviewInstruction(
     );
   }
   lines.push(
-    ...policyInstructions(policy, secondOpinion, !!executionId),
-    ...feedbackLines(policy, executionId, secondOpinion),
+    ...assessmentInstructions(details, policy, executionId, findings),
     "Whenever this flow results in fixes, the applicability gate comes first: fix only findings that are current, non-duplicate, compatible with other findings, and actionable against the live checkout.",
     "After non-trivial edits, run an existing targeted check when available; report what ran or why it was skipped.",
   );

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hasReviewFact, type RetainedEntry, retainEntry } from "../comparison/entries.ts";
 import { retainLinked } from "../comparison/saved-session.ts";
+import { pilotDelivery, readPilotDelivery } from "./report-delivery.ts";
 import { analyzeReviewPilotSessions } from "./report-metrics.ts";
 import type { ReviewPilotReport, ReviewPilotReportOptions } from "./report-types.ts";
 import { collectReviewUsage, type ReviewUsageIndex } from "./report-usage.ts";
@@ -31,19 +32,22 @@ export function readReviewPilotEntries(file: string): unknown[] {
 }
 
 function scanSession(file: string, usage?: ReviewUsageIndex): unknown[] {
-  const entries: RetainedEntry[] = [];
+  const entries: (RetainedEntry & { [pilotDelivery]?: ReturnType<typeof readPilotDelivery> })[] =
+    [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line) continue;
     try {
       const entry: unknown = JSON.parse(line);
       if (usage) collectReviewUsage(usage, entry);
       const retained = retainEntry(entry);
-      if (retained) entries.push(retained);
+      if (!retained) continue;
+      const delivery = readPilotDelivery(entry);
+      entries.push(delivery ? { ...retained, [pilotDelivery]: delivery } : retained);
     } catch {
       // Partially written trailing lines are skipped.
     }
   }
-  return retainLinked(entries, hasReviewFact);
+  return retainLinked(entries, (entry) => hasReviewFact(entry) || pilotDelivery in entry);
 }
 
 /**

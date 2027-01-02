@@ -25,6 +25,8 @@ export interface ReviewPilotJoinedFinding {
   /** Opaque cause identity across the selected comparison history, never serialized. */
   readonly causeKey?: string;
   readonly assessment?: ReviewPilotJoinedAssessment;
+  /** Reuse is not a new judgment by the containing Agent. */
+  readonly reused?: boolean;
 }
 
 /**
@@ -44,6 +46,7 @@ export interface AssessmentMetricsAccumulator {
   refuted: number;
   uncertain: number;
   unverified: number;
+  reused: number;
   missing: number;
 }
 
@@ -55,6 +58,7 @@ export function emptyAssessmentMetrics(): AssessmentMetricsAccumulator {
     refuted: 0,
     uncertain: 0,
     unverified: 0,
+    reused: 0,
     missing: 0,
   };
 }
@@ -62,11 +66,11 @@ export function emptyAssessmentMetrics(): AssessmentMetricsAccumulator {
 /** Count one reported finding and its effective assessment, if any. */
 export function addFindingAssessment(
   metrics: AssessmentMetricsAccumulator,
-  assessment: ReviewPilotJoinedAssessment | undefined,
+  { assessment, reused }: ReviewPilotJoinedFinding,
 ): void {
   metrics.reported++;
   if (!assessment) {
-    metrics.missing++;
+    metrics[reused ? "reused" : "missing"]++;
     return;
   }
   metrics[assessment.correctness]++;
@@ -83,6 +87,7 @@ export function finalizeAssessmentMetrics(
     refuted: metrics.refuted,
     uncertain: metrics.uncertain,
     unverified: metrics.unverified,
+    ...(metrics.reused && { reused: metrics.reused }),
     missing: metrics.missing,
     coverage: rate(assessed, metrics.reported),
     decisiveCoverage: rate(metrics.confirmed + metrics.refuted, metrics.reported),
