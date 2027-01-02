@@ -402,7 +402,7 @@ function tsconfigJson(): string {
       module: "ESNext",
       moduleResolution: "Bundler",
     },
-    include: ["src/**/*.ts"],
+    include: ["src/**/*.ts", "src/**/*.tsx"],
   });
 }
 

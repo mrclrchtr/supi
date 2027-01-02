@@ -1,5 +1,9 @@
 # Changelog
 
+## [23.1.0]
+
+- `code_refactor_plan` can now preview property renames from TypeScript type declarations and member accesses even when the property is missing from the document outline.
+
 ## [23.0.0]
 
 - **Breaking:** Code Intelligence and Tree-sitter treat a leading `@` in file and directory paths as part of the name. **Migration:** Pass `src/app.ts` instead of `@src/app.ts` unless the directory is named `@src`.

@@ -100,6 +100,8 @@ export async function resolveFromStructural(
   if (!IDENTIFIER_NODE_TYPES.has(node.type)) {
     return {
       kind: "error",
+      // An identifier token can be a rename site without being a declaration.
+      ...(node.type.endsWith("_identifier") ? { unresolvedIdentifier: true } : {}),
       message: coordinateNotOnSymbolMessage(file, requested, node.type),
     };
   }
@@ -108,6 +110,7 @@ export async function resolveFromStructural(
   if (!declaration) {
     return {
       kind: "error",
+      unresolvedIdentifier: true,
       message: coordinateNotOnSymbolMessage(file, requested, "identifier usage"),
     };
   }

@@ -29,6 +29,7 @@ import type {
   RefactorPlanWorkflowInput,
   RefactorPlanWorkflowOutcome,
 } from "./refactor-types.ts";
+import type { SourcePointInput } from "./target-input.ts";
 import type { TargetStoreEntry } from "./target-store.ts";
 import { resolveTargetWorkflow } from "./target-workflow.ts";
 import { reportProgress, throwIfAborted, type WorkflowControl } from "./workflow-control.ts";
@@ -79,14 +80,25 @@ async function planRename(
       message: "Rename requires one precise target handle or anchor.",
     };
   }
-  if (target.kind !== "resolved") return target;
+  // Only a precise semantic rename can confirm an identifier use. Never
+  // register a synthetic declaration or retry ambiguous or stale selectors.
+  let point: SourcePointInput;
+  if (target.kind === "resolved") {
+    const { file, displayLine: line, displayCharacter: character } = target.entry;
+    point = { file, line, character };
+  } else if (target.kind === "invalid-input" && target.unresolvedIdentifier) {
+    point = target.unresolvedIdentifier;
+  } else {
+    return target;
+  }
 
-  const file = normalizePath(target.entry.file, deps.cwd);
+  const file = normalizePath(point.file, deps.cwd);
   const readiness = await ensureFileReadiness(file, deps, control);
   if (readiness) return readiness;
   const sectionRename = await planWithLatexSafety({
     newName: input.newName,
-    target: target.entry,
+    target: target.kind === "resolved" ? target.entry : undefined,
+    point,
     file,
     deps,
     control,
@@ -104,10 +116,10 @@ async function planRename(
   return finishProviderPlan(sectionRename.result, deps, {
     operation: "rename_symbol",
     file,
-    discriminator: `${target.entry.displayLine}:${target.entry.displayCharacter}:${input.newName}`,
+    discriminator: `${point.line}:${point.character}:${input.newName}`,
     fields: {
       newName: input.newName,
-      target: { line: target.entry.displayLine, character: target.entry.displayCharacter },
+      target: { line: point.line, character: point.character },
     },
     evidenceSource: sectionRename.evidenceSource,
     sourceFingerprint: sectionRename.sourceFingerprint,
@@ -165,13 +177,14 @@ type RefinedRefactorResult = Awaited<ReturnType<typeof refineLatexSectionRenameR
 
 async function planWithLatexSafety(input: {
   readonly newName: string;
-  readonly target: Readonly<TargetStoreEntry>;
+  readonly target: Readonly<TargetStoreEntry> | undefined;
+  readonly point: SourcePointInput;
   readonly file: string;
   readonly deps: RefactorWorkflowDeps;
   readonly control?: WorkflowControl;
 }): Promise<RefinedRefactorResult> {
   const { newName, target, file, deps, control } = input;
-  const isLatexRename = isLatexSectionTarget(target);
+  const isLatexRename = target && isLatexSectionTarget(target);
   if (isLatexRename && computeFileFingerprint(file) !== target.fileFingerprint) {
     return {
       result: {
@@ -187,7 +200,7 @@ async function planWithLatexSafety(input: {
     {
       operation: "rename_symbol",
       file,
-      position: toLspPosition(target.displayLine, target.displayCharacter),
+      position: toLspPosition(input.point.line, input.point.character),
       newName,
     },
     control,
@@ -201,6 +214,7 @@ async function planWithLatexSafety(input: {
       evidenceSource: "semantic",
     };
   }
+  if (!target) return { result, evidenceSource: "semantic" };
   return refineLatexSectionRenameResult({
     operation: "rename_symbol",
     result,

@@ -205,4 +205,4 @@ export type TargetOutcome =
       /** A provider row limit, not readiness, left the result incomplete; the reason names the next step. */
       rowLimited?: true;
     }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; unresolvedIdentifier?: true };

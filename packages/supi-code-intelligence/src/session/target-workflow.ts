@@ -32,7 +32,7 @@ import type { CapabilityAdapter } from "./capability-adapter.ts";
 import { parseTargetInput } from "./input/common.ts";
 import { resolveWorkspaceSemanticDemand } from "./semantic-demand.ts";
 import { registerTargetCandidates, type TargetWorkflowCandidate } from "./target-candidates.ts";
-import type { TargetInput, TargetSymbolKind } from "./target-input.ts";
+import type { SourcePointInput, TargetInput, TargetSymbolKind } from "./target-input.ts";
 import {
   computeFileFingerprint,
   type TargetLookupResult,
@@ -89,7 +89,7 @@ export type TargetWorkflowOutcome =
       requestedKind: TargetSymbolKind;
       candidates: ReadonlyArray<TargetWorkflowCandidate>;
     } & TargetCandidateCompleteness)
-  | { kind: "invalid-input"; message: string }
+  | { kind: "invalid-input"; message: string; unresolvedIdentifier?: SourcePointInput }
   | {
       kind: "unavailable";
       reason: string;
@@ -199,6 +199,9 @@ async function resolveAnchoredWorkflow(
     ),
     control,
   );
+  if (policy.nameAnchorRequired && outcome.kind === "error" && outcome.unresolvedIdentifier) {
+    return { kind: "invalid-input", message: outcome.message, unresolvedIdentifier: anchor };
+  }
   return toWorkflowOutcome(
     await refineTargetOutcomeIdentity(
       outcome,
